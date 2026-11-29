@@ -889,18 +889,25 @@ export function ensureViewInside(ws: Workspace, objectId: string): Workspace {
 }
 
 /**
- * Open an object: the view that looks inside it, where it is the frame around its parts. Creates
- * the view the first time. `undefined` for an object that is not there.
+ * Open an object: the view that looks inside it, where it is the frame around its parts. From an
+ * added view, the object's view with the same name when it has one (J74), so a layer such as
+ * "Deployment" is followed down; else its first view. Creates the first view the first time,
+ * also when it opens another: the breadcrumb leads up through it. `undefined` for an object that
+ * is not there.
  */
 export function drillDown(
   ws: Workspace,
   fromViewId: string,
   objectId: string,
 ): { workspace: Workspace; viewId: string } | undefined {
-  if (!findView(ws, fromViewId)) return undefined
+  const from = findView(ws, fromViewId)
+  if (!from) return undefined
   const withView = ensureViewInside(ws, objectId)
-  const view = findViewInside(withView, objectId)
-  return view && { workspace: syncView(withView, view.id), viewId: view.id }
+  const first = findViewInside(withView, objectId)
+  if (!first) return undefined
+  const named = from.name === undefined ? undefined : withView.views.find((v) => v.scope === objectId && v.name === from.name)
+  const view = named ?? first
+  return { workspace: syncView(withView, view.id), viewId: view.id }
 }
 
 /**

@@ -43,7 +43,9 @@ Project started 2026-11-03.
   any number of added ones with a name ("Deployment", a flow), on tabs beside the diagram's
   title. Each view has its own cards, places and sizes; an added view starts with the cards of
   the view it is made from or empty, gets nothing by itself afterwards, and is renamed and
-  deleted in its tab. Delete takes a card off an added view only (`removeCards`, the event
+  deleted in its tab. Opening a box from an added view opens the box's view of the same name
+  when it has one (J74), so a layer is followed down; else, and from a first view, its first view.
+  Delete takes a card off an added view only (`removeCards`, the event
   `cardsRemoved`): the object is deleted on the first view of its box, or with its last card on
   the views of its box. Inside a box, a card from outside its frame is neither deleted nor
   taken off. Not yet: kinds of views with shapes of their own (deployment nodes that hold

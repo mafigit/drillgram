@@ -1,0 +1,99 @@
+import { readFile } from 'node:fs/promises'
+import type { Locator } from '@playwright/test'
+import { test, expect } from './fixtures.ts'
+import type { DiagramEditor as Editor } from './pages/editor.ts'
+
+// J79 Frames inside frames: docs/journeys.md#j79-frames-inside-frames
+
+const boxOf = async (locator: Locator) => (await locator.boundingBox())!
+type Box = Awaited<ReturnType<typeof boxOf>>
+const holds = (outer: Box, inner: Box) =>
+  outer.x < inner.x && outer.y < inner.y && outer.x + outer.width > inner.x + inner.width && outer.y + outer.height > inner.y + inner.height
+
+/** Press "Group" for what is selected and make a new frame with this style, its name left empty. */
+async function groupAs(editor: Editor, style: string) {
+  await editor.page.getByRole('button', { name: 'Group', exact: true }).click()
+  const form = editor.page.getByRole('form', { name: 'Group the selection' })
+  await form.getByRole('combobox', { name: 'Style' }).selectOption({ label: style })
+  await form.getByRole('button', { name: 'Group', exact: true }).click()
+}
+
+const nameOf = (editor: Editor, frame: string) => editor.group(frame).getByRole('button', { name: `Group ${frame}`, exact: true })
+
+test('J79 Subnets in a VPC in a region: frames stand inside frames', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  for (const name of ['Web', 'API', 'DB', 'Mail']) await editor.addElement('Box', name)
+  // Lower down, so that the frames' names stand clear of the tabs at the top of the canvas.
+  for (const name of ['Web', 'API', 'DB', 'Mail']) await editor.move(name, { x: 0, y: 300 })
+  await editor.element('Web').click()
+  await groupAs(editor, 'Public subnet')
+  await editor.element('API').click()
+  await groupAs(editor, 'Private subnet')
+
+  // A frame's name selects its cards; with Shift another frame's are added.
+  await nameOf(editor, 'Public subnet').click()
+  await nameOf(editor, 'Private subnet').click({ modifiers: ['Shift'] })
+  await expect(editor.element('Web')).toHaveClass(/selected/)
+  await expect(editor.element('API')).toHaveClass(/selected/)
+  await expect(editor.element('DB')).not.toHaveClass(/selected/)
+  await groupAs(editor, 'VPC')
+  await expect(editor.groups).toHaveCount(3)
+  const vpc = editor.group('VPC')
+  const pub = editor.group('Public subnet')
+  const priv = editor.group('Private subnet')
+  expect(holds(await boxOf(vpc), await boxOf(pub))).toBe(true)
+  expect(holds(await boxOf(vpc), await boxOf(priv))).toBe(true)
+  // Room above the frames in it for its name.
+  expect((await boxOf(pub)).y - (await boxOf(vpc)).y).toBeGreaterThanOrEqual(30)
+
+  // A region around the VPC: the VPC's name selects every card in it, at any depth.
+  await nameOf(editor, 'VPC').click()
+  await expect(editor.element('Web')).toHaveClass(/selected/)
+  await expect(editor.element('API')).toHaveClass(/selected/)
+  await groupAs(editor, 'Region')
+  await expect(editor.groups).toHaveCount(4)
+  const region = editor.group('Region')
+  expect(holds(await boxOf(region), await boxOf(vpc))).toBe(true)
+
+  // A card moved takes every frame around it along.
+  await editor.move('Web', { x: 0, y: 160 })
+  await expect.poll(async () => holds(await boxOf(pub), await boxOf(editor.element('Web')))).toBe(true)
+  expect(holds(await boxOf(vpc), await boxOf(pub))).toBe(true)
+  expect(holds(await boxOf(region), await boxOf(vpc))).toBe(true)
+
+  // Arrange keeps each frame whole, and the frames in it.
+  await editor.arrange()
+  await expect(editor.arrangeButton).toBeEnabled()
+  await expect.poll(async () => holds(await boxOf(vpc), await boxOf(pub)) && holds(await boxOf(vpc), await boxOf(priv))).toBe(true)
+  expect(holds(await boxOf(region), await boxOf(vpc))).toBe(true)
+  expect(holds(await boxOf(pub), await boxOf(editor.element('Web')))).toBe(true)
+
+  // The form says where a frame stands and takes it out.
+  await nameOf(editor, 'Private subnet').dblclick()
+  const edit = page.getByRole('form', { name: 'Edit the group' })
+  const inside = edit.getByRole('combobox', { name: 'Inside' })
+  await expect(inside.locator('option:checked')).toHaveText('VPC')
+  // Never into itself: the frame itself is not offered.
+  expect(await inside.locator('option').allTextContents()).toEqual(['No frame', 'Public subnet', 'VPC', 'Region'])
+  await inside.selectOption({ label: 'No frame' })
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => holds(await boxOf(vpc), await boxOf(priv))).toBe(false)
+  await page.reload()
+  await expect(editor.groups).toHaveCount(4)
+  expect(holds(await boxOf(editor.group('VPC')), await boxOf(editor.group('Public subnet')))).toBe(true)
+  expect(holds(await boxOf(editor.group('VPC')), await boxOf(editor.group('Private subnet')))).toBe(false)
+
+  // Deleted, the VPC leaves its subnet to the region.
+  await page.getByRole('button', { name: 'Delete the group VPC', exact: true }).click()
+  await expect(editor.groups).toHaveCount(3)
+  expect(holds(await boxOf(editor.group('Region')), await boxOf(editor.group('Public subnet')))).toBe(true)
+
+  // The export draws the frames, the outer one first, under the one in it.
+  const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+  const names = await page.evaluate((text) => {
+    const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
+    return [...doc.querySelectorAll('[data-group] text')].map((t) => t.textContent)
+  }, svg)
+  expect(names.indexOf('Region')).toBeLessThan(names.indexOf('Public subnet'))
+  expect(consoleErrors).toEqual([])
+})

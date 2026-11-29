@@ -1625,8 +1625,7 @@ it, with a solid or a dashed line as the cloud draws it, some with a tint inside
 cloud has an icon for it, the icon stands at the frame's top left, unchanged, before the name.
 A title left empty is the style's name ("Public subnet"). The key lists each style on the
 diagram with its colour. The style is kept, and a change of it is undone like any other. The
-SVG export draws the frame the same, its icon too. Not yet: frames inside frames (a subnet in a
-VPC in a region).
+SVG export draws the frame the same, its icon too. Frames stand inside frames in J79.
 
 ## J78 Connectors spread over the side of a card
 
@@ -1644,3 +1643,27 @@ into four equal parts, not bunched in its middle. No two of them cross and none 
 card. Where a connector would run through a card, onto another connector or under a label if
 its end moved, that end stays, and the others share the room beside it. A connector straight from
 card to card stays where it is.
+
+## J79 Frames inside frames
+
+Test: `apps/web/e2e/j79-nested-frames.spec.ts`
+
+1. Open the app, add the boxes "Web", "API", "DB" and "Mail"; put "Web" in a frame "Public
+   subnet" and "API" in a frame "Private subnet" (J77).
+2. Press the name of "Public subnet", then that of "Private subnet" with Shift; press "Group"
+   and choose the style "VPC".
+3. Press the name of the VPC and group it as a "Region".
+4. Move "Web" down; Arrange.
+5. Double-click the name of "Private subnet", choose "Inside: No frame" and save; reload.
+6. Delete the VPC frame with its ×; export the diagram as SVG.
+
+Expected: pressing a frame's name selects every card in it, at any depth, and Shift adds a
+frame's cards to what is selected. Grouping cards that make up whole frames puts those frames,
+whole, in the new frame, instead of taking the cards out of them; a card that is not a whole
+frame leaves its frame for the new one, as before. A frame is drawn around its cards and the
+frames in it, with room above them for its name, and under the frames in it. Moving a card moves
+every frame around it, and no card outside a frame may come into it at any depth. Arrange keeps
+each frame whole, the frames in it too. Its form says which frame it stands in ("Inside") and
+moves it out or into another, never into itself or a frame in it. Deleted, a frame leaves its
+cards and the frames in it to the frame around it. The export draws the frames the same, an
+outer one under those in it.

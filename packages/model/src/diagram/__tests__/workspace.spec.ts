@@ -30,6 +30,7 @@ import {
   groupCards,
   GROUP_FRAME,
   groupFramesStayClear,
+  frameBoxes,
   importDiagram,
   groupable,
   moveObject,
@@ -57,7 +58,7 @@ import {
   viewsOf,
   viewToDiagram,
 } from '../workspace'
-import type { View, Workspace } from '../workspace'
+import type { View, ViewGroup, Workspace } from '../workspace'
 
 function j2Workspace(): Workspace {
   let ws = emptyWorkspace()
@@ -2103,5 +2104,155 @@ describe('the shape of a box', () => {
     const person = structuredClone(addObject(emptyWorkspace(), ROOT_VIEW_ID, 'person', 'Customer'))
     ;(person.model.objects[0] as { shape?: string }).shape = 'cylinder'
     expect(() => validateWorkspace(person)).toThrow('A person has no shape of its own to choose')
+  })
+})
+
+describe('frames inside frames', () => {
+  /** Shop, Stock and Mail in a row; Shop in "public", Stock in "private". */
+  const twoSubnets = (): Workspace => {
+    let ws = emptyWorkspace()
+    for (const name of ['WebApp', 'API', 'DB', 'Mail']) ws = addObject(ws, ROOT_VIEW_ID, 'box', name)
+    ws = groupCards(ws, ROOT_VIEW_ID, ['WebApp'], 'public', '', 'awsPublicSubnet')
+    return groupCards(ws, ROOT_VIEW_ID, ['API'], 'private', '', 'awsPrivateSubnet')
+  }
+  const groups = (ws: Workspace) => ws.views.find((v) => v.id === ROOT_VIEW_ID)!.groups ?? []
+  const byName = (ws: Workspace, name: string) => groups(ws).find((g) => g.name === name)
+
+  it('wraps whole frames that are grouped: the new frame holds them, not their cards', () => {
+    const ws = groupCards(twoSubnets(), ROOT_VIEW_ID, ['WebApp', 'API'], 'vpc', '', 'awsVpc')
+    validateWorkspace(ws)
+    const vpc = byName(ws, 'vpc')!
+    expect(vpc.members).toEqual([])
+    expect(byName(ws, 'public')).toMatchObject({ parent: vpc.id, members: ['WebApp'] })
+    expect(byName(ws, 'private')).toMatchObject({ parent: vpc.id, members: ['API'] })
+    expect(parseWorkspace(serializeWorkspace(ws))).toEqual(ws)
+    // And once more around that: a region around the VPC.
+    const region = groupCards(ws, ROOT_VIEW_ID, ['WebApp', 'API'], 'region', '', 'awsRegion')
+    validateWorkspace(region)
+    expect(byName(region, 'vpc')!.parent).toBe(byName(region, 'region')!.id)
+  })
+
+  it('takes a card that is not a whole frame out of its frame, as before', () => {
+    let ws = groupCards(twoSubnets(), ROOT_VIEW_ID, ['API'], 'private', '', 'awsPrivateSubnet')
+    ws = groupCards(ws, ROOT_VIEW_ID, ['DB'], 'private')
+    ws = groupCards(ws, ROOT_VIEW_ID, ['WebApp', 'API'], 'mixed')
+    validateWorkspace(ws)
+    // "public" was whole and is wrapped; API was one of two in "private" and moves.
+    expect(byName(ws, 'public')!.parent).toBe(byName(ws, 'mixed')!.id)
+    expect(byName(ws, 'mixed')!.members).toEqual(['API'])
+    expect(byName(ws, 'private')!.members).toEqual(['DB'])
+  })
+
+  it('a frame inside a frame is put elsewhere or taken out in its form, never inside itself', () => {
+    let ws = groupCards(twoSubnets(), ROOT_VIEW_ID, ['WebApp', 'API'], 'vpc')
+    const vpc = byName(ws, 'vpc')!.id
+    const pub = byName(ws, 'public')!.id
+    ws = editGroup(ws, ROOT_VIEW_ID, pub, 'public', '', undefined, '')
+    expect(byName(ws, 'public')!.parent).toBeUndefined()
+    ws = editGroup(ws, ROOT_VIEW_ID, pub, 'public', '', undefined, vpc)
+    expect(byName(ws, 'public')!.parent).toBe(vpc)
+    // Not into itself, nor into a frame inside it.
+    expect(editGroup(ws, ROOT_VIEW_ID, vpc, 'vpc', '', undefined, pub)).toBe(ws)
+    expect(editGroup(ws, ROOT_VIEW_ID, vpc, 'vpc', '', undefined, vpc)).toBe(ws)
+    expect(editGroup(ws, ROOT_VIEW_ID, pub, 'public', '', undefined, 'nope')).toBe(ws)
+    // A change that says nothing of where it stands keeps it there.
+    expect(byName(editGroup(ws, ROOT_VIEW_ID, pub, 'Public', ''), 'Public')!.parent).toBe(vpc)
+  })
+
+  it('goes when nothing is left in it, and so may the frames around it', () => {
+    let ws = groupCards(twoSubnets(), ROOT_VIEW_ID, ['WebApp', 'API'], 'vpc')
+    ws = groupCards(ws, ROOT_VIEW_ID, ['WebApp', 'API'], 'region')
+    ws = ungroupCards(ws, ROOT_VIEW_ID, ['WebApp'])
+    expect(groups(ws).map((g) => g.name).sort()).toEqual(['private', 'region', 'vpc'])
+    ws = ungroupCards(ws, ROOT_VIEW_ID, ['API'])
+    expect(groups(ws)).toEqual([])
+  })
+
+  it('deleted, gives its cards and its frames to the frame around it', () => {
+    let ws = groupCards(twoSubnets(), ROOT_VIEW_ID, ['WebApp', 'API'], 'vpc')
+    ws = groupCards(ws, ROOT_VIEW_ID, ['WebApp', 'API'], 'region')
+    ws = groupCards(ws, ROOT_VIEW_ID, ['DB'], 'loose')
+    ws = editGroup(ws, ROOT_VIEW_ID, byName(ws, 'loose')!.id, 'loose', '', undefined, byName(ws, 'vpc')!.id)
+    ws = removeGroup(ws, ROOT_VIEW_ID, byName(ws, 'vpc')!.id)
+    validateWorkspace(ws)
+    const region = byName(ws, 'region')!.id
+    expect(byName(ws, 'public')!.parent).toBe(region)
+    expect(byName(ws, 'loose')!.parent).toBe(region)
+    // Deleting the outermost: what was in it stands in no frame.
+    ws = removeGroup(ws, ROOT_VIEW_ID, region)
+    expect(groups(ws).every((g) => g.parent === undefined)).toBe(true)
+  })
+
+  it('is refused when saved with a frame it stands in that is not there, or inside itself', () => {
+    const ws = groupCards(twoSubnets(), ROOT_VIEW_ID, ['WebApp', 'API'], 'vpc')
+    const withGroups = (list: ViewGroup[]) => ({ ...ws, views: ws.views.map((v) => (v.id === ROOT_VIEW_ID ? { ...v, groups: list } : v)) })
+    const list = groups(ws)
+    expect(() => validateWorkspace(withGroups(list.map((g) => (g.name === 'public' ? { ...g, parent: 'g99' } : g))))).toThrow(/frame/)
+    const vpc = byName(ws, 'vpc')!
+    expect(() => validateWorkspace(withGroups(list.map((g) => (g === vpc ? { ...g, parent: byName(ws, 'public')!.id } : g))))).toThrow(/inside itself/)
+    // A frame with neither cards nor frames is none.
+    expect(() => validateWorkspace(withGroups([...list, { id: 'g9', name: 'empty', members: [] }]))).toThrow(/without cards/)
+  })
+
+  it('stays valid whatever is grouped, ungrouped, nested and deleted', () => {
+    const cards = ['WebApp', 'API', 'DB', 'Mail']
+    const step = fc.oneof(
+      fc.record({ group: fc.subarray(cards, { minLength: 1 }), name: fc.constantFrom('A', 'B', 'C') }),
+      fc.record({ ungroup: fc.subarray(cards, { minLength: 1 }) }),
+      fc.record({ remove: fc.nat(4) }),
+      fc.record({ move: fc.nat(4), into: fc.nat(5) }),
+    )
+    fc.assert(
+      fc.property(fc.array(step, { maxLength: 14 }), (steps) => {
+        let ws = twoSubnets()
+        for (const s of steps) {
+          const list = groups(ws)
+          if ('group' in s) ws = groupCards(ws, ROOT_VIEW_ID, s.group, s.name)
+          else if ('ungroup' in s) ws = ungroupCards(ws, ROOT_VIEW_ID, s.ungroup)
+          else if ('remove' in s) ws = list[s.remove] ? removeGroup(ws, ROOT_VIEW_ID, list[s.remove]!.id) : ws
+          else if (list[s.move]) ws = editGroup(ws, ROOT_VIEW_ID, list[s.move]!.id, list[s.move]!.name, '', undefined, list[s.into]?.id ?? '')
+          validateWorkspace(ws)
+          const members = groups(ws).flatMap((group) => group.members)
+          expect(new Set(members).size).toBe(members.length)
+        }
+      }),
+    )
+  })
+})
+
+describe('the frames of a view, inside one another', () => {
+  /** Shop and Stock side by side, each in a frame of its own, both in "vpc"; Mail far right. */
+  const nested = (): View => ({
+    id: 'v',
+    positions: { Shop: { x: 0, y: 0 }, Stock: { x: 320, y: 0 }, Mail: { x: 1000, y: 0 } },
+    connections: [],
+    groups: [
+      { id: 'g1', name: 'vpc', members: [] },
+      { id: 'g2', name: 'a', members: ['Shop'], parent: 'g1' },
+      { id: 'g3', name: 'b', members: ['Stock'], parent: 'g1' },
+    ],
+  })
+
+  it('are each around their cards and the frames inside them, with room for the name', () => {
+    const boxes = frameBoxes(nested())
+    expect(boxes.get('g2')).toEqual({ x: -GROUP_FRAME.side, y: -GROUP_FRAME.top, width: CARD.width + 2 * GROUP_FRAME.side, height: CARD.height + GROUP_FRAME.top + GROUP_FRAME.bottom })
+    const outer = boxes.get('g1')!
+    const a = boxes.get('g2')!
+    const b = boxes.get('g3')!
+    expect(outer.x).toBe(a.x - GROUP_FRAME.side)
+    expect(outer.y).toBe(a.y - GROUP_FRAME.top)
+    expect(outer.x + outer.width).toBe(b.x + b.width + GROUP_FRAME.side)
+    expect(outer.y + outer.height).toBe(b.y + b.height + GROUP_FRAME.bottom)
+    // With cards moved: where they are then.
+    expect(frameBoxes(nested(), { Stock: { x: 320, y: 200 } }).get('g1')!.height).toBe(outer.height + 200)
+  })
+
+  it('keep a card outside out of every frame around another, at any depth', () => {
+    // Mail between Shop and Stock: in "vpc", though in neither inner frame.
+    const apart: View = { ...nested(), positions: { ...nested().positions, Stock: { x: 700, y: 0 } } }
+    expect(groupFramesStayClear(apart, { Mail: { x: 380, y: 0 } })).toBe(false)
+    expect(groupFramesStayClear(nested(), { Mail: { x: 1000, y: 300 } })).toBe(true)
+    // A card of an inner frame may move about inside the outer one.
+    expect(groupFramesStayClear(nested(), { Stock: { x: 320, y: 200 } })).toBe(true)
   })
 })

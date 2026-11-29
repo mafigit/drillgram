@@ -98,6 +98,8 @@ export const BOX_SHAPES = [
   'laptop',
   'mobile',
   'printer',
+  // A box that is its icon, large, with its name under it: how a cloud's services are drawn.
+  'icon',
 ] as const
 export type BoxShape = (typeof BOX_SHAPES)[number]
 

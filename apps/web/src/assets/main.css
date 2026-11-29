@@ -674,6 +674,22 @@
   background: #fff;
 }
 
+/* The icon of an icon node (J76), large over its name: shown as it is, on white in the dark. */
+.card-icon-large {
+  object-fit: contain;
+}
+
+.dark .card-icon-large {
+  border-radius: 10px;
+  padding: 4px;
+  background: #fff;
+}
+
+.card-icon-placeholder {
+  border: 2px dashed color-mix(in oklch, var(--muted-foreground) 45%, transparent);
+  border-radius: 10px;
+}
+
 /* The buttons of a card (edit, icons): only with the card selected or under the pointer. */
 .card-tools {
   display: none;

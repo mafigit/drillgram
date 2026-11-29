@@ -13,7 +13,7 @@ import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
 import { cardType } from './kinds'
-import { boxShape } from './shapes'
+import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
 import { CANVAS_ACTIONS, CANVAS_FADED, CANVAS_NOTE_TARGET } from './types'
 import type { ObjectNode } from './types'
 
@@ -46,8 +46,16 @@ const takesDrop = computed(() => connection.value.inProgress && connection.value
 // library gives their names; it is only asked for when a card has icons.
 const library = computed(() => (props.data.icons.length > 0 ? useTechIcons().value : undefined))
 
+/** A box with the shape `icon` is its icon, large, over its name (J76): not beside the name. */
+const isIconNode = computed(() => props.data.shape === 'icon')
 /** Room the icons take left of the name. The same is kept free on the right, so the name stays in the middle. */
-const iconsRoom = computed(() => (props.data.icons.length > 0 ? `${props.data.icons.length * 18 + 14}px` : '0px'))
+const iconsRoom = computed(() => (props.data.icons.length > 0 && !isIconNode.value ? `${props.data.icons.length * 18 + 14}px` : '0px'))
+/** Where an icon node's icon stands, and how large: as the outline leaves room for it (shapes.ts). */
+const iconNode = computed(() => {
+  if (!isIconNode.value || !outline.value) return undefined
+  const size = iconNodeSize(outline.value.width - 1, outline.value.height - 1)
+  return { top: `${ICON_NODE_TOP}px`, width: `${size}px`, height: `${size}px` }
+})
 
 // A code element is drawn as a class box (c4model.com/diagrams/code, UML): what it is over its
 // name, a round badge with its letter and the language's icon beside the name, and under a line
@@ -227,12 +235,25 @@ function commitText() {
       <UserIcon class="size-4" aria-hidden="true" />
     </span>
 
-    <div class="card-body flex min-h-0 w-full flex-1 flex-col items-center gap-1" :class="newText === undefined ? 'justify-center' : 'justify-start pt-3'">
+    <!-- An icon node: its icon large over the name, as it is; a dashed square until it has one. -->
+    <div v-if="iconNode" class="card-icon-node pointer-events-none absolute left-1/2 -translate-x-1/2" :style="iconNode">
+      <img
+        v-if="data.icons[0]"
+        :src="iconUrl(data.icons[0])"
+        :alt="library?.get(data.icons[0])?.title ?? data.icons[0]"
+        :title="library?.get(data.icons[0])?.title ?? data.icons[0]"
+        class="card-icon-large pointer-events-auto size-full"
+        draggable="false"
+      />
+      <span v-else data-testid="icon-placeholder" class="card-icon-placeholder block size-full" title="No icon yet: press Icons to give it one" />
+    </div>
+
+    <div class="card-body flex min-h-0 w-full flex-1 flex-col items-center gap-1" :class="newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center'">
       <!-- The name, with the icons left of it; as much room is kept free on its right. -->
       <div v-if="!isNote" class="card-name-row relative w-full shrink-0" :style="isCode ? undefined : { paddingInline: iconsRoom }">
         <span v-if="badge" data-testid="code-badge" class="code-badge" aria-hidden="true">{{ badge }}</span>
         <!-- On a class box the icons stand in the row, after the badge; else left of the name, over the row's padding. -->
-        <div class="card-icons flex items-center" :class="isCode ? 'flex-none' : 'absolute top-1/2 left-0 -translate-y-1/2'">
+        <div v-if="!isIconNode" class="card-icons flex items-center" :class="isCode ? 'flex-none' : 'absolute top-1/2 left-0 -translate-y-1/2'">
           <img
             v-for="icon in data.icons"
             :key="icon"

@@ -154,6 +154,21 @@ export interface ObjectDetails {
   shape?: BoxShape | ''
   /** The columns of a table, as its form has them: a row without a name is none, `''` is nothing said. */
   columns?: { name: string; type?: string; key?: ColumnKey | '' }[]
+  /**
+   * The icons it is added with: a shape of a cloud's library starts with its icon (J76). Only
+   * when it is added: afterwards `setObjectIcons` gives an object its icons.
+   */
+  icons?: string[]
+}
+
+/** Icons as `setObjectIcons` takes them: names of icons, each once, `MAX_ICONS` at most. */
+function validIcons(icons: unknown): icons is string[] {
+  return (
+    Array.isArray(icons) &&
+    icons.length <= MAX_ICONS &&
+    new Set(icons).size === icons.length &&
+    icons.every((icon) => typeof icon === 'string' && ICON_NAME.test(icon))
+  )
 }
 
 /** The columns a form gives, tidied: no spaces around, no column without a name, nothing empty. */
@@ -204,6 +219,8 @@ export function addObject(
   const shape = canHaveShape(kind) && isBoxShape(details.shape) ? details.shape : undefined
   const room = isSize(size) ? size : shape === 'stickyNote' ? STICKY_NOTE : undefined
   const columns = shape === 'table' ? tidyColumns(details.columns) : []
+  // A sticky note is its text alone: no icons.
+  const icons = shape !== 'stickyNote' && validIcons(details.icons) ? details.icons : []
   const object: ModelObject = {
     id,
     kind,
@@ -214,6 +231,7 @@ export function addObject(
     ...(canBeExternal(kind) && details.external === true && { external: true }),
     ...(shape !== undefined && { shape }),
     ...(columns.length > 0 && { columns }),
+    ...(icons.length > 0 && { icons: [...icons] }),
   }
   // On the view inside an object, its parts fill the grid by themselves: the neighbours that
   // stand around the frame take no place in it.
@@ -592,8 +610,7 @@ export function removeConnections(ws: Workspace, connectionIds: readonly string[
 export function setObjectIcons(ws: Workspace, objectId: string, icons: readonly string[]): Workspace {
   const object = ws.model.objects.find((o) => o.id === objectId)
   // A sticky note is its text alone: no icons.
-  if (!object || isStickyNote(object) || icons.length > MAX_ICONS || new Set(icons).size !== icons.length) return ws
-  if (!icons.every((icon) => typeof icon === 'string' && ICON_NAME.test(icon))) return ws
+  if (!object || isStickyNote(object) || !validIcons(icons)) return ws
   const before = object.icons ?? []
   if (before.length === icons.length && before.every((icon, i) => icon === icons[i])) return ws
   const { icons: _old, ...rest } = object

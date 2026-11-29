@@ -83,11 +83,11 @@ describe('the libraries of the clouds', () => {
     expect(iconLibraries(icons).map((library) => library.name)).toEqual(['AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare'])
   })
 
-  it('has each icon as a box with the shape Icon, by its name, without the group icons of AWS', () => {
+  it('has each icon as a box with the shape Icon, by its name as people sort it, without the group icons of AWS', () => {
     const [aws] = iconLibraries(icons)
     expect(aws!.shapes).toEqual([
-      { kind: 'box', label: 'AWS Lambda', about: 'AWS · CC-BY-ND-2.0', icon: 'aws-aws-lambda', shape: 'icon' },
       { kind: 'box', label: 'Amazon EC2', about: 'AWS · CC-BY-ND-2.0', icon: 'aws-amazon-ec2', shape: 'icon' },
+      { kind: 'box', label: 'AWS Lambda', about: 'AWS · CC-BY-ND-2.0', icon: 'aws-aws-lambda', shape: 'icon' },
     ])
   })
 

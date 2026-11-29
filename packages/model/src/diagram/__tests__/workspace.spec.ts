@@ -187,6 +187,21 @@ describe('ensureViewInside', () => {
   })
 })
 
+describe('addObject with an icon', () => {
+  it('carries the icon it is added with: a service of a cloud drawn as its icon', () => {
+    const ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'box', 'Resize images', { shape: 'icon', icons: ['aws-aws-lambda'] })
+    expect(ws.model.objects[0]).toMatchObject({ shape: 'icon', icons: ['aws-aws-lambda'] })
+  })
+
+  it('takes no icon that is not one, more than one, or any on a sticky note', () => {
+    const add = (details: Parameters<typeof addObject>[4]) => addObject(emptyWorkspace(), ROOT_VIEW_ID, 'box', 'A', details).model.objects[0]!.icons
+    expect(add({ icons: ['Not An Icon'] })).toBeUndefined()
+    expect(add({ icons: ['postgresql', 'redis'] })).toBeUndefined()
+    expect(add({ icons: [] })).toBeUndefined()
+    expect(add({ shape: 'stickyNote', icons: ['postgresql'] })).toBeUndefined()
+  })
+})
+
 describe('addObject on a view inside an object', () => {
   it('makes the new object a part of that object and shows it only there', () => {
     let ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'softwareSystem', 'Online Shop')

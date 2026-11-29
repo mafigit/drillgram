@@ -76,7 +76,8 @@ function probeFor(card: CardText, size: Size): Probe {
   if (card.shape === 'table') return tableProbe(card, size)
   if (card.kind === 'code') return codeProbe(card, size)
   const type = cardType({ kind: card.kind, technology: card.technology, external: card.external === true })
-  const iconsRoom = card.icons > 0 ? card.icons * 18 + 14 : 0
+  // An icon node's icon stands over the name, in the room its outline keeps (shapes.ts).
+  const iconsRoom = card.icons > 0 && card.shape !== 'icon' ? card.icons * 18 + 14 : 0
   const probe = document.createElement('div')
   probe.setAttribute('aria-hidden', 'true')
   // The card's own box: its width, its padding (px-3 pt-4 pb-2; more where a shape's outline

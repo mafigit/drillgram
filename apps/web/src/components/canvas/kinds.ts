@@ -132,6 +132,33 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   },
 ]
 
+/** The sets of the icon library (J36) that are a cloud's: each a shape library, in this order. */
+const CLOUDS: [set: string, name: string][] = [
+  ['aws', 'AWS'],
+  ['azure', 'Azure'],
+  ['gcp', 'Google Cloud'],
+  ['k8s', 'Kubernetes'],
+  ['cloudflare', 'Cloudflare'],
+]
+
+/**
+ * A library per cloud, of the icons the app has for it (J76): each icon a box with the shape
+ * `icon`, which shows it large with the name under it, by the icon's name. Made from the icon
+ * library when it has loaded (useTechIcons), not kept here: it is large. AWS's group icons (VPC,
+ * region, subnet) stand for frames, not for boxes, and are left out.
+ */
+export function iconLibraries(icons: Iterable<{ name: string; title: string; set: string; licence: string }>): ShapeLibrary[] {
+  const all = [...icons]
+  return CLOUDS.map(([set, name]) => ({
+    name,
+    about: `The icons of ${name}, each large with its name under it`,
+    shapes: all
+      .filter((icon) => icon.set === set && !icon.name.startsWith('aws-group-'))
+      .sort((a, b) => a.title.localeCompare(b.title, 'en'))
+      .map((icon) => ({ kind: 'box' as const, label: icon.title, about: `${name} · ${icon.licence}`, icon: icon.name, shape: 'icon' as const })),
+  }))
+}
+
 /** A shape the search found, with the library it is from. */
 export interface FoundShape extends Shape {
   library: string

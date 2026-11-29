@@ -107,6 +107,7 @@ export const SHAPE_ABOUT: Record<BoxShape, { label: string; about: string }> = {
   laptop: { label: 'Laptop', about: 'A screen over its keyboard: a notebook' },
   mobile: { label: 'Mobile device', about: 'A phone or a tablet' },
   printer: { label: 'Printer', about: 'A sheet coming out of a printer' },
+  icon: { label: 'Icon', about: 'Its icon, large, with the name under it: a service of a cloud' },
 }
 
 /** The shapes of the Basic library; the others stand in the Flowchart library. */
@@ -136,6 +137,7 @@ export const BASIC_SHAPES: BoxShape[] = [
   'arrowLeft',
   'arrowBoth',
   'tag',
+  'icon',
 ]
 
 /** The shapes of the Network library: devices, each with its sign. Neither Basic nor Flowchart. */
@@ -168,6 +170,16 @@ function arrow(x1: number, y1: number, x2: number, y2: number, head: number): st
 
 /** A small round dot, a light of a device, around x, y. */
 const dot = (x: number, y: number, r = 2) => `M${n(x - r)} ${n(y)}A${r} ${r} 0 1 1 ${n(x + r)} ${n(y)}A${r} ${r} 0 1 1 ${n(x - r)} ${n(y)}`
+
+/**
+ * How large the icon of a box with the shape `icon` is drawn, square, above its name: as large
+ * as the box allows, up to 56 px. The canvas (ObjectNode.vue) and the export (export/svg.ts) both
+ * take it from here.
+ */
+export const iconNodeSize = (w: number, h: number) => Math.round(Math.min(56, h * 0.34, w * 0.5))
+
+/** The room above an icon node's icon, in px. */
+export const ICON_NODE_TOP = 6
 
 /** How high the band on top of a network shape is, where its sign stands: the name goes below. */
 const signBand = (h: number) => Math.min(36, h * 0.3)
@@ -754,6 +766,9 @@ function outlineOf(shape: BoxShape, w: number, h: number): ShapeDrawing {
         inset: { ...none, top: p, bottom: q + 2 },
       }
     }
+    case 'icon':
+      // The icon is drawn by whoever draws the card: the outline is only where it is selected.
+      return { outline: rounded(w, h, Math.min(12, w / 8, h / 8)), lines: [], inset: { ...none, top: ICON_NODE_TOP + iconNodeSize(w, h) + 4 }, look: 'none' }
     case 'table': {
       // For a list of shapes only: on the canvas a table is a card of its own make, with its
       // columns as rows (ObjectNode.vue).

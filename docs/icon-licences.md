@@ -54,6 +54,13 @@ repository lists for it; a test checks the same on every run. In the library the
 - Icons under GPL, AGPL, MPL or share-alike licences: their terms reach further than a picture.
 - Flags and sign-in badges: nobody attaches them to a card.
 
+## Where they show
+
+On a card beside its name (J36), and as the card itself: a box with the shape Icon shows its
+icon large, over its name (J76). "Add shape" offers the icons of AWS, Azure, Google Cloud,
+Kubernetes and Cloudflare as libraries of such boxes. Either way it is the same file, unchanged,
+so the rules below hold for both.
+
 ## Rules that keep the licences
 
 1. **Never change an icon.** Not its colours, not its shape, no cropping. The app shows the

@@ -3,7 +3,7 @@ import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX } from '@drillgram/model
 import type { BoxShape, ElementKind, LineColour, FillColour, Point, TableColumn } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
-import { boxShape } from '../components/canvas/shapes'
+import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shapes'
 import { COLOURS } from './palette'
 
 // The diagram as an SVG file of its own: what the canvas shows, drawn again with plain shapes and
@@ -365,7 +365,9 @@ function card(card: SceneCard, options: SvgOptions): string {
   const inner = card.width - pad.left - pad.right
   const middle = card.x + pad.left + inner / 2
   const icons = card.icons.filter((icon) => options.icons?.has(icon))
-  const iconsRoom = icons.length > 0 ? icons.length * CARD.iconStep + 14 : 0
+  // An icon node (J76) has its icon large over the name, in the room its outline keeps.
+  const iconNode = card.shape === 'icon'
+  const iconsRoom = icons.length > 0 && !iconNode ? icons.length * CARD.iconStep + 14 : 0
   const parts: string[] = [
     outline
       ? `<g transform="translate(${n(card.x + 0.5)} ${n(card.y + 0.5)})">${outline.look === 'none' ? '' : `<path d="${outline.outline}" fill="${outline.look === 'solid' ? COLOURS.border : fill}" stroke="${outline.look === 'ground' || isNote ? 'none' : stroke}"/>`}${outline.lines.map((line) => `<path d="${line}" fill="none" stroke="${stroke}"/>`).join('')}</g>`
@@ -396,13 +398,23 @@ function card(card: SceneCard, options: SvgOptions): string {
   const content = nameHeight + (description.length > 0 ? CARD.descriptionGap + description.length * CARD.descriptionLine : 0)
   const top = card.y + pad.top
   const bottom = card.y + card.height - pad.bottom - CARD.typeLine
-  const start = top + (bottom - top - content) / 2
+  // An icon node's name stands right under its icon; other text in the middle of the card.
+  const start = iconNode ? top : top + (bottom - top - content) / 2
   name.forEach((line, i) =>
     parts.push(
       text({ x: middle, y: start + CARD.nameLine * (i + 0.5), text: line, font: FONT.name, size: 15, weight: 600, fill: COLOURS['card-foreground'] }),
     ),
   )
-  icons.forEach((icon, i) =>
+  if (iconNode) {
+    const size = iconNodeSize(card.width - 1, card.height - 1)
+    const [x, y] = [card.x + card.width / 2 - size / 2, card.y + ICON_NODE_TOP]
+    const [first] = icons
+    parts.push(
+      first
+        ? `<image x="${n(x)}" y="${n(y)}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet" href="${options.icons!.get(first)!}"/>`
+        : `<rect x="${n(x + 1)}" y="${n(y + 1)}" width="${size - 2}" height="${size - 2}" rx="10" fill="none" stroke="${COLOURS['muted-foreground']}" stroke-width="2" stroke-dasharray="6 4"/>`,
+    )
+  } else icons.forEach((icon, i) =>
     parts.push(
       `<image x="${n(card.x + pad.left + i * CARD.iconStep)}" y="${n(start + nameHeight / 2 - CARD.icon / 2)}" width="${CARD.icon}" height="${CARD.icon}" preserveAspectRatio="xMidYMid meet" href="${options.icons!.get(icon)!}"/>`,
     ),

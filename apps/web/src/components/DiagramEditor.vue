@@ -214,13 +214,18 @@ const newDetails = ref<{ description: string; technology: string; external: bool
 
 /** Where the next card is wanted: the point the quick menu was opened at. The usual place without. */
 const addingAt = ref<Point>()
+/** The icon the new box starts with: a shape of a cloud's library is its icon (J76). */
+const addingIcon = ref<string>()
 /** The point of the diagram a button of the toolbar was dragged to: the new card's middle. */
 const droppedAt = ref<Point>()
 
-function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '') {
+function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string) {
   if (!at) floatAt.value = undefined
   addingKind.value = kind
   addingAt.value = at
+  // Only an icon node keeps the icon it was picked with: a code shape's icon is its language's,
+  // which the card takes from what the code is in (and changes with it).
+  addingIcon.value = shape === 'icon' ? icon : undefined
   droppedAt.value = undefined
   newName.value = ''
   // Code starts as Go's most usual thing unless a language was picked: the form says which.
@@ -379,7 +384,7 @@ function onQuickMenuPick(key: string, at: Point) {
     pickingExisting.value = true
   } else if (shape) {
     rememberShape(shape)
-    startAdding(shape.kind, corner, shape.technology, shape.shape)
+    startAdding(shape.kind, corner, shape.technology, shape.shape, shape.icon)
   }
 }
 
@@ -438,7 +443,9 @@ function onToolDropped(tool: DragTool, screen: Point, at: Point) {
 function commitAdding() {
   const kind = addingKind.value
   if (kind) {
-    const event = addBoxEvent(kind, newName.value, { ...newDetails.value }, addingAt.value, droppedAt.value)
+    // A shape of a cloud's library starts with its icon (J76).
+    const icons = addingIcon.value ? [addingIcon.value] : undefined
+    const event = addBoxEvent(kind, newName.value, { ...newDetails.value, ...(icons && { icons }) }, addingAt.value, droppedAt.value)
     const id = addToView(event)
     // A note let go on a card sticks on it (J69), as one dragged there does.
     const to = event.type === 'objectAdded' ? event.at : undefined
@@ -2524,7 +2531,7 @@ const keyKinds = computed(() =>
         />
 
         <template v-else>
-          <ShapePicker :kinds="kinds" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape) => startAdding(kind, undefined, technology, shape)" />
+          <ShapePicker :kinds="kinds" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string) => startAdding(kind, undefined, technology, shape, icon)" />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
           <Button
             variant="ghost"

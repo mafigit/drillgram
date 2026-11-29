@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ShapesIcon } from '@lucide/vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import type { BoxShape, ElementKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { iconUrl } from '../composables/useTechIcons'
+import { iconUrl, useTechIcons } from '../composables/useTechIcons'
 import { Input } from '@/components/ui/input'
-import { KIND_ICON, SHAPE_LIBRARIES, searchShapes } from './canvas/kinds'
+import { KIND_ICON, SHAPE_LIBRARIES, iconLibraries, searchShapes } from './canvas/kinds'
 import type { FoundShape } from './canvas/kinds'
 import { rememberShape } from './canvas/recentShapes'
 import ShapeGlyph from './canvas/ShapeGlyph.vue'
@@ -20,13 +20,20 @@ const props = defineProps<{
   /** The shapes the open diagram can hold. */
   kinds: ElementKind[]
 }>()
-const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape] }>()
+const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string] }>()
 
 const open = ref(false)
+// The clouds' libraries (J76) are made from the icon library, which is large: it loads when the
+// picker is first opened, and the libraries are there as soon as it has.
+const opened = ref(false)
+const cloudIcons = computed(() => (opened.value ? useTechIcons().value : new Map()))
+watch(open, (now) => {
+  if (now) opened.value = true
+})
 // With a finger the search waits for a tap: a keyboard that came by itself would cover the shapes.
 const touch = useTouch()
 const libraries = computed(() =>
-  SHAPE_LIBRARIES.map((library) => ({ ...library, shapes: library.shapes.filter((shape) => props.kinds.includes(shape.kind)) })).filter(
+  [...SHAPE_LIBRARIES, ...iconLibraries(cloudIcons.value.values())].map((library) => ({ ...library, shapes: library.shapes.filter((shape) => props.kinds.includes(shape.kind)) })).filter(
     (library) => library.shapes.length > 0,
   ),
 )
@@ -61,7 +68,7 @@ function pick(shape: FoundShape) {
   open.value = false
   query.value = ''
   rememberShape(shape)
-  emit('pick', shape.kind, shape.technology, shape.shape)
+  emit('pick', shape.kind, shape.technology, shape.shape, shape.icon)
 }
 
 /** Enter in the search takes the first shape found. */
@@ -87,7 +94,7 @@ function pickFirst() {
         <p v-if="found.length === 0" role="status" class="text-muted-foreground px-2 py-3 text-center text-sm">No shape found.</p>
         <button
           v-for="shape in found"
-          :key="`${shape.library} ${shape.label}`"
+          :key="`${shape.library} ${shape.icon ?? shape.label}`"
           type="button"
           role="listitem"
           :aria-label="`Add ${shape.label}`"
@@ -95,7 +102,7 @@ function pickFirst() {
           @click="pick(shape)"
         >
           <span class="kind-chip grid size-7 shrink-0 place-items-center rounded-md" :style="{ '--kind': `var(--kind-${shape.kind})` }">
-            <img v-if="shape.icon" :src="iconUrl(shape.icon)" alt="" class="size-5 rounded-sm bg-white object-contain p-px" />
+            <img v-if="shape.icon" :src="iconUrl(shape.icon)" alt="" loading="lazy" class="size-5 rounded-sm bg-white object-contain p-px" />
             <ShapeGlyph v-else-if="shape.shape" :shape="shape.shape" />
             <component :is="KIND_ICON[shape.kind]" v-else class="size-4" aria-hidden="true" />
           </span>
@@ -107,7 +114,7 @@ function pickFirst() {
         </button>
       </div>
       <TabsRoot v-else v-model="tab" class="flex flex-col">
-        <TabsList aria-label="Shape libraries" class="flex gap-1 border-b p-1.5">
+        <TabsList aria-label="Shape libraries" class="flex flex-wrap gap-1 border-b p-1.5">
           <TabsTrigger
             v-for="library in libraries"
             :key="library.name"
@@ -121,7 +128,7 @@ function pickFirst() {
           <p class="text-muted-foreground px-2 pb-1 text-xs">{{ library.about }}</p>
           <button
             v-for="shape in library.shapes"
-            :key="shape.label"
+            :key="shape.icon ?? shape.label"
             type="button"
             :aria-label="`Add ${shape.label}`"
             class="hover:bg-accent focus-visible:bg-accent flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none"
@@ -129,7 +136,7 @@ function pickFirst() {
           >
             <span class="kind-chip grid size-7 shrink-0 place-items-center rounded-md" :style="{ '--kind': `var(--kind-${shape.kind})` }">
               <!-- A shape with an icon of the library (a language's): shown as it is, on white. -->
-              <img v-if="shape.icon" :src="iconUrl(shape.icon)" alt="" class="size-5 rounded-sm bg-white object-contain p-px" />
+              <img v-if="shape.icon" :src="iconUrl(shape.icon)" alt="" loading="lazy" class="size-5 rounded-sm bg-white object-contain p-px" />
               <ShapeGlyph v-else-if="shape.shape" :shape="shape.shape" />
               <component :is="KIND_ICON[shape.kind]" v-else class="size-4" aria-hidden="true" />
             </span>

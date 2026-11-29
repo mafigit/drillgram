@@ -110,8 +110,8 @@ test('J53 The Flowchart library has the rest of the shapes; a text has no outlin
   // The form offers every shape, in the two groups; the shape is kept.
   await editor.openEditForm('Only words')
   const shape = page.getByRole('form', { name: 'Edit box' }).getByRole('combobox', { name: 'Shape' })
-  await expect(shape.locator('optgroup')).toHaveCount(2)
-  await expect(shape.locator('option')).toHaveCount(66)
+  await expect(shape.locator('optgroup')).toHaveCount(3)
+  await expect(shape.locator('option')).toHaveCount(79)
   await shape.selectOption({ label: 'Comment' })
   await page.getByRole('form', { name: 'Edit box' }).getByRole('button', { name: 'Save' }).click()
   await expect(words.getByTestId('card-shape')).toHaveAttribute('data-shape', 'brace')

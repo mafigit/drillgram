@@ -750,7 +750,8 @@ Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
 7. Drag "Add shape" onto the canvas, let go, name it "Idea"; drag it once more and let go back on
    the toolbar.
 
-Expected: the start diagram is titled "Overview". The tabs are "Basic", "C4" and "Code" (J46); C4 offers
+Expected: the start diagram is titled "Overview". The tabs are "Basic", "Flowchart", "C4", "Code" (J46) and
+"Network" (J75); C4 offers
 "Add Person", "Add Software System", "Add Container" and "Add Component", on every diagram
 alike. The box shows its name and description and no kind line; it has an "Open" button like
 every box, and the key lists "Box". The software system says "Software system" on its last line; the connector is
@@ -1036,7 +1037,7 @@ others a Mermaid flowchart and Miro's Flowchart and Callouts libraries know (tra
 documents and boxes, a disk, a display, comments beside a brace or a bracket, a browser window, a
 data store, a circle with a plus or a cross, a filled circle, an off-page link, an hourglass, a
 lightning bolt, a magnetic tape, a speech bubble). The search finds them all, and a box's form
-lists them in the two groups.
+lists them in groups: Basic, Flowchart, and the Network shapes of J75.
 A text has no outline until it is selected, a comment has a brace only, a data store a line
 above and below. A flowchart's shapes come along on import, written with brackets or by any of
 Mermaid's names (an hourglass, a bolt, a filled or crossed circle too); a fork or join bar and a
@@ -1562,3 +1563,23 @@ no "Deployment" view yet and opens on its first view, "Structure". In step 4 it 
 "Deployment" view, with "Queue" and the title "Online Shop: Deployment"; the breadcrumb leads
 back up through "Online Shop". From the Overview's first view, and from "Flow", which
 "Online Shop" has no view of, it opens on "Structure". The name must be written the same.
+
+## J75 Draw a network
+
+Test: `apps/web/e2e/j75-network-shapes.spec.ts`
+
+1. Open the app, press "Add shape" and look at the "Network" tab.
+2. From there add a "Firewall" "Perimeter", a "Router" "Edge router" and a "Switch" "Core
+   switch"; search "wifi" and add the access point "Office AP".
+3. Connect "Perimeter" to "Edge router" and "Edge router" to "Core switch".
+4. Open the form of "Core switch" and choose "Layer 3 switch"; reload.
+5. Export the diagram as SVG.
+
+Expected: the Network library has the shapes a network drawing is made of, as outlines of our
+own like the other shapes: Router (a flat cylinder with arrows on its top), Switch (a flat box
+with arrows on its top), Layer 3 switch, Firewall (a brick wall), Server, Load balancer,
+Network storage, Wi-Fi access point, Antenna, Workstation (a screen on a stand), Laptop,
+Mobile device, Printer and the Internet (a cloud). A shape with a sign on its top (arrows,
+bricks, waves) keeps its name below the sign. They connect, colour, resize, copy and are kept
+like any other shape; a connector reaches their outline. The form lists them as a group of
+their own, "Network". The SVG export draws them.

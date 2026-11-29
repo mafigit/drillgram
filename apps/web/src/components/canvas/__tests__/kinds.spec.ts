@@ -35,3 +35,34 @@ describe('the search for shapes', () => {
     expect(found('unicorn')).toEqual([])
   })
 })
+
+describe('the Network library', () => {
+  it('has the shapes of a network drawing, each a box with an outline of its own', () => {
+    const network = SHAPE_LIBRARIES.find((library) => library.name === 'Network')!
+    expect(network.shapes.map((shape) => shape.label)).toEqual([
+      'Router',
+      'Switch',
+      'Layer 3 switch',
+      'Firewall',
+      'Server',
+      'Load balancer',
+      'Network storage',
+      'Wi-Fi access point',
+      'Antenna',
+      'Workstation',
+      'Laptop',
+      'Mobile device',
+      'Printer',
+      'Internet',
+    ])
+    expect(network.shapes.every((shape) => shape.kind === 'box' && shape.shape !== undefined)).toBe(true)
+    // The internet is the cloud of the Basic library, under the name a network drawing gives it.
+    expect(network.shapes.at(-1)).toMatchObject({ shape: 'cloud' })
+  })
+
+  it('is found by what its shapes are for', () => {
+    expect(found('wifi')).toEqual(['Network: Wi-Fi access point'])
+    expect(found('firewall')).toEqual(['Network: Firewall'])
+    expect(found('router')).toEqual(['Network: Router'])
+  })
+})

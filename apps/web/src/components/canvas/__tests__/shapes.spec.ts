@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { BOX_SHAPES } from '@drillgram/model'
-import { BASIC_SHAPES, SHAPE_ABOUT, boxShape } from '../shapes'
+import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, boxShape } from '../shapes'
 
 /** Every number of a path, in pairs where they are points (arcs' radii and flags left out). */
 function points(path: string): { x: number; y: number }[] {
@@ -70,6 +70,22 @@ describe('the shapes of a box', () => {
     expect(new Set(labels).size).toBe(labels.length)
     expect(BASIC_SHAPES.every((shape) => BOX_SHAPES.includes(shape))).toBe(true)
     expect(new Set(BASIC_SHAPES).size).toBe(BASIC_SHAPES.length)
+  })
+
+  it('of a network are a library of their own, apart from Basic', () => {
+    expect(NETWORK_SHAPES).toHaveLength(13)
+    expect(NETWORK_SHAPES.every((shape) => BOX_SHAPES.includes(shape) && !BASIC_SHAPES.includes(shape))).toBe(true)
+  })
+
+  it('of a network carry their sign on top, above the name: arrows, bricks, waves', () => {
+    for (const shape of ['router', 'switch', 'layer3Switch', 'firewall', 'server', 'loadBalancer', 'networkStorage', 'accessPoint', 'antenna'] as const) {
+      const { lines, inset } = boxShape(shape, 220, 120)
+      expect(lines.length, shape).toBeGreaterThanOrEqual(2)
+      expect(inset.top, shape).toBeGreaterThanOrEqual(28)
+    }
+    // A screen on a stand: the name on the screen, clear of the stand.
+    expect(boxShape('workstation', 220, 120).inset.bottom).toBeGreaterThan(12)
+    expect(boxShape('laptop', 220, 120).inset.bottom).toBeGreaterThan(8)
   })
 
   it('draw no two shapes alike', () => {

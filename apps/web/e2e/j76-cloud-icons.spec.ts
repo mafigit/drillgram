@@ -26,7 +26,7 @@ test('J76 Each cloud has a library of its icons; a shape from it is its icon wit
 
   // Found by name, it is a box that shows its icon large, the name under it.
   await page.getByRole('searchbox', { name: 'Search shapes' }).fill('lambda')
-  await page.getByRole('list', { name: 'Shapes found' }).getByRole('listitem', { name: 'Add AWS Lambda', exact: true }).click()
+  await page.getByRole('list', { name: 'Shapes found' }).getByRole('listitem', { name: 'Add AWS Lambda (AWS)', exact: true }).click()
   const form = page.getByRole('form', { name: 'New box' })
   await expect(form.getByRole('combobox', { name: 'Shape' })).toHaveValue('icon')
   await form.getByRole('textbox', { name: 'Title' }).fill('Resize images')

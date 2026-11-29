@@ -71,6 +71,12 @@ function pick(shape: FoundShape) {
   emit('pick', shape.kind, shape.technology, shape.shape, shape.icon)
 }
 
+/**
+ * What a shape found is called. One of a cloud's library (J76) says its library: the clouds
+ * share names with each other and with ours (Azure's "Table" beside the Basic table).
+ */
+const foundName = (shape: FoundShape) => (shape.shape === 'icon' && shape.icon ? `Add ${shape.label} (${shape.library})` : `Add ${shape.label}`)
+
 /** Enter in the search takes the first shape found. */
 function pickFirst() {
   if (found.value[0]) pick(found.value[0])
@@ -97,7 +103,7 @@ function pickFirst() {
           :key="`${shape.library} ${shape.icon ?? shape.label}`"
           type="button"
           role="listitem"
-          :aria-label="`Add ${shape.label}`"
+          :aria-label="foundName(shape)"
           class="hover:bg-accent focus-visible:bg-accent flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none"
           @click="pick(shape)"
         >

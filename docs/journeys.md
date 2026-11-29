@@ -1597,7 +1597,9 @@ Test: `apps/web/e2e/j76-cloud-icons.spec.ts`
 
 Expected: after Network come a library for each cloud whose icons the app has (J36): "AWS",
 "Azure", "Google Cloud", "Kubernetes" and "Cloudflare", each with its icons by name, shown as
-they are. AWS's group icons are not among them: they belong on frames. A shape from one of them is a box with the shape "Icon":
+they are. AWS's group icons are not among them: they belong on frames. Found by the search, a
+cloud's shape says its library ("Add Table (Azure)"), as the clouds share names with each other
+and with the Basic shapes. A shape from one of them is a box with the shape "Icon":
 the icon stands large above the name, with no outline around them until the card is
 selected; the icon's name is said under the pointer. It connects, is kept and exported like any
 box: the export draws the icon above the name. Any box can take the shape "Icon" (Basic) and

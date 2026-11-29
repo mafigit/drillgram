@@ -213,7 +213,8 @@ Project started 2026-11-03.
   `packages/layout/docs/placement-port.md`.
 - Connectors (J25): every connector runs around the cards, along the route the engine lays for
   it, with rounded bends, spread evenly over the room between cards. Every piece is upright or
-  level, never slanted (J30). While a
+  level, never slanted (J30). The ends of the connectors on one side of a card split that side
+  into equal parts (J78), so they do not bunch in its middle. While a
   card is dragged, the connectors are already laid for the place it will land on (7 ms for the
   bookshop landscape).
 - Labels (J28): if the engine puts a label on a card, the editor looks farther away from the

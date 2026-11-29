@@ -212,16 +212,25 @@ done piece by piece.
      to 8 rounds, as a moved line can come to lie on a third. On 600 random layouts TALA
      leaves 346 pairs of routes on one line, this none; none either on 4,000 denser ones.
   2. `follow_lines`: a label moves with the piece of its line it lay beside.
-  3. `clear_labels`: a label under a line, on a card or on another label moves to the nearest
+  3. `spread_ends` (owner's call of 2026-11-29): the ends on one side of a card split it into
+     equal parts, in their order, each moving with the first piece of its line; then
+     `follow_lines` again. A straight line from card to card stays (it would move on the other
+     card too); so does an end whose move would take its line through a card, onto another
+     line, under a label of another connection or back past its next bend, and the others are
+     spread around it. On 600 random layouts 185 of 1,150 sides with two or more ends had two
+     closer than half the even gap; 64 still do, mostly two straight lines between the same
+     two cards.
+  4. `clear_labels`: a label under a line, on a card or on another label moves to the nearest
      place beside its own line, on either side of any of its pieces, that is clear of every
      line, card and other label. Where no such place exists it stays: with three lines 55
      apart no label 183 wide fits between them. On random layouts a third of the cases go
      (153 to 103 in `tests/route.rs`).
-  4. `make_room`: for a label still in the way, lines of other connections that run beside
+  5. `make_room`: for a label still in the way, lines of other connections that run beside
      its own line move aside, to just past the label (the next 16 further). A way is kept
      only if every moved route still ends on the sides of its cards, runs through no card
      and lies on no other line, and no label that was clear comes to lie in the way; of the
-     ways that work, the one that moves the lines least. That takes the 103 down to 69.
+     ways that work, the one that moves the lines least. That takes the 103 down to 67 (69
+     before `spread_ends`).
      What stays: labels where the lines cannot move, as their ends have no room on their
      cards (three lines into one side 220 wide, labels 190 wide), or where a line crosses.
      Kept though no test can tell: a line that crosses the place rules the place out at once

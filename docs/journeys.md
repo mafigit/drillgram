@@ -1627,3 +1627,20 @@ A title left empty is the style's name ("Public subnet"). The key lists each sty
 diagram with its colour. The style is kept, and a change of it is undone like any other. The
 SVG export draws the frame the same, its icon too. Not yet: frames inside frames (a subnet in a
 VPC in a region).
+
+## J78 Connectors spread over the side of a card
+
+Test: `apps/web/e2e/j78-connectors-spread-over-a-side.spec.ts`
+
+1. Open the app and add the software systems "Online Shop", "Billing", "Shipping" and "Stock".
+   They land side by side.
+2. Connect "Online Shop" to "Billing" ("Charges with"), to "Shipping" ("Ships with") and to
+   "Stock" ("Reserves in").
+3. Drag "Billing", "Shipping" and "Stock" below "Online Shop" and to its right, each further
+   down: "Stock" first, then "Billing", "Shipping" last.
+
+Expected: all three connectors leave "Online Shop" at the bottom, and their ends split that side
+into four equal parts, not bunched in its middle. No two of them cross and none runs through a
+card. Where a connector would run through a card, onto another connector or under a label if
+its end moved, that end stays, and the others share the room beside it. A connector straight from
+card to card stays where it is.

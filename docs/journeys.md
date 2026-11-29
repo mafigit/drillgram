@@ -988,6 +988,7 @@ Test: `apps/web/e2e/j52-groups.spec.ts`
 5. Press the name of a frame; double-click it, rename it, reload, delete the group, undo.
 6. Group "Shop" and "Stock", with "Mail" beside them. Drag "Stock" under "Mail"; drag "Mail"
    into the room the frame has under "Shop"; make "Stock" larger towards "Mail".
+7. Group "Shop" as "prod-web", what it is "Deployment Node"; export the diagram as SVG and as PNG.
 
 Expected: the selected cards stand in a dashed frame with its name and, in brackets, what it
 is ("[Deployment Node: Azure App Service]"). The frame is around its cards only and goes with a
@@ -1002,8 +1003,9 @@ holds its own cards only and no two frames overlap. A frame never comes to run o
 is not in it: a card of the frame dragged out lands where its frame stays clear, a card dragged
 into a frame lands outside it, a card is not made so large that its frame reaches another, and
 cards dragged together that would take a frame over another card stay where they were (an error
-card says why). A card that stood in a frame before may stay there. Not yet: the export knows
-nothing of frames.
+card says why). A card that stood in a frame before may stay there. The SVG and the PNG draw each
+frame as the canvas does: dashed, around its cards, with its name and what it is. Not yet: the
+Mermaid and D2 files know nothing of frames.
 
 ## J53 A box with a shape
 

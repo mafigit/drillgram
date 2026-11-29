@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
 import type { Locator } from '@playwright/test'
 
@@ -202,5 +203,53 @@ test('J52 Arrange keeps the cards of a frame together and the frames apart from 
   // One change: one undo puts every card back.
   await editor.undo()
   await expect(editor.groups).toHaveCount(3)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J52 The SVG and the PNG draw the frames, with their names', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  for (const name of ['Shop', 'Stock']) await editor.addElement('Software System', name)
+  await editor.groupCards(['Shop'], 'prod-web', 'Deployment Node')
+
+  // The SVG: a dashed frame with the group's name and, in brackets, what it is.
+  const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+  const drawn = await editor.page.evaluate((text) => {
+    const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
+    const frames = [...doc.querySelectorAll('[data-group]')]
+    const rect = frames[0]?.querySelector('rect')
+    // Where the frame's left side is in the file: the drawing is moved by its group's transform.
+    const shift = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(rect?.closest('g[transform]')?.getAttribute('transform') ?? '')
+    return {
+      frames: frames.length,
+      texts: frames.flatMap((frame) => [...frame.querySelectorAll('text')].map((t) => t.textContent)),
+      dashed: rect?.hasAttribute('stroke-dasharray') ?? false,
+      left: rect && shift ? { x: Number(rect.getAttribute('x')) + Number(shift[1]), y: Number(rect.getAttribute('y')) + Number(shift[2]), height: Number(rect.getAttribute('height')) } : undefined,
+    }
+  }, svg)
+  expect(drawn).toMatchObject({ frames: 1, texts: ['prod-web', '[Deployment Node]'], dashed: true })
+
+  // The PNG, drawn from the same SVG at twice its size: the frame's left side is in it.
+  const png = await readFile(await (await editor.exportAs('PNG')).path())
+  const marked = await editor.page.evaluate(
+    async ({ data, left }) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context = canvas.getContext('2d')!
+      context.drawImage(image, 0, 0)
+      const at = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)].join()
+      const ground = at(1, 1)
+      let marked = 0
+      for (let y = Math.round(left.y * 2) + 60; y < Math.round((left.y + left.height) * 2) - 60; y++) {
+        for (let dx = -2; dx <= 2; dx++) if (at(Math.round(left.x * 2) + dx, y) !== ground) marked++
+      }
+      return marked
+    },
+    { data: png.toString('base64'), left: drawn.left! },
+  )
+  expect(marked).toBeGreaterThan(20)
   expect(consoleErrors).toEqual([])
 })

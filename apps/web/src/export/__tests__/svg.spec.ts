@@ -388,3 +388,52 @@ describe('sticky notes', () => {
     expect([...doc.getElementsByTagName('path')].some((path) => path.getAttribute('fill') === '#bbf7d0')).toBe(true)
   })
 })
+
+describe('a frame around cards (a group)', () => {
+  const FRAMED: Scene = {
+    ...SCENE,
+    groups: [{ name: 'prod-web', type: 'Deployment Node', x: 386, y: 0, width: 248, height: 174 }],
+    key: { ...SCENE.key, groups: true },
+  }
+
+  it('is drawn dashed under the cards, with its name and, in brackets, what it is', () => {
+    const doc = parse(diagramSvg(FRAMED, { measure }))
+    const frames = doc.querySelectorAll('[data-group]')
+    expect(frames).toHaveLength(1)
+    const rect = frames[0]!.querySelector('rect')!
+    expect(rect.getAttribute('stroke-dasharray')).not.toBeNull()
+    expect([...frames[0]!.querySelectorAll('text')].map((t) => t.textContent)).toEqual(['prod-web', '[Deployment Node]'])
+    // Under the cards: drawn before the first card's name.
+    const shop = [...doc.getElementsByTagName('text')].find((t) => t.textContent === 'Online Shop')!
+    expect(frames[0]!.compareDocumentPosition(shop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('has only its name when nobody said what it is', () => {
+    const doc = parse(diagramSvg({ ...FRAMED, groups: [{ ...FRAMED.groups![0]!, type: undefined }] }, { measure }))
+    expect([...doc.querySelector('[data-group]')!.querySelectorAll('text')].map((t) => t.textContent)).toEqual(['prod-web'])
+  })
+
+  it('makes the drawing large enough to hold it', () => {
+    const size = (scene: Scene) => {
+      const root = parse(diagramSvg(scene, { measure })).documentElement
+      return { width: Number(root.getAttribute('width')), height: Number(root.getAttribute('height')) }
+    }
+    const without = size(SCENE)
+    const framed = size({ ...SCENE, groups: [{ name: 'g', x: -100, y: -60, width: 800, height: 300 }] })
+    expect(framed.width).toBeGreaterThan(without.width)
+    expect(framed.height).toBeGreaterThan(without.height)
+  })
+
+  it('cuts a name too long for the frame', () => {
+    const name = 'a-very-long-name-of-a-deployment-node-in-the-cloud'
+    const doc = parse(diagramSvg({ ...FRAMED, groups: [{ ...FRAMED.groups![0]!, name, width: 160 }] }, { measure }))
+    const drawn = doc.querySelector('[data-group] text')!.textContent!
+    expect(drawn.endsWith('…')).toBe(true)
+    expect(measure(drawn)).toBeLessThanOrEqual(160)
+  })
+
+  it('is in the key as "Group"', () => {
+    expect(texts(parse(diagramSvg(FRAMED, { measure })))).toContain('Group')
+    expect(texts(parse(diagramSvg(SCENE, { measure })))).not.toContain('Group')
+  })
+})

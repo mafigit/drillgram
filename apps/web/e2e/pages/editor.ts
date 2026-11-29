@@ -216,7 +216,14 @@ export class DiagramEditor {
       return { x: p.x, y: p.y }
     }, end)
     const outline = await this.pointsOfPath(this.element(card).locator('.card-shape-outline'))
-    return Math.min(...outline.map((p) => Math.hypot(p.x - tip.x, p.y - tip.y)))
+    // To the outline between the points taken along it, not to those points alone: they are 3 px
+    // apart, so along a straight side the nearest one can be 1.5 px off where the line ends.
+    const toPiece = (a: Point, b: Point) => {
+      const [dx, dy] = [b.x - a.x, b.y - a.y]
+      const t = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, ((tip.x - a.x) * dx + (tip.y - a.y) * dy) / (dx * dx + dy * dy)))
+      return Math.hypot(a.x + t * dx - tip.x, a.y + t * dy - tip.y)
+    }
+    return Math.min(...outline.map((p, i) => toPiece(p, outline[(i + 1) % outline.length]!)))
   }
 
   /**

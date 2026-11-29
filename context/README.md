@@ -32,7 +32,7 @@ Project started 2026-11-03.
   inside any other box, and any box can be opened to look inside. No kind says what lives in
   what; there are no diagram types and no System Context diagram. C4 is a shape library.
 - Shapes (J41): "Add shape" in the toolbar opens the shape libraries, one tab each: "Basic" (a
-  plain Box) and "C4". Every shape goes on every diagram; a shape added inside a box is a part
+  plain Box), "Flowchart", "C4", "Code" and "Network" (J75). Every shape goes on every diagram; a shape added inside a box is a part
   of that box and stands in its frame. The tab last used is kept in the browser. The quick menu
   offers the last six shapes picked there or in "Add shape" (kept in the browser), the plain
   Box before any. Dragged onto the canvas, "Add shape" and "Sticky note" put a plain Box or a
@@ -50,13 +50,18 @@ Project started 2026-11-03.
   the views of its box. Inside a box, a card from outside its frame is neither deleted nor
   taken off. Not yet: kinds of views with shapes of their own (deployment nodes that hold
   cards), taking a card off the first view only, and taking an outside card off a view.
-- Shapes (J53): a box can have one of 63 outlines instead of the rectangle (or be a table, J56) (`BOX_SHAPES`):
+- Shapes (J53): a box can have one of 76 outlines instead of the rectangle (or be a table, J56) (`BOX_SHAPES`):
   `shape` on an object of the model, for every kind but person and code. The list covers what a
   Mermaid flowchart and D2 can draw, as far as a name fits inside, and every shape of Miro's
   Basic, Flowchart and Callouts libraries (J67; a junction is `look: 'solid'`, filled). The geometry is our own
   (`canvas/shapes.ts`: paths for a box of any size, used by the canvas and the SVG export);
   nothing is taken from a shape library. Chosen in the
-  Basic or Flowchart library of "Add shape" or in a box's form. D2 writes and reads the ones D2
+  Basic, Flowchart or Network library of "Add shape" or in a box's form.
+- Network shapes (J75): routers, switches, firewalls, servers, load balancers, storage, access
+  points, antennas and the devices people use (`NETWORK_SHAPES`), drawn by us like the others,
+  so they are Apache-2.0 and need no licence of anybody's. A device with a sign (arrows, bricks,
+  waves) has it in a band on its top, `signBand`, and the name below it. The library's
+  "Internet" is the Basic cloud. D2 and Mermaid have no such shapes: they write a plain box. D2 writes and reads the ones D2
   has (a folder is its `package`); the flowchart import keeps a node's shape, written with
   brackets or by name (`a@{ shape: cyl }`, every name and alias of Mermaid 12.3); the Mermaid C4
   export does not write them yet. A connector's route ends at the card's rectangle; its end

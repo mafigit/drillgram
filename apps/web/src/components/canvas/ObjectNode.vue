@@ -200,8 +200,8 @@ function commitText() {
       aria-hidden="true"
     >
       <g transform="translate(0.5 0.5)">
-        <path :d="outline.outline" class="card-shape-outline" :class="outline.look && `is-${outline.look}`" />
-        <path v-for="line in outline.lines" :key="line" :d="line" class="card-shape-line" />
+        <path :d="outline.outline" class="card-shape-outline" :class="[outline.look && `is-${outline.look}`, outline.strong && 'is-strong']" />
+        <path v-for="line in outline.lines" :key="line" :d="line" class="card-shape-line" :class="outline.strong && 'is-strong'" />
       </g>
     </svg>
     <!-- A sticky note stuck on a card has a pin; a line runs from it to that card (DiagramEditor.vue). -->

@@ -354,6 +354,8 @@ function card(card: SceneCard, options: SvgOptions): string {
   // A box with a shape is drawn as its outline, and its text keeps clear of where that comes in,
   // as on the canvas (ObjectNode.vue).
   const outline = outlined
+  // A device of a network is drawn darker: its sign says what it is (shapes.ts, `strong`).
+  const stroke = outline?.strong ? COLOURS['muted-foreground'] : COLOURS.border
   const pad = {
     left: Math.max(CARD.padX, outline ? outline.inset.left + 8 : 0),
     right: Math.max(CARD.padX, outline ? outline.inset.right + 8 : 0),
@@ -366,7 +368,7 @@ function card(card: SceneCard, options: SvgOptions): string {
   const iconsRoom = icons.length > 0 ? icons.length * CARD.iconStep + 14 : 0
   const parts: string[] = [
     outline
-      ? `<g transform="translate(${n(card.x + 0.5)} ${n(card.y + 0.5)})">${outline.look === 'none' ? '' : `<path d="${outline.outline}" fill="${outline.look === 'solid' ? COLOURS.border : fill}" stroke="${outline.look === 'ground' || isNote ? 'none' : COLOURS.border}"/>`}${outline.lines.map((line) => `<path d="${line}" fill="none" stroke="${COLOURS.border}"/>`).join('')}</g>`
+      ? `<g transform="translate(${n(card.x + 0.5)} ${n(card.y + 0.5)})">${outline.look === 'none' ? '' : `<path d="${outline.outline}" fill="${outline.look === 'solid' ? COLOURS.border : fill}" stroke="${outline.look === 'ground' || isNote ? 'none' : stroke}"/>`}${outline.lines.map((line) => `<path d="${line}" fill="none" stroke="${stroke}"/>`).join('')}</g>`
       : `<rect x="${n(card.x + 0.5)}" y="${n(card.y + 0.5)}" width="${n(card.width - 1)}" height="${n(card.height - 1)}" rx="${CARD.radius}" fill="${fill}" stroke="${COLOURS.border}"/>`,
   ]
   if (card.stuckOn !== undefined) parts.push(`<circle data-pin="" cx="${n(card.x + card.width / 2)}" cy="${n(card.y + 2)}" r="8" fill="${COLOURS['note-pin']}"/>`)

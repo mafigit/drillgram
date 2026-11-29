@@ -88,6 +88,10 @@ describe('the shapes of a box', () => {
     expect(boxShape('laptop', 220, 120).inset.bottom).toBeGreaterThan(8)
   })
 
+  it('of a network are drawn in the colour of the text, so that their sign shows', () => {
+    for (const shape of BOX_SHAPES) expect(boxShape(shape, 220, 120).strong, shape).toBe(NETWORK_SHAPES.includes(shape) || undefined)
+  })
+
   it('draw no two shapes alike', () => {
     const drawings = BOX_SHAPES.map((shape) => {
       const { outline, lines, look } = boxShape(shape, 220, 120)

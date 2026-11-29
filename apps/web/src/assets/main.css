@@ -1046,6 +1046,12 @@
   stroke-width: 1;
 }
 
+/* A device of a network (canvas/shapes.ts, `strong`): its sign is what says what it is. */
+.card-shape-outline.is-strong,
+.card-shape-line.is-strong {
+  stroke: color-mix(in oklch, var(--muted-foreground) 75%, transparent);
+}
+
 .vue-flow__node.selected .card-shape-outline {
   stroke: color-mix(in oklch, var(--ring) 60%, transparent);
   stroke-width: 2;

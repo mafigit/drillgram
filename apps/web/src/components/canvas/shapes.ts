@@ -20,6 +20,11 @@ export interface ShapeDrawing {
    * outline is then still the card's extent.
    */
   look?: 'ground' | 'none' | 'solid' | 'note'
+  /**
+   * Drawn in the colour of the text, not of a card's border: a device of a network, whose sign
+   * (arrows, bricks, waves) is what says what it is and would fade in the border's light grey.
+   */
+  strong?: true
 }
 
 /** What each shape is called and is for, for the picker and the form. */
@@ -89,6 +94,19 @@ export const SHAPE_ABOUT: Record<BoxShape, { label: string; about: string }> = {
   speechBubble: { label: 'Speech bubble', about: 'An oval bubble: something said' },
   table: { label: 'Table', about: 'A table with its columns: name, type and key of each' },
   stickyNote: { label: 'Sticky note', about: 'A post-it: dropped on a shape it sticks there and goes where the shape goes' },
+  router: { label: 'Router', about: 'A flat cylinder with arrows on top: joins networks, sends packets on' },
+  switch: { label: 'Switch', about: 'A flat box with arrows on top: the devices of one network meet here' },
+  layer3Switch: { label: 'Layer 3 switch', about: 'A switch that also routes: arrows every way on top' },
+  firewall: { label: 'Firewall', about: 'A brick wall: lets through only what it should' },
+  server: { label: 'Server', about: 'Units of a rack, each with its light: a machine that serves' },
+  loadBalancer: { label: 'Load balancer', about: 'One line in, three out: spreads the load' },
+  networkStorage: { label: 'Network storage', about: 'A row of drives: a NAS or a SAN' },
+  accessPoint: { label: 'Wi-Fi access point', about: 'Waves above a device: wifi, wireless LAN' },
+  antenna: { label: 'Antenna', about: 'A mast that sends waves: a radio link, a cell tower' },
+  workstation: { label: 'Workstation', about: 'A screen on its stand: a PC, a desktop' },
+  laptop: { label: 'Laptop', about: 'A screen over its keyboard: a notebook' },
+  mobile: { label: 'Mobile device', about: 'A phone or a tablet' },
+  printer: { label: 'Printer', about: 'A sheet coming out of a printer' },
 }
 
 /** The shapes of the Basic library; the others stand in the Flowchart library. */
@@ -120,7 +138,64 @@ export const BASIC_SHAPES: BoxShape[] = [
   'tag',
 ]
 
+/** The shapes of the Network library: devices, each with its sign. Neither Basic nor Flowchart. */
+export const NETWORK_SHAPES: BoxShape[] = [
+  'router',
+  'switch',
+  'layer3Switch',
+  'firewall',
+  'server',
+  'loadBalancer',
+  'networkStorage',
+  'accessPoint',
+  'antenna',
+  'workstation',
+  'laptop',
+  'mobile',
+  'printer',
+]
+
 const n = (value: number) => Math.round(value * 100) / 100
+
+/** A line from one point to another with an open head at its end, `head` long. */
+function arrow(x1: number, y1: number, x2: number, y2: number, head: number): string {
+  const length = Math.hypot(x2 - x1, y2 - y1) || 1
+  const [dx, dy] = [(x2 - x1) / length, (y2 - y1) / length]
+  const [bx, by] = [x2 - dx * head, y2 - dy * head]
+  const [px, py] = [-dy * head * 0.6, dx * head * 0.6]
+  return `M${n(x1)} ${n(y1)}L${n(x2)} ${n(y2)}M${n(bx + px)} ${n(by + py)}L${n(x2)} ${n(y2)}L${n(bx - px)} ${n(by - py)}`
+}
+
+/** A small round dot, a light of a device, around x, y. */
+const dot = (x: number, y: number, r = 2) => `M${n(x - r)} ${n(y)}A${r} ${r} 0 1 1 ${n(x + r)} ${n(y)}A${r} ${r} 0 1 1 ${n(x - r)} ${n(y)}`
+
+/** How high the band on top of a network shape is, where its sign stands: the name goes below. */
+const signBand = (h: number) => Math.min(36, h * 0.3)
+
+/** A box with round corners. */
+function rounded(w: number, h: number, r: number): string {
+  return `M${n(r)} 0H${n(w - r)}A${n(r)} ${n(r)} 0 0 1 ${n(w)} ${n(r)}V${n(h - r)}A${n(r)} ${n(r)} 0 0 1 ${n(w - r)} ${n(h)}H${n(r)}A${n(r)} ${n(r)} 0 0 1 0 ${n(h - r)}V${n(r)}A${n(r)} ${n(r)} 0 0 1 ${n(r)} 0Z`
+}
+
+/** Arcs of a wave around x, y, going up (`side` 0), to the left (-1) or to the right (1), at each radius. */
+function waves(x: number, y: number, radii: number[], side: -1 | 0 | 1): string[] {
+  const spread = Math.PI / 4
+  const middle = side === 0 ? -Math.PI / 2 : side === 1 ? 0 : Math.PI
+  return radii.map((r) => {
+    const [a, b] = [middle - spread, middle + spread]
+    return `M${n(x + r * Math.cos(a))} ${n(y + r * Math.sin(a))}A${n(r)} ${n(r)} 0 0 1 ${n(x + r * Math.cos(b))} ${n(y + r * Math.sin(b))}`
+  })
+}
+
+/** A flat box seen from above and the front: its top `t` deep, leaning `s` to the right. */
+function slab(w: number, h: number, t: number, s: number) {
+  return {
+    outline: `M0 ${n(t)}L${n(s)} 0H${n(w)}V${n(h - t)}L${n(w - s)} ${n(h)}H0Z`,
+    edges: `M0 ${n(t)}H${n(w - s)}L${n(w)} 0M${n(w - s)} ${n(t)}V${n(h)}`,
+    /** The middle of the top at height y: the top leans, and what is drawn on it with it. */
+    middle: (y: number) => w / 2 + s / 2 - (s * y) / t,
+  }
+}
 
 /** The cloud, in a box one wide and one high. */
 const CLOUD = [
@@ -164,6 +239,11 @@ const STAR = Array.from({ length: 10 }, (_, at) => {
 
 /** The drawing of a shape for a box `w` wide and `h` high, its top left corner at 0, 0. */
 export function boxShape(shape: BoxShape, w: number, h: number): ShapeDrawing {
+  const drawing = outlineOf(shape, w, h)
+  return NETWORK_SHAPES.includes(shape) ? { ...drawing, strong: true } : drawing
+}
+
+function outlineOf(shape: BoxShape, w: number, h: number): ShapeDrawing {
   const none = { top: 0, right: 0, bottom: 0, left: 0 }
   const box = `M0 0H${n(w)}V${n(h)}H0Z`
   switch (shape) {
@@ -511,6 +591,167 @@ export function boxShape(shape: BoxShape, w: number, h: number): ShapeDrawing {
         lines: [],
         inset: none,
         look: 'note',
+      }
+    }
+    case 'router': {
+      // A flat cylinder; on its top four arrows, two going out and two coming in.
+      const ry = Math.min(18, h * 0.15)
+      const [cx, cy] = [w / 2, ry]
+      const [a, b] = [ry * 0.62, Math.min(ry * 0.62 * 3, w * 0.22)]
+      const head = Math.min(5, ry * 0.4)
+      return {
+        outline: `M0 ${n(ry)}A${n(w / 2)} ${n(ry)} 0 0 1 ${n(w)} ${n(ry)}V${n(h - ry)}A${n(w / 2)} ${n(ry)} 0 0 1 0 ${n(h - ry)}Z`,
+        lines: [
+          `M0 ${n(ry)}A${n(w / 2)} ${n(ry)} 0 0 0 ${n(w)} ${n(ry)}`,
+          arrow(cx + b * 0.2, cy - a * 0.2, cx + b, cy - a, head),
+          arrow(cx - b * 0.2, cy + a * 0.2, cx - b, cy + a, head),
+          arrow(cx - b, cy - a, cx - b * 0.2, cy - a * 0.2, head),
+          arrow(cx + b, cy + a, cx + b * 0.2, cy + a * 0.2, head),
+        ],
+        inset: { ...none, top: 2 * ry, bottom: ry },
+      }
+    }
+    case 'switch':
+    case 'layer3Switch': {
+      // A flat box with arrows on its top: to and fro; a layer 3 switch also up and down.
+      const t = signBand(h)
+      const s = Math.min(t, w * 0.12)
+      const { outline, edges, middle } = slab(w, h, t, s)
+      const head = Math.min(5, t * 0.16)
+      const reach = Math.min(w * 0.2, 44)
+      const [y1, y2] = [t * 0.33, t * 0.67]
+      const signs =
+        shape === 'switch'
+          ? [arrow(middle(y1) - reach, y1, middle(y1) + reach, y1, head), arrow(middle(y2) + reach, y2, middle(y2) - reach, y2, head)]
+          : [
+              arrow(middle(y1) - reach, y1, middle(y1) - 4, y1, head),
+              arrow(middle(y2) - 4, y2, middle(y2) - reach, y2, head),
+              arrow(middle(t / 2) + reach * 0.35, t * 0.85, middle(t / 2) + reach * 0.35, t * 0.15, head),
+              arrow(middle(t / 2) + reach * 0.75, t * 0.15, middle(t / 2) + reach * 0.75, t * 0.85, head),
+            ]
+      return { outline, lines: [edges, ...signs], inset: { ...none, top: t, right: s } }
+    }
+    case 'firewall': {
+      // Three courses of bricks on top, each half a brick on from the one above.
+      const t = signBand(h)
+      const course = t / 3
+      const brick = Math.min(28, w / 6)
+      const joints: string[] = []
+      for (let row = 0; row < 3; row++) {
+        for (let x = row % 2 === 0 ? brick : brick / 2; x < w - 2; x += brick) joints.push(`M${n(x)} ${n(row * course)}V${n((row + 1) * course)}`)
+      }
+      return {
+        outline: box,
+        lines: [`M0 ${n(course)}H${n(w)}M0 ${n(2 * course)}H${n(w)}M0 ${n(t)}H${n(w)}`, joints.join('')],
+        inset: { ...none, top: t },
+      }
+    }
+    case 'server': {
+      // Two units of a rack, each with its light at the left and a slot at the right. Both keep
+      // clear of the button that opens the card, in its top left corner.
+      const t = signBand(h)
+      const unit = t / 2
+      const slot = (y: number) => `M${n(w * 0.55)} ${n(y)}H${n(w - 12)}`
+      return {
+        outline: box,
+        lines: [`M0 ${n(unit)}H${n(w)}M0 ${n(t)}H${n(w)}`, dot(34, unit / 2) + dot(34, unit * 1.5), slot(unit / 2) + slot(unit * 1.5)],
+        inset: { ...none, top: t },
+      }
+    }
+    case 'loadBalancer': {
+      // One line comes in and is spread over three going out.
+      const t = signBand(h)
+      const [cx, cy] = [w / 2, t / 2]
+      const reach = Math.min(40, w * 0.2)
+      const spread = t * 0.3
+      const head = Math.min(5, t * 0.16)
+      const from = cx - reach * 0.2
+      return {
+        outline: box,
+        lines: [
+          `M0 ${n(t)}H${n(w)}`,
+          `M${n(cx - reach)} ${n(cy)}H${n(from)}`,
+          arrow(from, cy, cx + reach, cy - spread, head),
+          arrow(from, cy, cx + reach, cy, head),
+          arrow(from, cy, cx + reach, cy + spread, head),
+        ],
+        inset: { ...none, top: t },
+      }
+    }
+    case 'networkStorage': {
+      // A row of drives standing side by side, and a light at the right; clear of the open button.
+      const t = signBand(h)
+      const drives = Array.from({ length: 6 }, (_, at) => `M${n(34 + at * 9)} ${n(t * 0.22)}V${n(t * 0.78)}`).join('')
+      return { outline: box, lines: [`M0 ${n(t)}H${n(w)}`, drives, dot(w - 14, t / 2)], inset: { ...none, top: t } }
+    }
+    case 'accessPoint': {
+      // A flat device with round corners, waves going up from a point on its top.
+      const t = signBand(h)
+      const r = Math.min(14, h / 5)
+      return {
+        outline: rounded(w, h, r),
+        lines: [dot(w / 2, t * 0.85, 2.5), ...waves(w / 2, t * 0.85, [t * 0.28, t * 0.5, t * 0.72], 0)],
+        inset: { ...none, top: t },
+      }
+    }
+    case 'antenna': {
+      // A mast on a line, waves at both sides of its top.
+      const t = signBand(h)
+      const [cx, top] = [w / 2, t * 0.12]
+      const foot = t * 0.3
+      return {
+        outline: box,
+        lines: [
+          `M0 ${n(t)}H${n(w)}`,
+          `M${n(cx - foot)} ${n(t)}L${n(cx)} ${n(top)}L${n(cx + foot)} ${n(t)}M${n(cx - foot / 2)} ${n((t + top) / 2)}H${n(cx + foot / 2)}`,
+          ...waves(cx, t * 0.4, [t * 0.42, t * 0.62], -1),
+          ...waves(cx, t * 0.4, [t * 0.42, t * 0.62], 1),
+        ],
+        inset: { ...none, top: t },
+      }
+    }
+    case 'workstation': {
+      // A screen on a stand: the name on the screen.
+      const s = Math.min(22, h * 0.2)
+      const [cx, neck, base] = [w / 2, Math.min(16, w * 0.08), Math.min(70, w * 0.4)]
+      const b = Math.min(5, s * 0.3)
+      const g = Math.min(6, h / 16)
+      return {
+        outline: `M0 0H${n(w)}V${n(h - s)}H${n(cx + neck / 2)}V${n(h - b)}H${n(cx + base / 2)}V${n(h)}H${n(cx - base / 2)}V${n(h - b)}H${n(cx - neck / 2)}V${n(h - s)}H0Z`,
+        lines: [`M${n(g)} ${n(g)}H${n(w - g)}V${n(h - s - g)}H${n(g)}Z`],
+        inset: { top: g, right: g, bottom: s + g, left: g },
+      }
+    }
+    case 'laptop': {
+      // A screen over the keyboard, which is a little wider.
+      const k = Math.min(16, w * 0.08)
+      const bh = Math.min(12, h * 0.12)
+      const g = Math.min(6, h / 16)
+      return {
+        outline: `M${n(k)} 0H${n(w - k)}V${n(h - bh)}H${n(w - k / 2)}L${n(w)} ${n(h)}H0L${n(k / 2)} ${n(h - bh)}H${n(k)}Z`,
+        lines: [`M${n(k + g)} ${n(g)}H${n(w - k - g)}V${n(h - bh - g)}H${n(k + g)}Z`, `M${n(w / 2 - 10)} ${n(h - bh / 2)}H${n(w / 2 + 10)}`],
+        inset: { top: g, right: k + g, bottom: bh + g, left: k + g },
+      }
+    }
+    case 'mobile': {
+      // Round corners, a speaker on top, a bar under the screen.
+      const r = Math.min(14, w / 8, h / 6)
+      const e = Math.min(12, h / 8)
+      return {
+        outline: rounded(w, h, r),
+        lines: [`M${n(w / 2 - 8)} ${n(e / 2)}H${n(w / 2 + 8)}`, `M${n(w / 2 - 12)} ${n(h - e / 2)}H${n(w / 2 + 12)}`],
+        inset: { ...none, top: e, bottom: e },
+      }
+    }
+    case 'printer': {
+      // A sheet stands out of the top; a slot near the bottom.
+      const p = Math.min(18, h * 0.18)
+      const q = Math.min(14, h * 0.14)
+      const a = w * 0.25
+      return {
+        outline: `M${n(a)} 0H${n(w - a)}V${n(p)}H${n(w)}V${n(h)}H0V${n(p)}H${n(a)}Z`,
+        lines: [`M${n(a)} ${n(p)}H${n(w - a)}`, `M${n(w * 0.2)} ${n(h - q)}H${n(w * 0.8)}`],
+        inset: { ...none, top: p, bottom: q + 2 },
       }
     }
     case 'table': {

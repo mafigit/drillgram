@@ -3,7 +3,7 @@ import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, SquareIcon, UserIcon
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeTechnology } from './codeLanguages'
 import { BOX_SHAPES } from '@drillgram/model'
 import type { BoxShape, ElementKind } from '@drillgram/model'
-import { BASIC_SHAPES, SHAPE_ABOUT } from './shapes'
+import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT } from './shapes'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
   box: 'Box',
@@ -83,7 +83,7 @@ const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[sh
 /**
  * The shape libraries. Basic has the plain box and the shapes most drawings use; Flowchart the
  * rest of a flowchart's; C4 has C4's elements (c4model.com); Code has a
- * shape per language, for C4's code level. They are all boxes: any of them stands anywhere, holds
+ * shape per language, for C4's code level; Network the devices of a network drawing. They are all boxes: any of them stands anywhere, holds
  * any other and can be opened.
  */
 export const SHAPE_LIBRARIES: ShapeLibrary[] = [
@@ -99,7 +99,7 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
     name: 'Flowchart',
     about: 'The shapes of a flowchart: steps, stores, documents, comments',
     // A sticky note has a button of its own in the toolbar (J69).
-    shapes: BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape) && shape !== 'stickyNote').map(shaped),
+    shapes: BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape) && !NETWORK_SHAPES.includes(shape) && shape !== 'stickyNote').map(shaped),
   },
   {
     name: 'C4',
@@ -119,6 +119,15 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
         variants: language.constructs.map((construct) => ({ word: construct, technology: codeTechnology(language.name, construct) })),
       })),
       { kind: 'code', label: OTHER_LANGUAGE, about: 'Any other language: say what it is in your own words' },
+    ],
+  },
+  {
+    name: 'Network',
+    about: 'The devices of a network: routers, switches, firewalls, servers',
+    shapes: [
+      ...NETWORK_SHAPES.map(shaped),
+      // The internet is the Basic library's cloud, under the name a network drawing gives it.
+      { kind: 'box', label: 'Internet', about: 'A cloud: the internet, a network outside ours', shape: 'cloud' },
     ],
   },
 ]

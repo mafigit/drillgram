@@ -9,7 +9,7 @@ import MarkdownField from './MarkdownField.vue'
 import type { ColumnRow } from './canvas/columns'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON, KIND_LABEL } from './canvas/kinds'
-import { BASIC_SHAPES, SHAPE_ABOUT } from './canvas/shapes'
+import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT } from './canvas/shapes'
 
 // What a new object says: its name and what it does; a C4 container or component also its
 // technology, a C4 person or software system whether it is ours. Shown in the toolbar, or
@@ -97,7 +97,10 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
         <option v-for="shape in BASIC_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
       </optgroup>
       <optgroup label="Flowchart">
-        <option v-for="shape in BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape))" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
+        <option v-for="shape in BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape) && !NETWORK_SHAPES.includes(shape))" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
+      </optgroup>
+      <optgroup label="Network">
+        <option v-for="shape in NETWORK_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
       </optgroup>
     </select>
     <ColumnsField v-if="isTable" v-model="details.columns" @save="emit('add')" />

@@ -84,6 +84,20 @@ export const BOX_SHAPES = [
   'table',
   // A note to stick on another shape: it then goes where that shape goes (`View.attached`).
   'stickyNote',
+  // What a network drawing is made of: the devices, each with its sign (arrows, bricks, waves).
+  'router',
+  'switch',
+  'layer3Switch',
+  'firewall',
+  'server',
+  'loadBalancer',
+  'networkStorage',
+  'accessPoint',
+  'antenna',
+  'workstation',
+  'laptop',
+  'mobile',
+  'printer',
 ] as const
 export type BoxShape = (typeof BOX_SHAPES)[number]
 

@@ -460,3 +460,37 @@ describe('a box with the shape Icon', () => {
   })
 })
 
+
+describe('a frame drawn as a cloud draws it', () => {
+  const subnet = { id: 'awsPublicSubnet', label: 'Public subnet', cloud: 'AWS' as const, colour: '#7aa116', dashed: false, tinted: true as const, icon: 'aws-group-public-subnet' }
+  const STYLED: Scene = {
+    ...SCENE,
+    groups: [{ name: 'Public subnet', x: 386, y: 0, width: 248, height: 174, style: subnet }],
+    key: { ...SCENE.key, groupStyles: [subnet] },
+  }
+  const pictures = new Map([['aws-group-public-subnet', 'data:image/svg+xml;base64,PHN2Zy8+']])
+
+  it('has its colour, its line, its tint and its icon before the name', () => {
+    const doc = parse(diagramSvg(STYLED, { measure, icons: pictures }))
+    const frame = doc.querySelector('[data-group]')!
+    const rect = frame.querySelector('rect')!
+    expect(rect.getAttribute('stroke')).toBe('#7aa116')
+    expect(rect.getAttribute('stroke-dasharray')).toBeNull()
+    expect(rect.getAttribute('fill')).toBe('#7aa116')
+    const icon = frame.querySelector('image')!
+    expect(icon.getAttribute('href')).toBe(pictures.get('aws-group-public-subnet'))
+    const name = frame.querySelector('text')!
+    expect(name.getAttribute('fill')).toBe('#7aa116')
+    expect(Number(name.getAttribute('x'))).toBeGreaterThan(Number(icon.getAttribute('x')) + Number(icon.getAttribute('width')))
+  })
+
+  it('is dashed where the cloud draws it so, and without a picture of its icon has none', () => {
+    const doc = parse(diagramSvg({ ...STYLED, groups: [{ ...STYLED.groups![0]!, style: { ...subnet, dashed: true } }] }, { measure }))
+    expect(doc.querySelector('[data-group] rect')!.getAttribute('stroke-dasharray')).not.toBeNull()
+    expect(doc.querySelector('[data-group] image')).toBeNull()
+  })
+
+  it('is in the key by its name and its cloud', () => {
+    expect(texts(parse(diagramSvg(STYLED, { measure })))).toContain('Public subnet (AWS)')
+  })
+})

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
 
 // J77 Frames as a cloud draws them: docs/journeys.md#j77-frames-as-a-cloud-draws-them
@@ -56,6 +57,14 @@ test('J77 A frame takes the style of a cloud: its colour, its line and its icon'
   await expect(editor.groups.first()).toHaveAttribute('data-style', 'awsPrivateSubnet')
   await page.reload()
   await expect(editor.groups.first()).toHaveAttribute('data-style', 'awsPrivateSubnet')
+
+  // The export draws it the same: its colour and its icon.
+  const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+  const drawn = await page.evaluate((text) => {
+    const frame = new DOMParser().parseFromString(text, 'image/svg+xml').querySelector('[data-group]')!
+    return { stroke: frame.querySelector('rect')!.getAttribute('stroke'), icon: frame.querySelectorAll('image').length }
+  }, svg)
+  expect(drawn).toEqual({ stroke: '#00a4a6', icon: 1 })
 
   // Kubernetes draws a namespace with a dashed line.
   await editor.groupCards(['Mail'], 'jobs')

@@ -1610,7 +1610,8 @@ Test: `apps/web/e2e/j77-cloud-frames.spec.ts`
 1. Open the app and add the boxes "Web", "Worker" and "Mail".
 2. Select "Web" and "Worker", press "Group", choose the style "Public subnet" of AWS and leave
    the title empty.
-3. Double-click the frame's name, choose "Private subnet", save; reload; undo.
+3. Double-click the frame's name, choose "Private subnet", save; undo, redo; reload; export
+   the diagram as SVG.
 4. Group "Mail" as "jobs" with the style "Namespace" of Kubernetes.
 
 Expected: the group's form offers the frames of each cloud beside the plain one: AWS (AWS
@@ -1621,5 +1622,6 @@ Kubernetes (Cluster, Namespace, Node). A frame with a style is drawn in that clo
 it, with a solid or a dashed line as the cloud draws it, some with a tint inside; where the
 cloud has an icon for it, the icon stands at the frame's top left, unchanged, before the name.
 A title left empty is the style's name ("Public subnet"). The key lists each style on the
-diagram with its colour. The style is kept, and a change of it is undone like any other. Not
-yet: frames inside frames (a subnet in a VPC in a region), and the export draws no frames.
+diagram with its colour. The style is kept, and a change of it is undone like any other. The
+SVG export draws the frame the same, its icon too. Not yet: frames inside frames (a subnet in a
+VPC in a region).

@@ -21,6 +21,7 @@ import {
   diagramOfView,
   drillDown,
   editGroup,
+  GROUP_STYLES,
   emptyWorkspace,
   ensureViewInside,
   FRAME,
@@ -1869,6 +1870,30 @@ describe('groups of cards on a view', () => {
     const removed = removeGroup(ws, 'view-1', 'g1')
     expect(removed).toEqual(deployment())
     expect(removeGroup(removed, 'view-1', 'g1')).toBe(removed)
+  })
+
+  it('draws a group as a cloud draws its frames: a style, kept, changed and taken off', () => {
+    let ws = groupCards(deployment(), 'view-1', ['WebApp'], 'Public subnet', '', 'awsPublicSubnet')
+    validateWorkspace(ws)
+    expect(groups(ws)).toEqual([{ id: 'g1', name: 'Public subnet', style: 'awsPublicSubnet', members: ['WebApp'] }])
+    expect(parseWorkspace(serializeWorkspace(ws))).toEqual(ws)
+    // A change that says nothing of the style keeps it: a change saved before there were styles.
+    ws = editGroup(ws, 'view-1', 'g1', 'Subnet A', '')
+    expect(groups(ws)![0]!.style).toBe('awsPublicSubnet')
+    ws = editGroup(ws, 'view-1', 'g1', 'Subnet A', '', 'awsPrivateSubnet')
+    expect(groups(ws)![0]!.style).toBe('awsPrivateSubnet')
+    expect(editGroup(ws, 'view-1', 'g1', 'Subnet A', '', 'awsPrivateSubnet')).toBe(ws)
+    ws = editGroup(ws, 'view-1', 'g1', 'Subnet A', '', '')
+    expect(groups(ws)).toEqual([{ id: 'g1', name: 'Subnet A', members: ['WebApp'] }])
+    // A style nobody knows is none.
+    expect(groups(groupCards(deployment(), 'view-1', ['WebApp'], 'X', '', 'nope' as never))).toEqual([{ id: 'g1', name: 'X', members: ['WebApp'] }])
+    expect(GROUP_STYLES).toContain('k8sNamespace')
+  })
+
+  it('refuses a saved group whose style is not one', () => {
+    const ws = groupCards(deployment(), 'view-1', ['WebApp'], 'X')
+    const bad = { ...ws, views: ws.views.map((v) => (v.id === 'view-1' ? { ...v, groups: [{ ...v.groups![0]!, style: 'nope' }] } : v)) }
+    expect(() => validateWorkspace(bad as Workspace)).toThrow(/style/)
   })
 
   it('refuses a group without a name or without a card of the view', () => {

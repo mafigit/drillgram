@@ -1,0 +1,69 @@
+import { test, expect } from './fixtures.ts'
+
+// J77 Frames as a cloud draws them: docs/journeys.md#j77-frames-as-a-cloud-draws-them
+
+test('J77 A frame takes the style of a cloud: its colour, its line and its icon', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  for (const name of ['Web', 'Worker', 'Mail']) await editor.addElement('Box', name)
+
+  // The form offers the frames of each cloud, in groups.
+  await editor.element('Web').click()
+  await editor.selectAlso('Worker')
+  await page.getByRole('button', { name: 'Group', exact: true }).click()
+  const form = page.getByRole('form', { name: 'Group the selection' })
+  const style = form.getByRole('combobox', { name: 'Style' })
+  expect(await style.locator('optgroup').evaluateAll((all) => all.map((g) => g.getAttribute('label')))).toEqual(['AWS', 'Google Cloud', 'Azure', 'Kubernetes'])
+  expect(await style.locator('optgroup[label="AWS"] option').allTextContents()).toEqual([
+    'AWS Cloud',
+    'AWS account',
+    'Region',
+    'Availability Zone',
+    'VPC',
+    'Public subnet',
+    'Private subnet',
+    'Security group',
+    'Auto Scaling group',
+    'Corporate data center',
+  ])
+  await style.selectOption({ label: 'Public subnet' })
+  // No title: the frame is named after its style.
+  await form.getByRole('button', { name: 'Group', exact: true }).click()
+
+  const subnet = editor.group('Public subnet')
+  await expect(subnet).toHaveAttribute('data-style', 'awsPublicSubnet')
+  await expect(subnet).toHaveCSS('border-top-style', 'solid')
+  await expect(subnet).toHaveCSS('border-top-color', 'rgb(122, 161, 22)')
+  const icon = subnet.getByRole('img', { name: 'Public subnet' })
+  await expect(icon).toBeVisible()
+  await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+  const name = (await subnet.getByRole('button', { name: 'Group Public subnet' }).boundingBox())!
+  expect((await icon.boundingBox())!.x).toBeLessThan(name.x + 4)
+  await expect(editor.key).toContainText('Public subnet')
+
+  // Changed in its form, kept, undone.
+  await subnet.getByRole('button', { name: 'Group Public subnet' }).dblclick()
+  const edit = page.getByRole('form', { name: 'Edit the group' })
+  await expect(edit.getByRole('combobox', { name: 'Style' })).toHaveValue('awsPublicSubnet')
+  await edit.getByRole('combobox', { name: 'Style' }).selectOption({ label: 'Private subnet' })
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(editor.groups.first()).toHaveAttribute('data-style', 'awsPrivateSubnet')
+  await expect(editor.groups.first()).toHaveCSS('border-top-color', 'rgb(0, 164, 166)')
+  await editor.undo()
+  await expect(editor.groups.first()).toHaveAttribute('data-style', 'awsPublicSubnet')
+  await editor.redo()
+  await expect(editor.groups.first()).toHaveAttribute('data-style', 'awsPrivateSubnet')
+  await page.reload()
+  await expect(editor.groups.first()).toHaveAttribute('data-style', 'awsPrivateSubnet')
+
+  // Kubernetes draws a namespace with a dashed line.
+  await editor.groupCards(['Mail'], 'jobs')
+  await editor.group('jobs').getByRole('button', { name: 'Group jobs' }).dblclick()
+  await edit.getByRole('combobox', { name: 'Style' }).selectOption({ label: 'Namespace' })
+  await edit.getByRole('button', { name: 'Save' }).click()
+  const jobs = editor.group('jobs')
+  await expect(jobs).toHaveAttribute('data-style', 'k8sNamespace')
+  await expect(jobs).toHaveCSS('border-top-style', 'dashed')
+  await expect(jobs.getByRole('img', { name: 'Namespace' })).toBeVisible()
+  await expect(editor.key).toContainText('Namespace')
+  expect(consoleErrors).toEqual([])
+})

@@ -1602,3 +1602,24 @@ the icon stands large above the name, with no outline around them until the card
 selected; the icon's name is said under the pointer. It connects, is kept and exported like any
 box: the export draws the icon above the name. Any box can take the shape "Icon" (Basic) and
 then shows its icon large; until it has one, a dashed square stands where it will go.
+
+## J77 Frames as a cloud draws them
+
+Test: `apps/web/e2e/j77-cloud-frames.spec.ts`
+
+1. Open the app and add the boxes "Web", "Worker" and "Mail".
+2. Select "Web" and "Worker", press "Group", choose the style "Public subnet" of AWS and leave
+   the title empty.
+3. Double-click the frame's name, choose "Private subnet", save; reload; undo.
+4. Group "Mail" as "jobs" with the style "Namespace" of Kubernetes.
+
+Expected: the group's form offers the frames of each cloud beside the plain one: AWS (AWS
+Cloud, AWS account, Region, Availability Zone, VPC, Public subnet, Private subnet, Security
+group, Auto Scaling group, Corporate data center), Google Cloud (Project, Region, Zone, VPC
+network, Subnet), Azure (Subscription, Resource group, Region, Virtual network, Subnet) and
+Kubernetes (Cluster, Namespace, Node). A frame with a style is drawn in that cloud's colour for
+it, with a solid or a dashed line as the cloud draws it, some with a tint inside; where the
+cloud has an icon for it, the icon stands at the frame's top left, unchanged, before the name.
+A title left empty is the style's name ("Public subnet"). The key lists each style on the
+diagram with its colour. The style is kept, and a change of it is undone like any other. Not
+yet: frames inside frames (a subnet in a VPC in a region), and the export draws no frames.

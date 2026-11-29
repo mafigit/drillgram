@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.ts'
 
 // J22 Focus on one object: docs/journeys.md#j22-focus-on-one-object
-test('J22 Clicking an object fades everything it is not directly connected to', async ({ editor }) => {
+test('J22 Clicking an object fades everything it is not directly connected to, its connectors flow', async ({ editor }) => {
   await editor.open()
   await editor.addElement('Person', 'Customer')
   await editor.addElement('Software System', 'Online Shop')
@@ -26,6 +26,19 @@ test('J22 Clicking an object fades everything it is not directly connected to', 
   await expect(editor.relationship('Buys in')).toHaveCSS('opacity', '1')
   await expect(editor.relationship('Sends invoices for')).not.toHaveCSS('opacity', '1')
 
+  // The selected card's connectors show which way they run: dashes along the line, from its
+  // source to its target (the path is the connector's own, which ends at the arrowhead).
+  const flow = editor.relationship('Buys in').getByTestId('connection-flow')
+  await expect(flow).toHaveCount(1)
+  expect(await flow.getAttribute('d')).toBe(await editor.relationship('Buys in').locator('path.vue-flow__edge-path').getAttribute('d'))
+  await expect(flow).not.toHaveCSS('stroke-dasharray', 'none')
+  await expect(editor.relationship('Sends invoices for').getByTestId('connection-flow')).toHaveCount(0)
+
+  // Its other end selected, the connector flows the same way.
+  await editor.element('Customer').click()
+  await expect(flow).toHaveCount(1)
+
   await editor.clickCanvas()
   await expectAllClear()
+  await expect(editor.canvas.getByTestId('connection-flow')).toHaveCount(0)
 })

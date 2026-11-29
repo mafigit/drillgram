@@ -405,8 +405,10 @@ Test: `apps/web/e2e/j22-focus-on-one-object.spec.ts`
 4. Click the empty canvas.
 
 Expected: after the click on "Online Shop", it and "Customer" and the relationship between them
-stay clear; "Mail Server", "Billing" and their relationship fade. After the click on the canvas
-everything is clear again.
+stay clear; "Mail Server", "Billing" and their relationship fade. The relationship of the
+selected card shows which way it runs: dashes flow along it from "Customer" to "Online Shop",
+also with "Customer" selected (with reduced motion they stand still). After the click on the
+canvas everything is clear again and nothing flows.
 
 ## J23 Cards snap to a free place
 

@@ -1993,13 +1993,14 @@ function exportScene(): Scene {
     connectors,
     tethers: tethers.value.map(({ from, to }) => ({ from, to })),
     boundary: boundary.value,
-    groups: groupFrames.value.map(({ name, type, x, y, width, height }) => ({ name, ...(type && { type }), x, y, width, height })),
+    groups: groupFrames.value.map(({ name, type, style, x, y, width, height }) => ({ name, ...(type && { type }), ...(style && { style }), x, y, width, height })),
     key: {
       kinds: keyKinds.value,
       external: nodes.value.some((n) => n.data.external),
       relationships: links.value.length > 0,
       toFrame: boundaryLinks.value.length > 0,
-      groups: groupFrames.value.length > 0,
+      groups: groupFrames.value.some((frame) => !frame.style),
+      groupStyles: [...new Map(groupFrames.value.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()],
     },
   }
 }

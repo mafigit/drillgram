@@ -144,7 +144,8 @@ Project started 2026-11-03.
   region, virtual network and subnet, Kubernetes' cluster, namespace and node. How each looks
   (colour, solid or dashed, a tint, the cloud's icon for it) is the app's, in
   `canvas/groupStyles.ts`; the icons are those of the icon library, unchanged. A title left
-  empty is the style's name. The key lists each style on the view. A `groupEdited` event
+  empty is the style's name. The key lists each style on the view, and the SVG and PNG export
+  draw the frame and its key the same (the icon as a picture in the file). A `groupEdited` event
   without a style (as all before 2026-11-29) keeps the one the frame has. Not yet: frames inside
   frames (a subnet in a VPC in a region): a card stands in one frame only.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an

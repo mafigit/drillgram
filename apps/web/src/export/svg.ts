@@ -4,6 +4,7 @@ import type { BoxShape, ElementKind, LineColour, FillColour, Point, TableColumn 
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shapes'
+import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { COLOURS } from './palette'
 
 // The diagram as an SVG file of its own: what the canvas shows, drawn again with plain shapes and
@@ -54,6 +55,8 @@ export interface SceneGroup {
   name: string
   /** What it is ("Deployment Node"), shown in brackets under the name. */
   type?: string
+  /** How a cloud draws it (J77, canvas/groupStyles.ts); dashed and grey without. */
+  style?: GroupStyleLook
   x: number
   y: number
   width: number
@@ -72,7 +75,7 @@ export interface Scene {
   /** The lines from each sticky note that is stuck on a card to that card. */
   tethers?: readonly { from: Point; to: Point }[]
   /** What the key lists: only what is on the diagram. */
-  key: { kinds: readonly ElementKind[]; external: boolean; relationships: boolean; toFrame?: boolean; groups?: boolean }
+  key: { kinds: readonly ElementKind[]; external: boolean; relationships: boolean; toFrame?: boolean; groups?: boolean; groupStyles?: readonly GroupStyleLook[] }
 }
 
 export interface SvgOptions {
@@ -495,14 +498,23 @@ function boundary(frame: NonNullable<Scene['boundary']>, measure: SvgOptions['me
 }
 
 /** A group's frame as the canvas draws it (.card-group in assets/main.css): dashed, its name at the top left. */
-function groupFrame(frame: SceneGroup, measure: SvgOptions['measure']): string {
+function groupFrame(frame: SceneGroup, options: SvgOptions): string {
+  const { measure } = options
+  const style = frame.style
+  // A cloud's frame has its icon at the top left, as on the canvas; the name stands after it.
+  const icon = style?.icon !== undefined ? options.icons?.get(style.icon) : undefined
+  const indent = icon ? 26 : 0
   // The name has the frame's width less the room of its × on the canvas, and its own padding.
-  const room = frame.width - 48
-  const at = { x: frame.x + 12, y: frame.y + 12 }
+  const room = frame.width - 48 - indent
+  const at = { x: frame.x + 12 + indent, y: frame.y + 12 }
+  const line = style
+    ? `fill="${style.colour}" fill-opacity="${style.tinted ? 0.07 : 0}" stroke="${style.colour}" stroke-width="1.5"${style.dashed ? ' stroke-dasharray="6 4"' : ''}`
+    : `fill="${COLOURS.foreground}" fill-opacity="0.025" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.55" stroke-dasharray="4 3"`
   return [
     '<g data-group="">',
-    `<rect x="${n(frame.x + 0.5)}" y="${n(frame.y + 0.5)}" width="${n(frame.width - 1)}" height="${n(frame.height - 1)}" rx="16" fill="${COLOURS.foreground}" fill-opacity="0.025" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.55" stroke-dasharray="4 3"/>`,
-    text({ x: at.x, y: at.y, text: truncate(frame.name, room, FONT.groupName, measure), font: FONT.groupName, size: 12, weight: 600, fill: COLOURS.foreground, anchor: 'start' }),
+    `<rect x="${n(frame.x + 0.5)}" y="${n(frame.y + 0.5)}" width="${n(frame.width - 1)}" height="${n(frame.height - 1)}" rx="16" ${line}/>`,
+    icon ? `<image x="${n(frame.x + 6)}" y="${n(frame.y + 6)}" width="24" height="24" preserveAspectRatio="xMidYMid meet" href="${icon}"/>` : '',
+    text({ x: at.x, y: at.y, text: truncate(frame.name, room, FONT.groupName, measure), font: FONT.groupName, size: 12, weight: 600, fill: style?.colour ?? COLOURS.foreground, anchor: 'start' }),
     frame.type
       ? text({
           x: at.x,
@@ -538,6 +550,13 @@ function keyEntries(key: Scene['key']): { sign: (x: number, y: number) => string
       sign: (x, y) =>
         `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" fill="${COLOURS.foreground}" fill-opacity="0.025" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.55" stroke-dasharray="4 3"/>`,
       words: 'Group',
+    })
+  }
+  for (const style of key.groupStyles ?? []) {
+    entries.push({
+      sign: (x, y) =>
+        `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" fill="${style.colour}" fill-opacity="${style.tinted ? 0.07 : 0}" stroke="${style.colour}" stroke-width="1.5"${style.dashed ? ' stroke-dasharray="4 3"' : ''}/>`,
+      words: `${style.label} (${style.cloud})`,
     })
   }
   const line = (width: number, colour: string) => (x: number, y: number) =>
@@ -620,7 +639,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     `<g transform="${shift}">`,
     scene.boundary ? boundary(scene.boundary, measure) : '',
     // The frames of groups under the connectors and the cards, as on the canvas.
-    ...(scene.groups ?? []).map((g) => groupFrame(g, measure)),
+    ...(scene.groups ?? []).map((g) => groupFrame(g, options)),
     // Connectors under the cards, their labels over the lines, as on the canvas.
     ...scene.connectors.map((c) => connector(c, measure)),
     ...(scene.tethers ?? []).map(

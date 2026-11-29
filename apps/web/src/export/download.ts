@@ -36,7 +36,8 @@ async function fetchAsDataUrl(url: string, type: string): Promise<string> {
 
 /** The icons of the cards as `data:` URLs. One that does not load is left out of the file. */
 async function iconPictures(scene: Scene): Promise<Map<string, string>> {
-  const names = [...new Set(scene.cards.flatMap((card) => card.icons))]
+  // A cloud's frame (J77) has its icon too.
+  const names = [...new Set([...scene.cards.flatMap((card) => card.icons), ...(scene.groups ?? []).flatMap((group) => group.style?.icon ?? [])])]
   const pictures = await Promise.all(
     names.map((name) =>
       fetchAsDataUrl(iconUrl(name), 'image/svg+xml').catch((error: unknown) => {

@@ -429,6 +429,30 @@
   opacity: 0.15;
 }
 
+/* The connectors of a selected card flow (canvas/ConnectionEdge.vue): dots run along the line
+   from its source to its target. With reduced motion they stand still; the arrowhead still says
+   the way. */
+.connection-flow {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 12;
+  pointer-events: none;
+}
+
+@keyframes connection-flow {
+  to {
+    stroke-dashoffset: -12.1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .connection-flow {
+    animation: connection-flow 700ms linear infinite;
+  }
+}
+
 /* Arrange. While the engine works ("thinking") the cards shuffle on the spot and the connectors
    step back; then ("gliding") every card moves to its new place, one a little after the other,
    and the connectors come back when the cards are there. */

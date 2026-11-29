@@ -32,6 +32,8 @@ export type ObjectNode = Node<
 export type ConnectionEdge = Edge<
   {
     labelling: boolean
+    /** A card at one of its ends is selected: dashes flow along it, from source to target. */
+    flowing?: boolean
     /** The colour of the line; the usual grey without. */
     colour?: LineColour
     /** The points the connector runs through, from the layout engine. */

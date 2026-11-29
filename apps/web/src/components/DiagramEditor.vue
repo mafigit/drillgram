@@ -1703,18 +1703,22 @@ const faded = computed(() => {
   const selected = new Set(nodes.value.filter((n) => n.selected).map((n) => n.id))
   const clear = new Set(selected)
   const edges = new Set<string>()
+  // The connectors of a selected card flow, from source to target: which way they run.
+  const flowing = new Set<string>()
   if (selected.size > 0) {
     // A sticky note and the card it is stuck on are clear together.
     for (const [note, on] of Object.entries(view.value.attached ?? {})) {
       if (selected.has(note) || selected.has(on)) clear.add(note).add(on)
     }
     for (const link of links.value) {
-      if (selected.has(link.from) || selected.has(link.to)) clear.add(link.from).add(link.to)
-      else edges.add(link.id)
+      if (selected.has(link.from) || selected.has(link.to)) {
+        clear.add(link.from).add(link.to)
+        flowing.add(link.id)
+      } else edges.add(link.id)
     }
   }
   const cards = selected.size === 0 ? [] : nodes.value.map((n) => n.id).filter((id) => !clear.has(id))
-  return { cards: new Set(cards), edges }
+  return { cards: new Set(cards), edges, flowing }
 })
 provide(CANVAS_FADED, computed(() => faded.value.cards))
 
@@ -1738,7 +1742,7 @@ const edges = computed<ConnectionEdge[]>(() => {
     focusable: false,
     ariaLabel: `${name.get(from)} to ${name.get(to)}${label ? `: ${label}` : ''}`,
     domAttributes: { 'data-testid': 'relationship', ...(colour && { 'data-colour': colour }) } as ConnectionEdge['domAttributes'],
-    data: { labelling: labelling.value === id, colour, ...routes.value.get(id) },
+    data: { labelling: labelling.value === id, colour, flowing: faded.value.flowing.has(id), ...routes.value.get(id) },
   }))
 })
 

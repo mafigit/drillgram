@@ -175,7 +175,8 @@ Project started 2026-11-03.
   and software systems, 10 containers, 4 components and 37 relationships
   (`packages/model/src/diagram/examples.ts`, built with the model's own editing functions).
 - Focus (J22): clicking a card keeps it, its connectors and the cards at their other ends clear
-  and fades the rest; clicking the empty canvas ends it.
+  and fades the rest; its connectors show which way they run, dots flowing from source to
+  target (still with reduced motion). Clicking the empty canvas ends it.
 - Layout engine: `packages/layout`, a Rust port of TALA compiled to WebAssembly (389 KB, 126 KB compressed). Ported:
   the nearest free place for a card that keeps its gaps, TALA's connector router
   with its label placement (`RouteEdges`: all six slices), one move of a card as TALA's

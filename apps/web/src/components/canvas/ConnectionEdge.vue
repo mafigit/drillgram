@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, ref } from 'vue'
 import { useElementSize } from '@vueuse/core'
-import { BaseEdge, EdgeLabelRenderer, storeToRefs, useInternalNode, useVueFlowStore } from '@xyflow/vue'
+import { BaseEdge, EdgeLabelRenderer, EdgeText, storeToRefs, useInternalNode, useVueFlowStore } from '@xyflow/vue'
 import type { EdgeProps, InternalNode } from '@xyflow/vue'
 import { Trash2Icon } from '@lucide/vue'
 import { LINE_COLOURS } from '@drillgram/model'
@@ -93,14 +93,25 @@ const formStyle = computed(() => {
     <BaseEdge
       :id="id"
       :path="line.path"
+      :marker-end="markerEnd"
+      :style="data?.colour ? { stroke: `var(--line-${data.colour})` } : undefined"
+    />
+    <!-- Which way it runs, while a card at one end is selected: over the line, under the label. -->
+    <path
+      v-if="data?.flowing"
+      data-testid="connection-flow"
+      class="connection-flow"
+      :d="line.path"
+      :style="data?.colour ? { stroke: `var(--line-${data.colour})` } : undefined"
+    />
+    <EdgeText
+      v-if="label"
+      :x="line.labelX"
+      :y="line.labelY"
       :label="label"
-      :label-x="line.labelX"
-      :label-y="line.labelY"
       label-show-bg
       :label-bg-padding="[6, 3]"
       :label-bg-border-radius="4"
-      :marker-end="markerEnd"
-      :style="data?.colour ? { stroke: `var(--line-${data.colour})` } : undefined"
     />
     <EdgeLabelRenderer v-if="data?.labelling && actions">
       <form

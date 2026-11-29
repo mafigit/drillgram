@@ -15,10 +15,13 @@ const props = defineProps<{
   /** The frames the view has, to join one. Not asked for when a frame is edited. */
   existing?: { id: string; name: string }[]
   /** The frame being changed: the form starts with what it says. */
-  edit?: { name: string; type?: string; style?: GroupStyle }
+  edit?: { name: string; type?: string; style?: GroupStyle; parent?: string }
+  /** The frames a frame that is changed can stand in (J79): not itself, nor one inside it. */
+  frames?: { id: string; name: string }[]
 }>()
 const emit = defineEmits<{
-  submit: [name: string, what: string, style: GroupStyle | '']
+  /** `parent` only when a frame is changed: the frame it stands in, `''` none. */
+  submit: [name: string, what: string, style: GroupStyle | '', parent?: string]
   remove: []
 }>()
 
@@ -28,6 +31,7 @@ const joined = ref(NEW)
 const name = ref(props.edit?.name ?? '')
 const what = ref(props.edit?.type ?? '')
 const style = ref<GroupStyle | ''>(props.edit?.style ?? '')
+const parent = ref(props.edit?.parent ?? '')
 const joining = computed(() => joined.value !== NEW)
 // A frame with a style needs no title of its own: it is then named after its style.
 const ready = computed(() => joining.value || name.value.trim() !== '' || style.value !== '')
@@ -36,7 +40,7 @@ const styles = GROUP_STYLE_CLOUDS.map((cloud) => ({ cloud, styles: GROUP_STYLES.
 function submit() {
   if (!ready.value) return
   if (joining.value) emit('submit', joined.value, '', '')
-  else emit('submit', name.value.trim() || GROUP_STYLE[style.value as GroupStyle].label, what.value, style.value)
+  else emit('submit', name.value.trim() || GROUP_STYLE[style.value as GroupStyle].label, what.value, style.value, ...(props.edit ? [parent.value] : []))
 }
 </script>
 
@@ -59,6 +63,10 @@ function submit() {
         <optgroup v-for="group in styles" :key="group.cloud" :label="group.cloud">
           <option v-for="each in group.styles" :key="each" :value="each">{{ GROUP_STYLE[each].label }}</option>
         </optgroup>
+      </select>
+      <select v-if="edit" v-model="parent" aria-label="Inside" title="The frame it stands in" class="border-input bg-background h-9 rounded-lg border px-2 text-sm outline-none">
+        <option value="">No frame</option>
+        <option v-for="frame in frames ?? []" :key="frame.id" :value="frame.id">{{ frame.name }}</option>
       </select>
     </template>
     <div class="flex items-center gap-2">

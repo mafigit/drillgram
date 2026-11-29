@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, watch } from 'vue'
-import { Panel, storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
+import { Panel, getViewportForBounds, storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
 import { KeyboardIcon, MaximizeIcon, MinusIcon, PlusIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -24,11 +24,13 @@ const props = defineProps<{
   corner?: { width: number; height: number }
   /** The open diagram draws a frame around its cards (an opened box): a fit leaves room for it. */
   framed?: boolean
+  /** The frames around cards (groups, J52 and J79), which reach out past their cards: a fit shows them whole. */
+  frames?: readonly { x: number; y: number; width: number; height: number }[]
   /** Cards to show big enough to work on, clear of `room` px at the bottom of the canvas (the tour's card on a phone). */
   near?: { ids: string[]; room: number }
 }>()
 
-const { zoomIn, zoomOut, fitView, getNode, getNodes, setCenter } = useVueFlow()
+const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
 const { transform, dimensions, vueFlowRef } = storeToRefs(useVueFlowStore())
 
 /** The whole diagram on the canvas, clear of the title, the toolbar and the minimap (fit.ts). */
@@ -39,7 +41,14 @@ function fit() {
     width: typeof node.width === 'number' ? node.width : CARD.width,
     height: typeof node.height === 'number' ? node.height : CARD.height,
   }))
-  return fitView({ padding: fitPadding(cards, dimensions.value, { framed: props.framed, corner: props.corner }), maxZoom: 1 })
+  const padding = fitPadding([...cards, ...(props.frames ?? [])], dimensions.value, { framed: props.framed, corner: props.corner })
+  // Frames reach further than their cards (their names stand above them): then their bounds.
+  if (!props.frames?.length || cards.length === 0) return fitView({ padding, maxZoom: 1 })
+  const all = [...cards, ...props.frames]
+  const x = Math.min(...all.map((box) => box.x))
+  const y = Math.min(...all.map((box) => box.y))
+  const bounds = { x, y, width: Math.max(...all.map((box) => box.x + box.width)) - x, height: Math.max(...all.map((box) => box.y + box.height)) - y }
+  return setViewport(getViewportForBounds(bounds, dimensions.value.width, dimensions.value.height, 0.2, 1, padding))
 }
 
 /**

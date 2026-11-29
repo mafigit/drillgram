@@ -1653,7 +1653,7 @@ Test: `apps/web/e2e/j79-nested-frames.spec.ts`
 2. Press the name of "Public subnet", then that of "Private subnet" with Shift; press "Group"
    and choose the style "VPC".
 3. Press the name of the VPC and group it as a "Region".
-4. Move "Web" down; Arrange.
+4. Move "Web" down; Arrange; fit the diagram to the screen.
 5. Double-click the name of "Private subnet", choose "Inside: No frame" and save; reload.
 6. Delete the VPC frame with its ×; export the diagram as SVG.
 
@@ -1662,7 +1662,8 @@ frame's cards to what is selected. Grouping cards that make up whole frames puts
 whole, in the new frame, instead of taking the cards out of them; a card that is not a whole
 frame leaves its frame for the new one, as before. A frame is drawn around its cards and the
 frames in it, with room above them for its name, and under the frames in it. Moving a card moves
-every frame around it, and no card outside a frame may come into it at any depth. Arrange keeps
+every frame around it, and no card outside a frame may come into it at any depth. "Fit to
+screen" shows the frames whole, names and all. Arrange keeps
 each frame whole, the frames in it too. Its form says which frame it stands in ("Inside") and
 moves it out or into another, never into itself or a frame in it. Deleted, a frame leaves its
 cards and the frames in it to the frame around it. The export draws the frames the same, an

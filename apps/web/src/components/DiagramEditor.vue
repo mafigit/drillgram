@@ -45,13 +45,16 @@ import {
   eventView,
   fitsOnView,
   groupFramesStayClear,
+  cardsWithin,
+  frameBoxes,
+  framesWithin,
   openView,
   liftedConnections,
   placeableObjects,
   viewTitle,
   viewsOf,
 } from '@drillgram/model'
-import type { BoxShape, Diagram, ElementKind, GroupStyle, ObjectDetails, Point, Size, WorkspaceEvent } from '@drillgram/model'
+import type { BoxShape, Diagram, ElementKind, GroupStyle, ObjectDetails, Point, Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { GROUP_STYLE } from './canvas/groupStyles'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -799,24 +802,36 @@ const boundary = computed(() => {
 // name on them. A frame is drawn around its cards where they are now, a dragged one included,
 // so it goes with them; it is no card itself. A press on its name selects its cards, a
 // double-click opens it.
-const groupFrames = computed(() =>
-  (view.value.groups ?? []).flatMap((group) => {
-    const cards = nodes.value
-      .filter((node) => group.members.includes(node.id))
-      .map((node) => ({
+// The frames of the groups, where the cards are now (a dragged one too): each around its cards
+// and the frames that stand in it (J79, `frameBoxes`). An outer frame first, so that it is drawn
+// under those in it.
+const groupFrames = computed(() => {
+  const groups = view.value.groups ?? []
+  const now = Object.fromEntries(
+    nodes.value.map((node) => [
+      node.id,
+      {
         ...node.position,
         width: typeof node.width === 'number' ? node.width : CARD.width,
         height: typeof node.height === 'number' ? node.height : CARD.height,
-      }))
-    if (cards.length === 0) return []
-    const x = Math.min(...cards.map((card) => card.x)) - GROUP_FRAME.side
-    const y = Math.min(...cards.map((card) => card.y)) - GROUP_FRAME.top
-    const right = Math.max(...cards.map((card) => card.x + card.width)) + GROUP_FRAME.side
-    const bottom = Math.max(...cards.map((card) => card.y + card.height)) + GROUP_FRAME.bottom
-    const style = group.style && { id: group.style, ...GROUP_STYLE[group.style] }
-    return [{ id: group.id, name: group.name, type: group.type, style, members: group.members, x, y, width: right - x, height: bottom - y }]
-  }),
-)
+      },
+    ]),
+  )
+  const boxes = frameBoxes(view.value, now)
+  const depth = (group: ViewGroup): number => {
+    let found = 0
+    for (let at = group.parent; at !== undefined && found < groups.length; at = groups.find((g) => g.id === at)?.parent) found++
+    return found
+  }
+  return groups
+    .flatMap((group) => {
+      const box = boxes.get(group.id)
+      if (!box) return []
+      const style = group.style && { id: group.style, ...GROUP_STYLE[group.style] }
+      return [{ id: group.id, name: group.name, type: group.type, style, parent: group.parent, depth: depth(group), members: group.members, ...box }]
+    })
+    .sort((a, b) => a.depth - b.depth)
+})
 
 // Sticky notes (J69): a note dropped on a card sticks there and goes where the card goes. A
 // dashed line runs from it to that card, under the cards, where they are now (a dragged one too).
@@ -857,25 +872,34 @@ function ungroupSelected() {
   dispatch({ type: 'cardsUngrouped', view: viewId.value, objects: selected.value })
 }
 
-function selectGroup(groupId: string) {
-  const members = view.value.groups?.find((group) => group.id === groupId)?.members
-  if (!members) return
-  selectNext = [...members]
+/** A frame's name pressed: every card in it is selected, at any depth (J79); with Shift (or Ctrl, Cmd) besides what is. */
+function selectGroup(groupId: string, besides = false) {
+  const groups = view.value.groups ?? []
+  if (!groups.some((group) => group.id === groupId)) return
+  const cards = cardsWithin(groups, groupId)
+  selectNext = besides ? [...new Set([...selected.value, ...cards])] : cards
   rebuildNodes()
 }
 
 /** The frame that is being changed, and where on the screen its form floats. */
 const groupEditing = ref<{ id: string; at: Point }>()
 const groupEdited = computed(() => view.value.groups?.find((group) => group.id === groupEditing.value?.id))
+/** The frames a frame can be put in (J79): every other one but those that stand in it. */
+function groupsOutside(groupId: string): { id: string; name: string }[] {
+  const groups = view.value.groups ?? []
+  const within = framesWithin(groups, groupId)
+  return groups.filter((group) => !within.has(group.id)).map(({ id, name }) => ({ id, name }))
+}
 const groupEditStyle = computed(() => {
   const at = groupEditing.value?.at
   if (!at) return undefined
   const within = (value: number, room: number) => Math.max(8, Math.min(value, room - 8))
-  return { left: `${within(at.x, window.innerWidth - 290)}px`, top: `${within(at.y + 12, window.innerHeight - 200)}px` }
+  // Room for the whole form below the point: title, what it is, style, where it stands, buttons.
+  return { left: `${within(at.x, window.innerWidth - 290)}px`, top: `${within(at.y + 12, window.innerHeight - 290)}px` }
 })
 
-function saveGroup(name: string, what: string, style: GroupStyle | '') {
-  if (groupEditing.value) dispatch({ type: 'groupEdited', view: viewId.value, group: groupEditing.value.id, name, what, style })
+function saveGroup(name: string, what: string, style: GroupStyle | '', parent?: string) {
+  if (groupEditing.value) dispatch({ type: 'groupEdited', view: viewId.value, group: groupEditing.value.id, name, what, style, ...(parent !== undefined && { parent }) })
   groupEditing.value = undefined
 }
 
@@ -1440,38 +1464,68 @@ const GROUP_BLOCK = {
 /**
  * Arrange cards, the frames around some of them (groups) kept whole: the cards of each frame are
  * laid out among themselves first, then every frame is one card among the others, as large as
- * its cards with the frame around them, and its cards move with it. A frame of which only some
- * cards are arranged is no block: those cards are arranged as any other.
+ * its cards with the frame around them, and its cards move with it. A frame inside a frame (J79)
+ * is such a card inside the one around it, laid out first. A frame of which only some cards are
+ * arranged is no block: those cards are arranged as any other.
  */
 async function arrangeWithGroups(
   cards: (Box & { id: string })[],
   connections: { from: string; to: string; label?: Size }[],
 ): Promise<(Box & { id: string })[]> {
   const asked = new Set(cards.map((card) => card.id))
-  const whole = (view.value.groups ?? []).filter((group) => group.members.every((id) => asked.has(id)))
+  const groups = view.value.groups ?? []
+  const whole = groups.filter((group) => {
+    const all = cardsWithin(groups, group.id)
+    return all.length > 0 && all.every((id) => asked.has(id))
+  })
   if (whole.length === 0) return (await arrangeInBackground({ cards, connections })).cards
-  const blockOf = new Map<string, string>()
-  const inside = new Map<string, (Box & { id: string })[]>()
-  const blocks: (Box & { id: string })[] = []
-  for (const group of whole) {
-    const block = `\u0000group ${group.id}`
-    const members = cards.filter((card) => group.members.includes(card.id))
-    const among = connections.filter((link) => group.members.includes(link.from) && group.members.includes(link.to))
-    const laid = members.length > 1 ? (await arrangeInBackground({ cards: members, connections: among })).cards : members
-    const x = Math.min(...laid.map((card) => card.x)) - GROUP_BLOCK.side
-    const y = Math.min(...laid.map((card) => card.y)) - GROUP_BLOCK.top
-    const right = Math.max(...laid.map((card) => card.x + card.width)) + GROUP_BLOCK.side
-    const bottom = Math.max(...laid.map((card) => card.y + card.height)) + GROUP_BLOCK.bottom
-    blocks.push({ id: block, x, y, width: right - x, height: bottom - y })
-    // Where each card stands in its block.
-    inside.set(block, laid.map((card) => ({ ...card, x: card.x - x, y: card.y - y })))
-    for (const member of members) blockOf.set(member.id, block)
+  const isWhole = new Set(whole.map((group) => group.id))
+  const blockId = (group: ViewGroup) => `\u0000group ${group.id}`
+
+  /**
+   * Cards and frames laid out side by side, each frame a block that brings its cards along: the
+   * cards where they land, and what was laid out (the cards and the frames' blocks).
+   */
+  async function lay(own: (Box & { id: string })[], frames: ViewGroup[]): Promise<{ cards: (Box & { id: string })[]; items: Box[] }> {
+    const blocks = await Promise.all(frames.map(block))
+    const holder = new Map<string, string>()
+    frames.forEach((frame) => cardsWithin(groups, frame.id).forEach((id) => holder.set(id, blockId(frame))))
+    const here = new Set([...own.map((card) => card.id), ...holder.keys()])
+    const end = (id: string) => holder.get(id) ?? id
+    const between = connections
+      .filter((link) => here.has(link.from) && here.has(link.to))
+      .map((link) => ({ ...link, from: end(link.from), to: end(link.to) }))
+      .filter((link) => link.from !== link.to)
+    const items = [...own, ...blocks.map((b) => b.box)]
+    const placed = items.length > 1 ? (await arrangeInBackground({ cards: items, connections: between })).cards : items
+    const inside = new Map(blocks.map((b) => [b.box.id, b.inside]))
+    return {
+      cards: placed.flatMap((item) => inside.get(item.id)?.map((card) => ({ ...card, x: item.x + card.x, y: item.y + card.y })) ?? [item]),
+      items: placed,
+    }
   }
-  const end = (id: string) => blockOf.get(id) ?? id
-  const outer = [...cards.filter((card) => !blockOf.has(card.id)), ...blocks]
-  const between = connections.map((link) => ({ ...link, from: end(link.from), to: end(link.to) })).filter((link) => link.from !== link.to)
-  const placed = outer.length > 1 ? (await arrangeInBackground({ cards: outer, connections: between })).cards : outer
-  return placed.flatMap((card) => inside.get(card.id)?.map((member) => ({ ...member, x: card.x + member.x, y: card.y + member.y })) ?? [card])
+
+  /** A frame as one block: its cards and the frames in it laid out, the frame's room around them. */
+  async function block(group: ViewGroup): Promise<{ box: Box & { id: string }; inside: (Box & { id: string })[] }> {
+    const { cards: laid, items } = await lay(
+      cards.filter((card) => group.members.includes(card.id)),
+      whole.filter((g) => g.parent === group.id),
+    )
+    const x = Math.min(...items.map((item) => item.x)) - GROUP_BLOCK.side
+    const y = Math.min(...items.map((item) => item.y)) - GROUP_BLOCK.top
+    const right = Math.max(...items.map((item) => item.x + item.width)) + GROUP_BLOCK.side
+    const bottom = Math.max(...items.map((item) => item.y + item.height)) + GROUP_BLOCK.bottom
+    return {
+      box: { id: blockId(group), x, y, width: right - x, height: bottom - y },
+      // Where each card stands in its block.
+      inside: laid.map((card) => ({ ...card, x: card.x - x, y: card.y - y })),
+    }
+  }
+
+  // A card of a frame that is not whole is arranged as any other.
+  const loose = cards.filter((card) => !whole.some((group) => group.members.includes(card.id)))
+  const outermost = whole.filter((group) => group.parent === undefined || !isWhole.has(group.parent))
+  return (await lay(loose, outermost)).cards
 }
 
 async function arrange(signal?: AbortSignal, boxIds?: string[]) {
@@ -1993,6 +2047,7 @@ function exportScene(): Scene {
     connectors,
     tethers: tethers.value.map(({ from, to }) => ({ from, to })),
     boundary: boundary.value,
+    // Outer frames first (`groupFrames` keeps that order), so the export draws them under the frames in them.
     groups: groupFrames.value.map(({ name, type, style, x, y, width, height }) => ({ name, ...(type && { type }), ...(style && { style }), x, y, width, height })),
     key: {
       kinds: keyKinds.value,
@@ -2212,7 +2267,7 @@ const keyKinds = computed(() =>
             :groups="groupFrames.some((frame) => !frame.style)"
             :group-styles="[...new Map(groupFrames.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()]"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : undefined" :framed="boundary !== undefined" :near="tourNear" />
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : undefined" :framed="boundary !== undefined" :frames="groupFrames" :near="tourNear" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
           <CanvasToolDrop @drop="onToolDropped" />
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />
@@ -2264,7 +2319,7 @@ const keyKinds = computed(() =>
                   title="Press to select its cards, double-click to change it"
                   class="nodrag nopan hover:bg-accent/60 pointer-events-auto absolute top-1 flex flex-col items-start rounded-md px-1.5 py-0.5 text-left"
                   :class="frame.style?.icon ? 'left-8 max-w-[calc(100%-62px)]' : 'left-1.5 max-w-[calc(100%-36px)]'"
-                  @click.stop="selectGroup(frame.id)"
+                  @click.stop="(event: MouseEvent) => selectGroup(frame.id, event.shiftKey || event.ctrlKey || event.metaKey)"
                   @dblclick.stop="(event: MouseEvent) => locked || (groupEditing = { id: frame.id, at: { x: event.clientX, y: event.clientY } })"
                 >
                   <strong class="card-group-name max-w-full truncate text-xs leading-tight font-semibold">{{ frame.name }}</strong>
@@ -2472,7 +2527,7 @@ const keyKinds = computed(() =>
       <Teleport to="body">
         <div v-if="groupEditing && groupEdited" class="fixed inset-0 z-50" @pointerdown.self="groupEditing = undefined">
           <div class="float-panel bg-popover text-popover-foreground absolute rounded-2xl border p-2.5 shadow-xl" :style="groupEditStyle">
-            <GroupForm :key="groupEditing.id" :edit="groupEdited" @submit="saveGroup" @remove="deleteGroup" />
+            <GroupForm :key="groupEditing.id" :edit="groupEdited" :frames="groupsOutside(groupEditing.id)" @submit="saveGroup" @remove="deleteGroup" />
           </div>
         </div>
         <div v-if="editing" class="fixed inset-0 z-50" @pointerdown.self="editing = undefined">

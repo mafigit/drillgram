@@ -146,8 +146,16 @@ Project started 2026-11-03.
   `canvas/groupStyles.ts`; the icons are those of the icon library, unchanged. A title left
   empty is the style's name. The key lists each style on the view, and the SVG and PNG export
   draw the frame and its key the same (the icon as a picture in the file). A `groupEdited` event
-  without a style (as all before 2026-11-29) keeps the one the frame has. Not yet: frames inside
-  frames (a subnet in a VPC in a region): a card stands in one frame only.
+  without a style (as all before 2026-11-29) keeps the one the frame has.
+- Frames inside frames (J79): a group can stand in another group of its view (`ViewGroup.parent`);
+  it then may hold no card of its own. Its frame is around its cards and the frames in it
+  (`frameBoxes`, used by the canvas, the export and `groupFramesStayClear`), and no card comes
+  into a frame it does not stand in at any depth (`cardsWithin`). A new group made of cards that
+  are whole frames takes those frames in whole; any other card leaves its frame, as before. A
+  frame's name selects every card in it, Shift adds; its form has "Inside" to move it (never into
+  itself, `framesWithin`). A frame left with nothing goes, and so may those around it (`pruned`);
+  a deleted frame leaves its cards and frames to the one around it. "Arrange" lays out the
+  innermost frames first, each a block in the one around it. Agents' group tools do not nest yet.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
   on "Close" or with the next change (`composables/useErrors.ts`, `ErrorCards.vue` in `App.vue`).

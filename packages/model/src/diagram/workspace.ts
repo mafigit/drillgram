@@ -44,7 +44,12 @@ export interface ViewGroup {
   type?: string
   /** How it is drawn, when as a cloud draws such a frame (a VPC, a subnet); dashed and plain without. */
   style?: GroupStyle
-  /** Ids of the objects whose cards it holds: one at least, each placed on the view. */
+  /** The frame of the same view it stands in, when it stands in one (a subnet in a VPC, J79). */
+  parent?: string
+  /**
+   * Ids of the objects whose cards it holds itself, each placed on the view: one at least,
+   * unless a frame stands in it.
+   */
   members: string[]
 }
 
@@ -694,30 +699,79 @@ export function groupFramesStayClear(view: View, changed: Readonly<Record<string
   return [...framesInTheWay(view, changed)].every((pair) => before.has(pair))
 }
 
-/** Each card in the way of a frame of a group it is not in, as `<group id> <card id>`. */
-function framesInTheWay(view: View, changed: Readonly<Record<string, Point & Partial<Size>>>): Set<string> {
-  const box = (id: string) => {
-    const size = cardSize(view, id)
-    const to = Object.hasOwn(changed, id) ? changed[id]! : undefined
-    const at = to ?? view.positions[id]!
-    return { x: at.x, y: at.y, width: to?.width ?? size.width, height: to?.height ?? size.height }
+/** Where a card of a view is, and how large: where `changed` puts it, else where it stands. */
+function cardBox(view: View, id: string, changed: Readonly<Record<string, Point & Partial<Size>>>): Point & Size {
+  const size = cardSize(view, id)
+  const to = Object.hasOwn(changed, id) ? changed[id]! : undefined
+  const at = to ?? view.positions[id]!
+  return { x: at.x, y: at.y, width: to?.width ?? size.width, height: to?.height ?? size.height }
+}
+
+/**
+ * The frame of each group of a view, by its id: around its cards and the frames that stand in
+ * it (J79), with `GROUP_FRAME` at its sides, so an outer frame has room for its name above the
+ * frames inside it. With `changed`, where the cards are then (a drag, a resize). A group with
+ * nothing placed in it has none.
+ */
+export function frameBoxes(view: View, changed: Readonly<Record<string, Point & Partial<Size>>> = {}): Map<string, Point & Size> {
+  const groups = view.groups ?? []
+  const boxes = new Map<string, Point & Size>()
+  const seen = new Set<string>()
+  const frameOf = (group: ViewGroup): (Point & Size) | undefined => {
+    if (boxes.has(group.id)) return boxes.get(group.id)
+    // A saved frame inside itself (refused by `validateWorkspace`) ends here, not in a loop.
+    if (seen.has(group.id)) return undefined
+    seen.add(group.id)
+    const inside = [
+      ...group.members.filter((id) => view.positions[id] !== undefined).map((id) => cardBox(view, id, changed)),
+      ...groups.filter((g) => g.parent === group.id).flatMap((g) => frameOf(g) ?? []),
+    ]
+    if (inside.length === 0) return undefined
+    const x = Math.min(...inside.map((b) => b.x)) - GROUP_FRAME.side
+    const y = Math.min(...inside.map((b) => b.y)) - GROUP_FRAME.top
+    const right = Math.max(...inside.map((b) => b.x + b.width)) + GROUP_FRAME.side
+    const bottom = Math.max(...inside.map((b) => b.y + b.height)) + GROUP_FRAME.bottom
+    const box = { x, y, width: right - x, height: bottom - y }
+    boxes.set(group.id, box)
+    return box
   }
+  for (const group of groups) frameOf(group)
+  return boxes
+}
+
+/** The ids of a frame and of every frame that stands in it, at any depth. */
+export function framesWithin(groups: readonly ViewGroup[], id: string): Set<string> {
+  const found = new Set([id])
+  for (let more = true; more; ) {
+    more = false
+    for (const group of groups) {
+      if (group.parent !== undefined && found.has(group.parent) && !found.has(group.id)) {
+        found.add(group.id)
+        more = true
+      }
+    }
+  }
+  return found
+}
+
+/** The cards in a frame: its own and those of the frames in it, at any depth. */
+export function cardsWithin(groups: readonly ViewGroup[], id: string): string[] {
+  const frames = framesWithin(groups, id)
+  return groups.filter((group) => frames.has(group.id)).flatMap((group) => group.members)
+}
+
+/** Each card in the way of a frame it does not stand in (at any depth), as `<group id> <card id>`. */
+function framesInTheWay(view: View, changed: Readonly<Record<string, Point & Partial<Size>>>): Set<string> {
   // A note stuck on a card may lie over frames as over cards.
   const cards = Object.keys(view.positions)
     .filter((id) => view.attached?.[id] === undefined)
-    .map((id) => ({ id, ...box(id) }))
+    .map((id) => ({ id, ...cardBox(view, id, changed) }))
+  const groups = view.groups ?? []
   const found = new Set<string>()
-  for (const group of view.groups ?? []) {
-    const own = cards.filter((card) => group.members.includes(card.id))
-    if (own.length === 0) continue
-    const x = Math.min(...own.map((card) => card.x)) - GROUP_FRAME.side
-    const y = Math.min(...own.map((card) => card.y)) - GROUP_FRAME.top
-    const right = Math.max(...own.map((card) => card.x + card.width)) + GROUP_FRAME.side
-    const bottom = Math.max(...own.map((card) => card.y + card.height)) + GROUP_FRAME.bottom
-    const frame = { x, y }
-    const frameSize = { width: right - x, height: bottom - y }
+  for (const [id, frame] of frameBoxes(view, changed)) {
+    const within = new Set(cardsWithin(groups, id))
     for (const card of cards) {
-      if (!group.members.includes(card.id) && !apart(card, card, frame, frameSize)) found.add(`${group.id} ${card.id}`)
+      if (!within.has(card.id) && !apart(card, card, frame, frame)) found.add(`${id} ${card.id}`)
     }
   }
   return found
@@ -729,12 +783,27 @@ function withGroups(view: View, groups: ViewGroup[]): View {
   return groups.length > 0 ? { ...rest, groups } : rest
 }
 
-/** Groups without some cards; a group left without a card is gone. */
+/** Groups without some cards; a group left with neither a card nor a frame is gone (`pruned`). */
 function without(groups: readonly ViewGroup[], cards: ReadonlySet<string>): ViewGroup[] {
-  return groups.flatMap((group) => {
-    const members = group.members.filter((id) => !cards.has(id))
-    return members.length === 0 ? [] : [members.length === group.members.length ? group : { ...group, members }]
-  })
+  return pruned(
+    groups.map((group) => {
+      const members = group.members.filter((id) => !cards.has(id))
+      return members.length === group.members.length ? group : { ...group, members }
+    }),
+  )
+}
+
+/**
+ * Groups without those that hold nothing: no card and no frame. A frame that goes can leave the
+ * frame around it empty, which then goes too. What stays is the same object as before.
+ */
+function pruned(groups: readonly ViewGroup[]): ViewGroup[] {
+  let left = [...groups]
+  for (;;) {
+    const empty = left.filter((group) => group.members.length === 0 && !left.some((g) => g.parent === group.id))
+    if (empty.length === 0) return left
+    left = left.filter((group) => !empty.includes(group))
+  }
 }
 
 /**
@@ -759,17 +828,56 @@ export function groupCards(ws: Workspace, viewId: string, objectIds: readonly st
   if (!view || trimmed === '' || cards.length === 0) return ws
   const old = view.groups ?? []
   const joined = old.find((group) => group.name === trimmed)
-  const said = type?.trim()
-  const rest = without(old.filter((group) => group !== joined), new Set(cards))
-  const members = [...(joined?.members ?? []), ...cards.filter((id) => !joined?.members.includes(id))]
-  if (joined && members.length === joined.members.length && rest.length === old.length - 1) return ws
+  if (joined) {
+    // Joining a frame that is there: the cards leave theirs for it.
+    const moved = old.map((group) =>
+      group === joined
+        ? { ...group, members: [...group.members, ...cards.filter((id) => !group.members.includes(id))] }
+        : group.members.some((id) => cards.includes(id))
+          ? { ...group, members: group.members.filter((id) => !cards.includes(id)) }
+          : group,
+    )
+    const groups = pruned(moved)
+    if (JSON.stringify(groups) === JSON.stringify(old)) return ws
+    return { ...ws, views: replaceView(ws, withGroups(view, groups)) }
+  }
+  // A new frame. A frame all of whose cards are grouped (at any depth) comes into it whole,
+  // with the frames in it (J79); any other card leaves its frame for the new one.
+  const chosen = new Set(cards)
+  const whole = new Set(
+    old.filter((group) => {
+      const all = cardsWithin(old, group.id)
+      return all.length > 0 && all.every((id) => chosen.has(id))
+    }).map((group) => group.id),
+  )
+  const wrapped = old.filter((group) => whole.has(group.id) && !(group.parent !== undefined && whole.has(group.parent)))
+  const inWrapped = new Set(wrapped.flatMap((group) => cardsWithin(old, group.id)))
+  const loose = cards.filter((id) => !inWrapped.has(id))
+  // Around frames that stood in the same frame, with cards of that frame or none: it stands
+  // there too (a VPC made around two subnets of a region stays in the region). A card alone
+  // takes the new frame nowhere: it leaves its own, as ever.
+  const homes = new Set([...wrapped.map((group) => group.parent), ...loose.map((id) => old.find((group) => group.members.includes(id))?.id)])
+  const parent = wrapped.length > 0 && homes.size === 1 ? [...homes][0] : undefined
   const numbers = old.map((group) => Number(/^g(\d+)$/.exec(group.id)?.[1] ?? 0))
-  const group: ViewGroup = joined
-    ? { ...joined, members }
-    : { id: `g${Math.max(0, ...numbers) + 1}`, name: trimmed, ...(said && { type: said }), ...(isGroupStyle(style) && { style }), members }
+  const id = `g${Math.max(0, ...numbers) + 1}`
+  const said = type?.trim()
+  const group: ViewGroup = {
+    id,
+    name: trimmed,
+    ...(said && { type: said }),
+    ...(isGroupStyle(style) && { style }),
+    ...(parent !== undefined && { parent }),
+    members: loose,
+  }
+  const moved = old.map((g) =>
+    wrapped.includes(g)
+      ? { ...g, parent: id }
+      : g.members.some((member) => loose.includes(member))
+        ? { ...g, members: g.members.filter((member) => !loose.includes(member)) }
+        : g,
+  )
   // In the order the view had them, a new one last.
-  const groups = joined ? old.flatMap((g) => (g === joined ? [group] : rest.filter((r) => r.id === g.id))) : [...rest, group]
-  return { ...ws, views: replaceView(ws, withGroups(view, groups)) }
+  return { ...ws, views: replaceView(ws, withGroups(view, pruned([...moved, group]))) }
 }
 
 /** Take cards out of the frames they stand in on a view. A frame goes with its last card. */
@@ -784,26 +892,57 @@ export function ungroupCards(ws: Workspace, viewId: string, objectIds: readonly 
 /**
  * Give a frame another name and say what it is; `type` empty: say it no longer. `style` draws it
  * as a cloud's frame, `''` as the plain one; left out, it keeps its style (as a change saved
- * before frames had styles does).
+ * before frames had styles does). `parent` puts it in another frame of the view (J79), `''` in
+ * none; left out, it stays where it stands. Never in itself or in a frame inside it.
  */
-export function editGroup(ws: Workspace, viewId: string, groupId: string, name: string, type: string, style?: GroupStyle | ''): Workspace {
+export function editGroup(
+  ws: Workspace,
+  viewId: string,
+  groupId: string,
+  name: string,
+  type: string,
+  style?: GroupStyle | '',
+  parent?: string,
+): Workspace {
   const view = findView(ws, viewId)
   const group = view?.groups?.find((g) => g.id === groupId)
   const trimmed = name.trim()
   const said = type.trim()
   if (!view || !group || trimmed === '') return ws
   const drawn = style === undefined ? group.style : isGroupStyle(style) ? style : undefined
-  if (trimmed === group.name && said === (group.type ?? '') && drawn === group.style) return ws
-  const { type: _old, style: _style, members, ...rest } = group
-  const edited: ViewGroup = { ...rest, name: trimmed, ...(said && { type: said }), ...(drawn && { style: drawn }), members }
-  return { ...ws, views: replaceView(ws, withGroups(view, view.groups!.map((g) => (g === group ? edited : g)))) }
+  const within = parent === undefined || parent === '' ? undefined : parent
+  if (within !== undefined && (!view.groups!.some((g) => g.id === within) || framesWithin(view.groups!, group.id).has(within))) return ws
+  const standsIn = parent === undefined ? group.parent : within
+  if (trimmed === group.name && said === (group.type ?? '') && drawn === group.style && standsIn === group.parent) return ws
+  const { type: _old, style: _style, parent: _parent, members, ...rest } = group
+  const edited: ViewGroup = {
+    ...rest,
+    name: trimmed,
+    ...(said && { type: said }),
+    ...(drawn && { style: drawn }),
+    ...(standsIn !== undefined && { parent: standsIn }),
+    members,
+  }
+  // A frame it leaves may hold nothing then: it goes.
+  return { ...ws, views: replaceView(ws, withGroups(view, pruned(view.groups!.map((g) => (g === group ? edited : g))))) }
 }
 
-/** Take a frame away. Its cards stay where they stand. */
+/**
+ * Take a frame away. Its cards stay where they stand; when it stood in another frame, its cards
+ * and the frames in it are that frame's now (J79), else they stand in none.
+ */
 export function removeGroup(ws: Workspace, viewId: string, groupId: string): Workspace {
   const view = findView(ws, viewId)
-  if (!view?.groups?.some((g) => g.id === groupId)) return ws
-  return { ...ws, views: replaceView(ws, withGroups(view, view.groups.filter((g) => g.id !== groupId))) }
+  const gone = view?.groups?.find((g) => g.id === groupId)
+  if (!view || !gone) return ws
+  const groups = view.groups!.flatMap((g): ViewGroup[] => {
+    if (g === gone) return []
+    if (g.id === gone.parent) return [{ ...g, members: [...g.members, ...gone.members] }]
+    if (g.parent !== gone.id) return [g]
+    const { parent: _parent, ...rest } = g
+    return [gone.parent === undefined ? rest : { ...rest, parent: gone.parent }]
+  })
+  return { ...ws, views: replaceView(ws, withGroups(view, pruned(groups))) }
 }
 
 /** Room the frame of a diagram's object takes around its cards, and the gap to a card outside it. */
@@ -1561,7 +1700,20 @@ export function validateWorkspace(ws: Workspace): void {
       if (group.style !== undefined && !isGroupStyle(group.style)) {
         throw new DiagramFormatError(`View ${view.id} has a group with an unknown style: ${String(group.style)}`)
       }
-      if (group.members.length === 0) throw new DiagramFormatError(`View ${view.id} has a group without cards`)
+      if (group.parent !== undefined) {
+        if (typeof group.parent !== 'string' || !view.groups!.some((g) => isObject(g) && g.id === group.parent)) {
+          throw new DiagramFormatError(`View ${view.id} has a group that stands in a frame that is not there: ${group.id}`)
+        }
+        // Up from it, never back to it.
+        const above = new Set<string>()
+        for (let at: string | undefined = group.parent; at !== undefined; at = view.groups!.find((g) => g.id === at)?.parent) {
+          if (at === group.id || above.has(at)) throw new DiagramFormatError(`View ${view.id} has a group inside itself: ${group.id}`)
+          above.add(at)
+        }
+      }
+      if (group.members.length === 0 && !view.groups!.some((g) => isObject(g) && g.parent === group.id)) {
+        throw new DiagramFormatError(`View ${view.id} has a group without cards`)
+      }
       for (const id of group.members) {
         if (typeof id !== 'string' || !isPlaced(view, id)) {
           throw new DiagramFormatError(`View ${view.id} groups a card it does not show: ${String(id)}`)

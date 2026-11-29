@@ -43,8 +43,9 @@ test('J79 Subnets in a VPC in a region: frames stand inside frames', async ({ ed
   const priv = editor.group('Private subnet')
   expect(holds(await boxOf(vpc), await boxOf(pub))).toBe(true)
   expect(holds(await boxOf(vpc), await boxOf(priv))).toBe(true)
-  // Room above the frames in it for its name.
-  expect((await boxOf(pub)).y - (await boxOf(vpc)).y).toBeGreaterThanOrEqual(30)
+  // Room above the frames in it for its name: as much as a frame keeps above its cards.
+  const roomAbove = (await boxOf(editor.element('Web'))).y - (await boxOf(pub)).y
+  expect((await boxOf(pub)).y - (await boxOf(vpc)).y).toBeGreaterThan(roomAbove * 0.9)
 
   // A region around the VPC: the VPC's name selects every card in it, at any depth.
   await nameOf(editor, 'VPC').click()
@@ -68,6 +69,13 @@ test('J79 Subnets in a VPC in a region: frames stand inside frames', async ({ ed
   expect(holds(await boxOf(region), await boxOf(vpc))).toBe(true)
   expect(holds(await boxOf(pub), await boxOf(editor.element('Web')))).toBe(true)
 
+  // "Fit to screen" shows the frames whole, the outermost with its name.
+  await editor.fitToScreen()
+  await expect.poll(async () => {
+    const [frame, canvas] = [await boxOf(region), await boxOf(editor.canvas)]
+    return frame.y >= canvas.y && frame.y + frame.height <= canvas.y + canvas.height && frame.x >= canvas.x
+  }).toBe(true)
+
   // The form says where a frame stands and takes it out.
   await nameOf(editor, 'Private subnet').dblclick()
   const edit = page.getByRole('form', { name: 'Edit the group' })
@@ -84,6 +92,7 @@ test('J79 Subnets in a VPC in a region: frames stand inside frames', async ({ ed
   expect(holds(await boxOf(editor.group('VPC')), await boxOf(editor.group('Private subnet')))).toBe(false)
 
   // Deleted, the VPC leaves its subnet to the region.
+  await editor.fitToScreen()
   await page.getByRole('button', { name: 'Delete the group VPC', exact: true }).click()
   await expect(editor.groups).toHaveCount(3)
   expect(holds(await boxOf(editor.group('Region')), await boxOf(editor.group('Public subnet')))).toBe(true)

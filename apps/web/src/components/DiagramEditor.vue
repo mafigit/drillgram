@@ -1951,7 +1951,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   }
 })
 
-// Export: the diagram as the canvas shows it, every card and connector, wherever the view is
+// Export: the diagram as the canvas shows it, every card, connector and frame, wherever the view is
 // panned to. A connector runs along its route to the cards' outlines, as canvas/ConnectionEdge.vue draws it.
 function exportScene(): Scene {
   const box = (id: string): Box => ({ ...view.value.positions[id]!, ...cardSize(view.value, id) })
@@ -1979,11 +1979,13 @@ function exportScene(): Scene {
     connectors,
     tethers: tethers.value.map(({ from, to }) => ({ from, to })),
     boundary: boundary.value,
+    groups: groupFrames.value.map(({ name, type, x, y, width, height }) => ({ name, ...(type && { type }), x, y, width, height })),
     key: {
       kinds: keyKinds.value,
       external: nodes.value.some((n) => n.data.external),
       relationships: links.value.length > 0,
       toFrame: boundaryLinks.value.length > 0,
+      groups: groupFrames.value.length > 0,
     },
   }
 }

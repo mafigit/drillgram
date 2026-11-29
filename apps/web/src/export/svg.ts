@@ -49,6 +49,17 @@ export interface SceneConnector {
   colour?: LineColour
 }
 
+/** A frame around some cards of the view (a group): its name and what it is stand on it. */
+export interface SceneGroup {
+  name: string
+  /** What it is ("Deployment Node"), shown in brackets under the name. */
+  type?: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 /** What the export draws: the open diagram. */
 export interface Scene {
   title: string
@@ -56,10 +67,12 @@ export interface Scene {
   connectors: readonly SceneConnector[]
   /** The frame around the parts of the object the diagram is about. */
   boundary?: { name: string; kind: ElementKind; x: number; y: number; width: number; height: number }
+  /** The frames around cards (groups), as the canvas draws them under the cards. */
+  groups?: readonly SceneGroup[]
   /** The lines from each sticky note that is stuck on a card to that card. */
   tethers?: readonly { from: Point; to: Point }[]
   /** What the key lists: only what is on the diagram. */
-  key: { kinds: readonly ElementKind[]; external: boolean; relationships: boolean; toFrame?: boolean }
+  key: { kinds: readonly ElementKind[]; external: boolean; relationships: boolean; toFrame?: boolean; groups?: boolean }
 }
 
 export interface SvgOptions {
@@ -84,6 +97,8 @@ const FONT = {
   badge: `600 10px ${MONO}`,
   label: `500 12px ${SANS}`,
   boundaryName: `600 14px ${SANS}`,
+  groupName: `600 12px ${SANS}`,
+  groupType: `400 10px ${SANS}`,
   small: `400 12px ${SANS}`,
   keyHeading: `500 12px ${SANS}`,
 }
@@ -465,6 +480,31 @@ function boundary(frame: NonNullable<Scene['boundary']>, measure: SvgOptions['me
   ].join('')
 }
 
+/** A group's frame as the canvas draws it (.card-group in assets/main.css): dashed, its name at the top left. */
+function groupFrame(frame: SceneGroup, measure: SvgOptions['measure']): string {
+  // The name has the frame's width less the room of its × on the canvas, and its own padding.
+  const room = frame.width - 48
+  const at = { x: frame.x + 12, y: frame.y + 12 }
+  return [
+    '<g data-group="">',
+    `<rect x="${n(frame.x + 0.5)}" y="${n(frame.y + 0.5)}" width="${n(frame.width - 1)}" height="${n(frame.height - 1)}" rx="16" fill="${COLOURS.foreground}" fill-opacity="0.025" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.55" stroke-dasharray="4 3"/>`,
+    text({ x: at.x, y: at.y, text: truncate(frame.name, room, FONT.groupName, measure), font: FONT.groupName, size: 12, weight: 600, fill: COLOURS.foreground, anchor: 'start' }),
+    frame.type
+      ? text({
+          x: at.x,
+          y: at.y + 13,
+          text: truncate(`[${frame.type}]`, room, FONT.groupType, measure),
+          font: FONT.groupType,
+          size: 10,
+          weight: 400,
+          fill: COLOURS['muted-foreground'],
+          anchor: 'start',
+        })
+      : '',
+    '</g>',
+  ].join('')
+}
+
 /** The key's lines, each with its sign and its words. */
 function keyEntries(key: Scene['key']): { sign: (x: number, y: number) => string; words: string }[] {
   const entries = key.kinds.map((kind) => ({
@@ -477,6 +517,13 @@ function keyEntries(key: Scene['key']): { sign: (x: number, y: number) => string
       sign: (x, y) =>
         `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" fill="${COLOURS.muted}" stroke="${COLOURS.border}"/>`,
       words: 'External: not ours',
+    })
+  }
+  if (key.groups) {
+    entries.push({
+      sign: (x, y) =>
+        `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" fill="${COLOURS.foreground}" fill-opacity="0.025" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.55" stroke-dasharray="4 3"/>`,
+      words: 'Group',
     })
   }
   const line = (width: number, colour: string) => (x: number, y: number) =>
@@ -535,6 +582,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     if (box) grow(bounds, box.x, box.y, box.width, box.height)
   }
   if (scene.boundary) grow(bounds, scene.boundary.x, scene.boundary.y, scene.boundary.width, scene.boundary.height)
+  for (const g of scene.groups ?? []) grow(bounds, g.x, g.y, g.width, g.height)
   if (bounds.left === Infinity) Object.assign(bounds, { left: 0, top: 0, right: 0, bottom: 0 })
 
   const key = keySize(scene.key, measure)
@@ -557,6 +605,8 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     text({ x: MARGIN, y: MARGIN + TITLE_HEIGHT / 2, text: scene.title, font: FONT.title, size: 16, weight: 600, fill: COLOURS.foreground, anchor: 'start' }),
     `<g transform="${shift}">`,
     scene.boundary ? boundary(scene.boundary, measure) : '',
+    // The frames of groups under the connectors and the cards, as on the canvas.
+    ...(scene.groups ?? []).map((g) => groupFrame(g, measure)),
     // Connectors under the cards, their labels over the lines, as on the canvas.
     ...scene.connectors.map((c) => connector(c, measure)),
     ...(scene.tethers ?? []).map(

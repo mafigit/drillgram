@@ -120,7 +120,8 @@ Project started 2026-11-03.
   (`arrangeWithGroups`). No drag or resize takes a frame over a card that is not in it, nor a
   card into a frame it is not in (`groupFramesStayClear` in `@drillgram/model`, used by
   `landingPlace`, `onNodeDragStop` and `resizeCardTo`); a card that stood in a frame before may
-  stay. Open: the SVG, Mermaid and D2 export leave the frames out.
+  stay. The SVG and PNG export draw the frames (`groups` of the `Scene`) and "Group" in the
+  key. Open: the Mermaid and D2 export leave the frames out.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
   on "Close" or with the next change (`composables/useErrors.ts`, `ErrorCards.vue` in `App.vue`).

@@ -238,12 +238,13 @@ done piece by piece.
   Cards may overlap in the request. The answer names the seed.
   Pushed together (`push_together`, ours, owner's call of 2026-11-29): TALA's room between
   cards comes in steps of its grid, 440 between two cards whose widest label is a little
-  over 220. At the left side of every card, left to right, the cards that start there or
-  further right move left together until a card beside them (less than 60 off their line)
-  or connected to them is 60 away, or its widest label's width; with nothing to hold them,
-  until 60 from all others. Then the same upwards, with label heights. On a frame of groups
-  in a real workspace the room between two connected groups went from 475 to 193 px on
-  screen; a group that stands below the room still holds the far one.
+  over 220. `squeeze`: at the left side of every card, left to right, the cards that start
+  there or further right move left together until a card beside them (less than 60 off
+  their line) or connected to them is 60 away, or its widest label's width; with nothing to
+  hold them, until 60 from all others. Then the same upwards, with label heights. Each piece
+  of connected cards is squeezed alone, in the order of the request; the first stays, every
+  other goes to the nearest place 60 from the pieces before it, so a piece that TALA packed
+  into the room between two cards no longer holds them apart. Last, all cards together.
 
 Not ported yet, with the size of TALA's Go source as a measure:
 

@@ -234,8 +234,16 @@ done piece by piece.
   the gap beside and the gap above or below). If no seed keeps it, an error. A card keeps its
   own size, except that a card with many connections grows as TALA makes it grow; a card of a
   cluster keeps its own size, not the cluster's. The places are TALA's top-left corners,
-  moved so that the box around all cards starts where it started. Cards may overlap in the
-  request. The answer names the seed.
+  pushed together, then moved so that the box around all cards starts where it started.
+  Cards may overlap in the request. The answer names the seed.
+  Pushed together (`push_together`, ours, owner's call of 2026-11-29): TALA's room between
+  cards comes in steps of its grid, 440 between two cards whose widest label is a little
+  over 220. At the left side of every card, left to right, the cards that start there or
+  further right move left together until a card beside them (less than 60 off their line)
+  or connected to them is 60 away, or its widest label's width; with nothing to hold them,
+  until 60 from all others. Then the same upwards, with label heights. On a frame of groups
+  in a real workspace the room between two connected groups went from 475 to 193 px on
+  screen; a group that stands below the room still holds the far one.
 
 Not ported yet, with the size of TALA's Go source as a measure:
 

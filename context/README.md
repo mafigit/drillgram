@@ -117,7 +117,8 @@ Project started 2026-11-03.
   what it is ("Group", Ctrl or Cmd with G), as the nodes of a deployment diagram. Kept per view
   (`View.groups`), drawn around the cards where they are. Inside a box only its own cards are
   grouped. "Arrange" lays out the cards of each frame first and then the frames as blocks
-  (`arrangeWithGroups`). No drag or resize takes a frame over a card that is not in it, nor a
+  (`arrangeWithGroups`); the engine then pushes them together, so connected frames stand only
+  as far apart as their widest label needs (`push_together`, layout-engine.md). No drag or resize takes a frame over a card that is not in it, nor a
   card into a frame it is not in (`groupFramesStayClear` in `@drillgram/model`, used by
   `landingPlace`, `onNodeDragStop` and `resizeCardTo`); a card that stood in a frame before may
   stay. The SVG and PNG export draw the frames (`groups` of the `Scene`) and "Group" in the

@@ -574,7 +574,9 @@ best of its three seeds). "Online Shop" and "Billing", which share three connect
 high; "Warehouse" and "Mail Service" keep their size. No two cards are closer than 20 px, and
 every connector runs at right angles. Undo puts every card back where it was, at its old size;
 redo arranges it again; both times the cards glide and the diagram is busy meanwhile.
-Arranging is one change in the history.
+Arranging is one change in the history. Cards stand no further apart than they need: two
+cards with four labelled connections are as far apart as their widest label is wide, or 60
+px, though TALA leaves 440 px where that label is a little wider than a card.
 
 ## J33 Select several cards and arrange only them
 

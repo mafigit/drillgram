@@ -108,3 +108,31 @@ test('J32 Connectors and labels go by the size a card has after Arrange', async 
   await expect.poll(async () => Math.round((await boxOf(cards[0]!)).height / ((await boxOf(cards[3]!)).height / 120))).toBe(160)
   await expect.poll(() => editor.labelsInTheWay(labels, cards)).toEqual([])
 })
+
+// TALA's room between two cards comes in steps of its grid: 440 px for a label a little wider
+// than 220. The room between them is what their widest label needs, no more.
+test('J32 Arrange leaves no more room between two cards than their widest label needs', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const shop = await editor.addElement('Software System', 'Online Shop')
+  const search = await editor.addElement('Software System', 'Search')
+  const labels = ['Indexes the catalogue', 'Asks for search results', 'Logs all queries', 'Sends every product change, price and stock']
+  await editor.connect('Online Shop', 'Search', labels[0])
+  await editor.connect('Online Shop', 'Search', labels[1])
+  await editor.connect('Online Shop', 'Search', labels[2])
+  await editor.connect('Search', 'Online Shop', labels[3])
+
+  await editor.arrange()
+  await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false')
+  const room = async () => {
+    const [a, b] = await Promise.all([boxOf(shop), boxOf(search)])
+    // A card keeps its width of 220: that tells how large the diagram is shown.
+    const scale = a.width / 220
+    const apart = Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width), b.y - (a.y + a.height), a.y - (b.y + b.height))
+    // The text of a label; its box is 12 px wider (labelSize).
+    const widest = Math.max(...(await Promise.all(labels.map(async (label) => (await boxOf(editor.relationship(label).getByText(label))).width))))
+    return Math.round(apart / scale - Math.max(60, widest / scale + 12))
+  }
+  await expect.poll(room).toBeLessThanOrEqual(1)
+  await expect.poll(() => editor.labelsInTheWay(labels, [shop, search])).toEqual([])
+  expect(consoleErrors).toEqual([])
+})

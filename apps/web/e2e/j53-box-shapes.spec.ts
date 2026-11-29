@@ -82,7 +82,7 @@ test('J53 The Flowchart library has the rest of the shapes; a text has no outlin
   )
   expect(offered).toHaveLength(39)
   await page.getByRole('tab', { name: 'Basic' }).click()
-  await expect(page.getByRole('tabpanel').getByRole('button')).toHaveCount(26)
+  await expect(page.getByRole('tabpanel').getByRole('button')).toHaveCount(27)
 
   // A pile of documents: its outline and the edges of the two sheets behind.
   await page.getByRole('searchbox', { name: 'Search shapes' }).fill('pile of documents')
@@ -111,7 +111,7 @@ test('J53 The Flowchart library has the rest of the shapes; a text has no outlin
   await editor.openEditForm('Only words')
   const shape = page.getByRole('form', { name: 'Edit box' }).getByRole('combobox', { name: 'Shape' })
   await expect(shape.locator('optgroup')).toHaveCount(3)
-  await expect(shape.locator('option')).toHaveCount(79)
+  await expect(shape.locator('option')).toHaveCount(80)
   await shape.selectOption({ label: 'Comment' })
   await page.getByRole('form', { name: 'Edit box' }).getByRole('button', { name: 'Save' }).click()
   await expect(words.getByTestId('card-shape')).toHaveAttribute('data-shape', 'brace')

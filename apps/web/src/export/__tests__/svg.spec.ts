@@ -437,3 +437,26 @@ describe('a frame around cards (a group)', () => {
     expect(texts(parse(diagramSvg(SCENE, { measure })))).not.toContain('Group')
   })
 })
+
+describe('a box with the shape Icon', () => {
+  const card = { x: 40, y: 40, width: 220, height: 120, name: 'Resize images', kind: 'box' as const, external: false, shape: 'icon' as const, icons: ['postgresql'] }
+  const pictures = new Map([['postgresql', 'data:image/svg+xml;base64,PHN2Zy8+']])
+
+  it('is drawn as its icon, large and in the middle, over its name', () => {
+    const doc = parse(diagramSvg({ title: 'Overview', cards: [card], connectors: [], key: { kinds: ['box'], external: false, relationships: false } }, { measure, icons: pictures }))
+    const image = doc.getElementsByTagName('image')[0]!
+    const [x, y, size] = ['x', 'y', 'width'].map((a) => Number(image.getAttribute(a)))
+    const name = [...doc.getElementsByTagName('text')].find((t) => t.textContent === 'Resize images')!
+    expect(size).toBeGreaterThanOrEqual(40)
+    expect(x! + size! / 2).toBeCloseTo(40 + 110, 0)
+    expect(y! + size!).toBeLessThan(Number(name.getAttribute('y')))
+    expect(Number(name.getAttribute('x'))).toBeCloseTo(40 + 110, 0)
+  })
+
+  it('without an icon shows a dashed square where it goes', () => {
+    const doc = parse(diagramSvg({ title: 'Overview', cards: [{ ...card, icons: [] }], connectors: [], key: { kinds: ['box'], external: false, relationships: false } }, { measure, icons: pictures }))
+    expect(doc.getElementsByTagName('image')).toHaveLength(0)
+    expect([...doc.getElementsByTagName('rect')].some((rect) => rect.getAttribute('stroke-dasharray'))).toBe(true)
+  })
+})
+

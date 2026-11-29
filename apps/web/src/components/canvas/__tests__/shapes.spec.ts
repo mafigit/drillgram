@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { BOX_SHAPES } from '@drillgram/model'
-import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, boxShape } from '../shapes'
+import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, boxShape, iconNodeSize } from '../shapes'
 
 /** Every number of a path, in pairs where they are points (arcs' radii and flags left out). */
 function points(path: string): { x: number; y: number }[] {
@@ -86,6 +86,14 @@ describe('the shapes of a box', () => {
     // A screen on a stand: the name on the screen, clear of the stand.
     expect(boxShape('workstation', 220, 120).inset.bottom).toBeGreaterThan(12)
     expect(boxShape('laptop', 220, 120).inset.bottom).toBeGreaterThan(8)
+  })
+
+  it('an icon has no outline, and its icon stands large above the name', () => {
+    const drawing = boxShape('icon', 220, 120)
+    expect(drawing).toMatchObject({ look: 'none', lines: [] })
+    expect(iconNodeSize(220, 120)).toBeGreaterThanOrEqual(40)
+    expect(drawing.inset.top).toBeGreaterThan(iconNodeSize(220, 120))
+    expect(BASIC_SHAPES).toContain('icon')
   })
 
   it('of a network are drawn in the colour of the text, so that their sign shows', () => {

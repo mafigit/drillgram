@@ -750,8 +750,8 @@ Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
 7. Drag "Add shape" onto the canvas, let go, name it "Idea"; drag it once more and let go back on
    the toolbar.
 
-Expected: the start diagram is titled "Overview". The tabs are "Basic", "Flowchart", "C4", "Code" (J46) and
-"Network" (J75); C4 offers
+Expected: the start diagram is titled "Overview". The tabs are "Basic", "Flowchart", "C4", "Code" (J46),
+"Network" (J75) and a library per cloud (J76); C4 offers
 "Add Person", "Add Software System", "Add Container" and "Add Component", on every diagram
 alike. The box shows its name and description and no kind line; it has an "Open" button like
 every box, and the key lists "Box". The software system says "Software system" on its last line; the connector is
@@ -1031,7 +1031,7 @@ Test: `apps/web/e2e/j53-box-shapes.spec.ts`
 Expected: the Basic library offers the plain box and the shapes that say what a box is:
 Database (a cylinder), Queue (a lying cylinder), Document, Hexagon, Decision (a diamond), Circle,
 Pill, Input or output (a slanted box), Cloud, Subroutine, D2's Page, Folder, Step, Callout,
-Stored data and Text, the Table (J56), and the basic shapes of Miro's panel (J67): Star,
+Stored data and Text, the Table (J56), the Icon (J76), and the basic shapes of Miro's panel (J67): Star,
 Pentagon, Octagon, Cross, three block arrows and Tag. The Flowchart library has the thirty-nine
 others a Mermaid flowchart and Miro's Flowchart and Callouts libraries know (trapezoids, piles of
 documents and boxes, a disk, a display, comments beside a brace or a bracket, a browser window, a
@@ -1583,3 +1583,22 @@ Mobile device, Printer and the Internet (a cloud). A shape with a sign on its to
 bricks, waves) keeps its name below the sign. They connect, colour, resize, copy and are kept
 like any other shape; a connector reaches their outline. The form lists them as a group of
 their own, "Network". The SVG export draws them.
+
+## J76 Draw with a cloud's own icons
+
+Test: `apps/web/e2e/j76-cloud-icons.spec.ts`
+
+1. Open the app, press "Add shape" and look at the tabs; open "AWS".
+2. Search "lambda" and add "AWS Lambda" as "Resize images".
+3. From "Google Cloud" add "Cloud Run" as "API"; connect "API" to "Resize images".
+4. Reload, then export the diagram as SVG.
+5. Add a plain box "Orders DB", choose the shape "Icon" in its form, then give it the icon
+   "PostgreSQL".
+
+Expected: after Network come a library for each cloud whose icons the app has (J36): "AWS",
+"Azure", "Google Cloud", "Kubernetes" and "Cloudflare", each with its icons by name, shown as
+they are. AWS's group icons are not among them: they belong on frames. A shape from one of them is a box with the shape "Icon":
+the icon stands large above the name, with no outline around them until the card is
+selected; the icon's name is said under the pointer. It connects, is kept and exported like any
+box: the export draws the icon above the name. Any box can take the shape "Icon" (Basic) and
+then shows its icon large; until it has one, a dashed square stands where it will go.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SHAPE_LIBRARIES, searchShapes } from '../kinds'
+import { SHAPE_LIBRARIES, iconLibraries, searchShapes } from '../kinds'
 
 const found = (query: string) => searchShapes(SHAPE_LIBRARIES, query).map((shape) => `${shape.library}: ${shape.label}`)
 
@@ -64,5 +64,34 @@ describe('the Network library', () => {
     expect(found('wifi')).toEqual(['Network: Wi-Fi access point'])
     expect(found('firewall')).toEqual(['Network: Firewall'])
     expect(found('router')).toEqual(['Network: Router'])
+  })
+})
+
+describe('the libraries of the clouds', () => {
+  const icons = [
+    { name: 'aws-amazon-ec2', title: 'Amazon EC2', set: 'aws', licence: 'CC-BY-ND-2.0' },
+    { name: 'aws-aws-lambda', title: 'AWS Lambda', set: 'aws', licence: 'CC-BY-ND-2.0' },
+    { name: 'aws-group-region', title: 'Region', set: 'aws', licence: 'CC-BY-ND-2.0' },
+    { name: 'gcp-cloud-run', title: 'Cloud Run', set: 'gcp', licence: 'Apache-2.0' },
+    { name: 'k8s-pod', title: 'Pod', set: 'k8s', licence: 'Apache-2.0' },
+    { name: 'azure-app-services', title: 'App Services', set: 'azure', licence: 'MIT' },
+    { name: 'cf-r2', title: 'Cloudflare R2', set: 'cloudflare', licence: 'CC-BY-4.0' },
+    { name: 'postgresql', title: 'PostgreSQL', set: 'brands', licence: 'CC0-1.0' },
+  ]
+
+  it('has one per cloud, in a fixed order, and no library of brands', () => {
+    expect(iconLibraries(icons).map((library) => library.name)).toEqual(['AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare'])
+  })
+
+  it('has each icon as a box with the shape Icon, by its name, without the group icons of AWS', () => {
+    const [aws] = iconLibraries(icons)
+    expect(aws!.shapes).toEqual([
+      { kind: 'box', label: 'AWS Lambda', about: 'AWS · CC-BY-ND-2.0', icon: 'aws-aws-lambda', shape: 'icon' },
+      { kind: 'box', label: 'Amazon EC2', about: 'AWS · CC-BY-ND-2.0', icon: 'aws-amazon-ec2', shape: 'icon' },
+    ])
+  })
+
+  it('is searched like the others', () => {
+    expect(searchShapes(iconLibraries(icons), 'run').map((shape) => `${shape.library}: ${shape.label}`)).toEqual(['Google Cloud: Cloud Run'])
   })
 })

@@ -971,7 +971,7 @@ connections and the frame. Each view keeps its own cards and places: "Queue" is 
 object), and "Web App" moved there stays where it was on "Structure". Nothing comes onto an added
 view by itself, on the Overview either. An added view is renamed and deleted; the first view is
 neither. A deleted view leaves for the first view and one undo brings it back. Opening a box
-leads to its first view. The views are kept over a reload. Going from tab to tab moves no tab
+from a first view leads to its first view (from an added view: J74). The views are kept over a reload. Going from tab to tab moves no tab
 and no button: the title beside them names the box only, and every added tab has its own delete
 button.
 Delete deletes an object on the first view of the box it is a part of (the Overview for one in
@@ -1543,3 +1543,22 @@ diagram, also after a reload; they are no change to the workspace (nothing in th
 and work on a locked one too. A number without a mark says so on a card. Escape, a click or
 another key puts the marks back to small. Inside "Checkout" there are no marks yet: M says how
 to set one. The keyboard shortcuts list both keys.
+
+## J74 Open a box on the view you are on
+
+Test: `apps/web/e2e/j74-open-on-the-same-view.spec.ts`
+
+1. Open the app, add "Online Shop", open it and add the container "Web App".
+2. On the Overview add a view "Deployment" with the cards of the first view, and open
+   "Online Shop" from there.
+3. Add a view "Deployment" to "Online Shop", without cards, and add the container "Queue" on it.
+4. Go to the Overview, to its tab "Deployment", and open "Online Shop".
+5. Go to the Overview's tab "Structure" and open "Online Shop".
+6. Add a view "Flow" to the Overview with its cards, and open "Online Shop" from it.
+
+Expected: a box opens on its view with the same name as the view it is opened from, so a
+layer (deployment, data flow) can be followed down from box to box. In step 2 "Online Shop" has
+no "Deployment" view yet and opens on its first view, "Structure". In step 4 it opens on its
+"Deployment" view, with "Queue" and the title "Online Shop: Deployment"; the breadcrumb leads
+back up through "Online Shop". From the Overview's first view, and from "Flow", which
+"Online Shop" has no view of, it opens on "Structure". The name must be written the same.

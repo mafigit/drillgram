@@ -265,6 +265,31 @@ describe('drillDown', () => {
     expect(open(shop.workspace, shop.viewId, 'Customer').viewId).toBe('inside-Customer')
   })
 
+  it('opens the box on its view of the same name as the view it is opened from (J74)', () => {
+    // The Overview and the shop each have a "Deployment" view; the shop has a "Flow" too.
+    let ws = addView(overview(), ROOT_VIEW_ID, 'Deployment', true)
+    const overviewDeployment = ws.views.at(-1)!.id
+    const shop = open(ws, ROOT_VIEW_ID, 'OnlineShop')
+    ws = addView(shop.workspace, shop.viewId, 'Deployment', false)
+    const shopDeployment = ws.views.at(-1)!.id
+    ws = addView(ws, shop.viewId, 'Flow', false)
+    const overviewFlow = (ws = addView(ws, ROOT_VIEW_ID, 'Flow', true)).views.at(-1)!.id
+
+    expect(open(ws, overviewDeployment, 'OnlineShop').viewId).toBe(shopDeployment)
+    // Its first view from the first view, and where the box has no view of that name.
+    expect(open(ws, ROOT_VIEW_ID, 'OnlineShop').viewId).toBe('inside-OnlineShop')
+    expect(open(ws, overviewDeployment, 'PaymentService').viewId).toBe('inside-PaymentService')
+    // The name is the name as it is written: "deployment" is not "Deployment".
+    const lower = addView(ws, ROOT_VIEW_ID, 'deployment', true)
+    expect(open(lower, lower.views.at(-1)!.id, 'OnlineShop').viewId).toBe('inside-OnlineShop')
+    expect(open(ws, overviewFlow, 'OnlineShop').viewId).not.toBe('inside-OnlineShop')
+    // The first view is made on the way all the same: the breadcrumb leads up through it.
+    const fresh = addView(overview(), ROOT_VIEW_ID, 'Deployment', true)
+    const opened = open(fresh, fresh.views.at(-1)!.id, 'OnlineShop')
+    expect(opened.viewId).toBe('inside-OnlineShop')
+    expect(findViewInside(opened.workspace, 'OnlineShop')).toBeDefined()
+  })
+
   it('has nothing to open for an unknown object or from an unknown view', () => {
     const ws = overview()
     expect(drillDown(ws, ROOT_VIEW_ID, 'Nope')).toBeUndefined()

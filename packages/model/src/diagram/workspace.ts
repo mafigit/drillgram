@@ -1,6 +1,6 @@
 import type { C4Level } from '../index'
-import { COLUMN_KEYS, DiagramFormatError, ELEMENT_ID, canHaveShape, columnsProblem, isBoxShape, isLineColour, isFillColour, validateDiagram } from './model'
-import type { BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, LineColour, FillColour, Relationship, TableColumn } from './model'
+import { COLUMN_KEYS, DiagramFormatError, ELEMENT_ID, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isFillColour, validateDiagram } from './model'
+import type { BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, FillColour, Relationship, TableColumn } from './model'
 
 export interface Point {
   x: number
@@ -42,6 +42,8 @@ export interface ViewGroup {
   name: string
   /** What the frame is, in a few words: "Deployment Node: Azure App Service". */
   type?: string
+  /** How it is drawn, when as a cloud draws such a frame (a VPC, a subnet); dashed and plain without. */
+  style?: GroupStyle
   /** Ids of the objects whose cards it holds: one at least, each placed on the view. */
   members: string[]
 }
@@ -750,7 +752,7 @@ export function groupable(ws: Workspace, viewId: string, objectIds: readonly str
  * it; else the frame is new. A card stands in one frame at most: it leaves the one it was in.
  * Only cards that can be grouped there (`groupable`).
  */
-export function groupCards(ws: Workspace, viewId: string, objectIds: readonly string[], name: string, type?: string): Workspace {
+export function groupCards(ws: Workspace, viewId: string, objectIds: readonly string[], name: string, type?: string, style?: GroupStyle): Workspace {
   const view = findView(ws, viewId)
   const trimmed = name.trim()
   const cards = groupable(ws, viewId, objectIds)
@@ -764,7 +766,7 @@ export function groupCards(ws: Workspace, viewId: string, objectIds: readonly st
   const numbers = old.map((group) => Number(/^g(\d+)$/.exec(group.id)?.[1] ?? 0))
   const group: ViewGroup = joined
     ? { ...joined, members }
-    : { id: `g${Math.max(0, ...numbers) + 1}`, name: trimmed, ...(said && { type: said }), members }
+    : { id: `g${Math.max(0, ...numbers) + 1}`, name: trimmed, ...(said && { type: said }), ...(isGroupStyle(style) && { style }), members }
   // In the order the view had them, a new one last.
   const groups = joined ? old.flatMap((g) => (g === joined ? [group] : rest.filter((r) => r.id === g.id))) : [...rest, group]
   return { ...ws, views: replaceView(ws, withGroups(view, groups)) }
@@ -779,16 +781,21 @@ export function ungroupCards(ws: Workspace, viewId: string, objectIds: readonly 
   return { ...ws, views: replaceView(ws, withGroups(view, groups)) }
 }
 
-/** Give a frame another name and say what it is; `type` empty: say it no longer. */
-export function editGroup(ws: Workspace, viewId: string, groupId: string, name: string, type: string): Workspace {
+/**
+ * Give a frame another name and say what it is; `type` empty: say it no longer. `style` draws it
+ * as a cloud's frame, `''` as the plain one; left out, it keeps its style (as a change saved
+ * before frames had styles does).
+ */
+export function editGroup(ws: Workspace, viewId: string, groupId: string, name: string, type: string, style?: GroupStyle | ''): Workspace {
   const view = findView(ws, viewId)
   const group = view?.groups?.find((g) => g.id === groupId)
   const trimmed = name.trim()
   const said = type.trim()
   if (!view || !group || trimmed === '') return ws
-  if (trimmed === group.name && said === (group.type ?? '')) return ws
-  const { type: _old, ...rest } = group
-  const edited: ViewGroup = { ...rest, name: trimmed, ...(said && { type: said }) }
+  const drawn = style === undefined ? group.style : isGroupStyle(style) ? style : undefined
+  if (trimmed === group.name && said === (group.type ?? '') && drawn === group.style) return ws
+  const { type: _old, style: _style, members, ...rest } = group
+  const edited: ViewGroup = { ...rest, name: trimmed, ...(said && { type: said }), ...(drawn && { style: drawn }), members }
   return { ...ws, views: replaceView(ws, withGroups(view, view.groups!.map((g) => (g === group ? edited : g)))) }
 }
 
@@ -1550,6 +1557,9 @@ export function validateWorkspace(ws: Workspace): void {
       }
       if (group.type !== undefined && (typeof group.type !== 'string' || group.type.trim() === '')) {
         throw new DiagramFormatError(`View ${view.id} has a group with an invalid type`)
+      }
+      if (group.style !== undefined && !isGroupStyle(group.style)) {
+        throw new DiagramFormatError(`View ${view.id} has a group with an unknown style: ${String(group.style)}`)
       }
       if (group.members.length === 0) throw new DiagramFormatError(`View ${view.id} has a group without cards`)
       for (const id of group.members) {

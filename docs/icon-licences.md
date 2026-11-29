@@ -58,8 +58,11 @@ repository lists for it; a test checks the same on every run. In the library the
 
 On a card beside its name (J36), and as the card itself: a box with the shape Icon shows its
 icon large, over its name (J76). "Add shape" offers the icons of AWS, Azure, Google Cloud,
-Kubernetes and Cloudflare as libraries of such boxes. Either way it is the same file, unchanged,
-so the rules below hold for both.
+Kubernetes and Cloudflare as libraries of such boxes, and a frame drawn as a cloud draws it
+(J77) has that cloud's icon for it at its top left (AWS's group icons among them). Every way it
+is the same file, unchanged, so the rules below hold for all of them. The colours of those
+frames follow the clouds' guides; a colour is nobody's work, and nothing else of theirs is
+copied.
 
 ## Rules that keep the licences
 

@@ -108,6 +108,42 @@ export function isBoxShape(value: unknown): value is BoxShape {
 }
 
 /**
+ * How a frame around cards (a group of a view) can be drawn besides the plain dashed one: as a
+ * cloud draws its frames, a VPC, a subnet, a namespace. Its colour, line and icon are the app's
+ * to draw (apps/web canvas/groupStyles.ts); the model keeps only which one.
+ */
+export const GROUP_STYLES = [
+  'awsCloud',
+  'awsAccount',
+  'awsRegion',
+  'awsAvailabilityZone',
+  'awsVpc',
+  'awsPublicSubnet',
+  'awsPrivateSubnet',
+  'awsSecurityGroup',
+  'awsAutoScalingGroup',
+  'awsCorporateDataCenter',
+  'gcpProject',
+  'gcpRegion',
+  'gcpZone',
+  'gcpVpc',
+  'gcpSubnet',
+  'azureSubscription',
+  'azureResourceGroup',
+  'azureRegion',
+  'azureVnet',
+  'azureSubnet',
+  'k8sCluster',
+  'k8sNamespace',
+  'k8sNode',
+] as const
+export type GroupStyle = (typeof GROUP_STYLES)[number]
+
+export function isGroupStyle(value: unknown): value is GroupStyle {
+  return typeof value === 'string' && (GROUP_STYLES as readonly string[]).includes(value)
+}
+
+/**
  * The colours a connection can have. A name, not a value: each theme draws it in its own tone
  * (`--line-<name>` in the app's stylesheet), so a red line is readable on a light and a dark
  * ground alike.

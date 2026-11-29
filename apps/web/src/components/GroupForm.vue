@@ -3,18 +3,22 @@ import { computed, ref } from 'vue'
 import { Trash2Icon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { GROUP_STYLES } from '@drillgram/model'
+import type { GroupStyle } from '@drillgram/model'
+import { GROUP_STYLE, GROUP_STYLE_CLOUDS } from './canvas/groupStyles'
 
 // A frame around cards of a view (a group): its name and, in a few words, what it is, as a
 // deployment diagram says of a node ("Deployment Node: Azure App Service"). The same form puts
-// the selected cards in a frame (a new one, or one the view has) and changes a frame.
+// the selected cards in a frame (a new one, or one the view has) and changes a frame. A frame
+// can be drawn as a cloud draws such a frame, a VPC or a namespace (J77): its style.
 const props = defineProps<{
   /** The frames the view has, to join one. Not asked for when a frame is edited. */
   existing?: { id: string; name: string }[]
   /** The frame being changed: the form starts with what it says. */
-  edit?: { name: string; type?: string }
+  edit?: { name: string; type?: string; style?: GroupStyle }
 }>()
 const emit = defineEmits<{
-  submit: [name: string, what: string]
+  submit: [name: string, what: string, style: GroupStyle | '']
   remove: []
 }>()
 
@@ -23,11 +27,16 @@ const NEW = ''
 const joined = ref(NEW)
 const name = ref(props.edit?.name ?? '')
 const what = ref(props.edit?.type ?? '')
+const style = ref<GroupStyle | ''>(props.edit?.style ?? '')
 const joining = computed(() => joined.value !== NEW)
-const ready = computed(() => joining.value || name.value.trim() !== '')
+// A frame with a style needs no title of its own: it is then named after its style.
+const ready = computed(() => joining.value || name.value.trim() !== '' || style.value !== '')
+const styles = GROUP_STYLE_CLOUDS.map((cloud) => ({ cloud, styles: GROUP_STYLES.filter((s) => GROUP_STYLE[s].cloud === cloud) }))
 
 function submit() {
-  if (ready.value) emit('submit', joining.value ? joined.value : name.value, joining.value ? '' : what.value)
+  if (!ready.value) return
+  if (joining.value) emit('submit', joined.value, '', '')
+  else emit('submit', name.value.trim() || GROUP_STYLE[style.value as GroupStyle].label, what.value, style.value)
 }
 </script>
 
@@ -45,6 +54,12 @@ function submit() {
     <template v-if="!joining">
       <Input v-model="name" aria-label="Title" placeholder="Title, e.g. prod-appsvc-shop" autocomplete="off" class="h-9" autofocus />
       <Input v-model="what" aria-label="What it is" placeholder="What it is, e.g. Deployment Node: Azure App Service" class="h-9" />
+      <select v-model="style" aria-label="Style" class="border-input bg-background h-9 rounded-lg border px-2 text-sm outline-none">
+        <option value="">Plain frame</option>
+        <optgroup v-for="group in styles" :key="group.cloud" :label="group.cloud">
+          <option v-for="each in group.styles" :key="each" :value="each">{{ GROUP_STYLE[each].label }}</option>
+        </optgroup>
+      </select>
     </template>
     <div class="flex items-center gap-2">
       <Button v-if="edit" type="button" variant="ghost" size="sm" class="text-muted-foreground" aria-label="Delete the group" title="Delete the group: its cards stay" @click="emit('remove')">

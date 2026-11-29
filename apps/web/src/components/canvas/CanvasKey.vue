@@ -5,6 +5,7 @@ import { useNarrow } from '../../composables/useTouch'
 import { ChevronUpIcon } from '@lucide/vue'
 import type { ElementKind } from '@drillgram/model'
 import { KIND_ICON, KIND_LABEL } from './kinds'
+import type { GroupStyleLook } from './groupStyles'
 
 // C4 asks every diagram for a key that explains its notation (c4model.com/diagrams/notation).
 // It lists only what is on the diagram.
@@ -14,8 +15,10 @@ defineProps<{
   relationships: boolean
   /** Connectors run to the frame: what the opened object is connected to, no part of it yet. */
   toFrame: boolean
-  /** The view has frames around cards (groups). */
+  /** The view has plain frames around cards (groups). */
   groups?: boolean
+  /** The styles of a cloud the view's frames are drawn in (J77), each once. */
+  groupStyles?: (GroupStyleLook & { id: string })[]
 }>()
 
 // On a phone the key would cover a good part of the diagram: it folds into its name.
@@ -56,6 +59,14 @@ const unfolded = ref(false)
         <li v-if="groups" class="flex items-center gap-2">
           <span class="card-group size-5 shrink-0 rounded-md border border-dashed" />
           Group
+        </li>
+        <li v-for="style in groupStyles" :key="style.id" class="flex items-center gap-2">
+          <span
+            class="card-group is-styled size-5 shrink-0 rounded-md border"
+            :class="[style.dashed ? 'border-dashed' : 'border-solid', style.tinted && 'is-tinted']"
+            :style="{ '--group-colour': style.colour }"
+          />
+          <span>{{ style.label }} <span class="text-muted-foreground">({{ style.cloud }})</span></span>
         </li>
         <li v-if="relationships" class="flex items-center gap-2">
           <svg class="text-muted-foreground h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">

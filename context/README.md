@@ -138,6 +138,15 @@ Project started 2026-11-03.
   `landingPlace`, `onNodeDragStop` and `resizeCardTo`); a card that stood in a frame before may
   stay. The SVG and PNG export draw the frames (`groups` of the `Scene`) and "Group" in the
   key. Open: the Mermaid and D2 export leave the frames out.
+- Frames as a cloud draws them (J77): a group can have a style (`ViewGroup.style`, one of
+  `GROUP_STYLES` in `@drillgram/model`): AWS's VPC, subnets, region, zone and the like, Google
+  Cloud's project, region, zone, VPC network and subnet, Azure's subscription, resource group,
+  region, virtual network and subnet, Kubernetes' cluster, namespace and node. How each looks
+  (colour, solid or dashed, a tint, the cloud's icon for it) is the app's, in
+  `canvas/groupStyles.ts`; the icons are those of the icon library, unchanged. A title left
+  empty is the style's name. The key lists each style on the view. A `groupEdited` event
+  without a style (as all before 2026-11-29) keeps the one the frame has. Not yet: frames inside
+  frames (a subnet in a VPC in a region): a card stands in one frame only.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
   on "Close" or with the next change (`composables/useErrors.ts`, `ErrorCards.vue` in `App.vue`).

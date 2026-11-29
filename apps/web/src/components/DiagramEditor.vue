@@ -51,7 +51,9 @@ import {
   viewTitle,
   viewsOf,
 } from '@drillgram/model'
-import type { BoxShape, Diagram, ElementKind, ObjectDetails, Point, Size, WorkspaceEvent } from '@drillgram/model'
+import type { BoxShape, Diagram, ElementKind, GroupStyle, ObjectDetails, Point, Size, WorkspaceEvent } from '@drillgram/model'
+import { GROUP_STYLE } from './canvas/groupStyles'
+import { iconUrl } from '../composables/useTechIcons'
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -811,7 +813,8 @@ const groupFrames = computed(() =>
     const y = Math.min(...cards.map((card) => card.y)) - GROUP_FRAME.top
     const right = Math.max(...cards.map((card) => card.x + card.width)) + GROUP_FRAME.side
     const bottom = Math.max(...cards.map((card) => card.y + card.height)) + GROUP_FRAME.bottom
-    return [{ id: group.id, name: group.name, type: group.type, members: group.members, x, y, width: right - x, height: bottom - y }]
+    const style = group.style && { id: group.style, ...GROUP_STYLE[group.style] }
+    return [{ id: group.id, name: group.name, type: group.type, style, members: group.members, x, y, width: right - x, height: bottom - y }]
   }),
 )
 
@@ -841,8 +844,8 @@ const grouping = ref(false)
 /** The selected cards that can stand in a frame here: inside a box, only its own (not what is outside its frame). */
 const selectedGroupable = computed(() => groupable(workspace.value, viewId.value, selected.value))
 
-function groupSelected(name: string, what: string) {
-  dispatch({ type: 'cardsGrouped', view: viewId.value, objects: selectedGroupable.value, name, ...(what.trim() && { what }) })
+function groupSelected(name: string, what: string, style: GroupStyle | '') {
+  dispatch({ type: 'cardsGrouped', view: viewId.value, objects: selectedGroupable.value, name, ...(what.trim() && { what }), ...(style && { style }) })
   grouping.value = false
 }
 
@@ -871,8 +874,8 @@ const groupEditStyle = computed(() => {
   return { left: `${within(at.x, window.innerWidth - 290)}px`, top: `${within(at.y + 12, window.innerHeight - 200)}px` }
 })
 
-function saveGroup(name: string, what: string) {
-  if (groupEditing.value) dispatch({ type: 'groupEdited', view: viewId.value, group: groupEditing.value.id, name, what })
+function saveGroup(name: string, what: string, style: GroupStyle | '') {
+  if (groupEditing.value) dispatch({ type: 'groupEdited', view: viewId.value, group: groupEditing.value.id, name, what, style })
   groupEditing.value = undefined
 }
 
@@ -2205,7 +2208,8 @@ const keyKinds = computed(() =>
             :external="nodes.some((n) => n.data.external)"
             :relationships="links.length > 0"
             :to-frame="boundaryLinks.length > 0"
-            :groups="groupFrames.length > 0"
+            :groups="groupFrames.some((frame) => !frame.style)"
+            :group-styles="[...new Map(groupFrames.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()]"
           />
           <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : undefined" :framed="boundary !== undefined" :near="tourNear" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
@@ -2234,18 +2238,35 @@ const keyKinds = computed(() =>
                 v-for="frame in groupFrames"
                 :key="frame.id"
                 data-testid="card-group"
-                class="card-group pointer-events-none absolute top-0 left-0 rounded-2xl border border-dashed"
-                :style="{ transform: `translate(${frame.x}px, ${frame.y}px)`, width: `${frame.width}px`, height: `${frame.height}px` }"
+                class="card-group pointer-events-none absolute top-0 left-0 rounded-2xl border"
+                :class="frame.style ? ['is-styled', frame.style.dashed ? 'border-dashed' : 'border-solid', frame.style.tinted && 'is-tinted'] : 'border-dashed'"
+                :data-style="frame.style?.id"
+                :style="{
+                  transform: `translate(${frame.x}px, ${frame.y}px)`,
+                  width: `${frame.width}px`,
+                  height: `${frame.height}px`,
+                  ...(frame.style && { '--group-colour': frame.style.colour }),
+                }"
               >
+                <!-- A cloud's frame (J77): its icon as it is, before the name. -->
+                <img
+                  v-if="frame.style?.icon"
+                  :src="iconUrl(frame.style.icon)"
+                  :alt="frame.style.label"
+                  :title="`${frame.style.cloud}: ${frame.style.label}`"
+                  class="card-group-icon absolute top-1.5 left-1.5 size-6"
+                  draggable="false"
+                />
                 <button
                   type="button"
                   :aria-label="`Group ${frame.name}`"
                   title="Press to select its cards, double-click to change it"
-                  class="nodrag nopan hover:bg-accent/60 pointer-events-auto absolute top-1 left-1.5 flex max-w-[calc(100%-36px)] flex-col items-start rounded-md px-1.5 py-0.5 text-left"
+                  class="nodrag nopan hover:bg-accent/60 pointer-events-auto absolute top-1 flex flex-col items-start rounded-md px-1.5 py-0.5 text-left"
+                  :class="frame.style?.icon ? 'left-8 max-w-[calc(100%-62px)]' : 'left-1.5 max-w-[calc(100%-36px)]'"
                   @click.stop="selectGroup(frame.id)"
                   @dblclick.stop="(event: MouseEvent) => locked || (groupEditing = { id: frame.id, at: { x: event.clientX, y: event.clientY } })"
                 >
-                  <strong class="max-w-full truncate text-xs leading-tight font-semibold">{{ frame.name }}</strong>
+                  <strong class="card-group-name max-w-full truncate text-xs leading-tight font-semibold">{{ frame.name }}</strong>
                   <span v-if="frame.type" class="text-muted-foreground max-w-full truncate text-[10px] leading-tight">[{{ frame.type }}]</span>
                 </button>
                 <!-- In sight on the frame itself: the cards stay, one undo brings the frame back. -->

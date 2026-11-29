@@ -714,6 +714,36 @@
   background: color-mix(in oklch, var(--foreground) 2.5%, transparent);
 }
 
+/* A frame drawn as a cloud draws it (J77, canvas/groupStyles.ts): its colour on the line and the
+   name, a tint inside where the cloud has one. On a dark ground a dark colour is lifted. */
+.card-group.is-styled {
+  border-width: 1.5px;
+  border-color: var(--group-colour);
+  background: transparent;
+}
+
+.card-group.is-styled.is-tinted {
+  background: color-mix(in oklch, var(--group-colour) 7%, transparent);
+}
+
+.card-group.is-styled .card-group-name {
+  color: var(--group-colour);
+}
+
+.dark .card-group.is-styled {
+  border-color: color-mix(in oklch, var(--group-colour) 70%, white);
+}
+
+.dark .card-group.is-styled .card-group-name {
+  color: color-mix(in oklch, var(--group-colour) 55%, white);
+}
+
+.dark .card-group-icon {
+  border-radius: 4px;
+  padding: 1px;
+  background: #fff;
+}
+
 /* The label of a connector that runs to the frame: on the canvas's own colour, as the others. */
 .boundary-label {
   background: var(--canvas);

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import fc from 'fast-check'
-import { BOX_SHAPES, DiagramFormatError, validateDiagram } from '../model'
+import { BOX_SHAPES, DiagramFormatError, GROUP_STYLES, validateDiagram } from '../model'
 import type { ElementKind } from '../model'
 import { d2Format } from '../d2'
 import { bookshopExample } from '../examples'
@@ -21,7 +21,6 @@ import {
   diagramOfView,
   drillDown,
   editGroup,
-  GROUP_STYLES,
   emptyWorkspace,
   ensureViewInside,
   FRAME,

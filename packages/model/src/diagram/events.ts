@@ -1,5 +1,5 @@
 import { bookshopExample } from './examples'
-import type { Diagram, ElementKind, LineColour, FillColour } from './model'
+import type { Diagram, ElementKind, GroupStyle, LineColour, FillColour } from './model'
 import {
   addObject,
   addView,
@@ -57,9 +57,10 @@ export type WorkspaceEvent =
   | { type: 'viewRenamed'; view: string; name: string }
   | { type: 'viewRemoved'; view: string }
   /** Cards of a view were put in a frame; `name` of a frame that is there: they joined it. `what`: what the frame is. */
-  | { type: 'cardsGrouped'; view: string; objects: string[]; name: string; what?: string }
+  | { type: 'cardsGrouped'; view: string; objects: string[]; name: string; what?: string; style?: GroupStyle }
   | { type: 'cardsUngrouped'; view: string; objects: string[] }
-  | { type: 'groupEdited'; view: string; group: string; name: string; what: string }
+  /** `style`: how the frame is drawn, `''` plain; left out (as before frames had styles) it stays. */
+  | { type: 'groupEdited'; view: string; group: string; name: string; what: string; style?: GroupStyle | '' }
   | { type: 'groupRemoved'; view: string; group: string }
   /** An object of the model was put on one more diagram. */
   | { type: 'objectPlaced'; view: string; object: string; at?: Point }
@@ -124,11 +125,11 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'viewRemoved':
       return removeView(ws, event.view)
     case 'cardsGrouped':
-      return onView(ws, event.view, (w) => groupCards(w, event.view, event.objects, event.name, event.what))
+      return onView(ws, event.view, (w) => groupCards(w, event.view, event.objects, event.name, event.what, event.style))
     case 'cardsUngrouped':
       return onView(ws, event.view, (w) => ungroupCards(w, event.view, event.objects))
     case 'groupEdited':
-      return onView(ws, event.view, (w) => editGroup(w, event.view, event.group, event.name, event.what))
+      return onView(ws, event.view, (w) => editGroup(w, event.view, event.group, event.name, event.what, event.style))
     case 'groupRemoved':
       return onView(ws, event.view, (w) => removeGroup(w, event.view, event.group))
     case 'objectsCopied':

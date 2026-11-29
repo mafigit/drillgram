@@ -5,6 +5,8 @@ import { test, expect } from './fixtures.ts'
 test('J77 A frame takes the style of a cloud: its colour, its line and its icon', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   for (const name of ['Web', 'Worker', 'Mail']) await editor.addElement('Box', name)
+  // Lower down, so that the frames' names stand clear of the tabs at the top of the canvas.
+  for (const name of ['Web', 'Worker', 'Mail']) await editor.move(name, { x: 0, y: 200 })
 
   // The form offers the frames of each cloud, in groups.
   await editor.element('Web').click()
@@ -36,12 +38,12 @@ test('J77 A frame takes the style of a cloud: its colour, its line and its icon'
   const icon = subnet.getByRole('img', { name: 'Public subnet' })
   await expect(icon).toBeVisible()
   await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
-  const name = (await subnet.getByRole('button', { name: 'Group Public subnet' }).boundingBox())!
+  const name = (await subnet.getByRole('button', { name: 'Group Public subnet', exact: true }).boundingBox())!
   expect((await icon.boundingBox())!.x).toBeLessThan(name.x + 4)
   await expect(editor.key).toContainText('Public subnet')
 
   // Changed in its form, kept, undone.
-  await subnet.getByRole('button', { name: 'Group Public subnet' }).dblclick()
+  await subnet.getByRole('button', { name: 'Group Public subnet', exact: true }).dblclick()
   const edit = page.getByRole('form', { name: 'Edit the group' })
   await expect(edit.getByRole('combobox', { name: 'Style' })).toHaveValue('awsPublicSubnet')
   await edit.getByRole('combobox', { name: 'Style' }).selectOption({ label: 'Private subnet' })
@@ -57,7 +59,7 @@ test('J77 A frame takes the style of a cloud: its colour, its line and its icon'
 
   // Kubernetes draws a namespace with a dashed line.
   await editor.groupCards(['Mail'], 'jobs')
-  await editor.group('jobs').getByRole('button', { name: 'Group jobs' }).dblclick()
+  await editor.group('jobs').getByRole('button', { name: 'Group jobs', exact: true }).dblclick()
   await edit.getByRole('combobox', { name: 'Style' }).selectOption({ label: 'Namespace' })
   await edit.getByRole('button', { name: 'Save' }).click()
   const jobs = editor.group('jobs')

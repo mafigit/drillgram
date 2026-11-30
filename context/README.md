@@ -242,8 +242,15 @@ Project started 2026-11-03.
   technology; the title of a diagram is the name of the box it is inside. Open gaps are listed in
   `docs/agents/c4.md`.
 - Example (J21): an empty workspace offers "Load an example", a made-up bookshop with 22 people
-  and software systems, 10 containers, 4 components and 37 relationships
-  (`packages/model/src/diagram/examples.ts`, built with the model's own editing functions).
+  and software systems, 10 containers, 4 components, an infrastructure node and 38 relationships
+  (`packages/model/src/diagram/examples.ts`, built with the model's own editing functions). Inside
+  "Shop API" a flow, "Checkout" (J13: five steps, one a reply); on the Overview a view
+  "Deployment" with the Web Shop's containers in nested frames for C4's deployment nodes (J52,
+  J77, J79) and the infrastructure node "Load Balancer" (J82). The example has editions
+  (`EXAMPLE_EDITION`, 2 since 2026-12-01, which added the flow and the deployment view):
+  `exampleLoaded` says which one it loaded, and one without, as logged before, replays the
+  first. The changes after it name views and connections by the ids the example gave out
+  (`view-1`, `c38`), so an edition only adds, at the end, and an old log keeps its own.
 - Focus (J22): clicking a card keeps it, its connectors and the cards at their other ends clear
   and fades the rest; its connectors show which way they run, dots flowing from source to
   target (still with reduced motion). Clicking the empty canvas ends it.

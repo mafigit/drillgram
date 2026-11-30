@@ -1,16 +1,29 @@
-import type { ElementKind } from './model'
+import type { ElementKind, GroupStyle } from './model'
 import {
   ROOT_VIEW_ID,
+  addFlow,
+  addFlowStep,
   addObject,
+  addView,
   connect,
   emptyWorkspace,
   ensureViewInside,
   findViewInside,
+  groupCards,
   moveObject,
   placeObject,
   setConnectionLabel,
 } from './workspace'
-import type { ObjectDetails, Point, Workspace } from './workspace'
+import type { ObjectDetails, Point, StepDetails, Workspace } from './workspace'
+
+/**
+ * The edition of the example the editor loads. A change log keeps the edition it loaded
+ * (`exampleLoaded`), and its changes after that name views and connections by ids the example
+ * gave out: an edition that adds something only adds it at the end, and an old log is replayed
+ * on its own edition. 1: the landscape and the diagrams inside three boxes; 2: also the flow
+ * "Checkout" and the view "Deployment" (2026-12-01).
+ */
+export const EXAMPLE_EDITION = 2
 
 /**
  * Builds a workspace through the model's own editing functions, so an example can never hold
@@ -36,12 +49,36 @@ class Builder {
     if (this.workspace === before) throw new Error(`Could not show ${objectId} on ${viewId}`)
   }
 
-  link(viewId: string, from: string, to: string, label: string, technology = ''): void {
+  /** Connect two objects on a view; returns the connection's id. */
+  link(viewId: string, from: string, to: string, label: string, technology = ''): string {
     const known = new Set(this.workspace.model.connections.map((c) => c.id))
     this.workspace = connect(this.workspace, viewId, from, to, label)
     const added = this.workspace.model.connections.find((c) => !known.has(c.id))
     if (!added) throw new Error(`Could not connect ${from} to ${to} on ${viewId}`)
     this.workspace = setConnectionLabel(this.workspace, added.id, label, technology)
+    return added.id
+  }
+
+  /** One more view of the box a view is about: a plain one, or a flow (J13). Returns its id. */
+  view(likeViewId: string, name: string, flow = false): string {
+    const before = this.workspace
+    this.workspace = flow ? addFlow(before, likeViewId, name) : addView(before, likeViewId, name, false)
+    if (this.workspace === before) throw new Error(`Could not add the view ${name}`)
+    return this.workspace.views.at(-1)!.id
+  }
+
+  /** A step of a flow along a connection. Its ends must be on the flow already, where they should stand. */
+  step(flowId: string, connectionId: string, text: string, details: StepDetails = {}): void {
+    const before = this.workspace
+    this.workspace = addFlowStep(before, flowId, connectionId, text, details)
+    if (this.workspace === before) throw new Error(`Could not add the step ${text}`)
+  }
+
+  /** Put cards of a view in a frame; frames whose cards are all among them come in whole (J79). */
+  frame(viewId: string, objectIds: string[], name: string, type: string, style?: GroupStyle): void {
+    const before = this.workspace
+    this.workspace = groupCards(before, viewId, objectIds, name, type, style)
+    if (this.workspace === before) throw new Error(`Could not put ${objectIds.join(', ')} in the frame ${name}`)
   }
 
   /** The Container diagram of a software system, or the Component diagram of a container. */
@@ -57,9 +94,12 @@ class Builder {
  * A made-up online bookshop: 5 kinds of people, 10 software systems of its own and 7 external
  * ones on the System Landscape, the containers of two systems and the components of one container.
  * Everything out of the Web Shop is connected at the lowest level it is known at, so the higher
- * diagrams show those connections one level up.
+ * diagrams show those connections one level up. From the second edition (`EXAMPLE_EDITION`)
+ * also a flow, "Checkout" inside the Shop API (C4's dynamic diagram, J13), and a view
+ * "Deployment" of the Overview: where the Web Shop runs, in frames for C4's deployment nodes
+ * (J52, J77, J79), with an infrastructure node (J82).
  */
-export function bookshopExample(): Workspace {
+export function bookshopExample(edition: number = EXAMPLE_EDITION): Workspace {
   const b = new Builder()
   const L = ROOT_VIEW_ID
   const ours = (description: string): ObjectDetails => ({ description })
@@ -149,10 +189,10 @@ export function bookshopExample(): Workspace {
   b.link(inApi, guard, accounts, 'Checks sign-ins with', 'OpenID Connect')
   b.link(inApi, catalogue, products, 'Reads books and prices from', 'SQL')
   b.link(inApi, catalogue, search, 'Searches books in', 'HTTPS/JSON')
-  b.link(inApi, basket, baskets, 'Keeps baskets in', 'RESP')
-  b.link(inApi, checkout, basket, 'Reads the basket from')
-  b.link(inApi, checkout, orders, 'Places orders in', 'HTTPS/JSON')
-  b.link(inApi, checkout, payments, 'Starts payments in', 'HTTPS/JSON')
+  const keepsBaskets = b.link(inApi, basket, baskets, 'Keeps baskets in', 'RESP')
+  const readsBasket = b.link(inApi, checkout, basket, 'Reads the basket from')
+  const placesOrders = b.link(inApi, checkout, orders, 'Places orders in', 'HTTPS/JSON')
+  const startsPayments = b.link(inApi, checkout, payments, 'Starts payments in', 'HTTPS/JSON')
 
   // Container diagram of Order Management.
   const inOrders = b.inside(orders)
@@ -163,6 +203,40 @@ export function bookshopExample(): Workspace {
   b.link(inOrders, orderApi, orderDb, 'Stores orders in', 'SQL')
   b.link(inOrders, orderApi, events, 'Publishes order changes to', 'Kafka')
   b.link(inOrders, worker, events, 'Reads order changes from', 'Kafka')
+
+  if (edition < 2) return b.workspace
+
+  // The flow "Checkout" inside the Shop API: what happens when a customer pays for a basket,
+  // along connections the model has. The box's frame is around "Basket" and "Checkout"; what
+  // stands outside it keeps the gap to the frame.
+  const checkoutFlow = b.view(inApi, 'Checkout', true)
+  b.show(checkoutFlow, basket, { x: 40, y: 40 })
+  b.show(checkoutFlow, checkout, { x: 380, y: 40 })
+  b.show(checkoutFlow, orders, { x: 720, y: 40 })
+  b.show(checkoutFlow, baskets, { x: 40, y: 330 })
+  b.show(checkoutFlow, payments, { x: 380, y: 330 })
+  b.step(checkoutFlow, readsBasket, 'Reads the basket')
+  b.step(checkoutFlow, keepsBaskets, 'Loads the basket', { technology: 'RESP' })
+  b.step(checkoutFlow, startsPayments, 'Starts the payment', { technology: 'HTTPS/JSON' })
+  b.step(checkoutFlow, startsPayments, 'Confirms the payment', { reverse: true })
+  b.step(checkoutFlow, placesOrders, 'Places the order', { technology: 'HTTPS/JSON' })
+
+  // A deployment diagram of the live Web Shop, as a view of the Overview: its containers placed
+  // as their instances, in frames for the deployment nodes, nested; and a load balancer, an
+  // infrastructure node, which stands on this view only. Far enough apart for the labels of the
+  // lines to stand between the frames, and no wider than high, clear of the key when fitted.
+  const deployment = b.view(L, 'Deployment')
+  const balancer = b.add(deployment, 'infrastructureNode', 'Load Balancer', { x: 40, y: 200 }, {
+    technology: 'AWS ALB',
+    description: 'Spreads the requests of browsers and apps over the copies of the API.',
+  })
+  b.show(deployment, api, { x: 520, y: 200 })
+  b.show(deployment, products, { x: 40, y: 520 })
+  b.link(deployment, balancer, api, 'Forwards requests to', 'HTTPS')
+  b.frame(deployment, [api], 'Amazon EKS', 'Deployment Node: Kubernetes', 'k8sCluster')
+  b.frame(deployment, [products], 'Amazon RDS', 'Deployment Node: PostgreSQL')
+  b.frame(deployment, [balancer, api, products], 'eu-central-1', 'Deployment Node: Region', 'awsRegion')
+  b.frame(deployment, [balancer, api, products], 'Amazon Web Services', 'Deployment Node', 'awsCloud')
 
   return b.workspace
 }

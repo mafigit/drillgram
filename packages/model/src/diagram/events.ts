@@ -115,8 +115,11 @@ export type WorkspaceEvent =
   /** The colour of a connection's line; none takes it off. */
   | { type: 'connectionColoured'; connection: string; colour?: LineColour }
   | { type: 'connectionsRemoved'; connections: string[] }
-  /** The made-up bookshop was loaded into an empty workspace. */
-  | { type: 'exampleLoaded' }
+  /**
+   * The made-up bookshop was loaded into an empty workspace. `edition`: which one
+   * (`EXAMPLE_EDITION`); left out, as before there were editions, the first.
+   */
+  | { type: 'exampleLoaded'; edition?: number }
   /**
    * A whole workspace was put into an empty one: what a browser had kept from before the app
    * had a server, as it stood when its own change log began.
@@ -205,7 +208,7 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'connectionColoured':
       return setConnectionColour(ws, event.connection, event.colour)
     case 'exampleLoaded':
-      return ws.model.objects.length === 0 ? bookshopExample() : ws
+      return ws.model.objects.length === 0 ? bookshopExample(event.edition ?? 1) : ws
     case 'workspaceBrought':
       return ws.model.objects.length === 0 ? (brought(event.workspace) ?? ws) : ws
     case 'viewArranged':

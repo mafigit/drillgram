@@ -1,4 +1,5 @@
 import {
+  EXAMPLE_EDITION,
   ROOT_VIEW_ID,
   applyEvent,
   connectable,
@@ -306,7 +307,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     }
     case 'load_example': {
       if (model.objects.length) throw new Error('The example needs an empty workspace.')
-      return commit({ type: 'exampleLoaded' }, () => {
+      return commit({ type: 'exampleLoaded', edition: EXAMPLE_EDITION }, () => {
         editor.showAdded(new Set())
         return { view_id: viewId }
       })

@@ -37,6 +37,7 @@ import {
   notesOn,
   boxesAround,
   connectable,
+  EXAMPLE_EDITION,
   groupable,
   breadcrumb,
   cardSize,
@@ -497,7 +498,7 @@ function onQuickMenuPick(key: string, at: Point) {
 
 /** Fill an empty workspace with the made-up bookshop, to have something to look at. */
 function loadExample() {
-  dispatch({ type: 'exampleLoaded' })
+  dispatch({ type: 'exampleLoaded', edition: EXAMPLE_EDITION })
   // Far too big for the screen at full size: asking for its last card makes the canvas fit it all.
   const last = Object.keys(view.value.positions).at(-1)
   if (last) added.value = { id: last, whole: true }

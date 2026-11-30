@@ -1060,7 +1060,8 @@ and the × on the frame deletes it at once. Inside a box only its own cards are 
 from outside its frame is left out, and alone it cannot be grouped (Ctrl or Cmd with G says why).
 The key lists "Group". "Arrange" keeps a frame whole: its cards are laid out among themselves,
 then the frame is one block among the other cards and frames, so that afterwards every frame
-holds its own cards only and no two frames overlap. A frame never comes to run over a card that
+holds its own cards only and no two frames overlap; a long label between two cards of a frame
+lies on no other frame (sixth test). A frame never comes to run over a card that
 is not in it: a card of the frame dragged out lands where its frame stays clear, a card dragged
 into a frame lands outside it, a card is not made so large that its frame reaches another, and
 cards dragged together that would take a frame over another card stay where they were (an error

@@ -253,3 +253,21 @@ test('J52 The SVG and the PNG draw the frames, with their names', async ({ edito
   expect(marked).toBeGreaterThan(20)
   expect(consoleErrors).toEqual([])
 })
+
+test('J52 After Arrange a long label between two cards of a frame stays off the frame beside it', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  for (const name of ['Shop', 'Stock', 'Mail', 'Search']) await editor.addElement('Box', name)
+  const label = 'Reserves every ordered item with its quantity in'
+  await editor.connect('Shop', 'Stock', label)
+  await editor.connect('Search', 'Mail', 'Sends')
+  await editor.groupCards(['Shop', 'Stock'], 'prod-web')
+  await editor.groupCards(['Mail', 'Search'], 'prod-mail')
+
+  const busy = await editor.recordAttribute(editor.canvas, 'aria-busy')
+  await editor.arrange()
+  await expect.poll(busy).toEqual(['true', 'false'])
+  const text = editor.relationship(label).getByText(label)
+  await expect.poll(async () => apart(await boxOf(text), await boxOf(editor.group('prod-mail')))).toBe(true)
+  expect(await editor.labelsInTheWay([label], ['Shop', 'Stock', 'Mail', 'Search'].map((name) => editor.element(name)))).toEqual([])
+  expect(consoleErrors).toEqual([])
+})

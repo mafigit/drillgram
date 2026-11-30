@@ -63,6 +63,9 @@ export interface SceneGroup {
   height: number
 }
 
+/** What the key says a line of a flow is (J13), on the canvas and in the export. */
+export const STEP_KEY = 'Step, numbered in order'
+
 /** What the export draws: the open diagram. */
 export interface Scene {
   title: string
@@ -75,7 +78,16 @@ export interface Scene {
   /** The lines from each sticky note that is stuck on a card to that card. */
   tethers?: readonly { from: Point; to: Point }[]
   /** What the key lists: only what is on the diagram. */
-  key: { kinds: readonly ElementKind[]; external: boolean; relationships: boolean; toFrame?: boolean; groups?: boolean; groupStyles?: readonly GroupStyleLook[] }
+  key: {
+    kinds: readonly ElementKind[]
+    external: boolean
+    relationships: boolean
+    toFrame?: boolean
+    groups?: boolean
+    groupStyles?: readonly GroupStyleLook[]
+    /** The lines are the steps of a flow (J13), numbered in their order. */
+    steps?: boolean
+  }
 }
 
 export interface SvgOptions {
@@ -565,6 +577,8 @@ function keyEntries(key: Scene['key']): { sign: (x: number, y: number) => string
     `<g transform="translate(${n(x)} ${n(y + 6)})"><path d="M0 4h15" stroke="${colour}" stroke-width="${width}"/><path d="M14 1l6 3-6 3z" fill="${colour}"/></g>`
   if (key.relationships) entries.push({ sign: line(1.5, COLOURS['muted-foreground']), words: 'Relationship' })
   if (key.toFrame) entries.push({ sign: line(1.5, COLOURS.destructive), words: 'Not yet to a part' })
+  // A flow (J13): its lines are its steps, each said with its number.
+  if (key.steps) entries.push({ sign: line(1.5, COLOURS['muted-foreground']), words: STEP_KEY })
   return entries
 }
 

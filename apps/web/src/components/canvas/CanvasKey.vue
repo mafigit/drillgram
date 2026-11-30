@@ -6,6 +6,7 @@ import { ChevronUpIcon } from '@lucide/vue'
 import type { ElementKind } from '@drillgram/model'
 import { KIND_ICON, KIND_LABEL } from './kinds'
 import type { GroupStyleLook } from './groupStyles'
+import { STEP_KEY } from '../../export/svg'
 
 // C4 asks every diagram for a key that explains its notation (c4model.com/diagrams/notation).
 // It lists only what is on the diagram.
@@ -19,6 +20,8 @@ defineProps<{
   groups?: boolean
   /** The styles of a cloud the view's frames are drawn in (J77), each once. */
   groupStyles?: (GroupStyleLook & { id: string })[]
+  /** The lines are the numbered steps of a flow (J13). */
+  steps?: boolean
 }>()
 
 // On a phone the key would cover a good part of the diagram: it folds into its name.
@@ -81,6 +84,13 @@ const unfolded = ref(false)
             <path d="M14 1l6 3-6 3z" fill="currentColor" />
           </svg>
           Not yet to a part
+        </li>
+        <li v-if="steps" class="flex items-center gap-2">
+          <svg class="text-muted-foreground h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">
+            <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" />
+            <path d="M14 1l6 3-6 3z" fill="currentColor" />
+          </svg>
+          {{ STEP_KEY }}
         </li>
       </ul>
     </div>

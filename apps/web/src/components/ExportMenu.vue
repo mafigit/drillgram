@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { showError } from '../composables/useErrors'
 import { exportDiagram } from '../export/download'
 import type { ExportFormat } from '../export/download'
-import type { Diagram, DiagramFile } from '@drillgram/model'
+import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import type { Scene } from '../export/svg'
 
 // Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2), or the diagrams
@@ -19,6 +19,10 @@ const props = defineProps<{
   diagram: () => Diagram
   /** The diagrams as they are now, for the viewer. */
   viewer: () => DiagramFile
+  /** The open flow (J13) as a sequence diagram, which the text formats write instead. */
+  sequence?: () => FlowSequence | undefined
+  /** The open diagram is a flow: the menu says that its text is a sequence diagram. */
+  flow?: boolean
   disabled?: boolean
 }>()
 
@@ -28,7 +32,7 @@ async function run(format: ExportFormat) {
   if (working.value) return
   working.value = true
   try {
-    await exportDiagram({ scene: props.scene(), diagram: props.diagram(), viewer: props.viewer() }, format)
+    await exportDiagram({ scene: props.scene(), diagram: props.diagram(), sequence: props.sequence?.(), viewer: props.viewer() }, format)
   } catch (error) {
     console.warn('The diagram could not be exported:', error)
     const reason = error instanceof Error && error.name === 'DiagramFormatError' ? ` ${error.message}.` : ' Try again.'
@@ -38,11 +42,11 @@ async function run(format: ExportFormat) {
   }
 }
 
-const FORMATS: { format: ExportFormat; label: string; hint: string; icon: typeof ImageIcon }[] = [
+const FORMATS: { format: ExportFormat; label: string; hint: string; flowHint?: string; icon: typeof ImageIcon }[] = [
   { format: 'png', label: 'PNG', hint: 'Picture, twice the size', icon: ImageIcon },
   { format: 'svg', label: 'SVG', hint: 'Drawing, sharp at any size', icon: ImageIcon },
-  { format: 'mermaid', label: 'Mermaid', hint: 'C4 as text, for Markdown', icon: FileCodeIcon },
-  { format: 'd2', label: 'D2', hint: 'Diagram as code', icon: FileTextIcon },
+  { format: 'mermaid', label: 'Mermaid', hint: 'C4 as text, for Markdown', flowHint: 'Sequence, for Markdown', icon: FileCodeIcon },
+  { format: 'd2', label: 'D2', hint: 'Diagram as code', flowHint: 'Sequence as code', icon: FileTextIcon },
   { format: 'viewer', label: 'Viewer', hint: 'Read-only, in a page of your own', icon: PanelsTopLeftIcon },
 ]
 const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label])) as Record<ExportFormat, string>
@@ -78,7 +82,7 @@ const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label]
         >
           <component :is="item.icon" class="text-muted-foreground size-4" aria-hidden="true" />
           <span class="font-medium">{{ item.label }}</span>
-          <span class="text-muted-foreground ml-auto text-xs">{{ item.hint }}</span>
+          <span class="text-muted-foreground ml-auto text-xs">{{ (flow && item.flowHint) || item.hint }}</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenuPortal>

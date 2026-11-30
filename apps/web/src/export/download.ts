@@ -1,6 +1,6 @@
 import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
-import { d2Format, mermaidFormat, writableAsMermaid, writeDiagramFile } from '@drillgram/model'
-import type { Diagram, DiagramFile } from '@drillgram/model'
+import { d2Format, mermaidFormat, sequenceAsD2, sequenceAsMermaid, writableAsMermaid, writeDiagramFile } from '@drillgram/model'
+import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import { iconUrl } from '../composables/useTechIcons'
 import { diagramSvg } from './svg'
 import type { Scene } from './svg'
@@ -111,23 +111,27 @@ export function save(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-/** The open diagram as text: Mermaid's C4 diagram or D2. */
-export function textOf(diagram: Diagram, format: 'mermaid' | 'd2'): string {
+/**
+ * The open diagram as text: Mermaid's C4 diagram or D2. A flow (J13) as a sequence diagram, in
+ * either.
+ */
+export function textOf(diagram: Diagram, format: 'mermaid' | 'd2', sequence?: FlowSequence): string {
+  if (sequence) return format === 'mermaid' ? sequenceAsMermaid(sequence) : sequenceAsD2(sequence)
   return format === 'mermaid' ? mermaidFormat.serialize(writableAsMermaid(diagram)) : d2Format.serialize(diagram)
 }
 
 /**
  * Make the file of the open diagram in a format and save it: a picture of the scene, the
- * diagram as text, or the diagrams for the viewer.
+ * diagram as text (a flow as its sequence), or the diagrams for the viewer.
  */
-export async function exportDiagram(open: { scene: Scene; diagram: Diagram; viewer: DiagramFile }, format: ExportFormat): Promise<void> {
+export async function exportDiagram(open: { scene: Scene; diagram: Diagram; sequence?: FlowSequence; viewer: DiagramFile }, format: ExportFormat): Promise<void> {
   const name = fileName(open.scene.title, format)
   if (format === 'viewer') {
     save(new Blob([writeDiagramFile(open.viewer, new Date().toISOString())], { type: 'application/json' }), name)
     return
   }
   if (format === 'mermaid' || format === 'd2') {
-    save(new Blob([textOf(open.diagram, format)], { type: 'text/plain;charset=utf-8' }), name)
+    save(new Blob([textOf(open.diagram, format, open.sequence)], { type: 'text/plain;charset=utf-8' }), name)
     return
   }
   const svg = await svgOf(open.scene)

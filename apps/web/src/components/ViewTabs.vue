@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { PlusIcon, XIcon } from '@lucide/vue'
+import { PlusIcon, WorkflowIcon, XIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -9,15 +9,17 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 // The views of the box that is open (of the Overview, on the Overview): one tab each, the first
 // view first. A box can have several views, each with its own cards and layout: its structure,
 // how it is deployed, a flow through it. "+" adds one; a view that was added is renamed with a
-// double-click on its tab and deleted with the button in it.
+// double-click on its tab and deleted with the button in it. A flow (J13) is such a view that
+// tells numbered steps: its tab has its sign, and "New flow" adds one.
 const props = defineProps<{
-  views: { id: string; name: string; to: string }[]
+  views: { id: string; name: string; to: string; flow?: boolean }[]
   current: string
   /** Looked at, not changed (J66): the tabs only go from view to view. */
   locked?: boolean
 }>()
 const emit = defineEmits<{
   add: [name: string, copy: boolean]
+  addFlow: [name: string]
   rename: [viewId: string, name: string]
   remove: [viewId: string]
 }>()
@@ -37,6 +39,17 @@ function add() {
   adding.value = false
   newName.value = ''
   copy.value = true
+}
+
+// A flow: a name; it starts empty, its steps bring their cards.
+const addingFlow = ref(false)
+const flowName = ref('')
+
+function addFlow() {
+  if (flowName.value.trim() === '') return
+  emit('addFlow', flowName.value)
+  addingFlow.value = false
+  flowName.value = ''
 }
 
 // Renaming: in the tab itself. Enter or leaving the field saves, Escape does not.
@@ -92,7 +105,7 @@ function commitRenaming() {
             :class="changeable(view.id) ? 'pr-1 pl-2.5' : 'px-2.5'"
             @dblclick.prevent="startRenaming(view)"
           >
-            {{ view.name }}
+            <WorkflowIcon v-if="view.flow" class="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" />{{ view.name }}
           </RouterLink>
           <button
             v-if="changeable(view.id)"
@@ -121,6 +134,20 @@ function commitRenaming() {
             Start with the cards of this view
           </label>
           <Button type="submit" size="sm" :disabled="newName.trim() === ''">Add view</Button>
+        </form>
+      </PopoverContent>
+    </Popover>
+    <Popover v-if="!locked" v-model:open="addingFlow">
+      <PopoverTrigger as-child>
+        <Button variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="New flow" title="New flow: numbered steps along the connections (C4's dynamic diagram)">
+          <WorkflowIcon aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" class="w-64">
+        <form aria-label="New flow" class="flex flex-col gap-2.5" @submit.prevent="addFlow">
+          <Input v-model="flowName" aria-label="Title" placeholder="Place an order, Sign in, …" autocomplete="off" class="h-9" autofocus />
+          <p class="text-muted-foreground text-xs">A view of its own: each step goes along a connection, numbered in order.</p>
+          <Button type="submit" size="sm" :disabled="flowName.trim() === ''">Add flow</Button>
         </form>
       </PopoverContent>
     </Popover>

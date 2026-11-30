@@ -51,6 +51,21 @@ Project started 2026-11-03.
   the views of its box. Inside a box, a card from outside its frame is neither deleted nor
   taken off. Not yet: kinds of views with shapes of their own (deployment nodes that hold
   cards), taking a card off the first view only, and taking an outside card off a view.
+- Flows (J13, 2026-11-30): C4's dynamic diagram as a view of its own (`View.flow`), added with
+  "New flow" beside the tabs of the Overview or of any box; its tab has a sign of its own. Each
+  step goes along a connection of the model (`FlowStep`: connection, text, technology, reverse
+  for a reply), so the model stays one and the connection keeps its label; the step's ends come
+  onto the flow as cards. Only the steps are drawn, numbered, one line per pair of cards and way
+  round (`flowLines`); the key says "Step, numbered in order". The list in the top right corner
+  (`FlowSteps.vue`) adds a step along a connection picked from a list or drawn from card to card
+  on the canvas, changes its text, technology and way round, moves and deletes it; "Play flow"
+  goes through the steps (a status "Flow step", the arrow keys, Escape), the step's line and its
+  two cards in focus. Every change is an event (`flowAdded`, `flowStepAdded`, `flowStepEdited`,
+  `flowStepMoved`, `flowStepRemoved`), so undo, the history and sharing know it. A deleted
+  connection or object, or a card taken off the flow, takes its steps along, and the history
+  says so. The SVG and PNG are the flow as drawn; Mermaid and D2 write a sequence diagram
+  (`sequence.ts`). A saved step along a connection that is not there is left out on load. An
+  agent creates flows and their steps (J7). Gaps: [C4](../docs/agents/c4.md#open-gaps).
 - Shapes (J53): a box can have one of 77 outlines instead of the rectangle (or be a table, J56) (`BOX_SHAPES`):
   `shape` on an object of the model, for every kind but person and code. The list covers what a
   Mermaid flowchart and D2 can draw, as far as a name fits inside, and every shape of Miro's
@@ -419,7 +434,7 @@ Project started 2026-11-03.
   bundled PostgreSQL or connects to an external PostgreSQL database.
 - Agent sharing (J7): the Cloudflare build can pair an MCP client with the open workspace.
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
-  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82). The sharing dialog gives setup instructions for Claude, Codex
+  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the browser's change log. See [operations](operations.md#on-cloudflare).
   While a client is connected the window glows at its edge, stronger while a tool call runs
   (`AgentPresence.vue` in `App.vue`), and the router asks before the workspace is left, which
@@ -451,8 +466,8 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11, J15, J17 and J18 to J82 are real tests. J6, J8, J10,
-  J12 to J14 and J16 are still `test.fixme`.
+- Journeys J1 to J5, J7, J9, J11, J13, J15, J17 and J18 to J82 are real tests. J6, J8, J10,
+  J12, J14 and J16 are still `test.fixme`.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace
   from it. Still to come for real multi-user behaviour (several people on one diagram): changes

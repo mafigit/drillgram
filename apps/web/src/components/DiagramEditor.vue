@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, markRaw, nextTick, provide, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { useEventListener } from '@vueuse/core'
+import { useElementSize, useEventListener } from '@vueuse/core'
 import {
   CopyPlusIcon,
   EyeIcon,
@@ -49,6 +49,10 @@ import {
   cardsWithin,
   frameBoxes,
   framesWithin,
+  flowLines,
+  flowSequence,
+  flowSteppable,
+  stepEnds,
   openView,
   liftedConnections,
   liftedLabel,
@@ -84,6 +88,8 @@ import ShapePicker from './ShapePicker.vue'
 import ShareMenu from './ShareMenu.vue'
 import TourGuide from './TourGuide.vue'
 import ViewTabs from './ViewTabs.vue'
+import FlowSteps from './FlowSteps.vue'
+import type { ShownStep } from './FlowSteps.vue'
 import GroupForm from './GroupForm.vue'
 import type { Found } from './ObjectSearch.vue'
 import CanvasControls from './canvas/CanvasControls.vue'
@@ -213,6 +219,90 @@ function removeView(id: string) {
   dispatch({ type: 'viewRemoved', view: id })
   if (id === open) router.replace(viewPath(first, ROOT_VIEW_ID))
 }
+
+// Flows (J13): C4's dynamic diagram. A flow is a view of the box beside its other views; each of
+// its steps goes along a connection of the model with a text of its own, and only the steps are
+// drawn there, numbered (`flowLines`). The list of steps beside the canvas changes them; "Play
+// flow" goes through them, the line of the step that is on in focus.
+/** Whether the open view is a flow. */
+const flowView = computed(() => view.value.flow !== undefined)
+
+function addFlow(name: string) {
+  const before = new Set(workspace.value.views.map((v) => v.id))
+  dispatch({ type: 'flowAdded', view: viewId.value, name })
+  const made = workspace.value.views.find((v) => !before.has(v.id))
+  if (made) router.push(viewPath(made.id, ROOT_VIEW_ID))
+}
+
+const objectName = (id: string) => workspace.value.model.objects.find((o) => o.id === id)?.name ?? id
+/** The steps of the open flow as its list shows them. */
+const shownSteps = computed<ShownStep[]>(() =>
+  (view.value.flow?.steps ?? []).map((step, i) => {
+    const ends = stepEnds(workspace.value, step)
+    return {
+      id: step.id,
+      number: i + 1,
+      text: step.text,
+      ...(step.technology && { technology: step.technology }),
+      reverse: step.reverse === true,
+      ends: ends ? `${objectName(ends.from)} to ${objectName(ends.to)}` : '',
+    }
+  }),
+)
+/** The connections a step of the open flow can go along, as the list of "Add step" says them. */
+const stepAlong = computed(() =>
+  flowSteppable(workspace.value, viewId.value).map((c) => ({
+    id: c.id,
+    says: `${objectName(c.from)} to ${objectName(c.to)}${c.label ? `: ${c.label}` : ''}${c.technology ? ` [${c.technology}]` : ''}`,
+  })),
+)
+const flowSteps = ref<InstanceType<typeof FlowSteps>>()
+
+function addStep(connection: string, text: string, technology: string, reverse: boolean) {
+  const before = new Set(Object.keys(view.value.positions))
+  dispatch({ type: 'flowStepAdded', view: viewId.value, connection, text, ...(technology.trim() && { technology }), ...(reverse && { reverse }) })
+  // The ends that came onto the flow with it are brought into sight.
+  const came = Object.keys(view.value.positions).filter((id) => !before.has(id))
+  if (came.length > 0) added.value = { id: came.at(-1)!, whole: true }
+}
+
+/**
+ * A connection drawn on a flow from one card to another: the connection of the model between
+ * them is picked for the next step (back, as a reply, when it runs the other way). Connections
+ * are made on the diagrams of the model.
+ */
+function pickStep(from: string, to: string) {
+  const along = flowSteppable(workspace.value, viewId.value)
+  const forward = along.find((c) => c.from === from && c.to === to)
+  const back = forward ? undefined : along.find((c) => c.from === to && c.to === from)
+  const found = forward ?? back
+  if (!found) {
+    showError(`"${objectName(from)}" and "${objectName(to)}" are not connected. A step goes along a connection: connect them on a diagram of the model first.`)
+    return
+  }
+  void flowSteps.value?.pick(found.id, back !== undefined)
+}
+
+/** The step being played, by its place in the order; none while the flow is not played. */
+const playing = ref<number>()
+function play(at: number | undefined) {
+  const count = shownSteps.value.length
+  playing.value = at === undefined || count === 0 ? undefined : Math.max(0, Math.min(at, count - 1))
+}
+watch(viewId, () => (playing.value = undefined))
+// A step that is gone (undo, another browser) ends the play where it can no longer go on.
+watch(
+  () => shownSteps.value.length,
+  (count) => {
+    if (playing.value !== undefined && playing.value >= count) playing.value = count === 0 ? undefined : count - 1
+  },
+)
+/** The line of the step that is on, and its two cards. */
+const playedLine = computed(() => {
+  const step = playing.value === undefined ? undefined : view.value.flow?.steps[playing.value]
+  const ends = step && stepEnds(workspace.value, step)
+  return ends && { id: `flow ${ends.from} ${ends.to}`, ...ends }
+})
 
 /** Open an object: the diagram that looks inside it. Any box can be opened. */
 function open(objectId: string) {
@@ -519,6 +609,11 @@ const newLabel = ref('')
 const newTechnology = ref('')
 
 function onConnect(connection: Connection) {
+  // On a flow a drawn line picks the connection for the next step (J13).
+  if (flowView.value) {
+    if (connection.source !== connection.target) pickStep(connection.source, connection.target)
+    return
+  }
   // Refused: say why at once, a drag that ends in nothing looks like a fault.
   if (!connectable(workspace.value, viewId.value, connection.source, connection.target)) {
     if (framed.value && connection.source !== connection.target) {
@@ -927,7 +1022,8 @@ function deleteGroup() {
 const FRAME_CARD = '\u0000frame'
 /** The frame's connections: one per card outside and direction, however many it stands for. */
 const frameLinks = computed(() => {
-  if (!framed.value) return []
+  // A flow draws its steps only (J13).
+  if (!framed.value || flowView.value) return []
   const { about, isInside, parentOf } = framed.value
   const outside = new Map(nodes.value.filter((node) => !isInside(node.id)).map((node) => [node.id, node.data.name]))
   const explicit = new Set<string>()
@@ -1743,7 +1839,15 @@ const links = computed(() => {
     label: says(liftedLabel(line)),
     colour: undefined,
   }))
-  return [...own, ...lifted]
+  // A flow (J13): its steps, one line per pair of cards and way round, numbered.
+  const steps = flowLines(workspace.value, viewId.value).map((line) => ({
+    id: `flow ${line.from} ${line.to}`,
+    from: line.from,
+    to: line.to,
+    label: line.label,
+    colour: undefined,
+  }))
+  return [...own, ...lifted, ...steps]
 })
 
 // Routes: the layout engine lays every connector around the cards, for the places the cards have
@@ -1781,6 +1885,15 @@ const routes = computed(() => {
 // Focus: clicking a card keeps it, its connectors and the cards at their other ends clear, and
 // fades the rest. Clicking the empty canvas takes the selection, and with it the focus, away.
 const faded = computed(() => {
+  // Playing a flow (J13): the step that is on, its line and its two cards, in focus.
+  const played = playedLine.value
+  if (played) {
+    return {
+      cards: new Set(nodes.value.map((n) => n.id).filter((id) => id !== played.from && id !== played.to)),
+      edges: new Set(links.value.filter((link) => link.id !== played.id).map((link) => link.id)),
+      flowing: new Set([played.id]),
+    }
+  }
   const selected = new Set(nodes.value.filter((n) => n.selected).map((n) => n.id))
   const clear = new Set(selected)
   const edges = new Set<string>()
@@ -1822,7 +1935,12 @@ const edges = computed<ConnectionEdge[]>(() => {
     // Not focusable: a focusable edge is a `group` named after its ends, like the objects.
     focusable: false,
     ariaLabel: `${name.get(from)} to ${name.get(to)}${label ? `: ${label}` : ''}`,
-    domAttributes: { 'data-testid': 'relationship', ...(colour && { 'data-colour': colour }) } as ConnectionEdge['domAttributes'],
+    domAttributes: {
+      'data-testid': 'relationship',
+      ...(colour && { 'data-colour': colour }),
+      // The line of the flow's step that is being played (J13).
+      ...(playedLine.value?.id === id && { 'data-current': 'true' }),
+    } as ConnectionEdge['domAttributes'],
     data: { labelling: labelling.value === id, colour, flowing: faded.value.flowing.has(id), ...routes.value.get(id) },
   }))
 })
@@ -1873,7 +1991,16 @@ function movesCards(before: typeof view.value, after: typeof view.value): boolea
 
 // The minimap stands in the top right corner, over the canvas. A card that is added or comes
 // into a newly opened diagram under it counts as out of sight: the view then fits itself.
-const minimapShown = computed(() => nodes.value.length > 0 && !showHistory.value && !showComments.value)
+// On a flow (J13) the list of its steps takes that corner.
+const minimapShown = computed(() => nodes.value.length > 0 && !showHistory.value && !showComments.value && !flowView.value)
+/** The list of a flow's steps with the space around it, in px of the screen, as it is now: as the minimap's room. */
+const flowStepsSize = useElementSize(() => flowSteps.value?.$el as HTMLElement | undefined, undefined, { box: 'border-box' })
+const flowStepsRoom = computed(() => {
+  const element = flowSteps.value?.$el as HTMLElement | undefined
+  if (!element || flowStepsSize.width.value === 0) return undefined
+  // It stands at the right, 12 px in, and as far down as its top.
+  return { width: flowStepsSize.width.value + 24, height: element.offsetTop + flowStepsSize.height.value + 12 }
+})
 /** The minimap with the space around it, in px of the screen. */
 const MINIMAP_ROOM = { width: 210, height: 150 }
 /** The camera marks of the open diagram (J73), kept by CanvasMarks and drawn on the minimap. */
@@ -2005,6 +2132,17 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   // A field being typed in keeps its own undo and its own Delete.
   const field = 'input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]'
   if (event.target instanceof Element && event.target.matches(field)) return
+  // Playing a flow (J13): the arrow keys go on and back, Escape stops. A locked workspace plays too.
+  if (playing.value !== undefined && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    const keys: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+    const by = keys[event.key]
+    const to = by === undefined ? undefined : playing.value + by
+    if (to !== undefined || event.key === 'Escape') {
+      event.preventDefault()
+      play(event.key === 'Escape' ? undefined : to)
+      return
+    }
+  }
   // "C" places a comment (J17): that is no change, a locked workspace takes it too.
   if (!readOnly && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'c') {
     comments.placing.value = !comments.placing.value
@@ -2077,7 +2215,8 @@ function exportScene(): Scene {
     key: {
       kinds: keyKinds.value,
       external: nodes.value.some((n) => n.data.external),
-      relationships: links.value.length > 0,
+      relationships: links.value.length > 0 && !flowView.value,
+      steps: links.value.length > 0 && flowView.value,
       toFrame: boundaryLinks.value.length > 0,
       groups: groupFrames.value.some((frame) => !frame.style),
       groupStyles: [...new Map(groupFrames.value.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()],
@@ -2195,7 +2334,14 @@ const keyKinds = computed(() =>
         <ClearWorkspace :disabled="locked || !canClear || guest" @clear="clearWorkspace" />
         </template>
         <FullScreenButton v-if="readOnly" />
-        <ExportMenu :scene="exportScene" :diagram="() => diagramOfView(workspace, viewId)" :viewer="viewerFile" :disabled="nodes.length === 0" />
+        <ExportMenu
+          :scene="exportScene"
+          :diagram="() => diagramOfView(workspace, viewId)"
+          :viewer="viewerFile"
+          :sequence="() => flowSequence(workspace, viewId)"
+          :flow="flowView"
+          :disabled="nodes.length === 0"
+        />
         <ShareMenu v-if="sharing" :sharing="sharing" />
       </template>
     </AppHeader>
@@ -2285,17 +2431,18 @@ const keyKinds = computed(() =>
             <h2 class="text-base font-semibold">
               {{ boxTitle }}<span v-if="title !== boxTitle" class="sr-only">{{ title.slice(boxTitle.length) }}</span>
             </h2>
-            <ViewTabs :views="views" :current="viewId" :locked="locked" @add="addView" @rename="renameView" @remove="removeView" />
+            <ViewTabs :views="views" :current="viewId" :locked="locked" @add="addView" @add-flow="addFlow" @rename="renameView" @remove="removeView" />
           </Panel>
           <CanvasKey
             :kinds="keyKinds"
             :external="nodes.some((n) => n.data.external)"
-            :relationships="links.length > 0"
+            :relationships="links.length > 0 && !flowView"
+            :steps="links.length > 0 && flowView"
             :to-frame="boundaryLinks.length > 0"
             :groups="groupFrames.some((frame) => !frame.style)"
             :group-styles="[...new Map(groupFrames.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()]"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : undefined" :framed="boundary !== undefined" :frames="groupFrames" :near="tourNear" :read-only="readOnly" />
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :near="tourNear" :read-only="readOnly" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
           <CanvasToolDrop @drop="onToolDropped" />
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />
@@ -2495,6 +2642,21 @@ const keyKinds = computed(() =>
       </div>
 
       <CommentsPanel v-if="showComments" class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[30vh]" :comments="comments" />
+      <!-- The steps of a flow (J13), in the corner the history and the comments take when they are open. -->
+      <FlowSteps
+        v-if="flowView && !showHistory && !showComments"
+        ref="flowSteps"
+        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        :steps="shownSteps"
+        :along="stepAlong"
+        :locked="locked"
+        :playing="playing"
+        @add="addStep"
+        @edit="(step: string, text: string, technology: string, reverse: boolean) => dispatch({ type: 'flowStepEdited', view: viewId, step, text, technology, reverse })"
+        @move="(step: string, position: number) => dispatch({ type: 'flowStepMoved', view: viewId, step, position })"
+        @remove="(step: string) => dispatch({ type: 'flowStepRemoved', view: viewId, step })"
+        @play="play"
+      />
       <HistoryPanel
         v-if="showHistory"
         class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] max-sm:max-h-[30vh]"
@@ -2507,7 +2669,8 @@ const keyKinds = computed(() =>
         v-if="nodes.length === 0"
         class="text-muted-foreground pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-3 text-sm"
       >
-        <p>Nothing here yet. Add something from the bar below.</p>
+        <p v-if="flowView">No steps yet. Add the first in the list of steps: its cards come with it.</p>
+        <p v-else>Nothing here yet. Add something from the bar below.</p>
         <Button
           v-if="workspace.model.objects.length === 0 && !locked"
           variant="outline"

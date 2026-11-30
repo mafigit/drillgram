@@ -5,7 +5,11 @@ import {
   describeEvent,
   diagramOfView,
   drillDown,
+  findViewInside,
+  flowSequence,
+  flowSteppable,
   framesWithin,
+  stepEnds,
   groupable,
   openView,
   placeableObjects,
@@ -72,9 +76,34 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     return answer
   }
 
-  function viewSummary({ id, name, scope }: View) {
-    return { id, name, scope, title: viewTitle(editor.workspace(), id) }
+  /** A flow (J13) is a view of its own kind: it tells numbered steps. */
+  function viewSummary({ id, name, scope, flow }: View) {
+    return { id, name, scope, title: viewTitle(editor.workspace(), id), kind: flow ? 'flow' : 'view' }
   }
+
+  /** The steps of a flow, numbered, each with its relationship and its ends in its direction. */
+  function stepsOf(of: View, ws = editor.workspace()) {
+    return (of.flow?.steps ?? []).map((step, i) => ({
+      id: step.id,
+      number: i + 1,
+      relationship_id: step.connection,
+      ...stepEnds(ws, step),
+      text: step.text,
+      ...(step.technology && { technology: step.technology }),
+      ...(step.reverse && { reverse: true }),
+    }))
+  }
+  const flowOpen = () => {
+    if (!view.flow) throw new Error('Open a flow first (create_flow, or open_view with its ID): steps belong to flows.')
+    return view.flow
+  }
+  const step = (id: string) => {
+    const found = flowOpen().steps.find((item) => item.id === id)
+    if (!found) throw new Error(`Unknown step on this flow: ${id}.`)
+    return found
+  }
+  /** A step as it is after a change, by its ID. */
+  const stepNow = (id: string) => stepsOf(editor.view()).find((item) => item.id === id) ?? {}
 
   switch (tool.name) {
     case 'read_diagram': {
@@ -88,6 +117,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         sizes: view.sizes ?? {},
         groups: view.groups ?? [],
         connections: model.connections.filter(({ id }) => connections.has(id)),
+        ...(view.flow && { flow: { steps: stepsOf(view, workspace) } }),
       }
     }
     case 'read_workspace':
@@ -95,7 +125,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         active_view_id: viewId,
         boxes: model.objects,
         relationships: model.connections,
-        views: workspace.views.map(viewSummary),
+        views: workspace.views.map((item) => ({ ...viewSummary(item), ...(item.flow && { steps: stepsOf(item, workspace) }) })),
       }
     case 'open_view': {
       const id = tool.args.view_id ?? drillDown(workspace, viewId, tool.args.inside_box_id!)?.viewId
@@ -224,6 +254,39 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)
       return made
     }
+    case 'create_flow': {
+      const { name, inside_box_id: inside } = tool.args
+      if (inside !== undefined) box(inside)
+      const from = inside === undefined ? viewId : (findViewInside(workspace, inside)?.id ?? `inside-${inside}`)
+      const made = await commit({ type: 'flowAdded', view: from, name }, () => ({
+        ...viewSummary(editor.workspace().views.at(-1)!),
+      }))
+      if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)
+      return made
+    }
+    case 'add_flow_step': {
+      const { relationship_id: id, text, technology, reverse, position } = tool.args
+      const before = new Set(flowOpen().steps.map((item) => item.id))
+      relationship(id)
+      if (!flowSteppable(workspace, viewId).some((connection) => connection.id === id)) {
+        throw new Error('That relationship cannot be a step here: on a flow inside a box, neither end may be that box or a box around it.')
+      }
+      return commit({
+        type: 'flowStepAdded', view: viewId, connection: id, text,
+        ...(technology && { technology }), ...(reverse && { reverse }), ...(position !== undefined && { position: position - 1 }),
+      }, () => stepsOf(editor.view()).find((item) => !before.has(item.id)) ?? {})
+    }
+    case 'edit_flow_step': {
+      const { step_id: id, text, technology, reverse } = tool.args
+      const old = step(id)
+      return commit({ type: 'flowStepEdited', view: viewId, step: id, text: text ?? old.text, technology, reverse }, () => stepNow(id))
+    }
+    case 'move_flow_step':
+      step(tool.args.step_id)
+      return commit({ type: 'flowStepMoved', view: viewId, step: tool.args.step_id, position: tool.args.position - 1 }, () => stepNow(tool.args.step_id))
+    case 'delete_flow_step':
+      step(tool.args.step_id)
+      return commit({ type: 'flowStepRemoved', view: viewId, step: tool.args.step_id })
     case 'rename_view':
     case 'delete_view': {
       const id = tool.args.view_id
@@ -255,7 +318,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       const { format } = tool.args
       const file_name = fileName(viewTitle(workspace, viewId), format)
       if (format === 'mermaid' || format === 'd2') {
-        return { file_name, format, text: textOf(diagramOfView(workspace, viewId), format) }
+        // A flow (J13) as a sequence diagram.
+        return { file_name, format, text: textOf(diagramOfView(workspace, viewId), format, flowSequence(workspace, viewId)) }
       }
       const svg = await svgOf(editor.exportScene())
       if (format === 'svg') return { file_name, format, text: svg }

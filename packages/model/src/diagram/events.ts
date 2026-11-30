@@ -1,9 +1,12 @@
 import { bookshopExample } from './examples'
 import type { Diagram, ElementKind, GroupStyle, LineColour, FillColour } from './model'
 import {
+  addFlow,
+  addFlowStep,
   addObject,
   addView,
   copyObject,
+  editFlowStep,
   editGroup,
   groupCards,
   arrangeView,
@@ -12,6 +15,7 @@ import {
   fillObject,
   detachNote,
   isStickyNote,
+  moveFlowStep,
   moveObjects,
   openView,
   parseWorkspace,
@@ -21,6 +25,7 @@ import {
   editObject,
   importDiagram,
   removeConnections,
+  removeFlowStep,
   removeGroup,
   removeView,
   renameObject,
@@ -56,6 +61,18 @@ export type WorkspaceEvent =
   | { type: 'viewAdded'; view: string; name: string; copy: boolean }
   | { type: 'viewRenamed'; view: string; name: string }
   | { type: 'viewRemoved'; view: string }
+  /** A flow (J13) of the box `view` is about: a view of its own that tells numbered steps. */
+  | { type: 'flowAdded'; view: string; name: string }
+  /**
+   * A step added to the flow `view`, along a connection; `reverse`: back, a reply. `position`: its
+   * place in the order, 0 the first; the last without.
+   */
+  | { type: 'flowStepAdded'; view: string; connection: string; text: string; technology?: string; reverse?: boolean; position?: number }
+  /** `technology` empty takes it away; left out, it and `reverse` stay. */
+  | { type: 'flowStepEdited'; view: string; step: string; text: string; technology?: string; reverse?: boolean }
+  /** A step put at another place in the order of its flow, 0 the first. */
+  | { type: 'flowStepMoved'; view: string; step: string; position: number }
+  | { type: 'flowStepRemoved'; view: string; step: string }
   /** Cards of a view were put in a frame; `name` of a frame that is there: they joined it. `what`: what the frame is. */
   | { type: 'cardsGrouped'; view: string; objects: string[]; name: string; what?: string; style?: GroupStyle }
   | { type: 'cardsUngrouped'; view: string; objects: string[] }
@@ -127,6 +144,18 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
       return renameView(ws, event.view, event.name)
     case 'viewRemoved':
       return removeView(ws, event.view)
+    case 'flowAdded':
+      return onView(ws, event.view, (w) => addFlow(w, event.view, event.name))
+    case 'flowStepAdded':
+      return onView(ws, event.view, (w) =>
+        addFlowStep(w, event.view, event.connection, event.text, { technology: event.technology, reverse: event.reverse }, event.position),
+      )
+    case 'flowStepEdited':
+      return editFlowStep(ws, event.view, event.step, event.text, { technology: event.technology, reverse: event.reverse })
+    case 'flowStepMoved':
+      return moveFlowStep(ws, event.view, event.step, event.position)
+    case 'flowStepRemoved':
+      return removeFlowStep(ws, event.view, event.step)
     case 'cardsGrouped':
       return onView(ws, event.view, (w) => groupCards(w, event.view, event.objects, event.name, event.what, event.style))
     case 'cardsUngrouped':
@@ -222,11 +251,43 @@ const KIND: Record<ElementKind, string> = {
   infrastructureNode: 'infrastructure node',
 }
 
+/** The deletions that can take steps of flows along (J13): what goes along with them is said too. */
+const DELETING: ReadonlySet<WorkspaceEvent['type']> = new Set(['connectionsRemoved', 'objectsRemoved', 'cardsRemoved'])
+
 /** What an event changed, in words, for the change log. `before` is the workspace it applied to. */
 export function describeEvent(before: Workspace, event: WorkspaceEvent): string {
+  const said = described(before, event)
+  return DELETING.has(event.type) ? said + stepsTakenAlong(before, applyEvent(before, event)) : said
+}
+
+/**
+ * The steps of flows a change took along, in words, to follow what it said: ", and step 3 of the
+ * flow "Place an order"", ", and 3 steps of 2 flows". Nothing when it took none.
+ */
+function stepsTakenAlong(before: Workspace, after: Workspace): string {
+  const lost = before.views.flatMap((view) => {
+    if (!view.flow) return []
+    const left = new Set(after.views.find((v) => v.id === view.id)?.flow?.steps.map((step) => step.id))
+    const gone = view.flow.steps.flatMap((step, i) => (left.has(step.id) ? [] : [i + 1]))
+    return gone.length === 0 ? [] : [{ name: view.name ?? view.id, gone }]
+  })
+  const count = lost.reduce((all, flow) => all + flow.gone.length, 0)
+  if (count === 0) return ''
+  const steps = count === 1 ? `step ${lost[0]!.gone[0]}` : `${count} steps`
+  return lost.length === 1 ? `, and ${steps} of the flow "${lost[0]!.name}"` : `, and ${steps} of ${lost.length} flows`
+}
+
+function described(before: Workspace, event: WorkspaceEvent): string {
   const name = (id: string) => `"${before.model.objects.find((o) => o.id === id)?.name ?? id}"`
   const groupName = (view: string, id: string) => `"${before.views.find((v) => v.id === view)?.groups?.find((g) => g.id === id)?.name ?? id}"`
   const viewName = (id: string) => `"${before.views.find((v) => v.id === id)?.name ?? id}"`
+  const viewWord = (id: string) => (before.views.find((v) => v.id === id)?.flow ? 'flow' : 'view')
+  /** A step of a flow by its number there, and the flow's name. */
+  const stepOf = (view: string, step: string) => {
+    const steps = before.views.find((v) => v.id === view)?.flow?.steps ?? []
+    const at = steps.findIndex((s) => s.id === step)
+    return { number: at + 1, text: steps[at]?.text ?? step, flow: viewName(view) }
+  }
   const some = (ids: string[]) => (ids.length === 1 ? name(ids[0]!) : `${ids.length} objects`)
   const says = (label?: string, technology?: string) => {
     const text = [label?.trim(), technology?.trim() && `[${technology.trim()}]`].filter(Boolean).join(' ')
@@ -238,9 +299,29 @@ export function describeEvent(before: Workspace, event: WorkspaceEvent): string 
     case 'viewAdded':
       return `Added the view "${event.name.trim()}"`
     case 'viewRenamed':
-      return `Renamed the view ${viewName(event.view)} to "${event.name.trim()}"`
+      return `Renamed the ${viewWord(event.view)} ${viewName(event.view)} to "${event.name.trim()}"`
     case 'viewRemoved':
-      return `Deleted the view ${viewName(event.view)}`
+      return `Deleted the ${viewWord(event.view)} ${viewName(event.view)}`
+    case 'flowAdded':
+      return `Added the flow "${event.name.trim()}"`
+    case 'flowStepAdded': {
+      const steps = before.views.find((v) => v.id === event.view)?.flow?.steps.length ?? 0
+      const at = event.position === undefined ? steps : Math.max(0, Math.min(Math.floor(event.position), steps))
+      return `Added step ${at + 1} "${event.text.trim()}" to the flow ${viewName(event.view)}`
+    }
+    case 'flowStepEdited': {
+      const { number, flow } = stepOf(event.view, event.step)
+      return `Changed step ${number} of the flow ${flow}`
+    }
+    case 'flowStepMoved': {
+      const { number, flow } = stepOf(event.view, event.step)
+      const last = before.views.find((v) => v.id === event.view)?.flow?.steps.length ?? 1
+      return `Moved step ${number} of the flow ${flow} to ${Math.max(0, Math.min(Math.floor(event.position), last - 1)) + 1}`
+    }
+    case 'flowStepRemoved': {
+      const { number, text, flow } = stepOf(event.view, event.step)
+      return `Deleted step ${number} "${text}" of the flow ${flow}`
+    }
     case 'cardsGrouped':
       return `Grouped ${some(event.objects)} as "${event.name.trim()}"`
     case 'cardsUngrouped':

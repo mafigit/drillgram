@@ -21,6 +21,9 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
 - **Lock**: look at a workspace without changing it by accident. Kept in the browser.
 - **Comments**: pin a remark to a place on the diagram or to a card, reply, resolve. They
   reach the others in a shared session at once, and undo leaves them alone.
+- **Flows**: C4's dynamic diagram. A flow tells a use case as numbered steps along the
+  connections of the model, each with its own text, a reply going back; play it step by step,
+  and export it as a picture or as a Mermaid or D2 sequence diagram.
 - **Import and export**: SVG, PNG, Mermaid and D2 out; Mermaid (C4 and flowcharts) and D2 in.
 - **Working together**: without a server, share a workspace under a link. Whoever opens it
   changes the diagrams with you, live, and you see each other's pointers. The browsers talk to

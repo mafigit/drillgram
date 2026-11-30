@@ -82,6 +82,34 @@ export interface View {
    * note is stuck on anything.
    */
   attached?: Record<string, string>
+  /**
+   * A flow (J13), C4's dynamic diagram: a view that was added and tells, in numbered steps, how
+   * its cards work together for one feature or use case. It shows its steps instead of the
+   * connections of the model (`connections` stays empty). Absent on any other view.
+   */
+  flow?: Flow
+}
+
+/** What a flow tells: its steps, in their order. */
+export interface Flow {
+  steps: FlowStep[]
+}
+
+/**
+ * One step of a flow: along a connection of the model, with a text of its own. The connection
+ * keeps its label, so what a step says shows on its flow only.
+ */
+export interface FlowStep {
+  /** Unique on its flow: `s1`, `s2`, … */
+  id: string
+  /** The connection it goes along; both its ends are cards of the flow. */
+  connection: string
+  /** What happens in this step: "Submits the cart". */
+  text: string
+  /** How, when the step says so: "JSON/HTTPS". */
+  technology?: string
+  /** Against the connection's direction: a reply. */
+  reverse?: true
 }
 
 /** The size of a card, in canvas pixels. */
@@ -644,12 +672,12 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
 export function removeConnections(ws: Workspace, connectionIds: readonly string[]): Workspace {
   const gone = new Set(ws.model.connections.filter((c) => connectionIds.includes(c.id)).map((c) => c.id))
   if (gone.size === 0) return ws
-  return {
+  return keptSteps({
     model: { ...ws.model, connections: ws.model.connections.filter((c) => !gone.has(c.id)) },
     views: ws.views.map((v) =>
       v.connections.some((id) => gone.has(id)) ? { ...v, connections: v.connections.filter((id) => !gone.has(id)) } : v,
     ),
-  }
+  })
 }
 
 /**
@@ -682,7 +710,7 @@ export function removeObjects(ws: Workspace, objectIds: readonly string[]): Work
   const connections = ws.model.connections.filter((c) => !gone.has(c.from) && !gone.has(c.to))
   const kept = new Set(connections.map((c) => c.id))
   const views = ws.views.filter((v) => v.scope === undefined || !gone.has(v.scope)).map((v) => withoutCards(v, gone, kept))
-  return keptAttached({ model: { objects: ws.model.objects.filter((o) => !gone.has(o.id)), connections }, views })
+  return keptSteps(keptAttached({ model: { objects: ws.model.objects.filter((o) => !gone.has(o.id)), connections }, views }))
 }
 
 /** A view without some cards: their places, sizes and places in frames, and with the connections of `kept` only. */
@@ -705,7 +733,8 @@ function withoutCards(view: View, gone: ReadonlySet<string>, kept: ReadonlySet<s
  * of (the Overview for one that stands in no box): there it is deleted from the model, from
  * every view (`removeObjects`). On any other view only its card is taken off, and the object
  * stays; but a part of the view's own box goes with its last card on the views of that box.
- * On a view inside a box, a card from outside that box stays: it is deleted on its own diagram.
+ * On a view inside a box, a card from outside that box stays: it is deleted on its own diagram;
+ * but a flow (J13) lets any card go, and the steps that end at it with it.
  * An infrastructure node has no such home, as nothing puts it on a view by itself (J82): Delete
  * takes its card off any view, and deletes it on the last view it stands on.
  */
@@ -713,8 +742,9 @@ export function removeCards(ws: Workspace, viewId: string, objectIds: readonly s
   const view = findView(ws, viewId)
   if (!view) return ws
   const objectOf = (id: string) => ws.model.objects.find((o) => o.id === id)
+  // On a flow (J13) any card comes off: what it holds are the ends of its steps.
   const cards = [...new Set(objectIds)].filter(
-    (id) => isPlaced(view, id) && (view.scope === undefined || isWithin(ws, view, id) || isInfrastructureNode(objectOf(id))),
+    (id) => isPlaced(view, id) && (view.scope === undefined || view.flow !== undefined || isWithin(ws, view, id) || isInfrastructureNode(objectOf(id))),
   )
   // The first Overview shows every box that stands in no other, also before it was opened again.
   const elsewhere = (id: string) =>
@@ -729,7 +759,8 @@ export function removeCards(ws: Workspace, viewId: string, objectIds: readonly s
   const off = new Set(cards.filter((id) => left && isPlaced(left, id)))
   if (!left || off.size === 0) return pruned
   const kept = new Set(pruned.model.connections.filter((c) => !off.has(c.from) && !off.has(c.to)).map((c) => c.id))
-  return keptAttached({ ...pruned, views: replaceView(pruned, withoutCards(left, off, kept)) })
+  // On a flow the steps that end at a card taken off go with it.
+  return keptSteps(keptAttached({ ...pruned, views: replaceView(pruned, withoutCards(left, off, kept)) }))
 }
 
 /** Room the frame of a group takes around its cards: at the sides, above them for its name, under them. */
@@ -1058,14 +1089,18 @@ export function findViewInside(ws: Workspace, objectId: string): View | undefine
 /** What the first view of a box is called among its views: it shows how the box is built. */
 export const FIRST_VIEW_NAME = 'Structure'
 
-/** The views of the same box as a view (of the Overview, for a view of that), the first one first. */
-export function viewsOf(ws: Workspace, viewId: string): { id: string; name: string }[] {
+/**
+ * The views of the same box as a view (of the Overview, for a view of that), the first one first.
+ * A flow (J13) says it is one.
+ */
+export function viewsOf(ws: Workspace, viewId: string): { id: string; name: string; flow?: true }[] {
   const view = findView(ws, viewId)
   if (!view) return []
   const same = ws.views.filter((v) => v.scope === view.scope)
   return [...same.filter((v) => v.name === undefined), ...same.filter((v) => v.name !== undefined)].map((v) => ({
     id: v.id,
     name: v.name ?? FIRST_VIEW_NAME,
+    ...(v.flow && { flow: true as const }),
   }))
 }
 
@@ -1106,6 +1141,180 @@ export function removeView(ws: Workspace, viewId: string): Workspace {
   const view = findView(ws, viewId)
   if (!view || view.name === undefined) return ws
   return { ...ws, views: ws.views.filter((v) => v !== view) }
+}
+
+// Flows (J13): C4's dynamic diagram (c4model.com/diagrams/dynamic), how elements of the static
+// model work together at run time for one feature or use case, as numbered interactions. A flow
+// is a view that was added, with cards and a layout of its own; each step goes along a
+// connection of the model, so the model stays one, and has its own text, which no other view
+// shows (a connection's label is the same on every view).
+
+/** Whether a view is a flow (J13). */
+export function isFlow(view: View | undefined): boolean {
+  return view?.flow !== undefined
+}
+
+/** One more view of the box a view is about that is a flow, under a name: empty, with no steps. */
+export function addFlow(ws: Workspace, likeViewId: string, name: string): Workspace {
+  const added = addView(ws, likeViewId, name, false)
+  if (added === ws) return ws
+  const made = added.views.at(-1)!
+  return { ...added, views: replaceView(added, { ...made, flow: { steps: [] } }) }
+}
+
+/** The ends of a step, in its direction: a reply goes from the connection's end to its start. */
+export function stepEnds(ws: Workspace, step: FlowStep): { from: string; to: string } | undefined {
+  const connection = ws.model.connections.find((c) => c.id === step.connection)
+  if (!connection) return undefined
+  return step.reverse ? { from: connection.to, to: connection.from } : { from: connection.from, to: connection.to }
+}
+
+/**
+ * The connections a step of a flow can go along: those whose ends can both stand on it. On a flow
+ * inside a box neither end may be that box or what it stands in: they are around the view.
+ */
+export function flowSteppable(ws: Workspace, viewId: string): Connection[] {
+  const view = findView(ws, viewId)
+  if (!view?.flow) return []
+  const shows = (id: string) => {
+    const object = ws.model.objects.find((o) => o.id === id)
+    return object !== undefined && canShow(ws, view, object)
+  }
+  return ws.model.connections.filter((c) => shows(c.from) && shows(c.to))
+}
+
+/** What a step says besides its text. `technology`: `''` takes it away; left out, it stays. */
+export interface StepDetails {
+  technology?: string
+  /** Against the connection's direction: a reply. Left out, it stays. */
+  reverse?: boolean
+}
+
+/** A step with a text and details, tidied: no spaces around, nothing empty kept. */
+function withStepDetails(step: FlowStep, text: string, details: StepDetails): FlowStep {
+  const { technology: oldTechnology, reverse: oldReverse, ...rest } = step
+  const technology = details.technology === undefined ? oldTechnology : details.technology.trim()
+  const reverse = details.reverse === undefined ? oldReverse === true : details.reverse
+  return { ...rest, text: text.trim(), ...(technology && { technology }), ...(reverse && { reverse: true as const }) }
+}
+
+/** A flow view with other steps. */
+function withSteps(ws: Workspace, view: View, steps: FlowStep[]): Workspace {
+  return { ...ws, views: replaceView(ws, { ...view, flow: { steps } }) }
+}
+
+/**
+ * Add a step to a flow along a connection, at a place in the order (0 the first; by default the
+ * last). Its ends come onto the flow when they are not on it, the one it starts from first.
+ * Refused on a view that is no flow, for a text that says nothing and for a connection whose ends
+ * cannot both stand on the flow (`flowSteppable`).
+ */
+export function addFlowStep(
+  ws: Workspace,
+  viewId: string,
+  connectionId: string,
+  text: string,
+  details: StepDetails = {},
+  position?: number,
+): Workspace {
+  const view = findView(ws, viewId)
+  if (!view?.flow || text.trim() === '' || !flowSteppable(ws, viewId).some((c) => c.id === connectionId)) return ws
+  const steps = view.flow.steps
+  const numbers = steps.map((step) => Number(/^s(\d+)$/.exec(step.id)?.[1] ?? 0))
+  const step = withStepDetails({ id: `s${Math.max(0, ...numbers) + 1}`, connection: connectionId, text }, text, details)
+  let placed = ws
+  for (const end of Object.values(stepEnds(ws, step)!)) {
+    if (!isPlaced(findView(placed, viewId)!, end)) placed = placeObject(placed, viewId, end)
+  }
+  const at = position === undefined || !Number.isFinite(position) ? steps.length : Math.max(0, Math.min(Math.floor(position), steps.length))
+  return withSteps(placed, findView(placed, viewId)!, [...steps.slice(0, at), step, ...steps.slice(at)])
+}
+
+/** Change a step's text, technology or way round. Refused for a text that says nothing. */
+export function editFlowStep(ws: Workspace, viewId: string, stepId: string, text: string, details: StepDetails = {}): Workspace {
+  const view = findView(ws, viewId)
+  const old = view?.flow?.steps.find((step) => step.id === stepId)
+  if (!view?.flow || !old || text.trim() === '') return ws
+  const changed = withStepDetails(old, text, details)
+  if (changed.text === old.text && changed.technology === old.technology && changed.reverse === old.reverse) return ws
+  return withSteps(ws, view, view.flow.steps.map((step) => (step === old ? changed : step)))
+}
+
+/** Put a step at another place in the order of its flow (0 the first). */
+export function moveFlowStep(ws: Workspace, viewId: string, stepId: string, position: number): Workspace {
+  const view = findView(ws, viewId)
+  const steps = view?.flow?.steps ?? []
+  const from = steps.findIndex((step) => step.id === stepId)
+  if (!view || from === -1 || !Number.isFinite(position)) return ws
+  const to = Math.max(0, Math.min(Math.floor(position), steps.length - 1))
+  if (to === from) return ws
+  const rest = steps.filter((_, i) => i !== from)
+  return withSteps(ws, view, [...rest.slice(0, to), steps[from]!, ...rest.slice(to)])
+}
+
+/** Delete a step of a flow. Its cards stay. */
+export function removeFlowStep(ws: Workspace, viewId: string, stepId: string): Workspace {
+  const view = findView(ws, viewId)
+  const steps = view?.flow?.steps ?? []
+  if (!view || !steps.some((step) => step.id === stepId)) return ws
+  return withSteps(ws, view, steps.filter((step) => step.id !== stepId))
+}
+
+/**
+ * Every flow without the steps that can no longer be told: along a connection that is gone, or
+ * with an end that is no card of the flow any more. What stays is the same object as before.
+ */
+function keptSteps(ws: Workspace): Workspace {
+  let changed = false
+  const views = ws.views.map((view) => {
+    if (!view.flow) return view
+    const kept = view.flow.steps.filter((step) => {
+      const ends = stepEnds(ws, step)
+      return ends !== undefined && isPlaced(view, ends.from) && isPlaced(view, ends.to)
+    })
+    if (kept.length === view.flow.steps.length) return view
+    changed = true
+    return { ...view, flow: { steps: kept } }
+  })
+  return changed ? { ...ws, views } : ws
+}
+
+/** A step with its number on its flow (1 the first). */
+export interface NumberedStep {
+  number: number
+  step: FlowStep
+}
+
+/** What a step says on its line: "1. Submits the cart [HTTPS]". */
+export function stepLabel({ number, step }: NumberedStep): string {
+  return `${number}. ${step.text}${step.technology ? ` [${step.technology}]` : ''}`
+}
+
+/**
+ * A line of a flow: between two cards, one way round, with the steps that go along it. Its label
+ * lists them by their numbers: "1. Submits the cart [HTTPS] / 3. Pays".
+ */
+export interface FlowLine {
+  from: string
+  to: string
+  steps: NumberedStep[]
+  label: string
+}
+
+/** The lines a flow draws: one per pair of cards and way round, in the order of their first step. */
+export function flowLines(ws: Workspace, viewId: string): FlowLine[] {
+  const view = findView(ws, viewId)
+  if (!view?.flow) return []
+  const lines = new Map<string, Omit<FlowLine, 'label'>>()
+  view.flow.steps.forEach((step, i) => {
+    const ends = stepEnds(ws, step)
+    if (!ends) return
+    const key = `${ends.from} ${ends.to}`
+    const line = lines.get(key) ?? { ...ends, steps: [] }
+    line.steps.push({ number: i + 1, step })
+    lines.set(key, line)
+  })
+  return [...lines.values()].map((line) => ({ ...line, label: line.steps.map(stepLabel).join(' / ') }))
 }
 
 /** Make sure the view that looks inside an object exists. Any object can be opened. */
@@ -1162,7 +1371,8 @@ export function openView(ws: Workspace, viewId: string): Workspace {
  */
 export function syncView(ws: Workspace, viewId: string): Workspace {
   const view = findView(ws, viewId)
-  if (!view) return ws
+  // A flow shows its steps, and none of the connections of the model (J13).
+  if (!view || view.flow) return ws
   let synced = view
   if (view.name !== undefined) {
     // Nothing is put there.
@@ -1229,7 +1439,8 @@ export function liftedLabel(lifted: LiftedConnection): { label?: string; technol
  */
 export function liftedConnections(ws: Workspace, viewId: string): LiftedConnection[] {
   const view = findView(ws, viewId)
-  if (!view) return []
+  // A flow draws its steps only (J13).
+  if (!view || view.flow) return []
   const onView = (id: string) => ancestors(ws, id).find((o) => isPlaced(view, o.id))?.id
   const own = new Set(view.connections)
   const drawn = new Set(ws.model.connections.filter((c) => own.has(c.id)).map((c) => `${c.from} ${c.to}`))
@@ -1258,7 +1469,8 @@ export function liftedConnections(ws: Workspace, viewId: string): LiftedConnecti
  */
 export function connectable(ws: Workspace, viewId: string, from: string, to: string): boolean {
   const view = findView(ws, viewId)
-  if (!view || from === to || !isPlaced(view, from) || !isPlaced(view, to)) return false
+  // A flow goes along the connections of the model; they are made on the other views (J13).
+  if (!view || view.flow || from === to || !isPlaced(view, from) || !isPlaced(view, to)) return false
   return view.scope === undefined || isWithin(ws, view, from) || isWithin(ws, view, to)
 }
 
@@ -1405,7 +1617,9 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
   for (const c of ws.model.connections) if (shown.has(c.id)) add(c.from, c.to, c)
   // One level up a line says its one connection, or how many it stands for (`liftedLabel`).
   for (const lifted of liftedConnections(ws, viewId)) add(lifted.from, lifted.to, liftedLabel(lifted))
-  if (boundaryKind) {
+  // A flow draws its numbered steps, and nothing else (J13).
+  for (const line of flowLines(ws, viewId)) add(line.from, line.to, { label: line.label })
+  if (boundaryKind && !view.flow) {
     const outside = new Set(placed.filter((o) => !isInside(o.id)).map((o) => o.id))
     const explicit = new Set<string>()
     for (const r of relationships) {
@@ -1549,8 +1763,9 @@ export function importDiagram(
       const at = wanted(object.id) ?? { x: card.x + card.width - STICKY_NOTE.width / 2, y: card.y - STICKY_NOTE.height / 2 }
       shown = withAttached(place(shown, object.id, at, STICKY_NOTE), { ...shown.attached, [object.id]: on })
     }
+    // A flow shows no connection of the model (J13).
     const added = connections
-      .filter((c) => isPlaced(shown, c.from) && isPlaced(shown, c.to))
+      .filter((c) => !shown.flow && isPlaced(shown, c.from) && isPlaced(shown, c.to))
       .map((c) => c.id)
     return { ...shown, connections: [...shown.connections, ...added] }
   }
@@ -1589,8 +1804,8 @@ function mended(ws: Workspace): Workspace {
     const outside = (view.groups ?? []).flatMap((group) => (Array.isArray(group?.members) ? group.members : [])).filter(
       (id) => scopeKnown && view.scope !== undefined && objects.has(id) && !isWithin(ws, view, id),
     )
-    if (wrong.length === 0 && outside.length === 0) return view
-    if (wrong.length === 0) return withGroups(view, without(view.groups ?? [], new Set(outside)))
+    if (wrong.length === 0 && outside.length === 0) return withKnownSteps(ws, view)
+    if (wrong.length === 0) return withKnownSteps(ws, withGroups(view, without(view.groups ?? [], new Set(outside))))
     const positions = Object.fromEntries(Object.entries(view.positions).filter(([id]) => !wrong.includes(id)))
     const { sizes: oldSizes, ...rest } = view
     const sizes = Object.entries(oldSizes ?? {}).filter(([id]) => !wrong.includes(id))
@@ -1599,9 +1814,26 @@ function mended(ws: Workspace): Workspace {
       return !connection || (!wrong.includes(connection.from) && !wrong.includes(connection.to))
     })
     const kept = { ...rest, positions, connections, ...(sizes.length > 0 && { sizes: Object.fromEntries(sizes) }) }
-    return withGroups(kept, without(view.groups ?? [], new Set([...wrong, ...outside])))
+    return withKnownSteps(ws, withGroups(kept, without(view.groups ?? [], new Set([...wrong, ...outside]))))
   })
   return views.every((view, i) => view === ws.views[i]) ? ws : { ...ws, views }
+}
+
+/**
+ * A saved flow without the steps that go along a connection that is not there, or whose ends are
+ * no cards of it, which a version that did not take them along could have left (J13). Anything
+ * else that is wrong with a flow is for `validateWorkspace` to refuse.
+ */
+function withKnownSteps(ws: Workspace, view: View): View {
+  const flow = view.flow as unknown
+  if (!isObject(flow) || !Array.isArray(flow.steps)) return view
+  const steps = flow.steps as unknown[]
+  const kept = steps.filter((step) => {
+    if (!isObject(step) || typeof step.connection !== 'string') return true
+    const connection = ws.model.connections.find((c) => c.id === step.connection)
+    return connection !== undefined && isObject(view.positions) && Object.hasOwn(view.positions, connection.from) && Object.hasOwn(view.positions, connection.to)
+  })
+  return kept.length === steps.length ? view : { ...view, flow: { ...flow, steps: kept } as Flow }
 }
 
 export function parseWorkspace(text: string): Workspace {
@@ -1822,6 +2054,31 @@ export function validateWorkspace(ws: Workspace): void {
         throw new DiagramFormatError(`View ${view.id} shows connection ${id} without both its ends`)
       }
     }
+    if (view.flow !== undefined) validateFlow(view, connections)
+  }
+}
+
+/** A flow (J13) as the editor makes them: an added view that shows its steps and no connection. */
+function validateFlow(view: View, connections: ReadonlyMap<string, Connection>): void {
+  const flow = view.flow as unknown
+  if (!isObject(flow) || !Array.isArray(flow.steps)) throw new DiagramFormatError(`View ${view.id} has an invalid flow`)
+  if (view.name === undefined) throw new DiagramFormatError(`View ${view.id} is a flow without a name`)
+  if (view.connections.length > 0) throw new DiagramFormatError(`The flow ${view.id} shows connections`)
+  const ids = new Set<string>()
+  for (const step of flow.steps as unknown[]) {
+    if (!isObject(step) || typeof step.id !== 'string' || step.id === '') throw new DiagramFormatError(`The flow ${view.id} has an invalid step`)
+    if (ids.has(step.id)) throw new DiagramFormatError(`The flow ${view.id} has two steps with the id ${step.id}`)
+    ids.add(step.id)
+    const connection = typeof step.connection === 'string' ? connections.get(step.connection) : undefined
+    if (!connection) throw new DiagramFormatError(`Step ${step.id} of ${view.id} goes along an unknown connection`)
+    if (!isPlaced(view, connection.from) || !isPlaced(view, connection.to)) {
+      throw new DiagramFormatError(`Step ${step.id} of ${view.id} has an end that is not on the flow`)
+    }
+    if (typeof step.text !== 'string' || step.text.trim() === '') throw new DiagramFormatError(`Step ${step.id} of ${view.id} has no text`)
+    if (step.technology !== undefined && (typeof step.technology !== 'string' || step.technology.trim() === '')) {
+      throw new DiagramFormatError(`Step ${step.id} of ${view.id} has an invalid technology`)
+    }
+    if (step.reverse !== undefined && step.reverse !== true) throw new DiagramFormatError(`Step ${step.id} of ${view.id} has an invalid way round`)
   }
 }
 

@@ -9,6 +9,10 @@ const text = z.string().trim().max(20_000)
 const coordinate = z.number().min(-1_000_000).max(1_000_000)
 const position = z.object({ x: coordinate, y: coordinate })
 const frameStyle = z.enum(GROUP_STYLES)
+/** What a step of a flow says (J13). */
+const stepText = z.string().trim().min(1).max(1_000)
+/** A step's number in its flow: 1 is the first. */
+const stepNumber = z.number().int().min(1).max(10_000)
 const details = {
   description: text.optional(),
   technology: short.optional(),
@@ -24,8 +28,10 @@ function tool<S extends z.ZodType>(description: string, schema: S, effect: Effec
 
 /** The MCP input schemas also define the messages the Worker sends to the tab. */
 export const agentTools = {
-  read_diagram: tool('Read the visible diagram, including canonical box IDs, positions, groups and direct relationships.', z.object({}), 'read'),
-  read_workspace: tool('List all boxes, relationships and views in this workspace. Use the returned IDs in editing tools.', z.object({}), 'read'),
+  read_diagram: tool('Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. '
+    + 'On a flow, its numbered steps with their ends.', z.object({}), 'read'),
+  read_workspace: tool('List all boxes, relationships and views in this workspace; a view of kind flow lists its steps. '
+    + 'Use the returned IDs in editing tools.', z.object({}), 'read'),
   open_view: tool('Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID.',
     z.object({ view_id: id.optional(), inside_box_id: id.optional() }).refine(
       (args) => Boolean(args.view_id) !== Boolean(args.inside_box_id), 'Supply either a view ID or a box ID.',
@@ -74,8 +80,22 @@ export const agentTools = {
     z.object({ box_ids: ids })),
   delete_group: tool('Remove a frame from the visible view and keep its boxes.',
     z.object({ group_id: id })),
-  create_view: tool('Add and open a view of the current scope. Copy the current cards and layout when copy is true.',
+  create_view: tool('Add and open a view of the current scope. Copy the current cards and layout when copy is true. '
+    + 'For a dynamic diagram use create_flow.',
     z.object({ name, copy: z.boolean().default(false) }), 'add'),
+  create_flow: tool('Add and open a flow: a C4 dynamic diagram, a view that tells a feature or use case as numbered steps '
+    + 'along existing relationships. It belongs to the current scope, or to the inside of the box inside_box_id.',
+    z.object({ name, inside_box_id: id.optional() }), 'add'),
+  add_flow_step: tool('Add a step to the visible flow along an existing relationship, with its own text; the relationship '
+    + 'keeps its label. reverse: the step runs from the relationship target back to its source (a reply). position: the '
+    + 'step number it gets, 1 first; the last when omitted. Both ends of the relationship come onto the flow.',
+    z.object({ relationship_id: id, text: stepText, technology: short.optional(), reverse: z.boolean().optional(), position: stepNumber.optional() }), 'add'),
+  edit_flow_step: tool('Change a step of the visible flow by its ID. Omit a field to keep it; empty technology clears it.',
+    z.object({ step_id: id, text: stepText.optional(), technology: short.optional(), reverse: z.boolean().optional() })),
+  move_flow_step: tool('Give a step of the visible flow another number in its order, 1 first.',
+    z.object({ step_id: id, position: stepNumber })),
+  delete_flow_step: tool('Delete a step of the visible flow. Its boxes stay on the flow. The change can be undone.',
+    z.object({ step_id: id })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
     z.object({ view_id: id, name })),
   delete_view: tool('Delete an added view and keep its boxes in the workspace.',

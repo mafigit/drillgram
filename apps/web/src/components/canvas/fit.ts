@@ -60,6 +60,6 @@ export function fitPadding(
   )
   if (!under) return padding
   // Below a corner that is wider than tall (the minimap); beside one that is taller (the steps of
-  // a flow, J13), which would leave little room under it.
-  return corner.height <= corner.width ? { ...padding, top: corner.height } : { ...padding, right: Math.max(padding.right, corner.width) }
+  // a flow, J13), which would leave little room under it; with the room a frame takes beside its cards.
+  return corner.height <= corner.width ? { ...padding, top: corner.height } : { ...padding, right: corner.width + padding.right - AIR }
 }

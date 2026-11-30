@@ -47,6 +47,19 @@ describe('fitPadding', () => {
     }
   })
 
+  it('goes beside a corner taller than wide, the steps of a flow (J13), when a card would lie under it', () => {
+    const STEPS = { width: 344, height: 540 }
+    const cards = [card(0, 0), card(320, 0), card(640, 0)]
+    const padding = fitPadding(cards, CANVAS, { corner: STEPS })
+    expect(padding).toEqual({ top: 56, bottom: 80, left: 24, right: 344 })
+    for (const box of fitted(cards, padding)) {
+      expect(box.x).toBeGreaterThanOrEqual(24)
+      expect(box.x + box.width).toBeLessThanOrEqual(CANVAS.width - STEPS.width)
+    }
+    // Nothing under it: the diagram stays in the middle.
+    expect(fitPadding([card(0, 0)], CANVAS, { corner: STEPS }).right).toBe(24)
+  })
+
   it('fits nothing without cards', () => {
     expect(fitPadding([], CANVAS, { corner: MINIMAP }).top).toBe(56)
   })

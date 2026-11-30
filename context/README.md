@@ -189,8 +189,13 @@ Project started 2026-11-03.
 - Connections show one level up (J18): a connection of a part of a box is drawn inside that box,
   with its other end outside the frame, and also on every diagram above, between the cards that
   hold its ends: one line per pair of cards and direction, made by the first such connection,
-  without a label, and not to be changed there. Not where that diagram has a connection of its
+  saying that connection (label and technology) or "n connections" for several, and not to be
+  changed there. Not where that diagram has a connection of its
   own between the same two cards the same way round (no doubled line).
+- A part of another box stands as that box (J81): on the diagram inside a box, the other end of
+  a connection stands as the box that holds it beside the opened box (C4: another software
+  system as the system on a Container diagram, a sibling container as itself on a Component
+  diagram). A card already there for it, from an earlier version or put there by hand, stays.
 - Red at the frame (J40): a connector that runs only to the frame of the opened box (the box is
   connected, none of its parts yet) is red, line and label, on the canvas, in the key ("Not yet
   to a part") and in the SVG and PNG export.
@@ -437,7 +442,7 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11, J15, J17 and J18 to J73 are real tests. J6, J8, J10,
+- Journeys J1 to J5, J7, J9, J11, J15, J17 and J18 to J81 are real tests. J6, J8, J10,
   J12 to J14 and J16 are still `test.fixme`.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace

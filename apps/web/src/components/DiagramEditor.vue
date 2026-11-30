@@ -50,6 +50,7 @@ import {
   framesWithin,
   openView,
   liftedConnections,
+  liftedLabel,
   placeableObjects,
   viewTitle,
   viewsOf,
@@ -1719,19 +1720,25 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal) {
 /**
  * What the view draws between its cards: the connections made on it, and, one level up, that
  * two cards are connected by what is inside them (`liftedConnections`): one line per pair and
- * direction, however many connections there are, and without a label. Such a line is no
- * connection of this diagram: it is changed where it was made (its id is none of the model's).
+ * direction, however many connections there are. It says its one connection, with the
+ * technology, or how many it stands for (`liftedLabel`): C4 labels every relationship. Such a
+ * line is no connection of this diagram: it is changed where it was made (its id is none of the
+ * model's).
  */
 const links = computed(() => {
   const shown = new Set(view.value.connections)
+  // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]".
+  const says = (c: { label?: string; technology?: string }) => [c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
-    // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]".
-    .map((c) => {
-      const text = [c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ')
-      return { id: c.id, from: c.from, to: c.to, label: text || undefined, colour: c.colour }
-    })
-  const lifted = liftedConnections(workspace.value, viewId.value).map(({ from, to }) => ({ id: `lifted ${from} ${to}`, from, to, label: undefined, colour: undefined }))
+    .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour }))
+  const lifted = liftedConnections(workspace.value, viewId.value).map((line) => ({
+    id: `lifted ${line.from} ${line.to}`,
+    from: line.from,
+    to: line.to,
+    label: says(liftedLabel(line)),
+    colour: undefined,
+  }))
   return [...own, ...lifted]
 })
 

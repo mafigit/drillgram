@@ -144,6 +144,23 @@ function landsOn(ws: Workspace, view: View, object: ModelObject): boolean {
   return !isWithin(ws, view, object.id) || object.parent === view.scope
 }
 
+/**
+ * The card that stands for an object outside the box a view is inside: the box that holds the
+ * object (or the object itself) and stands directly in the deepest box that holds both it and the
+ * view's box; with no such box, the object's outermost box. So a container of another system
+ * stands as that system on a Container diagram, and a sibling container as itself on a
+ * Component diagram (c4model.com). No kind counts: everything is a box. `undefined` on the
+ * Overview, for an object inside the view's box, and for that box and what it stands inside.
+ */
+function outsideCard(ws: Workspace, view: View, objectId: string): string | undefined {
+  if (view.scope === undefined) return undefined
+  const around = new Set(ancestors(ws, view.scope).map((o) => o.id))
+  const chain = ancestors(ws, objectId)
+  const shared = chain.findIndex((o) => around.has(o.id))
+  if (shared === 0 || chain.some((o) => o.id === view.scope)) return undefined
+  return (shared === -1 ? chain.at(-1) : chain[shared - 1])?.id
+}
+
 /** Whether an object is somewhere inside the object a view is about, at any depth. */
 function isWithin(ws: Workspace, view: View, objectId: string): boolean {
   return view.scope !== undefined && ancestors(ws, objectId).slice(1).some((above) => above.id === view.scope)
@@ -951,9 +968,11 @@ export const FRAME = { side: 40, top: 72, bottom: 40, gap: 60 }
 /**
  * The view inside an object also shows what that object itself and its parts, at any depth, are
  * connected to, outside the object's frame: who points at them in a row above its cards, what
- * they point at in a row below. A connection of a part needs its other end here to be drawn.
- * They are put there once; after that they stay where they are moved. A neighbour the view may
- * not show (what the object stands inside) is left out.
+ * they point at in a row below. Each as the card that stands for it there (`outsideCard`): a
+ * part of another box as that box. They are put there once; after that they stay where they are
+ * moved. A neighbour the view may not show (what the object stands inside) is left out, and so
+ * is one that a card on the view stands for already: itself, or a box between it and its card
+ * (views saved before 2026-11-30 show a container of another system as itself).
  */
 function withNeighbours(ws: Workspace, view: View): Workspace {
   const scope = view.scope
@@ -965,8 +984,10 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
   for (const connection of ws.model.connections) {
     const [other, row] = here(connection.to) ? [connection.from, above] : here(connection.from) ? [connection.to, below] : []
     if (other === undefined || row === undefined || inside(other)) continue
-    const shown = ancestors(ws, other).find((object) => canShow(ws, view, object))?.id
-    if (shown === undefined || isPlaced(view, shown)) continue
+    const shown = outsideCard(ws, view, other)
+    if (shown === undefined) continue
+    const chain = ancestors(ws, other)
+    if (chain.slice(0, chain.findIndex((object) => object.id === shown) + 1).some((object) => isPlaced(view, object.id))) continue
     if (!above.includes(shown) && !below.includes(shown)) row.push(shown)
   }
   if (above.length === 0 && below.length === 0) return ws
@@ -1144,9 +1165,19 @@ export interface LiftedConnection {
 }
 
 /**
+ * What a lifted line says (C4: every relationship is labelled): the one connection it stands for,
+ * with its technology; for several, how many.
+ */
+export function liftedLabel(lifted: LiftedConnection): { label?: string; technology?: string } {
+  if (lifted.connections.length !== 1) return { label: `${lifted.connections.length} connections` }
+  const [{ label, technology }] = lifted.connections as [Connection]
+  return { ...(label !== undefined && { label }), ...(technology !== undefined && { technology }) }
+}
+
+/**
  * The connections a view shows one level up from where they were made: at least one end is
- * inside a card of the view, not on the view itself. One entry per pair of cards and direction:
- * the first connection makes the line, the others add nothing. None where the view has a
+ * inside a card of the view, not on the view itself. One entry per pair of cards and direction,
+ * however many connections it stands for; what it says is `liftedLabel`. None where the view has a
  * connection of its own between the same two cards, the same way round: that one was drawn
  * there and says it already. Derived every time, never stored, so they cannot go stale.
  */
@@ -1325,8 +1356,8 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
   }
   const shown = new Set(view.connections)
   for (const c of ws.model.connections) if (shown.has(c.id)) add(c.from, c.to, c)
-  // One level up a connection has no label: what it says is said where it was made.
-  for (const lifted of liftedConnections(ws, viewId)) add(lifted.from, lifted.to, {})
+  // One level up a line says its one connection, or how many it stands for (`liftedLabel`).
+  for (const lifted of liftedConnections(ws, viewId)) add(lifted.from, lifted.to, liftedLabel(lifted))
   if (boundaryKind) {
     const outside = new Set(placed.filter((o) => !isInside(o.id)).map((o) => o.id))
     const explicit = new Set<string>()

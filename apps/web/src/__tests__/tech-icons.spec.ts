@@ -99,3 +99,32 @@ describe('the Cloudflare icons', () => {
   })
 })
 
+describe('the notice that goes out with the icons', () => {
+  const allow = JSON.parse(readFileSync(new URL('../../tech-icons.allow.json', import.meta.url), 'utf8')) as { icons: Record<string, Record<string, string[]>> }
+  const sources = JSON.parse(readFileSync(new URL('../../tech-icons.sources.json', import.meta.url), 'utf8')) as Record<string, string>
+
+  it('holds the whole text of every licence that asks for it to go along', () => {
+    expect(NOTICE).toContain('Permission is hereby granted, free of charge')
+    expect(NOTICE).toContain('TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION')
+    expect(NOTICE).toContain('Redistribution and use in source and binary forms')
+    expect(NOTICE).toContain('Neither the name of the copyright holder')
+    expect(NOTICE).toContain('https://creativecommons.org/licenses/by-nd/2.0/')
+  })
+
+  it('names every icon under such a licence, with its licence and where its owner is', () => {
+    for (const licences of Object.values(allow.icons)) {
+      for (const [licence, names] of Object.entries(licences)) {
+        if (licence === 'CC0-1.0' || licence === 'CC-BY-ND-2.0') continue
+        for (const name of names) {
+          expect(sources[name], name).toMatch(/^https?:\/\//)
+          expect(NOTICE).toContain(`${name}.svg (${licence}): `)
+          expect(NOTICE).toContain(sources[name])
+        }
+      }
+    }
+  })
+
+  it('says that theSVG, which gathered and passes them on, is under MIT itself', () => {
+    expect(NOTICE).toContain('Copyright (c) 2025 thesvg.org')
+  })
+})

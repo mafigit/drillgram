@@ -1,0 +1,49 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { dirname } from 'node:path'
+import { createRequire } from 'node:module'
+import { cssPackages, noticesOf, packageOf } from '../../licences.vite'
+
+const require = createRequire(import.meta.url)
+
+describe('the package a file of the build comes from', () => {
+  it('is the one pnpm keeps it in, scoped or not, whatever Vite adds to the address', () => {
+    expect(packageOf('/w/node_modules/.pnpm/vue@3.5.44/node_modules/vue/dist/vue.runtime.esm-bundler.js')).toEqual({ name: 'vue', dir: '/w/node_modules/.pnpm/vue@3.5.44/node_modules/vue' })
+    expect(packageOf('\0/w/node_modules/.pnpm/@xyflow+vue@2.0.3/node_modules/@xyflow/vue/dist/index.mjs?commonjs-proxy')).toEqual({
+      name: '@xyflow/vue',
+      dir: '/w/node_modules/.pnpm/@xyflow+vue@2.0.3/node_modules/@xyflow/vue',
+    })
+  })
+
+  it('is the layout engine for its files, and none for the app and the model, which are ours', () => {
+    expect(packageOf('/w/packages/layout/pkg/tidy_layout.wasm?url')).toEqual({ name: 'tidy-layout', dir: '/w/packages/layout' })
+    expect(packageOf('/w/apps/web/src/main.ts')).toBeUndefined()
+    expect(packageOf('/w/packages/model/src/index.ts')).toBeUndefined()
+    expect(packageOf('\0virtual:tech-icons')).toBeUndefined()
+  })
+})
+
+describe('the notices of the packages in a build', () => {
+  const vue = dirname(require.resolve('vue/package.json'))
+
+  it('name each package with its version and licence, and hold its licence file as it is', () => {
+    const text = noticesOf([vue])
+    expect(text).toMatch(/^vue \d+\.\d+\.\d+ \(MIT\)$/m)
+    expect(text).toContain('Copyright (c) 2018-present, Yuxi (Evan) You')
+    expect(text).toContain('Permission is hereby granted, free of charge')
+  })
+
+  it('say where the icons and the engine are told of, once each package, in order of name', () => {
+    const text = noticesOf([vue, vue, dirname(require.resolve('@vueuse/core/package.json'))])
+    expect(text.match(/^vue \d/gm)).toHaveLength(1)
+    expect(text.indexOf('@vueuse/core')).toBeLessThan(text.indexOf('\nvue '))
+    expect(text).toContain('tech-icons/NOTICE.txt')
+  })
+})
+
+describe('the packages a stylesheet of the app takes in', () => {
+  it('are those it imports by name, found where the stylesheet would find them', () => {
+    const found = cssPackages(new URL('../assets/main.css', import.meta.url).pathname)
+    expect(found.map((dir) => dir.split('/node_modules/').at(-1))).toEqual(['@fontsource-variable/geist', 'tailwindcss', 'tw-animate-css'])
+  })
+})

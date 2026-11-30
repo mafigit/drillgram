@@ -36,8 +36,8 @@ describe('diagramOfView', () => {
 
   it('writes what is connected inside the boxes of the diagram as connections between the boxes', () => {
     const diagram = diagramOfView(ws, ROOT_VIEW_ID)
-    // The customer shops in two containers of the Web Shop: one line, and no label one level up.
-    expect(diagram.relationships.filter((r) => r.from === 'Customer' && r.to === 'WebShop')).toEqual([{ from: 'Customer', to: 'WebShop' }])
+    // The customer shops in two containers of the Web Shop: one line one level up, which says how many.
+    expect(diagram.relationships.filter((r) => r.from === 'Customer' && r.to === 'WebShop')).toEqual([{ from: 'Customer', to: 'WebShop', label: '2 connections' }])
     expect(diagram.elements.some((e) => 'icons' in e || 'parent' in e)).toBe(false)
   })
 

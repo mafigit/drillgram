@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.ts'
 
 // J18 A connection made inside a box shows one level up: docs/journeys.md#j18-a-connection-made-inside-a-box-shows-one-level-up
-test('J18 Connections of the parts of a box show as one line without a label between the boxes above', async ({ editor }) => {
+test('J18 Connections of the parts of a box show as one line between the boxes above, which says what it stands for', async ({ editor }) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.addElement('Software System', 'Payment Service')
@@ -13,19 +13,19 @@ test('J18 Connections of the parts of a box show as one line without a label bet
   await editor.connect('Web App', 'Payment Service', 'Starts payment')
   await editor.backTo('Overview')
 
-  // The first connection of a part makes the line above: it says that the two are connected,
-  // not what for.
+  // The first connection of a part makes the line above, which says it: C4 labels every
+  // relationship.
   await expect(editor.relationships).toHaveCount(1)
-  await expect(editor.relationships).toHaveAccessibleName('Online Shop to Payment Service')
-  await expect(editor.relationships).toHaveText('')
+  await expect(editor.relationships).toHaveAccessibleName('Online Shop to Payment Service: Starts payment')
+  await expect(editor.relationships).toHaveText('Starts payment')
 
-  // A second one adds nothing above.
+  // A second one adds no line above: the line says how many it stands for.
   await editor.drillDown('Online Shop')
   await editor.connect('API', 'Payment Service', 'Confirms payment')
   await expect(editor.relationships).toHaveCount(2)
   await editor.backTo('Overview')
   await expect(editor.relationships).toHaveCount(1)
-  await expect(editor.relationships).toHaveAccessibleName('Online Shop to Payment Service')
+  await expect(editor.relationships).toHaveAccessibleName('Online Shop to Payment Service: 2 connections')
 
   // The line stays while one of them is left, and goes with the last.
   await editor.drillDown('Online Shop')
@@ -34,6 +34,7 @@ test('J18 Connections of the parts of a box show as one line without a label bet
   await editor.deleteRelationship('Starts payment')
   await editor.backTo('Overview')
   await expect(editor.relationships).toHaveCount(1)
+  await expect(editor.relationships).toHaveAccessibleName('Online Shop to Payment Service: Confirms payment')
   await editor.drillDown('Online Shop')
   await editor.deleteRelationship('Confirms payment')
   await editor.backTo('Overview')

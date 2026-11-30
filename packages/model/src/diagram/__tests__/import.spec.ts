@@ -52,7 +52,8 @@ describe('importDiagram', () => {
     expect(ws.model.objects.find((o) => o.name === 'API')).toMatchObject({ parent: 'OnlineShop', technology: 'Go', description: 'Takes orders' })
     // The connections of the containers are made inside the system, and show one level up too.
     const shown = diagramOfView(openView(ws, ROOT_VIEW_ID), ROOT_VIEW_ID)
-    expect(shown.relationships).toContainEqual({ from: 'Customer', to: 'OnlineShop' })
+    // One connection each: the line says it.
+    expect(shown.relationships).toContainEqual({ from: 'Customer', to: 'OnlineShop', label: 'Shops in' })
     expect(diagramOfView(ws, inside.id).relationships).toContainEqual({ from: 'WebApp', to: 'API', label: 'Calls', technology: 'HTTPS' })
   })
 

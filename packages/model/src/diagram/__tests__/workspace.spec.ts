@@ -335,9 +335,10 @@ describe('syncView', () => {
     const ws = syncView(j18Workspace(), ROOT_VIEW_ID)
     expect(Object.keys(rootView(ws).positions)).toEqual(['OnlineShop', 'PaymentService'])
     // The containers' connections are made inside Online Shop: the Overview lists none of its
-    // own, and shows that the two systems are connected: one line for both, without a label.
+    // own, and shows that the two systems are connected: one line for both, which says how many
+    // it stands for (C4 labels every relationship).
     expect(rootView(ws).connections).toEqual([])
-    expect(diagramOfView(ws, ROOT_VIEW_ID).relationships).toEqual([{ from: 'OnlineShop', to: 'PaymentService' }])
+    expect(diagramOfView(ws, ROOT_VIEW_ID).relationships).toEqual([{ from: 'OnlineShop', to: 'PaymentService', label: '2 connections' }])
     expect(findViewInside(ws, 'OnlineShop')!.connections).toEqual(['c1', 'c2'])
   })
 
@@ -1275,7 +1276,7 @@ describe('the neighbours of an opened object', () => {
     expect(openView(moved, 'inside-OnlineShop')).toBe(moved)
   })
 
-  it('shows a neighbour that is a part of another object as it is, and stays valid', () => {
+  it('shows a neighbour that is a part of another object as that object, and stays valid', () => {
     let ws = shop()
     // A container of Payments calls the shop directly.
     ws = openView(ws, 'inside-Payments')
@@ -1283,7 +1284,8 @@ describe('the neighbours of an opened object', () => {
     ws = { ...ws, model: { ...ws.model, connections: [...ws.model.connections, { id: 'c9', from: 'Ledger', to: 'OnlineShop', label: 'Reports to' }] } }
     validateWorkspace(ws)
     const opened = openView(ws, 'inside-OnlineShop')
-    expect(Object.keys(inner(opened).positions).sort()).toEqual(['Customer', 'Ledger', 'Payments', 'WebApp'])
+    // A container of another system stands as that system (C4's Container diagram): "Payments" is there already.
+    expect(Object.keys(inner(opened).positions).sort()).toEqual(['Customer', 'Payments', 'WebApp'])
     validateWorkspace(opened)
     expect(parseWorkspace(serializeWorkspace(opened))).toEqual(opened)
   })
@@ -1447,10 +1449,10 @@ describe('a connection of a part', () => {
       ['Customer', 'OnlineShop', ['c1']],
       ['OnlineShop', 'Billing', ['c2']],
     ])
-    // Without its label: what it says is said where it was made.
+    // Each stands for one connection, and says it: C4 labels every relationship.
     expect(diagramOfView(ws, ROOT_VIEW_ID).relationships).toEqual([
-      { from: 'Customer', to: 'OnlineShop' },
-      { from: 'OnlineShop', to: 'Billing' },
+      { from: 'Customer', to: 'OnlineShop', label: 'Shops in' },
+      { from: 'OnlineShop', to: 'Billing', label: 'Bills through' },
     ])
   })
 
@@ -1464,10 +1466,11 @@ describe('a connection of a part', () => {
       ['OnlineShop', 'Billing', ['c2', 'c3', 'c4']],
       ['Billing', 'OnlineShop', ['c5']],
     ])
+    // A line for one connection says it, one for several how many.
     expect(diagramOfView(ws, ROOT_VIEW_ID).relationships).toEqual([
-      { from: 'Customer', to: 'OnlineShop' },
-      { from: 'OnlineShop', to: 'Billing' },
-      { from: 'Billing', to: 'OnlineShop' },
+      { from: 'Customer', to: 'OnlineShop', label: 'Shops in' },
+      { from: 'OnlineShop', to: 'Billing', label: '3 connections' },
+      { from: 'Billing', to: 'OnlineShop', label: 'Reports to' },
     ])
     // The first one gone, the line is still there for the others.
     ws = removeConnections(ws, ['c2'])

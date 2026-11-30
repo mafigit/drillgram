@@ -193,8 +193,9 @@ test('J67 A Miro board comes in: frames are boxes, connectors connections', asyn
   await expect(editor.element('Fraud check')).toBeVisible()
   // An image no connector ends at stays behind.
   await expect(editor.element('screenshot.png')).toHaveCount(0)
-  // A sticky note inside the frame is connected to a shape outside: drawn one level up.
-  await expect(editor.relationships).toHaveAccessibleName('Checkout to Payment Provider')
+  // A sticky note inside the frame is connected to a shape outside: drawn one level up, saying
+  // that one connection (C4 labels every relationship).
+  await expect(editor.relationships).toHaveAccessibleName('Checkout to Payment Provider: Pays with')
   expect(asked.every((request) => request.headers()['authorization'] === `Bearer ${TOKEN}`)).toBe(true)
 
   await editor.drillDown('Checkout')

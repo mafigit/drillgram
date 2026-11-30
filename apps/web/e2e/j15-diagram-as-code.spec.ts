@@ -47,11 +47,12 @@ test('J15 Import D2: a framed system comes with its containers', async ({ editor
   await editor.addElement('Software System', 'Billing')
   await editor.importDiagram('D2', D2)
 
-  // Beside what was there; that a container is connected shows one level up, without the label.
+  // Beside what was there; that a container is connected shows one level up, with the label of
+  // that one connection (C4 labels every relationship).
   await expect(editor.element('Billing')).toBeVisible()
   await expect(editor.element('Customer')).toBeVisible()
   await expect(editor.element('Online Shop')).toBeVisible()
-  await expect(editor.relationships).toHaveAccessibleName('Customer to Online Shop')
+  await expect(editor.relationships).toHaveAccessibleName('Customer to Online Shop: Shops in')
   await editor.drillDown('Online Shop')
   await expect(editor.element('Web App')).toBeVisible()
   await expect(editor.element('API')).toBeVisible()

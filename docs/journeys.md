@@ -250,7 +250,7 @@ Test: `apps/web/e2e/j15-diagram-as-code.spec.ts`
 
 Expected: after the import both elements and the relationship are shown; the export downloads a
 `.mmd` file that names "Web Shop". The D2 import puts "Customer" and "Online Shop" beside
-"Billing", with a line without a label from "Customer" to "Online Shop" ("Shops in" was made
+"Billing", with a line from "Customer" to "Online Shop" that says "Shops in" (it was made
 inside and shows one level up), and the diagram inside "Online Shop" holds "Web App" and "API" with "Calls [HTTPS]", and
 "Customer" outside the frame with "Shops in"; one undo takes the whole import back. A text
 longer than the window scrolls inside its box, so the button to import it stays on screen. A
@@ -319,9 +319,9 @@ Test: `apps/web/e2e/j18-connections-one-level-up.spec.ts`
    open "Online Shop", add "Web App" and connect it to "Payment Service".
 
 Expected: after step 4 one line runs from "Online Shop" to "Payment Service" on the Overview,
-without a label: it says that the two are connected, what for is said inside. The second
-connection adds nothing above. The line stays while one of the two is left and goes with the
-last. In step 7 the Overview keeps the one line that was drawn there, with its label: a part
+with the label of the one connection it stands for, "Starts payment" (C4 labels every
+relationship). The second connection adds no line above: the line says "2 connections". The
+line stays while one of the two is left, saying that one, and goes with the last. In step 7 the Overview keeps the one line that was drawn there, with its label: a part
 that takes a connection of its box makes no second line between the boxes.
 
 ## J19 Work together on one diagram
@@ -742,7 +742,7 @@ label, in red, and the key says "Not yet to a part". After step 3 the whole diag
 the connection of "Customer" is said for a card inside, so the connector from "Customer" to
 the frame is gone; the one to "Payments" stays until step 5, after which nothing is red and the
 key drops the line. A neighbour that is a part of another
-box stands there as it is. "Arrange" on such a diagram lays out the cards
+box stands there as the box that holds it beside the opened one (J81). "Arrange" on such a diagram lays out the cards
 inside the frame and leaves the neighbours around it.
 
 ## J41 Add a shape from a library
@@ -1708,3 +1708,26 @@ viewer's styles do not reach the page. "Full screen" in the viewer's top bar ope
 the whole screen, and pressed again goes back; a browser that lets no page do that (an iPhone)
 has no such button.
 A file that is not there, or no diagram for the viewer, says so on the page.
+
+## J81 Inside a box, a part of another box stands there as that box
+
+Test: `apps/web/e2e/j81-another-box-stands-as-itself.spec.ts`
+
+1. Open the app and add the software systems "Online Shop" and "Payments". Inside "Online Shop"
+   add the container "Web App", inside "Web App" the component "Checkout".
+2. Open "Payments", add the container "Card API" and the existing objects "Web App" and
+   "Checkout". Connect "Web App" to "Card API" ("Charges cards with", HTTPS) and "Checkout" to
+   "Card API" ("Pays with", JSON/HTTPS).
+3. Go back to the Overview, open "Online Shop", then "Web App".
+4. Export the diagram as SVG, Mermaid and D2; reload the page.
+
+Expected: on the Overview one line runs from "Online Shop" to "Payments" and says "2
+connections". Inside "Online Shop" (C4's Container diagram) the other system stands as the
+system, "Payments", never as its container: what is outside the opened box stands as the box
+that holds it beside the opened box (any box: a sibling container of the same system stands as
+itself, another system as that system). The line from "Web App" to "Payments" says "2
+connections". Inside "Web App" the line from "Checkout" to "Payments" stands for one connection
+and says it: "Pays with [JSON/HTTPS]". The container's own connection to "Card API" is said by
+that line: no red line runs to the frame, and the key has no "Not yet to a part". The export
+shows the same cards and the same labelled line, without "Card API", and so does the page after
+the reload.

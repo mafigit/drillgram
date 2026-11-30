@@ -8,6 +8,7 @@ describe('fileName', () => {
     expect(fileName('Container diagram for Büro & Co.', 'mermaid')).toBe('container-diagram-for-buro-co.mmd')
     expect(fileName('Component diagram', 'd2')).toBe('component-diagram.d2')
     expect(fileName('???', 'png')).toBe('diagram.png')
+    expect(fileName('Online Shop', 'viewer')).toBe('online-shop.json')
   })
 })
 

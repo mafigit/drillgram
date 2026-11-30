@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Serve the viewer (J80) as a static host would: its files and nothing else.
+# Playwright starts it (playwright.config.ts): e2e/serve-viewer <port>
+set -euo pipefail
+cd "$(dirname "$0")/.."
+port=${1:?give the port}
+
+pnpm run build:viewer
+exec pnpm exec vite preview --outDir dist-viewer --strictPort --port "$port"

@@ -1676,3 +1676,35 @@ each frame whole, the frames in it too. Its form says which frame it stands in (
 moves it out or into another, never into itself or a frame in it. Deleted, a frame leaves its
 cards and the frames in it to the frame around it. The export draws the frames the same, an
 outer one under those in it.
+
+## J80 Diagrams in a page of your own, read-only
+
+Test: `apps/web/e2e/j80-viewer.spec.ts`
+
+1. Open the app, add a person "Customer" and the software systems "Online Shop" and "Billing",
+   connect "Customer" to "Online Shop" with "Places orders in"; open "Online Shop" and add the
+   containers "Web App" and "Database".
+2. Export it for the viewer (header button "Export", then "Viewer").
+3. Put the file beside the viewer (`build:viewer`, files for any static host) and open
+   `viewer.html?src=<the file>`.
+4. Try to change the diagram: double-click "Web App", select it and press Delete, Ctrl or Cmd
+   with Z, right-click the canvas.
+5. Search for "Billing" (Ctrl or Cmd with K) and press Enter; open "Online Shop" again with its
+   magnifier; reload.
+6. Open a page of your own that has the viewer's `embed.js` and
+   `<div data-drillgram="<the file>">`; press "Full screen", then again.
+
+Expected: the file is named after the diagram (`online-shop.json`), says it is a diagram for
+the viewer and holds the diagrams as they are now, not their history nor the comments. The viewer
+opens on the diagram that was open when it was exported, with the workspace's name as the
+page's title, and shows all of it in the middle of the screen, whatever its size. It has no button that changes anything (Lock, Arrange, Undo, Redo, History, Import,
+Clear workspace, new view, the shapes) and its toolbar says it is read-only, with no way to
+unlock; its list of keyboard shortcuts names only those that work there (the search, camera marks,
+selecting). Nothing of step 4 changes the diagram, opens a field or a menu, or says that something
+went wrong. The search, opening a box, the breadcrumb, focus, the minimap and the export work as
+in the app; the address names the open diagram, so a reload stays on it. The page of step 6
+shows the same diagram in a frame of the div's size, fitted to it, so every card is in sight; the
+viewer's styles do not reach the page. "Full screen" in the viewer's top bar opens the frame to
+the whole screen, and pressed again goes back; a browser that lets no page do that (an iPhone)
+has no such button.
+A file that is not there, or no diagram for the viewer, says so on the page.

@@ -12,7 +12,7 @@ export type ElementKind = 'Box' | 'Person' | 'Software System' | 'Container' | '
 type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 
 export type ElementDetails = { description?: string; technology?: string; external?: boolean }
-export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2'
+export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'Viewer'
 export type DiagramKind = 'System Landscape' | 'Free-form'
 
 export class DiagramEditor {

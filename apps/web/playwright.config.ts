@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 import type { Options } from './e2e/fixtures.ts'
+import { viewerPort, viewerURL } from './e2e/support/viewer.ts'
 
 const port = 4173
 const baseURL = `http://localhost:${port}`
@@ -74,6 +75,13 @@ export default defineConfig<Options>({
             reuseExistingServer: !process.env.CI,
             timeout: 180_000,
             gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 10_000 },
+          },
+          // The viewer (J80): files for a static host, after the build above.
+          {
+            command: `e2e/serve-viewer ${viewerPort}`,
+            url: `${viewerURL}/viewer.html`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 180_000,
           },
         ]
       : []),

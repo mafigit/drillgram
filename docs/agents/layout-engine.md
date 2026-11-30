@@ -273,7 +273,8 @@ Not ported yet, with the size of TALA's Go source as a measure:
   one. So nothing can overlap even while the engine is not loaded; the engine's places always
   satisfy the model.
 - Label sizes are measured in the editor (`canvas/labelSize.ts`) and passed with each connection
-  (journey J24).
+  (journey J24). The app's font loads after the page: when a font has come (`document.fonts`),
+  the widths are measured again and the connectors routed again.
 - Connectors: `DiagramEditor.vue` asks `route` for all connectors whenever the workspace changes
   and hands each connector its points; `canvas/ConnectionEdge.vue` draws them with rounded bends
   (`canvas/routePath.ts`, journey J25). If a card covers a label, the editor searches farther

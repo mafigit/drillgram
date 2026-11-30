@@ -1,3 +1,5 @@
+import { shallowRef } from 'vue'
+
 /** The font of connection labels: `.vue-flow__edge-text` in assets/main.css. */
 const LABEL_FONT = '500 12px "Geist Variable", sans-serif'
 const LINE_HEIGHT = 16
@@ -7,11 +9,25 @@ const PADDING = { x: 6, y: 3 }
 const widths = new Map<string, number>()
 let context: CanvasRenderingContext2D | null | undefined
 
+// The app's font loads after the page: what was measured before it came is the width of another
+// font. When a font has come, everything is measured again, and what was worked out with the old
+// widths (the routes, the room for the labels) is worked out again: it read `measured`.
+const measured = shallowRef(0)
+function measureAgain() {
+  widths.clear()
+  measured.value++
+}
+if (typeof document !== 'undefined' && document.fonts) {
+  document.fonts.addEventListener?.('loadingdone', measureAgain)
+  void document.fonts.ready?.then(measureAgain)
+}
+
 /**
  * How wide a text is drawn in a font (a CSS `font`), in pixels. Without a canvas: a little more
  * than the average letter of the app's font at 12 px, in proportion to the font's size.
  */
 export function textWidth(text: string, font: string): number {
+  void measured.value
   const key = `${font}\u0000${text}`
   let width = widths.get(key)
   if (width === undefined) {

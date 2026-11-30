@@ -102,10 +102,13 @@ cache (scope `image`), and the release takes them from there.
   into the npm package. Use in a site: `packages/viewer/README.md`.
 - A release goes to npm from `.github/workflows/viewer.yml`: raise `version` in
   `packages/viewer/package.json`, commit, push, then push the tag `viewer-v<version>`. npm takes
-  it from that workflow without a token (trusted publishing) and records where it was built.
+  it from that workflow without a token (trusted publishing) and records where it was built. It
+  is staged: approve it on npmjs.com (or `npm stage list drillgram-viewer`, then
+  `npm stage approve <id>`), with 2FA; only then is it live.
 - Once, before the first release: publish `0.1.0` by hand (`npm login`, then `npm publish` in
   `packages/viewer`; npm sets up trusted publishing only for a package it has), then on
-  npmjs.com, the package's settings, "Trusted publisher": GitHub, `mafigit/drillgram`, `viewer.yml`.
+  npmjs.com, the package's settings, "Trusted publisher": GitHub, `mafigit/drillgram`, `viewer.yml`,
+  no environment, "Allowed actions" left unticked (staged publishing only).
 
 ## Without a server
 

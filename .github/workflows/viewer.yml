@@ -3,8 +3,10 @@ name: Viewer on npm
 # The viewer's npm package (packages/viewer, J80) goes to npm when a `viewer-v<version>` tag is
 # pushed; the tag names the version in its package.json. npm takes it from this workflow
 # without a token (trusted publishing, set up once on npmjs.com for this file) and records
-# where it was built (provenance). The first version is published by hand: npm sets up trusted
-# publishing only for a package it has. See context/operations.md, "The viewer".
+# where it was built (provenance). It is staged: it goes live only when a maintainer approves it
+# on npmjs.com, with 2FA, so this workflow alone cannot publish. The first version is published
+# by hand: npm sets up trusted publishing only for a package it has. See context/operations.md,
+# "The viewer".
 on:
   push:
     tags: ['viewer-v*']
@@ -43,12 +45,12 @@ jobs:
       - run: pnpm --filter drillgram-viewer test
       # `prepack` builds the viewer (build:package) into the package. npm says why the trusted
       # publishing exchange failed only in its log file; a failed publish prints those lines.
-      - name: Publish
+      - name: Stage
         working-directory: packages/viewer
         run: |
           npm --version
-          npm publish || { grep -h -i oidc ~/.npm/_logs/*-debug-0.log; exit 1; }
-      - name: Say where it is
+          npm stage publish || { grep -h -i oidc ~/.npm/_logs/*-debug-0.log; exit 1; }
+      - name: Say what is left
         run: |
           version=$(node -p "require('./packages/viewer/package.json').version")
-          echo "Published: https://www.npmjs.com/package/drillgram-viewer/v/$version" >> "$GITHUB_STEP_SUMMARY"
+          echo "Staged $version: approve it on https://www.npmjs.com/package/drillgram-viewer (or \`npm stage list drillgram-viewer\`, then \`npm stage approve <id>\`)." >> "$GITHUB_STEP_SUMMARY"

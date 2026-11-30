@@ -5,6 +5,7 @@ import {
   describeEvent,
   diagramOfView,
   drillDown,
+  framesWithin,
   groupable,
   openView,
   placeableObjects,
@@ -12,6 +13,7 @@ import {
 } from '@drillgram/model'
 import type { Diagram, ElementKind, ObjectDetails, Point, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
+import { GROUP_STYLE } from '../components/canvas/groupStyles'
 import { fileName, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
 import type { Scene } from '../export/svg'
 import type { AgentTool } from './agentProtocol'
@@ -188,18 +190,25 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       tool.args.relationship_ids.forEach(relationship)
       return commit({ type: 'connectionsRemoved', connections: tool.args.relationship_ids })
     case 'group_boxes': {
-      const { box_ids: objects, name, description } = tool.args
+      const { box_ids: objects, description, style } = tool.args
+      const name = tool.args.name ?? GROUP_STYLE[style!].label
       if (groupable(workspace, viewId, objects).length !== objects.length) {
         throw new Error('These boxes cannot all be grouped on this view.')
       }
-      return commit({ type: 'cardsGrouped', view: viewId, objects, name, what: description }, () => ({
+      return commit({ type: 'cardsGrouped', view: viewId, objects, name, what: description, style }, () => ({
         ...editor.view().groups?.find((item) => item.name === name),
       }))
     }
     case 'edit_group': {
-      const { group_id: id, name, description } = tool.args
+      const { group_id: id, name, description, style, parent_group_id: parent } = tool.args
       const old = group(id)
-      return commit({ type: 'groupEdited', view: viewId, group: id, name: name ?? old.name, what: description ?? old.type ?? '' })
+      if (parent) {
+        group(parent)
+        if (framesWithin(view.groups ?? [], id).has(parent)) throw new Error('A frame cannot stand in itself or in a frame inside it.')
+      }
+      return commit({
+        type: 'groupEdited', view: viewId, group: id, name: name ?? old.name, what: description ?? old.type ?? '', style, parent,
+      })
     }
     case 'ungroup_boxes':
       tool.args.box_ids.forEach(visible)

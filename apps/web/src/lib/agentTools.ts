@@ -1,4 +1,4 @@
-import { BOX_SHAPES, COLUMN_KEYS, LINE_COLOURS, MAX_ICONS } from '@drillgram/model'
+import { BOX_SHAPES, COLUMN_KEYS, GROUP_STYLES, LINE_COLOURS, MAX_ICONS } from '@drillgram/model'
 import { z } from 'zod'
 
 const id = z.string().min(1).max(500)
@@ -8,6 +8,7 @@ const short = z.string().trim().max(200)
 const text = z.string().trim().max(20_000)
 const coordinate = z.number().min(-1_000_000).max(1_000_000)
 const position = z.object({ x: coordinate, y: coordinate })
+const frameStyle = z.enum(GROUP_STYLES)
 const details = {
   description: text.optional(),
   technology: short.optional(),
@@ -54,10 +55,20 @@ export const agentTools = {
     z.object({ relationship_id: id, color: z.enum(LINE_COLOURS).nullable() })),
   delete_relationships: tool('Delete relationships by ID from all views. The change can be undone.',
     z.object({ relationship_ids: ids })),
-  group_boxes: tool('Put boxes in a named frame on the visible view. A matching name adds the boxes to that frame.',
-    z.object({ box_ids: ids, name, description: short.optional() })),
-  edit_group: tool('Rename a frame on the visible view or change its description.',
-    z.object({ group_id: id, name: name.optional(), description: short.optional() })),
+  group_boxes: tool('Put boxes in a frame on the visible view. A matching name adds the boxes to that frame. A style draws '
+    + 'the frame as AWS, Google Cloud, Azure or Kubernetes draw it; without a name the frame takes its style\'s. Boxes that '
+    + 'make up whole frames put those frames, with the frames in them, inside the new one.',
+    z.object({ box_ids: ids, name: name.optional(), description: short.optional(), style: frameStyle.optional() })
+      .refine((args) => args.name !== undefined || args.style !== undefined, 'Supply a name or a style.')),
+  edit_group: tool('Change a frame on the visible view: its name, description or style (empty: a plain frame), or the frame '
+    + 'it stands in (parent_group_id, empty: none). Omit a field to keep it. A frame never goes in itself or a frame inside it.',
+    z.object({
+      group_id: id,
+      name: name.optional(),
+      description: short.optional(),
+      style: z.union([frameStyle, z.literal('')]).optional(),
+      parent_group_id: z.union([id, z.literal('')]).optional(),
+    })),
   ungroup_boxes: tool('Take visible boxes out of their group frames.',
     z.object({ box_ids: ids })),
   delete_group: tool('Remove a frame from the visible view and keep its boxes.',

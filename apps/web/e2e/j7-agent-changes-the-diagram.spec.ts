@@ -240,6 +240,58 @@ test('J7 An agent reuses boxes, exports images and removes diagram content', asy
   }
 })
 
+test('J7 An agent puts frames in frames and draws them as a cloud does', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const web = await call('add_box', { name: 'Web' })
+    const api = await call('add_box', { name: 'API' })
+    const front = await call('group_boxes', { box_ids: [web.id], name: 'Front', style: 'awsPublicSubnet' })
+    await expect(editor.group('Front')).toHaveAttribute('data-style', 'awsPublicSubnet')
+    // Without a name the frame takes its style's.
+    const back = await call('group_boxes', { box_ids: [api.id], style: 'awsPrivateSubnet' })
+    expect(back).toMatchObject({ name: 'Private subnet', style: 'awsPrivateSubnet', members: [api.id] })
+    await expect(editor.group('Private subnet')).toHaveAttribute('data-style', 'awsPrivateSubnet')
+
+    // Boxes that make up whole frames: those frames go in the new one, whole.
+    const vpc = await call('group_boxes', { box_ids: [web.id, api.id], name: 'Shop VPC', style: 'awsVpc' })
+    expect(vpc).toMatchObject({ members: [] })
+    expect((await call('read_diagram')).groups).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: front.id, parent: vpc.id, members: [web.id] }),
+      expect.objectContaining({ id: back.id, parent: vpc.id, members: [api.id] }),
+    ]))
+
+    await call('edit_group', { group_id: back.id, parent_group_id: '' })
+    const outside = (await call('read_diagram')).groups as { id: string; parent?: string }[]
+    expect(outside.find(({ id }) => id === back.id)).not.toHaveProperty('parent')
+    await call('edit_group', { group_id: back.id, parent_group_id: vpc.id, style: 'awsSecurityGroup' })
+    expect((await call('read_diagram')).groups).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: back.id, parent: vpc.id, style: 'awsSecurityGroup' }),
+    ]))
+    await expect(editor.group('Private subnet')).toHaveAttribute('data-style', 'awsSecurityGroup')
+
+    // Never into itself or a frame in it, and only into a frame of this view.
+    for (const parent of [vpc.id, front.id, 'nowhere']) {
+      const refused = await client.callTool({ name: 'edit_group', arguments: { group_id: vpc.id, parent_group_id: parent } })
+      expect(refused.isError).toBe(true)
+    }
+    await call('edit_group', { group_id: vpc.id, style: '' })
+    await expect(editor.group('Shop VPC')).not.toHaveAttribute('data-style')
+    expect((await call('read_diagram')).groups).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: front.id, parent: vpc.id, style: 'awsPublicSubnet' }),
+    ]))
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 function toolCaller(client: Client) {
   return async (name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
     const response = await client.callTool({ name, arguments: args })

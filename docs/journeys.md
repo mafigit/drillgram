@@ -119,10 +119,18 @@ Test: `apps/web/e2e/j7-agent-changes-the-diagram.spec.ts`. Project `browser-only
 9. Start sharing, add a box and open it. Make a workspace "Other" and press "Stay". Press
    "Other" in the workspace menu and press "Leave and stop sharing". Go back to the first
    workspace. Start sharing and stop it.
+10. Through MCP, add the boxes "Web" and "API"; group "Web" as "Front" with the style
+    "awsPublicSubnet" and "API" with the style "awsPrivateSubnet" and no name. Group both boxes
+    as "Shop VPC" with the style "awsVpc". Move the private subnet out of the VPC, then back in
+    with the style "awsSecurityGroup". Try to put the VPC in itself, in "Front" and in a frame
+    that is not there. Take the VPC's style away.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. An overlapping move leaves all cards in place. The PNG is returned as an MCP image.
-After you stop sharing, the relay refuses the token.
+After you stop sharing, the relay refuses the token. An agent's frames are drawn as a cloud draws
+them (J77) and stand in frames (J79) as a person's do: a frame without a name takes its style's,
+boxes that make up whole frames put those frames in the new one, and a frame is never put in
+itself, in a frame inside it or in one the view does not have.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace

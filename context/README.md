@@ -405,7 +405,7 @@ Project started 2026-11-03.
   bundled PostgreSQL or connects to an external PostgreSQL database.
 - Agent sharing (J7): the Cloudflare build can pair an MCP client with the open workspace.
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
-  export, and move through history. The sharing dialog gives setup instructions for Claude, Codex
+  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79). The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the browser's change log. See [operations](operations.md#on-cloudflare).
   While a client is connected the window glows at its edge, stronger while a tool call runs
   (`AgentPresence.vue` in `App.vue`), and the router asks before the workspace is left, which

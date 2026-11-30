@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "description": "Show Drillgram diagrams read-only in a static page of your own: embed.js, viewer.html and a diagram exported for the viewer",
   "license": "Apache-2.0",
+  "homepage": "https://github.com/mafigit/drillgram/tree/main/packages/viewer#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mafigit/drillgram.git",
+    "directory": "packages/viewer"
+  },
+  "bugs": "https://github.com/mafigit/drillgram/issues",
   "type": "module",
   "bin": {
     "drillgram-viewer": "bin/drillgram-viewer.mjs"
@@ -23,6 +30,10 @@
     "viewer",
     "embed"
   ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "engines": {
     "node": ">=22"
   },

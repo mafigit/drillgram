@@ -99,7 +99,13 @@ cache (scope `image`), and the release takes them from there.
   `embed.js` and their files (about 6,100, most of them card icons). Every address is relative,
   so the folder works anywhere on a static host; nothing answers for a missing file.
 - `pnpm --filter drillgram-viewer build:package` (or `npm pack` in `packages/viewer`) puts that
-  into the npm package. It is not published. Use in a site: `packages/viewer/README.md`.
+  into the npm package. Use in a site: `packages/viewer/README.md`.
+- A release goes to npm from `.github/workflows/viewer.yml`: raise `version` in
+  `packages/viewer/package.json`, commit, push, then push the tag `viewer-v<version>`. npm takes
+  it from that workflow without a token (trusted publishing) and records where it was built.
+- Once, before the first release: publish `0.1.0` by hand (`npm login`, then `npm publish` in
+  `packages/viewer`; npm sets up trusted publishing only for a package it has), then on
+  npmjs.com, the package's settings, "Trusted publisher": GitHub, `mafigit/drillgram`, `viewer.yml`.
 
 ## Without a server
 

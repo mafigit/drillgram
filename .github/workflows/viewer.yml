@@ -1,0 +1,51 @@
+name: Viewer on npm
+
+# The viewer's npm package (packages/viewer, J80) goes to npm when a `viewer-v<version>` tag is
+# pushed; the tag names the version in its package.json. npm takes it from this workflow
+# without a token (trusted publishing, set up once on npmjs.com for this file) and records
+# where it was built (provenance). The first version is published by hand: npm sets up trusted
+# publishing only for a package it has. See context/operations.md, "The viewer".
+on:
+  push:
+    tags: ['viewer-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'mafigit/drillgram'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # what npm checks this workflow by
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true # the layout engine, built into the viewer
+          fetch-depth: 0
+      - name: Release only what is on main
+        run: git merge-base --is-ancestor HEAD origin/main
+      # Node (its npm is new enough for trusted publishing), pnpm, and Rust for the engine.
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: node pnpm rust
+      - name: The tag names the package's version
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./packages/viewer/package.json').version")
+          if [ "viewer-v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not name the version of packages/viewer/package.json ($version)."
+            exit 1
+          fi
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter drillgram-viewer test
+      # `prepack` builds the viewer (build:package) into the package.
+      - name: Publish
+        working-directory: packages/viewer
+        run: npm publish
+      - name: Say where it is
+        run: |
+          version=$(node -p "require('./packages/viewer/package.json').version")
+          echo "Published: https://www.npmjs.com/package/drillgram-viewer/v/$version" >> "$GITHUB_STEP_SUMMARY"

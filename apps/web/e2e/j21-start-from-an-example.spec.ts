@@ -30,5 +30,27 @@ test('J21 The example fills the landscape and can be drilled into', async ({ pag
   await expect(editor.element('Shop API')).toBeVisible()
   // Inside the box its frame is on the screen too, with its cards.
   await expect.poll(async () => editor.outOfSight([editor.boundary, ...(await editor.cards.all())], over)).toEqual([])
+
+  // Inside "Shop API" a flow tells the checkout as numbered steps (J13).
+  await editor.drillDown('Shop API')
+  await expect(editor.views).toHaveText(['Structure', 'Checkout'])
+  await editor.views.filter({ hasText: 'Checkout' }).click()
+  await expect(editor.title).toHaveText('Shop API: Checkout')
+  await expect(editor.flowSteps).toHaveCount(5)
+  await expect(editor.relationship('3. Starts the payment [HTTPS/JSON]')).toBeVisible()
+
+  // The Overview has a deployment view: frames inside frames, and an infrastructure node (J82).
+  await editor.backTo('Overview')
+  await expect(editor.views).toHaveText(['Structure', 'Deployment'])
+  await editor.views.filter({ hasText: 'Deployment' }).click()
+  await expect(editor.element('Load Balancer')).toBeVisible()
+  await expect(editor.element('Shop API')).toBeVisible()
+  await expect(editor.groups).toHaveCount(4)
+  await expect(editor.group('Amazon Web Services')).toContainText('Deployment Node')
+  await expect.poll(async () => editor.outOfSight([...(await editor.groups.all()), ...(await editor.cards.all())], over)).toEqual([])
+  // The Overview's own diagram stays the landscape: no load balancer there.
+  await editor.views.filter({ hasText: 'Structure' }).click()
+  await expect(editor.cards).toHaveCount(22)
+  await expect(editor.element('Load Balancer')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })

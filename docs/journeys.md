@@ -437,12 +437,23 @@ Test: `apps/web/e2e/j21-start-from-an-example.spec.ts`
 
 1. Open the app.
 2. Choose "Load an example".
-3. Open "Web Shop".
+3. Open "Web Shop", then "Shop API", and its view "Checkout".
+4. Go back to the Overview and open its view "Deployment", then "Structure" again.
 
 Expected: the Overview shows a made-up bookshop with its people, its own software systems
 and external ones such as "Card Processor", all on screen: every card whole, with air to the
 edge of the canvas, and none under the toolbar, the minimap or the title. The diagram inside
 "Web Shop" shows "Shop API", its frame whole on the screen too. Once something is on the Overview, the example is no longer offered.
+"Shop API" has a flow (J13), "Checkout": five numbered steps along its connections, one of
+them a reply ("3. Starts the payment [HTTPS/JSON]"). The Overview has a second view,
+"Deployment" (J51), where the shop runs: the containers "Shop API" and "Product Database" in
+frames for C4's deployment nodes, typed ("Deployment Node: …"), drawn as AWS and Kubernetes
+draw them (J77) and standing inside each other (J79), with the infrastructure node "Load
+Balancer" (J82) in front of the API, all on screen. The Overview's "Structure" has no load
+balancer: it stands on "Deployment" only.
+A change log written on the example before it had the flow and the deployment view keeps the
+example as it was then (its first edition), so the changes after it name the same views and
+connections.
 
 ## J22 Focus on one object
 

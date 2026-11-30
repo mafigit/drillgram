@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { applyEvent, describeEvent, eventView } from '../events'
 import type { WorkspaceEvent } from '../events'
-import { bookshopExample } from '../examples'
+import { EXAMPLE_EDITION, bookshopExample } from '../examples'
 import {
   ROOT_VIEW_ID,
   addObject,
@@ -32,7 +32,16 @@ describe('applyEvent', () => {
     expect(
       apply([shop, customer, { ...connected, label: 'Places orders in', technology: 'HTTPS' }]),
     ).toEqual(setConnectionLabel(j2(), 'c1', 'Places orders in', 'HTTPS'))
-    expect(apply([{ type: 'exampleLoaded' }])).toEqual(bookshopExample())
+    expect(apply([{ type: 'exampleLoaded', edition: EXAMPLE_EDITION }])).toEqual(bookshopExample())
+  })
+
+  it('loads the edition of the example a change log was written on', () => {
+    // Logged before the example had editions: the first one, so that the ids the changes after
+    // it name (a view, a connection) are still those of the cards they were made on.
+    expect(apply([{ type: 'exampleLoaded' }])).toEqual(bookshopExample(1))
+    expect(apply([{ type: 'exampleLoaded' }, { type: 'viewAdded', view: ROOT_VIEW_ID, name: 'Team map', copy: false }]).views.at(-1)).toMatchObject({ id: 'view-1', name: 'Team map' })
+    expect(apply([{ type: 'exampleLoaded', edition: 2 }])).toEqual(bookshopExample(2))
+    expect(EXAMPLE_EDITION).toBe(2)
   })
 
   it('renames, moves, labels and removes', () => {

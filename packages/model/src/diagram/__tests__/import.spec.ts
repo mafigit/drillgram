@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { CONTRACT_DIAGRAMS } from '../contract'
 import { applyEvent, describeEvent } from '../events'
 import { bookshopExample } from '../examples'
+import { flowchartFormat } from '../flowchart'
 import { mermaidFormat } from '../mermaid'
 import {
   ROOT_VIEW_ID,
@@ -11,6 +12,7 @@ import {
   emptyWorkspace,
   findViewInside,
   importDiagram,
+  importedLines,
   openView,
   validateWorkspace,
 } from '../workspace'
@@ -91,5 +93,37 @@ describe('importDiagram', () => {
     const after = applyEvent(emptyWorkspace(), event)
     expect(after.model.objects).toHaveLength(2)
     expect(describeEvent(emptyWorkspace(), event)).toBe('Imported 2 objects')
+  })
+})
+
+describe('importedLines', () => {
+  it('are the lines the open diagram draws between the imported cards, by the ids of the file, with what they say', () => {
+    const diagram = flowchartFormat.parse(`flowchart LR
+  subgraph shop [Online Shop]
+    web[Web App]
+    api[API]
+  end
+  web -->|Sends mail with| mail[Mail Service]
+  api -->|Sends receipts with| mail
+  web -->|Charges through| pay[Payments]
+  pay -->|Confirms| api
+  customer[Customer] -->|Buys from| pay
+  customer -->|Visits| pay`)
+    // One level up one line per pair of boxes and way round: its one connection's text, or how
+    // many it stands for. A connection between two boxes on the diagram is a line of its own.
+    expect(importedLines(emptyWorkspace(), ROOT_VIEW_ID, diagram)).toEqual([
+      { from: 'customer', to: 'pay', label: 'Buys from' },
+      { from: 'customer', to: 'pay', label: 'Visits' },
+      { from: 'shop', to: 'mail', label: '2 connections' },
+      { from: 'shop', to: 'pay', label: 'Charges through' },
+      { from: 'pay', to: 'shop', label: 'Confirms' },
+    ])
+  })
+
+  it('say the technology too, as the canvas does', () => {
+    const ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, J2)
+    expect(importedLines(ws, ROOT_VIEW_ID, { ...J2, relationships: [{ ...J2.relationships[0]!, technology: 'HTTPS' }] })).toEqual([
+      { from: 'customer', to: 'shop', label: 'Places orders in [HTTPS]' },
+    ])
   })
 })

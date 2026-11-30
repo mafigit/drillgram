@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 
 const MERMAID = `C4Context
@@ -156,5 +157,40 @@ test('J15 Import a Mermaid flowchart: its subgraphs are boxes with their nodes i
   await editor.backTo('Overview')
   await editor.undo()
   await expect(editor.canvas.getByRole('group')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+// Arrows out of a subgraph show one level up as lines with their text, so the import keeps room
+// for that text between the boxes, as Arrange does.
+const OUT_OF_A_SUBGRAPH = `flowchart LR
+    subgraph shop [Online Shop]
+        web[Web App]
+    end
+    web -->|Sends every order confirmation to| mail[Mail Service]
+    web -->|Charges every paid order through| pay[Payments]
+    web -->|Reports every shipped parcel to| erp[Warehouse]
+`
+const OUT_LABELS = ['Sends every order confirmation to', 'Charges every paid order through', 'Reports every shipped parcel to']
+
+test('J15 Import a Mermaid flowchart: the lines out of a subgraph have room for their text', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.importDiagram('Mermaid', OUT_OF_A_SUBGRAPH)
+  for (const label of OUT_LABELS) await expect(editor.relationship(label)).toBeVisible()
+  const boxOf = async (locator: Locator) => (await locator.boundingBox())!
+  const cards = ['Online Shop', 'Mail Service', 'Payments', 'Warehouse']
+  await expect.poll(() => editor.labelsInTheWay(OUT_LABELS, cards.map((name) => editor.element(name)))).toEqual([])
+  // Two cards side by side, or one above the other, have the room for the label between them.
+  const cramped: string[] = []
+  const shop = await boxOf(editor.element('Online Shop'))
+  for (const [i, label] of OUT_LABELS.entries()) {
+    const [text, other] = [await boxOf(editor.relationship(label).getByText(label)), await boxOf(editor.element(cards[i + 1]!))]
+    const [left, right] = shop.x < other.x ? [shop, other] : [other, shop]
+    const [top, bottom] = shop.y < other.y ? [shop, other] : [other, shop]
+    const level = top.y + top.height > bottom.y
+    const stacked = left.x + left.width > right.x
+    if (level && !(text.x >= left.x + left.width && text.x + text.width <= right.x)) cramped.push(label)
+    if (stacked && !(text.y >= top.y + top.height && text.y + text.height <= bottom.y)) cramped.push(label)
+  }
+  expect(cramped).toEqual([])
   expect(consoleErrors).toEqual([])
 })

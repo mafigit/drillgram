@@ -300,7 +300,9 @@ A Mermaid flowchart (`flowchart` or `graph`) is read, whichever format was chose
 a box named by its label, every subgraph a box with its nodes inside (a subgraph inside a
 subgraph too), every arrow a connection with its text. The outermost boxes come onto the open
 diagram; the diagram above shows a line where two boxes are connected by what is inside them.
-A node's shape is kept (J53). What else says how the flowchart looks is left out: classes, styles, directions,
+A node's shape is kept (J53). The import lays the boxes out with the lines the diagram will draw:
+one per pair of boxes and way round, with its text or how many it stands for, so two boxes side
+by side have the room for that text between them (fifth test). What else says how the flowchart looks is left out: classes, styles, directions,
 links that are not drawn (`~~~`) and subgraphs without a name, whose nodes stand in the box
 around them. One undo takes the import back. The unreadable
 file is refused with its line number ("Line 3") and nothing is added.

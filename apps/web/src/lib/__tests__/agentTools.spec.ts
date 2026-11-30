@@ -15,3 +15,33 @@ describe('add_box', () => {
     expect(parsed).toMatchObject({ kind: 'infrastructureNode', technology: 'pf', shape: 'firewall' })
   })
 })
+
+// Flows (J13): C4's dynamic diagram, as numbered steps along the relationships of the model.
+describe('flow tools', () => {
+  it('create a flow with a name, here or inside a box', () => {
+    expect(agentTools.create_flow.schema.safeParse({ name: 'Place an order' }).success).toBe(true)
+    expect(agentTools.create_flow.schema.safeParse({ name: 'Checkout', inside_box_id: 'Shop' }).success).toBe(true)
+    expect(agentTools.create_flow.schema.safeParse({ name: ' ' }).success).toBe(false)
+  })
+
+  it('add a step along a relationship with a text, a technology, the way back and a place from 1', () => {
+    const parsed = agentTools.add_flow_step.schema.parse({ relationship_id: 'c1', text: ' Submits the cart ', technology: 'HTTPS', reverse: true, position: 1 })
+    expect(parsed).toEqual({ relationship_id: 'c1', text: 'Submits the cart', technology: 'HTTPS', reverse: true, position: 1 })
+    expect(agentTools.add_flow_step.schema.safeParse({ relationship_id: 'c1', text: ' ' }).success).toBe(false)
+    expect(agentTools.add_flow_step.schema.safeParse({ relationship_id: 'c1', text: 'Pays', position: 0 }).success).toBe(false)
+  })
+
+  it('change, move and delete a step by its id', () => {
+    expect(agentTools.edit_flow_step.schema.safeParse({ step_id: 's1', text: 'Pays', technology: '', reverse: false }).success).toBe(true)
+    expect(agentTools.edit_flow_step.schema.safeParse({ step_id: 's1', text: '' }).success).toBe(false)
+    expect(agentTools.move_flow_step.schema.safeParse({ step_id: 's1', position: 2 }).success).toBe(true)
+    expect(agentTools.move_flow_step.schema.safeParse({ step_id: 's1' }).success).toBe(false)
+    expect(agentTools.delete_flow_step.schema.safeParse({ step_id: 's1' }).success).toBe(true)
+  })
+
+  it('tell the agent which only add and which change what is there', () => {
+    expect(agentTools.create_flow.effect).toBe('add')
+    expect(agentTools.add_flow_step.effect).toBe('add')
+    for (const name of ['edit_flow_step', 'move_flow_step', 'delete_flow_step'] as const) expect(agentTools[name].effect).toBe('edit')
+  })
+})

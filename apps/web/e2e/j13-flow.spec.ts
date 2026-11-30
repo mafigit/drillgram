@@ -2,22 +2,112 @@ import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
 
 // J13 Tell a flow: docs/journeys.md#j13-tell-a-flow
-test.fixme('J13 Record a flow, play it and export it as Mermaid', async ({ page, editor }) => {
+test('J13 Tell a flow as numbered steps along the model, play it and export it as a sequence diagram', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Person', 'Customer')
   await editor.addElement('Software System', 'Online Shop')
   await editor.connect('Customer', 'Online Shop', 'Places orders in')
 
+  // A flow is a view of its own, beside the views of the Overview, with nothing on it yet.
   await editor.newFlow('Place an order')
-  await editor.addFlowStep('Places orders in', 'Submits the cart')
+  await expect(editor.views).toHaveText(['Structure', 'Place an order'])
+  await expect(editor.views.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.title).toHaveText('Overview: Place an order')
+  await expect(editor.cards).toHaveCount(0)
 
+  // Steps go along the connection, one back as a reply; their ends come onto the flow.
+  await editor.addFlowStep('Places orders in', 'Submits the cart', { technology: 'HTTPS' })
+  await editor.addFlowStep('Places orders in', 'Confirms the order', { reply: true })
+  await editor.addFlowStep('Places orders in', 'Pays')
+  await expect(editor.element('Customer')).toBeVisible()
+  await expect(editor.element('Online Shop')).toBeVisible()
+  await expect(editor.flowSteps).toHaveText([/^1\.\s*Submits the cart \[HTTPS\]/, /^2\.\s*Confirms the order/, /^3\.\s*Pays/])
+  // Only the steps are drawn, numbered: one line each way, never the connection itself.
+  await expect(editor.relationships).toHaveCount(2)
+  await expect(editor.relationship('1. Submits the cart [HTTPS] / 3. Pays')).toBeVisible()
+  await expect(editor.relationship('2. Confirms the order')).toBeVisible()
+  await expect(editor.relationship('Places orders in')).toHaveCount(0)
+  await expect(editor.key).toContainText('Step, numbered in order')
+
+  // A connection drawn on the flow picks the connection for the next step, here the reply.
+  await editor.connect('Online Shop', 'Customer')
+  const adding = page.getByRole('form', { name: 'Add step' })
+  await expect(adding.getByRole('combobox', { name: 'Along' })).toHaveValue('c1')
+  await expect(adding.getByRole('checkbox', { name: 'Reply' })).toBeChecked()
+  await expect(adding.getByRole('textbox', { name: 'Step text' })).toBeFocused()
+
+  // Change the text, the order, delete a step and undo.
+  await page.getByRole('button', { name: 'Edit step 3' }).click()
+  const editing = page.getByRole('form', { name: 'Edit step 3' })
+  await editing.getByRole('textbox', { name: 'Step text' }).fill('Pays by card')
+  await editing.getByRole('button', { name: 'Save step' }).click()
+  await page.getByRole('button', { name: 'Move step 3 up' }).click()
+  await expect(editor.flowSteps).toHaveText([/^1\.\s*Submits the cart/, /^2\.\s*Pays by card/, /^3\.\s*Confirms the order/])
+  await expect(editor.relationship('1. Submits the cart [HTTPS] / 2. Pays by card')).toBeVisible()
+  await expect(editor.relationship('3. Confirms the order')).toBeVisible()
+  await page.getByRole('button', { name: 'Delete step 2' }).click()
+  await expect(editor.flowSteps).toHaveCount(2)
+  await editor.undo()
+  await expect(editor.flowSteps).toHaveText([/^1\.\s*Submits the cart/, /^2\.\s*Pays by card/, /^3\.\s*Confirms the order/])
+
+  // Play it: step by step, the line of the step is the one in focus, by button and by key.
   await page.getByRole('button', { name: 'Play flow' }).click()
-  await expect(page.getByRole('status', { name: 'Flow step' })).toContainText('1')
-  await expect(page.getByRole('status', { name: 'Flow step' })).toContainText('Submits the cart')
+  const now = page.getByRole('status', { name: 'Flow step' })
+  await expect(now).toContainText('Step 1 of 3')
+  await expect(now).toContainText('Submits the cart')
+  await expect(editor.flowSteps.nth(0)).toHaveAttribute('aria-current', 'step')
+  await expect(editor.relationship('1. Submits the cart')).toHaveAttribute('data-current', 'true')
+  await expect(editor.relationship('3. Confirms the order')).not.toHaveAttribute('data-current', 'true')
+  await page.getByRole('button', { name: 'Next step' }).click()
+  await page.keyboard.press('ArrowRight')
+  await expect(now).toContainText('Step 3 of 3')
+  await expect(now).toContainText('Confirms the order')
+  await expect(editor.relationship('3. Confirms the order')).toHaveAttribute('data-current', 'true')
+  await page.keyboard.press('ArrowLeft')
+  await expect(now).toContainText('Step 2 of 3')
+  await page.keyboard.press('Escape')
+  await expect(now).toHaveCount(0)
 
-  const download = await editor.exportFlowAs('Mermaid')
-  expect(download.suggestedFilename()).toMatch(/\.mmd$/)
-  const text = await readFile(await download.path(), 'utf8')
+  // The history says what was done, and the flow is kept.
+  await editor.openHistory()
+  await expect(editor.changes).toContainText(['Added the flow "Place an order"', 'Added step 1 "Submits the cart" to the flow "Place an order"'])
+  await editor.openHistory()
+  await page.reload()
+  await expect(editor.views).toHaveText(['Structure', 'Place an order'])
+  await expect(editor.flowSteps).toHaveText([/^1\.\s*Submits the cart/, /^2\.\s*Pays by card/, /^3\.\s*Confirms the order/])
+
+  // The export writes the flow as it is drawn, and as a sequence diagram.
+  const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+  expect(svg).toContain('Overview: Place an order')
+  expect(svg).toContain('1. Submits the cart [HTTPS] / 2. Pays by card')
+  expect(svg).toContain('Step, numbered in order')
+  expect(svg).not.toContain('Places orders in')
+  const mermaid = await editor.exportAs('Mermaid')
+  expect(mermaid.suggestedFilename()).toBe('overview-place-an-order.mmd')
+  const text = await readFile(await mermaid.path(), 'utf8')
   expect(text).toContain('sequenceDiagram')
-  expect(text).toContain('Submits the cart')
+  expect(text).toContain('Customer->>OnlineShop: 1. Submits the cart [HTTPS]')
+  expect(text).toContain('OnlineShop-->>Customer: 3. Confirms the order')
+  const d2 = await readFile(await (await editor.exportAs('D2')).path(), 'utf8')
+  expect(d2).toContain('shape: sequence_diagram')
+  expect(d2).toContain('"Customer" -> "OnlineShop": "2. Pays by card"')
+
+  // The steps say nothing on the diagrams of the model: the connection keeps its own label.
+  await editor.views.nth(0).click()
+  await expect(editor.relationship('Places orders in')).toBeVisible()
+  await expect(editor.canvas).not.toContainText('Submits the cart')
+  await editor.drillDown('Online Shop')
+  await expect(editor.canvas).not.toContainText('Submits the cart')
+  await editor.backTo('Overview')
+
+  // A deleted connection takes its steps along, and the history says so; undo brings them back.
+  await editor.deleteRelationship('Places orders in')
+  await editor.openHistory()
+  await expect(editor.changes.last()).toHaveText(/Deleted the connection "Customer" to "Online Shop", and 3 steps of the flow "Place an order"/)
+  await editor.openHistory()
+  await editor.views.nth(1).click()
+  await expect(editor.flowSteps).toHaveCount(0)
+  await editor.undo()
+  await expect(editor.flowSteps).toHaveCount(3)
+  expect(consoleErrors).toEqual([])
 })

@@ -128,6 +128,12 @@ Test: `apps/web/e2e/j7-agent-changes-the-diagram.spec.ts`. Project `browser-only
     add the infrastructure node "Load Balancer" (nginx, the shape "loadBalancer"), place "Shop"
     and connect the two. Read the diagram and the workspace, then open the Overview's first
     view and read it.
+12. Through MCP, add the person "Customer" and the software system "Shop", connected ("Places
+    orders in"). Try to add a flow step on the Overview. Create the flow "Place an order", add
+    the steps "Submits the cart" (HTTPS), "Confirms the order" as a reply and "Opens the shop"
+    at place 1; change the reply's text and technology, move "Opens the shop" to place 3 and
+    delete it. Read the diagram and the workspace, export Mermaid, create the flow "Checkout"
+    inside "Shop", then read the Overview.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. An overlapping move leaves all cards in place. The PNG is returned as an MCP image.
@@ -136,7 +142,11 @@ them (J77) and stand in frames (J79) as a person's do: a frame without a name ta
 boxes that make up whole frames put those frames in the new one, and a frame is never put in
 itself, in a frame inside it or in one the view does not have. An agent's infrastructure node
 (J82) is a person's: it stands on the view it was added to, of the kind `infrastructureNode`,
-and neither it nor its connection is on the Overview's first view.
+and neither it nor its connection is on the Overview's first view. An agent's flow (J13) is a
+person's: a step is refused on a view that is no flow; on the flow each step is numbered in its
+order and drawn ("1. Submits the cart [HTTPS]"); the diagram it reads has the steps with their
+ends, the workspace's views say which are flows, and Mermaid writes a sequence diagram. The
+Overview's own diagram keeps the label of the connection and says nothing of the steps.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -219,13 +229,36 @@ is shown.
 
 Test: `apps/web/e2e/j13-flow.spec.ts`
 
-1. Open the app and draw the J2 diagram.
-2. Create a flow "Place an order" with one step "Submits the cart" along "Places orders in".
-3. Play the flow.
-4. Export the flow as Mermaid.
+1. Open the app and draw the J2 diagram ("Customer" places orders in "Online Shop").
+2. Press "New flow" beside the views' tabs and add the flow "Place an order".
+3. Add three steps along "Places orders in": "Submits the cart" (HTTPS), "Confirms the order" as
+   a reply, "Pays". Draw a connection from "Online Shop" to "Customer" on the flow.
+4. Change the text of step 3 to "Pays by card", move it up, delete step 2 and undo.
+5. Press "Play flow", go to the next step with the button and with the arrow key, back with
+   the other arrow key, and stop with Escape.
+6. Open the history; reload the page.
+7. Export the flow as SVG, Mermaid and D2.
+8. Go to the Overview's "Structure", open "Online Shop", go back, and delete the connection
+   "Places orders in"; go to the flow and undo.
 
-Expected: playing shows step 1 "Submits the cart"; the export downloads a `.mmd` file with a
-sequence diagram that contains the step.
+Expected: a flow is C4's dynamic diagram (c4model.com: how elements of the static model work
+together at run time for one feature or use case, as numbered interactions). It is a view of its
+own, with a tab beside the box's views and the title "Overview: Place an order", and starts
+empty. Each step goes along a connection of the model, in its direction or back (a reply), with a
+text and technology of its own; the ends of a step come onto the flow as cards. Only the steps
+are drawn, never the connections of the model: one line per pair of cards and way round, which
+lists its steps by their numbers ("1. Submits the cart [HTTPS] / 3. Pays"), and the key says
+"Step, numbered in order". A connection drawn on the flow picks it for the next step (here as a
+reply) and puts the cursor in the step's text. The list of steps is changed in place: text,
+order, delete, and one undo brings a step back. Playing says "Step 1 of 3" and the step's text
+in a status, marks the step in the list and its line on the canvas, and goes on with "Next
+step", the arrow keys and stops with Escape. The history names each change ("Added step 1
+"Submits the cart" to the flow "Place an order""), and the flow is there after the reload. The
+SVG is the flow as drawn, with its key; Mermaid (`.mmd`) and D2 write a sequence diagram: the
+cards as participants, the steps as messages in their order, a reply dashed. The step texts are
+said nowhere else: the connection keeps its label on the Overview, and the diagram inside
+"Online Shop" says nothing of them. A deleted connection takes its steps along, and the history
+says so ("…, and 3 steps of the flow "Place an order""); undo brings them back.
 
 ## J14 Free-form flowchart
 

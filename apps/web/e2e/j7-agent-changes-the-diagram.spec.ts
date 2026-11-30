@@ -332,6 +332,71 @@ test('J7 An agent puts an infrastructure node on a deployment view, and nowhere 
   }
 })
 
+test('J7 An agent tells a flow as numbered steps along the model', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const customer = await call('add_box', { name: 'Customer', kind: 'person' })
+    const shop = await call('add_box', { name: 'Shop', kind: 'softwareSystem' })
+    const orders = await call('add_relationship', { from: customer.id, to: shop.id, label: 'Places orders in' })
+
+    // A step needs a flow open.
+    const refused = await client.callTool({ name: 'add_flow_step', arguments: { relationship_id: orders.id, text: 'Submits the cart' } })
+    expect(refused.isError).toBe(true)
+
+    const flow = await call('create_flow', { name: 'Place an order' })
+    expect(flow).toMatchObject({ name: 'Place an order', kind: 'flow', title: 'Overview: Place an order' })
+    await expect(editor.views).toHaveText(['Structure', 'Place an order'])
+    const first = await call('add_flow_step', { relationship_id: orders.id, text: 'Submits the cart', technology: 'HTTPS' })
+    expect(first).toMatchObject({ number: 1, text: 'Submits the cart', technology: 'HTTPS', from: customer.id, to: shop.id })
+    const reply = await call('add_flow_step', { relationship_id: orders.id, text: 'Confirms the order', reverse: true })
+    expect(reply).toMatchObject({ number: 2, from: shop.id, to: customer.id, reverse: true })
+    const early = await call('add_flow_step', { relationship_id: orders.id, text: 'Opens the shop', position: 1 })
+    expect(early).toMatchObject({ number: 1 })
+    await call('edit_flow_step', { step_id: reply.id, text: 'Confirms the order by mail', technology: 'SMTP' })
+    expect(await call('move_flow_step', { step_id: early.id, position: 3 })).toMatchObject({ number: 3 })
+    await call('delete_flow_step', { step_id: early.id })
+    await expect(editor.relationship('1. Submits the cart [HTTPS]')).toBeVisible()
+    await expect(editor.relationship('2. Confirms the order by mail [SMTP]')).toBeVisible()
+    await expect(editor.flowSteps).toHaveCount(2)
+
+    expect(await call('read_diagram')).toMatchObject({
+      view: { id: flow.id, kind: 'flow' },
+      connections: [],
+      flow: {
+        steps: [
+          { id: first.id, number: 1, relationship_id: orders.id, from: customer.id, to: shop.id, text: 'Submits the cart', technology: 'HTTPS' },
+          { id: reply.id, number: 2, relationship_id: orders.id, from: shop.id, to: customer.id, text: 'Confirms the order by mail', reverse: true },
+        ],
+      },
+    })
+    expect((await call('read_workspace')).views).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'landscape', kind: 'view' }),
+      expect.objectContaining({ id: flow.id, kind: 'flow', steps: [expect.objectContaining({ id: first.id }), expect.objectContaining({ id: reply.id })] }),
+    ]))
+    const mermaid = await call('export_diagram', { format: 'mermaid' })
+    expect(mermaid.text).toContain('sequenceDiagram')
+    expect(mermaid.text).toContain('Shop-->>Customer: 2. Confirms the order by mail [SMTP]')
+
+    // A flow inside a box opens there; the Overview says nothing of the steps.
+    expect(await call('create_flow', { name: 'Checkout', inside_box_id: shop.id })).toMatchObject({ kind: 'flow', scope: shop.id, title: 'Shop: Checkout' })
+    await expect(editor.title).toHaveText('Shop: Checkout')
+    await call('open_view', { view_id: 'landscape' })
+    const overview = await call('read_diagram')
+    expect(overview).toMatchObject({ view: { kind: 'view' }, relationships: [expect.objectContaining({ label: 'Places orders in' })] })
+    expect(JSON.stringify(overview)).not.toContain('Submits')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 function toolCaller(client: Client) {
   return async (name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
     const response = await client.callTool({ name, arguments: args })

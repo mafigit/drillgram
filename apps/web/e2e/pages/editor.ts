@@ -735,25 +735,37 @@ export class DiagramEditor {
     await this.page.getByRole('button', { name: `${action} ${tag}` }).click()
   }
 
+  /** Add a flow (J13) to the box that is open, beside its views; it opens. */
   async newFlow(name: string): Promise<void> {
     await this.page.getByRole('button', { name: 'New flow' }).click()
-    await this.page.getByRole('textbox', { name: 'Flow name' }).fill(name)
-    await this.page.keyboard.press('Enter')
+    const form = this.page.getByRole('form', { name: 'New flow' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('button', { name: 'Add flow' }).click()
   }
 
-  /** Add a message step along a relationship. */
-  async addFlowStep(relationshipLabel: string, title: string): Promise<void> {
-    await this.relationship(relationshipLabel).click()
-    await this.page.getByRole('button', { name: 'Add step' }).click()
-    await this.page.getByRole('textbox', { name: 'Step title' }).fill(title)
-    await this.page.keyboard.press('Enter')
+  /** The steps of the open flow, in their order. */
+  get flowSteps(): Locator {
+    return this.page.getByRole('list', { name: 'Steps' }).getByRole('listitem')
   }
 
-  async exportFlowAs(format: 'Mermaid'): Promise<Download> {
-    await this.page.getByRole('button', { name: 'Export flow' }).click()
-    const download = this.page.waitForEvent('download')
-    await this.page.getByRole('menuitem', { name: format }).click()
-    return download
+  /**
+   * Add a step to the open flow along the relationship with this label, with a text of its own;
+   * `reply`: the other way round.
+   */
+  async addFlowStep(relationshipLabel: string, text: string, options: { technology?: string; reply?: boolean } = {}): Promise<void> {
+    const form = this.page.getByRole('form', { name: 'Add step' })
+    const along = form.getByRole('combobox', { name: 'Along' })
+    const value = await along.evaluate(
+      (select, label) => [...(select as HTMLSelectElement).options].find((option) => option.text.includes(label))?.value,
+      relationshipLabel,
+    )
+    if (value === undefined) throw new Error(`No relationship "${relationshipLabel}" to add a step along`)
+    await along.selectOption(value)
+    await form.getByRole('checkbox', { name: 'Reply' }).setChecked(options.reply ?? false)
+    await form.getByRole('textbox', { name: 'Step technology' }).fill(options.technology ?? '')
+    await form.getByRole('textbox', { name: 'Step text' }).fill(text)
+    await form.getByRole('button', { name: 'Add step' }).click()
+    await expect(form.getByRole('textbox', { name: 'Step text' })).toHaveValue('')
   }
 
   /** Add a shape from a shape library to a free-form diagram. */

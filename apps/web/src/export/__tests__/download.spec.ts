@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fileName, pngScale, textOf } from '../download'
-import type { Diagram } from '@drillgram/model'
+import type { Diagram, FlowSequence } from '@drillgram/model'
 
 describe('fileName', () => {
   it('is the title in lower case with hyphens, and the extension of the format', () => {
@@ -34,5 +34,23 @@ describe('textOf', () => {
 
   it('writes D2 as it is', () => {
     expect(textOf(diagram, 'd2')).toContain('"a": "Ann \\"A\\"\\n[Person]" {')
+  })
+})
+
+describe('textOf a flow (J13)', () => {
+  const sequence: FlowSequence = {
+    title: 'Overview: Place an order',
+    participants: [
+      { id: 'Customer', kind: 'person', name: 'Customer' },
+      { id: 'OnlineShop', kind: 'softwareSystem', name: 'Online Shop' },
+    ],
+    messages: [{ number: 1, from: 'Customer', to: 'OnlineShop', text: 'Submits the cart', reply: false }],
+  }
+  const diagram: Diagram = { level: 'context', elements: [], relationships: [] }
+
+  it('writes a sequence diagram, in Mermaid and in D2', () => {
+    expect(textOf(diagram, 'mermaid', sequence)).toContain('sequenceDiagram\n')
+    expect(textOf(diagram, 'mermaid', sequence)).toContain('Customer->>OnlineShop: 1. Submits the cart')
+    expect(textOf(diagram, 'd2', sequence)).toContain('shape: sequence_diagram')
   })
 })

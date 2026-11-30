@@ -508,3 +508,18 @@ describe('an infrastructure node (J82)', () => {
     expect(COLOURS['kind-infrastructureNode']).toMatch(/^#[0-9a-f]{6}$/)
   })
 })
+
+describe('a flow (J13)', () => {
+  const scene: Scene = {
+    ...SCENE,
+    title: 'Overview: Place an order',
+    connectors: [{ ...SCENE.connectors[0]!, label: '1. Submits the cart [HTTPS]' }],
+    key: { ...SCENE.key, relationships: false, steps: true },
+  }
+
+  it('draws its numbered lines, and the key says what a number means instead of a relationship', () => {
+    const doc = parse(diagramSvg(scene, { measure }))
+    expect(texts(doc)).toEqual(expect.arrayContaining(['Overview: Place an order', '1. Submits the cart [HTTPS]', 'Step, numbered in order']))
+    expect(texts(doc)).not.toContain('Relationship')
+  })
+})

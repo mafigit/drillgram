@@ -41,10 +41,13 @@ jobs:
           fi
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter drillgram-viewer test
-      # `prepack` builds the viewer (build:package) into the package.
+      # `prepack` builds the viewer (build:package) into the package. npm says why the trusted
+      # publishing exchange failed only in its log file; a failed publish prints those lines.
       - name: Publish
         working-directory: packages/viewer
-        run: npm publish
+        run: |
+          npm --version
+          npm publish || { grep -h -i oidc ~/.npm/_logs/*-debug-0.log; exit 1; }
       - name: Say where it is
         run: |
           version=$(node -p "require('./packages/viewer/package.json').version")

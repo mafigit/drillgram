@@ -1783,6 +1783,32 @@ export function importDiagram(
   return result
 }
 
+/**
+ * The lines the open diagram will draw between the cards of an imported diagram, by the file's
+ * ids, each with what it says (its text and, in brackets, its technology): the connections
+ * between two of them, and one level up one line per pair and way round for what is inside them
+ * (`liftedConnections`, `liftedLabel`). So the import lays the cards out with the room these
+ * labels take, as "Arrange" does for the lines on the canvas.
+ */
+export function importedLines(ws: Workspace, viewId: string, diagram: Diagram): { from: string; to: string; label?: string }[] {
+  const after = importDiagram(ws, viewId, diagram)
+  const view = findView(after, viewId)
+  if (after === ws || !view) return []
+  // `importDiagram` adds the file's elements last, in their order (after a box of the frame).
+  const added = after.model.objects.slice(ws.model.objects.length)
+  const fileIds = new Map(added.slice(added.length - diagram.elements.length).map((object, i) => [object.id, diagram.elements[i]!.id]))
+  const says = (c: { label?: string; technology?: string }) => [c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
+  const own = new Set(view.connections)
+  const lines = [
+    ...after.model.connections.filter((c) => own.has(c.id)).map((c) => ({ from: c.from, to: c.to, label: says(c) })),
+    ...liftedConnections(after, viewId).map((line) => ({ from: line.from, to: line.to, label: says(liftedLabel(line)) })),
+  ]
+  return lines.flatMap(({ from, to, label }) => {
+    const [a, b] = [fileIds.get(from), fileIds.get(to)]
+    return a === undefined || b === undefined ? [] : [{ from: a, to: b, ...(label !== undefined && { label }) }]
+  })
+}
+
 export function serializeWorkspace(ws: Workspace): string {
   return JSON.stringify(ws)
 }

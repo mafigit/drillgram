@@ -48,6 +48,7 @@ import {
   groupFramesStayClear,
   cardsWithin,
   frameBoxes,
+  importedLines,
   framesWithin,
   flowLines,
   flowSequence,
@@ -1734,14 +1735,7 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
 async function bringDiagram(diagram: Diagram, signal?: AbortSignal) {
   const asked = { workspace: workspace.value, view: viewId.value }
   // What comes onto this diagram: the elements that stand inside no other of the file (a
-  // flowchart's subgraphs hold the rest, each on the diagram inside its box). A connection of
-  // something inside counts for the box around it here, as it is drawn here.
-  const within = new Map(diagram.elements.map((element) => [element.id, element.inside]))
-  const outermost = (id: string) => {
-    let at = id
-    for (let above = within.get(at); above !== undefined; above = within.get(at)) at = above
-    return at
-  }
+  // flowchart's subgraphs hold the rest, each on the diagram inside its box).
   const onDiagram = diagram.elements.filter((element) => element.inside === undefined)
   // Sticky notes are no part of the layout (J69): they come after it, made clear of the cards.
   const noteElements = onDiagram.filter((element) => element.shape === 'stickyNote')
@@ -1757,14 +1751,11 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal) {
     try {
       const answer = await arrangeInBackground({
         cards: laid,
-        connections: diagram.relationships
-          .map((r) => ({ ...r, from: outermost(r.from), to: outermost(r.to), lifted: within.get(r.from) !== undefined || within.get(r.to) !== undefined }))
-          .filter((r) => inFile.has(r.from) && inFile.has(r.to) && r.from !== r.to)
-          .map((r) => {
-            // One level up a connection has no label.
-            const text = r.lifted ? '' : [r.label, r.technology && `[${r.technology}]`].filter(Boolean).join(' ')
-            return { from: r.from, to: r.to, label: text ? labelSize(text) : undefined }
-          }),
+        // The lines as the diagram will draw them: one level up, one per pair of boxes and way
+        // round for what is inside them, with what it says (J15, J81).
+        connections: importedLines(workspace.value, viewId.value, diagram)
+          .filter((line) => inFile.has(line.from) && inFile.has(line.to))
+          .map((line) => ({ from: line.from, to: line.to, label: line.label ? labelSize(line.label) : undefined })),
       })
       laid = answer.cards.map((card) => ({ ...card, ...CARD }))
     } catch (error) {

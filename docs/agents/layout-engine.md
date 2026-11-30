@@ -282,7 +282,10 @@ Not ported yet, with the size of TALA's Go source as a measure:
   of the opened box, `canvas/frameNames.ts`, measured as the template draws them) go to `route`
   as cards without connections: no line runs over a name and no label lies on one, while the
   frames themselves are crossed (journeys J42, J79). A name that a card touches is left out, as
-  `route` takes no cards that touch. The opened box's frame is drawn around the lines inside it,
+  `route` takes no cards that touch. A label that lies across the line of a frame that does not
+  hold both ends of its connection is moved too, beside its line on one side of the frame's
+  line (`keepOff`); the clear spot is looked for over the middle of each piece and, where the
+  piece is longer than the label, at either end of it. The opened box's frame is drawn around the lines inside it,
   so where those take it further than its cards, the connectors are routed once more with the
   name where it then stands. While one card is
   dragged, the routes are laid for the place it would land on, at every change of that place,

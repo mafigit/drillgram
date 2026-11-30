@@ -2,7 +2,7 @@ import { centreOf } from './geometry'
 import type { Box } from './geometry'
 
 type Card = Box & { id: string }
-type Side = 'top' | 'right' | 'bottom' | 'left'
+export type Side = 'top' | 'right' | 'bottom' | 'left'
 
 const overlap = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
@@ -12,8 +12,9 @@ const overlap = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width &
  * out as one card, so it cannot know where in the frame a neighbour's card stands; this goes
  * over its answer. A card that connects to nothing inside keeps the side the engine gave it.
  * Cards at one side keep `gap` to each other, in the order of the places they want, and `gap` to
- * the frame. `undefined` when two cards of different sides would meet at a corner: the engine's
- * answer then stays.
+ * the frame, or what `offFrame` asks for the card at that side (room for the label of its line).
+ * `undefined` when two cards of different sides would meet at a corner: the engine's answer then
+ * stays.
  */
 export function besideTheirCards(
   frame: Box,
@@ -22,6 +23,7 @@ export function besideTheirCards(
   links: readonly { from: string; to: string }[],
   gap: number,
   grid: number,
+  offFrame: (card: Card, side: Side) => number = () => gap,
 ): Card[] | undefined {
   const within = new Map(inside.map((card) => [card.id, card]))
   const [right, bottom] = [frame.x + frame.width, frame.y + frame.height]
@@ -76,11 +78,12 @@ export function besideTheirCards(
     const starts = line(pushed, snap)
     for (const [at, { card }] of row.entries()) {
       const along = starts[at]!
+      const off = offFrame(card, side)
       // Off the frame by the gap, on the grid, never nearer.
-      if (side === 'top') placed.push({ ...card, x: along, y: Math.floor((frame.y - gap - card.height) / grid) * grid || 0 })
-      else if (side === 'bottom') placed.push({ ...card, x: along, y: Math.ceil((bottom + gap) / grid) * grid || 0 })
-      else if (side === 'left') placed.push({ ...card, x: Math.floor((frame.x - gap - card.width) / grid) * grid || 0, y: along })
-      else placed.push({ ...card, x: Math.ceil((right + gap) / grid) * grid || 0, y: along })
+      if (side === 'top') placed.push({ ...card, x: along, y: Math.floor((frame.y - off - card.height) / grid) * grid || 0 })
+      else if (side === 'bottom') placed.push({ ...card, x: along, y: Math.ceil((bottom + off) / grid) * grid || 0 })
+      else if (side === 'left') placed.push({ ...card, x: Math.floor((frame.x - off - card.width) / grid) * grid || 0, y: along })
+      else placed.push({ ...card, x: Math.ceil((right + off) / grid) * grid || 0, y: along })
     }
   }
   // Two rows can only meet beyond a corner of the frame.

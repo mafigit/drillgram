@@ -133,10 +133,12 @@ Project started 2026-11-03.
   between columns.
 - Neighbours of a frame (J42): "Arrange" lays the cards inside out, then the frame as one card
   among its neighbours, then moves each neighbour to the side nearest to the cards it connects
-  to (`canvas/besideFrame.ts`). An empty frame keeps its place.
+  to (`canvas/besideFrame.ts`), as far off the frame as the longest label of its lines into it
+  takes (`offFrame`). An empty frame keeps its place.
 - Names of frames (J42, J79): the routing takes the name on every frame as a card without
   connections (`canvas/frameNames.ts`), so lines and labels go around it; the frame itself is
-  crossed. The canvas, the export and the viewer draw the same routes (`routes` in
+  crossed. A label stands inside or outside a frame, not across its line, unless the frame holds
+  both ends of its line (`keepOff` of `routeWithClearLabels`). The canvas, the export and the viewer draw the same routes (`routes` in
   `DiagramEditor.vue`).
 - Connection colours (J55): a connection can have one of eight colours (`LINE_COLOURS`,
   `colour` on a connection), set in its form and stored as a name; each theme draws the name in

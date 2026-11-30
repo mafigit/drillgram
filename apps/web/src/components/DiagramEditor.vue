@@ -109,6 +109,7 @@ import ConnectionEdgeView from './canvas/ConnectionEdge.vue'
 import ObjectNodeView from './canvas/ObjectNode.vue'
 import { gapsFor, guidesFor, sizesFor } from './canvas/alignment'
 import { besideTheirCards } from './canvas/besideFrame'
+import type { Side } from './canvas/besideFrame'
 import type { ColumnRow } from './canvas/columns'
 import type { Guide } from './canvas/alignment'
 import { CARD, elbow } from './canvas/geometry'
@@ -1499,6 +1500,8 @@ const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 const FRAME_SLACK = 20
 /** How far a card stands off the frame it was arranged around, beyond that room: space for a connector's label. */
 const NEIGHBOUR_GAP = 60
+/** Room beside a label at either end, between a card and the frame: a label clear of both. */
+const LABEL_ROOM = 12
 
 /**
  * The cards outside the frame laid out around it, the frame being one card of its own around the
@@ -1542,7 +1545,17 @@ async function arrangeAroundFrame(inside: readonly (Box & { id: string })[], out
     // The engine laid the frame out as one card: it cannot know where in the frame the card of
     // a neighbour stands. So each neighbour goes to the side nearest to the cards it connects
     // to, level with them, and its connectors are short.
-    const beside = besideTheirCards({ ...frame, x: placed.x, y: placed.y }, moved, around, links.value, NEIGHBOUR_GAP, SNAP_GRID)
+    // A card beside the frame keeps the room the longest label of its lines into the frame takes
+    // between them, beyond what the frame keeps around its cards (J42).
+    const toFrame = aroundTheFrame()
+    const offFrame = (card: { id: string }, side: Side) => {
+      const along = side === 'left' || side === 'right' ? 'width' : 'height'
+      const room = toFrame
+        .filter((link) => (link.from === card.id && link.to === FRAME_CARD) || (link.to === card.id && link.from === FRAME_CARD))
+        .map((link) => (link.label ? link.label[along] + 2 * LABEL_ROOM - FRAME_SLACK : 0))
+      return Math.max(NEIGHBOUR_GAP, ...room)
+    }
+    const beside = besideTheirCards({ ...frame, x: placed.x, y: placed.y }, moved, around, links.value, NEIGHBOUR_GAP, SNAP_GRID, offFrame)
     return [...moved, ...(beside ?? around)]
   } catch (error) {
     console.warn('The layout engine could not lay out the cards around the frame:', error)
@@ -1865,13 +1878,23 @@ const routes = computed(() => {
   const connections = routed.map((link) => ({ from: link.from, to: link.to, label: link.label ? labelSize(link.label) : undefined }))
   // The names of the frames are in the way of the lines as cards are, and of the labels (J42,
   // J79): the frames around cards where the cards are routed, and the frame of the opened box.
-  // A line still crosses a frame, into it and out of it.
-  const groupNames = groupNameBoxes(drag.value ? { [drag.value.id]: drag.value.place } : {})
+  // A line still crosses a frame, into it and out of it; its label stands inside the frame or
+  // outside, not across the frame's line, unless the frame holds both its ends.
+  const groups = groupFramesAt(drag.value ? { [drag.value.id]: drag.value.place } : {})
   const route = (frame?: Box) => {
     const about = framed.value?.about
     const boundaryName = frame && about ? [boundaryNameBox(frame, { name: about.name, kind: KIND_LABEL[about.kind] }, textWidth)] : []
-    const names = namesInTheWay([...groupNames, ...boundaryName], cards)
-    const answer = routeWithClearLabels(engine.value!, { cards: [...cards, ...names.map((box, i) => ({ id: `\u0000name ${i}`, ...box }))], connections })
+    const names = namesInTheWay([...groups.map((group) => group.name), ...boundaryName], cards)
+    const holds = (inside: (id: string) => boolean, link: (typeof routed)[number]) => inside(link.from) && inside(link.to)
+    const keepOff = (i: number) => [
+      ...groups.flatMap((group) => (holds((id) => group.cards.has(id), routed[i]!) ? [] : frameLines(group.frame))),
+      ...(frame && framed.value && !holds(framed.value.isInside, routed[i]!) ? frameLines(frame) : []),
+    ]
+    const answer = routeWithClearLabels(
+      engine.value!,
+      { cards: [...cards, ...names.map((box, i) => ({ id: `\u0000name ${i}`, ...box }))], connections },
+      keepOff,
+    )
     return new Map(routed.map((link, i) => [link.id, { route: answer.routes[i] ?? [], labelAt: answer.labels[i] ?? undefined }]))
   }
   try {
@@ -1884,7 +1907,7 @@ const routes = computed(() => {
       const first = frameAround(inside, [])
       answer = route(first)
       const drawn = frameAround(inside, linesInside(isInside, (link) => answer.get(link.id)))
-      if (drawn.x !== first.x || drawn.y !== first.y || drawn.width !== first.width) answer = route(drawn)
+      if (drawn.x !== first.x || drawn.y !== first.y || drawn.width !== first.width || drawn.height !== first.height) answer = route(drawn)
     } else answer = route()
     for (const [id, drawn] of answer) found.set(id, drawn)
   } catch (error) {
@@ -1894,14 +1917,31 @@ const routes = computed(() => {
   return found
 })
 
-/** Where the names of the frames around cards (groups) are drawn, with the cards where `changed` puts them. */
-function groupNameBoxes(changed: Record<string, Point>): Box[] {
+/**
+ * The frames around cards (groups) with the cards where `changed` puts them: each frame, where
+ * its name is drawn, and the cards it holds at any depth (J79).
+ */
+function groupFramesAt(changed: Record<string, Point>): { frame: Box; name: Box; cards: Set<string> }[] {
+  const groups = view.value.groups ?? []
   const boxes = frameBoxes(view.value, changed)
-  return (view.value.groups ?? []).flatMap((group) => {
+  return groups.flatMap((group) => {
     const frame = boxes.get(group.id)
     const style = group.style && GROUP_STYLE[group.style]
-    return frame ? [groupNameBox(frame, { name: group.name, type: group.type, icon: style?.icon !== undefined }, textWidth)] : []
+    if (!frame) return []
+    const name = groupNameBox(frame, { name: group.name, type: group.type, icon: style?.icon !== undefined }, textWidth)
+    return [{ frame, name, cards: new Set(cardsWithin(groups, group.id)) }]
   })
+}
+
+/** The line of a frame, as four boxes without a width: a label lies on it, or not. */
+function frameLines(frame: Box): Box[] {
+  const { x, y, width, height } = frame
+  return [
+    { x, y, width, height: 0 },
+    { x, y: y + height, width, height: 0 },
+    { x, y, width: 0, height },
+    { x: x + width, y, width: 0, height },
+  ]
 }
 
 // Focus: clicking a card keeps it, its connectors and the cards at their other ends clear, and

@@ -94,7 +94,7 @@ export function tourSteps(browserOnly: boolean): TourStep[] {
     {
       id: 'views',
       title: 'Several views of one box',
-      text: 'A box can have more views than this one. The plus adds one, for a deployment or a flow, with cards and a layout of its own.',
+      text: 'A box can have more views than this one. The plus adds one, for a deployment say, with cards and a layout of its own. "New flow" beside it tells a use case as numbered steps along the connections.',
       target: ['[data-tour="views"]'],
       side: 'right',
       at: 'inside',

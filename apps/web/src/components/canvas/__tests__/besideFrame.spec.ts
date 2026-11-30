@@ -57,6 +57,14 @@ describe('besideTheirCards', () => {
     expect(of(placed, 'lst').x).toBe(FRAME.width + GAP)
   })
 
+  it('keeps a card as far off the frame as it asks, on its side: room for the label of its line', () => {
+    const links = [{ from: 'lst', to: 'ne' }, { from: 'top', to: 'ox' }]
+    const off = (found: Card, side: string) => (found.id === 'lst' && side === 'right' ? 260 : GAP)
+    const placed = besideTheirCards(FRAME, INSIDE, [card('lst', 0, 0), card('lone', 300, -400)], links, GAP, 20, off)!
+    expect(of(placed, 'lst').x).toBe(FRAME.width + 260)
+    expect(of(placed, 'lone').y).toBe(-GAP - 120)
+  })
+
   it('gives every card a place off the frame and off every other, on the grid', () => {
     const outside = fc.array(fc.tuple(fc.integer({ min: -40, max: 90 }), fc.integer({ min: -40, max: 80 }), fc.integer({ min: 6, max: 14 })), { minLength: 1, maxLength: 9 })
     const ends = fc.array(fc.tuple(fc.nat(8), fc.constantFrom('nw', 'ne', 'sw', 'se')), { maxLength: 12 })

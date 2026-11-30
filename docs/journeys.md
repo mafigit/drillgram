@@ -844,7 +844,10 @@ The frame is drawn around the lines and labels between its cards too (fifth test
 a column with long labels, as a CI pipeline): Arrange keeps the cards outside clear of the frame
 as drawn, not only of its cards. A line from a card outside to a card inside (sixth test) runs
 around the frame's name, and its label lies on no name: a frame's name is in the way of lines as a
-card is, while the frame itself is crossed.
+card is, while the frame itself is crossed. Its label lies inside the frame or outside it, never
+across the frame's line: Arrange puts a card beside the frame as far off it as the longest label
+of its lines to the frame and the cards inside takes (seventh test), so that label fits between
+them.
 
 ## J43 Clear the workspace
 

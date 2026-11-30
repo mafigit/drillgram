@@ -241,3 +241,31 @@ test('J42 A line from a card outside to a card inside runs around the frame\'s n
   expect(await editor.labelsInTheWay(['Charges every paid order through'], [...parts, 'Payments'].map((name) => editor.element(name)))).toEqual([])
   expect(consoleErrors).toEqual([])
 })
+
+test('J42 Arrange leaves room for a long label between the frame and a card beside it', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.addElement('Software System', 'Payments')
+  await editor.drillDown('Online Shop')
+  const parts = ['Web App', 'API', 'Orders']
+  for (const part of parts) await editor.addElement('Container', part)
+  for (const [at, part] of parts.slice(1).entries()) await editor.connect(parts[at]!, part, 'Calls')
+  await editor.addExisting('Payments')
+  // To the middle of the column of parts: "Payments" stands beside the frame, level with "API".
+  const label = 'Charges every paid order with its invoice through'
+  await editor.connect('Payments', 'API', label)
+
+  const busy = await editor.recordAttribute(editor.canvas, 'aria-busy')
+  await editor.arrange()
+  await expect.poll(busy).toEqual(['true', 'false'])
+  // The label lies whole between the card and the frame: not across the frame's line, on no
+  // card, no line and no name.
+  const crossesTheFrame = async () => {
+    const [text, frame] = [await boxOf(editor.relationship(label).getByText(label)), await boxOf(editor.boundary)]
+    return overlap(text, frame) && !holds(frame, text)
+  }
+  await expect.poll(crossesTheFrame).toBe(false)
+  expect(await editor.labelsInTheWay([label], [...parts, 'Payments'].map((name) => editor.element(name)))).toEqual([])
+  expect(await editor.overFrameNames()).toEqual([])
+  expect(consoleErrors).toEqual([])
+})

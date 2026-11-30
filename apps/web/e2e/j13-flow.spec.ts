@@ -111,3 +111,39 @@ test('J13 Tell a flow as numbered steps along the model, play it and export it a
   await expect(editor.flowSteps).toHaveCount(3)
   expect(consoleErrors).toEqual([])
 })
+
+test('J13 After Arrange and a fit, the cards and the labels of a flow stand beside its steps, not under them', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.addElement('Software System', 'Payments')
+  await editor.addElement('Software System', 'Warehouse')
+  await editor.connect('Customer', 'Online Shop', 'Places orders in')
+  await editor.connect('Online Shop', 'Payments', 'Charges through')
+  await editor.connect('Online Shop', 'Warehouse', 'Ships with')
+  await editor.newFlow('Place an order')
+  await editor.addFlowStep('Places orders in', 'Submits the cart with every item in it', { technology: 'HTTPS' })
+  await editor.addFlowStep('Charges through', 'Charges the card for the whole order and its shipping', { technology: 'JSON/HTTPS' })
+  await editor.addFlowStep('Ships with', 'Books a parcel for every paid order', { technology: 'JSON/HTTPS' })
+  await editor.addFlowStep('Charges through', 'Confirms the payment with its reference', { reply: true })
+
+  const busy = await editor.recordAttribute(editor.canvas, 'aria-busy')
+  await editor.arrange()
+  await expect.poll(busy).toEqual(['true', 'false'])
+  await editor.fitToScreen()
+  const over = {
+    steps: page.getByRole('complementary', { name: 'Flow' }),
+    toolbar: page.getByRole('toolbar', { name: 'Diagram tools' }),
+    title: editor.title,
+  }
+  const labels = async () => {
+    const found = []
+    for (const line of await editor.relationships.all()) {
+      const said = ((await line.getAttribute('aria-label')) ?? '').split(': ').slice(1).join(': ')
+      found.push(line.getByText(said, { exact: true }))
+    }
+    return found
+  }
+  await expect.poll(async () => editor.outOfSight([...(await editor.cards.all()), ...(await labels())], over)).toEqual([])
+  expect(consoleErrors).toEqual([])
+})

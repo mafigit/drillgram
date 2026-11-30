@@ -258,7 +258,9 @@ SVG is the flow as drawn, with its key; Mermaid (`.mmd`) and D2 write a sequence
 cards as participants, the steps as messages in their order, a reply dashed. The step texts are
 said nowhere else: the connection keeps its label on the Overview, and the diagram inside
 "Online Shop" says nothing of them. A deleted connection takes its steps along, and the history
-says so ("…, and 3 steps of the flow "Place an order""); undo brings them back.
+says so ("…, and 3 steps of the flow "Place an order""); undo brings them back. After Arrange,
+"Fit to screen" shows every card and every label of the steps whole, beside the list of steps and
+not under it (second test: four cards, long step texts).
 
 ## J14 Free-form flowchart
 

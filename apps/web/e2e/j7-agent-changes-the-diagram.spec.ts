@@ -292,6 +292,46 @@ test('J7 An agent puts frames in frames and draws them as a cloud does', async (
   }
 })
 
+test('J7 An agent puts an infrastructure node on a deployment view, and nowhere else', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const shop = await call('add_box', { name: 'Shop', kind: 'softwareSystem' })
+    const view = await call('create_view', { name: 'Deployment' })
+    const balancer = await call('add_box', { name: 'Load Balancer', kind: 'infrastructureNode', technology: 'nginx', shape: 'loadBalancer' })
+    expect(balancer).toMatchObject({ name: 'Load Balancer', kind: 'infrastructureNode' })
+    await call('place_box', { box_id: shop.id })
+    const edge = await call('add_relationship', { from: balancer.id, to: shop.id, label: 'Forwards to' })
+    await expect(editor.element('Load Balancer')).toBeVisible()
+    await expect(editor.relationship('Forwards to')).toBeVisible()
+    expect(await call('read_diagram')).toMatchObject({
+      view: { id: view.id, name: 'Deployment' },
+      boxes: expect.arrayContaining([expect.objectContaining({ id: balancer.id, kind: 'infrastructureNode', technology: 'nginx', shape: 'loadBalancer' })]),
+      connections: [expect.objectContaining({ id: edge.id })],
+    })
+    expect((await call('read_workspace')).boxes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: balancer.id, kind: 'infrastructureNode' }),
+    ]))
+
+    // The Overview's first view: the system, but neither the node nor its connection.
+    await call('open_view', { view_id: 'landscape' })
+    const overview = await call('read_diagram')
+    expect((overview.boxes as { id: string }[]).map(({ id }) => id)).toEqual([shop.id])
+    expect(overview).toMatchObject({ connections: [], relationships: [] })
+    await expect(editor.element('Shop')).toBeVisible()
+    await expect(editor.element('Load Balancer')).toHaveCount(0)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 function toolCaller(client: Client) {
   return async (name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
     const response = await client.callTool({ name, arguments: args })

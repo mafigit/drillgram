@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SHAPE_LIBRARIES, iconLibraries, searchShapes } from '../kinds'
+import { KIND_LABEL, SHAPE_LIBRARIES, cardType, iconLibraries, searchShapes } from '../kinds'
 
 const found = (query: string) => searchShapes(SHAPE_LIBRARIES, query).map((shape) => `${shape.library}: ${shape.label}`)
 
@@ -16,7 +16,7 @@ describe('the search for shapes', () => {
   it('finds a shape by what it is for, and every shape of a library by the library', () => {
     expect(found('role')).toEqual(['C4: Person'])
     expect(found('actor')).toEqual(['Code: Swift actor', 'C4: Person'])
-    expect(found('c4')).toEqual(['C4: Person', 'C4: Software System', 'C4: Container', 'C4: Component'])
+    expect(found('c4')).toEqual(['C4: Person', 'C4: Software System', 'C4: Container', 'C4: Component', 'C4: Infrastructure Node'])
   })
 
   it('finds a language by what it has, as that: a trait is a Rust trait', () => {
@@ -62,7 +62,7 @@ describe('the Network library', () => {
 
   it('is found by what its shapes are for', () => {
     expect(found('wifi')).toEqual(['Network: Wi-Fi access point'])
-    expect(found('firewall')).toEqual(['Network: Firewall'])
+    expect(found('firewall')).toEqual(['Network: Firewall', 'C4: Infrastructure Node'])
     expect(found('router')).toEqual(['Network: Router'])
   })
 })
@@ -93,5 +93,20 @@ describe('the libraries of the clouds', () => {
 
   it('is searched like the others', () => {
     expect(searchShapes(iconLibraries(icons), 'run').map((shape) => `${shape.library}: ${shape.label}`)).toEqual(['Google Cloud: Cloud Run'])
+  })
+})
+
+describe('the infrastructure node of C4 (J82)', () => {
+  it('is in the C4 library beside the other elements, found as "infrastructure" and as a load balancer', () => {
+    const c4 = SHAPE_LIBRARIES.find((library) => library.name === 'C4')!
+    expect(c4.shapes.map((shape) => shape.kind)).toEqual(['person', 'softwareSystem', 'container', 'component', 'infrastructureNode'])
+    expect(KIND_LABEL.infrastructureNode).toBe('Infrastructure Node')
+    expect(found('infrastructure')).toEqual(['C4: Infrastructure Node'])
+    expect(found('load balancer')).toEqual(['Network: Load balancer', 'C4: Infrastructure Node'])
+  })
+
+  it('says on its card what it is, with its technology', () => {
+    expect(cardType({ kind: 'infrastructureNode', external: false, technology: 'nginx' })).toBe('Infrastructure node: nginx')
+    expect(cardType({ kind: 'infrastructureNode', external: false })).toBe('Infrastructure node')
   })
 })

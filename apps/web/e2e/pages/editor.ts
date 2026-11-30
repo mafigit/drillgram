@@ -7,7 +7,7 @@ import type { Download, Locator, Page } from '@playwright/test'
 // The editor features do not exist yet: each feature issue adjusts the helper it needs while
 // turning its journey into a real test.
 
-export type ElementKind = 'Box' | 'Person' | 'Software System' | 'Container' | 'Component'
+export type ElementKind = 'Box' | 'Person' | 'Software System' | 'Container' | 'Component' | 'Infrastructure Node'
 /** What C4 asks an element to say besides its name. */
 type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 

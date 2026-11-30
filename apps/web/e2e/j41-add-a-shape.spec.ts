@@ -12,7 +12,7 @@ test('J41 "Add shape" offers each library on a tab; C4 is one of them', async ({
   await expect(editor.page.getByRole('tablist', { name: 'Shape libraries' }).getByRole('tab')).toHaveText(['Basic', 'Flowchart', 'C4', 'Code', 'Network', 'AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare'])
   await editor.page.getByRole('tab', { name: 'C4' }).click()
   const labels = () => editor.page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
-  const C4 = ['Add Person', 'Add Software System', 'Add Container', 'Add Component']
+  const C4 = ['Add Person', 'Add Software System', 'Add Container', 'Add Component', 'Add Infrastructure Node']
   await expect.poll(labels).toEqual(C4)
   await editor.page.keyboard.press('Escape')
 

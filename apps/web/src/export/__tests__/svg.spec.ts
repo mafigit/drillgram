@@ -494,3 +494,17 @@ describe('a frame drawn as a cloud draws it', () => {
     expect(texts(parse(diagramSvg(STYLED, { measure })))).toContain('Public subnet (AWS)')
   })
 })
+
+describe('an infrastructure node (J82)', () => {
+  it('is drawn with its kind on the card and in the key, and has a colour of its own', () => {
+    const scene: Scene = {
+      title: 'Overview: Deployment',
+      cards: [{ x: 40, y: 40, width: 220, height: 120, name: 'Load Balancer', kind: 'infrastructureNode', technology: 'nginx', external: false, icons: [] }],
+      connectors: [],
+      key: { kinds: ['infrastructureNode'], external: false, relationships: false },
+    }
+    const svg = diagramSvg(scene, { measure })
+    expect(texts(parse(svg))).toEqual(expect.arrayContaining(['Load Balancer', 'Infrastructure node: nginx', 'Infrastructure Node']))
+    expect(COLOURS['kind-infrastructureNode']).toMatch(/^#[0-9a-f]{6}$/)
+  })
+})

@@ -124,13 +124,19 @@ Test: `apps/web/e2e/j7-agent-changes-the-diagram.spec.ts`. Project `browser-only
     as "Shop VPC" with the style "awsVpc". Move the private subnet out of the VPC, then back in
     with the style "awsSecurityGroup". Try to put the VPC in itself, in "Front" and in a frame
     that is not there. Take the VPC's style away.
+11. Through MCP, add the software system "Shop" and a view "Deployment" of the Overview; on it
+    add the infrastructure node "Load Balancer" (nginx, the shape "loadBalancer"), place "Shop"
+    and connect the two. Read the diagram and the workspace, then open the Overview's first
+    view and read it.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. An overlapping move leaves all cards in place. The PNG is returned as an MCP image.
 After you stop sharing, the relay refuses the token. An agent's frames are drawn as a cloud draws
 them (J77) and stand in frames (J79) as a person's do: a frame without a name takes its style's,
 boxes that make up whole frames put those frames in the new one, and a frame is never put in
-itself, in a frame inside it or in one the view does not have.
+itself, in a frame inside it or in one the view does not have. An agent's infrastructure node
+(J82) is a person's: it stands on the view it was added to, of the kind `infrastructureNode`,
+and neither it nor its connection is on the Overview's first view.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -760,8 +766,8 @@ Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
 
 Expected: the start diagram is titled "Overview". The tabs are "Basic", "Flowchart", "C4", "Code" (J46),
 "Network" (J75) and a library per cloud (J76); C4 offers
-"Add Person", "Add Software System", "Add Container" and "Add Component", on every diagram
-alike. The box shows its name and description and no kind line; it has an "Open" button like
+"Add Person", "Add Software System", "Add Container", "Add Component" and "Add Infrastructure
+Node" (J82), on every diagram alike. The box shows its name and description and no kind line; it has an "Open" button like
 every box, and the key lists "Box". The software system says "Software system" on its last line; the connector is
 drawn. "Notes" belongs to "Online Shop": it stands inside the frame, and not on the Overview.
 
@@ -1731,3 +1737,30 @@ and says it: "Pays with [JSON/HTTPS]". The container's own connection to "Card A
 that line: no red line runs to the frame, and the key has no "Not yet to a part". The export
 shows the same cards and the same labelled line, without "Card API", and so does the page after
 the reload.
+
+## J82 Infrastructure nodes stand on deployment views only
+
+Test: `apps/web/e2e/j82-infrastructure-nodes.spec.ts`
+
+1. Open the app, add the software system "Online Shop", open it and add the container "API"
+   (Go). Go back to the Overview.
+2. Add a view "Deployment" to the Overview, without cards. Add the existing "API" to it, and
+   from the "C4" tab of "Add shape" the "Infrastructure Node" "Load Balancer" (nginx), with the
+   shape "Load balancer". Connect "Load Balancer" to "API" ("Forwards requests to", HTTPS).
+3. Go to the Overview's "Structure", open "Online Shop" there; go back up.
+4. On "Deployment", export the diagram as SVG, Mermaid and D2; reload the page.
+5. Add a view "Network" to the Overview, without cards, and add the existing "Load Balancer"
+   to it; delete it there. Go to "Deployment" and delete "Load Balancer" there; undo.
+
+Expected: C4's infrastructure node (c4model.com: DNS services, load balancers, firewalls) is in
+the "C4" tab beside Person, Software System, Container and Component. Its card says
+"Infrastructure node: nginx" and takes an outline like any box, the Network library's too; the
+key lists "Infrastructure Node" on a diagram that has one, and only there. It never comes onto a
+diagram by itself: not on the Overview's "Structure", although it stands in no box, and not
+inside "Online Shop" as a card around the frame, although it is connected to "API"; nor does any
+box come there because of it. Where it is not, none of its connections is drawn: neither
+"Structure" has a line. On "Deployment" it is connected to "API" as drawn. The SVG shows it; the
+Mermaid export writes it as a container (Mermaid's C4 diagrams have no infrastructure node), the
+D2 export as an "Infrastructure Node". After the reload it is where it was, and nowhere else.
+Delete takes its card off a view; on the last view it stands on it deletes it, with its
+connections, and undo brings it back. Other kinds are deleted as before (J51).

@@ -56,6 +56,8 @@ describe('fitPadding', () => {
       expect(box.x).toBeGreaterThanOrEqual(24)
       expect(box.x + box.width).toBeLessThanOrEqual(CANVAS.width - STEPS.width)
     }
+    // The frame of an opened box reaches past its cards: it stays clear of the list too.
+    expect(fitPadding(cards, CANVAS, { corner: STEPS, framed: true }).right).toBe(344 + 40)
     // Nothing under it: the diagram stays in the middle.
     expect(fitPadding([card(0, 0)], CANVAS, { corner: STEPS }).right).toBe(24)
   })

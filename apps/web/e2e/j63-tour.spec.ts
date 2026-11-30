@@ -1,21 +1,31 @@
 import { test, expect } from './fixtures.ts'
+import type { Locator } from '@playwright/test'
 
 // J63 A tour on the first visit: docs/journeys.md#j63-a-tour-on-the-first-visit
 // A browser the tour was never shown to: every other journey starts after it.
 test.use({ tour: true })
 
 test('J63 The first visit starts a tour that leads through the app on the example', async ({ page, editor, server, consoleErrors }) => {
-  // Without a server the app can share a workspace: one step more.
-  const steps = server ? 17 : 18
+  /** The diagram is shown as "Fit to screen" shows it, not at the zoom of the one before: a card of it is as big. */
+  async function expectShownWhole(card: Locator) {
+    const shown = (await card.boundingBox())!.width
+    await editor.fitToScreen()
+    // The fit is drawn on the next frames.
+    for (let frame = 0; frame < 3; frame++) await page.evaluate(() => new Promise(requestAnimationFrame))
+    expect((await card.boundingBox())!.width).toBeCloseTo(shown, -1)
+  }
   await editor.open()
   await expect(editor.tourStep).toHaveText('Welcome to Drillgram')
-  await expect(editor.tour).toContainText('about three minutes')
+  await expect(editor.tour).toContainText('about four minutes')
   await expect(editor.relationships).toHaveCount(0)
 
   // The tour is about the example: starting it loads the bookshop.
   await editor.tourPress('Start the tour')
   await expect(editor.tourStep).toHaveText('Boxes that open')
-  await expect(editor.tour).toContainText(`Step 1 of ${steps}`)
+  // Without a server the app can share a workspace, and where it can share with an agent it says
+  // so: a step more each. Which it is, the step after the themes tells (the button for an agent
+  // comes with the rest of the page, not before).
+  const steps = Number(/Step 1 of (\d+)/.exec(await editor.tour.innerText())?.[1])
   await expect(editor.element('Web Shop')).toBeVisible()
   await editor.expectTourPointsAt(editor.element('Web Shop'))
 
@@ -29,15 +39,33 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await editor.expectTourPointsAt(page.getByRole('tablist', { name: 'Views' }), page.getByRole('button', { name: 'New view' }), page.getByRole('button', { name: 'New flow' }))
   await expect(editor.tour).toContainText('New flow')
 
+  // A flow of the example, shown whole and big enough to read, its steps in the light.
+  await editor.tourPress('Next')
+  await expect(editor.tourStep).toHaveText('Tell a flow')
+  await expect(editor.title).toHaveText('Shop API: Checkout')
+  await editor.expectTourPointsAt(page.getByRole('complementary', { name: 'Flow' }))
+  // Beside the list of steps, not under it.
+  const flowCards = ['Basket', 'Checkout', 'Order Management', 'Basket Cache', 'Payments'].map((name) => editor.element(name))
+  const besideTheFlow = { 'list of steps': page.getByRole('complementary', { name: 'Flow' }), toolbar: page.getByRole('toolbar', { name: 'Diagram tools' }) }
+  await expect.poll(() => editor.outOfSight(flowCards, besideTheFlow)).toEqual([])
+  await expectShownWhole(editor.element('Checkout'))
+  await expect(editor.tour).toContainText('Play flow')
+
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('The way back')
+  await expect(editor.title).toHaveText('Web Shop')
   await editor.expectTourPointsAt(editor.breadcrumb)
   await editor.backTo('Overview')
 
   await expect(editor.tourStep).toHaveText('Add a shape')
   await editor.expectTourPointsAt(page.getByRole('toolbar', { name: 'Diagram tools' }))
+  await expect(editor.tour).toContainText('Infrastructure Node')
   await editor.addElement('Software System', 'Gift Cards')
   await expect(editor.element('Gift Cards')).toBeVisible()
+
+  await expect(editor.tourStep).toHaveText('Add an existing object')
+  await editor.expectTourPointsAt(page.getByRole('button', { name: 'Add existing object' }))
+  await editor.tourPress('Next')
 
   // The label of the new line is typed before the tour goes on.
   await expect(editor.tourStep).toHaveText('Connect two cards')
@@ -84,7 +112,17 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await expect(editor.tourStep).toHaveText('Select several cards')
   await editor.expectTourPointsAt(page.getByRole('toolbar', { name: 'Diagram tools' }))
   await editor.tourPress('Next')
+  // The deployment view of the example, whole: frames inside frames, a frame in the light.
+  await expect(editor.tourStep).toHaveText('Frames inside frames')
+  await expect(editor.title).toHaveText('Overview: Deployment')
+  await editor.expectTourPointsAt(editor.group('Amazon EKS'))
+  for (const frame of ['Amazon Web Services', 'eu-central-1', 'Amazon EKS', 'Amazon RDS']) {
+    await expect.poll(() => editor.onScreen(editor.group(frame)), frame).toBe(true)
+  }
+  await expectShownWhole(editor.element('Shop API'))
+  await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('The canvas')
+  await expect(editor.title).toHaveText('Overview')
   await editor.expectTourPointsAt(page.getByRole('button', { name: 'Zoom out' }), page.getByRole('button', { name: 'Keyboard shortcuts' }))
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('Import and export')
@@ -96,6 +134,16 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   if (!server) {
     await expect(editor.tourStep).toHaveText('Work together')
     await editor.expectTourPointsAt(page.getByRole('button', { name: 'Share', exact: true }))
+    await editor.tourPress('Next')
+  }
+  await expect(editor.tourStep).not.toHaveText(server ? 'Themes' : 'Work together')
+  const agent = (await editor.tourStep.innerText()) === 'Work with an agent'
+  expect(steps).toBe(20 + (server ? 0 : 1) + (agent ? 1 : 0))
+  // There where the app has "Connect agent", and only there.
+  await expect(page.getByRole('button', { name: 'Connect agent' })).toHaveCount(agent ? 1 : 0)
+  if (agent) {
+    await editor.expectTourPointsAt(page.getByRole('button', { name: 'Connect agent' }))
+    await expect(editor.tour).toContainText('MCP')
     await editor.tourPress('Next')
   }
   await expect(editor.tourStep).toHaveText('Where your diagrams are')
@@ -167,14 +215,22 @@ test('J63 "Next" does what a step asks for, "Back" goes back, and the tour ends 
 
   await editor.tourPress('Next')
   await editor.tourPress('Next')
+  // The flow is opened for who does not open it; "Back" from the step after it opens it again.
+  await editor.tourPress('Next')
+  await expect(editor.tourStep).toHaveText('Tell a flow')
+  await expect(editor.title).toHaveText('Shop API: Checkout')
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('The way back')
+  await expect(editor.title).toHaveText('Web Shop')
+  await editor.tourPress('Back')
+  await expect(editor.title).toHaveText('Shop API: Checkout')
+  await editor.tourPress('Next')
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('Add a shape')
   await expect(editor.title).toHaveText('Overview')
 
   // The history is opened for who does not open it, and closed again behind its step.
-  for (const name of ['Connect two cards', 'Move a card', 'Arrange', 'Undo and redo']) {
+  for (const name of ['Add an existing object', 'Connect two cards', 'Move a card', 'Arrange', 'Undo and redo']) {
     await editor.tourPress('Next')
     await expect(editor.tourStep).toHaveText(name)
   }

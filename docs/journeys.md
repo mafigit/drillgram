@@ -1335,10 +1335,21 @@ card and press "Take the tour". Also: go through steps with "Next" and "Back" wi
 what they ask for, then press "End the tour". Also: open a workspace that has a card in a
 browser the tour was never shown to.
 
-Expected: a card in the middle of the screen welcomes and says how long the tour takes; the
-page behind it waits. "Start the tour" loads the example, and each of the 17 steps that follow
-("Step 1 of 17") says what a part of the app is for, with a frame of light around that part
-and the card beside it, never on it. Where the canvas itself is worked on (connecting, moving,
+Expected: a card in the middle of the screen welcomes and says how long the tour takes (about
+four minutes); the page behind it waits. "Start the tour" loads the example, and each of the 20
+steps that follow ("Step 1 of 20"; one more without a server, where the app shares a workspace,
+and one more where it shares one with an agent, "Connect agent") says what a part of the app is
+for, with a frame of light around that part and the card beside it, never on it. After the
+views of "Web Shop" the tour opens the example's flow "Checkout" inside "Shop API" (J13), with
+its list of steps in the light; after the selection of several cards, the Overview's view
+"Deployment", with a frame inside frames in the light (J77, J79), and goes back to the Overview
+for the step after it. Both are shown whole, as "Fit to screen" shows them, the flow's cards beside
+its list of steps, not under it. A step after "Add a shape"
+shows "Add existing object" (J48); the step on an agent lights "Connect agent" and says it is
+MCP (J7). What came since the tour was first written is said in the step of its part: the
+libraries of shapes (Network, the clouds' icons, C4's Infrastructure Node), a line's label,
+technology and colour and its deletion, resizing a card, a card's colour, the lock, the
+viewer's page or embed. Where the canvas itself is worked on (connecting, moving,
 a card's focus) the card stands in the far corner, and the cards around the lit one are in
 sight. The step about the history has the history open, opened by the tour for who did not
 press "History", and stays while the timeline is tried; going on closes the history and brings
@@ -1401,8 +1412,9 @@ is every field that names a thing (a view, a group, a workspace, a column); a fi
 person (sharing, users) keeps "Name", where a contact is what fits.
 "Select several" stays pressed: each tap adds a card to the selection or takes it out, and the
 toolbar with "Group" and "Delete" keeps to the screen. The tour brings "Web Shop" near enough
-to press its magnifier, its light is never beyond the screen, and it speaks of taps and fingers,
-not of clicks, keys or scrolling; at the history the diagram stays in sight beside the tour.
+to press its magnifier, its light is never beyond the screen in any of its 20 steps, and it
+speaks of taps and fingers, not of clicks, keys or scrolling; at the history the diagram stays in
+sight beside the tour.
 
 ## J66 Lock a workspace to look at it
 

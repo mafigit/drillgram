@@ -44,6 +44,8 @@ describe('tourSteps', () => {
     expect(after('open').at).toBe('inside')
     expect(step('back').at).toBe('inside')
     expect(after('back').at).toBe('overview')
+    // Away from the Overview for the frames, back to it for the canvas.
+    expect(after('frames').at).toBe('overview')
   })
 
   it('knows that a shape was added and that two cards were connected', () => {
@@ -66,9 +68,45 @@ describe('tourSteps', () => {
     for (const id of ['connect', 'move', 'card']) expect(step(id).side, id).toBe('away')
   })
 
-  it('shows the frame of the opened box before it goes on to its views', () => {
-    expect(steps.map((known) => known.id).slice(1, 5)).toEqual(['open', 'inside', 'views', 'back'])
+  it('shows the frame of the opened box before it goes on to its views, and a flow after them', () => {
+    expect(steps.map((known) => known.id).slice(1, 6)).toEqual(['open', 'inside', 'views', 'flow', 'back'])
     expect(step('inside').at).toBe('inside')
+  })
+
+  it('tells a flow on the flow of the example, its steps in the light', () => {
+    expect(step('flow').at).toBe('flow')
+    expect(step('flow').target).toEqual(['aside[aria-label="Flow"]'])
+    expect(step('flow').text).toMatch(/Play flow/)
+    expect(step('flow').text).toMatch(/sequence diagram/)
+  })
+
+  it('adds an existing object right after a new one', () => {
+    expect(steps[steps.indexOf(step('add')) + 1]!.id).toBe('existing')
+    expect(step('existing').at).toBe('overview')
+    expect(step('existing').target).toEqual(['button[aria-label="Add existing object"]'])
+  })
+
+  it('shows frames inside frames after several cards were selected, on the deployment view of the example', () => {
+    expect(steps[steps.indexOf(step('select')) + 1]!.id).toBe('frames')
+    expect(step('frames').at).toBe('deployment')
+    for (const said of ['Group', 'Deployment Node', 'AWS', 'Google Cloud', 'Azure', 'Kubernetes', 'Infrastructure Node']) expect(step('frames').text).toContain(said)
+  })
+
+  it('shows the whole diagram where a step opens one the canvas was not fitted to', () => {
+    expect(steps.filter((known) => known.whole).map((known) => known.id)).toEqual(['flow', 'frames'])
+  })
+
+  it('says in the step of its part what came after the tour was written', () => {
+    const says = (id: string, ...words: string[]) => {
+      for (const text of [step(id).text, step(id).touch ?? step(id).text]) for (const word of words) expect(text, id).toContain(word)
+    }
+    says('add', 'Network', 'AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare', 'Infrastructure Node')
+    says('connect', 'label', 'technology', 'colour', 'delete')
+    says('move', 'corner', 'side')
+    says('card', 'colour')
+    says('canvas', 'lock')
+    says('files', 'viewer', 'embed')
+    expect(steps[0]!.text).toContain('about four minutes')
   })
 
   it('opens the history for the step that is about it, and for no other', () => {
@@ -92,6 +130,17 @@ describe('tourSteps', () => {
     expect(ids(true).slice(-3)).toEqual(['share', 'keep', 'done'])
   })
 
+  it('has a step on working with an agent where the app can share with one, with a server or without', () => {
+    const ids = (browserOnly: boolean, agent: boolean) => tourSteps(browserOnly, agent).map((known) => known.id)
+    expect(ids(false, false)).not.toContain('agent')
+    expect(ids(true, false)).not.toContain('agent')
+    expect(ids(false, true).slice(-3)).toEqual(['agent', 'keep', 'done'])
+    expect(ids(true, true).slice(-4)).toEqual(['share', 'agent', 'keep', 'done'])
+    const agent = tourSteps(false, true).find((known) => known.id === 'agent')!
+    expect(agent.target).toEqual(['button[aria-label="Connect agent"]', 'button[aria-label="Agent sharing active"]'])
+    expect(agent.text).toContain('MCP')
+  })
+
   it('says where the diagrams are kept: on the server, or in the browser', () => {
     const keep = (browserOnly: boolean) => tourSteps(browserOnly).find((known) => known.id === 'keep')!.text
     expect(keep(false)).toContain('server')
@@ -100,7 +149,7 @@ describe('tourSteps', () => {
   })
 
   it('speaks of fingers where the screen is worked with one: no keys, no mouse', () => {
-    for (const known of [...tourSteps(false), ...tourSteps(true)]) {
+    for (const known of [...tourSteps(false), ...tourSteps(true, true)]) {
       expect(known.touch ?? known.text, known.id).not.toMatch(/\b(Ctrl|Cmd|click|double-click|right-click|Shift|Scroll|hover)\b/i)
     }
   })

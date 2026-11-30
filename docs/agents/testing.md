@@ -124,6 +124,9 @@ Every change is test-driven. No production code without a failing test that dema
 - On failure, the trace, screenshot and video are kept in `test-results/` and the HTML report in
   `playwright-report/` (both git-ignored). Open a trace with
   `pnpm --filter @drillgram/web exec playwright show-trace <trace.zip>`.
+- The viewer (J80) is its own build: Playwright serves it with `e2e/serve-viewer` (port 4175,
+  `e2e/support/viewer.ts`) beside the server, and a journey hands it a file through
+  `page.route`, as a static host would.
 - `lib/browserServer.ts` is tested on `fake-indexeddb`, a browser's database in memory: two
   servers on one database are two tabs.
 - Code that talks to the server is tested without one where it can be: `lib/workspaceLog.ts`

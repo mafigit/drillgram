@@ -30,7 +30,7 @@
 - **Layout:** `apps/web` (`@drillgram/web`, the Vue app), `packages/model` (`@drillgram/model`, shared domain
   types; `src/issues/` holds the provider-neutral issue model and `IssueProvider` interface;
   `src/diagram/` holds the editor's `Workspace` (model plus views), the format-neutral C4 `Diagram`
-  model and the `DiagramFormat` converters (Mermaid first); property tests use fast-check), `deploy/licences` (`@drillgram/licences`, the licence checks, see
+  model and the `DiagramFormat` converters (Mermaid first); property tests use fast-check), `packages/viewer` (`drillgram-viewer`, the viewer of J80 as an npm package, built from `apps/web`), `deploy/licences` (`@drillgram/licences`, the licence checks, see
   [licences.md](licences.md)), `apps/server` (the server, Go), `apps/web/worker` (the Cloudflare MCP relay for the browser-only build).
 - **PWA:** the manifest config lives in `apps/web/vite.config.ts` (`VitePWA`). Icons are generated
   from `apps/web/public/logo.svg` by `@vite-pwa/assets-generator` (`apps/web/pwa-assets.config.ts`,
@@ -44,7 +44,8 @@
 - **Commands** (from the repo root): `mise install`, `mise run dev` (the server and the app's
   dev server together; the tasks are in `mise.toml`), `pnpm install`, `pnpm test`, `pnpm test:e2e`, `pnpm test:e2e:ui`,
   `pnpm typecheck`, `pnpm build`, `mise run browser` and `pnpm --filter @drillgram/web build:browser`
-  (the app without a server), `bin/engine build|test`, `pnpm --filter @drillgram/web generate-pwa-assets`.
+  (the app without a server), `pnpm --filter @drillgram/web build:viewer` and `dev:viewer` (the
+  viewer, J80), `pnpm --filter drillgram-viewer build:package` (its npm package), `bin/engine build|test`, `pnpm --filter @drillgram/web generate-pwa-assets`.
   Run the dev server with `pnpm --filter @drillgram/web dev`. The server's tests:
   `bin/with-postgres go test ./...` from `apps/server`.
 

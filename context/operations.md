@@ -18,9 +18,10 @@ pnpm --filter @drillgram/web exec playwright install   # browsers, once
 | `bin/dev` | The server for work on the app, on `:8080`, with a PostgreSQL that keeps its data between runs (a container and a volume, both `drillgram-dev-db`; `--forget` throws them away). The first start makes the admin `admin@example.org` with the password `drillgram-dev`. Needs Docker. |
 | `pnpm --filter @drillgram/web dev` | The app's dev server. It sends `/api` to the server on `localhost:8080` (`DRILLGRAM_API` for another address): start `bin/dev` beside it. |
 | `mise run browser` | The app without a server (`dev:browser`), on `http://localhost:5174`: the browser keeps the workspaces. See "Without a server" below. |
+| `pnpm --filter @drillgram/web dev:viewer` | The viewer (J80) in the dev server: `/viewer.html?src=<file>` with a file exported for the viewer in `apps/web/public/`. |
 | `pnpm test` | All unit tests, headless, one run. |
 | `pnpm typecheck` | vue-tsc for `apps/web`, tsc for `packages/*`. |
-| `pnpm test:e2e` | Every journey on all Playwright projects, headless, against the server with the built app (`apps/web/e2e/serve`: builds both and starts a PostgreSQL that goes with it), and the project `browser-only` against the app built without a server (`apps/web/e2e/serve-browser`, port 4174). Needs Docker and Go. |
+| `pnpm test:e2e` | Every journey on all Playwright projects, headless, against the server with the built app (`apps/web/e2e/serve`: builds both and starts a PostgreSQL that goes with it), and the project `browser-only` against the app built without a server (`apps/web/e2e/serve-browser`, port 4174). J80 asks the viewer too (`apps/web/e2e/serve-viewer`: `build:viewer` and `vite preview`, port 4175). Needs Docker and Go. |
 | `pnpm test:e2e:ui` | Playwright UI for local debugging. |
 | `pnpm build` | Build every package. |
 | `pnpm --filter @drillgram/web generate-pwa-assets` | Regenerate icons after changing `apps/web/public/logo.svg`; commit the PNGs. |
@@ -91,6 +92,14 @@ The image is for amd64 and arm64, built without emulation: the Dockerfile's buil
 the runner's platform for both, and Go cross-compiles the server (emulated, arm64 took 15 of the
 release's 16 minutes, 2026-11-27). The test of the chart puts its image's layers in GitHub's
 cache (scope `image`), and the release takes them from there.
+
+## The viewer
+
+- `pnpm --filter @drillgram/web build:viewer` writes `apps/web/dist-viewer`: `viewer.html`,
+  `embed.js` and their files (about 6,100, most of them card icons). Every address is relative,
+  so the folder works anywhere on a static host; nothing answers for a missing file.
+- `pnpm --filter drillgram-viewer build:package` (or `npm pack` in `packages/viewer`) puts that
+  into the npm package. It is not published. Use in a site: `packages/viewer/README.md`.
 
 ## Without a server
 

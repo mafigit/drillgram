@@ -16,6 +16,8 @@
     "dev:browser": "pnpm --filter tidy-layout build:engine && VITE_BROWSER_ONLY=1 vite",
     "build:browser": "pnpm --filter tidy-layout build:engine && VITE_BROWSER_ONLY=1 vite build --outDir dist-browser",
     "build:cloudflare": "VITE_AGENT_RELAY=1 pnpm run build:browser",
+    "dev:viewer": "pnpm --filter tidy-layout build:engine && VITE_VIEWER=1 vite",
+    "build:viewer": "pnpm --filter tidy-layout build:engine && VITE_VIEWER=1 vite build --outDir dist-viewer",
     "typecheck": "vue-tsc --build",
     "generate-pwa-assets": "pwa-assets-generator"
   },

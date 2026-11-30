@@ -28,6 +28,11 @@ const props = defineProps<{
   frames?: readonly { x: number; y: number; width: number; height: number }[]
   /** Cards to show big enough to work on, clear of `room` px at the bottom of the canvas (the tour's card on a phone). */
   near?: { ids: string[]; room: number }
+  /**
+   * The viewer's (J80): the whole diagram in the middle when it first opens, wherever its cards
+   * stand (a frame of any size), and only the keys that change nothing in the legend.
+   */
+  readOnly?: boolean
 }>()
 
 const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
@@ -121,7 +126,7 @@ watch(
     opened = true
     await then(async () => {
       await nextTick()
-      if (!getNodes.value.some(inSight)) await fit()
+      if (props.readOnly || !getNodes.value.some(inSight)) await fit()
     })
   },
   { immediate: true },
@@ -183,7 +188,7 @@ watch(
         <PopoverContent side="top" align="end" class="w-72 p-3">
           <p class="text-muted-foreground mb-2 text-[11px] font-medium tracking-wide uppercase">Keyboard shortcuts</p>
           <ul aria-label="Keyboard shortcuts" class="flex flex-col gap-1.5 text-sm">
-            <li v-for="shortcut in SHORTCUTS" :key="shortcut.what" class="flex items-center justify-between gap-3">
+            <li v-for="shortcut in SHORTCUTS.filter((known) => !readOnly || !known.changes)" :key="shortcut.what" class="flex items-center justify-between gap-3">
               <span>{{ shortcut.what }}</span>
               <span class="flex shrink-0 items-center gap-1">
                 <kbd

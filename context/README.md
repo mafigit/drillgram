@@ -428,6 +428,15 @@ Project started 2026-11-03.
   kept in the browser (`drillgram.locked.<workspace or room>`, `useLock`). The controls that
   change anything are disabled or gone, and the editor's own `dispatch` does nothing while
   locked; agents write to the store directly and are not held back.
+- Viewer (J80, 2026-11-30): "Export", then "Viewer" saves the diagrams as they are now
+  (`writeDiagramFile` in `@drillgram/model`: format `drillgram-diagram`, the workspace's name,
+  the open view, the workspace; no log, no comments). `build:viewer` builds `viewer.html` and
+  `embed.js`, files for any static host under any path (relative addresses, the open view after
+  "#"): `viewer.html?src=<file>` shows the file read-only in the editor, locked for good, the whole
+  diagram in the middle when it first opens, and only the keys that change nothing in its legend; "Full screen"
+  (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
+  viewer. The npm package `drillgram-viewer` (`packages/viewer`, not published) carries the
+  build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
 - Journeys J1 to J5, J7, J9, J11, J15, J17 and J18 to J73 are real tests. J6, J8, J10,
   J12 to J14 and J16 are still `test.fixme`.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the

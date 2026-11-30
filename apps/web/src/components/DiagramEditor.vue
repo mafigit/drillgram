@@ -54,7 +54,7 @@ import {
   viewTitle,
   viewsOf,
 } from '@drillgram/model'
-import type { BoxShape, Diagram, ElementKind, GroupStyle, ObjectDetails, Point, Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BoxShape, Diagram, DiagramFile, ElementKind, GroupStyle, ObjectDetails, Point, Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { GROUP_STYLE } from './canvas/groupStyles'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -72,6 +72,7 @@ import AppHeader from './AppHeader.vue'
 import ExistingObjectPicker from './ExistingObjectPicker.vue'
 import ClearWorkspace from './ClearWorkspace.vue'
 import ExportMenu from './ExportMenu.vue'
+import FullScreenButton from './FullScreenButton.vue'
 import ImportMenu from './ImportMenu.vue'
 import HistoryPanel from './HistoryPanel.vue'
 import IconPicker from './IconPicker.vue'
@@ -127,7 +128,8 @@ import { useWorkspaceStore } from '../composables/useWorkspaceStore'
 import { browserOnly, failureText } from '../lib/api'
 import type { AgentTool } from '../lib/agentProtocol'
 import { BROUGHT_KEY, localHistory } from '../lib/localWorkspace'
-import { viewPath } from '../router'
+import { viewPathOf } from '../lib/viewPath'
+import { useWorkspaces } from '../composables/useWorkspaces'
 import { TOUR_BOX } from '../tour/steps'
 import type { TourScene } from '../tour/steps'
 
@@ -149,7 +151,11 @@ const { history } = store
 // An agent (J7) writes to the store itself and is not held back.
 const route = useRoute()
 const workspaceKey = String(route.params.workspace ?? route.params.room ?? '')
-const locked = useLock(workspaceKey)
+/** In the viewer (J80): locked for good, with nothing on screen that changes anything. */
+const readOnly = store.readOnly === true
+const locked = readOnly ? ref(true) : useLock(workspaceKey)
+/** Where a view of this workspace is, by the address of the one that is open. */
+const viewPath = (viewId: string, rootViewId: string) => viewPathOf(route, viewId, rootViewId)
 const dispatch = (event: WorkspaceEvent) => {
   if (!locked.value) store.dispatch(event)
 }
@@ -1932,7 +1938,7 @@ watch(locked, (now) => {
 // workspace, and follows what is done here to know when a step was answered.
 const tour = ref<InstanceType<typeof TourGuide>>()
 /** Nothing was ever done in this workspace: the tour starts by itself there, once in a browser. */
-const fresh = !guest && store.workspace.value.model.objects.length === 0 && history.value.log.length === 0
+const fresh = !guest && !readOnly && store.workspace.value.model.objects.length === 0 && history.value.log.length === 0
 /** The view inside the box the tour opens, while the example is there. */
 const tourView = computed(() => {
   const box = workspace.value.model.objects.find((object) => object.name === TOUR_BOX)
@@ -1988,7 +1994,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   const field = 'input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]'
   if (event.target instanceof Element && event.target.matches(field)) return
   // "C" places a comment (J17): that is no change, a locked workspace takes it too.
-  if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'c') {
+  if (!readOnly && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'c') {
     comments.placing.value = !comments.placing.value
     return
   }
@@ -2021,6 +2027,13 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 
 // Export: the diagram as the canvas shows it, every card, connector and frame, wherever the view is
 // panned to. A connector runs along its route to the cards' outlines, as canvas/ConnectionEdge.vue draws it.
+/** The diagrams as they are now, for the viewer (J80), opening on the one on screen. */
+const { workspaces } = useWorkspaces()
+function viewerFile(): DiagramFile {
+  const name = store.name ?? workspaces.value.find((known) => known.id === workspaceKey)?.name ?? title.value
+  return { name, view: viewId.value, workspace: workspace.value }
+}
+
 function exportScene(): Scene {
   const box = (id: string): Box => ({ ...view.value.positions[id]!, ...cardSize(view.value, id) })
   const connectors = links.value.flatMap((link): SceneConnector[] => {
@@ -2068,7 +2081,7 @@ const keyKinds = computed(() =>
 
 <template>
   <div class="flex h-full flex-col">
-    <AppHeader>
+    <AppHeader :bare="readOnly">
       <Breadcrumb aria-label="Breadcrumb">
         <!-- One line: a narrow screen shortens the names, the open one first; a way back keeps
              room to be pressed. -->
@@ -2089,6 +2102,7 @@ const keyKinds = computed(() =>
       <template #actions>
         <AgentConnectionDialog v-if="AgentConnectionDialog" :run-tool="onAgentTool" />
         <ObjectSearch v-model:open="searching" :objects="searchable" @pick="goTo" />
+        <template v-if="!readOnly">
         <Button
           variant="ghost"
           size="icon"
@@ -2167,7 +2181,9 @@ const keyKinds = computed(() =>
         <ImportMenu :bring="bringDiagram" :disabled="locked" />
         <!-- To empty a shared workspace is for the one who shares it. -->
         <ClearWorkspace :disabled="locked || !canClear || guest" @clear="clearWorkspace" />
-        <ExportMenu :scene="exportScene" :diagram="() => diagramOfView(workspace, viewId)" :disabled="nodes.length === 0" />
+        </template>
+        <FullScreenButton v-if="readOnly" />
+        <ExportMenu :scene="exportScene" :diagram="() => diagramOfView(workspace, viewId)" :viewer="viewerFile" :disabled="nodes.length === 0" />
         <ShareMenu v-if="sharing" :sharing="sharing" />
       </template>
     </AppHeader>
@@ -2267,7 +2283,7 @@ const keyKinds = computed(() =>
             :groups="groupFrames.some((frame) => !frame.style)"
             :group-styles="[...new Map(groupFrames.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()]"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : undefined" :framed="boundary !== undefined" :frames="groupFrames" :near="tourNear" />
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : undefined" :framed="boundary !== undefined" :frames="groupFrames" :near="tourNear" :read-only="readOnly" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
           <CanvasToolDrop @drop="onToolDropped" />
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />
@@ -2567,6 +2583,11 @@ const keyKinds = computed(() =>
         class="bg-popover/90 absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-1 rounded-2xl border p-1.5 shadow-lg backdrop-blur"
       >
         <template v-if="locked">
+          <p v-if="readOnly" class="text-muted-foreground flex items-center gap-2 px-2 text-sm">
+            <EyeIcon class="size-4" aria-hidden="true" />
+            Read-only
+          </p>
+          <template v-else>
           <p class="text-muted-foreground flex items-center gap-2 px-2 text-sm">
             <LockIcon class="size-4" aria-hidden="true" />
             Locked: look, don't change
@@ -2586,6 +2607,7 @@ const keyKinds = computed(() =>
           >
             <MessageSquarePlusIcon aria-hidden="true" />
           </Button>
+          </template>
           <Button
             v-if="notesHere"
             variant="ghost"

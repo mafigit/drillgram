@@ -4,21 +4,22 @@ const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
 /**
  * What the keyboard and the mouse do on the canvas, for the legend. The keys themselves are
  * handled in DiagramEditor.vue, CanvasMarks.vue (camera marks) and by Vue Flow for the selection:
- * keep them in step.
+ * keep them in step. `changes`: it changes the workspace (or comments), so the viewer (J80) has
+ * no such key.
  */
-export const SHORTCUTS: { what: string; keys: string[] }[] = [
+export const SHORTCUTS: { what: string; keys: string[]; changes?: true }[] = [
   { what: 'Search', keys: [MOD, 'K'] },
-  { what: 'Arrange', keys: ['A'] },
+  { what: 'Arrange', keys: ['A'], changes: true },
   { what: 'Set a camera mark', keys: ['Hold M', '1–9'] },
   { what: 'Jump to a camera mark', keys: ['M', '1–9'] },
-  { what: 'Comment: click where it goes', keys: ['C'] },
-  { what: 'Undo', keys: [MOD, 'Z'] },
-  { what: 'Redo', keys: [MOD, 'Shift', 'Z'] },
-  { what: 'Copy the selection', keys: [MOD, 'D'] },
-  { what: 'Group the selection', keys: [MOD, 'G'] },
-  { what: 'Delete the selection', keys: ['Delete'] },
+  { what: 'Comment: click where it goes', keys: ['C'], changes: true },
+  { what: 'Undo', keys: [MOD, 'Z'], changes: true },
+  { what: 'Redo', keys: [MOD, 'Shift', 'Z'], changes: true },
+  { what: 'Copy the selection', keys: [MOD, 'D'], changes: true },
+  { what: 'Group the selection', keys: [MOD, 'G'], changes: true },
+  { what: 'Delete the selection', keys: ['Delete'], changes: true },
   { what: 'Add to the selection', keys: [MOD, 'Click'] },
   { what: 'Select with a frame', keys: ['Shift', 'Drag'] },
-  { what: 'Write a name, a text or a connector label', keys: ['Double-click'] },
-  { what: 'Quick menu', keys: ['Right-click'] },
+  { what: 'Write a name, a text or a connector label', keys: ['Double-click'], changes: true },
+  { what: 'Quick menu', keys: ['Right-click'], changes: true },
 ]

@@ -1,21 +1,24 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { DownloadIcon, FileCodeIcon, FileTextIcon, ImageIcon, LoaderCircleIcon } from '@lucide/vue'
+import { DownloadIcon, FileCodeIcon, FileTextIcon, ImageIcon, LoaderCircleIcon, PanelsTopLeftIcon } from '@lucide/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { Button } from '@/components/ui/button'
 import { showError } from '../composables/useErrors'
 import { exportDiagram } from '../export/download'
 import type { ExportFormat } from '../export/download'
-import type { Diagram } from '@drillgram/model'
+import type { Diagram, DiagramFile } from '@drillgram/model'
 import type { Scene } from '../export/svg'
 
-// Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2). The press shows at once
+// Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2), or the diagrams
+// for the viewer (J80). The press shows at once
 // (docs/agents/design.md): the button spins and takes no second press until the file is saved.
 const props = defineProps<{
   /** The diagram as it is drawn now; asked for when a format is picked. */
   scene: () => Scene
   /** The diagram as a text format writes it. */
   diagram: () => Diagram
+  /** The diagrams as they are now, for the viewer. */
+  viewer: () => DiagramFile
   disabled?: boolean
 }>()
 
@@ -25,7 +28,7 @@ async function run(format: ExportFormat) {
   if (working.value) return
   working.value = true
   try {
-    await exportDiagram({ scene: props.scene(), diagram: props.diagram() }, format)
+    await exportDiagram({ scene: props.scene(), diagram: props.diagram(), viewer: props.viewer() }, format)
   } catch (error) {
     console.warn('The diagram could not be exported:', error)
     const reason = error instanceof Error && error.name === 'DiagramFormatError' ? ` ${error.message}.` : ' Try again.'
@@ -40,6 +43,7 @@ const FORMATS: { format: ExportFormat; label: string; hint: string; icon: typeof
   { format: 'svg', label: 'SVG', hint: 'Drawing, sharp at any size', icon: ImageIcon },
   { format: 'mermaid', label: 'Mermaid', hint: 'C4 as text, for Markdown', icon: FileCodeIcon },
   { format: 'd2', label: 'D2', hint: 'Diagram as code', icon: FileTextIcon },
+  { format: 'viewer', label: 'Viewer', hint: 'Read-only, in a page of your own', icon: PanelsTopLeftIcon },
 ]
 const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label])) as Record<ExportFormat, string>
 </script>

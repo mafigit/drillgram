@@ -4,21 +4,6 @@ import { useWorkspaces } from '../composables/useWorkspaces'
 import { mayLeave } from '../lib/agentSharing'
 import { browserOnly } from '../lib/api'
 
-/**
- * Address of a view, in the workspace that is open: its Overview is the workspace's own
- * address. In a shared session (`/s/<room>#<key>`) the workspace is the session's, and every
- * address of it keeps the session's key: a reload joins again with it.
- */
-export function viewPath(viewId: string, rootViewId: string): string {
-  const { params, hash } = router.currentRoute.value
-  if (params.room === undefined) {
-    const base = `/w/${encodeURIComponent(String(params.workspace ?? ''))}`
-    return viewId === rootViewId ? base : `${base}/view/${encodeURIComponent(viewId)}`
-  }
-  const base = `/s/${encodeURIComponent(String(params.room))}`
-  return `${viewId === rootViewId ? base : `${base}/view/${encodeURIComponent(viewId)}`}${hash}`
-}
-
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [

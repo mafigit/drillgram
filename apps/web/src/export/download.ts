@@ -1,14 +1,15 @@
 import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
-import { d2Format, mermaidFormat, writableAsMermaid } from '@drillgram/model'
-import type { Diagram } from '@drillgram/model'
+import { d2Format, mermaidFormat, writableAsMermaid, writeDiagramFile } from '@drillgram/model'
+import type { Diagram, DiagramFile } from '@drillgram/model'
 import { iconUrl } from '../composables/useTechIcons'
 import { diagramSvg } from './svg'
 import type { Scene } from './svg'
 
-export type ExportFormat = 'svg' | 'png' | 'mermaid' | 'd2'
+/** `viewer`: the diagrams as they are now, for the viewer (J80). */
+export type ExportFormat = 'svg' | 'png' | 'mermaid' | 'd2' | 'viewer'
 
 /** The file extension of each format. */
-const EXTENSION: Record<ExportFormat, string> = { svg: 'svg', png: 'png', mermaid: 'mmd', d2: 'd2' }
+const EXTENSION: Record<ExportFormat, string> = { svg: 'svg', png: 'png', mermaid: 'mmd', d2: 'd2', viewer: 'json' }
 
 /** A file name from a diagram's title: "Online Shop" gives "online-shop". */
 export function fileName(title: string, format: ExportFormat): string {
@@ -116,11 +117,15 @@ export function textOf(diagram: Diagram, format: 'mermaid' | 'd2'): string {
 }
 
 /**
- * Make the file of the open diagram in a format and save it: a picture of the scene, or the
- * diagram as text.
+ * Make the file of the open diagram in a format and save it: a picture of the scene, the
+ * diagram as text, or the diagrams for the viewer.
  */
-export async function exportDiagram(open: { scene: Scene; diagram: Diagram }, format: ExportFormat): Promise<void> {
+export async function exportDiagram(open: { scene: Scene; diagram: Diagram; viewer: DiagramFile }, format: ExportFormat): Promise<void> {
   const name = fileName(open.scene.title, format)
+  if (format === 'viewer') {
+    save(new Blob([writeDiagramFile(open.viewer, new Date().toISOString())], { type: 'application/json' }), name)
+    return
+  }
   if (format === 'mermaid' || format === 'd2') {
     save(new Blob([textOf(open.diagram, format)], { type: 'text/plain;charset=utf-8' }), name)
     return

@@ -42,6 +42,10 @@ export interface WorkspaceStore {
    * is a guest of. Only the app without a server has it so far.
    */
   sharing?: Sharing
+  /** The viewer's (J80): diagrams of a file, looked at and never changed. */
+  readOnly?: boolean
+  /** The workspace's name, where the store knows it (the viewer). */
+  name?: string
 }
 
 const STORE: InjectionKey<WorkspaceStore> = Symbol('workspace store')

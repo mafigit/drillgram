@@ -25,7 +25,11 @@ defineProps<{
    * that is being opened). A menu opened there would close under the hand a moment later.
    */
   plain?: boolean
+  /** The viewer's (J80): the theme alone, no workspaces, no account, nothing about the site. */
+  bare?: boolean
 }>()
+
+const logo = `${import.meta.env.BASE_URL}logo.svg`
 
 const { theme, set } = useTheme()
 // The workspaces and the account are for somebody who is signed in.
@@ -36,13 +40,13 @@ const route = useRoute()
 <template>
   <!-- On a phone the buttons of the page take a second row: in one they would run off the screen. -->
   <header class="bg-background flex h-12 shrink-0 items-center gap-3 border-b px-3 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1.5">
-    <img src="/logo.svg" alt="" class="size-6 rounded-md" />
+    <img :src="logo" alt="" class="size-6 rounded-md" />
     <!-- On a phone the name gives its room to the breadcrumb and the buttons. -->
     <h1 class="text-sm font-semibold tracking-tight whitespace-nowrap max-sm:sr-only">
       Drillgram
     </h1>
     <!-- Which workspace is open, where one is. -->
-    <template v-if="user && !plain && route.params.workspace">
+    <template v-if="user && !plain && !bare && route.params.workspace">
       <span class="text-border max-lg:hidden" aria-hidden="true">/</span>
       <WorkspaceMenu />
     </template>
@@ -90,7 +94,7 @@ const route = useRoute()
         </DropdownMenuContent>
       </DropdownMenuPortal>
     </DropdownMenuRoot>
-    <template v-if="!plain">
+    <template v-if="!plain && !bare">
       <!-- Without a server there is no account: where the diagrams are, and who runs the site. -->
       <AboutSite v-if="browserOnly" />
       <AccountMenu v-else />

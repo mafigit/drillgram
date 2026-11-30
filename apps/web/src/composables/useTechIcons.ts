@@ -20,7 +20,7 @@ export const ICON_SETS: Record<string, string> = {
 }
 
 /** Where an icon's picture is. It is shown as it is: never recoloured, cropped or redrawn. */
-export const iconUrl = (name: string) => `/tech-icons/${name}.svg`
+export const iconUrl = (name: string) => `${import.meta.env.BASE_URL}tech-icons/${name}.svg`
 
 const icons = shallowRef<Map<string, TechIcon>>(new Map())
 let loading: Promise<void> | undefined

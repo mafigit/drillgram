@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { fileURLToPath, URL } from 'node:url'
 
 import { defineConfig } from 'vite'
+import type { Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import vueDevTools from 'vite-plugin-vue-devtools'
@@ -10,6 +13,30 @@ import { signalling } from './signal.vite.ts'
 
 /** The build that runs without a server (`build:browser`, `dev:browser`). */
 const browserOnly = process.env.VITE_BROWSER_ONLY === '1'
+/**
+ * The viewer (J80, `build:viewer`, `dev:viewer`): `viewer.html` and `embed.js`, files for any
+ * static host, under any path: every address is relative, the views are after "#".
+ */
+const viewer = process.env.VITE_VIEWER === '1'
+
+/** `embed.js` as it is, under that name: a page of somebody else's loads it by its address. */
+const embed = (): Plugin => ({
+  name: 'drillgram-viewer-embed',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'embed.js', source: readFileSync(new URL('./src/viewer/embed.js', import.meta.url)) })
+  },
+  // The public folder's `_redirects` are the Cloudflare site's: a host that reads that file
+  // (Cloudflare, Netlify, GitLab Pages) would take them for the site the viewer is put in.
+  async closeBundle() {
+    await rm(new URL('./dist-viewer/_redirects', import.meta.url), { force: true })
+  },
+  configureServer(server) {
+    server.middlewares.use('/embed.js', (_, answer) => {
+      answer.setHeader('Content-Type', 'text/javascript')
+      answer.end(readFileSync(new URL('./src/viewer/embed.js', import.meta.url)))
+    })
+  },
+})
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -23,7 +50,9 @@ export default defineConfig({
     techIcons(),
     // Shared sessions need a meeting point for browsers: the Worker on Cloudflare, this here.
     ...(browserOnly ? [signalling()] : []),
-    VitePWA({
+    ...(viewer ? [embed()] : []),
+    // The viewer is no app to install: no service worker, no manifest.
+    !viewer && VitePWA({
       registerType: 'prompt',
       injectRegister: false, // registered by ReloadPrompt.vue via virtual:pwa-register/vue
       workbox: {
@@ -67,7 +96,12 @@ export default defineConfig({
   server: browserOnly ? {} : { proxy: { '/api': process.env.DRILLGRAM_API ?? 'http://localhost:8080' } },
   // Without a server the site says who runs it: the imprint and the privacy policy are pages
   // of that build alone. Who runs a server for others says their own.
-  build: browserOnly ? { rolldownOptions: { input: ['index.html', 'imprint.html', 'privacy.html'] } } : {},
+  base: viewer ? './' : '/',
+  build: viewer
+    ? { rolldownOptions: { input: ['viewer.html'] } }
+    : browserOnly
+      ? { rolldownOptions: { input: ['index.html', 'imprint.html', 'privacy.html'] } }
+      : {},
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

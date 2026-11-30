@@ -1,0 +1,34 @@
+{
+  "name": "drillgram-viewer",
+  "version": "0.1.0",
+  "description": "Show Drillgram diagrams read-only in a static page of your own: embed.js, viewer.html and a diagram exported for the viewer",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "drillgram-viewer": "bin/drillgram-viewer.mjs"
+  },
+  "exports": {
+    "./embed.js": "./dist/embed.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "keywords": [
+    "drillgram",
+    "diagram",
+    "architecture",
+    "c4",
+    "viewer",
+    "embed"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build:package": "pnpm --filter @drillgram/web build:viewer && node scripts/collect.mjs",
+    "prepack": "pnpm run build:package",
+    "test": "node --test test/"
+  }
+}

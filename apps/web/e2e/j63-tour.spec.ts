@@ -26,7 +26,8 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await editor.expectTourPointsAt(editor.boundary)
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('Several views of one box')
-  await editor.expectTourPointsAt(page.getByRole('tablist', { name: 'Views' }), page.getByRole('button', { name: 'New view' }))
+  await editor.expectTourPointsAt(page.getByRole('tablist', { name: 'Views' }), page.getByRole('button', { name: 'New view' }), page.getByRole('button', { name: 'New flow' }))
+  await expect(editor.tour).toContainText('New flow')
 
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('The way back')

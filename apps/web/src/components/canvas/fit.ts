@@ -27,7 +27,8 @@ export type FitPadding = { top: number; bottom: number; left: number; right: num
  * The room a fit leaves around the cards. `framed`: the open diagram draws a frame around its
  * cards (an opened box), which is no card and reaches further out; the fit never zooms in past
  * full size, so the frame's own measures are enough on the screen. `corner`: the room the
- * minimap takes top right. Only a diagram that would put a card under it starts below it:
+ * minimap (or the steps of a flow) takes top right. Only a diagram that would put a card under
+ * it starts below it, or beside it when it is taller than wide:
  * a wide diagram loses nothing by that, and a small one stays in the middle.
  */
 export function fitPadding(
@@ -57,5 +58,8 @@ export function fitPadding(
   const under = cards.some(
     (card) => (card.x + card.width) * view.zoom + view.x > canvas.width - corner.width && card.y * view.zoom + view.y < corner.height,
   )
-  return under ? { ...padding, top: corner.height } : padding
+  if (!under) return padding
+  // Below a corner that is wider than tall (the minimap); beside one that is taller (the steps of
+  // a flow, J13), which would leave little room under it.
+  return corner.height <= corner.width ? { ...padding, top: corner.height } : { ...padding, right: Math.max(padding.right, corner.width) }
 }

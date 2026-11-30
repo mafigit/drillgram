@@ -235,7 +235,8 @@ Project started 2026-11-03.
   (the button, a diagram that opens with a card out of sight, a new card out of sight) leaves
   room around the cards for what stands over the canvas: the title, the toolbar, air at the
   sides, the frame of an opened box, and the minimap when a card would lie under it
-  (`canvas/fit.ts`, J21).
+  (`canvas/fit.ts`, J21). It shows the frames around cards and the labels of the lines whole
+  too, which can reach past the cards (J13, J79).
 - C4 as on c4model.com (J20): every diagram has a title and a key; elements carry a description,
   a technology (containers, components) and an external mark; relationships a label and a
   technology; the title of a diagram is the name of the box it is inside. Open gaps are listed in

@@ -26,6 +26,8 @@ const props = defineProps<{
   framed?: boolean
   /** The frames around cards (groups, J52 and J79), which reach out past their cards: a fit shows them whole. */
   frames?: readonly { x: number; y: number; width: number; height: number }[]
+  /** The labels of the lines, which can reach out past the cards too (J13): a fit shows them whole. */
+  labels?: readonly { x: number; y: number; width: number; height: number }[]
   /** Cards to show big enough to work on, clear of `room` px at the bottom of the canvas (the tour's card on a phone). */
   near?: { ids: string[]; room: number }
   /**
@@ -46,10 +48,12 @@ function fit() {
     width: typeof node.width === 'number' ? node.width : CARD.width,
     height: typeof node.height === 'number' ? node.height : CARD.height,
   }))
-  const padding = fitPadding([...cards, ...(props.frames ?? [])], dimensions.value, { framed: props.framed, corner: props.corner })
-  // Frames reach further than their cards (their names stand above them): then their bounds.
-  if (!props.frames?.length || cards.length === 0) return fitView({ padding, maxZoom: 1 })
-  const all = [...cards, ...props.frames]
+  const beyond = [...(props.frames ?? []), ...(props.labels ?? [])]
+  const padding = fitPadding([...cards, ...beyond], dimensions.value, { framed: props.framed, corner: props.corner })
+  // Frames reach further than their cards (their names stand above them), and so can labels:
+  // then their bounds.
+  if (beyond.length === 0 || cards.length === 0) return fitView({ padding, maxZoom: 1 })
+  const all = [...cards, ...beyond]
   const x = Math.min(...all.map((box) => box.x))
   const y = Math.min(...all.map((box) => box.y))
   const bounds = { x, y, width: Math.max(...all.map((box) => box.x + box.width)) - x, height: Math.max(...all.map((box) => box.y + box.height)) - y }

@@ -1944,6 +1944,19 @@ function frameLines(frame: Box): Box[] {
   ]
 }
 
+/** Where the labels of the lines are drawn, the lines to the frame's too: a fit shows them whole (J13). */
+const labelBoxes = computed<Box[]>(() => [
+  ...links.value.flatMap((link) => {
+    const at = routes.value.get(link.id)?.labelAt
+    return at && link.label ? [{ ...at, ...labelSize(link.label) }] : []
+  }),
+  ...boundaryLinks.value.flatMap((link) => {
+    if (!link.label) return []
+    const size = labelSize(link.label)
+    return [{ x: link.labelX - size.width / 2, y: link.labelY - size.height / 2, ...size }]
+  }),
+])
+
 // Focus: clicking a card keeps it, its connectors and the cards at their other ends clear, and
 // fades the rest. Clicking the empty canvas takes the selection, and with it the focus, away.
 const faded = computed(() => {
@@ -2504,7 +2517,7 @@ const keyKinds = computed(() =>
             :groups="groupFrames.some((frame) => !frame.style)"
             :group-styles="[...new Map(groupFrames.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()]"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :near="tourNear" :read-only="readOnly" />
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :read-only="readOnly" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
           <CanvasToolDrop @drop="onToolDropped" />
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />

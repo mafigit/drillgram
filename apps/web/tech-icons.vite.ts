@@ -64,6 +64,49 @@ export function library(): { icons: TechIcon[]; file: Map<string, string> } {
   return { icons, file }
 }
 
+/** Where the owner of each icon under a licence that asks for a notice is (scripts/tech-icons-allow.mjs). */
+const SOURCES: Record<string, string> = JSON.parse(readFileSync(new URL('./tech-icons.sources.json', import.meta.url), 'utf8'))
+/** The licences whose text goes along with each copy: the icons under them are named one by one. */
+const NOTICED = ['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause']
+
+const licenceText = (id: string) => readFileSync(new URL(`../../LICENSES/${id}.txt`, import.meta.url), 'utf8').trim()
+/** MIT's text after its copyright line, which names nobody in the template. */
+const MIT_PERMISSION = licenceText('MIT').split('\n').slice(3).join('\n')
+
+const BSD_2 = `Redistribution and use in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions
+   and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of
+   conditions and the following disclaimer in the documentation and/or other materials provided
+   with the distribution.`
+const BSD_DISCLAIMER = `THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
+THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.`
+const BSD_3_CLAUSE = `3. Neither the name of the copyright holder nor the names of its contributors may be used to
+   endorse or promote products derived from this software without specific prior written
+   permission.`
+
+/** Each icon under a licence of `NOTICED`: its file, licence, title and where its owner is. */
+function noticedIcons(): string {
+  const title = new Map(library().icons.map((icon) => [icon.name, icon.title]))
+  const lines: string[] = []
+  for (const licences of Object.values(allow.icons as Record<string, Record<string, string[]>>)) {
+    for (const [licence, names] of Object.entries(licences)) {
+      if (!NOTICED.includes(licence)) continue
+      for (const name of names) if (title.has(name)) lines.push(`- ${name}.svg (${licence}): ${title.get(name)}, ${SOURCES[name]}`)
+    }
+  }
+  return lines.sort((a, b) => a.localeCompare(b, 'en')).join('\n')
+}
+
 export const NOTICE = `Icons under /tech-icons/ come from theSVG (https://thesvg.org, ${allow.source}),
 and the ones whose names start with "cf-" from Cloudflare's documentation (see below).
 They are passed on unchanged. Each keeps its own licence: see the "licence" of the icon in the
@@ -80,10 +123,58 @@ app's icon picker and docs/icon-licences.md in the app's repository.
   (https://creativecommons.org/licenses/by-nd/2.0/), unmodified.
 - Azure icons: (c) Microsoft, as published under the MIT licence by theSVG.
 - Google Cloud and Kubernetes icons: Apache License 2.0.
-- Brand icons: CC0-1.0, MIT, Apache-2.0 or BSD, as marked.
+- Brand icons: CC0-1.0, MIT, Apache-2.0 or BSD, as marked below.
 
 All names and logos are trademarks of their owners. They are shown to say what a part of a
 diagram is made with or runs on, and stand for no endorsement.
+
+== Icons under MIT, Apache-2.0 and BSD ==
+
+Their licences ask for their notice to go along with every copy. Each line names the file, its
+licence, the product it shows and where the product's owner is: theSVG records the licence of
+an icon and its owner's site, not who holds the copyright, which is the owner of the product
+named. The texts of these licences follow the list. Icons not named here are CC0-1.0 (no
+conditions), AWS's (above) or Cloudflare's (above).
+
+${noticedIcons()}
+
+== theSVG ==
+
+The icons were gathered by theSVG, which optimised their files, under its own licence:
+
+MIT License
+
+Copyright (c) 2025 thesvg.org
+
+${MIT_PERMISSION}
+
+== MIT License ==
+
+Copyright (c) the owners of the products of the icons marked MIT above
+
+${MIT_PERMISSION}
+
+== Apache License 2.0 ==
+
+${licenceText('Apache-2.0')}
+
+== BSD 2-Clause License ==
+
+Copyright (c) the owners of the products of the icons marked BSD-2-Clause above
+
+${BSD_2}
+
+${BSD_DISCLAIMER}
+
+== BSD 3-Clause License ==
+
+Copyright (c) the owners of the products of the icons marked BSD-3-Clause above
+
+${BSD_2}
+
+${BSD_3_CLAUSE}
+
+${BSD_DISCLAIMER}
 `
 
 export function techIcons(): Plugin {

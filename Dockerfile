@@ -35,6 +35,9 @@ COPY apps/web apps/web
 COPY packages/model packages/model
 COPY packages/layout/bin packages/layout/bin
 COPY packages/layout/js packages/layout/js
+# The notices of the build (licences.vite.ts, tech-icons.vite.ts) carry these texts.
+COPY LICENSES LICENSES
+COPY packages/layout/LICENSE packages/layout/LICENSE-GO packages/layout/NOTICE.md packages/layout/
 COPY --from=engine /src/packages/layout/target/wasm32-unknown-unknown/release/tidy_layout.wasm packages/layout/pkg/
 RUN pnpm --filter @drillgram/web run build-only
 

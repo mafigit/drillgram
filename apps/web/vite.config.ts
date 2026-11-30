@@ -9,6 +9,7 @@ import tailwindcss from '@tailwindcss/vite'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import { VitePWA } from 'vite-plugin-pwa'
 import { techIcons } from './tech-icons.vite.ts'
+import { thirdPartyNotices } from './licences.vite.ts'
 import { signalling } from './signal.vite.ts'
 
 /** The build that runs without a server (`build:browser`, `dev:browser`). */
@@ -48,6 +49,8 @@ export default defineConfig({
     tailwindcss(),
     vueDevTools(),
     techIcons(),
+    // THIRD-PARTY-NOTICES.txt: the licences of the packages in the build.
+    thirdPartyNotices(),
     // Shared sessions need a meeting point for browsers: the Worker on Cloudflare, this here.
     ...(browserOnly ? [signalling()] : []),
     ...(viewer ? [embed()] : []),

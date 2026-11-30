@@ -32,7 +32,8 @@ REUSE.toml says for every file of the repository whose it is and under which lic
 texts of those licences are in LICENSES/.
 
 docs/icon-licences.md says what each icon licence asks and how the app keeps to it. Every build
-carries tech-icons/NOTICE.txt with the credits of the icons.
+carries tech-icons/NOTICE.txt with the credits of the icons and the texts of their licences, and
+THIRD-PARTY-NOTICES.txt with the licences of the packages whose code or files are in it.
 
 The names and logos the icons show are trademarks of their owners. They say what a part of a
 diagram is made with or runs on, and stand for no endorsement.

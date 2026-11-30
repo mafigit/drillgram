@@ -1,4 +1,4 @@
-import { BOX_SHAPES, COLUMN_KEYS, GROUP_STYLES, LINE_COLOURS, MAX_ICONS } from '@drillgram/model'
+import { BOX_SHAPES, COLUMN_KEYS, ELEMENT_KINDS, GROUP_STYLES, LINE_COLOURS, MAX_ICONS } from '@drillgram/model'
 import { z } from 'zod'
 
 const id = z.string().min(1).max(500)
@@ -30,8 +30,9 @@ export const agentTools = {
     z.object({ view_id: id.optional(), inside_box_id: id.optional() }).refine(
       (args) => Boolean(args.view_id) !== Boolean(args.inside_box_id), 'Supply either a view ID or a box ID.',
     ), 'navigate'),
-  add_box: tool('Add a box to the visible diagram. Use an empty shape to select the default outline.',
-    z.object({ name, kind: z.enum(['box', 'person', 'softwareSystem', 'container', 'component', 'code']).default('box'), ...details, at: position.optional() }), 'add'),
+  add_box: tool('Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode '
+    + '(C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on.',
+    z.object({ name, kind: z.enum(ELEMENT_KINDS).default('box'), ...details, at: position.optional() }), 'add'),
   edit_box: tool('Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field.',
     z.object({ box_id: id, name: name.optional(), ...details })),
   delete_boxes: tool('Delete boxes from the workspace, including their contents and relationships. The change can be undone.',

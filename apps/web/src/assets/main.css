@@ -60,6 +60,7 @@
     --kind-container: oklch(0.6 0.12 185);
     --kind-component: oklch(0.68 0.16 60);
     --kind-code: oklch(0.55 0.02 260);
+    --kind-infrastructureNode: oklch(0.58 0.14 150);
     /* A sticky note (J69): paper of the same yellow in every theme, dark ink on it. */
     --note: oklch(0.924 0.12 95.746);
     --note-ink: oklch(0.268 0.007 34.298);
@@ -116,6 +117,7 @@
     --kind-container: oklch(0.75 0.12 185);
     --kind-component: oklch(0.8 0.14 70);
     --kind-code: oklch(0.75 0.02 260);
+    --kind-infrastructureNode: oklch(0.76 0.14 150);
     --line-red: #f87171;
     --line-orange: #fb923c;
     --line-yellow: #facc15;
@@ -169,6 +171,7 @@
     --kind-container: #2aa198;
     --kind-component: #b58900;
     --kind-code: #657b83;
+    --kind-infrastructureNode: #859900;
     --line-red: #dc322f;
     --line-orange: #cb4b16;
     --line-yellow: #b58900;
@@ -254,6 +257,7 @@
     --kind-container: #179299;
     --kind-component: #fe640b;
     --kind-code: #7c7f93;
+    --kind-infrastructureNode: #40a02b;
     --line-red: #d20f39;
     --line-orange: #fe640b;
     --line-yellow: #df8e1d;
@@ -304,6 +308,7 @@
     --kind-container: #94e2d5;
     --kind-component: #fab387;
     --kind-code: #a6adc8;
+    --kind-infrastructureNode: #a6e3a1;
     --line-red: #f38ba8;
     --line-orange: #fab387;
     --line-yellow: #f9e2af;

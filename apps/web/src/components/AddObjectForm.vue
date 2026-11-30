@@ -25,7 +25,7 @@ const details = defineModel<{ description: string; technology: string; external:
 })
 const emit = defineEmits<{ add: []; cancel: [] }>()
 
-const hasTechnology = computed(() => props.kind === 'container' || props.kind === 'component')
+const hasTechnology = computed(() => props.kind === 'container' || props.kind === 'component' || props.kind === 'infrastructureNode')
 const canBeExternal = computed(() => props.kind === 'person' || props.kind === 'softwareSystem')
 /** A box says its shape: a rectangle, or an outline that says what it is (not a person, not code). */
 const hasShape = computed(() => canHaveShape(props.kind))

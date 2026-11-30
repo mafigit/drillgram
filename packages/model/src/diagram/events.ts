@@ -219,6 +219,7 @@ const KIND: Record<ElementKind, string> = {
   container: 'container',
   component: 'component',
   code: 'code element',
+  infrastructureNode: 'infrastructure node',
 }
 
 /** What an event changed, in words, for the change log. `before` is the workspace it applied to. */

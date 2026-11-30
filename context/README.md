@@ -28,7 +28,8 @@ Project started 2026-11-03.
   for the frame there); a card outside is dropped among the others and the frame. Without the
   engine the old lines with one bend are drawn.
 - Boxes, not C4 levels (owner's call, 2026-11-25): everything is a box. A box has a kind (a
-  plain Box, or one of C4's shapes: Person, Software System, Container, Component), may stand
+  plain Box, or one of C4's shapes: Person, Software System, Container, Component,
+  Infrastructure Node), may stand
   inside any other box, and any box can be opened to look inside. No kind says what lives in
   what; there are no diagram types and no System Context diagram. C4 is a shape library.
 - Shapes (J41): "Add shape" in the toolbar opens the shape libraries, one tab each: "Basic" (a
@@ -196,6 +197,14 @@ Project started 2026-11-03.
   a connection stands as the box that holds it beside the opened box (C4: another software
   system as the system on a Container diagram, a sibling container as itself on a Component
   diagram). A card already there for it, from an earlier version or put there by hand, stays.
+- Infrastructure nodes (J82): C4's element for DNS services, load balancers and firewalls, in
+  the "C4" tab, with a technology and any outline (the Network library's too), never external.
+  It belongs on deployment diagrams (an added view such as "Deployment", with frames for the
+  deployment nodes and the containers placed on it): it stands only on the views it was added
+  to or placed on. Not on the Overview by itself, not as a card around a frame, no box because
+  of it, and its connections are drawn only where it stands. Delete takes its card off a view
+  and deletes it on the last view it stands on. Mermaid's export writes it as a container, D2's
+  as an "Infrastructure Node"; an agent adds one with `add_box` (kind `infrastructureNode`).
 - Red at the frame (J40): a connector that runs only to the frame of the opened box (the box is
   connected, none of its parts yet) is red, line and label, on the canvas, in the key ("Not yet
   to a part") and in the SVG and PNG export.
@@ -410,7 +419,7 @@ Project started 2026-11-03.
   bundled PostgreSQL or connects to an external PostgreSQL database.
 - Agent sharing (J7): the Cloudflare build can pair an MCP client with the open workspace.
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
-  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79). The sharing dialog gives setup instructions for Claude, Codex
+  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82). The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the browser's change log. See [operations](operations.md#on-cloudflare).
   While a client is connected the window glows at its edge, stronger while a tool call runs
   (`AgentPresence.vue` in `App.vue`), and the router asks before the workspace is left, which
@@ -442,7 +451,7 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11, J15, J17 and J18 to J81 are real tests. J6, J8, J10,
+- Journeys J1 to J5, J7, J9, J11, J15, J17 and J18 to J82 are real tests. J6, J8, J10,
   J12 to J14 and J16 are still `test.fixme`.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace

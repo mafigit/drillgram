@@ -27,6 +27,7 @@ import type { Connection, NodeDragEvent } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import {
   CARD_GAP,
+  ELEMENT_KINDS,
   FRAME,
   GROUP_FRAME,
   ROOT_VIEW_ID,
@@ -52,6 +53,7 @@ import {
   liftedConnections,
   liftedLabel,
   placeableObjects,
+  reachesCard,
   viewTitle,
   viewsOf,
 } from '@drillgram/model'
@@ -141,7 +143,7 @@ const props = defineProps<{ viewId?: string }>()
  * The shapes "Add shape" offers, on every diagram alike: a box of any kind may stand anywhere, in
  * any other box. C4's elements are shapes like the plain box; no kind says what lives in what.
  */
-const KINDS: ElementKind[] = ['box', 'person', 'softwareSystem', 'container', 'component', 'code']
+const KINDS: ElementKind[] = [...ELEMENT_KINDS]
 
 // Every change goes through `dispatch`, which logs it: that is what undo, redo and the timeline
 // step through.
@@ -942,6 +944,8 @@ const frameLinks = computed(() => {
     let other = end
     while (other !== undefined && !outside.has(other)) other = parentOf(other)
     if (other === undefined || explicit.has(other)) continue
+    // An infrastructure node is drawn only where it stands itself, and no box stands for it (J82).
+    if (!reachesCard(workspace.value, end!, other)) continue
     const key = `${other} ${inwards}`
     const text = [connection.label, connection.technology && `[${connection.technology}]`].filter(Boolean).join(' ')
     const entry = found.get(key) ?? { other, inwards, labels: [] }
@@ -1824,7 +1828,8 @@ const edges = computed<ConnectionEdge[]>(() => {
 })
 
 // Deleting: on the first view of its box a card's object leaves the model, with its connections,
-// on every diagram; on any other view only the card is taken off (`removeCards`).
+// on every diagram; on any other view only the card is taken off (`removeCards`). An infrastructure
+// node goes with its last card (J82).
 const selected = computed(() => nodes.value.filter((n) => n.selected).map((n) => n.id))
 
 /** Whether a selected card stands in a frame: then "Ungroup" has something to do. */

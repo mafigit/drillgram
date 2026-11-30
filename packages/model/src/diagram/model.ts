@@ -2,11 +2,14 @@ import type { C4Level } from '../index'
 
 /**
  * The shape of an object. `box` is the plain shape of the Basic library; `person` to `component`
- * are the C4 library's elements (c4model.com); `code` is an element of code, as on C4's code
- * diagrams (a class, an interface, a function, a table): its `technology` says what it is and in
- * which language ("Go struct").
+ * and `infrastructureNode` are the C4 library's elements (c4model.com); `code` is an element of
+ * code, as on C4's code diagrams (a class, an interface, a function, a table): its `technology`
+ * says what it is and in which language ("Go struct"). An infrastructure node (DNS, a load
+ * balancer, a firewall) belongs on deployment diagrams: nothing puts one on a diagram by itself
+ * (see `syncView` in workspace.ts).
  */
-export type ElementKind = 'box' | 'person' | 'softwareSystem' | 'container' | 'component' | 'code'
+export const ELEMENT_KINDS = ['box', 'person', 'softwareSystem', 'container', 'component', 'code', 'infrastructureNode'] as const
+export type ElementKind = (typeof ELEMENT_KINDS)[number]
 
 /**
  * The outlines a box can have instead of a plain rectangle: what flowcharts and architecture

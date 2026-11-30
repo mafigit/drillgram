@@ -16,6 +16,7 @@ const KIND_WORDS: Record<ElementKind, string> = {
   container: 'Container',
   component: 'Component',
   code: 'Code',
+  infrastructureNode: 'Infrastructure Node',
 }
 
 /** Fill, border and text of each kind, as in C4's own examples; grey for what is not ours. */
@@ -26,6 +27,8 @@ const COLOURS: Record<ElementKind, { fill: string; stroke: string; font: string 
   container: { fill: '#438dd5', stroke: '#3c7fc0', font: '#ffffff' },
   component: { fill: '#85bbf0', stroke: '#78a8d8', font: '#000000' },
   code: { fill: '#f4f4f5', stroke: '#52525b', font: '#18181b' },
+  // White with a grey line, as C4's examples draw what the software is deployed on.
+  infrastructureNode: { fill: '#ffffff', stroke: '#888888', font: '#000000' },
 }
 const EXTERNAL = { fill: '#999999', stroke: '#8a8a8a', font: '#ffffff' }
 const EXTERNAL_PERSON = { fill: '#686868', stroke: '#5c5c5c', font: '#ffffff' }
@@ -199,7 +202,7 @@ function readPath(text: string, line: number): { keys: string[]; rest: string } 
   }
 }
 
-const ELEMENT_KIND = /^\[(External )?(Person|Software System|Container|Component|Code)(?:: (.*))?\]$/s
+const ELEMENT_KIND = /^\[(External )?(Person|Software System|Container|Component|Code|Infrastructure Node)(?:: (.*))?\]$/s
 const BOUNDARY_KIND = /^\[(Software System|Container)\]$/
 
 function parseId(value: string, line: number): string {

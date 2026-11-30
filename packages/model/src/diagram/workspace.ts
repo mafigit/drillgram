@@ -1,5 +1,5 @@
 import type { C4Level } from '../index'
-import { COLUMN_KEYS, DiagramFormatError, ELEMENT_ID, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isFillColour, validateDiagram } from './model'
+import { COLUMN_KEYS, DiagramFormatError, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isFillColour, validateDiagram } from './model'
 import type { BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, FillColour, Relationship, TableColumn } from './model'
 
 export interface Point {
@@ -118,11 +118,37 @@ export const ROOT_VIEW_ID = 'landscape'
 // be opened to look inside. No kind says what may live in what.
 
 /** Every kind of shape an object can have. */
-const KINDS: readonly ElementKind[] = ['box', 'person', 'softwareSystem', 'container', 'component', 'code']
-/** The kinds that say how they are made: C4's containers and components, and code (its language and what it is). */
-const hasTechnology = (kind: ElementKind) => kind === 'container' || kind === 'component' || kind === 'code'
+const KINDS: readonly ElementKind[] = ELEMENT_KINDS
+/**
+ * The kinds that say how they are made: C4's containers, components and infrastructure nodes, and
+ * code (its language and what it is).
+ */
+const hasTechnology = (kind: ElementKind) => kind === 'container' || kind === 'component' || kind === 'code' || kind === 'infrastructureNode'
 /** The kinds that can be marked as not ours (C4: people and software systems). */
 const canBeExternal = (kind: ElementKind) => kind === 'person' || kind === 'softwareSystem'
+
+/**
+ * Whether an object is C4's infrastructure node (DNS, a load balancer, a firewall): it belongs on
+ * deployment diagrams and stands only on the views it was added to or placed on (J82). Nothing
+ * puts it on a diagram by itself (`syncView`), nor a box because of it, and its connections are
+ * drawn only where it stands (`reachesCard`).
+ */
+export function isInfrastructureNode(object: { kind: ElementKind } | undefined): boolean {
+  return object?.kind === 'infrastructureNode'
+}
+
+/**
+ * Whether a connection's end may be drawn at a card that holds it (the end itself, or a box it
+ * stands in): not when on the way up from the end an infrastructure node stands below that card.
+ * Such a node is drawn only where it stands itself, and no box stands for it (J82).
+ */
+export function reachesCard(ws: Workspace, end: string, card: string): boolean {
+  for (const object of ancestors(ws, end)) {
+    if (object.id === card) return true
+    if (isInfrastructureNode(object)) return false
+  }
+  return true
+}
 
 /**
  * Whether a view may show an object: any object of the model, from any depth, but on the view
@@ -680,16 +706,23 @@ function withoutCards(view: View, gone: ReadonlySet<string>, kept: ReadonlySet<s
  * every view (`removeObjects`). On any other view only its card is taken off, and the object
  * stays; but a part of the view's own box goes with its last card on the views of that box.
  * On a view inside a box, a card from outside that box stays: it is deleted on its own diagram.
+ * An infrastructure node has no such home, as nothing puts it on a view by itself (J82): Delete
+ * takes its card off any view, and deletes it on the last view it stands on.
  */
 export function removeCards(ws: Workspace, viewId: string, objectIds: readonly string[]): Workspace {
   const view = findView(ws, viewId)
   if (!view) return ws
-  const cards = [...new Set(objectIds)].filter((id) => isPlaced(view, id) && (view.scope === undefined || isWithin(ws, view, id)))
+  const objectOf = (id: string) => ws.model.objects.find((o) => o.id === id)
+  const cards = [...new Set(objectIds)].filter(
+    (id) => isPlaced(view, id) && (view.scope === undefined || isWithin(ws, view, id) || isInfrastructureNode(objectOf(id))),
+  )
   // The first Overview shows every box that stands in no other, also before it was opened again.
   const elsewhere = (id: string) =>
     view.scope === undefined || ws.views.some((v) => v !== view && v.scope === view.scope && isPlaced(v, id))
-  const deleted = cards.filter(
-    (id) => ws.model.objects.find((o) => o.id === id)?.parent === view.scope && (view.name === undefined || !elsewhere(id)),
+  const deleted = cards.filter((id) =>
+    isInfrastructureNode(objectOf(id))
+      ? !ws.views.some((v) => v !== view && isPlaced(v, id))
+      : objectOf(id)?.parent === view.scope && (view.name === undefined || !elsewhere(id)),
   )
   const pruned = removeObjects(ws, deleted)
   const left = findView(pruned, viewId)
@@ -981,13 +1014,24 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
   const here = (id: string) => id === scope || isWithin(ws, view, id)
   const above: string[] = []
   const below: string[] = []
+  // The card that stands for an end inside the box: the end, or a box of it that is placed; the box itself.
+  const ownCard = (id: string) => ancestors(ws, id).find((object) => object.id === scope || isPlaced(view, object.id))?.id ?? scope
   for (const connection of ws.model.connections) {
-    const [other, row] = here(connection.to) ? [connection.from, above] : here(connection.from) ? [connection.to, below] : []
-    if (other === undefined || row === undefined || inside(other)) continue
+    const [end, other, row] = here(connection.to)
+      ? [connection.to, connection.from, above]
+      : here(connection.from)
+        ? [connection.from, connection.to, below]
+        : []
+    if (end === undefined || other === undefined || row === undefined || inside(other)) continue
+    // An infrastructure node inside the box that is not on this view brings nothing (J82).
+    if (!reachesCard(ws, end, ownCard(end))) continue
     const shown = outsideCard(ws, view, other)
     if (shown === undefined) continue
     const chain = ancestors(ws, other)
-    if (chain.slice(0, chain.findIndex((object) => object.id === shown) + 1).some((object) => isPlaced(view, object.id))) continue
+    const upTo = chain.slice(0, chain.findIndex((object) => object.id === shown) + 1)
+    // Nor one outside: neither itself nor the box that would stand for it comes (J82).
+    if (upTo.some(isInfrastructureNode)) continue
+    if (upTo.some((object) => isPlaced(view, object.id))) continue
     if (!above.includes(shown) && !below.includes(shown)) row.push(shown)
   }
   if (above.length === 0 && below.length === 0) return ws
@@ -1109,7 +1153,8 @@ export function openView(ws: Workspace, viewId: string): Workspace {
 
 /**
  * Bring a view up to date with the model. Only adds; what is there keeps its place.
- * - The Overview shows every object that stands inside no other, and the connections between them.
+ * - The Overview shows every object that stands inside no other, and the connections between them;
+ *   but for an infrastructure node, which stands only where it is put (J82).
  * - The view inside an object shows what that object and its parts are connected to, around its
  *   frame (`withNeighbours`), and every connection that has an end at one of its parts.
  * - A view that was added (it has a name) gets no cards by itself, only the connections between
@@ -1123,7 +1168,7 @@ export function syncView(ws: Workspace, viewId: string): Workspace {
     // Nothing is put there.
   } else if (view.scope === undefined) {
     for (const object of ws.model.objects) {
-      if (object.parent === undefined && !isPlaced(synced, object.id)) synced = place(synced, object.id)
+      if (object.parent === undefined && !isInfrastructureNode(object) && !isPlaced(synced, object.id)) synced = place(synced, object.id)
     }
   } else {
     synced = findView(withNeighbours(ws, view), view.id) ?? view
@@ -1179,7 +1224,8 @@ export function liftedLabel(lifted: LiftedConnection): { label?: string; technol
  * inside a card of the view, not on the view itself. One entry per pair of cards and direction,
  * however many connections it stands for; what it says is `liftedLabel`. None where the view has a
  * connection of its own between the same two cards, the same way round: that one was drawn
- * there and says it already. Derived every time, never stored, so they cannot go stale.
+ * there and says it already. None for a connection of an infrastructure node that is not on the
+ * view itself (`reachesCard`, J82). Derived every time, never stored, so they cannot go stale.
  */
 export function liftedConnections(ws: Workspace, viewId: string): LiftedConnection[] {
   const view = findView(ws, viewId)
@@ -1194,6 +1240,7 @@ export function liftedConnections(ws: Workspace, viewId: string): LiftedConnecti
     const to = onView(connection.to)
     if (from === undefined || to === undefined || from === to) continue
     if (from === connection.from && to === connection.to) continue
+    if (!reachesCard(ws, connection.from, from) || !reachesCard(ws, connection.to, to)) continue
     const key = `${from} ${to}`
     if (drawn.has(key)) continue
     const entry = lifted.get(key) ?? { from, to, connections: [] }
@@ -1368,8 +1415,9 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     for (const c of ws.model.connections) {
       const inwards = c.to === scope!.id
       if (!inwards && c.from !== scope!.id) continue
-      const other = ancestors(ws, inwards ? c.from : c.to).find((o) => outside.has(o.id))?.id
-      if (other === undefined || explicit.has(other)) continue
+      const end = inwards ? c.from : c.to
+      const other = ancestors(ws, end).find((o) => outside.has(o.id))?.id
+      if (other === undefined || explicit.has(other) || !reachesCard(ws, end, other)) continue
       if (inwards) add(other, scope!.id, c)
       else add(scope!.id, other, c)
     }

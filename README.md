@@ -12,7 +12,7 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
 
 - **Boxes that open**: every box holds a diagram of its own. Open it to see its parts, go back
   with the breadcrumb. A connection of a part also shows one level up.
-- **Shapes**: C4's Person, Software System, Container, Component and Code, a plain box, 46
+- **Shapes**: C4's Person, Software System, Container, Component, Infrastructure Node and Code, a plain box, 46
   flowchart outlines and tables.
 - **Layout**: connectors run around the cards, a dragged card snaps to a free place, and
   "Arrange" lays out the whole diagram.

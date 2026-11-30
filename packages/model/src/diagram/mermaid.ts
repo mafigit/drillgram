@@ -9,8 +9,13 @@ const HEADERS: Partial<Record<C4Level, string>> = {
   component: 'C4Component',
 }
 
-/** Mermaid's C4 diagram has no plain box: `writableAsMermaid` makes one a software system. */
-const ELEMENT_MACROS: Record<Exclude<ElementKind, 'box' | 'code'>, string> = {
+/**
+ * Mermaid's C4 diagrams (context, container, component) have no plain box, no code and no
+ * infrastructure node: `writableAsMermaid` makes them a software system, a component and a
+ * container.
+ */
+type MermaidKind = Exclude<ElementKind, 'box' | 'code' | 'infrastructureNode'>
+const ELEMENT_MACROS: Record<MermaidKind, string> = {
   person: 'Person',
   softwareSystem: 'System',
   container: 'Container',
@@ -20,6 +25,17 @@ const ELEMENT_MACROS: Record<Exclude<ElementKind, 'box' | 'code'>, string> = {
 const BOUNDARY_MACROS: Record<Boundary['kind'], string> = {
   softwareSystem: 'System_Boundary',
   container: 'Container_Boundary',
+}
+
+/** The kind each of ours is written as. */
+const MERMAID_KIND: Record<ElementKind, MermaidKind> = {
+  box: 'softwareSystem',
+  person: 'person',
+  softwareSystem: 'softwareSystem',
+  container: 'container',
+  component: 'component',
+  code: 'component',
+  infrastructureNode: 'container',
 }
 
 /** Kinds whose third argument is the technology rather than the description. */
@@ -42,6 +58,9 @@ function call(macro: string, head: string[], optional: (string | undefined)[]): 
 function serializeElement(element: DiagramElement): string {
   if (element.kind === 'box') throw new DiagramFormatError(`Mermaid's C4 diagram has no plain box: ${element.id}`)
   if (element.kind === 'code') throw new DiagramFormatError(`Mermaid's C4 diagram has no code element: ${element.id}`)
+  if (element.kind === 'infrastructureNode') {
+    throw new DiagramFormatError(`Mermaid's C4 diagram has no infrastructure node: ${element.id}`)
+  }
   const macro = ELEMENT_MACROS[element.kind] + (element.external ? '_Ext' : '')
   const optional = HAS_TECHNOLOGY.has(element.kind)
     ? [element.technology, element.description]
@@ -112,8 +131,10 @@ function serialize(diagram: Diagram): string {
 
 /**
  * The diagram made fit for Mermaid, for an export that must not fail: double quotes become single
- * ones, line breaks spaces, the title is trimmed, a plain box becomes a software system, and
- * relationships to or from the boundary are left out (Mermaid refuses them).
+ * ones, line breaks spaces, the title is trimmed, a plain box becomes a software system, code a
+ * component and an infrastructure node a container (with its technology and description; C4's
+ * deployment diagram, which has nodes, is not one the export writes), and relationships to or
+ * from the boundary are left out (Mermaid refuses them).
  */
 export function writableAsMermaid(diagram: Diagram): Diagram {
   const text = (value: string) => value.replace(/"/g, "'").replace(/\s*[\r\n]+\s*/g, ' ')
@@ -128,8 +149,9 @@ export function writableAsMermaid(diagram: Diagram): Diagram {
     ...(title !== undefined && { title }),
     elements: diagram.elements.map(({ name, description, technology, ...rest }) => ({
       ...rest,
-      // Mermaid's C4 diagrams have neither a plain box nor code: a system, and a component.
-      kind: rest.kind === 'box' ? 'softwareSystem' : rest.kind === 'code' ? 'component' : rest.kind,
+      // Mermaid's C4 diagrams have neither a plain box, nor code, nor an infrastructure node: a
+      // system, a component and a container.
+      kind: MERMAID_KIND[rest.kind],
       name: text(name).trim() || rest.id,
       ...(optional(description) !== undefined && { description: optional(description) }),
       ...(optional(technology) !== undefined && { technology: optional(technology) }),
@@ -148,7 +170,7 @@ export function writableAsMermaid(diagram: Diagram): Diagram {
 }
 
 const ELEMENT_STATEMENTS: Record<string, { kind: ElementKind; external: boolean }> = {}
-for (const [kind, macro] of Object.entries(ELEMENT_MACROS) as [Exclude<ElementKind, 'box' | 'code'>, string][]) {
+for (const [kind, macro] of Object.entries(ELEMENT_MACROS) as [MermaidKind, string][]) {
   ELEMENT_STATEMENTS[macro] = { kind, external: false }
   ELEMENT_STATEMENTS[`${macro}_Ext`] = { kind, external: true }
 }

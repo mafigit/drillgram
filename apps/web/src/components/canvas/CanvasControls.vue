@@ -30,6 +30,8 @@ const props = defineProps<{
   labels?: readonly { x: number; y: number; width: number; height: number }[]
   /** Cards to show big enough to work on, clear of `room` px at the bottom of the canvas (the tour's card on a phone). */
   near?: { ids: string[]; room: number }
+  /** Each new one asks for the whole diagram to be shown: the tour, on a small diagram it opened after a large one. */
+  whole?: object
   /**
    * The viewer's (J80): the whole diagram in the middle when it first opens, wherever its cards
    * stand (a frame of any size), and only the keys that change nothing in the legend.
@@ -117,6 +119,17 @@ watch(
   (near) => {
     if (!near) return
     void then(() => fitView({ nodes: near.ids.map((id) => ({ id })), padding: { top: 56, bottom: near.room, left: 24, right: 24 }, maxZoom: 1 }))
+  },
+)
+
+watch(
+  () => props.whole,
+  (asked) => {
+    if (!asked) return
+    void then(async () => {
+      await nextTick()
+      await fit()
+    })
   },
 )
 

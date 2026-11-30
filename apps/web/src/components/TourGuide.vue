@@ -4,12 +4,13 @@ import { useRafFn, useWindowSize } from '@vueuse/core'
 import { XIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { browserOnly } from '../lib/api'
+import { agentSharingAvailable } from '../lib/agentSharing'
 import { placeCard, roomBelow } from '../tour/place'
 import type { Box } from '../tour/place'
 import { markTourSeen, tourSeen } from '../tour/seen'
 import { tourSteps } from '../tour/steps'
 import { useNarrow, useTouch } from '../composables/useTouch'
-import type { TourScene } from '../tour/steps'
+import type { TourPlace, TourScene } from '../tour/steps'
 
 // The tour (J63): a card that goes from one part of the editor to the next and says what it
 // is for, with a light on that part. The page under it stays the app: a step that asks for
@@ -22,18 +23,20 @@ const props = defineProps<{
   /** Fills the empty workspace with the example the tour is told on. */
   load: () => void
   /** Opens the diagram a step is about. */
-  go: (where: 'overview' | 'inside') => Promise<unknown>
+  go: (where: TourPlace) => Promise<unknown>
   /** Opens the history for the step about it; closes it behind that step, with the diagram back at now. */
   history: (open: boolean) => void
   /** Brings cards of the example near, by their names, clear of the bottom of the screen the card of the tour takes. */
   near?: (names: string[], room: number) => unknown
+  /** Shows the whole diagram that is open. */
+  whole?: () => unknown
 }>()
 
 const touch = useTouch()
 /** A phone: the whole diagram is shown small, too small to work on a card of it. */
 const narrow = useNarrow()
 
-const steps = tourSteps(browserOnly)
+const steps = tourSteps(browserOnly, agentSharingAvailable)
 /** The steps between the welcome and the goodbye: those are counted. */
 const COUNTED = steps.length - 2
 
@@ -52,6 +55,7 @@ async function show(to: number) {
   try {
     if ((next.history ?? false) !== (step.value?.history ?? false)) props.history(next.history ?? false)
     if (next.at && props.scene.at !== next.at) await props.go(next.at)
+    if (next.whole) await props.whole?.()
     // The card of the tour stands out of the way under the cards brought near. Its height is
     // that of the step before, at least that of a long step.
     if (narrow.value && next.near) await props.near?.(next.near, roomBelow(Math.max(cardSize.value.height, 260)))

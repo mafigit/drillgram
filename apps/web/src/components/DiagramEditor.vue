@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, markRaw, nextTick, provide, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { useElementSize, useEventListener } from '@vueuse/core'
+import { until, useElementSize, useEventListener } from '@vueuse/core'
 import {
   CopyPlusIcon,
   EyeIcon,
@@ -138,13 +138,14 @@ import type { ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import type { Scene, SceneConnector } from '../export/svg'
 import { useWorkspaceStore } from '../composables/useWorkspaceStore'
-import { browserOnly, failureText } from '../lib/api'
+import { failureText } from '../lib/api'
+import { agentSharingAvailable } from '../lib/agentSharing'
 import type { AgentTool } from '../lib/agentProtocol'
 import { BROUGHT_KEY, localHistory } from '../lib/localWorkspace'
 import { viewPathOf } from '../lib/viewPath'
 import { useWorkspaces } from '../composables/useWorkspaces'
-import { TOUR_BOX } from '../tour/steps'
-import type { TourScene } from '../tour/steps'
+import { TOUR_BOX, TOUR_DEPLOYMENT, TOUR_FLOW } from '../tour/steps'
+import type { TourPlace, TourScene } from '../tour/steps'
 
 /** The view to show, from the address; the Overview when absent or unknown. */
 const props = defineProps<{ viewId?: string }>()
@@ -361,7 +362,7 @@ function showAdded(before: Set<string>): string | undefined {
   return id
 }
 
-const AgentConnectionDialog = browserOnly && import.meta.env.VITE_AGENT_RELAY === '1'
+const AgentConnectionDialog = agentSharingAvailable
   ? defineAsyncComponent(() => import('./AgentConnectionDialog.vue'))
   : undefined
 
@@ -2154,13 +2155,21 @@ watch(locked, (now) => {
 const tour = ref<InstanceType<typeof TourGuide>>()
 /** Nothing was ever done in this workspace: the tour starts by itself there, once in a browser. */
 const fresh = !guest && !readOnly && store.workspace.value.model.objects.length === 0 && history.value.log.length === 0
-/** The view inside the box the tour opens, while the example is there. */
-const tourView = computed(() => {
-  const box = workspace.value.model.objects.find((object) => object.name === TOUR_BOX)
-  return box && `inside-${box.id}`
+/** The diagrams of the example the tour opens, by what they are to it, while the example is there. */
+const tourViews = computed(() => {
+  const named = (name: string) => workspace.value.model.objects.find((object) => object.name === name)
+  const box = named(TOUR_BOX)
+  const flowOf = named(TOUR_FLOW.box)
+  const views: Partial<Record<TourPlace, string>> = {
+    overview: ROOT_VIEW_ID,
+    inside: box && `inside-${box.id}`,
+    flow: flowOf && workspace.value.views.find((view) => view.flow && view.scope === flowOf.id && view.name === TOUR_FLOW.name)?.id,
+    deployment: workspace.value.views.find((view) => !view.flow && view.scope === undefined && view.name === TOUR_DEPLOYMENT)?.id,
+  }
+  return views
 })
 const tourScene = computed<TourScene>(() => ({
-  at: viewId.value === ROOT_VIEW_ID ? 'overview' : viewId.value === tourView.value ? 'inside' : 'elsewhere',
+  at: (Object.keys(tourViews.value) as TourPlace[]).find((place) => tourViews.value[place] === viewId.value) ?? 'elsewhere',
   objects: workspace.value.model.objects.length,
   connections: workspace.value.model.connections.length,
   changes: history.value.cursor,
@@ -2188,9 +2197,18 @@ async function tourBringNear(names: string[], room: number) {
 }
 
 /** Opens the diagram a step of the tour is about; stays where it is when that is not there. */
-async function tourGo(where: 'overview' | 'inside') {
-  const to = where === 'overview' ? ROOT_VIEW_ID : tourView.value
+async function tourGo(where: TourPlace) {
+  const to = tourViews.value[where]
   if (to) await router.push(viewPath(to, ROOT_VIEW_ID))
+}
+/** Asks the canvas to show the whole diagram (CanvasControls), for a step that opened a small one. */
+const tourWhole = shallowRef<object>()
+async function tourShowWhole() {
+  await nextTick()
+  // A flow's list of steps is measured after it is drawn: the fit keeps the diagram beside it.
+  if (flowView.value) await until(flowStepsRoom).toBeTruthy({ timeout: 1000 })
+  tourWhole.value = {}
+  await nextTick()
 }
 
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
@@ -2518,7 +2536,7 @@ const keyKinds = computed(() =>
             :groups="groupFrames.some((frame) => !frame.style)"
             :group-styles="[...new Map(groupFrames.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()]"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :read-only="readOnly" />
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
           <CanvasToolDrop @drop="onToolDropped" />
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />
@@ -2827,7 +2845,7 @@ const keyKinds = computed(() =>
         </div>
       </Teleport>
 
-      <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" />
+      <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" />
 
       <div
         role="toolbar"

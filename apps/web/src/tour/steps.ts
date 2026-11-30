@@ -6,11 +6,21 @@ import type { Side } from './place'
 /** The box of the example the tour opens, and the card it shows connecting and moving on. */
 export const TOUR_BOX = 'Web Shop'
 const TOUR_CARD = 'Customer'
+/** The flow of the example the tour shows (J13), and the box it is a view of. */
+export const TOUR_FLOW = { box: 'Shop API', name: 'Checkout' }
+/** The view of the Overview where the example shows frames inside frames (J79) and an infrastructure node. */
+export const TOUR_DEPLOYMENT = 'Deployment'
+
+/**
+ * The diagrams of the example a step can be about: the Overview, the inside of the tour's box,
+ * its flow and its deployment view.
+ */
+export type TourPlace = 'overview' | 'inside' | 'flow' | 'deployment'
 
 /** What the tour knows of the editor: where it is and what was done in it. */
 export type TourScene = {
-  /** The diagram that is open: the Overview, the inside of the tour's box, or another one. */
-  at: 'overview' | 'inside' | 'elsewhere'
+  /** The diagram that is open: one of the tour's, or another one. */
+  at: TourPlace | 'elsewhere'
   /** How many objects and connections the model has. */
   objects: number
   connections: number
@@ -41,7 +51,12 @@ export type TourStep = {
    */
   near?: string[]
   /** The diagram the step is about: the tour opens it when the step begins. */
-  at?: 'overview' | 'inside'
+  at?: TourPlace
+  /**
+   * The whole diagram is shown when the step begins: one the canvas was not fitted to, a small
+   * one opened after a large one (the flow, the deployment view).
+   */
+  whole?: boolean
   /**
    * The step is about the history: the tour opens it when the step begins. When the tour goes
    * on, it closes it and brings the diagram back to now.
@@ -64,14 +79,15 @@ const logged = (kind: string) => (now: TourScene, before: TourScene) => now.chan
 
 /**
  * The steps, in their order: a welcome, what the app can do, a goodbye. `browserOnly`: the app
- * runs without a server and keeps the diagrams in the browser.
+ * runs without a server and keeps the diagrams in the browser. `agentSharing`: it can share a
+ * workspace with an agent over MCP ("Connect agent", `agentSharingAvailable`).
  */
-export function tourSteps(browserOnly: boolean): TourStep[] {
+export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[] {
   return [
     {
       id: 'welcome',
       title: 'Welcome to Drillgram',
-      text: 'Architecture diagrams you can drill into. This tour shows what the app can do, on a made-up bookshop. It takes about three minutes, and you can end it at any step.',
+      text: 'Architecture diagrams you can drill into. This tour shows what the app can do, on a made-up bookshop. It takes about four minutes, and you can end it at any step.',
     },
     {
       id: 'open',
@@ -100,6 +116,15 @@ export function tourSteps(browserOnly: boolean): TourStep[] {
       at: 'inside',
     },
     {
+      id: 'flow',
+      title: 'Tell a flow',
+      text: `"${TOUR_FLOW.name}" is a flow of "${TOUR_FLOW.box}", C4's dynamic diagram: numbered steps, each along a connection of the model with a text of its own, a reply going back. "Play flow" goes through them one by one, and the export writes the flow as a sequence diagram.`,
+      target: ['aside[aria-label="Flow"]'],
+      side: 'left',
+      at: 'flow',
+      whole: true,
+    },
+    {
       id: 'back',
       title: 'The way back',
       text: 'The breadcrumb lists the boxes on the way down. A connection made in here also shows one level up, between the boxes that hold its ends. Press "Overview" to go back.',
@@ -110,16 +135,25 @@ export function tourSteps(browserOnly: boolean): TourStep[] {
     {
       id: 'add',
       title: 'Add a shape',
-      text: 'Shapes come in libraries: a plain box, the people and systems of C4, 46 flowchart outlines, database tables and code. Press "Add shape", pick one and give it a name. "Sticky note" beside it adds a note: let go on a shape, it sticks there and goes along with it. "Comment" pins a remark to the canvas or a card, for the others to answer; "Comments" in the top bar lists them.',
+      text: 'Shapes come in libraries: a plain box, C4 with its Infrastructure Node for deployment views, flowcharts, tables, code, a Network, and the icons of AWS, Azure, Google Cloud, Kubernetes and Cloudflare. Press "Add shape", pick one and give it a name. "Sticky note" adds a note that sticks to the shape it is let go on. "Comment" pins a remark to the canvas or a card, for the others to answer.',
       target: [TOOLBAR],
       side: 'top',
       at: 'overview',
       done: (now, before) => now.objects > before.objects,
     },
     {
+      id: 'existing',
+      title: 'Add an existing object',
+      text: 'A box is one object, however many diagrams show it. "Add existing object" puts one from anywhere in the model here too: renamed or connected on one diagram, it is on all of them. The deployment view of the bookshop shows the containers of the Web Shop so.',
+      target: [button('Add existing object')],
+      side: 'top',
+      at: 'overview',
+    },
+    {
       id: 'connect',
       title: 'Connect two cards',
-      text: 'Drag from the round handle on the right side of a card onto another card, then type what the connection says. The line finds its own way around the cards.',
+      text: 'Drag from the round handle on the right side of a card onto another card, then type what the connection says. The line finds its own way around the cards. A double-click on its label changes the label, technology and colour, or deletes the line.',
+      touch: 'Drag from the round handle on the right side of a card onto another card, then type what the connection says. The line finds its own way around the cards. A double tap on its label changes the label, technology and colour, or deletes the line.',
       target: [card(TOUR_CARD)],
       side: 'away',
       near: [TOUR_CARD, TOUR_BOX],
@@ -129,7 +163,7 @@ export function tourSteps(browserOnly: boolean): TourStep[] {
     {
       id: 'move',
       title: 'Move a card',
-      text: 'Drag a card. It moves on a grid, shows where it will land and snaps to a free place. Guide lines show when it lines up with another card.',
+      text: 'Drag a card. It moves on a grid, shows where it will land and snaps to a free place. Guide lines show when it lines up with another card. Drag a corner or a side of a selected card to make it larger or smaller.',
       target: [card(TOUR_CARD)],
       side: 'away',
       near: [TOUR_CARD],
@@ -168,8 +202,8 @@ export function tourSteps(browserOnly: boolean): TourStep[] {
     {
       id: 'card',
       title: 'Work on a card',
-      text: 'A click on a card keeps it and what it connects to clear, and fades the rest. Its corner has buttons to edit it, give it icons and copy it. A double-click writes its text, in Markdown.',
-      touch: 'A tap on a card keeps it and what it connects to clear, and fades the rest. Its corner has buttons to edit it, give it icons and copy it. A double tap writes its text, in Markdown.',
+      text: 'A click on a card keeps it and what it connects to clear, and fades the rest. Its corner has buttons to edit it, give it a colour or icons, and copy it. A double-click writes its text, in Markdown.',
+      touch: 'A tap on a card keeps it and what it connects to clear, and fades the rest. Its corner has buttons to edit it, give it a colour or icons, and copy it. A double tap writes its text, in Markdown.',
       target: [card(TOUR_BOX)],
       side: 'away',
       near: [TOUR_BOX],
@@ -184,17 +218,27 @@ export function tourSteps(browserOnly: boolean): TourStep[] {
       side: 'top',
     },
     {
+      id: 'frames',
+      title: 'Frames inside frames',
+      text: 'Select cards and press "Group" to put them in a frame. Say what it is, a "Deployment Node" say, and draw it plain or as AWS, Google Cloud, Azure or Kubernetes draw theirs. Frames stand inside frames. Here the bookshop runs in AWS, behind a load balancer: C4\'s Infrastructure Node, which stands on deployment views only.',
+      target: ['[data-testid="card-group"][data-style="k8sCluster"]'],
+      side: 'bottom',
+      at: 'deployment',
+      whole: true,
+    },
+    {
       id: 'canvas',
       title: 'The canvas',
-      text: 'Scroll to move, pinch or scroll with Ctrl to zoom. A right-click on the canvas opens a quick menu. These buttons zoom, fit the diagram to the screen and list the keyboard shortcuts.',
-      touch: 'Drag the empty canvas to move it, pinch to zoom. These buttons zoom, fit the diagram to the screen and list the keyboard shortcuts.',
+      text: 'Scroll to move, pinch or scroll with Ctrl to zoom. A right-click on the canvas opens a quick menu. These buttons zoom, fit the diagram to the screen and list the keyboard shortcuts. To look without changing anything, press the lock in the top bar.',
+      touch: 'Drag the empty canvas to move it, pinch to zoom. These buttons zoom, fit the diagram to the screen and list the keyboard shortcuts. To look without changing anything, press the lock in the top bar.',
       target: [button('Zoom out'), button('Zoom in'), button('Fit to screen'), button('Keyboard shortcuts')],
       side: 'top',
+      at: 'overview',
     },
     {
       id: 'files',
       title: 'Import and export',
-      text: 'Export saves the open diagram as SVG, PNG, Mermaid or D2, or for the viewer: read-only in a page of your own. Import reads Mermaid and D2, pasted or from a file, and Miro boards: copied, or as their PDF. The button between them empties the workspace.',
+      text: 'Export saves the open diagram as SVG, PNG, Mermaid or D2, or for the viewer: read-only, as a page of your own or embedded in one. Import reads Mermaid and D2, pasted or from a file, and Miro boards: copied, or as their PDF. The button between them empties the workspace.',
       target: [button('Import'), button('Export')],
     },
     {
@@ -211,6 +255,17 @@ export function tourSteps(browserOnly: boolean): TourStep[] {
             title: 'Work together',
             text: 'Share this workspace under a link. Whoever opens it changes the diagrams with you, each sees what the others do as they do it, and where their pointers are. The browsers talk to each other directly.',
             target: [button('Share')],
+          } satisfies TourStep,
+        ]
+      : []),
+    // Where the app shares a workspace with an agent: the button for it is there (J7).
+    ...(agentSharing
+      ? [
+          {
+            id: 'agent',
+            title: 'Work with an agent',
+            text: '"Connect agent" shares this workspace with an AI agent over MCP: Claude, Codex or Claude Code get an address and a key, and read and change the diagrams with you. While one is connected, a glow runs around the window.',
+            target: [button('Connect agent'), button('Agent sharing active')],
           } satisfies TourStep,
         ]
       : []),

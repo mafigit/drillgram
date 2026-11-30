@@ -106,3 +106,33 @@ test('J79 Subnets in a VPC in a region: frames stand inside frames', async ({ ed
   expect(names.indexOf('Region')).toBeLessThan(names.indexOf('Public subnet'))
   expect(consoleErrors).toEqual([])
 })
+
+test('J79 A line from a card in a frame to a card in a frame inside it runs around the frames\' names', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Box', 'DB')
+  await editor.addElement('Box', 'Web')
+  // "DB" right above "Web", lower down, so that the frames' names stand clear of the tabs.
+  const [db, web] = [await boxOf(editor.element('DB')), await boxOf(editor.element('Web'))]
+  await editor.move('Web', { x: db.x - web.x, y: db.y + 340 - web.y })
+  await editor.move('DB', { x: 0, y: 100 })
+  await editor.connect('DB', 'Web', 'Sends changed orders to')
+  // A name as long as the frame is wide: it covers the top of "Web".
+  await editor.element('Web').click()
+  await groupAs(editor, 'Public subnet')
+  await nameOf(editor, 'Public subnet').dblclick()
+  const edit = editor.page.getByRole('form', { name: 'Edit the group' })
+  await edit.getByRole('textbox', { name: 'Title' }).fill('Public subnet of the web tier in zone a')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  // "DB" and the subnet in a region.
+  await nameOf(editor, 'Public subnet of the web tier in zone a').click()
+  await editor.selectAlso('DB')
+  await groupAs(editor, 'Region')
+  await expect(editor.groups).toHaveCount(2)
+  expect(holds(await boxOf(editor.group('Region')), await boxOf(editor.group('Public subnet of the web tier in zone a')))).toBe(true)
+  expect(holds(await boxOf(editor.group('Region')), await boxOf(editor.element('DB')))).toBe(true)
+
+  // The line and its label stay off both names.
+  await expect(editor.relationship('Sends changed orders to')).toBeVisible()
+  await expect.poll(() => editor.overFrameNames()).toEqual([])
+  expect(consoleErrors).toEqual([])
+})

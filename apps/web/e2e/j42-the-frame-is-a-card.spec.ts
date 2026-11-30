@@ -221,3 +221,23 @@ test('J42 Arrange keeps a card outside the frame clear of the labels inside it',
   }).toEqual([])
   expect(consoleErrors).toEqual([])
 })
+
+test('J42 A line from a card outside to a card inside runs around the frame\'s name', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.addElement('Software System', 'Payments')
+  await editor.drillDown('Online Shop')
+  const parts = ['Web App', 'API', 'Orders']
+  for (const part of parts) await editor.addElement('Container', part)
+  for (const [at, part] of parts.slice(1).entries()) await editor.connect(parts[at]!, part, 'Calls')
+  await editor.addExisting('Payments')
+  // To the first of the column of parts: "Payments" stands above the frame, over its name.
+  await editor.connect('Payments', 'Web App', 'Charges every paid order through')
+
+  const busy = await editor.recordAttribute(editor.canvas, 'aria-busy')
+  await editor.arrange()
+  await expect.poll(busy).toEqual(['true', 'false'])
+  await expect.poll(() => editor.overFrameNames()).toEqual([])
+  expect(await editor.labelsInTheWay(['Charges every paid order through'], [...parts, 'Payments'].map((name) => editor.element(name)))).toEqual([])
+  expect(consoleErrors).toEqual([])
+})

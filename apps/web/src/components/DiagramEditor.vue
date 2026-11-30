@@ -2515,7 +2515,8 @@ const keyKinds = computed(() =>
                   height: `${boundary.height}px`,
                 }"
               >
-                <p class="flex items-center gap-2 px-5 pt-4 text-sm">
+                <!-- The name as wide as it is written: lines and labels go around it. -->
+                <p data-testid="boundary-name" class="flex w-fit items-center gap-2 px-5 pt-4 text-sm">
                   <span class="kind-chip grid size-6 place-items-center rounded-md">
                     <component :is="KIND_ICON[boundary.kind]" class="size-3.5" aria-hidden="true" />
                   </span>

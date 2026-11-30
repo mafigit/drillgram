@@ -842,7 +842,9 @@ connector is short; cards that want the same place stand beside each other in th
 their cards. A card that connects to the frame only keeps the side the engine gave it.
 The frame is drawn around the lines and labels between its cards too (fifth test: four parts in
 a column with long labels, as a CI pipeline): Arrange keeps the cards outside clear of the frame
-as drawn, not only of its cards.
+as drawn, not only of its cards. A line from a card outside to a card inside (sixth test) runs
+around the frame's name, and its label lies on no name: a frame's name is in the way of lines as a
+card is, while the frame itself is crossed.
 
 ## J43 Clear the workspace
 
@@ -1716,7 +1718,8 @@ screen" shows the frames whole, names and all. Arrange keeps
 each frame whole, the frames in it too. Its form says which frame it stands in ("Inside") and
 moves it out or into another, never into itself or a frame in it. Deleted, a frame leaves its
 cards and the frames in it to the frame around it. The export draws the frames the same, an
-outer one under those in it.
+outer one under those in it. A line from a card in a frame to a card in a frame inside it
+(second test) runs around the names of the frames, and its label lies on none of them.
 
 ## J80 Diagrams in a page of your own, read-only
 

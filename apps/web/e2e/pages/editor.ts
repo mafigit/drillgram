@@ -483,6 +483,55 @@ export class DiagramEditor {
     return this.canvas.getByTestId('boundary-relationship')
   }
 
+  /** The name on the frame of the opened box, with its kind. */
+  get boundaryName(): Locator {
+    return this.canvas.getByTestId('boundary-name')
+  }
+
+  /**
+   * Which lines and labels lie on the name of a frame, in words; empty when all is well. The
+   * names of the frames around cards (groups) and of the opened box's frame; every relationship
+   * and every connector to the frame, with its label.
+   */
+  async overFrameNames(): Promise<string[]> {
+    type Box = { x: number; y: number; width: number; height: number }
+    const overlap = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+    const names: { name: string; box: Box }[] = []
+    for (const frame of await this.groups.all()) {
+      const button = frame.getByRole('button', { name: /^Group / })
+      const box = await button.boundingBox()
+      if (box) names.push({ name: (await button.getAttribute('aria-label'))!.replace(/^Group /, ''), box })
+    }
+    if ((await this.boundaryName.count()) > 0) {
+      const box = await this.boundaryName.boundingBox()
+      if (box) names.push({ name: (await this.boundaryName.innerText()).replace(/\s+/g, ' ').trim(), box })
+    }
+    const lines: { name: string; points: Point[]; label?: Box }[] = []
+    for (const line of await this.relationships.all()) {
+      const name = (await line.getAttribute('aria-label')) ?? 'a line'
+      // The aria-label says "From to To: label".
+      const said = name.split(': ').slice(1).join(': ')
+      const label = said ? ((await line.getByText(said, { exact: true }).boundingBox()) ?? undefined) : undefined
+      lines.push({ name, points: await this.pointsAlong(line), label })
+    }
+    const toFrame = await this.boundaryConnectors.all()
+    const labels = await this.boundaryRelationships.all()
+    for (const [i, line] of toFrame.entries()) {
+      const label = labels[i] ? ((await labels[i].boundingBox()) ?? undefined) : undefined
+      lines.push({ name: `the connector to the frame ${i + 1}`, points: await this.pointsOfPath(line), label })
+    }
+    const found: string[] = []
+    for (const { name, box } of names) {
+      for (const line of lines) {
+        // A point of a line counts when it is inside the name, a pixel away from its edge.
+        const on = line.points.some((p) => p.x > box.x + 1 && p.x < box.x + box.width - 1 && p.y > box.y + 1 && p.y < box.y + box.height - 1)
+        if (on) found.push(`"${line.name}" runs over the name "${name}"`)
+        if (line.label && overlap(line.label, box)) found.push(`the label of "${line.name}" lies on the name "${name}"`)
+      }
+    }
+    return found
+  }
+
   /** Open the form of a card: select it, then press "Edit" on its corner. */
   async openEditForm(name: string): Promise<void> {
     await this.element(name).click()

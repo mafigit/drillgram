@@ -4,19 +4,27 @@ const LINE_HEIGHT = 16
 /** The background drawn around the text: `label-bg-padding` in ConnectionEdge.vue. */
 const PADDING = { x: 6, y: 3 }
 
-const sizes = new Map<string, { width: number; height: number }>()
+const widths = new Map<string, number>()
 let context: CanvasRenderingContext2D | null | undefined
+
+/**
+ * How wide a text is drawn in a font (a CSS `font`), in pixels. Without a canvas: a little more
+ * than the average letter of the app's font at 12 px, in proportion to the font's size.
+ */
+export function textWidth(text: string, font: string): number {
+  const key = `${font}\u0000${text}`
+  let width = widths.get(key)
+  if (width === undefined) {
+    context ??= document.createElement('canvas').getContext('2d')
+    if (context) context.font = font
+    const size = Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 12)
+    width = context ? context.measureText(text).width : (text.length * 7 * size) / 12
+    widths.set(key, width)
+  }
+  return width
+}
 
 /** The box a connection label takes on screen, so the layout engine can keep room for it. */
 export function labelSize(text: string): { width: number; height: number } {
-  let size = sizes.get(text)
-  if (!size) {
-    context ??= document.createElement('canvas').getContext('2d')
-    if (context) context.font = LABEL_FONT
-    // Without a canvas: a little more than the average letter of the font.
-    const width = context ? context.measureText(text).width : text.length * 7
-    size = { width: Math.ceil(width) + 2 * PADDING.x, height: LINE_HEIGHT + 2 * PADDING.y }
-    sizes.set(text, size)
-  }
-  return size
+  return { width: Math.ceil(textWidth(text, LABEL_FONT)) + 2 * PADDING.x, height: LINE_HEIGHT + 2 * PADDING.y }
 }

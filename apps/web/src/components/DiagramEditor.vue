@@ -128,7 +128,8 @@ import type { DragTool } from '../composables/useToolDrag'
 import { useTouch } from '../composables/useTouch'
 import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES } from './canvas/kinds'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
-import { labelSize } from './canvas/labelSize'
+import { labelSize, textWidth } from './canvas/labelSize'
+import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
 import { CANVAS_ACTIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_NOTE_TARGET } from './canvas/types'
 import { clearOfCards, noteTarget, tether } from './canvas/notes'
 import type { ConnectionEdge, ObjectNode } from './canvas/types'
@@ -893,15 +894,21 @@ const boundary = computed(() => {
       width: typeof node.width === 'number' ? node.width : CARD.width,
       height: typeof node.height === 'number' ? node.height : CARD.height,
     }))
-  // Nothing inside yet: the frame stands where the first card will.
-  if (cards.length === 0) cards.push({ x: 40, y: 40, ...CARD })
-  cards.push(...linesInside(isInside, (link) => routes.value.get(link.id)))
-  const left = Math.min(...cards.map((card) => card.x)) - BOUNDARY_ROOM.side
-  const top = Math.min(...cards.map((card) => card.y)) - BOUNDARY_ROOM.top
-  const right = Math.max(...cards.map((card) => card.x + card.width)) + BOUNDARY_ROOM.side
-  const bottom = Math.max(...cards.map((card) => card.y + card.height)) + BOUNDARY_ROOM.bottom
-  return { name: about.name, kind: about.kind, x: left, y: top, width: right - left, height: bottom - top }
+  return { name: about.name, kind: about.kind, ...frameAround(cards, linesInside(isInside, (link) => routes.value.get(link.id))) }
 })
+
+/**
+ * The frame of the opened box around its cards and what runs between them (`linesInside`). With
+ * nothing inside yet it stands where the first card will.
+ */
+function frameAround(cards: readonly Box[], lines: readonly Box[]): Box {
+  const all = [...(cards.length > 0 ? cards : [{ x: 40, y: 40, ...CARD }]), ...lines]
+  const left = Math.min(...all.map((card) => card.x)) - BOUNDARY_ROOM.side
+  const top = Math.min(...all.map((card) => card.y)) - BOUNDARY_ROOM.top
+  const right = Math.max(...all.map((card) => card.x + card.width)) + BOUNDARY_ROOM.side
+  const bottom = Math.max(...all.map((card) => card.y + card.height)) + BOUNDARY_ROOM.bottom
+  return { x: left, y: top, width: right - left, height: bottom - top }
+}
 
 // Groups: frames of this view around some of its cards (a deployment node, a zone), with a
 // name on them. A frame is drawn around its cards where they are now, a dragged one included,
@@ -1854,24 +1861,48 @@ const routes = computed(() => {
   // A connector of such a note runs straight, from card to card.
   const routed = links.value.filter((link) => Object.hasOwn(places, link.from) && Object.hasOwn(places, link.to))
   if (routed.length === 0) return found
+  const cards = Object.entries(places).map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) }))
+  const connections = routed.map((link) => ({ from: link.from, to: link.to, label: link.label ? labelSize(link.label) : undefined }))
+  // The names of the frames are in the way of the lines as cards are, and of the labels (J42,
+  // J79): the frames around cards where the cards are routed, and the frame of the opened box.
+  // A line still crosses a frame, into it and out of it.
+  const groupNames = groupNameBoxes(drag.value ? { [drag.value.id]: drag.value.place } : {})
+  const route = (frame?: Box) => {
+    const about = framed.value?.about
+    const boundaryName = frame && about ? [boundaryNameBox(frame, { name: about.name, kind: KIND_LABEL[about.kind] }, textWidth)] : []
+    const names = namesInTheWay([...groupNames, ...boundaryName], cards)
+    const answer = routeWithClearLabels(engine.value!, { cards: [...cards, ...names.map((box, i) => ({ id: `\u0000name ${i}`, ...box }))], connections })
+    return new Map(routed.map((link, i) => [link.id, { route: answer.routes[i] ?? [], labelAt: answer.labels[i] ?? undefined }]))
+  }
   try {
-    const answer = routeWithClearLabels(engine.value, {
-      cards: Object.entries(places).map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) })),
-      connections: routed.map((link) => ({
-        from: link.from,
-        to: link.to,
-        label: link.label ? labelSize(link.label) : undefined,
-      })),
-    })
-    routed.forEach((link, i) =>
-      found.set(link.id, { route: answer.routes[i] ?? [], labelAt: answer.labels[i] ?? undefined }),
-    )
+    let answer: Map<string, { route: readonly Point[]; labelAt?: Point }>
+    if (framed.value) {
+      // The frame is drawn around the lines and labels inside it too: where they run is known
+      // after routing. So once more where they took the frame further than its cards.
+      const { isInside } = framed.value
+      const inside = cards.filter((card) => isInside(card.id))
+      const first = frameAround(inside, [])
+      answer = route(first)
+      const drawn = frameAround(inside, linesInside(isInside, (link) => answer.get(link.id)))
+      if (drawn.x !== first.x || drawn.y !== first.y || drawn.width !== first.width) answer = route(drawn)
+    } else answer = route()
+    for (const [id, drawn] of answer) found.set(id, drawn)
   } catch (error) {
     // The connectors then run from card to card with one bend at most, not around other cards.
     console.warn('The layout engine could not route the connectors:', error)
   }
   return found
 })
+
+/** Where the names of the frames around cards (groups) are drawn, with the cards where `changed` puts them. */
+function groupNameBoxes(changed: Record<string, Point>): Box[] {
+  const boxes = frameBoxes(view.value, changed)
+  return (view.value.groups ?? []).flatMap((group) => {
+    const frame = boxes.get(group.id)
+    const style = group.style && GROUP_STYLE[group.style]
+    return frame ? [groupNameBox(frame, { name: group.name, type: group.type, icon: style?.icon !== undefined }, textWidth)] : []
+  })
+}
 
 // Focus: clicking a card keeps it, its connectors and the cards at their other ends clear, and
 // fades the rest. Clicking the empty canvas takes the selection, and with it the focus, away.

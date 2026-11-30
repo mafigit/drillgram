@@ -134,6 +134,10 @@ Project started 2026-11-03.
 - Neighbours of a frame (J42): "Arrange" lays the cards inside out, then the frame as one card
   among its neighbours, then moves each neighbour to the side nearest to the cards it connects
   to (`canvas/besideFrame.ts`). An empty frame keeps its place.
+- Names of frames (J42, J79): the routing takes the name on every frame as a card without
+  connections (`canvas/frameNames.ts`), so lines and labels go around it; the frame itself is
+  crossed. The canvas, the export and the viewer draw the same routes (`routes` in
+  `DiagramEditor.vue`).
 - Connection colours (J55): a connection can have one of eight colours (`LINE_COLOURS`,
   `colour` on a connection), set in its form and stored as a name; each theme draws the name in
   its own tone (`--line-<name>` in `assets/main.css`). `LINE_COLOUR_HEX` has the value for files

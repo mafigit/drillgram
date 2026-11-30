@@ -278,7 +278,13 @@ Not ported yet, with the size of TALA's Go source as a measure:
   and hands each connector its points; `canvas/ConnectionEdge.vue` draws them with rounded bends
   (`canvas/routePath.ts`, journey J25). If a card covers a label, the editor searches farther
   from each segment for a clear spot (`canvas/routeLabels.ts`, journey J28). This also applies
-  to connections to the frame. While one card is
+  to connections to the frame. The names of the frames (the frames around cards and the frame
+  of the opened box, `canvas/frameNames.ts`, measured as the template draws them) go to `route`
+  as cards without connections: no line runs over a name and no label lies on one, while the
+  frames themselves are crossed (journeys J42, J79). A name that a card touches is left out, as
+  `route` takes no cards that touch. The opened box's frame is drawn around the lines inside it,
+  so where those take it further than its cards, the connectors are routed once more with the
+  name where it then stands. While one card is
   dragged, the routes are laid for the place it would land on, at every change of that place,
   and drawn that way: all connectors, the dragged card's own too, show how they will run after
   the drop (they end at the outlined landing place when the card under the pointer is somewhere

@@ -551,6 +551,11 @@ export class DiagramEditor {
    * it, which belongs to the connector: so the click is aimed at the text without waiting for the
    * text to take it.
    */
+  /** Open the form of a relationship: double-click its label. */
+  async openRelationshipForm(label: string): Promise<void> {
+    await this.dblclickLabel(label)
+  }
+
   private async dblclickLabel(label: string): Promise<void> {
     await this.relationship(label).getByText(label).dblclick({ force: true })
   }

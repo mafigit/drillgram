@@ -1865,3 +1865,36 @@ A deployment node never comes onto a diagram by itself: not on the Overview's "S
 although it stands in no box, and nothing of it inside "Online Shop", where "API" and "Database"
 are connected as before. After the reload everything is where it was. Delete takes the card of
 "API" off "web-01" and leaves the container in "Online Shop"; undo puts it back in the frame.
+
+## J84 A deployment node says how many instances it runs
+
+Test: `apps/web/e2e/j84-deployment-node-instances.spec.ts`
+
+1. Open the app, add a view "Deployment" to the Overview, without cards, and add the
+   "Deployment Node" "Backend container" (Docker) with the instances "1..10".
+2. Open its form, change the instances to "3" and save; export the diagram as D2 and SVG.
+3. Reload; open its form, clear the instances and save; undo.
+
+Expected: the form of a deployment node has a field "Instances" beside its technology; no other
+kind has one. Its card says "x1..10" in its bottom right corner (C4: an instance count, as Fig 8-9
+of the book draws "x1..10"), then "x3"; without a count nothing. The opened node says it on its
+frame's name too. D2 writes it after the bracket of the kind ("[Deployment Node: Docker] x3") and
+reads it back; the SVG shows it. It is kept over a reload; clearing it is one change, undone by
+one undo.
+
+## J85 A connection is drawn solid, dashed or dotted
+
+Test: `apps/web/e2e/j85-line-styles.spec.ts`
+
+1. Open the app, add "Shop" and "Billing", connect them with "Sends events to".
+2. Double-click the label, press "Dashed" among the lines, then "Dotted". Close the form.
+3. Undo, reload; export the diagram as SVG and D2.
+4. Open the form again and press "Solid".
+
+Expected: the form of a connection has a row "Line" under its colours: solid, dashed and dotted,
+the one in use marked (C4: solid for synchronous, dashed for asynchronous, as the key says). A
+press draws the line so at once and the form stays open; each press is one change. The key lists
+"Relationship, dashed" or "Relationship, dotted" for a line drawn so, and only then. It is kept
+over a reload. The SVG export draws the dashes; D2 writes them as the line's `stroke-dash` and
+reads a short dash as dotted, a longer one as dashed. "Solid" gives the usual line back. Not yet:
+the line one level up (it is solid), the Mermaid exports.

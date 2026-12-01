@@ -968,6 +968,19 @@ const groupFrames = computed(() => {
     .sort((a, b) => a.depth - b.depth)
 })
 
+// What the key says of the frames: each look on the diagram once. A frame with a colour of its
+// own (J86) is that look in that colour, not its plain or cloud look.
+const frameKey = computed(() => {
+  const frames = groupFrames.value
+  const own = frames.filter((frame) => !frame.colour)
+  const coloured = new Map(frames.flatMap((frame) => (frame.colour ? [[`${frame.style?.id ?? ''}-${frame.colour}`, { ...(frame.style && { style: frame.style }), colour: frame.colour }]] : [])))
+  return {
+    groups: own.some((frame) => !frame.style),
+    groupStyles: [...new Map(own.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()],
+    groupColours: [...coloured.values()],
+  }
+})
+
 // Sticky notes (J69): a note dropped on a card sticks there and goes where the card goes. A
 // dashed line runs from it to that card, under the cards, where they are now (a dragged one too).
 const tethers = computed(() => {
@@ -2366,8 +2379,7 @@ function exportScene(): Scene {
       relationships: links.value.length > 0 && !flowView.value,
       steps: links.value.length > 0 && flowView.value,
       toFrame: boundaryLinks.value.length > 0,
-      groups: groupFrames.value.some((frame) => !frame.style),
-      groupStyles: [...new Map(groupFrames.value.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()],
+      ...frameKey.value,
       lineStyles: flowView.value ? [] : LINE_STYLES.filter((style) => links.value.some((link) => link.line === style)),
     },
   }
@@ -2590,8 +2602,9 @@ const keyKinds = computed(() =>
             :relationships="links.length > 0 && !flowView"
             :steps="links.length > 0 && flowView"
             :to-frame="boundaryLinks.length > 0"
-            :groups="groupFrames.some((frame) => !frame.style)"
-            :group-styles="[...new Map(groupFrames.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()]"
+            :groups="frameKey.groups"
+            :group-styles="frameKey.groupStyles"
+            :group-colours="frameKey.groupColours"
             :line-styles="flowView ? [] : LINE_STYLES.filter((style) => links.some((link) => link.line === style))"
           />
           <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" />

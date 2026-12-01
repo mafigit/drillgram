@@ -1951,4 +1951,6 @@ frames it stands in and under its cards. From half on, the name stands on the ca
 so that it stays readable. A cloud's frame (J77) keeps its line and its icon and takes the
 colour. Each save is one change, kept over a reload; the SVG export draws the colour and the
 fill. "No colour" gives the frame its own colour back (grey, or its cloud's) and keeps its
-opacity. An agent sets both too (J7). Not yet: the key knows nothing of a frame's colour.
+opacity. An agent sets both too (J7). The key, on the canvas and in the export, lists a
+coloured frame by its look and colour, drawn so ("Group, blue", "VPC (AWS), orange"), instead
+of its plain or cloud entry, which stays only while a frame without a colour has that look.

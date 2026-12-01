@@ -36,6 +36,11 @@ test('J86 A frame takes a colour and an opacity in its form, and keeps them', as
   await expect(prod.getByRole('button', { name: 'Group prod', exact: true }).locator('strong')).toHaveCSS('color', BLUE)
   await expect(fill('prod')).toHaveCSS('background-color', BLUE)
   await expect(fill('prod')).toHaveCSS('opacity', '0.4')
+  // The key says the frame as it is drawn: in its colour, by name.
+  const entry = (words: string) => editor.key.getByRole('listitem').filter({ hasText: new RegExp(`^\\s*${words.replace(/[()]/g, '\\$&')}\\s*$`) })
+  await expect(entry('Group, blue')).toHaveCount(1)
+  await expect(entry('Group, blue').locator('.card-group')).toHaveCSS('border-top-color', BLUE)
+  await expect(entry('Group')).toHaveCount(0)
 
   // One change: undone and done again, kept.
   await editor.undo()
@@ -54,6 +59,7 @@ test('J86 A frame takes a colour and an opacity in its form, and keeps them', as
     return { stroke: rect.getAttribute('stroke'), fill: rect.getAttribute('fill'), opacity: rect.getAttribute('fill-opacity') }
   }, svg)
   expect(drawn).toEqual({ stroke: '#2563eb', fill: '#2563eb', opacity: '0.4' })
+  expect(svg).toContain('>Group, blue<')
 
   // A cloud's frame takes the colour and keeps its icon; a solid fill puts the name on the canvas's colour.
   await editor.element('Mail').click()
@@ -68,6 +74,9 @@ test('J86 A frame takes a colour and an opacity in its form, and keeps them', as
   await expect(vpc).toHaveCSS('border-top-color', ORANGE)
   await expect(vpc.getByRole('img', { name: 'VPC' })).toBeVisible()
   await expect(fill('VPC')).toHaveCSS('opacity', '1')
+  await expect(entry('VPC (AWS), orange')).toHaveCount(1)
+  await expect(entry('VPC (AWS), orange').locator('.card-group')).toHaveCSS('border-top-color', ORANGE)
+  await expect(entry('VPC (AWS)')).toHaveCount(0)
   // The fill lies under the card: it stays the card's own white.
   for (const part of await editor.colourOnCard('Mail')) expect(part).toBeGreaterThan(240)
   const name = vpc.getByRole('button', { name: 'Group VPC', exact: true })
@@ -83,5 +92,7 @@ test('J86 A frame takes a colour and an opacity in its form, and keeps them', as
   await expect(prod).not.toHaveCSS('border-top-color', BLUE)
   await expect(fill('prod')).toHaveCSS('opacity', '0.4')
   await expect(fill('prod')).not.toHaveCSS('background-color', BLUE)
+  await expect(entry('Group')).toHaveCount(1)
+  await expect(entry('Group, blue')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })

@@ -185,7 +185,8 @@ Project started 2026-11-03.
   `cardsGrouped` and `groupEdited` (left out, both stay). The frames are drawn in Vue Flow's label
   layer, over the cards; their fills therefore go in the `zoom-pane` slot at `z-index: -1`,
   under the connectors and the cards. A coloured frame without an opacity is filled at 10. Agents
-  set both (J7); the key knows nothing of it yet.
+  set both (J7). The key lists each coloured look once ("Group, blue", `frameKey` in
+  `DiagramEditor.vue`, `groupColours` in the export's key).
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
   on "Close" or with the next change (`composables/useErrors.ts`, `ErrorCards.vue` in `App.vue`).

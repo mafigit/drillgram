@@ -512,6 +512,14 @@ describe('a frame with a colour and an opacity (J86)', () => {
     expect(frame({ style: vpc, colour: 'orange', opacity: 100 })).toEqual({ stroke: '#ea580c', fill: '#ea580c', opacity: '1', name: COLOURS.foreground })
   })
 
+  it('is in the key in its colour, by name and colour, instead of its plain or cloud look', () => {
+    const vpc = { id: 'awsVpc', label: 'VPC', cloud: 'AWS' as const, colour: '#8c4fff', dashed: false }
+    const doc = parse(diagramSvg({ ...SCENE, key: { ...SCENE.key, groupColours: [{ colour: 'blue' }, { style: vpc, colour: 'orange' }] } }, { measure }))
+    expect(texts(doc)).toEqual(expect.arrayContaining(['Group, blue', 'VPC (AWS), orange']))
+    expect(texts(doc)).not.toContain('Group')
+    expect([...doc.querySelectorAll('rect')].map((r) => r.getAttribute('stroke'))).toEqual(expect.arrayContaining(['#2563eb', '#ea580c']))
+  })
+
   it('fills a frame without a colour in grey', () => {
     expect(frame({ opacity: 20 })).toMatchObject({ fill: COLOURS['muted-foreground'], opacity: '0.2' })
   })

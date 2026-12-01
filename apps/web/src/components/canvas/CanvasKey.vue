@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { Panel } from '@xyflow/vue'
 import { useNarrow } from '../../composables/useTouch'
 import { ChevronUpIcon } from '@lucide/vue'
-import type { ElementKind } from '@drillgram/model'
+import type { ElementKind, LineColour } from '@drillgram/model'
 import { KIND_ICON, KIND_LABEL } from './kinds'
 import type { GroupStyleLook } from './groupStyles'
 import { STEP_KEY } from '../../export/svg'
@@ -22,6 +22,8 @@ defineProps<{
   groups?: boolean
   /** The styles of a cloud the view's frames are drawn in (J77), each once. */
   groupStyles?: (GroupStyleLook & { id: string })[]
+  /** Frames with a colour of their own (J86), each look once. */
+  groupColours?: { style?: GroupStyleLook & { id: string }; colour: LineColour }[]
   /** The lines are the numbered steps of a flow (J13). */
   steps?: boolean
   /** The styles relationships are drawn in besides solid, each once (J85). */
@@ -74,6 +76,15 @@ const unfolded = ref(false)
             :style="{ '--group-colour': style.colour }"
           />
           <span>{{ style.label }} <span class="text-muted-foreground">({{ style.cloud }})</span></span>
+        </li>
+        <li v-for="{ style, colour } in groupColours" :key="`${style?.id ?? 'plain'}-${colour}`" class="flex items-center gap-2">
+          <span
+            class="card-group is-styled size-5 shrink-0 rounded-md border"
+            :class="!style || style.dashed ? 'border-dashed' : 'border-solid'"
+            :style="{ '--group-colour': `var(--line-${colour})` }"
+          />
+          <span v-if="style">{{ style.label }} <span class="text-muted-foreground">({{ style.cloud }})</span>, {{ colour }}</span>
+          <span v-else>Group, {{ colour }}</span>
         </li>
         <li v-if="relationships" class="flex items-center gap-2">
           <svg class="text-muted-foreground h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">

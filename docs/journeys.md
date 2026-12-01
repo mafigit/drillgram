@@ -301,7 +301,7 @@ Test: `apps/web/e2e/j13-flow.spec.ts`
 
 Expected: a flow is C4's dynamic diagram (c4model.com: how elements of the static model work
 together at run time for one feature or use case, as numbered interactions). It is a view of its
-own, with a tab beside the box's views and the title "Overview: Place an order", and starts
+own, with a tab beside the box's views and the title "Dynamic View: Overview - Place an order" (J93), and starts
 empty. Each step goes along a connection of the model, in its direction or back (a reply), with a
 text and technology of its own; the ends of a step come onto the flow as cards. Only the steps
 are drawn, never the connections of the model: one line per pair of cards and way round, which
@@ -488,9 +488,9 @@ Test: `apps/web/e2e/j20-diagram-explains-itself.spec.ts`
 4. Add the existing object "Payment Provider" and connect "Web App" to it with the label "Starts
    payments with" and the technology "HTTPS".
 
-Expected: the first diagram is titled "Overview", "Online Shop" shows its
+Expected: the first diagram is titled "System Landscape View: Overview" (J93), "Online Shop" shows its
 description and "Payment Provider" is marked as external. The diagram inside "Online Shop" is titled
-"Online Shop", "Web App" shows "Vue 3", the relationship shows its label and "HTTPS",
+"Container View: Online Shop", "Web App" shows "Vue 3", the relationship shows its label and "HTTPS",
 and the key names every kind of object on the diagram.
 
 ## J21 Start from an example
@@ -1094,7 +1094,7 @@ Test: `apps/web/e2e/j51-several-views.spec.ts`
    "Structure" delete "Web App", press "Delete" where it asks, and undo.
 
 Expected: every box, and the Overview, starts with one view, "Structure". An added view has a
-name, a tab and an address of its own (`/view/view-1`); its title is "Online Shop: Deployment".
+name, a tab and an address of its own (`/view/view-1`); its title is "Container View: Online Shop - Deployment" (J93).
 Started with the cards of the view it was made from, it shows them where they stood, with their
 connections and the frame. Each view keeps its own cards and places: "Queue" is a part of
 "Online Shop" but stands on "Deployment" only (the other views are offered it as an existing
@@ -1707,7 +1707,7 @@ Test: `apps/web/e2e/j74-open-on-the-same-view.spec.ts`
 Expected: a box opens on its view with the same name as the view it is opened from, so a
 layer (deployment, data flow) can be followed down from box to box. In step 2 "Online Shop" has
 no "Deployment" view yet and opens on its first view, "Structure". In step 4 it opens on its
-"Deployment" view, with "Queue" and the title "Online Shop: Deployment"; the breadcrumb leads
+"Deployment" view, with "Queue" and the title "Online Shop - Deployment" after its type (J93); the breadcrumb leads
 back up through "Online Shop". From the Overview's first view, and from "Flow", which
 "Online Shop" has no view of, it opens on "Structure". The name must be written the same.
 
@@ -1930,7 +1930,7 @@ around the frame of "web-01" until it is added there: then it is deployed there,
 A card that a diagram put around its frame by itself goes again when nothing brings it any more. The breadcrumb leads back through the view each
 node was opened from: inside "Data centre" its first entry is "Overview: Deployment". A node's
 diagram is a deployment diagram and says so: its view is called "Deployment" (not "Structure")
-and its title is "Deployment: Data centre". On "Data centre" the
+and its title is "Deployment View: Data centre" (J93). On "Data centre" the
 connection made between the containers runs between the nodes they are deployed in: "web-01 to
 db-01: Reads from and writes to [SQL]". "Deployment" shows "Data centre" as one card and no line.
 A deployment node never comes onto a diagram by itself: not on the Overview's "Structure",

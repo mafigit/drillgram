@@ -32,8 +32,9 @@ type Config struct {
 	LoginTriesPerMinute int
 
 	// StunURL is the STUN server the browsers of a shared session (J19) are told to ask under
-	// which address they can be reached; none: they find each other without one (one machine,
-	// one network) or talk through the server.
+	// which address they can be reached. None by default, so nothing goes outside the
+	// deployment: browsers find each other without one (one machine, one network) or talk
+	// through the server.
 	StunURL string
 
 	// AgentLife and AgentTimeout are how long a tab shares with an agent at most (J7), and how
@@ -98,17 +99,12 @@ type JWT struct {
 	AutoSignUp bool
 }
 
-// DefaultStunURL is Cloudflare's STUN server, free and without a key, as the Worker of the app
-// without a server names it (apps/web/wrangler.jsonc).
-const DefaultStunURL = "stun:stun.cloudflare.com:3478"
-
 // Default is the configuration with nothing set.
 func Default() Config {
 	return Config{
 		Listen:              ":8080",
 		SessionLife:         30 * 24 * time.Hour,
 		LoginTriesPerMinute: 10,
-		StunURL:             DefaultStunURL,
 		AgentLife:           time.Hour,
 		AgentTimeout:        30 * time.Second,
 		Password:            Password{Enabled: true},
@@ -179,7 +175,7 @@ func (cfg Config) Check() error {
 		}
 	}
 	if cfg.StunURL != "" && !strings.HasPrefix(cfg.StunURL, "stun:") && !strings.HasPrefix(cfg.StunURL, "stuns:") {
-		return fmt.Errorf("DRILLGRAM_STUN_URL is no STUN address such as %s, nor none: %q", DefaultStunURL, cfg.StunURL)
+		return fmt.Errorf("DRILLGRAM_STUN_URL is no STUN address such as stun:stun.example.org:3478, nor none: %q", cfg.StunURL)
 	}
 	if cfg.OIDC.Issuer != "" {
 		if cfg.OIDC.ClientID == "" {

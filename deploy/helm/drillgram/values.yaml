@@ -11,8 +11,9 @@ admin:
 # Use the full address behind a TLS proxy, or leave blank to derive it from the Ingress.
 publicUrl: ""
 # The STUN server that the browsers of a shared session ask for their public address
-# (DRILLGRAM_STUN_URL). Empty keeps the server's default, Cloudflare's stun:stun.cloudflare.com:3478;
-# "none" names none, for a cluster whose users are all on one network.
+# (DRILLGRAM_STUN_URL). Empty keeps the server's default: none, so no browser is sent outside
+# your infrastructure. A STUN server of your own (stun:stun.example.org:3478), or a public one
+# such as stun:stun.cloudflare.com:3478, lets browsers on different networks connect directly.
 stunUrl: ""
 # Import extra DRILLGRAM_* variables from ConfigMaps or Secrets.
 envFrom: []

@@ -325,7 +325,7 @@ that cannot work stops the start with the reason.
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The first user, an admin, made when there is no user yet. Of no effect later. |
 | `SESSION_LIFE` | `720h` | How long a sign-in holds. |
 | `LOGIN_TRIES_PER_MINUTE` | `10` | Wrong passwords for one address within a minute before sign-in is refused; `0` for no limit. |
-| `STUN_URL` | `stun:stun.cloudflare.com:3478` | The STUN server the browsers of a shared session (J19) ask under which address they can be reached; `none` for none (browsers of one network find each other without; else they talk through the server). |
+| `STUN_URL` | none | The STUN server the browsers of a shared session (J19) ask under which address they can be reached, e.g. `stun:stun.cloudflare.com:3478`. Without one, nothing goes outside the deployment: browsers of one network find each other without, the others talk through the server. |
 | `AUTH_PASSWORD_ENABLED` | `true` | Sign-in with e-mail and password. |
 | `AUTH_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | none | Single sign-on through an OpenID Connect provider; on when the issuer is set. The provider must allow the address `<PUBLIC_URL>/api/auth/oidc/callback`. |
 | `AUTH_OIDC_SCOPES` | `openid email profile` | What is asked of the provider. |

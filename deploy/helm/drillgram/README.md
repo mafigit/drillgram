@@ -121,10 +121,12 @@ An agent connects to `<public address>/mcp` with the bearer token the tab shows;
 connect Claude, Codex or Claude Code](https://github.com/mafigit/drillgram/blob/main/context/operations.md#connect-an-mcp-client).
 Whoever opens a tab that shares, or the link of a shared session, signs in to Drillgram first.
 
-The browsers of a shared session ask a STUN server for their public address. The default is
-Cloudflare's (`stun:stun.cloudflare.com:3478`, free, no key). Set `stunUrl` to another
-`stun:` address, or to `none` when all users are on one network. Browsers that find no direct
-way to each other talk through Drillgram, encrypted.
+Nothing of Drillgram calls outside your infrastructure: not the server, and by default not the
+browsers either. Browsers of a shared session on one network connect directly; the others
+talk through Drillgram after 8 seconds, encrypted. Set `stunUrl` to a STUN server (your own,
+or a public one such as `stun:stun.cloudflare.com:3478`) so browsers on different networks
+connect directly. The browsers then ask it for their public address: it learns that address
+and nothing of the session.
 
 The chart runs one replica, on purpose: the tabs that share with an agent and the rooms of
 shared sessions live in the memory of the Drillgram process. A second replica would not know

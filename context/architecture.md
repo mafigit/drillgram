@@ -73,7 +73,7 @@ The web app needs it: see "The web app and the server" below.
   hour, when its tab goes, or when the server goes; a call waits 30 s for the tab, 16 at a
   time. The server pings every socket every 25 s (a proxy in front sees traffic, a dead
   connection is found), which the Worker leaves to Cloudflare. STUN: `DRILLGRAM_STUN_URL`,
-  Cloudflare's by default, handed to who takes a seat in a room as the Worker hands it; no
+  none by default (nothing goes outside the deployment), handed to who takes a seat in a room as the Worker hands it; no
   TURN (the Worker's needs a key of Cloudflare's): browsers without a direct way talk through
   the room, encrypted.
 - **The web app from the same server:** with `DRILLGRAM_WEB_DIR` it gives out the built app;

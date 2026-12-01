@@ -73,8 +73,8 @@
 - No requests to other hosts at run time (fonts, icons, scripts): the app asks its own server
   and nobody else, and the e2e tests block the rest of the network. The one exception is a
   shared session (J19): its browsers connect to each other, and ask the STUN and TURN servers
-  that the site's own signalling server names (Cloudflare's; none on a developer's machine and
-  in the journeys). The shadcn-vue CLI adds a Google Fonts import to `main.css`; remove
+  that the site's own signalling server names (the Worker: Cloudflare's; the server: none
+  unless `DRILLGRAM_STUN_URL` names one; none on a developer's machine and in the journeys). The shadcn-vue CLI adds a Google Fonts import to `main.css`; remove
   it if it comes back.
 - A shadcn-vue `CommandItem` must sit inside a `CommandGroup`, or the list stays empty.
 - Buttons and fields inside a canvas card or edge label need the classes `nodrag nopan`.

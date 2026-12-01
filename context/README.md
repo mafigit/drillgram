@@ -450,9 +450,10 @@ Project started 2026-11-03.
   per session (`worker/signalRoom.ts`), `signal.vite.ts` in the dev server, and the server
   itself in the app with one (`/signal/<room>`, `internal/rooms`; a guest signs in to it first,
   and the host's browser reads and writes the server's log for everybody). It
-  hands out the servers a connection goes through: Cloudflare's STUN by default, TURN when the
-  Worker has a key (`operations.md`, "On Cloudflare"; the server has `DRILLGRAM_STUN_URL` and no
-  TURN). Two browsers that find no direct way
+  hands out the servers a connection goes through: the Worker Cloudflare's STUN, TURN when it
+  has a key (`operations.md`, "On Cloudflare"); the server none unless `DRILLGRAM_STUN_URL`
+  names one (since 2026-12-01: nothing of a self-hosted deployment goes outside it), and no
+  TURN. Two browsers that find no direct way
   within 8 seconds (a strict firewall, WebRTC switched off) talk through that meeting point
   instead, which passes on what they encrypted with a key that only the link has, after its
   "#" (`src/collab/relay.ts`): free, where TURN needs a payment method. How it is built:

@@ -74,6 +74,9 @@ export interface SceneGroup {
 
 /** What the key says a line of a flow is (J13), on the canvas and in the export. */
 export const STEP_KEY = 'Step, numbered in order'
+/** What the key says of a flow drawn as a sequence diagram (J97): a reply is dashed, each participant has a lifeline. */
+export const REPLY_KEY = 'Reply'
+export const LIFELINE_KEY = 'Lifeline'
 
 /** What the export draws: the open diagram. */
 export interface Scene {
@@ -86,6 +89,8 @@ export interface Scene {
   groups?: readonly SceneGroup[]
   /** The lines from each sticky note that is stuck on a card to that card. */
   tethers?: readonly { from: Point; to: Point }[]
+  /** A flow drawn as a sequence diagram (J97): the dashed line down from each participant. */
+  lifelines?: readonly { x: number; top: number; bottom: number }[]
   /** What the key lists: only what is on the diagram. */
   key: {
     kinds: readonly ElementKind[]
@@ -98,6 +103,9 @@ export interface Scene {
     groupColours?: readonly { style?: GroupStyleLook; colour: LineColour }[]
     /** The lines are the steps of a flow (J13), numbered in their order. */
     steps?: boolean
+    /** A flow as a sequence diagram (J97): its replies are dashed, its participants have lifelines. */
+    replies?: boolean
+    lifelines?: boolean
     /** The styles relationships are drawn in besides solid (J85). */
     lineStyles?: readonly LineStyle[]
   }
@@ -641,8 +649,18 @@ function keyEntries(key: Scene['key']): { sign: (x: number, y: number) => string
   if (key.toFrame) entries.push({ sign: line(1.5, COLOURS.destructive), words: 'Not yet to a part' })
   // A flow (J13): its lines are its steps, each said with its number.
   if (key.steps) entries.push({ sign: line(1.5, COLOURS['muted-foreground']), words: STEP_KEY })
+  if (key.replies) entries.push({ sign: line(1.5, COLOURS['muted-foreground'], LINE_DASHES.dashed), words: REPLY_KEY })
+  if (key.lifelines) {
+    entries.push({
+      sign: (x, y) => `<path d="M${n(x + 10)} ${n(y + 1)}V${n(y + 19)}" stroke="${COLOURS['muted-foreground']}" stroke-width="1.5" stroke-dasharray="${LIFELINE_DASHES}"/>`,
+      words: LIFELINE_KEY,
+    })
+  }
   return entries
 }
+
+/** How a lifeline is dashed (J97), on the canvas (`.sequence-lifeline` in main.css) and here. */
+export const LIFELINE_DASHES = '6 5'
 
 const KEY = { padX: 12, padTop: 8, heading: 16, gap: 6, row: 20, padBottom: 10 }
 
@@ -693,6 +711,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     if (box) grow(bounds, box.x, box.y, box.width, box.height)
   }
   if (scene.boundary) grow(bounds, scene.boundary.x, scene.boundary.y, scene.boundary.width, scene.boundary.height)
+  for (const l of scene.lifelines ?? []) grow(bounds, l.x, l.top, 0, l.bottom - l.top)
   for (const g of scene.groups ?? []) grow(bounds, g.x, g.y, g.width, g.height)
   if (bounds.left === Infinity) Object.assign(bounds, { left: 0, top: 0, right: 0, bottom: 0 })
 
@@ -718,6 +737,10 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     scene.boundary ? boundary(scene.boundary, measure) : '',
     // The frames of groups under the connectors and the cards, as on the canvas.
     ...(scene.groups ?? []).map((g) => groupFrame(g, options)),
+    // A sequence diagram's lifelines under its arrows (J97).
+    ...(scene.lifelines ?? []).map(
+      (l) => `<path data-lifeline="" d="M${n(l.x)} ${n(l.top)}V${n(l.bottom)}" fill="none" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.7" stroke-width="1.5" stroke-dasharray="${LIFELINE_DASHES}"/>`,
+    ),
     // Connectors under the cards, their labels over the lines, as on the canvas.
     ...scene.connectors.map((c) => connector(c, measure)),
     ...(scene.tethers ?? []).map(
@@ -730,3 +753,6 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     '</svg>',
   ].join('\n')
 }
+
+// For the other pictures of the model (graphSvg.ts, J98): the same text, icons and arrows.
+export { text as svgText, kindIcon, n as svgNumber, arrow as svgArrow }

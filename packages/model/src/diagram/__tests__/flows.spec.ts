@@ -438,9 +438,9 @@ describe('the style a flow is drawn in (J97)', () => {
     const ws = setFlowStyle(told(), 'view-1', 'sequence')
     expect(parseWorkspace(serializeWorkspace(ws))).toEqual(ws)
     const saved = JSON.parse(serializeWorkspace(ws)) as Workspace
-    ;(saved.views[1]!.flow as unknown as Record<string, unknown>).style = 'gantt'
+    ;(saved.views.find((v) => v.id === 'view-1')!.flow as unknown as Record<string, unknown>).style = 'gantt'
     expect(() => validateWorkspace(saved)).toThrow(DiagramFormatError)
-    ;(saved.views[1]!.flow as unknown as Record<string, unknown>).style = 'collaboration'
+    ;(saved.views.find((v) => v.id === 'view-1')!.flow as unknown as Record<string, unknown>).style = 'collaboration'
     expect(() => validateWorkspace(saved), 'collaboration is said by no style').toThrow(DiagramFormatError)
   })
 })

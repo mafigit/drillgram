@@ -28,7 +28,7 @@ async function drawShop(editor: DiagramEditor) {
   await editor.backTo('Overview')
 }
 
-test('J98 The whole model as a force-directed graph: neighbours in focus, a box opened on its diagram, exported', async ({ page, editor, consoleErrors }) => {
+test('J98 The whole model as a force-directed graph: neighbours in focus, a box opened on its diagram, exported', async ({ page, editor, hasTouch, consoleErrors }) => {
   await editor.open()
   await drawShop(editor)
 
@@ -63,12 +63,21 @@ test('J98 The whole model as a force-directed graph: neighbours in focus, a box 
     await expect(editor.graphNode(name)).toHaveAttribute('data-focus', 'neighbour')
   }
   await expect(editor.graphNode('Customer [Person]')).toHaveAttribute('data-focus', 'faded')
-  // Pan and zoom.
+  // Pan and zoom: the wheel zooms, a drag on the empty graph pans (a tablet has no wheel).
   const viewport = graph.getByTestId('graph-viewport')
   const before = await viewport.getAttribute('transform')
-  await graph.getByTestId('graph-canvas').hover()
-  await page.mouse.wheel(0, -300)
-  await expect(viewport).not.toHaveAttribute('transform', before!)
+  if (!hasTouch) {
+    await graph.getByTestId('graph-canvas').hover({ position: { x: 20, y: 20 } })
+    await page.mouse.wheel(0, -300)
+    await expect(viewport).not.toHaveAttribute('transform', before!)
+  }
+  const zoomed = await viewport.getAttribute('transform')
+  await editor.dragGraph({ x: -60, y: -40 })
+  await expect(viewport).not.toHaveAttribute('transform', zoomed!)
+  await expect(editor.graphNode('API [Container: Go]')).toHaveAttribute('data-focus', 'picked')
+  // "Fit" shows the whole graph again.
+  await graph.getByRole('button', { name: 'Fit the graph' }).click()
+  await expect(viewport).toHaveAttribute('transform', before!)
 
   // Exported: a picture and the model as a graph of nodes and edges.
   const svg = await readFile(await (await editor.exportGraph('SVG')).path(), 'utf8')
@@ -112,17 +121,15 @@ test('J98 The model as a tree: boxes nested, deployment nodes with what runs in 
   const tree = await editor.openModelTree()
   const shop = editor.treeLine('Online Shop [Software system]')
   await expect(shop).toBeVisible()
-  const shopItem = tree.getByRole('treeitem').filter({ has: shop }).first()
-  await expect(shopItem.getByRole('group').getByRole('button')).toHaveText([/Web App\s*\[Container: Vue\]/, /API\s*\[Container: Go\]/, /Database\s*\[Container: PostgreSQL\]/])
+  await expect(editor.treeItem('Online Shop [Software system]').getByRole('group').getByRole('button')).toHaveText([/Web App\s*\[Container: Vue\]/, /API\s*\[Container: Go\]/, /Database\s*\[Container: PostgreSQL\]/])
   await expect(editor.treeLine('API [Container: Go]')).toHaveAttribute('title', 'Takes the orders')
-  const server = tree.getByRole('treeitem').filter({ has: editor.treeLine('Server [Deployment node: Ubuntu]') }).first()
-  await expect(server.getByRole('group').getByRole('button')).toHaveText([/API\s*\[Container: Go\]\s*deployed/])
+  await expect(editor.treeItem('Server [Deployment node: Ubuntu]').getByRole('group').getByRole('button')).toHaveText([/API\s*\[Container: Go\]\s*deployed/])
   await expect(editor.treeLine('Customer [Person]')).toBeVisible()
 
   // The filter keeps what matches, and the boxes it is in.
-  await tree.getByRole('textbox', { name: 'Filter' }).fill('postgres')
+  await tree.getByRole('searchbox', { name: 'Filter' }).fill('postgres')
   await expect(tree.getByRole('tree').getByRole('button')).toHaveText([/Online Shop/, /Database/])
-  await tree.getByRole('textbox', { name: 'Filter' }).fill('')
+  await tree.getByRole('searchbox', { name: 'Filter' }).fill('')
   await expect(editor.treeLine('Customer [Person]')).toBeVisible()
 
   // A line opens its diagram with the box selected.

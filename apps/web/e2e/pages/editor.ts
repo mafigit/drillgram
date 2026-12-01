@@ -954,6 +954,17 @@ export class DiagramEditor {
     return this.page.getByRole('dialog', { name: 'Model graph' }).getByRole('button', { name, exact: true })
   }
 
+  /** Drag the empty corner of the model's graph (J98) by an offset: it pans. */
+  async dragGraph(by: Point): Promise<void> {
+    const box = await this.page.getByRole('dialog', { name: 'Model graph' }).getByTestId('graph-canvas').boundingBox()
+    if (!box) throw new Error('The graph is not visible')
+    const start = { x: box.x + box.width - 12, y: box.y + 12 }
+    await this.page.mouse.move(start.x, start.y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(start.x + by.x, start.y + by.y, { steps: 5 })
+    await this.page.mouse.up()
+  }
+
   /** Save the model's graph (J98) as a picture or as nodes and edges. */
   async exportGraph(format: 'SVG' | 'PNG' | 'JSON'): Promise<Download> {
     const download = this.page.waitForEvent('download')
@@ -970,6 +981,15 @@ export class DiagramEditor {
   /** A line of the model's tree by its name and type: "API [Container: Go]". */
   treeLine(name: string): Locator {
     return this.page.getByRole('dialog', { name: 'Model tree' }).getByRole('button', { name, exact: true })
+  }
+
+  /** The item of the model's tree whose line has this name, with the lines under it. */
+  treeItem(name: string): Locator {
+    return this.page
+      .getByRole('dialog', { name: 'Model tree' })
+      .getByRole('treeitem')
+      .filter({ has: this.page.getByRole('button', { name, exact: true }) })
+      .first()
   }
 
   /** Add a flow (J13) to the box that is open, beside its views; it opens. */

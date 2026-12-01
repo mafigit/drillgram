@@ -183,14 +183,19 @@ watch(
 
 <template>
   <!-- On a phone above the toolbar of the canvas, which takes the whole width there. -->
-  <Panel position="bottom-right" class="max-sm:mb-20!">
-    <div class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">
-      <!-- What the editor adds to the ways of looking at the view (the dependency matrix, J88): first,
-           so the zoom and the keys stay where they were. -->
-      <template v-if="$slots.default">
-        <slot />
-        <span class="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />
-      </template>
+  <Panel position="bottom-right" class="flex flex-col items-end gap-1.5 max-sm:mb-20! lg:flex-row lg:items-center lg:gap-0">
+    <!-- What the editor adds to the ways of looking at the view (the dependency matrix J88, the
+         model's graph and tree J98): first, so the zoom and the keys stay where they were. One bar
+         from lg up; below it a bar of their own above the zoom, where the toolbar of a selected
+         card, which grows on a tablet, does not reach. -->
+    <div
+      v-if="$slots.default"
+      class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur lg:rounded-r-none lg:border-r-0 lg:pr-0"
+    >
+      <slot />
+      <span class="bg-border mx-0.5 h-5 w-px max-lg:hidden" aria-hidden="true" />
+    </div>
+    <div class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur" :class="$slots.default && 'lg:rounded-l-none lg:border-l-0 lg:pl-0'">
       <Button variant="ghost" size="icon" aria-label="Zoom out" @click="zoomOut()">
         <MinusIcon aria-hidden="true" />
       </Button>

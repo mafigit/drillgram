@@ -151,15 +151,24 @@ export interface DependencyMatrix {
 }
 
 /**
+ * The boxes in a box, in the model's order: its parts, and of a deployment node also what is
+ * deployed in it (J83); of the Overview (`undefined`) those that stand in no other. No sticky note.
+ * The rows of the dependency matrix and the lines under a box of the model's tree (J98).
+ */
+export function boxesIn(ws: Workspace, scope?: string): string[] {
+  return ws.model.objects
+    .filter((o) => !isStickyNote(o) && (o.parent === scope || (scope !== undefined && deployedIn(ws, scope, o.id))))
+    .map((o) => o.id)
+}
+
+/**
  * The boxes of a box (of the Overview: those that stand in no other; of a deployment node also what
  * is deployed in it), no sticky note among them, and per pair the connections from one to the
  * other, its parts' included. A connection counts at the first box of the matrix that holds its
  * end, as a diagram draws it one level up; one inside a single box counts nowhere.
  */
 export function dependencyMatrix(ws: Workspace, scope?: string): DependencyMatrix {
-  const boxes = ws.model.objects
-    .filter((o) => !isStickyNote(o) && (o.parent === scope || (scope !== undefined && deployedIn(ws, scope, o.id))))
-    .map((o) => o.id)
+  const boxes = boxesIn(ws, scope)
   const rows = new Set(boxes)
   const boxOf = (id: string) => cardsFor(ws, id).find((o) => rows.has(o.id))?.id
   const cells = new Map<string, MatrixCell>()

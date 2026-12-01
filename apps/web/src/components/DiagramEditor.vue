@@ -20,7 +20,11 @@ import {
   Redo2Icon,
   Trash2Icon,
   GroupIcon,
+  ChartNoAxesGanttIcon,
   Grid3x3Icon,
+  ListTreeIcon,
+  WaypointsIcon,
+  NetworkIcon,
   XIcon,
   UngroupIcon,
   Undo2Icon,
@@ -44,6 +48,9 @@ import {
   groupable,
   breadcrumb,
   cardSize,
+  flowStyle,
+  modelGraph,
+  modelTree,
   describeEvent,
   diagramOfView,
   drillDown,
@@ -117,6 +124,9 @@ import ViewTabs from './ViewTabs.vue'
 import UsagesPanel from './UsagesPanel.vue'
 import type { ShownUsages } from './UsagesPanel.vue'
 import DependencyMatrix from './DependencyMatrix.vue'
+import ModelGraph from './ModelGraph.vue'
+import ModelTree from './ModelTree.vue'
+import { sequenceLayout } from './canvas/sequenceLayout'
 import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
 import type { ShownStep } from './FlowSteps.vue'
@@ -259,6 +269,43 @@ function removeView(id: string) {
 // flow" goes through them, the line of the step that is on in focus.
 /** Whether the open view is a flow. */
 const flowView = computed(() => view.value.flow !== undefined)
+
+// A flow is drawn in one of C4's two styles of a dynamic diagram (J97): collaboration, numbered
+// lines between its cards, or sequence: its cards side by side, a lifeline down from each, the
+// steps top to bottom. The style is the flow's, kept and shared (`flowStyleSet`).
+/** The open flow is drawn as a sequence diagram. */
+const sequenceStyle = computed(() => flowStyle(view.value) === 'sequence')
+function setStyle(style: 'collaboration' | 'sequence') {
+  if (flowStyle(view.value) === style) return
+  dispatch({ type: 'flowStyleSet', view: viewId.value, style })
+  // The cards stand elsewhere now: all of them are brought into sight.
+  const first = Object.keys(view.value.positions)[0]
+  if (first !== undefined) void nextTick(() => (added.value = { id: first, whole: true }))
+}
+/**
+ * The open flow as a sequence diagram: where its cards stand, their lifelines, its steps and the
+ * boundary of its box around the cards inside it. Worked out from the workspace, never kept.
+ */
+const sequence = computed(() => {
+  if (!sequenceStyle.value) return undefined
+  const ws = workspace.value
+  const told = flowSequence(ws, viewId.value)
+  if (!told) return undefined
+  const scoped = view.value.scope !== undefined
+  return sequenceLayout(
+    {
+      participants: told.participants.map((p) => ({ id: p.id, size: cardSize(view.value, p.id), inside: scoped && holdsCard(ws, viewId.value, p.id) })),
+      messages: told.messages.map((m) => ({
+        id: String(m.number),
+        from: m.from,
+        to: m.to,
+        label: `${m.number}. ${m.text}${m.technology ? ` [${m.technology}]` : ''}`,
+        reply: m.reply,
+      })),
+    },
+    labelSize,
+  )
+})
 
 function addFlow(name: string) {
   const before = new Set(workspace.value.views.map((v) => v.id))
@@ -537,6 +584,24 @@ const matrix = computed(() => {
     cells: of.cells.map<MatrixCellShown>((cell) => ({ from: cell.from, to: cell.to, lines: cell.connections.map((c) => saysConnection(c).says) })),
   }
 })
+
+// Other views of the model (J98): the whole of it as a force-directed graph and as a tree.
+// Read-only, also when locked and in the viewer. A box pressed there opens on its diagram.
+const graphOpen = ref(false)
+const treeOpen = ref(false)
+const EMPTY_GRAPH = { nodes: [], edges: [] }
+const graphShown = computed(() => (graphOpen.value ? modelGraph(workspace.value) : EMPTY_GRAPH))
+const treeShown = computed(() => (treeOpen.value ? modelTree(workspace.value) : []))
+/**
+ * Open a box on its diagram, selected: the first view it stands on as itself (`findUsages`, J88),
+ * or else the inside of the box it is in.
+ */
+function showOnItsDiagram(id: string) {
+  const object = workspace.value.model.objects.find((o) => o.id === id)
+  if (!object) return
+  const at = findUsages(workspace.value, id)?.views.find((use) => use.as === 'card')
+  goToCard(at?.view ?? (object.parent === undefined ? ROOT_VIEW_ID : `inside-${object.parent}`), id)
+}
 
 // The quick menu: a right-click on the empty canvas offers the shapes picked last (the plain box
 // before any), around the pointer, and the new card lands there, its middle on the point.
@@ -973,7 +1038,9 @@ function rebuildNodes() {
     .map((object) => ({
       id: object.id,
       type: 'object',
-      position: { ...view.value.positions[object.id]! },
+      // As a sequence diagram (J97) the cards stand where the sequence puts them, and stay there.
+      position: { ...(sequence.value?.cards[object.id] ?? view.value.positions[object.id]!) },
+      ...(sequence.value?.cards[object.id] && { draggable: false }),
       // A known size: Vue Flow need not measure the card before it shows it. Most cards are
       // CARD; one that "Arrange" made larger for its connections has its own.
       ...cardSize(view.value, object.id),
@@ -1001,7 +1068,7 @@ function rebuildNodes() {
       },
     }))
 }
-watch([workspace, viewId, notesHidden], rebuildNodes, { immediate: true })
+watch([workspace, viewId, notesHidden, sequence], rebuildNodes, { immediate: true })
 
 // The boundary: inside an object (a system's Container diagram, a container's Component diagram)
 // the object itself is not a card but a frame around its parts, with its name on it, as C4 draws
@@ -1041,6 +1108,12 @@ function linesInside(
 
 const boundary = computed(() => {
   if (!framed.value) return undefined
+  // As a sequence diagram (J97): around the participants inside the box and their lifelines; none without any.
+  if (sequence.value) {
+    const around = sequence.value.boundary
+    const { about } = framed.value
+    return around && { name: about.name, kind: about.kind, instances: about.instances, ...around }
+  }
   const { about, isInside } = framed.value
   const cards = nodes.value
     .filter((node) => isInside(node.id))
@@ -1675,7 +1748,8 @@ function resizeCardTo(objectId: string, box: Point & Size) {
 // With two or more cards selected only those are arranged, by the connections among them. They
 // stay where they are as a group, and move aside as one when a card that stays is in the way.
 const arrangeSome = computed(() => selected.value.length > 1)
-const canArrange = computed(() => engine.value !== undefined && Object.keys(view.value.positions).length > 1)
+// A sequence diagram lays itself out (J97).
+const canArrange = computed(() => engine.value !== undefined && Object.keys(view.value.positions).length > 1 && !sequenceStyle.value)
 const arranging = ref<'thinking' | 'gliding'>()
 // Why a press changed nothing ("Arrange" found no layout, a connection is not drawn here) is said
 // on an error card (composables/useErrors.ts). The cards are about the diagram as it was: they
@@ -1851,6 +1925,7 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
   if (locked.value && !signal) return
   if (boxIds && boxIds.length < 2) throw new Error('Choose at least two boxes to arrange a selection.')
   if (!canArrange.value || arranging.value) {
+    if (signal && sequenceStyle.value) throw new Error('A flow drawn as a sequence lays itself out: set_flow_style collaboration to arrange its cards.')
     if (signal) throw new Error('Arrange needs a diagram with cards and an idle layout engine.')
     return
   }
@@ -2106,7 +2181,7 @@ const links = computed(() => {
     uml: undefined,
   }))
   // A flow (J13): its steps, one line per pair of cards and way round, numbered.
-  const steps = flowLines(workspace.value, viewId.value).map((line) => ({
+  const steps = (sequenceStyle.value ? [] : flowLines(workspace.value, viewId.value)).map((line) => ({
     id: `flow ${line.from} ${line.to}`,
     from: line.from,
     to: line.to,
@@ -2203,6 +2278,10 @@ function frameLines(frame: Box): Box[] {
 
 /** Where the labels of the lines are drawn, the lines to the frame's too: a fit shows them whole (J13). */
 const labelBoxes = computed<Box[]>(() => [
+  // A sequence diagram (J97): its labels, and its lifelines, which reach below the cards.
+  ...(sequence.value?.messages.map((m) => m.labelBox) ?? []),
+  ...(sequence.value?.lifelines.map((line) => ({ x: line.x, y: line.top, width: 1, height: line.bottom - line.top })) ?? []),
+  ...(sequence.value?.boundary ? [sequence.value.boundary] : []),
   ...links.value.flatMap((link) => {
     const at = routes.value.get(link.id)?.labelAt
     return at && link.label ? [{ ...at, ...labelSize(link.label) }] : []
@@ -2572,7 +2651,9 @@ function viewerFile(): DiagramFile {
 }
 
 function exportScene(): Scene {
-  const box = (id: string): Box => ({ ...view.value.positions[id]!, ...cardSize(view.value, id) })
+  // As the canvas draws it: a sequence diagram's cards where the sequence puts them (J97).
+  const box = (id: string): Box => ({ ...(sequence.value?.cards[id] ?? view.value.positions[id]!), ...cardSize(view.value, id) })
+  const told = sequence.value
   const connectors = links.value.flatMap((link): SceneConnector[] => {
     if (!Object.hasOwn(view.value.positions, link.from) || !Object.hasOwn(view.value.positions, link.to)) return []
     const [from, to] = [box(link.from), box(link.to)]
@@ -2588,6 +2669,19 @@ function exportScene(): Scene {
         : { x: line.labelX, y: line.labelY }
     return [{ path: line.path, points, label: link.label, labelAt, ...(link.colour && { colour: link.colour }), ...(link.line && { line: link.line }) }]
   })
+  for (const message of told?.messages ?? []) {
+    const points = [
+      { x: message.x1, y: message.y },
+      { x: message.x2, y: message.y },
+    ]
+    connectors.push({
+      path: `M ${message.x1} ${message.y} H ${message.x2}`,
+      points,
+      label: message.label,
+      labelAt: { x: message.labelBox.x + message.labelBox.width / 2, y: message.labelBox.y + message.labelBox.height / 2 },
+      ...(message.reply && { line: 'dashed' as const }),
+    })
+  }
   for (const link of boundaryLinks.value) {
     connectors.push({ path: link.path, points: [], label: link.label || undefined, labelAt: { x: link.labelX, y: link.labelY }, toFrame: true })
   }
@@ -2596,6 +2690,7 @@ function exportScene(): Scene {
     cards: nodes.value.map((node) => ({ ...box(node.id), ...node.data })),
     connectors,
     tethers: tethers.value.map(({ from, to }) => ({ from, to })),
+    ...(told && { lifelines: told.lifelines.map(({ x, top, bottom }) => ({ x, top, bottom })) }),
     boundary: boundary.value,
     // Outer frames first (`groupFrames` keeps that order), so the export draws them under the frames in them.
     groups: groupFrames.value.map(({ name, type, style, colour, opacity, x, y, width, height }) => ({
@@ -2613,7 +2708,9 @@ function exportScene(): Scene {
       kinds: keyKinds.value,
       external: nodes.value.some((n) => n.data.external),
       relationships: links.value.length > 0 && !flowView.value,
-      steps: links.value.length > 0 && flowView.value,
+      steps: flowView.value && (links.value.length > 0 || (told?.messages.length ?? 0) > 0),
+      replies: told?.messages.some((m) => m.reply) ?? false,
+      lifelines: (told?.lifelines.length ?? 0) > 0,
       toFrame: boundaryLinks.value.length > 0,
       ...frameKey.value,
       lineStyles: flowView.value ? [] : LINE_STYLES.filter((style) => links.value.some((link) => link.line === style)),
@@ -2695,7 +2792,7 @@ const umlKey = computed(() => {
           variant="ghost"
           size="icon"
           aria-label="Arrange"
-          :title="arrangeSome ? `Arrange the ${selected.length} selected cards (A)` : 'Arrange the diagram (A)'"
+          :title="sequenceStyle ? 'A sequence lays itself out' : arrangeSome ? `Arrange the ${selected.length} selected cards (A)` : 'Arrange the diagram (A)'"
           :disabled="locked || !canArrange || arranging !== undefined"
           :class="{ 'disabled:opacity-100': arranging }"
           :aria-busy="arranging !== undefined"
@@ -2888,12 +2985,39 @@ const umlKey = computed(() => {
                 </p>
               </PopoverContent>
             </Popover>
+            <!-- A flow's style (J97): C4's two ways of drawing a dynamic diagram, the same steps. -->
+            <div
+              v-if="flowView"
+              role="radiogroup"
+              aria-label="Flow style"
+              class="bg-muted/60 flex items-center rounded-md p-0.5 text-xs"
+            >
+              <button
+                v-for="style in (['collaboration', 'sequence'] as const)"
+                :key="style"
+                type="button"
+                role="radio"
+                :aria-checked="(sequenceStyle ? 'sequence' : 'collaboration') === style"
+                :disabled="locked"
+                :aria-label="style === 'sequence' ? 'Sequence' : 'Collaboration'"
+                :title="style === 'sequence' ? 'Sequence: the cards side by side, the steps top to bottom' : 'Collaboration: numbered lines between the cards'"
+                class="text-muted-foreground aria-checked:bg-background aria-checked:text-foreground flex items-center gap-1 rounded px-1.5 py-0.5 font-medium capitalize aria-checked:shadow-sm disabled:opacity-60"
+                @click="setStyle(style)"
+              >
+                <!-- Words where there is room; a tablet's row beside the list of steps has only room for the signs. -->
+                <ChartNoAxesGanttIcon v-if="style === 'sequence'" class="size-3.5" aria-hidden="true" />
+                <WaypointsIcon v-else class="size-3.5" aria-hidden="true" />
+                <span class="max-xl:hidden">{{ style }}</span>
+              </button>
+            </div>
           </Panel>
           <CanvasKey
             :kinds="keyKinds"
             :external="nodes.some((n) => n.data.external)"
             :relationships="links.some((link) => !link.uml) && !flowView"
-            :steps="links.length > 0 && flowView"
+            :steps="flowView && (links.length > 0 || (sequence?.messages.length ?? 0) > 0)"
+            :replies="sequence?.messages.some((m) => m.reply)"
+            :lifelines="(sequence?.lifelines.length ?? 0) > 0"
             :to-frame="boundaryLinks.length > 0"
             :groups="frameKey.groups"
             :group-styles="frameKey.groupStyles"
@@ -2915,6 +3039,13 @@ const umlKey = computed(() => {
               @click="matrixOpen = true"
             >
               <Grid3x3Icon aria-hidden="true" />
+            </Button>
+            <!-- Other views of the model (J98), read-only as the matrix. -->
+            <Button variant="ghost" size="icon" aria-label="Model graph" title="Model graph: every box and connection, laid out by their links" :aria-pressed="graphOpen" @click="graphOpen = true">
+              <NetworkIcon aria-hidden="true" />
+            </Button>
+            <Button variant="ghost" size="icon" aria-label="Model tree" title="Model tree: every box as it stands in the others" :aria-pressed="treeOpen" @click="treeOpen = true">
+              <ListTreeIcon aria-hidden="true" />
             </Button>
           </CanvasControls>
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
@@ -3034,6 +3165,49 @@ const umlKey = computed(() => {
                   <span v-if="boundary.instances" class="text-muted-foreground font-mono text-xs font-semibold">x{{ boundary.instances }}</span>
                 </p>
               </div>
+              <!-- A flow as a sequence diagram (J97): a dashed lifeline down from each card, and
+                   each step a horizontal arrow from lifeline to lifeline, its label over it. -->
+              <template v-if="sequence">
+                <div
+                  v-for="line in sequence.lifelines"
+                  :key="line.id"
+                  data-testid="lifeline"
+                  class="sequence-lifeline pointer-events-none absolute top-0 left-0"
+                  :class="{ faded: playing !== undefined && !(playedLine?.from === line.id || playedLine?.to === line.id) }"
+                  :style="{ transform: `translate(${line.x}px, ${line.top}px)`, height: `${line.bottom - line.top}px` }"
+                />
+                <div
+                  v-for="(message, i) in sequence.messages"
+                  :key="message.id"
+                  data-testid="sequence-message"
+                  class="sequence-message pointer-events-none absolute top-0 left-0 flex flex-col items-center"
+                  :class="{ faded: playing !== undefined && playing + 1 !== Number(message.id) }"
+                  :aria-label="`${objectName(message.from)} to ${objectName(message.to)}: ${message.label}`"
+                  :data-reply="message.reply ? 'true' : undefined"
+                  :data-direction="message.direction"
+                  :data-current="playing !== undefined && playing + 1 === Number(message.id) ? 'true' : undefined"
+                  :data-index="i"
+                  :style="{
+                    transform: `translate(${Math.min(message.x1, message.x2)}px, ${message.labelBox.y}px)`,
+                    width: `${Math.abs(message.x2 - message.x1)}px`,
+                  }"
+                >
+                  <p data-testid="sequence-label" class="vue-flow__edge-text sequence-label rounded px-1.5 py-0.5 whitespace-nowrap" :style="{ height: `${message.labelBox.height}px` }">{{ message.label }}</p>
+                  <svg data-testid="sequence-line" class="sequence-line block overflow-visible" :width="Math.abs(message.x2 - message.x1)" height="10" aria-hidden="true">
+                    <path
+                      :d="message.direction === 'right' ? `M0 5H${Math.abs(message.x2 - message.x1) - 2}` : `M${Math.abs(message.x2 - message.x1)} 5H2`"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      fill="none"
+                      :stroke-dasharray="message.reply ? '6 4' : undefined"
+                    />
+                    <path
+                      :d="message.direction === 'right' ? `M${Math.abs(message.x2 - message.x1) - 9} 1L${Math.abs(message.x2 - message.x1)} 5L${Math.abs(message.x2 - message.x1) - 9} 9z` : 'M9 1L0 5L9 9z'"
+                      fill="currentColor"
+                    />
+                  </svg>
+                </div>
+              </template>
               <!-- The framed object's own connections: lines of our own between a card and the
                    frame, as the frame is no card for Vue Flow to connect. Red: no part of the
                    object has them yet. -->
@@ -3153,6 +3327,8 @@ const umlKey = computed(() => {
         @close="usagesOf = undefined"
       />
       <DependencyMatrix v-if="matrix" v-model:open="matrixOpen" :title="matrix.title" :boxes="matrix.boxes" :cells="matrix.cells" />
+      <ModelGraph v-if="graphOpen" v-model:open="graphOpen" :name="viewerFile().name" :graph="graphShown" @show="showOnItsDiagram" />
+      <ModelTree v-if="treeOpen" v-model:open="treeOpen" :lines="treeShown" :objects="workspace.model.objects" @show="showOnItsDiagram" />
       <!-- A delete that takes more than what is on screen asks first (J88). -->
       <Dialog :open="deleting !== undefined" @update:open="(open: boolean) => open || (deleting = undefined)">
         <DialogContent v-if="deleting" class="sm:max-w-md">

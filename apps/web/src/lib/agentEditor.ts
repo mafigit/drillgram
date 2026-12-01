@@ -12,6 +12,8 @@ import {
   drillDown,
   findViewInside,
   flowSequence,
+  flowStyle,
+  modelGraph,
   flowSteppable,
   framesWithin,
   stepEnds,
@@ -98,8 +100,9 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
   }
 
   /** A flow (J13) is a view of its own kind: it tells numbered steps. */
-  function viewSummary({ id, name, scope, flow, notation }: View) {
-    return { id, name, scope, title: viewTitle(editor.workspace(), id), kind: flow ? 'flow' : 'view', ...(notation && { notation }) }
+  function viewSummary(of: View) {
+    const { id, name, scope, flow, notation } = of
+    return { id, name, scope, title: viewTitle(editor.workspace(), id), kind: flow ? 'flow' : 'view', ...(notation && { notation }), ...(flow && { style: flowStyle(of) }) }
   }
 
   /** The steps of a flow, numbered, each with its relationship and its ends in its direction. */
@@ -139,7 +142,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         groups: view.groups ?? [],
         attached: view.attached ?? {},
         connections: model.connections.filter(({ id }) => connections.has(id)),
-        ...(view.flow && { flow: { steps: stepsOf(view, workspace) } }),
+        ...(view.flow && { flow: { style: flowStyle(view), steps: stepsOf(view, workspace) } }),
       }
     }
     case 'read_workspace':
@@ -149,6 +152,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         relationships: model.connections,
         views: workspace.views.map((item) => ({ ...viewSummary(item), ...(item.flow && { steps: stepsOf(item, workspace) }) })),
       }
+    case 'read_model_graph':
+      return { ...modelGraph(workspace) }
     case 'find_usages': {
       const { box_id: id } = tool.args
       const found = box(id)
@@ -394,6 +399,10 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'delete_flow_step':
       step(tool.args.step_id)
       return commit({ type: 'flowStepRemoved', view: viewId, step: tool.args.step_id })
+    case 'set_flow_style':
+      flowOpen()
+      await commit({ type: 'flowStyleSet', view: viewId, style: tool.args.style })
+      return { view: viewSummary(editor.view()) }
     case 'rename_view':
     case 'delete_view': {
       const id = tool.args.view_id

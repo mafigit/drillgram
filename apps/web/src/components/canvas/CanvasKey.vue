@@ -6,7 +6,7 @@ import { ChevronUpIcon, LightbulbIcon } from '@lucide/vue'
 import type { ElementKind, LineColour } from '@drillgram/model'
 import { KIND_ICON, KIND_LABEL } from './kinds'
 import type { GroupStyleLook } from './groupStyles'
-import { STEP_KEY } from '../../export/svg'
+import { LIFELINE_DASHES, LIFELINE_KEY, REPLY_KEY, STEP_KEY } from '../../export/svg'
 import type { LineStyle } from '@drillgram/model'
 import { LINE_DASHES, LINE_STYLE_LABEL } from './lineStyles'
 import type { RelationshipKind } from './umlForm'
@@ -27,6 +27,9 @@ defineProps<{
   groupColours?: { style?: GroupStyleLook & { id: string }; colour: LineColour }[]
   /** The lines are the numbered steps of a flow (J13). */
   steps?: boolean
+  /** A flow drawn as a sequence diagram (J97): a reply is dashed, each card has a lifeline. */
+  replies?: boolean
+  lifelines?: boolean
   /** The styles relationships are drawn in besides solid, each once (J85). */
   lineStyles?: LineStyle[]
   /** A card or line of the view has the marker of hints (J87). */
@@ -159,6 +162,19 @@ const unfolded = ref(false)
             <path d="M14 1l6 3-6 3z" fill="currentColor" />
           </svg>
           {{ STEP_KEY }}
+        </li>
+        <li v-if="replies" class="flex items-center gap-2">
+          <svg class="text-muted-foreground h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">
+            <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="LINE_DASHES.dashed" />
+            <path d="M14 1l6 3-6 3z" fill="currentColor" />
+          </svg>
+          {{ REPLY_KEY }}
+        </li>
+        <li v-if="lifelines" class="flex items-center gap-2">
+          <svg class="text-muted-foreground h-4 w-5 shrink-0" viewBox="0 0 20 16" aria-hidden="true">
+            <path d="M10 0v16" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="LIFELINE_DASHES" />
+          </svg>
+          {{ LIFELINE_KEY }}
         </li>
         <!-- On a phone the key is folded under its name: the hint's entry is in the list there. -->
         <li v-if="hints && narrow" class="flex items-center gap-2">

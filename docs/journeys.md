@@ -819,8 +819,8 @@ Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
 
 Expected: the start diagram is titled "Overview". The tabs are "Basic", "Flowchart", "C4", "Code" (J46),
 "Network" (J75) and a library per cloud (J76); C4 offers
-"Add Person", "Add Software System", "Add Container", "Add Component" and "Add Infrastructure
-Node" (J82), on every diagram alike. The box shows its name and description and no kind line; it has an "Open" button like
+"Add Person", "Add Software System", "Add Container", "Add Component", "Add Infrastructure
+Node" (J82) and "Add Deployment Node" (J83), on every diagram alike. The box shows its name and description and no kind line; it has an "Open" button like
 every box, and the key lists "Box". The software system says "Software system" on its last line; the connector is
 drawn. "Notes" belongs to "Online Shop": it stands inside the frame, and not on the Overview.
 

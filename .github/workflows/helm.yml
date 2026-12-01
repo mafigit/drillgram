@@ -1,7 +1,7 @@
 name: Hosted Helm chart
 
 # The chart is packaged and tested on Kubernetes (its Chainsaw tests on kind, both database
-# modes) when it or the image's build changes. A release (the hosted image on GitHub Container Registry, the chart on GitHub
+# modes) when it, the image's build or a pull request's server or web app changes. A release (the hosted image on GitHub Container Registry, the chart on GitHub
 # Releases) comes by itself: CI calls this workflow after every green commit on main
 # (`release: true`), and the job `version` says from the commits since the last `helm-v` tag
 # which version is next (deploy/release): a feature a minor one, a fix a patch, nothing for
@@ -14,6 +14,9 @@ on:
       - deploy/helm/**
       - Dockerfile
       - .dockerignore
+      # What the image is made of: the chart's tests ask the server and the app (WebSockets, MCP).
+      - apps/server/**
+      - apps/web/**
   push:
     branches: [main]
     paths:

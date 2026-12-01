@@ -397,9 +397,9 @@ Project started 2026-11-03.
   Cloudflare (Workers static assets, the free plan; `operations.md`, "Without a server").
 - A tour on the first visit (J63, 2026-11-26): on a workspace nothing was ever done in, in a
   browser the tour was never shown to, a card welcomes and offers a tour. It loads the example
-  and goes through 20 steps, each with a frame of light around the part of the editor it is
-  about (`TourGuide.vue` in `DiagramEditor.vue`); one more without a server (working together),
-  and one more where the app can share a workspace with an agent ("Connect agent": the flag
+  and goes through 21 steps, each with a frame of light around the part of the editor it is
+  about (`TourGuide.vue` in `DiagramEditor.vue`), working together among them, with a server and
+  without one; and one more where the app can share a workspace with an agent ("Connect agent": the flag
   `agentSharingAvailable` in `lib/agentSharing.ts`, which the button and the tour both go by).
   Besides the Overview and the inside of "Web Shop" it opens the example's flow "Checkout" and
   its view "Deployment", and shows them whole (`whole`: the canvas keeps the zoom of the diagram

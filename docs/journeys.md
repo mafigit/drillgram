@@ -1416,7 +1416,7 @@ is every field that names a thing (a view, a group, a workspace, a column); a fi
 person (sharing, users) keeps "Name", where a contact is what fits.
 "Select several" stays pressed: each tap adds a card to the selection or takes it out, and the
 toolbar with "Group" and "Delete" keeps to the screen. The tour brings "Web Shop" near enough
-to press its magnifier, its light is never beyond the screen in any of its 20 steps, and it
+to press its magnifier, its light is never beyond the screen in any of its steps, and it
 speaks of taps and fingers, not of clicks, keys or scrolling; at the history the diagram stays in
 sight beside the tour.
 

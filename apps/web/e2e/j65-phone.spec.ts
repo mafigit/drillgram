@@ -144,7 +144,10 @@ test('J65 The tour fits the phone and speaks of fingers', async ({ page, editor,
   await open.tap()
   await expect(editor.tourStep).toHaveText('Inside the box')
 
-  for (let step = 2; step <= 20; step++) {
+  // Every step there is in this build (agents and shared sessions where it has them, J63).
+  const steps = Number(/Step \d+ of (\d+)/.exec(await editor.tour.innerText())?.[1])
+  expect(steps).toBeGreaterThanOrEqual(21)
+  for (let step = 2; step <= steps; step++) {
     const title = await editor.tourStep.innerText()
     const text = await editor.tour.innerText()
     expect(text, title).not.toMatch(/\b(Ctrl|Cmd|click|right-click|Shift|Scroll)\b/i)

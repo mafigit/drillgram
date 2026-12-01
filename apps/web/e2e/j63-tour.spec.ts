@@ -22,8 +22,8 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   // The tour is about the example: starting it loads the bookshop.
   await editor.tourPress('Start the tour')
   await expect(editor.tourStep).toHaveText('Boxes that open')
-  // Where the app can share with an agent it says so: a step more. Which it is, the step after the themes tells (the button for an agent
-  // comes with the rest of the page, not before).
+  // Where the app can share with an agent it says so: a step more. Which it is, the step after
+  // the themes tells (the button for an agent comes with the rest of the page, not before).
   const steps = Number(/Step 1 of (\d+)/.exec(await editor.tour.innerText())?.[1])
   await expect(editor.element('Web Shop')).toBeVisible()
   await editor.expectTourPointsAt(editor.element('Web Shop'))

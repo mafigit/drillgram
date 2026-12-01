@@ -15,6 +15,14 @@ test('J84 A deployment node says how many instances it runs, on its card and its
   const node = editor.element('Backend container')
   await expect(node.getByTestId('card-type')).toHaveText('Deployment node: Docker')
   await expect(node.getByTestId('card-instances')).toHaveText('x1..10')
+  // The type keeps clear of the count: its text ends before the count begins.
+  const clear = await node.evaluate((card) => {
+    const type = card.querySelector('[data-testid="card-type"]')!
+    const count = card.querySelector('[data-testid="card-instances"]')!
+    const end = type.getBoundingClientRect().right - parseFloat(getComputedStyle(type).paddingRight)
+    return end <= count.getBoundingClientRect().left
+  })
+  expect(clear).toBe(true)
 
   // No other kind has instances.
   await editor.pickShape('Container')

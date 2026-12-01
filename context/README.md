@@ -68,6 +68,21 @@ Project started 2026-11-03.
   says so. The SVG and PNG are the flow as drawn; Mermaid and D2 write a sequence diagram
   (`sequence.ts`). A saved step along a connection that is not there is left out on load. An
   agent creates flows and their steps (J7). Gaps: [C4](../docs/agents/c4.md#open-gaps).
+- A flow as a sequence diagram (J97, 2026-12-01; the book, ch. 7: two styles, the same
+  information): "Flow style" beside a flow's tabs switches between "Collaboration" (J13) and
+  "Sequence". The style is the flow's (`Flow.style`, absent for collaboration; the event
+  `flowStyleSet`), so it is kept, undone, shared, exported and seen by the viewer and agents,
+  not a setting of one reader: a flow is drawn the way its author tells it. As a sequence the
+  canvas puts the flow's cards (as they look) side by side at the top, in the order they first
+  take part, those inside the flow's box next to each other, a dashed lifeline down from each, and
+  each step a horizontal arrow from lifeline to lifeline with its numbered label over it, a reply
+  dashed (`canvas/sequenceLayout.ts`, pure; the columns widen for the longest label between
+  them). The flow's box is a boundary around the participants inside it, lifelines included;
+  none on a flow of the Overview. The cards cannot be dragged and Arrange is off: the sequence
+  lays itself out; the places of the collaboration style are kept. Playing marks the step's
+  arrow and fades the others; the key adds "Reply" and "Lifeline". SVG and PNG draw it from the
+  same layout (`Scene.lifelines`); Mermaid and D2 write the sequence diagram as before. Agents:
+  `set_flow_style`, and `read_diagram` says `style`.
 - Shapes (J53): a box can have one of 77 outlines instead of the rectangle (or be a table, J56) (`BOX_SHAPES`):
   `shape` on an object of the model, for every kind but person and code. The list covers what a
   Mermaid flowchart and D2 can draw, as far as a name fits inside, and every shape of Miro's
@@ -312,6 +327,21 @@ Project started 2026-11-03.
   step, and takes it off 2 views."), counted from `removeCards` itself (`deletionImpact`,
   `impactText`); any other delete goes at once, as before. Agents: `find_usages`,
   `read_dependency_matrix`.
+- Other views of the model (J98, 2026-12-01; the book, ch. 12: alternative visualisations):
+  "Model graph" and "Model tree" beside "Dependency matrix" with the zoom, read-only, also locked
+  and in the viewer. The graph (`ModelGraph.vue`) is the whole model (`modelGraph` in
+  `packages/model/src/diagram/graph.ts`: every box but sticky notes, every connection, each part
+  to its box, what is deployed to its node) laid out by a small force simulation of our own
+  (`forceLayout.ts`, seeded, so the same model gives the same places) in a web worker
+  (`workers/graph.worker.ts`, `lib/graphLayout.ts`); a press puts a node and its neighbours in
+  focus, a double-click or "Open on its diagram" opens the view the box stands on as itself
+  (`findUsages`) with it selected; wheel and drag zoom and pan. It saves an SVG or PNG
+  (`export/graphSvg.ts`) and the model as JSON nodes and edges for a graph database. The tree
+  (`ModelTree.vue`, `modelTree`) nests the boxes as `boxesIn` (the rows of the dependency
+  matrix) has them, so under a deployment node also what is deployed in it, with a filter and
+  the description as a tooltip. Agents: `read_model_graph`; the tree is `read_workspace`.
+  Below the lg width the matrix, graph and tree buttons stand in a bar of their own above the
+  zoom (`CanvasControls.vue`): the toolbar of a selected card grows over them on a tablet.
 - Red at the frame (J40): a connector that runs only to the frame of the opened box (the box is
   connected, none of its parts yet) is red, line and label, on the canvas, in the key ("Not yet
   to a part") and in the SVG and PNG export.

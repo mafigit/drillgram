@@ -2147,7 +2147,8 @@ Test: `apps/web/e2e/j98-model-graph-and-tree.spec.ts`
    Shop" the containers "Web App" (Vue), "API" (Go, "Takes the orders") and "Database"
    (PostgreSQL), connected ("Calls", "Reads from" [SQL], "Charges through"). On the Overview's
    view "Deployment" the deployment node "Server" (Ubuntu), with "API" deployed in it.
-2. Press "Model graph" beside "Dependency matrix". Press "API"; zoom with the wheel. Export the
+2. Press "Model graph" beside "Dependency matrix". Press "API"; zoom with the wheel, drag, press
+   "Fit". Export the
    graph as SVG, PNG and JSON. Double-click "Database". Open the graph again, press "Customer" and
    "Open on its diagram".
 3. Lock the workspace. Press "Model tree"; filter for "postgres", clear the filter, press
@@ -2163,7 +2164,7 @@ a thin dotted line and what is deployed in a node by a dashed one, all in the gr
 graph is laid out off the main thread, in a web worker, and says so (`aria-busy`); the same model
 gives the same places every time (a seeded simulation). A press on a node keeps it and its
 neighbours (along connections, its box, its parts, its node) clear and fades the rest; the wheel
-zooms and a drag pans. A double-click, or "Open on its diagram", closes the graph and opens the
+zooms (two fingers pinch) and a drag pans; "Fit" shows all of it again. A double-click, or "Open on its diagram", closes the graph and opens the
 diagram the box stands on with it selected. "Export the graph as SVG" and "as PNG" save the
 picture (`my-workspace-graph.svg`); "as JSON" saves the model as nodes (id, name, kind,
 technology, description, external, parent) and edges (`connection` with id, label and

@@ -25,7 +25,9 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   starts a PostgreSQL that goes with the command.
 - **A migration is never changed once it is on `main`.** A change to the tables is a new file
   in `internal/store/migrations/`, the next number first. They run in the order of their names
-  when the server starts.
+  when the server starts, all in one transaction that holds the lock against a second server:
+  nothing that cannot run in a transaction (`CREATE INDEX CONCURRENTLY`), and no lock or setting
+  of the session, which a pooler in transaction mode would keep on another connection.
 - **SQL lives in `internal/store` only**, with `$1` parameters, never a text put together from
   what a request sent.
 - **The server does not read a log entry.** It keeps what the editor sends and gives it back in

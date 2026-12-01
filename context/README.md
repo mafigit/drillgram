@@ -299,17 +299,19 @@ Project started 2026-11-03.
 - Where used (J88, 2026-12-01; MagicDraw's "Used by / Depends on"): "Where used" on every card
   (also locked) opens a panel in the top right corner (`UsagesPanel.vue`) from `findUsages` in
   `packages/model/src/diagram/usages.ts`: the views the box stands on (itself, around a frame,
-  deployed, or through the box that holds it where one of its connections is drawn one level
-  up), its connections and its parts' with one end outside it, the flows whose steps go through
-  it, the nodes it is deployed in. An entry opens its view with the card selected. "Dependency
-  matrix" beside the view tabs opens the read-only matrix of the open box's parts, or of the
-  Overview (`dependencyMatrix`, `DependencyMatrix.vue`): a cell counts the connections from row to
-  column, parts' included, counted at the first box of the matrix that holds an end (`cardsFor`,
-  as the lines one level up); empty rows and columns can be hidden. A delete that takes a box
-  off another view or deletes flow steps asks first and says what goes ("Deletes 2 connections
-  and 1 flow step, and takes it off 2 views."), counted from `removeCards` itself
-  (`deletionImpact`, `impactText`); any other delete goes at once, as before. Agents:
-  `find_usages`, `read_dependency_matrix`.
+  deployed, or through the box that holds it where one of its connections is drawn one level up),
+  its connections and its parts' with one end outside it, the flows whose steps go through it, the
+  nodes it is deployed in. An entry opens its view with the card selected. "Dependency matrix"
+  with the zoom in the bottom right corner (beside the view tabs it covered the labels of
+  connectors near the top once the notation's button was there too; the header has no room on a
+  tablet) opens the read-only matrix of the open box's parts, or of the Overview
+  (`dependencyMatrix`, `DependencyMatrix.vue`): a cell counts the connections from row to column,
+  parts' included, counted at the first box of the matrix that holds an end (`cardsFor`, as the
+  lines one level up); empty rows and columns can be hidden. A delete that takes a box off another
+  view or deletes flow steps asks first and says what goes ("Deletes 2 connections and 1 flow
+  step, and takes it off 2 views."), counted from `removeCards` itself (`deletionImpact`,
+  `impactText`); any other delete goes at once, as before. Agents: `find_usages`,
+  `read_dependency_matrix`.
 - Red at the frame (J40): a connector that runs only to the frame of the opened box (the box is
   connected, none of its parts yet) is red, line and label, on the canvas, in the key ("Not yet
   to a part") and in the SVG and PNG export.

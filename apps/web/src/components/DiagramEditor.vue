@@ -12,6 +12,7 @@ import {
   MessageSquarePlusIcon,
   MessagesSquareIcon,
   LayoutDashboardIcon,
+  PencilRulerIcon,
   ListChecksIcon,
   LoaderCircleIcon,
   LockIcon,
@@ -896,6 +897,7 @@ function setRelationshipKind(kind: RelationshipKind | '') {
 // The notation of the view (J89): a hint that picks the library "Add shape" opens on and the
 // dialect the export writes. It never limits what the view holds.
 const notation = computed(() => view.value.notation)
+const notationOpen = ref(false)
 function setNotation(value: string) {
   dispatch({ type: 'viewNotationSet', view: viewId.value, ...(isViewNotation(value) && { notation: value }) })
 }
@@ -2855,31 +2857,37 @@ const umlKey = computed(() => {
               {{ boxTitle }}<span v-if="title !== boxTitle" class="sr-only">{{ title.slice(boxTitle.length) }}</span>
             </h2>
             <ViewTabs :views="views" :current="viewId" :locked="locked" @add="addView" @add-flow="addFlow" @rename="renameView" @remove="removeView" />
-            <!-- Read-only (J88): also when locked. Beside the tabs, not among them: the tour lights the tabs alone. -->
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              class="text-muted-foreground"
-              aria-label="Dependency matrix"
-              title="Dependency matrix: how many connections go from box to box here"
-              :aria-pressed="matrixOpen"
-              @click="matrixOpen = true"
-            >
-              <Grid3x3Icon aria-hidden="true" />
-            </Button>
-            <!-- A flow tells steps, in no notation of its own. -->
-            <select
-              v-if="!flowView"
-              :value="notation ?? ''"
-              aria-label="Notation"
-              title="The notation this view is drawn in: it picks the shapes offered first and how the export writes it. Any shape still goes anywhere."
-              :disabled="locked"
-              class="form-select text-muted-foreground h-7 w-auto py-0 text-xs"
-              @change="setNotation(($event.target as HTMLSelectElement).value)"
-            >
-              <option value="">Any shapes</option>
-              <option v-for="one in VIEW_NOTATIONS" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
-            </select>
+            <!-- A flow tells steps, in no notation of its own. A button no wider than its icon
+                 until a notation is picked: the row stays short and covers no more of the canvas. -->
+            <Popover v-if="!flowView" v-model:open="notationOpen">
+              <PopoverTrigger as-child>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class="text-muted-foreground h-7 gap-1 px-1.5 text-xs"
+                  :aria-label="notation ? `Notation: ${NOTATION_LABEL[notation]}` : 'Notation'"
+                  :title="notation ? `Drawn as a ${NOTATION_LABEL[notation]}` : 'Notation: draw this view as a UML class diagram'"
+                  :disabled="locked"
+                >
+                  <PencilRulerIcon aria-hidden="true" />
+                  <span v-if="notation">UML</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" class="flex w-64 flex-col gap-2">
+                <select
+                  :value="notation ?? ''"
+                  aria-label="Notation"
+                  class="form-select"
+                  @change="setNotation(($event.target as HTMLSelectElement).value)"
+                >
+                  <option value="">Any shapes</option>
+                  <option v-for="one in VIEW_NOTATIONS" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
+                </select>
+                <p class="text-muted-foreground text-xs">
+                  A hint: it picks the shapes "Add shape" offers first and how the export writes the view. Any shape still goes anywhere.
+                </p>
+              </PopoverContent>
+            </Popover>
           </Panel>
           <CanvasKey
             :kinds="keyKinds"
@@ -2894,7 +2902,21 @@ const umlKey = computed(() => {
             :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
             :uml="umlKey"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" />
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly">
+            <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
+                 not beside the tabs: there, with the notation's button, the row grew over the labels
+                 of connectors near the top of the canvas; the header has no room left on a tablet. -->
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Dependency matrix"
+              title="Dependency matrix: how many connections go from box to box here"
+              :aria-pressed="matrixOpen"
+              @click="matrixOpen = true"
+            >
+              <Grid3x3Icon aria-hidden="true" />
+            </Button>
+          </CanvasControls>
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
           <CanvasToolDrop @drop="onToolDropped" />
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />

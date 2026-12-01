@@ -185,6 +185,12 @@ watch(
   <!-- On a phone above the toolbar of the canvas, which takes the whole width there. -->
   <Panel position="bottom-right" class="max-sm:mb-20!">
     <div class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">
+      <!-- What the editor adds to the ways of looking at the view (the dependency matrix, J88): first,
+           so the zoom and the keys stay where they were. -->
+      <template v-if="$slots.default">
+        <slot />
+        <span class="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />
+      </template>
       <Button variant="ghost" size="icon" aria-label="Zoom out" @click="zoomOut()">
         <MinusIcon aria-hidden="true" />
       </Button>

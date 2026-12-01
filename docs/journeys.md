@@ -2058,14 +2058,14 @@ those steps: "Online Shop: Checkout", step 1. **Deployment**: the nodes it is de
 is not, the card that holds it); a connection opens a view where it is drawn at the box. The
 panel stays open until it is closed.
 
-"Dependency matrix" beside the tabs of the views opens, read-only, the matrix of the box that is
-open, or of the Overview: rows and columns are its boxes (the Overview's are those that stand in
-no other; a deployment node's also what is deployed in it), and a cell says how many connections
-go from the row to the column, its parts' connections included; an empty cell says nothing.
-A cell's tooltip lists those connections, and a press lists them under the matrix: "API to
-Database: Reads from [SQL]", "Orders to Database: Writes to". "Hide empty rows and columns"
-leaves out a row that has no connection going out and a column with none coming in. Nothing in
-it can be changed. On the Overview, "Customer" has 1 connection to "Online Shop".
+"Dependency matrix", with the zoom in the bottom right corner, opens, read-only, the matrix of the
+box that is open, or of the Overview: rows and columns are its boxes (the Overview's are those
+that stand in no other; a deployment node's also what is deployed in it), and a cell says how many
+connections go from the row to the column, its parts' connections included; an empty cell says
+nothing. A cell's tooltip lists those connections, and a press lists them under the matrix: "API
+to Database: Reads from [SQL]", "Orders to Database: Writes to". "Hide empty rows and columns"
+leaves out a row that has no connection going out and a column with none coming in. Nothing in it
+can be changed. On the Overview, "Customer" has 1 connection to "Online Shop".
 
 Deleting a box that is used elsewhere (on another view, or in a flow) asks first and says what
 goes with it, from the same lookup as the delete: "Deletes 2 connections and 1 flow step, and
@@ -2076,7 +2076,7 @@ takes it off 2 views." "Cancel" leaves everything as it was; "Delete" deletes it
 
 Test: `apps/web/e2e/j89-uml-class-diagram.spec.ts`
 
-1. Open the app and pick "UML class diagram" as the notation of the Overview. Open "Add shape".
+1. Open the app, press "Notation" beside the tabs and pick "UML class diagram". Open "Add shape".
 2. From the library "UML" add the class "Order" with the attributes `-id: UUID` and
    `+total: Money [0..1]` and the operation `+place(): Boolean`; the abstract class "Party" with
    `+name: String`; the class "Customer" with `-email: String`.

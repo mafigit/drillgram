@@ -41,8 +41,8 @@ const route = useRoute()
   <!-- On a phone the buttons of the page take a second row: in one they would run off the screen. -->
   <header class="bg-background flex h-12 shrink-0 items-center gap-3 border-b px-3 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1.5">
     <img :src="logo" alt="" class="size-6 rounded-md" />
-    <!-- On a phone the name gives its room to the breadcrumb and the buttons. -->
-    <h1 class="text-sm font-semibold tracking-tight whitespace-nowrap max-sm:sr-only">
+    <!-- On a phone and a tablet the name gives its room to the breadcrumb and the buttons. -->
+    <h1 class="text-sm font-semibold tracking-tight whitespace-nowrap max-lg:sr-only">
       Drillgram
     </h1>
     <!-- Which workspace is open, where one is. -->
@@ -51,10 +51,12 @@ const route = useRoute()
       <WorkspaceMenu />
     </template>
     <span v-if="$slots.default" class="text-border max-sm:hidden" aria-hidden="true">/</span>
-    <div class="min-w-0 flex-1">
+    <div class="min-w-0 flex-1 overflow-hidden">
       <slot />
     </div>
-    <div v-if="$slots.actions" class="contents max-sm:order-last max-sm:flex max-sm:w-full max-sm:items-center max-sm:justify-between">
+    <!-- The page's buttons close together, as one group: the header's gap between each of them
+         took the breadcrumb's room on a tablet. -->
+    <div v-if="$slots.actions" class="flex shrink-0 items-center gap-0.5 max-sm:order-last max-sm:w-full max-sm:justify-between max-sm:gap-0">
       <slot name="actions" />
     </div>
     <!-- What the page is connected to (an agent, J7): beside the theme, so on a phone it takes the

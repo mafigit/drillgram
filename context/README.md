@@ -442,7 +442,10 @@ Project started 2026-11-03.
   ids of their own; nothing stays when the server does not take all). With and without a
   server alike, through the same API, so a workspace also goes from the one to the other.
 - On a phone (J65, 2026-11-26; project `phone` in Playwright): the top bar takes two rows
-  ("Connect agent" in the first, beside the theme: `AppHeader.vue`'s slot `status`), the zoom buttons and the key stand above the canvas toolbar and the key folds away; the view
+  ("Connect agent" in the first, beside the theme: `AppHeader.vue`'s slot `status`); below a
+  wide screen (a tablet) the name "Drillgram" gives its room to the breadcrumb, and the page's
+  buttons stand close together as one group, so every way back in the breadcrumb stays free to
+  press (J3); the zoom buttons and the key stand above the canvas toolbar and the key folds away; the view
   fits itself when it opens with no card in sight and centres a new card that a fit cannot
   show; the label form of a connection keeps its size and stays on the screen at any zoom;
   "Select several" (touch screens only) holds the multi-select key down. The tour speaks of

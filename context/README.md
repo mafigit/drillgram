@@ -185,7 +185,7 @@ Project started 2026-11-03.
   `cardsGrouped` and `groupEdited` (left out, both stay). The frames are drawn in Vue Flow's label
   layer, over the cards; their fills therefore go in the `zoom-pane` slot at `z-index: -1`,
   under the connectors and the cards. A coloured frame without an opacity is filled at 10. Agents
-  and the key know nothing of it yet.
+  set both (J7); the key knows nothing of it yet.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
   on "Close" or with the next change (`composables/useErrors.ts`, `ErrorCards.vue` in `App.vue`).
@@ -499,7 +499,7 @@ Project started 2026-11-03.
   MCP client can be paired with the open workspace. The relay is the Worker or the server
   (`/mcp`), with the same answers (`architecture.md`, "Server").
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
-  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). The sharing dialog gives setup instructions for Claude, Codex
+  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the workspace's change log. See [operations](operations.md#connect-an-mcp-client).
   While a client is connected the window glows at its edge, stronger while a tool call runs
   (`AgentPresence.vue` in `App.vue`), and the router asks before the workspace is left, which

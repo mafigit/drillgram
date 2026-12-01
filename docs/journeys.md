@@ -142,6 +142,13 @@ in the Cloudflare build: the relay is the server, or the Worker.
     deployment node "Cluster" (Kubernetes) with the instances "3". Open "Cluster", place "API"
     and "Queue" there, draw their connection dashed, then change the instances to "1..5". Read
     the diagram and the workspace.
+14. Through MCP, add "Web" and "API". Colour "Web" blue and take the colour off; make its card
+    300 by 160, then try 3000 by 3000. Group "API" as "prod", blue at 40; then no colour at 100.
+    Add the sticky note "Ask legal", stick it on "Web" and take it off. Try to take "Web" off
+    the first view; create the view "Deployment" with the cards and take "Web" off it.
+15. Comment "Is this cached?" on "Web" in the app. Through MCP, read the comments and reply.
+    Comment "Rate limits?" on "API", resolve it, reopen it and delete it; reply to a thread
+    that is not there.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. An overlapping move leaves all cards in place. The PNG is returned as an MCP image.
@@ -158,6 +165,12 @@ person's: a step is refused on a view that is no flow; on the flow each step is 
 order and drawn ("1. Submits the cart [HTTPS]"); the diagram it reads has the steps with their
 ends, the workspace's views say which are flows, and Mermaid writes a sequence diagram. The
 Overview's own diagram keeps the label of the connection and says nothing of the steps.
+Everything a person does to a diagram an agent can do too: colour a card (J70), resize it
+(J68), refused where it reaches another card, colour and fill a frame (J86), stick a note on a
+card and take it off (J69, the diagram it reads says which note is stuck on what), and take a
+card off an added view (J51), never off a first view. It reads the comments (J17), each on its
+box, answers them, comments on a box itself, resolves, reopens and deletes a thread, all as
+"Agent"; a thread that is not there is an error.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -1937,4 +1950,4 @@ frames it stands in and under its cards. From half on, the name stands on the ca
 so that it stays readable. A cloud's frame (J77) keeps its line and its icon and takes the
 colour. Each save is one change, kept over a reload; the SVG export draws the colour and the
 fill. "No colour" gives the frame its own colour back (grey, or its cloud's) and keeps its
-opacity. Not yet: agents (J7) and the key know nothing of a frame's colour.
+opacity. An agent sets both too (J7). Not yet: the key knows nothing of a frame's colour.

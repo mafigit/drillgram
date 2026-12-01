@@ -1,4 +1,4 @@
-import { BOX_SHAPES, COLUMN_KEYS, ELEMENT_KINDS, GROUP_STYLES, LINE_COLOURS, LINE_STYLES, MAX_ICONS, MAX_INSTANCES } from '@drillgram/model'
+import { MAX_COMMENT, BOX_SHAPES, COLUMN_KEYS, ELEMENT_KINDS, FILL_COLOURS, GROUP_STYLES, LINE_COLOURS, LINE_STYLES, MAX_ICONS, MAX_INSTANCES } from '@drillgram/model'
 import { z } from 'zod'
 
 const id = z.string().min(1).max(500)
@@ -9,8 +9,14 @@ const text = z.string().trim().max(20_000)
 const coordinate = z.number().min(-1_000_000).max(1_000_000)
 const position = z.object({ x: coordinate, y: coordinate })
 const frameStyle = z.enum(GROUP_STYLES)
+/** How strongly a frame's colour fills it (J86): 0 none, 100 solid. */
+const frameOpacity = z.number().int().min(0).max(100)
+/** A card's size in canvas pixels (J68). */
+const length = z.number().int().min(40).max(5_000)
 /** What a step of a flow says (J13). */
 const stepText = z.string().trim().min(1).max(1_000)
+/** A comment (J17). */
+const commentText = z.string().trim().min(1).max(MAX_COMMENT)
 /** A step's number in its flow: 1 is the first. */
 const stepNumber = z.number().int().min(1).max(10_000)
 const details = {
@@ -47,6 +53,18 @@ export const agentTools = {
     z.object({ box_id: id, name: name.optional(), ...details })),
   delete_boxes: tool('Delete boxes from the workspace, including their contents and relationships. The change can be undone.',
     z.object({ box_ids: ids })),
+  set_box_color: tool('Fill a box\'s card with a light colour, on every view. Use null for the theme\'s card again (a sticky note: yellow).',
+    z.object({ box_id: id, color: z.enum(FILL_COLOURS).nullable() })),
+  resize_box: tool('Give a visible box\'s card another size on this view, in canvas pixels; its top-left corner stays. '
+    + 'Refused when the card would reach into another card or a frame it does not stand in. The default is 220 by 120.',
+    z.object({ box_id: id, width: length, height: length })),
+  attach_note: tool('Stick a sticky note (a box with the shape stickyNote) on another visible box: it then moves with that box.',
+    z.object({ note_id: id, box_id: id })),
+  detach_note: tool('Take a sticky note off the box it is stuck on; it moves to the nearest free place if it lies over a card.',
+    z.object({ note_id: id })),
+  remove_boxes_from_view: tool('Take boxes off the visible added view only (one made with create_view or create_flow). '
+    + 'A box whose last card this is on the views of its scope is deleted. On a first view use delete_boxes.',
+    z.object({ box_ids: ids })),
   place_box: tool('Put an existing box on the visible view without duplicating it.',
     z.object({ box_id: id, at: position.optional() }), 'add'),
   duplicate_boxes: tool('Copy boxes on the current view, keeping their details but excluding their contents and relationships.',
@@ -70,16 +88,27 @@ export const agentTools = {
     z.object({ relationship_ids: ids })),
   group_boxes: tool('Put boxes in a frame on the visible view. A matching name adds the boxes to that frame. A style draws '
     + 'the frame as AWS, Google Cloud, Azure or Kubernetes draw it; without a name the frame takes its style\'s. Boxes that '
-    + 'make up whole frames put those frames, with the frames in them, inside the new one.',
-    z.object({ box_ids: ids, name: name.optional(), description: short.optional(), style: frameStyle.optional() })
+    + 'make up whole frames put those frames, with the frames in them, inside the new one. A color goes over the style\'s '
+    + 'on its line, name and fill; opacity is how strongly it fills the frame, 0 to 100 (10 when only a color is given).',
+    z.object({
+      box_ids: ids,
+      name: name.optional(),
+      description: short.optional(),
+      style: frameStyle.optional(),
+      color: z.enum(LINE_COLOURS).optional(),
+      opacity: frameOpacity.optional(),
+    })
       .refine((args) => args.name !== undefined || args.style !== undefined, 'Supply a name or a style.')),
-  edit_group: tool('Change a frame on the visible view: its name, description or style (empty: a plain frame), or the frame '
-    + 'it stands in (parent_group_id, empty: none). Omit a field to keep it. A frame never goes in itself or a frame inside it.',
+  edit_group: tool('Change a frame on the visible view: its name, description, style (empty: a plain frame), color (empty: '
+    + 'its own again), opacity (0 to 100), or the frame it stands in (parent_group_id, empty: none). Omit a field to keep '
+    + 'it. A frame never goes in itself or a frame inside it.',
     z.object({
       group_id: id,
       name: name.optional(),
       description: short.optional(),
       style: z.union([frameStyle, z.literal('')]).optional(),
+      color: z.union([z.enum(LINE_COLOURS), z.literal('')]).optional(),
+      opacity: frameOpacity.optional(),
       parent_group_id: z.union([id, z.literal('')]).optional(),
     })),
   ungroup_boxes: tool('Take visible boxes out of their group frames.',
@@ -113,6 +142,19 @@ export const agentTools = {
     z.object({ format: z.enum(['mermaid', 'd2']), text: z.string().min(1).max(200_000) }), 'add'),
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image.',
     z.object({ format: z.enum(['mermaid', 'd2', 'svg', 'png']) }), 'read'),
+  read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
+    + 'thread on a box names it (box_id); a resolved one says who resolved it.', z.object({}), 'read'),
+  add_comment: tool('Comment on the visible view, as Agent: on a box (box_id; the pin goes where the box goes) or at a point '
+    + '(at, canvas pixels). Supply exactly one. Comments are no change of the diagram: undo leaves them alone.',
+    z.object({ text: commentText, box_id: id.optional(), at: position.optional() }).refine(
+      (args) => (args.box_id === undefined) !== (args.at === undefined), 'Supply either a box ID or a point.',
+    ), 'add'),
+  reply_to_comment: tool('Reply to a comment thread by its ID, as Agent.',
+    z.object({ thread_id: id, text: commentText }), 'add'),
+  resolve_comment: tool('Resolve a comment thread (it leaves the canvas), or reopen it with resolved false.',
+    z.object({ thread_id: id, resolved: z.boolean() })),
+  delete_comment: tool('Delete a comment thread with all its replies. This cannot be undone.',
+    z.object({ thread_id: id })),
   read_history: tool('Read positions and descriptions from this workspace change history.',
     z.object({ after: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(50) }), 'read'),
   move_history: tool('Undo, redo, or move to a history position. Position 0 is the initial workspace.',

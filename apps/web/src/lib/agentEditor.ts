@@ -1,5 +1,6 @@
 import {
   EXAMPLE_EDITION,
+  cardSize,
   ROOT_VIEW_ID,
   applyEvent,
   connectable,
@@ -24,6 +25,9 @@ import type { Scene } from '../export/svg'
 import type { AgentTool } from './agentProtocol'
 import { parseDiagramText } from './pastedKind'
 
+/** The name an agent's comments go out under (J17). */
+const AGENT = 'Agent'
+
 export interface AgentEditor {
   store: WorkspaceStore
   workspace: () => Workspace
@@ -34,6 +38,8 @@ export interface AgentEditor {
   showAdded: (before: Set<string>) => string | undefined
   copies: (ids: string[]) => { object: string; at: Point }[]
   arrange: (signal: AbortSignal, boxIds?: string[]) => Promise<void>
+  /** Whether a card may have this size at its place: clear of the opened box's frame and of frames it does not stand in. */
+  fits: (boxId: string, size: { width: number; height: number }) => boolean
   importDiagram: (diagram: Diagram, signal: AbortSignal) => Promise<void>
   exportScene: () => Scene
   travel: (position: number) => Promise<boolean>
@@ -58,6 +64,15 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
   const relationship = (id: string) => {
     const found = model.connections.find((connection) => connection.id === id)
     if (!found) throw new Error(`Unknown relationship: ${id}.`)
+    return found
+  }
+  const note = (id: string) => {
+    visible(id)
+    if (box(id).shape !== 'stickyNote') throw new Error(`Box ${id} is no sticky note.`)
+  }
+  const thread = (id: string) => {
+    const found = store.comments.value.find((item) => item.id === id)
+    if (!found) throw new Error(`Unknown comment thread: ${id}.`)
     return found
   }
   const group = (id: string) => {
@@ -117,6 +132,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         positions: view.positions,
         sizes: view.sizes ?? {},
         groups: view.groups ?? [],
+        attached: view.attached ?? {},
         connections: model.connections.filter(({ id }) => connections.has(id)),
         ...(view.flow && { flow: { steps: stepsOf(view, workspace) } }),
       }
@@ -151,6 +167,40 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'delete_boxes':
       tool.args.box_ids.forEach(box)
       return commit({ type: 'objectsRemoved', objects: tool.args.box_ids })
+    case 'set_box_color': {
+      const { box_id: id, color } = tool.args
+      box(id)
+      return commit({ type: 'objectFilled', object: id, ...(color && { colour: color }) })
+    }
+    case 'resize_box': {
+      const { box_id: id, width, height } = tool.args
+      visible(id)
+      const size = { width, height }
+      const event = { type: 'cardResized', view: viewId, object: id, size } as const
+      const planned = applyEvent(workspace, event).views.find((item) => item.id === viewId)!
+      const same = cardSize(view, id).width === width && cardSize(view, id).height === height
+      if (!same && (planned === view || !editor.fits(id, size))) {
+        throw new Error('At that size the card would reach into another card or a frame; it keeps its size.')
+      }
+      return commit(event)
+    }
+    case 'attach_note': {
+      const { note_id: noteId, box_id: id } = tool.args
+      note(noteId)
+      visible(id)
+      if (noteId === id || box(id).shape === 'stickyNote') throw new Error('A sticky note sticks on a box that is no sticky note.')
+      return commit({ type: 'noteAttached', view: viewId, note: noteId, object: id })
+    }
+    case 'detach_note': {
+      note(tool.args.note_id)
+      if (view.attached?.[tool.args.note_id] === undefined) throw new Error('That sticky note is not stuck on a box.')
+      return commit({ type: 'noteDetached', view: viewId, note: tool.args.note_id })
+    }
+    case 'remove_boxes_from_view': {
+      if (!view.name) throw new Error('This is the first view of its scope: use delete_boxes here.')
+      tool.args.box_ids.forEach(visible)
+      return commit({ type: 'cardsRemoved', view: viewId, objects: tool.args.box_ids })
+    }
     case 'place_box': {
       const { box_id: id, at } = tool.args
       box(id)
@@ -226,24 +276,24 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       tool.args.relationship_ids.forEach(relationship)
       return commit({ type: 'connectionsRemoved', connections: tool.args.relationship_ids })
     case 'group_boxes': {
-      const { box_ids: objects, description, style } = tool.args
+      const { box_ids: objects, description, style, color, opacity } = tool.args
       const name = tool.args.name ?? GROUP_STYLE[style!].label
       if (groupable(workspace, viewId, objects).length !== objects.length) {
         throw new Error('These boxes cannot all be grouped on this view.')
       }
-      return commit({ type: 'cardsGrouped', view: viewId, objects, name, what: description, style }, () => ({
+      return commit({ type: 'cardsGrouped', view: viewId, objects, name, what: description, style, colour: color, opacity }, () => ({
         ...editor.view().groups?.find((item) => item.name === name),
       }))
     }
     case 'edit_group': {
-      const { group_id: id, name, description, style, parent_group_id: parent } = tool.args
+      const { group_id: id, name, description, style, color, opacity, parent_group_id: parent } = tool.args
       const old = group(id)
       if (parent) {
         group(parent)
         if (framesWithin(view.groups ?? [], id).has(parent)) throw new Error('A frame cannot stand in itself or in a frame inside it.')
       }
       return commit({
-        type: 'groupEdited', view: viewId, group: id, name: name ?? old.name, what: description ?? old.type ?? '', style, parent,
+        type: 'groupEdited', view: viewId, group: id, name: name ?? old.name, what: description ?? old.type ?? '', style, parent, colour: color, opacity,
       })
     }
     case 'ungroup_boxes':
@@ -332,6 +382,38 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       const png = await pngOfSvg(svg)
       return { file_name, format, png_base64: toBase64(await png.arrayBuffer()) }
     }
+    case 'read_comments':
+      return {
+        threads: store.comments.value.map(({ card, ...thread }) => ({ ...thread, ...(card && { box_id: card.object }) })),
+      }
+    case 'add_comment': {
+      const { text, box_id: on, at } = tool.args
+      if (on !== undefined) visible(on)
+      const size = on === undefined ? undefined : cardSize(view, on)
+      const offset = size && { x: size.width / 2, y: size.height / 2 }
+      const place = on === undefined ? at! : { x: view.positions[on]!.x + offset!.x, y: view.positions[on]!.y + offset!.y }
+      const id = crypto.randomUUID()
+      store.comment({
+        type: 'started', thread: id, comment: crypto.randomUUID(), view: viewId, at: place,
+        ...(on !== undefined && { card: { object: on, offset: offset! } }), author: AGENT, text,
+      })
+      return { id, view: viewId, ...(on !== undefined && { box_id: on }) }
+    }
+    case 'reply_to_comment': {
+      thread(tool.args.thread_id)
+      store.comment({ type: 'replied', thread: tool.args.thread_id, comment: crypto.randomUUID(), author: AGENT, text: tool.args.text })
+      return { changed: true }
+    }
+    case 'resolve_comment': {
+      const found = thread(tool.args.thread_id)
+      if (Boolean(found.resolved) === tool.args.resolved) return { changed: false }
+      store.comment(tool.args.resolved ? { type: 'resolved', thread: found.id, author: AGENT } : { type: 'reopened', thread: found.id })
+      return { changed: true }
+    }
+    case 'delete_comment':
+      thread(tool.args.thread_id)
+      store.comment({ type: 'deleted', thread: tool.args.thread_id })
+      return { changed: true }
     case 'read_history': {
       const { log, cursor, states } = store.history.value
       const { after, limit } = tool.args

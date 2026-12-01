@@ -389,6 +389,10 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
     showAdded,
     copies: copyPlacements,
     arrange,
+    fits: (id, size) => {
+      const at = view.value.positions[id]
+      return at !== undefined && frameStaysClear(id, at, size) && groupFramesStayClear(view.value, { [id]: { ...at, ...size } })
+    },
     importDiagram: bringDiagram,
     exportScene,
     travel: async (position) => (await travel(position, true)) ?? false,

@@ -41,7 +41,11 @@ postgresql:
   resources: {}
 
 externalDatabase:
-  # Used when postgresql.enabled is false. Key: url.
+  # Used when postgresql.enabled is false. Either a Secret with the whole address (key: url) ...
   existingSecret: ""
+  # ... or the address without a login, and a Secret with the login (keys: username and
+  # password), as a database operator writes it.
+  url: ""
+  credentialsSecret: ""
   # Optional Secret with ca.crt for a private CA.
   caSecret: ""

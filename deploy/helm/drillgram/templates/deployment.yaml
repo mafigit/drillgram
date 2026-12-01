@@ -64,11 +64,31 @@ spec:
                   name: {{ required "Set postgresql.existingSecret to a Secret with a password key" .Values.postgresql.existingSecret | quote }}
                   key: password
             {{- else }}
+            {{- with .Values.externalDatabase }}
+            {{- if and .existingSecret .url }}
+            {{- fail "Set externalDatabase.existingSecret or externalDatabase.url, not both" }}
+            {{- else if .url }}
+            - name: DRILLGRAM_DATABASE_URL
+              value: {{ .url | quote }}
+            # The driver takes the login from these where the address has none.
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "Set externalDatabase.credentialsSecret to a Secret with username and password keys" .credentialsSecret | quote }}
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .credentialsSecret | quote }}
+                  key: password
+            {{- else }}
             - name: DRILLGRAM_DATABASE_URL
               valueFrom:
                 secretKeyRef:
-                  name: {{ required "Set externalDatabase.existingSecret to a Secret with a url key" .Values.externalDatabase.existingSecret | quote }}
+                  name: {{ required "Set externalDatabase.existingSecret to a Secret with a url key, or externalDatabase.url and externalDatabase.credentialsSecret" .existingSecret | quote }}
                   key: url
+            {{- end }}
+            {{- end }}
             {{- end }}
           {{- with .Values.envFrom }}
           envFrom:

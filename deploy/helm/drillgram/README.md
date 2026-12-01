@@ -69,6 +69,16 @@ helm upgrade --install drillgram "$chart" -n drillgram --wait --timeout 5m \
   --set externalDatabase.existingSecret=drillgram-external-db
 ```
 
+If a database operator gives you the login as a Secret with `username` and `password` keys,
+pass the address without a login and name that Secret. Drillgram takes the login from it.
+
+```sh
+helm upgrade --install drillgram "$chart" -n drillgram --wait --timeout 5m \
+  --set postgresql.enabled=false \
+  --set externalDatabase.url='postgres://postgres.example.org:5432/drillgram?sslmode=require' \
+  --set externalDatabase.credentialsSecret=drillgram-db-login
+```
+
 If your database uses a private CA, create a Secret with the `ca.crt` key. Set
 `externalDatabase.caSecret` to its name. Then set `sslrootcert=/etc/drillgram/db-ca/ca.crt` in the URL.
 

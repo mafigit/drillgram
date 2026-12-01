@@ -233,7 +233,7 @@ Project started 2026-11-03.
   `uml` data (a classifier with its attributes, operations and literals; a relationship with its
   ends), whatever its kind: a C4 container can be a class, a piece of code becomes one in its
   form. `validateWorkspace` checks only the form of the data; UML's rules will be hints. A view
-  may have a notation ("UML class diagram", the select beside its tabs): "Add shape" opens on
+  may have a notation ("UML class diagram", the button beside its tabs): "Add shape" opens on
   the library "UML" (Class, Interface, Enumeration, Data Type), and the Mermaid export writes a
   `classDiagram`, which the import reads back (the view it lands on takes the notation). The
   form has a row per feature as UML writes it (`+place(items: Item [*]): Order`); the card is a

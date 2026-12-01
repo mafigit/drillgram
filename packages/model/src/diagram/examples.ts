@@ -29,7 +29,7 @@ export const EXAMPLE_EDITION = 2
  * Builds a workspace through the model's own editing functions, so an example can never hold
  * something the editor could not have made. Every step fails loudly if the model refuses it.
  */
-class Builder {
+export class Builder {
   workspace = emptyWorkspace()
 
   /** Add a new object to a view at a place; returns its id. */

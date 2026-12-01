@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { EXAMPLES, exampleWorkspace } from '@drillgram/model'
 import { NOTICE, forLightGround, library } from '../../tech-icons.vite'
 
 describe('the drawing of an icon that is served', () => {
@@ -126,5 +127,18 @@ describe('the notice that goes out with the icons', () => {
 
   it('says that theSVG, which gathered and passes them on, is under MIT itself', () => {
     expect(NOTICE).toContain('Copyright (c) 2025 thesvg.org')
+  })
+})
+
+// J90: the examples of the catalogue draw with icons the app ships, and only those.
+describe('the icons of the examples', () => {
+  const allow = JSON.parse(readFileSync(new URL('../../tech-icons.allow.json', import.meta.url), 'utf8')) as { icons: Record<string, Record<string, string[]>> }
+  const shipped = new Set(Object.values(allow.icons).flatMap((licences) => Object.values(licences).flat()))
+
+  it('are all among those the app ships', () => {
+    for (const example of EXAMPLES) {
+      const ws = exampleWorkspace(example.id)!
+      for (const object of ws.model.objects) for (const icon of object.icons ?? []) expect(shipped.has(icon), `${example.name}: ${object.name} (${icon})`).toBe(true)
+    }
   })
 })

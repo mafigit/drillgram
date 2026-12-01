@@ -193,6 +193,11 @@ test('J7 An agent reuses boxes, exports images and removes diagram content', asy
   const call = toolCaller(client)
 
   try {
+    // Any example of the catalogue by its id (J90); without one, the bookshop.
+    await call('load_example', { example: 'gcp-gke' })
+    await expect(editor.element('checkout')).toBeVisible()
+    await expect(editor.group('shop-cluster')).toBeVisible()
+    await call('move_history', { action: 'go_to', position: 0 })
     await call('load_example')
     await expect(editor.element('Web Shop')).toBeVisible()
     await call('move_history', { action: 'go_to', position: 0 })

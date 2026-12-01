@@ -17,6 +17,45 @@ spec:
             check:
               ($error != null): true
               (contains($stderr, 'externalDatabase.existingSecret')): true
+    - name: refuses an external database address without the Secret of its login
+      try:
+        - script:
+            content: |
+              helm template drillgram "$CHART" --set postgresql.enabled=false \
+                --set externalDatabase.url=postgres://db.example.org:5432/drillgram
+            check:
+              ($error != null): true
+              (contains($stderr, 'externalDatabase.credentialsSecret')): true
+    - name: refuses an external database given in both ways at once
+      try:
+        - script:
+            content: |
+              helm template drillgram "$CHART" --set postgresql.enabled=false \
+                --set externalDatabase.existingSecret=external-db \
+                --set externalDatabase.url=postgres://db.example.org:5432/drillgram \
+                --set externalDatabase.credentialsSecret=external-login
+            check:
+              ($error != null): true
+              (contains($stderr, 'not both')): true
+    - name: takes an external database's login from a Secret of username and password
+      try:
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              set -e
+              helm template drillgram "$CHART" --set postgresql.enabled=false \
+                --set externalDatabase.url='postgres://db.example.org:5432/drillgram?sslmode=require' \
+                --set externalDatabase.credentialsSecret=external-login >login.yaml
+              grep -A1 'name: DRILLGRAM_DATABASE_URL' login.yaml \
+                | grep -q 'value: "postgres://db.example.org:5432/drillgram?sslmode=require"'
+              grep -A4 'name: PGUSER' login.yaml | grep -q 'name: "external-login"'
+              grep -A4 'name: PGUSER' login.yaml | grep -q 'key: username'
+              grep -A4 'name: PGPASSWORD' login.yaml | grep -q 'name: "external-login"'
+              grep -A4 'name: PGPASSWORD' login.yaml | grep -q 'key: password'
+              kubectl -n "$NAMESPACE" apply --dry-run=server -f login.yaml
+              rm login.yaml
     - name: refuses an Ingress without a host
       try:
         - script:

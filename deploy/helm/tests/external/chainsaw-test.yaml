@@ -130,3 +130,55 @@ spec:
             check:
               ($error == null): true
               (contains($stdout, '1')): true
+    # As a database operator hands it out: the address in one place, the login in a Secret of
+    # its own, which the release cannot put into an address.
+    - name: takes the login from a Secret of username and password, and keeps the data
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: external-login
+              stringData:
+                username: drillgram
+                password: test/db:p@ss%word
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+              - name: DATABASE
+                value: ($database)
+            content: |
+              helm upgrade drillgram "$CHART" --namespace "$NAMESPACE" --wait --timeout 4m \
+                --set-string image.repository="$IMAGE_REPOSITORY" --set-string image.tag="$IMAGE_TAG" \
+                --set postgresql.enabled=false \
+                --set-string externalDatabase.url="postgres://postgres.$DATABASE:5432/external?sslmode=disable" \
+                --set externalDatabase.credentialsSecret=external-login
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: drillgram
+              status:
+                availableReplicas: 1
+                updatedReplicas: 1
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: ../signed-in.sh 'curl -fsS -b "$COOKIE" "$APP/api/workspaces" >/dev/null'
+        - script:
+            env:
+              - name: DATABASE
+                value: ($database)
+            content: kubectl -n "$DATABASE" exec postgres -- psql -U drillgram -d external -tAc 'SELECT count(*) FROM users'
+            check:
+              ($error == null): true
+              (contains($stdout, '1')): true
+      catch:
+        - podLogs:
+            selector: app.kubernetes.io/instance=drillgram
+            tail: 100
+        - events: {}

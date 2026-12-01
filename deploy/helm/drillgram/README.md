@@ -101,6 +101,14 @@ proxy terminates TLS, set `publicUrl` to the full public address.
 Use `envFrom` to pass additional `DRILLGRAM_*` variables from a Secret or ConfigMap. This includes
 OpenID Connect, proxy and JWT sign-in. See the [server environment variables](https://github.com/mafigit/drillgram/blob/main/context/operations.md#the-server).
 
+If a platform's proxy expects a fixed Service and labels, set the release name (Service and
+`app.kubernetes.io/instance`), `nameOverride` (`app.kubernetes.io/name`) and `service.port`.
+The pod listens on 8080 either way. Set them at install: a selector cannot change later.
+
+```sh
+helm upgrade --install app "$chart" -n drillgram --set nameOverride=app --set service.port=80
+```
+
 If you use a private image registry, configure `imagePullSecrets` with a list of Kubernetes
 Secret references. To use your own build, set `image.repository` and `image.tag`.
 

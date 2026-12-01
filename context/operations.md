@@ -70,12 +70,13 @@ and shared sessions (`/signal/<room>`), both WebSockets the server keeps in memo
 runs one replica, and a new release (a new pod) ends the sessions that were open. Its Ingress
 gives WebSockets an hour with ingress-nginx's annotations (the defaults of
 `ingress.annotations`); another controller needs its own (the chart's README). `stunUrl` is
-`DRILLGRAM_STUN_URL`.
+`DRILLGRAM_STUN_URL`. For a platform that expects a fixed Service, `nameOverride` and `service.port`
+rename the label and the Service port; the pod keeps 8080.
 
 The chart's tests are [Chainsaw](https://kyverno.github.io/chainsaw) tests in
 `deploy/helm/tests`, a folder each, each in a namespace of its own: `rendering` (lint, the
 settings the chart refuses, an HTTPS setup the cluster takes, the Ingress's timeouts, one
-replica, `stunUrl`), `bundled` (the admin signs in; the app's files, `/sw.js` asked for anew
+replica, `stunUrl`, `nameOverride` and `service.port`), `bundled` (the admin signs in; the app's files, `/sw.js` asked for anew
 each time and no app page for a missing `/assets/` file; a WebSocket to the agent's socket and
 to a room; `/mcp` refuses who has no token (`app-check.sh`); a workspace survives a restart of
 the PostgreSQL pod) and `external` (a PostgreSQL in another namespace; no StatefulSet or volume

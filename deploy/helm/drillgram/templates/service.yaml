@@ -9,5 +9,5 @@ spec:
     {{- include "drillgram.appSelector" . | nindent 4 }}
   ports:
     - name: http
-      port: 8080
+      port: {{ .Values.service.port }}
       targetPort: http

@@ -3,6 +3,13 @@ image:
   # Defaults to the chart's appVersion.
   tag: ""
 imagePullSecrets: []
+# The app.kubernetes.io/name label of every object. Changing it on an installed release
+# fails: a Deployment's and a StatefulSet's selector cannot change.
+nameOverride: ""
+
+service:
+  # The pod always listens on 8080.
+  port: 8080
 
 admin:
   # Keys: email and password. Set to "" to omit password-based bootstrap.

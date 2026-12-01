@@ -43,10 +43,14 @@ test('J65 Every button of the top bar is on the screen, and the way back can be 
 test('J65 Nothing on the canvas lies under its toolbar', async ({ page, editor }) => {
   await editor.open()
   await loadExample(page)
-  for (const name of ['Zoom out', 'Zoom in', 'Fit to screen', 'Keyboard shortcuts']) {
+  // With the zoom, the matrix, the tags, the graph, the tree and the decisions (J88, J12, J98, J101).
+  const toolbar = page.getByRole('toolbar', { name: 'Diagram tools' })
+  const names = ['Zoom out', 'Zoom in', 'Fit to screen', 'Keyboard shortcuts', 'Dependency matrix', 'Tags and perspectives', 'Model graph', 'Model tree', 'Decisions']
+  for (const name of names) {
     const button = page.getByRole('button', { name, exact: true })
     expect(await editor.onScreen(button), name).toBe(true)
     expect(await editor.reachable(button), name).toBe(true)
+    expect(await editor.outOfSight([button], { toolbar }), name).toEqual([])
   }
   // The key folds away on a phone; open, all of it can be read.
   await page.getByRole('button', { name: 'Key', exact: true }).tap()

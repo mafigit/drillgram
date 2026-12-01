@@ -167,3 +167,22 @@ test('J98 The graph and the tree in the viewer, read-only', async ({ page, edito
   await expect(viewer.title).toHaveText('Overview')
   expect(consoleErrors).toEqual([])
 })
+
+// The graph and the tree stand with the zoom beside the matrix, the tags and the decisions (J88,
+// J12, J101): together they must not run under the toolbar of the canvas, which grows while a
+// card is selected, nor under each other, on a desktop and on a tablet (a phone: J65).
+test('J98 The buttons beside the zoom keep clear of the toolbar and of each other, with a card selected', async ({ page, editor }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Load an example' }).click()
+  await editor.element('Web Shop').click()
+  await expect(editor.element('Web Shop').getByRole('button', { name: 'Edit' })).toBeVisible()
+  const toolbar = page.getByRole('toolbar', { name: 'Diagram tools' })
+  await expect(toolbar.getByRole('button', { name: 'Delete' })).toBeEnabled()
+  const names = ['Dependency matrix', 'Tags and perspectives', 'Model graph', 'Model tree', 'Decisions', 'Zoom out', 'Zoom in', 'Fit to screen', 'Keyboard shortcuts']
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  for (const name of names) {
+    const others = Object.fromEntries(names.filter((other) => other !== name).map((other) => [`button "${other}"`, button(other)]))
+    expect(await editor.outOfSight([button(name)], { toolbar, ...others }), name).toEqual([])
+    expect(await editor.reachable(button(name)), name).toBe(true)
+  }
+})

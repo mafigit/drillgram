@@ -40,7 +40,7 @@ import {
   notesOn,
   boxesAround,
   connectable,
-  EXAMPLE_EDITION,
+  exampleNamed,
   groupable,
   breadcrumb,
   cardSize,
@@ -105,6 +105,7 @@ import ClearWorkspace from './ClearWorkspace.vue'
 import ExportMenu from './ExportMenu.vue'
 import FullScreenButton from './FullScreenButton.vue'
 import ImportMenu from './ImportMenu.vue'
+import ExampleCatalogue from './ExampleCatalogue.vue'
 import HistoryPanel from './HistoryPanel.vue'
 import HintsPanel from './HintsPanel.vue'
 import { useHints } from '../composables/useHints'
@@ -602,12 +603,45 @@ function onQuickMenuPick(key: string, at: Point) {
   }
 }
 
-/** Fill an empty workspace with the made-up bookshop, to have something to look at. */
-function loadExample() {
-  dispatch({ type: 'exampleLoaded', edition: EXAMPLE_EDITION })
+/** Fill an empty workspace with an example (J90), the made-up bookshop unless another is named. */
+function loadExample(id = 'bookshop') {
+  const example = exampleNamed(id)
+  if (!example) return
+  dispatch({ type: 'exampleLoaded', example: example.id, edition: example.edition })
   // Far too big for the screen at full size: asking for its last card makes the canvas fit it all.
   const last = Object.keys(view.value.positions).at(-1)
   if (last) added.value = { id: last, whole: true }
+}
+
+// The catalogue of examples (J90). An example fills this workspace when it is empty, and else
+// comes in a workspace of its own, which opens: what is here is never touched.
+const showCatalogue = ref(false)
+const addingExample = ref<string>()
+const catalogueHere = computed(() => workspace.value.model.objects.length === 0)
+async function addExample(id: string) {
+  const example = exampleNamed(id)
+  if (!example || addingExample.value !== undefined || locked.value) return
+  if (catalogueHere.value) {
+    showCatalogue.value = false
+    // The Overview's first view, where the example shows all of itself.
+    if (viewId.value !== ROOT_VIEW_ID) await router.push(viewPath(ROOT_VIEW_ID, ROOT_VIEW_ID))
+    loadExample(id)
+    return
+  }
+  if (guest) {
+    showError('An example goes into an empty workspace here: this one is shared with you. Add it in a workspace of your own.')
+    return
+  }
+  addingExample.value = id
+  try {
+    const made = await workspaceList.fromExample(example)
+    showCatalogue.value = false
+    await router.push(`/w/${made.id}`)
+  } catch (failure) {
+    showError(failureText(failure))
+  } finally {
+    addingExample.value = undefined
+  }
 }
 
 // What this browser kept from before the app had a server (lib/localWorkspace.ts): offered on a
@@ -2565,7 +2599,10 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 // Export: the diagram as the canvas shows it, every card, connector and frame, wherever the view is
 // panned to. A connector runs along its route to the cards' outlines, as canvas/ConnectionEdge.vue draws it.
 /** The diagrams as they are now, for the viewer (J80), opening on the one on screen. */
-const { workspaces } = useWorkspaces()
+const workspaceList = useWorkspaces()
+const { workspaces } = workspaceList
+/** Made with an example (J90): it opens with all of it on the screen, as the example of J21 does. */
+const openWhole = workspaceList.opensWhole(workspaceKey)
 function viewerFile(): DiagramFile {
   const name = store.name ?? workspaces.value.find((known) => known.id === workspaceKey)?.name ?? title.value
   return { name, view: viewId.value, workspace: workspace.value }
@@ -2757,7 +2794,7 @@ const umlKey = computed(() => {
             >{{ comments.pins.value.length }}</span
           >
         </Button>
-        <ImportMenu :bring="bringDiagram" :disabled="locked" />
+        <ImportMenu :bring="bringDiagram" :disabled="locked" @examples="showCatalogue = true" />
         <!-- To empty a shared workspace is for the one who shares it. -->
         <ClearWorkspace :disabled="locked || !canClear || guest" @clear="clearWorkspace" />
         </template>
@@ -2905,7 +2942,7 @@ const umlKey = computed(() => {
             :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
             :uml="umlKey"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly">
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :open-whole="openWhole">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->
@@ -3229,9 +3266,12 @@ const umlKey = computed(() => {
           v-if="workspace.model.objects.length === 0 && !locked"
           variant="outline"
           class="pointer-events-auto"
-          @click="loadExample"
+          @click="loadExample()"
         >
           Load an example
+        </Button>
+        <Button v-if="workspace.model.objects.length === 0 && !locked" variant="outline" class="pointer-events-auto" @click="showCatalogue = true">
+          Browse examples
         </Button>
         <Button v-if="workspace.model.objects.length === 0 && !locked" variant="outline" class="pointer-events-auto" @click="tour?.start()">
           Take the tour
@@ -3304,6 +3344,7 @@ const umlKey = computed(() => {
         </div>
       </Teleport>
 
+      <ExampleCatalogue v-model:open="showCatalogue" :here="catalogueHere" :adding="addingExample" @add="addExample" />
       <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" />
 
       <div

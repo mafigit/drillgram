@@ -16,7 +16,7 @@ which else starts over every empty workspace; J63 is about a browser that has no
 
 A fourth project, `browser-only`, runs against the app built to run without a server (J62), in
 desktop Chromium: J62 itself and, of the journeys above it, those about what a workspace keeps
-(J2, J4, J31, J43, J58), the tour (J63), the two that need a place of the site that is no file
+(J2, J4, J31, J43, J58, J90), the tour (J63), the two that need a place of the site that is no file
 there, the Cloudflare Worker (an agent, J7; working together, J19), and a workspace as a file
 (J64). J71 is about this build alone. There "open the app" means a browser that never
 ran it.
@@ -116,7 +116,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
    a selection. Create a view, rename it, and drill into a box.
 7. Import a Mermaid diagram and export the active view. Undo and redo the import. Read the
    workspace and history, then reload.
-8. In an empty workspace, load the example and return to history position zero. Attach an
+8. In an empty workspace, load the example "Microservices on GKE" by its id (J90) and return to
+   history position zero; load the example and return to history position zero. Attach an
    icon, copy a box, place an existing box on a new view, and export SVG and PNG. Remove the
    view, a group, a relationship and a box.
 9. Start sharing, add a box and open it. Make a workspace "Other" and press "Stay". Press
@@ -2107,3 +2108,32 @@ form and stays code ("Go struct"). All is kept over a reload. The Mermaid export
 way); imported, it gives the same classes, compartments and ends, and the view it lands on
 takes the notation. Mermaid has no role names: they are not written. Not yet: the SVG and PNG
 draw a classifier as a plain card, D2 and PlantUML write no class diagram.
+
+## J90 Start from an example of the catalogue
+
+Test: `apps/web/e2e/j90-example-catalogue.spec.ts`. Also on the project `browser-only`.
+
+1. Open the app and press "Browse examples".
+2. Look at the catalogue; press "Add" on "Three-tier web app" (AWS).
+3. Look at the Overview, then its view "Page request". Go back to "Structure" and undo.
+4. Add a software system "Online Shop". Press "Import", then "Examples", and add "Web app on
+   Cloud Run" (Google Cloud). Reload.
+5. Add "Web app on Cloud Run" once more from "Import", then go back to "My workspace" in the
+   workspace menu.
+6. Add every example of the catalogue, one after the other.
+
+Expected: the catalogue ("Examples") has a section for each kind of drawing, "C4", "AWS" and
+"Google Cloud", and in it the examples: "Bookshop" (the example of J21, every diagram of C4);
+"Three-tier web app", "Serverless API" and "Data lake"; "Web app on Cloud Run", "Microservices
+on GKE" and "Analytics pipeline". Each says in a sentence what it shows and names its views. An
+example is a whole set to build on: the AWS and Google Cloud ones are drawn with the cloud's own
+icons (J76), in that cloud's frames inside each other (J77, J79): an AWS Cloud, a Region, a VPC,
+Availability Zones and subnets; a project, a region, a VPC network, a subnet and, for GKE, a
+cluster with namespaces. Each has a flow (J13) of what happens along its connections.
+Into an empty workspace the example comes as one change, all of it on the screen as in J21;
+undo takes it out and the catalogue is offered again. Into a workspace that has something, the
+example comes in a workspace of its own, named after it ("Web app on Cloud Run (Google
+Cloud)"), which opens; the workspace that was open keeps what it had. The same example once
+more is another workspace ("Web app on Cloud Run (Google Cloud) 2"). Every example opens with
+every card and frame on the screen, no connection left to a frame, and nothing said wrong. An
+agent loads any of them by its id (`load_example`, J7).

@@ -1,4 +1,5 @@
 import {
+  EXAMPLES,
   MAX_COMMENT,
   BOX_SHAPES,
   COLUMN_KEYS,
@@ -67,6 +68,9 @@ const umlEnd = z.object({
 const umlRelationship = z.object({
   metaclass: z.enum(UML_RELATIONSHIPS), source: umlEnd.optional(), target: umlEnd.optional(),
 }).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box.')
+/** An example of the catalogue (J90), by its id. */
+const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
+const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
 const details = {
   description: text.optional(),
   technology: short.optional(),
@@ -200,7 +204,8 @@ export const agentTools = {
     z.object({ view_id: id })),
   arrange_diagram: tool('Arrange the visible diagram or a selection of at least two boxes with the editor layout engine.',
     z.object({ box_ids: ids.optional() })),
-  load_example: tool('Load the example bookshop into an empty workspace as one undoable edit.', z.object({}), 'add'),
+  load_example: tool(`Load an example of the catalogue into an empty workspace as one undoable edit: a whole set of diagrams to build on. The examples: ${exampleList}. Without one, the C4 bookshop.`,
+    z.object({ example: exampleId.optional() }), 'add'),
   import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram or D2 text into the visible diagram as one undoable edit.',
     z.object({ format: z.enum(['mermaid', 'd2']), text: z.string().min(1).max(200_000) }), 'add'),
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image.',

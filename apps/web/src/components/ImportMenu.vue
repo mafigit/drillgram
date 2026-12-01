@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ExternalLinkIcon, FileCodeIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon, UploadIcon } from '@lucide/vue'
+import { ExternalLinkIcon, FileCodeIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon, UploadIcon } from '@lucide/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { d2Format, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard } from '@drillgram/model'
 import { parseDiagramText } from '../lib/pastedKind'
@@ -18,6 +18,8 @@ const props = defineProps<{
   bring: (diagram: Diagram) => Promise<void>
   disabled?: boolean
 }>()
+/** The catalogue of examples (J90) was asked for: the editor opens it. */
+const emit = defineEmits<{ examples: [] }>()
 
 const FORMATS: { format: DiagramFormat; hint: string; accept: string; icon: typeof FileCodeIcon; example: string }[] = [
   {
@@ -181,6 +183,14 @@ async function bring() {
           <StickyNoteIcon class="text-muted-foreground size-4" aria-hidden="true" />
           <span class="font-medium">Miro</span>
           <span class="text-muted-foreground ml-auto text-xs">Copied items, or a board</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+          @select="emit('examples')"
+        >
+          <LibraryBigIcon class="text-muted-foreground size-4" aria-hidden="true" />
+          <span class="font-medium">Examples</span>
+          <span class="text-muted-foreground ml-auto text-xs">C4, AWS, Google Cloud</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenuPortal>

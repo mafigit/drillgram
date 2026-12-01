@@ -337,6 +337,20 @@ Project started 2026-11-03.
   `exampleLoaded` says which one it loaded, and one without, as logged before, replays the
   first. The changes after it name views and connections by the ids the example gave out
   (`view-1`, `c38`), so an edition only adds, at the end, and an old log keeps its own.
+- Catalogue of examples (J90): "Browse examples" on an empty workspace, and "Examples" in the
+  Import menu at any time, open `ExampleCatalogue.vue`: the examples of
+  `packages/model/src/diagram/catalogue.ts` (`EXAMPLES`) by group, C4 (the bookshop), AWS
+  (three-tier web app, serverless API, data lake) and Google Cloud (Cloud Run, GKE, analytics
+  pipeline). The cloud ones (`cloudExamples.ts`) are boxes with the shape Icon and the cloud's
+  own icons, in that cloud's frames nested on the Overview, placed by hand, plus a flow of the
+  Overview each. An example fills an empty workspace as one change (`exampleLoaded` with
+  `example`, its id, and its `edition`; without `example` it is the bookshop, as logged before
+  the catalogue); into a workspace that has something it goes into a new workspace named
+  "<name> (<group>)", numbered when taken (`useWorkspaces().fromExample`, a log of that one
+  change), which opens fitted whole (`opensWhole`, `CanvasControls`' `openWhole`). An agent
+  names it in `load_example`. Every example is checked in `catalogue.spec.ts`: valid, no card
+  on another or in a frame it is not in, no frame across another, icons on the allow list
+  (`tech-icons.spec.ts`).
 - Focus (J22): clicking a card keeps it, its connectors and the cards at their other ends clear
   and fades the rest; its connectors show which way they run, dots flowing from source to
   target (still with reduced motion). Clicking the empty canvas ends it.

@@ -35,6 +35,8 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
   browser or on another server.
 - **A tour**: the first visit offers a tour of three minutes through all of this, on an
   example.
+- **Examples to build on**: a catalogue of whole sets: a bookshop in every C4 diagram, three
+  AWS architectures and three on Google Cloud, drawn with the clouds' own icons and frames.
 - **Sign-in your way**: a password, single sign-on (OpenID Connect), or the proxy in front of
   the server says who you are, by a header or a signed token, as Grafana does it.
 

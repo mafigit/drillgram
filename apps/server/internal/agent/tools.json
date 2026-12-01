@@ -2147,11 +2147,24 @@
   },
   {
     "name": "load_example",
-    "description": "Load the example bookshop into an empty workspace as one undoable edit.",
+    "description": "Load an example of the catalogue into an empty workspace as one undoable edit: a whole set of diagrams to build on. The examples: bookshop (C4: Bookshop), aws-three-tier (AWS: Three-tier web app), aws-serverless (AWS: Serverless API), aws-data-lake (AWS: Data lake), gcp-cloud-run (Google Cloud: Web app on Cloud Run), gcp-gke (Google Cloud: Microservices on GKE), gcp-analytics (Google Cloud: Analytics pipeline). Without one, the C4 bookshop.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
-      "properties": {}
+      "properties": {
+        "example": {
+          "type": "string",
+          "enum": [
+            "bookshop",
+            "aws-three-tier",
+            "aws-serverless",
+            "aws-data-lake",
+            "gcp-cloud-run",
+            "gcp-gke",
+            "gcp-analytics"
+          ]
+        }
+      }
     },
     "annotations": {
       "readOnlyHint": false,

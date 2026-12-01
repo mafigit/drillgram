@@ -55,3 +55,19 @@ describe('check_diagram', () => {
     expect(agentTools.check_diagram.effect).toBe('read')
   })
 })
+
+// J90: an agent loads any example of the catalogue by its id; without one, the bookshop.
+describe('load_example', () => {
+  it('takes the id of an example of the catalogue, or none', () => {
+    expect(agentTools.load_example.schema.safeParse({}).success).toBe(true)
+    for (const id of ['bookshop', 'aws-three-tier', 'aws-serverless', 'aws-data-lake', 'gcp-cloud-run', 'gcp-gke', 'gcp-analytics']) {
+      expect(agentTools.load_example.schema.safeParse({ example: id }).success, id).toBe(true)
+    }
+    expect(agentTools.load_example.schema.safeParse({ example: 'azure' }).success).toBe(false)
+  })
+
+  it('names the examples in what it tells the agent', () => {
+    expect(agentTools.load_example.description).toContain('aws-serverless')
+    expect(agentTools.load_example.description).toContain('Microservices on GKE')
+  })
+})

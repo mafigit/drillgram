@@ -62,6 +62,8 @@ export function relayLink(deps: { key: CryptoKey; send: (data: string) => void }
   /** No more to say: closed here. Gone: the other side is, nothing arrives or leaves any more. */
   let closed = false
   let gone = false
+  /** What arrived and is being read: it is taken before the end is said. */
+  let reading = 0
 
   const link: Link = {
     send(message) {
@@ -80,21 +82,30 @@ export function relayLink(deps: { key: CryptoKey; send: (data: string) => void }
   return {
     link,
     received(data) {
-      if (typeof data !== 'string') return
+      if (typeof data !== 'string' || gone) return
+      reading++
       receiving = receiving.then(async () => {
-        if (closed || gone) return
         try {
+          if (closed) return
           const text = join(await unseal(deps.key, data))
           if (text !== undefined) link.onMessage?.(JSON.parse(text))
         } catch {
           // Not sealed with the key of this session: somebody without the whole link.
+        } finally {
+          reading--
         }
       })
     },
     closed() {
       if (gone) return
       gone = true
-      if (!closed) link.onClose?.()
+      // The host's goodbye comes just before the server's word that the host went; reading it
+      // takes a moment (it is sealed), and it says more: that the session is over, not lost.
+      const end = () => {
+        if (!closed) link.onClose?.()
+      }
+      if (reading === 0) end()
+      else receiving = receiving.then(end)
     },
     flushed: () => sending,
   }

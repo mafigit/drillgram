@@ -1,7 +1,7 @@
 [
   {
     "name": "read_diagram",
-    "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends. title is the C4 title, type and scope (\"Container View: Shop\"); view.diagram_type the C4 diagram type read off what the view shows (none inside a plain box). key lists the entries of its key (every kind, shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.",
+    "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. title is the C4 title, type and scope (\"Container View: Shop\"); view.diagram_type the C4 diagram type read off what the view shows (none inside a plain box). key lists the entries of its key (every kind, shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -18,7 +18,7 @@
   },
   {
     "name": "read_workspace",
-    "description": "List all boxes, relationships and views in this workspace; a view of kind flow lists its steps. Use the returned IDs in editing tools.",
+    "description": "List all boxes, relationships and views in this workspace; a view of kind flow lists its steps. Use the returned IDs in editing tools. A box deployed in deployment nodes lists them all in deployed_in.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1019,7 +1019,7 @@
   },
   {
     "name": "remove_boxes_from_view",
-    "description": "Take boxes off the visible added view only (one made with create_view or create_flow). A box whose last card this is on the views of its scope is deleted. On a first view use delete_boxes.",
+    "description": "Take boxes off the visible added view only (one made with create_view or create_flow). A box whose last card this is on the views of its scope is deleted. On a first view use delete_boxes; but on the view inside a deployment node, boxes deployed there come off as that one instance, and stay elsewhere.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1050,7 +1050,7 @@
   },
   {
     "name": "place_box",
-    "description": "Put an existing box on the visible view without duplicating it.",
+    "description": "Put an existing box on the visible view without duplicating it. Inside a deployment node a container or software system is deployed there: one more instance, its other deployments stay (one deployment view per environment).",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",

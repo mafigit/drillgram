@@ -275,7 +275,7 @@ Project started 2026-11-03.
   before take every container and system on it, `withDeployments`; `deployedIn`, `holdsCard`). A connection between containers runs, one level up, between the nodes they are
   deployed in (`liftedConnections`). Nothing of a node comes onto the Overview or around a
   structure diagram's frame by itself; its own diagram has neighbours like any box's, each as
-  where it runs: the node it is deployed in, or itself (`chainFor`); a software system made of
+  where it runs: the node it is deployed in, or itself (`chainsFor`); a software system made of
   containers brings none for its own connections. A card around the frame can be deployed:
   "Add existing object" offers it (`placeableObjects`) and puts it into the frame. The cards the
   view put around a frame by itself (`View.around`) go again when no connection brings them any
@@ -283,8 +283,24 @@ Project started 2026-11-03.
   through the view each level was opened from: its first view when that shows the box, else an
   added one that does ("Overview: Deployment"). A node's first view is called "Deployment" and
   titled "Deployment: <node>". Delete takes a deployed container's card off
-  the node. Mermaid's export writes a node as a container, D2's as a "Deployment Node"; an agent
-  adds one with `add_box` (kind `deploymentNode`).
+  the node. Mermaid's export writes a node as a container on a structure diagram, D2's as a
+  "Deployment Node"; an agent adds one with `add_box` (kind `deploymentNode`).
+- Environments (J91, 2026-12-01; C4 chapter 8: one deployment diagram per environment): the same
+  container or software system is put in nodes of several environments, or of one (two regions);
+  each placement on a node's first view is an instance (`deploymentsOf`), and delete takes off only
+  that one. A node's environment is the view its outermost node stands on ("Overview:
+  Development", "Overview: Live"; the first added one in the order of the views, `environmentOf`).
+  Every diagram draws a connection between the cards holding its ends' instances of that
+  environment, one line per pair (`endCards`, `liftedConnections`), and a node's diagram gets
+  around its frame only neighbours of its environment (`chainsFor`); a container deployed in no
+  node of it brings none. "Where used" and the agent's `read_diagram`/`read_workspace`
+  (`deployed_in`) list every node. Mermaid's export of a deployment view is a `C4Deployment`
+  (`deploymentDiagramOfView`): nodes nested as `Deployment_Node`, the instance count at the end
+  of the description ("[x1..10]"), instances as `Container`/`System`, relationships between
+  instances of one environment; read back, its containers and systems are instances of the
+  workspace's boxes of the same kind and name (`importDeployment`). D2 writes the view's cards.
+  An agent deploys once more with `place_box` and takes one instance off with
+  `remove_boxes_from_view` on the node's first view.
 - Instance counts (J84): a deployment node's `instances` ("1..10", at most 20 characters, one
   line, no bracket: `tidyInstances`), in its form beside the technology, drawn "x1..10" at the
   bottom right of its card and after the kind on the frame of its diagram. D2 writes it after the

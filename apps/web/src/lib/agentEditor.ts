@@ -6,6 +6,8 @@ import {
   checkWorkspace,
   connectable,
   dependencyMatrix,
+  deploymentDiagramOfView,
+  deploymentsOf,
   describeEvent,
   findUsages,
   diagramOfView,
@@ -86,6 +88,11 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     if (!found) throw new Error(`Unknown comment thread: ${id}.`)
     return found
   }
+  /** A box as the reads give it: where it is deployed, every node (J91), when anywhere. */
+  const deployedIn = <T extends { id: string }>(object: T) => {
+    const nodes = deploymentsOf(workspace, object.id)
+    return nodes.length > 0 ? { ...object, deployed_in: nodes } : object
+  }
   const group = (id: string) => {
     const found = view.groups?.find((item) => item.id === id)
     if (!found) throw new Error(`Unknown group on this view: ${id}.`)
@@ -151,7 +158,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return {
         ...diagramOfView(workspace, viewId),
         view: viewSummary(view),
-        boxes: model.objects.filter(({ id }) => placed.has(id)),
+        boxes: model.objects.filter(({ id }) => placed.has(id)).map(deployedIn),
         positions: view.positions,
         sizes: view.sizes ?? {},
         groups: view.groups ?? [],
@@ -164,7 +171,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'read_workspace':
       return {
         active_view_id: viewId,
-        boxes: model.objects,
+        boxes: model.objects.map(deployedIn),
         relationships: model.connections,
         views: workspace.views.map((item) => ({ ...viewSummary(item), ...(item.flow && { steps: stepsOf(item, workspace) }) })),
       }
@@ -256,8 +263,12 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return commit({ type: 'noteDetached', view: viewId, note: tool.args.note_id })
     }
     case 'remove_boxes_from_view': {
-      if (!view.name) throw new Error('This is the first view of its scope: use delete_boxes here.')
       tool.args.box_ids.forEach(visible)
+      // On a node's first view an instance deployed there comes off; the box and its other instances stay (J91).
+      const instances = view.deployed ?? []
+      if (!view.name && !tool.args.box_ids.every((id) => instances.includes(id))) {
+        throw new Error('This is the first view of its scope: use delete_boxes here, or take off only boxes deployed in this node.')
+      }
       return commit({ type: 'cardsRemoved', view: viewId, objects: tool.args.box_ids })
     }
     case 'place_box': {
@@ -453,7 +464,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       const file_name = fileName(viewTitle(workspace, viewId), format)
       if (format === 'mermaid' || format === 'd2') {
         // A flow (J13) as a sequence diagram.
-        return { file_name, format, text: textOf(diagramOfView(workspace, viewId), format, flowSequence(workspace, viewId)) }
+        return { file_name, format, text: textOf(diagramOfView(workspace, viewId), format, flowSequence(workspace, viewId), deploymentDiagramOfView(workspace, viewId)) }
       }
       const svg = await svgOf(editor.exportScene())
       if (format === 'svg') return { file_name, format, text: svg }

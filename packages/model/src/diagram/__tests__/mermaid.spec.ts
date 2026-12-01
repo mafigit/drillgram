@@ -170,7 +170,8 @@ describe('mermaidFormat', () => {
       expect(error.line).toBe(2)
     })
 
-    it.each(['C4Dynamic', 'C4Deployment', 'flowchart TD', 'C4Code'])(
+    // C4Deployment is read since J91 (mermaid-deployment.spec.ts); a Deployment_Node outside one is not.
+    it.each(['C4Dynamic', 'flowchart TD', 'C4Code'])(
       'throws on the unsupported header %j',
       (header) => {
         const error = errorOf(() => mermaidFormat.parse(`%% x\n${header}\n`))

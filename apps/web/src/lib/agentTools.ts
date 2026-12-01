@@ -91,11 +91,11 @@ function tool<S extends z.ZodType>(description: string, schema: S, effect: Effec
 /** The MCP input schemas also define the messages the Worker sends to the tab. */
 export const agentTools = {
   read_diagram: tool('Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. '
-    + 'On a flow, its numbered steps with their ends. title is the C4 title, type and scope ("Container View: Shop"); view.diagram_type '
+    + 'On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. title is the C4 title, type and scope ("Container View: Shop"); view.diagram_type '
     + 'the C4 diagram type read off what the view shows (none inside a plain box). key lists the entries of its key (every kind, '
     + 'shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.', z.object({}), 'read'),
   read_workspace: tool('List all boxes, relationships and views in this workspace; a view of kind flow lists its steps. '
-    + 'Use the returned IDs in editing tools.', z.object({}), 'read'),
+    + 'Use the returned IDs in editing tools. A box deployed in deployment nodes lists them all in deployed_in.', z.object({}), 'read'),
   find_usages: tool('Find where a box is used: the views it stands on (as: card, around another box\'s frame, deployed in '
     + 'a node, or lifted where a box holding it carries its relationships one level up), its relationships in and out '
     + 'including those of its parts, the flows whose steps go through it with the step numbers, and the deployment nodes '
@@ -128,9 +128,11 @@ export const agentTools = {
   detach_note: tool('Take a sticky note off the box it is stuck on; it moves to the nearest free place if it lies over a card.',
     z.object({ note_id: id })),
   remove_boxes_from_view: tool('Take boxes off the visible added view only (one made with create_view or create_flow). '
-    + 'A box whose last card this is on the views of its scope is deleted. On a first view use delete_boxes.',
+    + 'A box whose last card this is on the views of its scope is deleted. On a first view use delete_boxes; '
+    + 'but on the view inside a deployment node, boxes deployed there come off as that one instance, and stay elsewhere.',
     z.object({ box_ids: ids })),
-  place_box: tool('Put an existing box on the visible view without duplicating it.',
+  place_box: tool('Put an existing box on the visible view without duplicating it. Inside a deployment node a container or '
+    + 'software system is deployed there: one more instance, its other deployments stay (one deployment view per environment).',
     z.object({ box_id: id, at: position.optional() }), 'add'),
   duplicate_boxes: tool('Copy boxes on the current view, keeping their details but excluding their contents and relationships.',
     z.object({ box_ids: ids }), 'add'),

@@ -14,6 +14,8 @@ type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type ElementDetails = { description?: string; technology?: string; external?: boolean }
 export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'Viewer'
 export type DiagramKind = 'System Landscape' | 'Free-form'
+/** What a marker of hints on a card or a line is called: "Hint: …", or "2 hints: …" (J87). */
+const HINT_MARK = /^(Hint|\d+ hints): /
 
 export class DiagramEditor {
   readonly canvas: Locator
@@ -687,6 +689,52 @@ export class DiagramEditor {
 
   get timeline(): Locator {
     return this.page.getByRole('slider', { name: 'Timeline' })
+  }
+
+  /** The count of hints in the header (J87): "3 hints", "1 hint", "No hints" or "Hints off". */
+  get hintCount(): Locator {
+    return this.page.getByRole('button', { name: /^(\d+ hints?|No hints|Hints off)$/ })
+  }
+
+  /** The panel the count opens: the hints of the workspace and its rule sets. */
+  get hintsPanel(): Locator {
+    return this.page.getByRole('complementary', { name: 'Hints' })
+  }
+
+  /** The hints in the panel, one line each. */
+  get hints(): Locator {
+    return this.hintsPanel.getByRole('list', { name: 'Hints found' }).getByRole('listitem')
+  }
+
+  /** Open the hints: press the count in the header. */
+  async openHints(): Promise<void> {
+    await this.hintCount.click()
+    await expect(this.hintsPanel).toBeVisible()
+  }
+
+  /** Press a hint in the panel: its view opens with its card or line. */
+  async goToHint(text: string): Promise<void> {
+    await this.hints.filter({ hasText: text }).getByRole('button', { name: text }).click()
+  }
+
+  /** Ignore a hint where it is ("Ignore here"). */
+  async ignoreHint(text: string): Promise<void> {
+    await this.hints.filter({ hasText: text }).getByRole('button', { name: 'Ignore here' }).click()
+  }
+
+  /** The switch of a rule set in the hints panel ("C4 rules"). */
+  ruleSet(name: string): Locator {
+    return this.hintsPanel.getByRole('switch', { name: `${name} rules` })
+  }
+
+  /** The marker of hints on a card: pressed, it opens the hints. */
+  hintMark(name: string): Locator {
+    return this.element(name).getByRole('button', { name: HINT_MARK })
+  }
+
+  /** Every marker of hints on the canvas, on cards and on lines. */
+  get hintMarks(): Locator {
+    return this.canvas.getByRole('button', { name: HINT_MARK })
   }
 
   /**

@@ -45,3 +45,13 @@ describe('flow tools', () => {
     for (const name of ['edit_flow_step', 'move_flow_step', 'delete_flow_step'] as const) expect(agentTools[name].effect).toBe('edit')
   })
 })
+
+// Hints (J87): what breaks the rules of the notation a diagram uses, for an agent to fix.
+describe('check_diagram', () => {
+  it('checks the workspace, or one view by its id, and changes nothing', () => {
+    expect(agentTools.check_diagram.schema.parse({})).toEqual({})
+    expect(agentTools.check_diagram.schema.parse({ view_id: 'inside-Shop' })).toEqual({ view_id: 'inside-Shop' })
+    expect(agentTools.check_diagram.schema.safeParse({ view_id: '' }).success).toBe(false)
+    expect(agentTools.check_diagram.effect).toBe('read')
+  })
+})

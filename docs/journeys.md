@@ -152,6 +152,10 @@ in the Cloudflare build: the relay is the server, or the Worker.
 16. Behind a proxy that names the user (an MCP portal), open the sharing dialog and tick "Let
     agents in whenever Drillgram is open here". An agent the proxy names, with no token, adds
     "Payment Service". Reload; the agent adds "Online Shop". Untick it, stop sharing and reload.
+17. Through MCP, add the plain box "Note" and check the diagram. Add the software system "Shop"
+    (described), open it and add the container "API" (described, no technology). Check the
+    workspace, the view inside "Shop", the Overview and a view that is not there. Give "API"
+    the technology "Go" and check again.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -174,7 +178,12 @@ Everything a person does to a diagram an agent can do too: colour a card (J70), 
 card and take it off (J69, the diagram it reads says which note is stuck on what), and take a
 card off an added view (J51), never off a first view. It reads the comments (J17), each on its
 box, answers them, comments on a box itself, resolves, reopens and deletes a thread, all as
-"Agent"; a thread that is not there is an error.
+"Agent"; a thread that is not there is an error. It checks the diagrams as the editor does
+(`check_diagram`, J87): with plain boxes alone no rule set is in use and nothing is said; then
+C4's rule set, on, and the hint that "API" has no technology, with its rule, its severity and the
+box it is about, for the workspace and for the view it stands on, none for the Overview; a view
+that is not there is an error. With the technology the hint is gone, in its answer and on the
+canvas.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -1963,3 +1972,37 @@ fill. "No colour" gives the frame its own colour back (grey, or its cloud's) and
 opacity. An agent sets both too (J7). The key, on the canvas and in the export, lists a
 coloured frame by its look and colour, drawn so ("Group, blue", "VPC (AWS), orange"), instead
 of its plain or cloud entry, which stays only while a frame without a colour has that look.
+
+## J87 Hints when a diagram breaks the rules of its notation
+
+Test: `apps/web/e2e/j87-notation-hints.spec.ts`
+
+1. Open the app, add the software system "Shop" (described). Open it and add the container
+   "API" (described, no technology).
+2. Press the count of hints in the header. Go back to the Overview and press the hint.
+3. Give "API" the technology "Go" in its form.
+4. In another workspace: "Shop" with the containers "Web" and "API" (described, with their
+   technology), connected without a label. Open the hints, press the hint about the label and
+   type "Calls". Press "Ignore here" on the hint about the technology, reload, then undo.
+5. In another: the plain boxes "Web" and "API", connected without a label; then the container
+   "Queue", with nothing said. Open the hints, switch "C4 rules" off, reload, and on again.
+
+Expected: soft, like MagicDraw's model validation but light. A rule set belongs to a shape
+library (C4 today; UML and OCL constraints register into the same engine later), checks only the
+boxes of its own library and the lines between two of them, and is on only while the workspace
+uses its shapes: plain boxes and flowchart shapes never get a hint, and without a C4 shape the
+header has no count. A hint never refuses an edit and never shows an error card: it is a small
+marker on the card or the line ("Hint: …", one marker for several, "2 hints: …"), listed in the
+key, and the count in the header ("1 hint", "3 hints", "No hints", "Hints off"). The count opens
+the panel "Hints": one line per hint saying what is wrong and why ("Container 'API' has no
+technology: C4 asks for one on every container"); pressing it opens the view and selects the
+card, or opens the line's label to be typed. The technology clears the hint at once, in the
+marker, the count and the list. C4's rules (docs/agents/c4.md): a relationship without a label;
+one between containers without a technology; a container or component without a technology;
+an element without a description; an infrastructure or deployment node on a view that is no
+deployment view; a container in no software system, a component in no container; a person or
+software system on a Container or Component diagram connected to nothing on it. "Ignore here"
+takes a hint away for that element (and that view, for a hint about a place); the panel's switch
+turns a rule set off and on for the workspace. Both are changes of the workspace: in the history,
+undone like any, kept over a reload and seen by whoever shares it. Hints are worked out after an
+edit, off the page's thread. An agent checks the same (J7).

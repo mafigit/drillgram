@@ -543,6 +543,47 @@ test('J7 An agent reads comments, answers them, comments itself and resolves the
   }
 })
 
+test('J7 An agent checks the diagrams against the rules of their notation and fixes what it is told', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // Plain boxes: no notation, nothing to say.
+    await call('add_box', { name: 'Note' })
+    expect(await call('check_diagram')).toEqual({ rule_sets: [], hints: [] })
+
+    const shop = await call('add_box', { name: 'Shop', kind: 'softwareSystem', description: 'Sells books' })
+    await call('open_view', { inside_box_id: shop.id })
+    const api = await call('add_box', { name: 'API', kind: 'container', description: 'Serves the shop' })
+    const hint = {
+      rule: 'c4.technology',
+      rule_set: 'c4',
+      severity: 'info',
+      box_id: api.id,
+      message: "Container 'API' has no technology: C4 asks for one on every container",
+    }
+    expect(await call('check_diagram')).toEqual({ rule_sets: [{ id: 'c4', name: 'C4', on: true }], hints: [hint] })
+    // One view: what stands on it, or is about it.
+    expect(await call('check_diagram', { view_id: `inside-${shop.id}` })).toMatchObject({ hints: [hint] })
+    expect(await call('check_diagram', { view_id: 'landscape' })).toMatchObject({ hints: [] })
+    expect((await client.callTool({ name: 'check_diagram', arguments: { view_id: 'nowhere' } })).isError).toBe(true)
+    await expect(editor.hintMark('API')).toBeVisible()
+
+    await call('edit_box', { box_id: api.id, technology: 'Go' })
+    expect(await call('check_diagram')).toMatchObject({ hints: [] })
+    await expect(editor.hintMark('API')).toHaveCount(0)
+    await expect(editor.hintCount).toHaveAccessibleName('No hints')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 function toolCaller(client: Client) {
   return async (name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
     const response = await client.callTool({ name, arguments: args })

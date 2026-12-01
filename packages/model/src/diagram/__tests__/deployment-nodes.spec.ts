@@ -6,6 +6,7 @@ import {
   ROOT_VIEW_ID,
   addObject,
   addView,
+  breadcrumb,
   connect,
   connectable,
   diagramOfView,
@@ -71,8 +72,9 @@ describe('a deployment node', () => {
     const ws = deployment()
     expect(cards(openView(ws, 'view-1'), 'view-1')).toEqual(['Datacentre'])
     expect(cards(openView(ws, 'inside-Datacentre'), 'inside-Datacentre')).toEqual(['db01', 'web01'])
-    expect(cards(openView(ws, 'inside-web01'), 'inside-web01')).toEqual(['API'])
-    expect(cards(openView(ws, 'inside-db01'), 'inside-db01')).toEqual(['Database'])
+    // Each with what it is connected to around its frame, as where that runs.
+    expect(cards(openView(ws, 'inside-web01'), 'inside-web01')).toEqual(['API', 'db01'])
+    expect(cards(openView(ws, 'inside-db01'), 'inside-db01')).toEqual(['Database', 'web01'])
   })
 
   it('holds the containers deployed in it in its frame, and only on its own diagram', () => {
@@ -117,14 +119,47 @@ describe('a deployment node', () => {
     validateWorkspace(ws)
   })
 
-  it('brings no neighbours around its frame: what stands in it is what was put there', () => {
+  it('brings its neighbours around its frame as any box does, each where it runs', () => {
     let ws = deployment()
+    // An external system the API calls, deployed nowhere: it stands as itself.
     ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Payments', { external: true })
-    ws = connect(ws, ROOT_VIEW_ID, 'OnlineShop', 'Payments', 'Charges through')
     ws = openView(ws, 'inside-OnlineShop')
+    ws = placeObject(ws, 'inside-OnlineShop', 'Payments')
     ws = connect(ws, 'inside-OnlineShop', 'API', 'Payments', 'Charges through')
-    expect(cards(openView(ws, 'inside-web01'), 'inside-web01')).toEqual(['API'])
-    expect(cards(openView(ws, 'inside-Datacentre'), 'inside-Datacentre')).toEqual(['db01', 'web01'])
+    // A gateway in another node in front of the API: it stands as that node.
+    ws = addObject(ws, 'view-1', 'deploymentNode', 'Cloud')
+    ws = drillDown(ws, 'view-1', 'Cloud')!.workspace
+    ws = addObject(ws, 'inside-Cloud', 'infrastructureNode', 'Gateway')
+    ws = placeObject(ws, 'inside-Cloud', 'API')
+    ws = connect(ws, 'inside-Cloud', 'Gateway', 'API', 'Forwards to')
+    ws = removeCards(ws, 'inside-Cloud', ['API'])
+    // On a node's diagram: the external system, the node of the gateway, and the node the database runs in.
+    expect(cards(openView(ws, 'inside-web01'), 'inside-web01')).toEqual(['API', 'Cloud', 'Payments', 'db01'])
+    expect(liftedConnections(openView(ws, 'inside-web01'), 'inside-web01')).toEqual(
+      expect.arrayContaining([
+        { from: 'API', to: 'db01', connections: [expect.objectContaining({ id: 'c1' })] },
+        { from: 'Cloud', to: 'API', connections: [expect.objectContaining({ label: 'Forwards to' })] },
+      ]),
+    )
+    // One level up the database is inside: no card for it.
+    expect(cards(openView(ws, 'inside-Datacentre'), 'inside-Datacentre')).toEqual(['Cloud', 'Payments', 'db01', 'web01'])
+    // A structure diagram gets no deployment node around its frame.
+    expect(cards(openView(ws, 'inside-OnlineShop'), 'inside-OnlineShop')).toEqual(['API', 'Database', 'Payments'])
+    validateWorkspace(openView(openView(ws, 'inside-web01'), 'inside-Datacentre'))
+  })
+
+  it('leads the breadcrumb back through the view each node was opened from', () => {
+    const ws = deployment()
+    expect(breadcrumb(ws, 'inside-web01')).toEqual([
+      { viewId: 'view-1', label: 'Overview: Deployment' },
+      { viewId: 'inside-Datacentre', label: 'Data centre' },
+      { viewId: 'inside-web01', label: 'web-01' },
+    ])
+    // A system on the Overview's own diagram: back to that one, as before.
+    expect(breadcrumb(ws, 'inside-OnlineShop')).toEqual([
+      { viewId: ROOT_VIEW_ID, label: 'Overview' },
+      { viewId: 'inside-OnlineShop', label: 'Online Shop' },
+    ])
   })
 
   it('lets the card of a deployed container be taken off its diagram, the container staying in its system', () => {

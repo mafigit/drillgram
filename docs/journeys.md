@@ -1861,7 +1861,7 @@ Test: `apps/web/e2e/j83-deployment-nodes.spec.ts`
    the "Deployment Node" "Data centre" (Hetzner).
 3. Open "Data centre" and add the deployment nodes "web-01" (Ubuntu) and "db-01" (Ubuntu).
 4. Open "web-01" and add the existing "API" to it. Go back to "Data centre", open "db-01" and add
-   the existing "Database". Go back to "Data centre".
+   the existing "Database". Go back to "Data centre", open "web-01" again and go back.
 5. Go to the Overview's "Structure", open "Online Shop" there; go back up.
 6. Reload the page. Open "Data centre", then "web-01", and delete "API" there; undo.
 
@@ -1870,7 +1870,11 @@ execution environment) is in the "C4" tab beside the Infrastructure Node. Its ca
 "Deployment node: Hetzner" and has an "Open" button like any box; the key lists "Deployment
 Node" on a diagram that has one. Opened, it is the frame around what stands in it, one level
 deeper each time: inside "Data centre" the cards "web-01" and "db-01"; inside "web-01" the
-container "API" itself, in the frame: deployed there, not copied. On "Data centre" the
+container "API" itself, in the frame: deployed there, not copied. Around the frame stands what
+is connected to what stands in it, as any box's diagram has it, each as where it runs: inside
+"web-01" the card "db-01" outside the frame, "API to db-01: Reads from and writes to [SQL]"; on a
+structure diagram no deployment node comes so. The breadcrumb leads back through the view each
+node was opened from: inside "Data centre" its first entry is "Overview: Deployment". On "Data centre" the
 connection made between the containers runs between the nodes they are deployed in: "web-01 to
 db-01: Reads from and writes to [SQL]". "Deployment" shows "Data centre" as one card and no line.
 A deployment node never comes onto a diagram by itself: not on the Overview's "Structure",

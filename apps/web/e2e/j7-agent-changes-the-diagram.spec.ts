@@ -552,7 +552,8 @@ function toolCaller(client: Client) {
   }
 }
 
-test('J7 Behind a proxy, an agent reaches the open tab without a token, and the tab lets it in by itself', async ({ editor, page, account, consoleErrors }) => {
+test('J7 Behind a proxy, an agent reaches the open tab without a token, and the tab lets it in by itself', async ({ editor, page, account, server, consoleErrors }) => {
+  test.skip(!server, 'The Worker has no users: no proxy names one there')
   // The proxy (an MCP portal) names the user, to the page and to the agent alike.
   const named = { 'X-WEBAUTH-USER': account.email }
   await page.setExtraHTTPHeaders(named)

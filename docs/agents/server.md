@@ -30,6 +30,9 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   of the session, which a pooler in transaction mode would keep on another connection.
 - **SQL lives in `internal/store` only**, with `$1` parameters, never a text put together from
   what a request sent.
+- **The tests talk to the database as behind a pooler in transaction mode**
+  (`default_query_exec_mode=exec`): no prepared statements, so a parameter's type is its Go
+  type. JSON goes as a `string`; `[]byte` is `bytea`.
 - **The server does not read a log entry.** It keeps what the editor sends and gives it back in
   order; what an entry means is `@drillgram/model`'s to say (`applyEvent`). The server's part is
   who may append, and that nobody appends after an entry they have not seen (`after`, 409).

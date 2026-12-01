@@ -185,7 +185,9 @@ func (s *Store) Append(ctx context.Context, workspaceID, userID string, after in
 		}
 		batch := &pgx.Batch{}
 		for i, entry := range entries {
-			batch.Queue("INSERT INTO workspace_log (workspace_id, seq, user_id, entry) VALUES ($1, $2, $3, $4)", workspaceID, after+int64(i)+1, userID, []byte(entry))
+			// A string, not []byte: without prepared statements (a pooler in transaction mode)
+			// pgx sends []byte as bytea, which jsonb refuses.
+			batch.Queue("INSERT INTO workspace_log (workspace_id, seq, user_id, entry) VALUES ($1, $2, $3, $4)", workspaceID, after+int64(i)+1, userID, string(entry))
 		}
 		return tx.SendBatch(ctx, batch).Close()
 	})

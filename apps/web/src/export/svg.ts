@@ -452,11 +452,13 @@ function card(card: SceneCard, options: SvgOptions): string {
     ),
   )
   const type = cardType(card)
+  // With an instance count the type keeps clear of it on both sides, still in the middle (J84).
+  const countRoom = card.instances ? 2 * (measure(`x${card.instances}`, FONT.type) + 8) : 0
   if (type) parts.push(
     text({
       x: middle,
       y: bottom + CARD.typeLine / 2,
-      text: truncate(type, inner, FONT.type, measure),
+      text: truncate(type, inner - countRoom, FONT.type, measure),
       font: FONT.type,
       size: 10,
       weight: 400,

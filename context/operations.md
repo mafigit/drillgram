@@ -187,6 +187,8 @@ The tools let it:
 - Arrange the diagram or specific boxes. Load the example into an empty workspace.
 - Import Mermaid C4, Mermaid flowcharts and D2. Export Mermaid, D2, SVG and PNG.
 - Read the change history, undo, redo or jump to a history position.
+- Find where a box is used (`find_usages`) and read the dependency matrix of a box or of the
+  Overview (`read_dependency_matrix`).
 
 Select **Stop sharing** in Drillgram to end access.
 

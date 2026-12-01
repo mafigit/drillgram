@@ -68,6 +68,8 @@ export interface CanvasActions {
   resizing: (objectId: string, box: { x: number; y: number; width: number; height: number } | undefined) => void
   /** Make a copy of an object, beside it. */
   copy: (objectId: string) => void
+  /** Show where an object is used (J88): its views, connections, flows and deployment. */
+  whereUsed: (objectId: string) => void
   /** Take a sticky note off the card it is stuck on. */
   detach: (noteId: string) => void
   /** Fill an object's card with a colour; none: the theme's card again. */

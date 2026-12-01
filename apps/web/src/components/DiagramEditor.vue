@@ -19,6 +19,7 @@ import {
   Redo2Icon,
   Trash2Icon,
   GroupIcon,
+  Grid3x3Icon,
   XIcon,
   UngroupIcon,
   Undo2Icon,
@@ -69,6 +70,11 @@ import {
   viewTitle,
   viewsOf,
   LINE_STYLES,
+  deletionImpact,
+  dependencyMatrix,
+  findUsages,
+  findViewInside,
+  impactText,
 } from '@drillgram/model'
 import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { GROUP_STYLE } from './canvas/groupStyles'
@@ -82,6 +88,7 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import AddObjectForm from './AddObjectForm.vue'
 import AppHeader from './AppHeader.vue'
@@ -99,6 +106,10 @@ import ShapePicker from './ShapePicker.vue'
 import ShareMenu from './ShareMenu.vue'
 import TourGuide from './TourGuide.vue'
 import ViewTabs from './ViewTabs.vue'
+import UsagesPanel from './UsagesPanel.vue'
+import type { ShownUsages } from './UsagesPanel.vue'
+import DependencyMatrix from './DependencyMatrix.vue'
+import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
 import type { ShownStep } from './FlowSteps.vue'
 import GroupForm from './GroupForm.vue'
@@ -460,6 +471,65 @@ function goTo(objectId: string) {
   else router.push(viewPath(on, ROOT_VIEW_ID))
 }
 
+// Where used (J88): a card's "Where used" opens the panel of its box in the top right corner. An
+// entry opens its view with the card that stands for the box selected. Read-only, so also locked.
+const usagesOf = ref<string>()
+const usagesShown = computed<ShownUsages | undefined>(() => {
+  const id = usagesOf.value
+  const ws = workspace.value
+  const found = id === undefined ? undefined : findUsages(ws, id)
+  if (id === undefined || !found) return undefined
+  const names = (part: string) => (part === id ? undefined : objectName(part))
+  const how = { card: undefined, around: 'Around the frame', deployed: 'Deployed here' } as const
+  return {
+    name: objectName(id),
+    views: found.views.map((entry) => ({
+      view: entry.view,
+      title: entry.title,
+      how: entry.as === 'lifted' ? `As ${objectName(entry.card)}` : how[entry.as],
+      card: entry.card,
+    })),
+    connections: found.connections.map(({ connection, direction, end, other, view, card }) => ({
+      id: connection.id,
+      outgoing: direction === 'outgoing',
+      text: `${objectName(other)}${connection.label ? `: ${connection.label}` : ''}${connection.technology ? ` [${connection.technology}]` : ''}`,
+      ...(names(end) && { part: names(end) }),
+      ...(view !== undefined && { view, card }),
+    })),
+    flows: found.flows,
+    deployment: found.deployment.map((node) => ({ node, name: objectName(node), view: findViewInside(ws, node)?.id, card: id })),
+  }
+})
+
+function showUsages(objectId: string) {
+  usagesOf.value = objectId
+  showHistory.value = false
+  showComments.value = false
+  showHints.value = false
+}
+
+/** Open a view with a card selected, brought to the middle; an entry of "Where used" was pressed. */
+function goToCard(on: string, objectId: string | undefined) {
+  selectNext = objectId === undefined ? [] : [objectId]
+  if (objectId !== undefined) found.value = { id: objectId }
+  if (on === viewId.value) rebuildNodes()
+  else router.push(viewPath(on, ROOT_VIEW_ID))
+}
+
+// The dependency matrix (J88) of the box that is open, or of the Overview: read-only.
+const matrixOpen = ref(false)
+const matrix = computed(() => {
+  if (!matrixOpen.value) return undefined
+  const ws = workspace.value
+  const scope = view.value.scope
+  const of = dependencyMatrix(ws, scope)
+  return {
+    title: scope === undefined ? 'Overview' : objectName(scope),
+    boxes: of.boxes.map((id) => ({ id, name: objectName(id) })),
+    cells: of.cells.map<MatrixCellShown>((cell) => ({ from: cell.from, to: cell.to, lines: cell.connections.map((c) => saysConnection(c).says) })),
+  }
+})
+
 // The quick menu: a right-click on the empty canvas offers the shapes picked last (the plain box
 // before any), around the pointer, and the new card lands there, its middle on the point.
 const quickMenuAt = ref<Point>()
@@ -786,6 +856,7 @@ provide(CANVAS_ACTIONS, {
   pickIcons: (objectId, at) => locked.value || (iconsOf.value = { id: objectId, at }),
   edit: startEditing,
   copy: (objectId) => copyCards([objectId]),
+  whereUsed: showUsages,
   detach: (noteId) => locked.value || dispatch({ type: 'noteDetached', view: viewId.value, note: noteId }),
   fillObject: (objectId, colour) => locked.value || dispatch({ type: 'objectFilled', object: objectId, ...(colour && { colour }) }),
   resize: (objectId, box) => resizeCardTo(objectId, box),
@@ -2163,9 +2234,30 @@ const selected = computed(() => nodes.value.filter((n) => n.selected).map((n) =>
 /** Whether a selected card stands in a frame: then "Ungroup" has something to do. */
 const selectedGrouped = computed(() => selected.value.some((id) => view.value.groups?.some((group) => group.members.includes(id))))
 
-async function removeSelected() {
+// A box used elsewhere (on another view, in a flow) is not deleted at once: the delete says first
+// what goes with it (J88), counted from the delete itself.
+const deleting = ref<{ cards: string[]; title: string; text: string }>()
+
+function removeSelected() {
   const cards = selected.value
   if (cards.length === 0 || locked.value) return
+  const impact = deletionImpact(workspace.value, viewId.value, cards)
+  const text = impactText(impact, cards.length)
+  if (text !== undefined && (impact.views > 0 || impact.steps > 0)) {
+    deleting.value = { cards, title: cards.length === 1 ? `Delete "${objectName(cards[0]!)}"?` : `Delete ${cards.length} cards?`, text }
+    return
+  }
+  return removeCardsNow(cards)
+}
+
+function confirmDelete() {
+  const cards = deleting.value?.cards
+  deleting.value = undefined
+  if (cards) return removeCardsNow(cards)
+}
+
+async function removeCardsNow(cards: string[]) {
+  if (locked.value) return
   dispatch({ type: 'cardsRemoved', view: viewId.value, objects: cards })
   // Inside a box a card from outside its frame stays. Said after the change has closed the cards before it.
   await nextTick()
@@ -2202,7 +2294,11 @@ function movesCards(before: typeof view.value, after: typeof view.value): boolea
 // The minimap stands in the top right corner, over the canvas. A card that is added or comes
 // into a newly opened diagram under it counts as out of sight: the view then fits itself.
 // On a flow (J13) the list of its steps takes that corner.
-const minimapShown = computed(() => nodes.value.length > 0 && !showHistory.value && !showComments.value && !showHints.value && !flowView.value)
+const minimapShown = computed(() => nodes.value.length > 0 && !showHistory.value && !showComments.value && !showHints.value && !usagesShown.value && !flowView.value)
+// The history, the comments and the hints take the corner of "Where used" (J88); a box that is gone takes its panel along.
+watch([showHistory, showComments, showHints, usagesShown], ([history, comments, hints, usages]) => {
+  if (history || comments || hints || !usages) usagesOf.value = undefined
+})
 /** The list of a flow's steps with the space around it, in px of the screen, as it is now: as the minimap's room. */
 const flowStepsSize = useElementSize(() => flowSteps.value?.$el as HTMLElement | undefined, undefined, { box: 'border-box' })
 const flowStepsRoom = computed(() => {
@@ -2686,6 +2782,18 @@ const keyKinds = computed(() =>
               {{ boxTitle }}<span v-if="title !== boxTitle" class="sr-only">{{ title.slice(boxTitle.length) }}</span>
             </h2>
             <ViewTabs :views="views" :current="viewId" :locked="locked" @add="addView" @add-flow="addFlow" @rename="renameView" @remove="removeView" />
+            <!-- Read-only (J88): also when locked. Beside the tabs, not among them: the tour lights the tabs alone. -->
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              class="text-muted-foreground"
+              aria-label="Dependency matrix"
+              title="Dependency matrix: how many connections go from box to box here"
+              :aria-pressed="matrixOpen"
+              @click="matrixOpen = true"
+            >
+              <Grid3x3Icon aria-hidden="true" />
+            </Button>
           </Panel>
           <CanvasKey
             :kinds="keyKinds"
@@ -2699,7 +2807,7 @@ const keyKinds = computed(() =>
             :line-styles="flowView ? [] : LINE_STYLES.filter((style) => links.some((link) => link.line === style))"
             :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" />
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
           <CanvasToolDrop @drop="onToolDropped" />
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />
@@ -2927,9 +3035,31 @@ const keyKinds = computed(() =>
       </div>
 
       <CommentsPanel v-if="showComments" class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[30vh]" :comments="comments" />
+      <!-- Where a box is used (J88), in the same corner. -->
+      <UsagesPanel
+        v-if="usagesShown && !showHistory && !showComments && !showHints"
+        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        :usages="usagesShown"
+        @go="goToCard"
+        @close="usagesOf = undefined"
+      />
+      <DependencyMatrix v-if="matrix" v-model:open="matrixOpen" :title="matrix.title" :boxes="matrix.boxes" :cells="matrix.cells" />
+      <!-- A delete that takes more than what is on screen asks first (J88). -->
+      <Dialog :open="deleting !== undefined" @update:open="(open: boolean) => open || (deleting = undefined)">
+        <DialogContent v-if="deleting" class="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{{ deleting.title }}</DialogTitle>
+            <DialogDescription>{{ deleting.text }} Undo brings it back.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" @click="deleting = undefined">Cancel</Button>
+            <Button variant="destructive" @click="confirmDelete">Delete</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <!-- The steps of a flow (J13), in the corner the history and the comments take when they are open. -->
       <FlowSteps
-        v-if="flowView && !showHistory && !showComments && !showHints"
+        v-if="flowView && !showHistory && !showComments && !showHints && !usagesShown"
         ref="flowSteps"
         class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :steps="shownSteps"

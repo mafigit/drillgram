@@ -2,7 +2,7 @@
 import { computed, inject, ref } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
-import { CopyIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
+import { CopyIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOURS, FILL_COLOUR_HEX } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
@@ -356,8 +356,9 @@ function commitText() {
       <LightbulbIcon class="size-2.5" aria-hidden="true" />
     </button>
 
-    <!-- Shown with the card selected or under the pointer (main.css). -->
-    <div v-if="!locked" class="card-tools nodrag nopan absolute top-1 right-1 gap-0.5">
+    <!-- Shown with the card selected or under the pointer (main.css). Locked, only what reads. -->
+    <div class="card-tools nodrag nopan absolute top-1 right-1 gap-0.5">
+      <template v-if="!locked">
       <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Edit" title="Edit" @click.stop="edit">
         <PencilIcon aria-hidden="true" />
       </Button>
@@ -378,6 +379,18 @@ function commitText() {
       </Button>
       <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Copy" title="Copy" @click.stop="actions?.copy(id)">
         <CopyIcon aria-hidden="true" />
+      </Button>
+      </template>
+      <!-- Where its box stands, what it is connected to, the flows through it (J88). -->
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        class="text-muted-foreground"
+        aria-label="Where used"
+        title="Where used: its views, connections, flows and deployment"
+        @click.stop="actions?.whereUsed(id)"
+      >
+        <WaypointsIcon aria-hidden="true" />
       </Button>
     </div>
 

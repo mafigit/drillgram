@@ -280,6 +280,20 @@ Project started 2026-11-03.
   dashed" or "dotted" for a style in use. D2 writes `style.stroke-dash` (5 dashed, 2 dotted) and
   reads up to 3 as dotted. Not on the line one level up, nor in the Mermaid exports. Agents use
   `set_relationship_line`.
+- Where used (J88, 2026-12-01; MagicDraw's "Used by / Depends on"): "Where used" on every card
+  (also locked) opens a panel in the top right corner (`UsagesPanel.vue`) from `findUsages` in
+  `packages/model/src/diagram/usages.ts`: the views the box stands on (itself, around a frame,
+  deployed, or through the box that holds it where one of its connections is drawn one level
+  up), its connections and its parts' with one end outside it, the flows whose steps go through
+  it, the nodes it is deployed in. An entry opens its view with the card selected. "Dependency
+  matrix" beside the view tabs opens the read-only matrix of the open box's parts, or of the
+  Overview (`dependencyMatrix`, `DependencyMatrix.vue`): a cell counts the connections from row to
+  column, parts' included, counted at the first box of the matrix that holds an end (`cardsFor`,
+  as the lines one level up); empty rows and columns can be hidden. A delete that takes a box
+  off another view or deletes flow steps asks first and says what goes ("Deletes 2 connections
+  and 1 flow step, and takes it off 2 views."), counted from `removeCards` itself
+  (`deletionImpact`, `impactText`); any other delete goes at once, as before. Agents:
+  `find_usages`, `read_dependency_matrix`.
 - Red at the frame (J40): a connector that runs only to the frame of the opened box (the box is
   connected, none of its parts yet) is red, line and label, on the canvas, in the key ("Not yet
   to a part") and in the SVG and PNG export.
@@ -365,7 +379,8 @@ Project started 2026-11-03.
   workspace stays, with its name; a new one is begun in the workspace menu (J58).
 - Rename and delete (J4): double-click a card to rename it; Delete, Backspace or the Delete
   button removes the selected cards from the model, with what is inside them and their
-  connections; on a view that is not the object's first one, only from that view (J51).
+  connections; on a view that is not the object's first one, only from that view (J51). When
+  that takes it off other views or deletes flow steps, it asks first (J88).
 - Edit what is there (J37): "Edit" on a selected card opens its form (name, description,
   technology, external) as one change; a double-click on a connector opens its label to change
   it or to delete the connector.
@@ -518,7 +533,7 @@ Project started 2026-11-03.
   MCP client can be paired with the open workspace. The relay is the Worker or the server
   (`/mcp`), with the same answers (`architecture.md`, "Server").
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
-  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
+  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the workspace's change log. See [operations](operations.md#connect-an-mcp-client).
   While a client is connected the window glows at its edge, stronger while a tool call runs
   (`AgentPresence.vue` in `App.vue`), and the router asks before the workspace is left, which
@@ -550,7 +565,7 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11, J13, J15, J17 and J18 to J82 are real tests. J6, J8, J10,
+- Journeys J1 to J5, J7, J9, J11, J13, J15, J17 and J18 to J88 are real tests. J6, J8, J10,
   J12, J14 and J16 are still `test.fixme`.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace

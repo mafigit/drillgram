@@ -214,7 +214,7 @@ const isDeployable = (object: ModelObject | undefined) => object?.kind === 'cont
  * model placed on the first view inside the node, though it is no part of the node. The container
  * itself, not a copy: it stays a part of its system (J83).
  */
-function deployedIn(ws: Workspace, nodeId: string, objectId: string): boolean {
+export function deployedIn(ws: Workspace, nodeId: string, objectId: string): boolean {
   const node = ws.model.objects.find((o) => o.id === nodeId)
   if (!isDeploymentNode(node)) return false
   const inside = findViewInside(ws, nodeId)
@@ -245,6 +245,15 @@ function deploymentChain(ws: Workspace, objectId: string): ModelObject[] {
     if (node) return ancestors(ws, node.id)
   }
   return []
+}
+
+/**
+ * The boxes whose card stands for an object on a diagram where it is not itself, nearest first:
+ * the object, the boxes it stands in, then the deployment node it runs in and the nodes around
+ * that (J83). A connection is drawn at the first of them a view has (`liftedConnections`).
+ */
+export function cardsFor(ws: Workspace, objectId: string): ModelObject[] {
+  return [...ancestors(ws, objectId), ...deploymentChain(ws, objectId)]
 }
 
 /**
@@ -1667,7 +1676,7 @@ export function liftedConnections(ws: Workspace, viewId: string): LiftedConnecti
   // A flow draws its steps only (J13).
   if (!view || view.flow) return []
   // The end itself, a box it stands in, else the deployment node it runs in (J83).
-  const onView = (id: string) => [...ancestors(ws, id), ...deploymentChain(ws, id)].find((o) => isPlaced(view, o.id))?.id
+  const onView = (id: string) => cardsFor(ws, id).find((o) => isPlaced(view, o.id))?.id
   const own = new Set(view.connections)
   const drawn = new Set(ws.model.connections.filter((c) => own.has(c.id)).map((c) => `${c.from} ${c.to}`))
   const lifted = new Map<string, LiftedConnection>()

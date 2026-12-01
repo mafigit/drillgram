@@ -40,6 +40,14 @@ export const agentTools = {
     + 'On a flow, its numbered steps with their ends.', z.object({}), 'read'),
   read_workspace: tool('List all boxes, relationships and views in this workspace; a view of kind flow lists its steps. '
     + 'Use the returned IDs in editing tools.', z.object({}), 'read'),
+  find_usages: tool('Find where a box is used: the views it stands on (as: card, around another box\'s frame, deployed in '
+    + 'a node, or lifted where a box holding it carries its relationships one level up), its relationships in and out '
+    + 'including those of its parts, the flows whose steps go through it with the step numbers, and the deployment nodes '
+    + 'it is deployed in.', z.object({ box_id: id }), 'read'),
+  read_dependency_matrix: tool('Read the dependency matrix of the boxes inside a box, or of the Overview when inside_box_id '
+    + 'is omitted: one row per box with the number of relationships from it to each column box (same order as columns), '
+    + 'parts\' relationships included, and the relationship IDs behind each count by column box ID.',
+    z.object({ inside_box_id: id.optional() }), 'read'),
   open_view: tool('Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID.',
     z.object({ view_id: id.optional(), inside_box_id: id.optional() }).refine(
       (args) => Boolean(args.view_id) !== Boolean(args.inside_box_id), 'Supply either a view ID or a box ID.',

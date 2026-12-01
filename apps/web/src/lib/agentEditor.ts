@@ -5,7 +5,9 @@ import {
   applyEvent,
   checkWorkspace,
   connectable,
+  dependencyMatrix,
   describeEvent,
+  findUsages,
   diagramOfView,
   drillDown,
   findViewInside,
@@ -147,6 +149,38 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         relationships: model.connections,
         views: workspace.views.map((item) => ({ ...viewSummary(item), ...(item.flow && { steps: stepsOf(item, workspace) }) })),
       }
+    case 'find_usages': {
+      const { box_id: id } = tool.args
+      const found = box(id)
+      const usages = findUsages(workspace, id)!
+      return {
+        box: { id, name: found.name, kind: found.kind },
+        views: usages.views.map(({ view: at, title, as, card }) => ({ view_id: at, title, as, card_id: card })),
+        relationships: usages.connections.map(({ connection, direction, end, other }) => ({
+          ...connection, direction, end_box_id: end, other_box_id: other,
+        })),
+        flows: usages.flows.map(({ view: at, title, steps }) => ({ view_id: at, title, steps })),
+        deployment: usages.deployment.map((node) => ({ box_id: node, name: box(node).name })),
+      }
+    }
+    case 'read_dependency_matrix': {
+      const scope = tool.args.inside_box_id
+      const title = scope === undefined ? 'Overview' : box(scope).name
+      const { boxes, cells } = dependencyMatrix(workspace, scope)
+      const between = (from: string, to: string) => cells.find((cell) => cell.from === from && cell.to === to)?.connections ?? []
+      return {
+        scope: { box_id: scope ?? null, title },
+        columns: boxes.map((id) => ({ box_id: id, name: box(id).name })),
+        rows: boxes.map((from) => ({
+          box_id: from,
+          name: box(from).name,
+          counts: boxes.map((to) => between(from, to).length),
+          relationships: Object.fromEntries(
+            cells.filter((cell) => cell.from === from).map((cell) => [cell.to, cell.connections.map(({ id }) => id)]),
+          ),
+        })),
+      }
+    }
     case 'open_view': {
       const id = tool.args.view_id ?? drillDown(workspace, viewId, tool.args.inside_box_id!)?.viewId
       if (id === undefined || !openView(workspace, id).views.some((item) => item.id === id)) {

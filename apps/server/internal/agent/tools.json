@@ -34,6 +34,55 @@
     }
   },
   {
+    "name": "find_usages",
+    "description": "Find where a box is used: the views it stands on (as: card, around another box's frame, deployed in a node, or lifted where a box holding it carries its relationships one level up), its relationships in and out including those of its parts, the flows whose steps go through it with the step numbers, and the deployment nodes it is deployed in.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "box_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "read_dependency_matrix",
+    "description": "Read the dependency matrix of the boxes inside a box, or of the Overview when inside_box_id is omitted: one row per box with the number of relationships from it to each column box (same order as columns), parts' relationships included, and the relationship IDs behind each count by column box ID.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "inside_box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
     "name": "open_view",
     "description": "Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID.",
     "inputSchema": {

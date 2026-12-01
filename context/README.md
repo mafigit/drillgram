@@ -67,6 +67,21 @@ Project started 2026-11-03.
   tag and the perspective (a badge with the box's tag of the group on every card, the rest
   faded, explained in the key and drawn in the export) are the reader's settings
   (`useTagLens.ts`, in this browser per workspace, on every view), no change of the workspace.
+- System Context views (J95, 2026-12-01): "System Context" on the card of a box that stands on
+  the Overview makes C4's System Context diagram of it the first time and opens it after: an
+  added view of the Overview focused on that box (`View.context`, the event `contextViewAdded`),
+  one per box, with a sign on its tab, titled "<box>: System Context" and not renamed. It fills
+  itself and stays in sync (`syncView`): the box, and the box on the Overview for every other end
+  of a connection of it or its parts; a card it brought goes when nothing brings it any more.
+  Exported as a context diagram. An agent: `create_view` with `context_of`.
+- The box around (J96, 2026-12-01): on the view inside a box that stands in another (a
+  container in a software system), that box is a dashed boundary around the frame and the cards
+  of its other parts (`enclosingOf`), by default for C4's shapes, switched per view under
+  "Notation" ("Draw Internet Banking around it", `View.enclosing`, the event `viewEnclosingSet`;
+  an agent: `set_enclosing_boundary`). Drag, resize, new cards, "Add existing object" and
+  "Arrange" keep it whole and other cards out (`enclosingStaysClear`, `clearOfEnclosing`,
+  `arrangeAroundEnclosure`); the key, the SVG, Mermaid and D2 (nested boundaries, read back too)
+  have it.
 - Flows (J13, 2026-11-30): C4's dynamic diagram as a view of its own (`View.flow`), added with
   "New flow" beside the tabs of the Overview or of any box; its tab has a sign of its own. Each
   step goes along a connection of the model (`FlowStep`: connection, text, technology, reverse

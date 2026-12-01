@@ -5,6 +5,8 @@ import {
   applyEvent,
   canLeaveOff,
   tagsOf,
+  contextViewOf,
+  enclosingSwitch,
   checkWorkspace,
   connectable,
   dependencyMatrix,
@@ -112,13 +114,21 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     return answer
   }
 
-  /** A flow (J13) is a view of its own kind: it tells numbered steps. */
-  // Its C4 type and full title (J93), read off what it shows: none inside a plain box.
-  function viewSummary({ id, name, scope, flow, notation }: View) {
+  /**
+   * A flow (J13) is a view of its own kind: it tells numbered steps; so is a System Context view
+   * (J95), of one box. Inside a box that stands in another, whether that is drawn around (J96).
+   * Its C4 type and full title (J93), read off what it shows: none inside a plain box.
+   */
+  function viewSummary({ id, name, scope, flow, notation, context }: View) {
     const ws = editor.workspace()
     const type = viewType(ws, id)
+    const around = enclosingSwitch(ws, id)
     return {
-      id, name, scope, title: viewTitle(ws, id), kind: flow ? 'flow' : 'view', ...(notation && { notation }),
+      id, name, scope, title: viewTitle(ws, id),
+      kind: flow ? 'flow' : context !== undefined ? 'context' : 'view',
+      ...(context !== undefined && { context_of: context }),
+      ...(notation && { notation }),
+      ...(around && { enclosing: around.shown }),
       ...(type && { diagram_type: type }), diagram_title: diagramTitle(ws, id),
     }
   }
@@ -407,6 +417,12 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       await commit({ type: 'keyMeaningSet', entry: id, label: entry.words, ...(meaning && { meaning }) })
       return keyNow().find((item) => item.id === id)!
     }
+    case 'set_enclosing_boundary': {
+      const around = enclosingSwitch(workspace, viewId)
+      if (!around) throw new Error('Open the view inside a box that stands in another box: only there is a box around to draw.')
+      await commit({ type: 'viewEnclosingSet', view: viewId, shown: tool.args.shown })
+      return { view: viewSummary(editor.view()) }
+    }
     case 'set_view_notation': {
       const { notation } = tool.args
       await commit({ type: 'viewNotationSet', view: viewId, ...(notation !== 'none' && { notation }) })
@@ -453,8 +469,20 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       group(tool.args.group_id)
       return commit({ type: 'groupRemoved', view: viewId, group: tool.args.group_id })
     case 'create_view': {
-      const { name, copy } = tool.args
-      const made = await commit({ type: 'viewAdded', view: viewId, name, copy }, () => ({
+      const { name, copy, context_of: focus } = tool.args
+      if (focus !== undefined) {
+        const of = box(focus)
+        const known = contextViewOf(workspace, focus)
+        const made: Record<string, unknown> = known
+          ? viewSummary(known)
+          : await commit({ type: 'contextViewAdded', object: focus }, () => ({ ...viewSummary(contextViewOf(editor.workspace(), focus)!) }))
+        if (made.changed === false) {
+          throw new Error(`${of.name} does not stand on the Overview by itself: only such a box has a System Context view.`)
+        }
+        if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)
+        return made
+      }
+      const made = await commit({ type: 'viewAdded', view: viewId, name: name!, copy }, () => ({
         ...viewSummary(editor.workspace().views.at(-1)!),
       }))
       if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)

@@ -725,6 +725,12 @@
   background: color-mix(in oklch, var(--foreground) 2%, transparent);
 }
 
+/* The boundary of the box around the opened one (J96): dashed and grey as the frame, no fill of
+   its own, so the frame inside it stands out. */
+.enclosing {
+  border-color: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
+}
+
 /* A frame around some cards of a view (a group): quieter than the frame of the opened box. */
 .card-group {
   border-color: color-mix(in oklch, var(--muted-foreground) 55%, transparent);

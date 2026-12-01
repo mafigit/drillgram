@@ -208,9 +208,13 @@ export const agentTools = {
     z.object({ box_ids: ids })),
   delete_group: tool('Remove a frame from the visible view and keep its boxes.',
     z.object({ group_id: id })),
-  create_view: tool('Add and open a view of the current scope. Copy the current cards and layout when copy is true. '
-    + 'For a dynamic diagram use create_flow.',
-    z.object({ name, copy: z.boolean().default(false) }), 'add'),
+  create_view: tool('Add and open a view of the current scope, named name. Copy the current cards and layout when copy is true. '
+    + 'For a dynamic diagram use create_flow. With context_of instead of name: open the C4 System Context view of a box that '
+    + 'stands on the Overview (made the first time, one per box), an added view of the Overview that fills itself with the box '
+    + 'and every person and box directly connected to it or to its parts, and stays in sync.',
+    z.object({ name: name.optional(), copy: z.boolean().default(false), context_of: id.optional() }).refine(
+      (args) => (args.name === undefined) !== (args.context_of === undefined), 'Supply either a name or context_of.',
+    ), 'add'),
   create_flow: tool('Add and open a flow: a C4 dynamic diagram, a view that tells a feature or use case as numbered steps '
     + 'along existing relationships. It belongs to the current scope, or to the inside of the box inside_box_id.',
     z.object({ name, inside_box_id: id.optional() }), 'add'),
@@ -228,6 +232,10 @@ export const agentTools = {
     + 'icon and line style needs one, e.g. "Changes in this release" for fill:blue, "Async via Kafka" for line:dashed). entry_id is '
     + 'an ID from read_diagram\'s key of the visible view; empty meaning takes it off.',
     z.object({ entry_id: id, meaning: z.string().trim().max(MAX_KEY_MEANING) })),
+  set_enclosing_boundary: tool('On the visible view inside a box that stands in another box (a container in a software system): '
+    + 'draw that box as a dashed boundary around the frame and the boxes of its other parts (C4 component diagram), or not. '
+    + 'Drawn by default when the box around is a C4 softwareSystem, container or component. read_diagram returns it as enclosing.',
+    z.object({ shown: z.boolean() })),
   set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes '
     + 'offered first and the dialect export_diagram writes (Mermaid: a classDiagram), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),

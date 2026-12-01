@@ -25,6 +25,8 @@ export interface DiagramKey {
   relationships: boolean
   /** Connectors to the frame: what the opened object is connected to, no part of it yet. Red. */
   toFrame?: boolean
+  /** The kind of the box drawn as a boundary around the opened one (J96). */
+  enclosing?: ElementKind
   /** Plain frames around cards (groups). */
   groups?: boolean
   /** The styles of a cloud the frames are drawn in (J77), each once. */
@@ -59,6 +61,8 @@ export interface DiagramKey {
 export type KeySign =
   | { type: 'kind'; kind: ElementKind }
   | { type: 'external' }
+  /** The dashed boundary of the box around the opened one (J96). */
+  | { type: 'enclosing'; kind: ElementKind }
   | { type: 'group' }
   | { type: 'groupStyle'; style: GroupStyleLook }
   | { type: 'groupColour'; style?: GroupStyleLook; colour: LineColour }
@@ -103,6 +107,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   for (const colour of key.fills ?? []) entries.push({ id: `fill:${colour}`, words: `Card, ${colour}`, sign: { type: 'fill', colour } })
   if (key.instances !== undefined) entries.push({ id: 'instances', words: 'Number of instances', sign: { type: 'instances', count: key.instances } })
   if (key.external) entries.push({ id: 'external', words: 'External: not ours', sign: { type: 'external' } })
+  if (key.enclosing) entries.push({ id: `enclosing:${key.enclosing}`, words: `${KIND_LABEL[key.enclosing]} boundary`, sign: { type: 'enclosing', kind: key.enclosing } })
   if (key.notes) entries.push({ id: 'note', words: 'Sticky note', sign: { type: 'note' } })
   if (key.groups) entries.push({ id: 'group', words: 'Group', sign: { type: 'group' } })
   for (const style of key.groupStyles ?? []) {

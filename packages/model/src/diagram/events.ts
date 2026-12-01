@@ -3,6 +3,9 @@ import type { Diagram, ElementKind, GroupStyle, LineColour, LineStyle, FillColou
 import { NOTATION_LABEL } from '../uml/model'
 import type { UmlConnection, ViewNotation } from '../uml/model'
 import {
+  addContextView,
+  enclosingSwitch,
+  setViewEnclosing,
   addFlow,
   addFlowStep,
   addObject,
@@ -144,6 +147,10 @@ export type WorkspaceEvent =
   | { type: 'connectionTyped'; connection: string; uml?: UmlConnection }
   /** The notation a view is drawn in (a UML class diagram); none: boxes, as ever. A hint only. */
   | { type: 'viewNotationSet'; view: string; notation?: ViewNotation }
+  /** The System Context view of a box on the Overview was made (J95): it fills itself. */
+  | { type: 'contextViewAdded'; object: string }
+  /** The box around the opened box of a view drawn as a boundary, or not (J96); none: as its kind says. */
+  | { type: 'viewEnclosingSet'; view: string; shown?: boolean }
   | { type: 'connectionsRemoved'; connections: string[] }
   /**
    * An example of the catalogue (J90) was loaded into an empty workspace: `example` is its id,
@@ -316,6 +323,10 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return setConnectionUml(ws, event.connection, event.uml)
     case 'viewNotationSet':
       return setViewNotation(ws, event.view, event.notation)
+    case 'contextViewAdded':
+      return addContextView(ws, event.object)
+    case 'viewEnclosingSet':
+      return onView(ws, event.view, (w) => setViewEnclosing(w, event.view, event.shown))
     case 'exampleLoaded':
       return ws.model.objects.length === 0 ? (exampleWorkspace(event.example, event.edition ?? 1) ?? ws) : ws
     case 'workspaceBrought':
@@ -528,6 +539,13 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       // The bookshop was the only one before the catalogue (J90), and is still just "the example".
       const example = event.example === undefined || event.example === 'bookshop' ? undefined : exampleNamed(event.example)
       return example ? `Loaded the example "${example.name}"` : 'Loaded the example'
+    }
+    case 'contextViewAdded':
+      return `Added the System Context view of ${name(event.object)}`
+    case 'viewEnclosingSet': {
+      const around = enclosingSwitch(before, event.view)?.box
+      const shown = event.shown ?? (around !== undefined && enclosingSwitch(setViewEnclosing(before, event.view, undefined), event.view)?.shown)
+      return `${shown ? 'Drew' : 'Hid'} the boundary of ${around ? name(around.id) : 'the box around'} on ${viewTitle(before, event.view)}`
     }
     case 'workspaceBrought':
       return 'Brought the diagrams of this browser'

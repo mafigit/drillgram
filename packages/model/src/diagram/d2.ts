@@ -119,9 +119,10 @@ function serialize(diagram: Diagram): string {
   // A deployment view is written as its cards (`diagramOfView`); its nodes nested are Mermaid's (J91).
   if (diagram.level === 'deployment') throw new DiagramFormatError("D2 writes the cards of a deployment view, not C4's nested deployment diagram")
   const boundary = diagram.boundary
+  const enclosing = diagram.enclosing
   // D2 keys are the same in upper and lower case.
   const keys = new Set<string>()
-  for (const id of [...diagram.elements.map((e) => e.id), ...(boundary ? [boundary.id] : [])]) {
+  for (const id of [...diagram.elements.map((e) => e.id), ...(boundary ? [boundary.id] : []), ...(enclosing ? [enclosing.id] : [])]) {
     const key = id.toLowerCase()
     if (keys.has(key)) throw new DiagramFormatError(`D2 cannot tell ${id} from another id in other case`)
     keys.add(key)
@@ -131,6 +132,7 @@ function serialize(diagram: Diagram): string {
     noBreak(element.technology, `the technology of ${element.id}`)
   }
   if (boundary) noBreak(boundary.name, 'the name of the boundary')
+  if (enclosing) noBreak(enclosing.name, 'the name of the boundary around')
   for (const relationship of diagram.relationships) {
     const what = `the relationship ${relationship.from} -> ${relationship.to}`
     noBreak(relationship.label, what)
@@ -141,7 +143,16 @@ function serialize(diagram: Diagram): string {
   }
 
   const members = new Set(boundary?.members)
-  const path = (id: string) => (members.has(id) ? `${quote(boundary!.id)}.${quote(id)}` : quote(id))
+  const around = new Set(enclosing?.members)
+  // The boundary around (J96) holds the boundary and its own members: D2 nests them, and names
+  // what is inside by its way down.
+  const down = (id: string) => (enclosing ? `${quote(enclosing.id)}.${id}` : id)
+  const path = (id: string) =>
+    members.has(id)
+      ? down(`${quote(boundary!.id)}.${quote(id)}`)
+      : around.has(id) || (enclosing && id === boundary?.id)
+        ? down(quote(id))
+        : quote(id)
   const lines = [
     `# C4 ${diagram.level} diagram`,
     'vars: {',
@@ -158,18 +169,23 @@ function serialize(diagram: Diagram): string {
       '}',
     )
   }
-  const boundaryBlock = (b: Boundary) => [
-    `${quote(b.id)}: ${quote(`${b.name}\n[${KIND_WORDS[b.kind]}]`)} {`,
-    '  style: {fill: transparent; stroke: "#666666"; stroke-dash: 4; font-color: "#444444"}',
-    ...diagram.elements.filter((e) => members.has(e.id)).flatMap((e) => elementBlock(e, '  ')),
-    '}',
+  const block = (b: Boundary, indent: string, inside: string[]) => [
+    `${indent}${quote(b.id)}: ${quote(`${b.name}\n[${KIND_WORDS[b.kind]}]`)} {`,
+    `${indent}  style: {fill: transparent; stroke: "#666666"; stroke-dash: 4; font-color: "#444444"}`,
+    ...inside,
+    `${indent}}`,
   ]
+  const boundaryBlock = (indent: string) =>
+    block(boundary!, indent, diagram.elements.filter((e) => members.has(e.id)).flatMap((e) => elementBlock(e, `${indent}  `)))
+  const outerBlock = () =>
+    block(enclosing!, '', [...diagram.elements.filter((e) => around.has(e.id)).flatMap((e) => elementBlock(e, '  ')), ...boundaryBlock('  ')])
+  const first = diagram.elements.find((e) => members.has(e.id) || around.has(e.id))
   // The members are written together, inside the boundary, where the first of them stands.
   for (const element of diagram.elements) {
-    if (!members.has(element.id)) lines.push(...elementBlock(element, ''))
-    else if (element.id === boundary!.members[0]) lines.push(...boundaryBlock(boundary!))
+    if (!members.has(element.id) && !around.has(element.id)) lines.push(...elementBlock(element, ''))
+    else if (element === first) lines.push(...(enclosing ? outerBlock() : boundaryBlock('')))
   }
-  if (boundary && boundary.members.length === 0) lines.push(...boundaryBlock(boundary))
+  if (boundary && first === undefined) lines.push(...(enclosing ? outerBlock() : boundaryBlock('')))
   for (const relationship of diagram.relationships) {
     const label = relationshipLabel(relationship)
     // A coloured or dashed line says so as its stroke, in a block after what it says (J55, J85).
@@ -278,8 +294,12 @@ function parse(text: string): Diagram {
   const elements: DiagramElement[] = []
   const relationships: Relationship[] = []
   let boundary: Boundary | undefined
+  /** The boundary the boundary stands in (J96): D2 nests them. */
+  let enclosing: Boundary | undefined
   /** What the open braces belong to, outermost first. */
   const open: ('vars' | 'title' | 'boundary' | 'element')[] = []
+  /** The boundaries whose blocks are open, outermost first. */
+  const opened: Boundary[] = []
 
   lines.forEach((raw, index) => {
     const line = index + 1
@@ -289,7 +309,7 @@ function parse(text: string): Diagram {
 
     if (content === '}') {
       if (!within) throw new DiagramFormatError('Unexpected }', line)
-      open.pop()
+      if (open.pop() === 'boundary') opened.pop()
       return
     }
     if (within === 'vars') {
@@ -365,6 +385,8 @@ function parse(text: string): Diagram {
         }
       }
       const end = (keys: string[]) => {
+        // Inside the boundary around (J96): one step further down.
+        if (enclosing && keys.length > 1 && keys[0] === enclosing.id) keys = keys.slice(1)
         if (keys.length === 2 && boundary && keys[0] === boundary.id) return parseId(keys[1]!, line)
         if (keys.length !== 1) throw new DiagramFormatError(`Unknown path: ${keys.join('.')}`, line)
         return parseId(keys[0]!, line)
@@ -383,21 +405,26 @@ function parse(text: string): Diagram {
     const read = readString(rest.slice(1).trimStart(), line)
     if (read.rest.trim() !== '{') throw new DiagramFormatError(`Expected { after ${id}`, line)
     const label = read.value
-    const isBoundary = within === undefined && isDashed(lines, index)
+    const isBoundary = (within === undefined || within === 'boundary') && isDashed(lines, index)
     if (isBoundary) {
-      if (boundary) throw new DiagramFormatError('Only one boundary is supported', line)
+      // One boundary, or one inside another (J96).
+      if (within === undefined ? boundary !== undefined : opened.length > 1 || enclosing !== undefined) {
+        throw new DiagramFormatError('Only one boundary, or one inside another, is supported', line)
+      }
       const [name = '', said = '', ...more] = label.split('\n')
       const match = BOUNDARY_KIND.exec(said)
       if (!match || name === '' || more.length > 0) {
         throw new DiagramFormatError(`Not the label of a boundary: ${JSON.stringify(label)}`, line)
       }
+      if (within === 'boundary') enclosing = boundary
       boundary = { id, kind: kindOf(match[1]!) as Boundary['kind'], name, members: [] }
+      opened.push(boundary)
       open.push('boundary')
       return
     }
     if (within !== undefined && within !== 'boundary') throw new DiagramFormatError(`Unsupported line: ${content}`, line)
     elements.push(parseElement(id, label, line))
-    if (within === 'boundary') boundary!.members.push(id)
+    if (within === 'boundary') opened.at(-1)!.members.push(id)
     open.push('element')
   })
 
@@ -409,6 +436,7 @@ function parse(text: string): Diagram {
     elements,
     relationships,
     ...(boundary && { boundary }),
+    ...(enclosing && { enclosing }),
   }
   validateDiagram(diagram)
   return diagram

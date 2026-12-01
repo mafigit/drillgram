@@ -2075,7 +2075,7 @@
   },
   {
     "name": "create_view",
-    "description": "Add and open a view of the current scope. Copy the current cards and layout when copy is true. For a dynamic diagram use create_flow.",
+    "description": "Add and open a view of the current scope, named name. Copy the current cards and layout when copy is true. For a dynamic diagram use create_flow. With context_of instead of name: open the C4 System Context view of a box that stands on the Overview (made the first time, one per box), an added view of the Overview that fills itself with the box and every person and box directly connected to it or to its parts, and stays in sync.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2088,11 +2088,13 @@
         "copy": {
           "default": false,
           "type": "boolean"
+        },
+        "context_of": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
         }
-      },
-      "required": [
-        "name"
-      ]
+      }
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2294,6 +2296,30 @@
       "required": [
         "entry_id",
         "meaning"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "set_enclosing_boundary",
+    "description": "On the visible view inside a box that stands in another box (a container in a software system): draw that box as a dashed boundary around the frame and the boxes of its other parts (C4 component diagram), or not. Drawn by default when the box around is a C4 softwareSystem, container or component. read_diagram returns it as enclosing.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "shown": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "shown"
       ]
     },
     "annotations": {

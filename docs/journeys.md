@@ -218,7 +218,13 @@ lists `tag_groups` with their tags' IDs and each box its `tags`, `untag_box`, `r
 perspective follow at once. Focus, hiding and the perspective are the reader's and no tool. It
 leaves a card the diagram brings by itself off a view (J94, `leave_off_view`; a part of the
 opened box is refused), `read_diagram` lists `left_off`, and `show_on_view_again` brings it
-back.
+back. It makes the System Context view of a box on the Overview (J95)
+with `create_view` and `context_of`: once, a second call gives the same view, a box inside another
+or neither a name nor a box is refused; the view opens, filled by itself, and the diagram it reads
+says `level: context`, its title and `kind: context` with the box. Inside a container the
+diagram it reads has the `enclosing` boundary of its system (J96) with the sibling containers,
+which `set_enclosing_boundary` switches off and on for that view; on the Overview that is an
+error.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -2310,3 +2316,57 @@ brevity", "Showed "Logging" again on "Online Shop""): undone like any, kept over
 whoever shares it. "Add existing object" puts a card that was left off back by hand. The SVG and
 PNG carry the note. An agent leaves cards off a view and shows them again (J7); `read_diagram`
 lists what the view leaves off.
+
+## J95 A System Context diagram of one software system
+
+Test: `apps/web/e2e/j95-system-context.spec.ts`
+
+1. Open the app and add the person "Customer" and the software systems "Internet Banking", "Core
+   Banking", "Email Service", "ATM" and "Fraud Check". Connect "Customer" to "Internet Banking"
+   ("Views balances using"), "Internet Banking" to "Core Banking" ("Gets accounts from") and
+   "ATM" to "Core Banking" ("Makes transactions using").
+2. Open "Internet Banking", add the container "API", place the existing "Email Service" and
+   connect "API" to it ("Sends email using"). Go back to the Overview.
+3. Select the card "Internet Banking" and press "System Context" on it.
+4. Go back to the Overview, connect "Internet Banking" to "Fraud Check" ("Checks payments
+   with") and open the context view's tab again. Then delete that connection on the Overview and
+   open the tab again.
+5. On the Overview press "System Context" on "Internet Banking" a second time.
+6. Export the context view as SVG, Mermaid and D2; reload the page.
+
+Expected: the System Context view is an added view of the Overview, focused on one box (any box
+that stands on the Overview), and fills itself: the box, and every person and box at the other
+end of its connections and its parts' connections, each as the box that stands on the Overview
+for it, nothing else (no "ATM"). The connection of a part is drawn one level up, between the
+cards that hold its ends ("Internet Banking to Email Service: Sends email using"). Its tab and
+title say "Internet Banking: System Context"; its name cannot be changed. A new connection
+elsewhere brings its new neighbour ("Fraud Check"); once deleted, the card that nothing brings
+any more goes again. A box has one context view: a second press opens it, no new tab comes.
+The export writes it as C4's context diagram of that system (Mermaid `C4Context` with its
+title, D2 with its title), without "ATM"; all is kept over a reload.
+
+## J96 Inside a container, its software system is a boundary around its siblings
+
+Test: `apps/web/e2e/j96-system-boundary.spec.ts`
+
+1. Open the app and add the software systems "Internet Banking" and "Core Banking". Open
+   "Internet Banking" and add the containers "Web App", "Backend" and "Database". Connect "Web
+   App" to "Backend" ("Makes API calls to") and "Backend" to "Database" ("Reads from").
+2. Open "Backend" (C4's Component diagram), add the components "Sign-in API" and "Security",
+   connect "Sign-in API" to "Security" ("Validates with"), place the existing "Core Banking" and
+   connect "Security" to it ("Gets accounts from").
+3. Drag "Core Banking" into the dashed boundary of "Internet Banking"; drag "Web App" away from
+   it; press "Arrange".
+4. Press "Notation" beside the tabs and untick "Draw Internet Banking around it"; tick it again.
+5. Export the diagram as SVG, Mermaid and D2; reload the page.
+
+Expected: inside a box that stands in another box, that box is drawn as a dashed boundary
+(C4's software system boundary, the book's Fig 5-4) with its name and kind ("Internet Banking
+[Software System]") around the frame of the opened box and the cards of its other parts ("Web
+App", "Database"), and everything else stands outside it ("Core Banking"). It is there by
+default when the box around is one of C4's shapes and is switched per view (an event: undo
+knows it). Dragging, snapping and "Arrange" keep it whole: a card that is not in it lands
+outside it, a sibling dragged away takes the boundary along unless it would then run over a card
+outside. The key lists "Software System boundary". The SVG draws it, Mermaid writes the
+`Container_Boundary` of "Backend" inside the `System_Boundary` of "Internet Banking" with the
+sibling containers, D2 nests "Backend" in "Internet Banking". All is kept over a reload.

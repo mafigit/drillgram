@@ -345,6 +345,12 @@ export interface Diagram {
   elements: DiagramElement[]
   relationships: Relationship[]
   boundary?: Boundary
+  /**
+   * The box the boundary's object stands in, drawn as a boundary around the boundary and the
+   * elements of its other parts (`members`, J96: a software system around its container on a
+   * Component diagram). Only with a `boundary`; no relationship runs to or from it.
+   */
+  enclosing?: Boundary
   /** The notation of the view it was written from (a UML class diagram): the dialect a format writes it in. */
   notation?: ViewNotation
 }
@@ -440,7 +446,28 @@ export function validateDiagram(diagram: Diagram): void {
       throw new DiagramFormatError('The members of the boundary are known elements, each once, in the order of the elements')
     }
   }
+  const enclosing = diagram.enclosing
+  if (enclosing) {
+    if (!boundary) throw new DiagramFormatError('A boundary around (enclosing) needs a boundary inside it')
+    if (!ELEMENT_ID.test(enclosing.id) || ids.has(enclosing.id) || enclosing.id === boundary.id) {
+      throw new DiagramFormatError(`Invalid id of the boundary around (enclosing): ${JSON.stringify(enclosing.id)}`)
+    }
+    if (enclosing.kind !== 'softwareSystem' && enclosing.kind !== 'container') {
+      throw new DiagramFormatError(`A boundary around (enclosing) is a software system or a container, not a ${enclosing.kind}`)
+    }
+    const inOrder = diagram.elements.map((element) => element.id).filter((id) => enclosing.members.includes(id))
+    if (
+      inOrder.length !== enclosing.members.length ||
+      inOrder.some((id, i) => enclosing.members[i] !== id) ||
+      enclosing.members.some((id) => boundary.members.includes(id))
+    ) {
+      throw new DiagramFormatError('The members of the boundary around (enclosing) are known elements outside the boundary, each once, in the order of the elements')
+    }
+  }
   const ends = new Set([...ids, ...(boundary ? [boundary.id] : [])])
+  if (enclosing && diagram.relationships.some((r) => r.from === enclosing.id || r.to === enclosing.id)) {
+    throw new DiagramFormatError('No relationship runs to or from the boundary around (enclosing)')
+  }
   for (const relationship of diagram.relationships) {
     if (relationship.colour !== undefined && !isLineColour(relationship.colour)) {
       throw new DiagramFormatError(`Relationship ${relationship.from} -> ${relationship.to} has an unknown colour: ${String(relationship.colour)}`)

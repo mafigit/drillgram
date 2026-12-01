@@ -432,6 +432,36 @@ export class DiagramEditor {
     await this.element(name).getByRole('button', { name: 'Where used' }).click()
   }
 
+  /** Select a card on the Overview and open its System Context view (J95), made the first time. */
+  async contextView(name: string): Promise<void> {
+    await this.element(name).click()
+    await this.element(name).getByRole('button', { name: 'System Context' }).click()
+  }
+
+  /**
+   * The boundary of the box the opened box stands in (J96): dashed around the frame and the cards
+   * of the other parts of that box.
+   */
+  get enclosing(): Locator {
+    return this.canvas.getByTestId('enclosing')
+  }
+
+  /** Whether a card stands inside the boundary of the box around the opened one (J96). */
+  async insideEnclosing(name: string): Promise<boolean> {
+    const frame = await this.enclosing.boundingBox()
+    const card = await this.element(name).boundingBox()
+    if (!frame || !card) return false
+    return card.x >= frame.x && card.y >= frame.y && card.x + card.width <= frame.x + frame.width && card.y + card.height <= frame.y + frame.height
+  }
+
+  /** Whether a card stands clear of the boundary of the box around the opened one (J96). */
+  async outsideEnclosing(name: string): Promise<boolean> {
+    const frame = await this.enclosing.boundingBox()
+    const card = await this.element(name).boundingBox()
+    if (!frame || !card) return false
+    return card.x >= frame.x + frame.width || card.x + card.width <= frame.x || card.y >= frame.y + frame.height || card.y + card.height <= frame.y
+  }
+
   /** The panel that says where a box is used (J88). */
   usages(name: string): Locator {
     return this.page.getByRole('region', { name: `Where used: ${name}`, exact: true })

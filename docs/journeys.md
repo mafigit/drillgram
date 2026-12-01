@@ -58,7 +58,8 @@ inside it is a part of it. No kind says what may live in what, and there are no 
 
 Expected: opening a box leads straight to the diagram inside it, titled with the box's name; the
 box is the frame there, not a card. Any kind goes inside any kind, as deep as wanted. The
-breadcrumb lists the boxes on the way down ("Overview", "Online Shop", "Web App", "Operator").
+breadcrumb lists the boxes on the way down ("Overview", "Online Shop", "Web App", "Operator"),
+each of them free to be pressed: no button of the top bar lies on it, on a tablet neither.
 "Web App" is on the diagram inside "Online Shop" only; "Online Shop" is a card on the Overview.
 A box's magnifier is grey while nothing is inside it and green once something is.
 

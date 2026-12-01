@@ -25,6 +25,10 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await expect(editor.title).toHaveText('Operator')
   await editor.addElement('Box', 'Checklist')
   await expect(editor.breadcrumb).toHaveText(/Overview.*Online Shop.*Web App.*Operator/)
+  // Each way back can be pressed: no button of the top bar lies on it, on a tablet neither.
+  for (const level of ['Overview', 'Online Shop', 'Web App']) {
+    expect(await editor.reachable(editor.breadcrumb.getByRole('link', { name: level })), level).toBe(true)
+  }
 
   await editor.backTo('Online Shop')
   await expect(editor.title).toHaveText('Online Shop')

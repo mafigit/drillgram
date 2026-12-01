@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, NetworkIcon, SquareIcon, UserIcon } from '@lucide/vue'
+import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, NetworkIcon, ServerIcon, SquareIcon, UserIcon } from '@lucide/vue'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeTechnology } from './codeLanguages'
 import { BOX_SHAPES } from '@drillgram/model'
 import type { BoxShape, ElementKind } from '@drillgram/model'
@@ -13,6 +13,7 @@ export const KIND_LABEL: Record<ElementKind, string> = {
   component: 'Component',
   code: 'Code',
   infrastructureNode: 'Infrastructure Node',
+  deploymentNode: 'Deployment Node',
 }
 
 export const KIND_ICON: Record<ElementKind, Component> = {
@@ -23,6 +24,7 @@ export const KIND_ICON: Record<ElementKind, Component> = {
   component: ComponentIcon,
   code: BracesIcon,
   infrastructureNode: NetworkIcon,
+  deploymentNode: ServerIcon,
 }
 
 /**
@@ -40,6 +42,7 @@ export function cardType(card: { kind: ElementKind; external: boolean; technolog
     container: 'container',
     component: 'component',
     infrastructureNode: 'infrastructure node',
+    deploymentNode: 'deployment node',
   }
   const kind = card.external ? `external ${TYPE[card.kind]}` : card.kind === 'softwareSystem' ? 'software system' : TYPE[card.kind]
   const said = kind.charAt(0).toUpperCase() + kind.slice(1)
@@ -79,6 +82,7 @@ export const KIND_ABOUT: Record<ElementKind, string> = {
   component: 'A part of a container behind an interface',
   code: 'A piece of code: a class, an interface, a function, a table',
   infrastructureNode: 'A DNS service, load balancer or firewall: on deployment views only',
+  deploymentNode: 'A server, virtual machine or Docker container; opens into what is deployed on it',
 }
 
 const shapeOf = (kind: ElementKind): Shape => ({ kind, label: KIND_LABEL[kind], about: KIND_ABOUT[kind] })
@@ -108,7 +112,7 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   {
     name: 'C4',
     about: 'Software architecture, as c4model.com draws it',
-    shapes: (['person', 'softwareSystem', 'container', 'component', 'infrastructureNode'] as const).map(shapeOf),
+    shapes: (['person', 'softwareSystem', 'container', 'component', 'infrastructureNode', 'deploymentNode'] as const).map(shapeOf),
   },
   {
     name: 'Code',

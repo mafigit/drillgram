@@ -252,6 +252,7 @@ const KIND: Record<ElementKind, string> = {
   component: 'component',
   code: 'code element',
   infrastructureNode: 'infrastructure node',
+  deploymentNode: 'deployment node',
 }
 
 /** The deletions that can take steps of flows along (J13): what goes along with them is said too. */

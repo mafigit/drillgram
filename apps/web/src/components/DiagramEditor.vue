@@ -49,6 +49,7 @@ import {
   groupFramesStayClear,
   cardsWithin,
   frameBoxes,
+  holdsCard,
   importedLines,
   framesWithin,
   flowLines,
@@ -861,12 +862,10 @@ const framed = computed(() => {
   const objects = new Map(workspace.value.model.objects.map((object) => [object.id, object]))
   const about = objects.get(scope)
   if (!about) return undefined
-  const isInside = (id: string) => {
-    for (let at = objects.get(id)?.parent; at !== undefined; at = objects.get(at)?.parent) {
-      if (at === scope) return true
-    }
-    return false
-  }
+  // Its parts; inside a deployment node also what is deployed in it (J83).
+  const ws = workspace.value
+  const viewOf = view.value.id
+  const isInside = (id: string) => holdsCard(ws, viewOf, id)
   return { about, isInside, parentOf: (id: string) => objects.get(id)?.parent }
 })
 /**

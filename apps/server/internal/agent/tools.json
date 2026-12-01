@@ -63,7 +63,7 @@
   },
   {
     "name": "add_box",
-    "description": "Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode (C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on.",
+    "description": "Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode (C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on. A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box deploys an existing container or software system on the view inside it.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -83,7 +83,8 @@
             "container",
             "component",
             "code",
-            "infrastructureNode"
+            "infrastructureNode",
+            "deploymentNode"
           ]
         },
         "description": {

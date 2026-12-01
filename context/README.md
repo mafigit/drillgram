@@ -49,8 +49,8 @@ Project started 2026-11-03.
   Delete takes a card off an added view only (`removeCards`, the event
   `cardsRemoved`): the object is deleted on the first view of its box, or with its last card on
   the views of its box. Inside a box, a card from outside its frame is neither deleted nor
-  taken off. Not yet: kinds of views with shapes of their own (deployment nodes that hold
-  cards), taking a card off the first view only, and taking an outside card off a view.
+  taken off. Not yet: taking a card off the first view only, and taking an outside card off a
+  view (but the card of a container deployed in a deployment node, J83).
 - Flows (J13, 2026-11-30): C4's dynamic diagram as a view of its own (`View.flow`), added with
   "New flow" beside the tabs of the Overview or of any box; its tab has a sign of its own. Each
   step goes along a connection of the model (`FlowStep`: connection, text, technology, reverse
@@ -226,6 +226,16 @@ Project started 2026-11-03.
   of it, and its connections are drawn only where it stands. Delete takes its card off a view
   and deletes it on the last view it stands on. Mermaid's export writes it as a container, D2's
   as an "Infrastructure Node"; an agent adds one with `add_box` (kind `infrastructureNode`).
+- Deployment nodes (J83): C4's element for where containers run (a server, a virtual machine, a
+  Docker container), in the "C4" tab with a technology. A box that opens like any other, one
+  level at a time: inside it its own nodes and infrastructure nodes, and the containers and
+  software systems deployed in it, placed on its first view ("Add existing object", an agent's
+  `place_box`): the containers themselves, which stay parts of their systems (`deployedIn`,
+  `holdsCard`). A connection between containers runs, one level up, between the nodes they are
+  deployed in (`liftedConnections`). Nothing of a node comes onto the Overview or around a frame
+  by itself, and its own diagram gets no neighbours. Delete takes a deployed container's card off
+  the node. Mermaid's export writes a node as a container, D2's as a "Deployment Node"; an agent
+  adds one with `add_box` (kind `deploymentNode`).
 - Red at the frame (J40): a connector that runs only to the frame of the opened box (the box is
   connected, none of its parts yet) is red, line and label, on the canvas, in the key ("Not yet
   to a part") and in the SVG and PNG export.

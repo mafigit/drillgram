@@ -37,7 +37,9 @@ export const agentTools = {
       (args) => Boolean(args.view_id) !== Boolean(args.inside_box_id), 'Supply either a view ID or a box ID.',
     ), 'navigate'),
   add_box: tool('Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode '
-    + '(C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on.',
+    + '(C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on. '
+    + 'A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box '
+    + 'deploys an existing container or software system on the view inside it.',
     z.object({ name, kind: z.enum(ELEMENT_KINDS).default('box'), ...details, at: position.optional() }), 'add'),
   edit_box: tool('Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field.',
     z.object({ box_id: id, name: name.optional(), ...details })),

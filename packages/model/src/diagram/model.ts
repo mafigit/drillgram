@@ -6,9 +6,11 @@ import type { C4Level } from '../index'
  * code, as on C4's code diagrams (a class, an interface, a function, a table): its `technology`
  * says what it is and in which language ("Go struct"). An infrastructure node (DNS, a load
  * balancer, a firewall) belongs on deployment diagrams: nothing puts one on a diagram by itself
- * (see `syncView` in workspace.ts).
+ * (see `syncView` in workspace.ts). A deployment node (a server, a virtual machine, a Docker
+ * container) is a box of deployment diagrams too, opened like any other: inside it stand its own
+ * nodes and the containers deployed in it (J83).
  */
-export const ELEMENT_KINDS = ['box', 'person', 'softwareSystem', 'container', 'component', 'code', 'infrastructureNode'] as const
+export const ELEMENT_KINDS = ['box', 'person', 'softwareSystem', 'container', 'component', 'code', 'infrastructureNode', 'deploymentNode'] as const
 export type ElementKind = (typeof ELEMENT_KINDS)[number]
 
 /**

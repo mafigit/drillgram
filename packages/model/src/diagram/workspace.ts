@@ -148,10 +148,11 @@ export const ROOT_VIEW_ID = 'landscape'
 /** Every kind of shape an object can have. */
 const KINDS: readonly ElementKind[] = ELEMENT_KINDS
 /**
- * The kinds that say how they are made: C4's containers, components and infrastructure nodes, and
- * code (its language and what it is).
+ * The kinds that say how they are made: C4's containers, components, infrastructure nodes and
+ * deployment nodes, and code (its language and what it is).
  */
-const hasTechnology = (kind: ElementKind) => kind === 'container' || kind === 'component' || kind === 'code' || kind === 'infrastructureNode'
+const hasTechnology = (kind: ElementKind) =>
+  kind === 'container' || kind === 'component' || kind === 'code' || kind === 'infrastructureNode' || kind === 'deploymentNode'
 /** The kinds that can be marked as not ours (C4: people and software systems). */
 const canBeExternal = (kind: ElementKind) => kind === 'person' || kind === 'softwareSystem'
 
@@ -166,14 +167,71 @@ export function isInfrastructureNode(object: { kind: ElementKind } | undefined):
 }
 
 /**
+ * Whether an object is C4's deployment node (a server, a virtual machine, a Docker container, an
+ * execution environment): a box of deployment diagrams that opens like any other (J83). Inside it
+ * stand its own nodes and the containers deployed in it (`deployedIn`). Nothing puts it on a
+ * diagram by itself (`syncView`), and nothing comes around its frame by itself.
+ */
+export function isDeploymentNode(object: { kind: ElementKind } | undefined): boolean {
+  return object?.kind === 'deploymentNode'
+}
+
+/** The kinds that are deployed (c4model.com: container instances and software system instances). */
+const isDeployable = (object: ModelObject | undefined) => object?.kind === 'container' || object?.kind === 'softwareSystem'
+
+/**
+ * Whether an object is deployed in a deployment node: a container or software system of the
+ * model placed on the first view inside the node, though it is no part of the node. The container
+ * itself, not a copy: it stays a part of its system (J83).
+ */
+function deployedIn(ws: Workspace, nodeId: string, objectId: string): boolean {
+  const node = ws.model.objects.find((o) => o.id === nodeId)
+  if (!isDeploymentNode(node)) return false
+  const inside = findViewInside(ws, nodeId)
+  if (!inside || !isPlaced(inside, objectId)) return false
+  const object = ws.model.objects.find((o) => o.id === objectId)
+  return isDeployable(object) && !ancestors(ws, objectId).some((above) => above.id === nodeId)
+}
+
+/**
+ * The deployment node an object is deployed in, and the nodes that node stands in, nearest first:
+ * where it runs, as the deployment diagrams show it one level up (J83). For a part of a deployed
+ * container, its container's. Empty for what is deployed nowhere.
+ */
+function deploymentChain(ws: Workspace, objectId: string): ModelObject[] {
+  for (const object of ancestors(ws, objectId)) {
+    const node = ws.model.objects.find((o) => isDeploymentNode(o) && deployedIn(ws, o.id, object.id))
+    if (node) return ancestors(ws, node.id)
+  }
+  return []
+}
+
+/**
+ * Whether the frame of the box a view is inside holds a card: a part of that box at any depth;
+ * inside a deployment node also what is deployed in it (J83). On the Overview and other views of
+ * no box, nothing is held.
+ */
+export function holdsCard(ws: Workspace, viewId: string, objectId: string): boolean {
+  const view = findView(ws, viewId)
+  return view !== undefined && holds(ws, view, objectId)
+}
+
+function holds(ws: Workspace, view: View, objectId: string): boolean {
+  if (view.scope === undefined) return false
+  return isWithin(ws, view, objectId) || deployedIn(ws, view.scope, objectId)
+}
+
+/**
  * Whether a connection's end may be drawn at a card that holds it (the end itself, or a box it
  * stands in): not when on the way up from the end an infrastructure node stands below that card.
- * Such a node is drawn only where it stands itself, and no box stands for it (J82).
+ * Such a node is drawn only where it stands itself, and no box stands for it (J82); but the
+ * deployment node it stands in does (J83): a switch inside a server is that server one level up.
  */
 export function reachesCard(ws: Workspace, end: string, card: string): boolean {
-  for (const object of ancestors(ws, end)) {
+  const chain = ancestors(ws, end)
+  for (const [index, object] of chain.entries()) {
     if (object.id === card) return true
-    if (isInfrastructureNode(object)) return false
+    if (isInfrastructureNode(object) && !isDeploymentNode(chain[index + 1])) return false
   }
   return true
 }
@@ -313,9 +371,7 @@ export function addObject(
   }
   // On the view inside an object, its parts fill the grid by themselves: the neighbours that
   // stand around the frame take no place in it.
-  const own = Object.keys(view.positions).filter((placed) =>
-    ancestors(ws, placed).some((above) => above.id === view.scope),
-  ).length
+  const own = Object.keys(view.positions).filter((placed) => holds(ws, view, placed)).length
   const usual = parent !== undefined ? firstFree(view, gridSlot, own, room) : undefined
   const position = wantedPlace(view, at, room) ?? usual
   return {
@@ -372,9 +428,12 @@ export function boxesAround(ws: Workspace, objectId: string): ModelObject[] {
 export function placeObject(ws: Workspace, viewId: string, objectId: string, at?: Point): Workspace {
   const view = findView(ws, viewId)
   if (!view || !placeableObjects(ws, viewId).some((o) => o.id === objectId)) return ws
-  const own = Object.keys(view.positions).filter((placed) => isWithin(ws, view, placed)).length
-  const size = isStickyNote(ws.model.objects.find((o) => o.id === objectId)) ? STICKY_NOTE : undefined
-  const usual = isWithin(ws, view, objectId) ? firstFree(view, gridSlot, own, size) : undefined
+  const own = Object.keys(view.positions).filter((placed) => holds(ws, view, placed)).length
+  const object = ws.model.objects.find((o) => o.id === objectId)
+  const size = isStickyNote(object) ? STICKY_NOTE : undefined
+  // What is deployed in a deployment node goes among its parts (J83).
+  const among = isWithin(ws, view, objectId) || (isDeploymentNode(ws.model.objects.find((o) => o.id === view.scope)) && isDeployable(object))
+  const usual = among ? firstFree(view, gridSlot, own, size) : undefined
   return { ...ws, views: replaceView(ws, place(view, objectId, wantedPlace(view, at, size) ?? usual, size)) }
 }
 
@@ -744,7 +803,7 @@ export function removeCards(ws: Workspace, viewId: string, objectIds: readonly s
   const objectOf = (id: string) => ws.model.objects.find((o) => o.id === id)
   // On a flow (J13) any card comes off: what it holds are the ends of its steps.
   const cards = [...new Set(objectIds)].filter(
-    (id) => isPlaced(view, id) && (view.scope === undefined || view.flow !== undefined || isWithin(ws, view, id) || isInfrastructureNode(objectOf(id))),
+    (id) => isPlaced(view, id) && (view.scope === undefined || view.flow !== undefined || holds(ws, view, id) || isInfrastructureNode(objectOf(id))),
   )
   // The first Overview shows every box that stands in no other, also before it was opened again.
   const elsewhere = (id: string) =>
@@ -894,7 +953,7 @@ function pruned(groups: readonly ViewGroup[]): ViewGroup[] {
 export function groupable(ws: Workspace, viewId: string, objectIds: readonly string[]): string[] {
   const view = findView(ws, viewId)
   if (!view) return []
-  return [...new Set(objectIds)].filter((id) => isPlaced(view, id) && (view.scope === undefined || isWithin(ws, view, id)))
+  return [...new Set(objectIds)].filter((id) => isPlaced(view, id) && (view.scope === undefined || holds(ws, view, id)))
 }
 
 /**
@@ -1363,7 +1422,10 @@ export function openView(ws: Workspace, viewId: string): Workspace {
 /**
  * Bring a view up to date with the model. Only adds; what is there keeps its place.
  * - The Overview shows every object that stands inside no other, and the connections between them;
- *   but for an infrastructure node, which stands only where it is put (J82).
+ *   but for an infrastructure node and a deployment node, which stand only where they are put
+ *   (J82, J83).
+ * - The view inside a deployment node gets nothing around its frame: what stands in it is its own
+ *   nodes and what was deployed in it (J83).
  * - The view inside an object shows what that object and its parts are connected to, around its
  *   frame (`withNeighbours`), and every connection that has an end at one of its parts.
  * - A view that was added (it has a name) gets no cards by itself, only the connections between
@@ -1378,12 +1440,14 @@ export function syncView(ws: Workspace, viewId: string): Workspace {
     // Nothing is put there.
   } else if (view.scope === undefined) {
     for (const object of ws.model.objects) {
-      if (object.parent === undefined && !isInfrastructureNode(object) && !isPlaced(synced, object.id)) synced = place(synced, object.id)
+      if (object.parent === undefined && !isInfrastructureNode(object) && !isDeploymentNode(object) && !isPlaced(synced, object.id)) {
+        synced = place(synced, object.id)
+      }
     }
-  } else {
+  } else if (!isDeploymentNode(ws.model.objects.find((o) => o.id === view.scope))) {
     synced = findView(withNeighbours(ws, view), view.id) ?? view
   }
-  const own = (id: string) => view.scope === undefined || isWithin(ws, view, id)
+  const own = (id: string) => view.scope === undefined || holds(ws, view, id)
   const shown = new Set(synced.connections)
   const missing = ws.model.connections.filter(
     (c) => !shown.has(c.id) && isPlaced(synced, c.from) && isPlaced(synced, c.to) && (own(c.from) || own(c.to)),
@@ -1441,7 +1505,8 @@ export function liftedConnections(ws: Workspace, viewId: string): LiftedConnecti
   const view = findView(ws, viewId)
   // A flow draws its steps only (J13).
   if (!view || view.flow) return []
-  const onView = (id: string) => ancestors(ws, id).find((o) => isPlaced(view, o.id))?.id
+  // The end itself, a box it stands in, else the deployment node it runs in (J83).
+  const onView = (id: string) => [...ancestors(ws, id), ...deploymentChain(ws, id)].find((o) => isPlaced(view, o.id))?.id
   const own = new Set(view.connections)
   const drawn = new Set(ws.model.connections.filter((c) => own.has(c.id)).map((c) => `${c.from} ${c.to}`))
   const lifted = new Map<string, LiftedConnection>()
@@ -1471,7 +1536,7 @@ export function connectable(ws: Workspace, viewId: string, from: string, to: str
   const view = findView(ws, viewId)
   // A flow goes along the connections of the model; they are made on the other views (J13).
   if (!view || view.flow || from === to || !isPlaced(view, from) || !isPlaced(view, to)) return false
-  return view.scope === undefined || isWithin(ws, view, from) || isWithin(ws, view, to)
+  return view.scope === undefined || holds(ws, view, from) || holds(ws, view, to)
 }
 
 export function connect(
@@ -1577,7 +1642,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
   const scope = view.scope !== undefined ? ws.model.objects.find((o) => o.id === view.scope) : undefined
   // The formats know two frames: a software system's, and a container's for every other box.
   const boundaryKind = scope === undefined ? undefined : scope.kind === 'softwareSystem' ? 'softwareSystem' : 'container'
-  const isInside = (id: string) => scope !== undefined && ancestors(ws, id).slice(1).some((o) => o.id === scope.id)
+  const isInside = (id: string) => holds(ws, view, id)
 
   // Ids that differ only in case get a number.
   const ids = new Map<string, string>()
@@ -1828,7 +1893,7 @@ function mended(ws: Workspace): Workspace {
     })
     // Frames made before 2026-11-25 could hold cards from outside the box: taken without them.
     const outside = (view.groups ?? []).flatMap((group) => (Array.isArray(group?.members) ? group.members : [])).filter(
-      (id) => scopeKnown && view.scope !== undefined && objects.has(id) && !isWithin(ws, view, id),
+      (id) => scopeKnown && view.scope !== undefined && objects.has(id) && !holds(ws, view, id),
     )
     if (wrong.length === 0 && outside.length === 0) return withKnownSteps(ws, view)
     if (wrong.length === 0) return withKnownSteps(ws, withGroups(view, without(view.groups ?? [], new Set(outside))))
@@ -2055,7 +2120,7 @@ export function validateWorkspace(ws: Workspace): void {
         if (typeof id !== 'string' || !isPlaced(view, id)) {
           throw new DiagramFormatError(`View ${view.id} groups a card it does not show: ${String(id)}`)
         }
-        if (view.scope !== undefined && !isWithin(ws, view, id)) {
+        if (view.scope !== undefined && !holds(ws, view, id)) {
           throw new DiagramFormatError(`View ${view.id} groups a card from outside its box: ${id}`)
         }
         if (grouped.has(id)) throw new DiagramFormatError(`View ${view.id} has ${id} in two groups`)

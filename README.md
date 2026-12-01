@@ -24,6 +24,10 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
 - **Flows**: C4's dynamic diagram. A flow tells a use case as numbered steps along the
   connections of the model, each with its own text, a reply going back; play it step by step,
   and export it as a picture or as a Mermaid or D2 sequence diagram.
+- **Decisions**: diagrams show what was decided, not why. Record architecture decisions (ADRs:
+  context, decision, consequences, a status such as "Superseded by ADR-002") next to the boxes
+  they are about; a badge on each card counts them. Kept in the history like any change, and
+  exported as one Markdown document.
 - **Import and export**: SVG, PNG, Mermaid and D2 out; Mermaid (C4 and flowcharts) and D2 in.
 - **Working together**: share a workspace under a link. Whoever opens it changes the diagrams
   with you, live, and you see each other's pointers. The browsers talk to each other directly

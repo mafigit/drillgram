@@ -51,7 +51,7 @@ test('J91 The same containers are deployed in Development and in Live, each draw
   const tab = (name: string) => editor.views.filter({ hasText: name })
   const live = async () => {
     await tab('Live').click()
-    await expect(editor.title).toHaveText('Overview: Live')
+    await expect(editor.heading).toHaveText('Deployment View: Overview - Live')
     await expect(editor.relationships).toHaveAccessibleName('Amazon Web Services to corebanking-live: Makes API requests to [XML/HTTPS]')
     await editor.drillDown('Amazon Web Services')
     // Around the frame what Live's instances are connected to; nothing of Development.
@@ -64,7 +64,7 @@ test('J91 The same containers are deployed in Development and in Live, each draw
   const development = async () => {
     await editor.backTo('Overview')
     await tab('Development').click()
-    await expect(editor.title).toHaveText('Overview: Development')
+    await expect(editor.heading).toHaveText('Deployment View: Overview - Development')
     await expect(editor.relationships).toHaveAccessibleName('Developer Laptop to corebanking-dev: Makes API requests to [XML/HTTPS]')
     await editor.drillDown('Developer Laptop')
     await expect(editor.element('Backend')).toBeVisible()

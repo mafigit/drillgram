@@ -444,11 +444,15 @@ export function copyObject(ws: Workspace, viewId: string, objectId: string, at?:
   }
 }
 
-/** The objects of the model that can still be shown on a view. */
+/**
+ * The objects of the model that can still be shown on a view; inside a deployment node also a
+ * card around its frame that can be deployed there (J83).
+ */
 export function placeableObjects(ws: Workspace, viewId: string): ModelObject[] {
   const view = findView(ws, viewId)
   if (!view) return []
-  return ws.model.objects.filter((o) => !isPlaced(view, o.id) && canShow(ws, view, o))
+  const deployable = (o: ModelObject) => isPlaced(view, o.id) && !view.deployed?.includes(o.id) && deploys(ws, view, o.id)
+  return ws.model.objects.filter((o) => (!isPlaced(view, o.id) && canShow(ws, view, o)) || deployable(o))
 }
 
 /** The boxes an object stands inside, the outermost first; none for an object of the Overview. */
@@ -463,13 +467,16 @@ export function boxesAround(ws: Workspace, objectId: string): ModelObject[] {
 export function placeObject(ws: Workspace, viewId: string, objectId: string, at?: Point): Workspace {
   const view = findView(ws, viewId)
   if (!view || !placeableObjects(ws, viewId).some((o) => o.id === objectId)) return ws
-  const own = Object.keys(view.positions).filter((placed) => holds(ws, view, placed)).length
   const object = ws.model.objects.find((o) => o.id === objectId)
   const size = isStickyNote(object) ? STICKY_NOTE : undefined
   // What is deployed in a deployment node goes among its parts, and is written down as deployed (J83).
   const deployed = deploys(ws, view, objectId)
-  const usual = isWithin(ws, view, objectId) || deployed ? firstFree(view, gridSlot, own, size) : undefined
-  const placed = place(view, objectId, wantedPlace(view, at, size) ?? usual, size)
+  // A card around the frame that is deployed now leaves its place there.
+  const { [objectId]: _was, ...others } = view.positions
+  const from = isPlaced(view, objectId) ? { ...view, positions: others } : view
+  const own = Object.keys(from.positions).filter((placed) => holds(ws, from, placed)).length
+  const usual = isWithin(ws, view, objectId) || deployed ? firstFree(from, gridSlot, own, size) : undefined
+  const placed = place(from, objectId, wantedPlace(from, at, size) ?? usual, size)
   return { ...ws, views: replaceView(ws, deployed ? { ...placed, deployed: [...(view.deployed ?? []), objectId] } : placed) }
 }
 
@@ -1158,6 +1165,9 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
         ? [connection.from, connection.to, below]
         : []
     if (end === undefined || other === undefined || row === undefined || inside(other)) continue
+    // On a node's diagram a box made of parts that is deployed nowhere itself (a software system
+    // of containers) brings no neighbour: its parts stand where they run (J83).
+    if (deployment && ws.model.objects.some((o) => o.parent === other) && deploymentChain(ws, other).length === 0) continue
     // An infrastructure node inside the box that is not on this view brings nothing (J82).
     if (!reachesCard(ws, end, ownCard(end))) continue
     const shown = outsideCard(ws, view, other)

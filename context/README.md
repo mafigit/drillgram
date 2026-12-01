@@ -237,7 +237,9 @@ Project started 2026-11-03.
   before take every container and system on it, `withDeployments`; `deployedIn`, `holdsCard`). A connection between containers runs, one level up, between the nodes they are
   deployed in (`liftedConnections`). Nothing of a node comes onto the Overview or around a
   structure diagram's frame by itself; its own diagram has neighbours like any box's, each as
-  where it runs: the node it is deployed in, or itself (`chainFor`). The breadcrumb leads back
+  where it runs: the node it is deployed in, or itself (`chainFor`); a software system made of
+  containers brings none for its own connections. A card around the frame can be deployed:
+  "Add existing object" offers it (`placeableObjects`) and puts it into the frame. The breadcrumb leads back
   through the view each level was opened from: its first view when that shows the box, else an
   added one that does ("Overview: Deployment"). Delete takes a deployed container's card off
   the node. Mermaid's export writes a node as a container, D2's as a "Deployment Node"; an agent

@@ -10,6 +10,11 @@ test('J83 A deployment node opens one level at a time and its containers are dep
   await editor.addElement('Container', 'Database', { technology: 'PostgreSQL' })
   await editor.connect('API', 'Database', 'Reads from and writes to', 'SQL')
   await editor.backTo('Overview')
+  await editor.addElement('Software System', 'Mail')
+  await editor.drillDown('Online Shop')
+  await editor.addExisting('Mail')
+  await editor.connect('API', 'Mail', 'Sends mail through')
+  await editor.backTo('Overview')
 
   // A deployment view of the Overview with one node.
   await editor.addView('Deployment', { empty: true })
@@ -45,7 +50,12 @@ test('J83 A deployment node opens one level at a time and its containers are dep
   await editor.drillDown('web-01')
   await expect(editor.element('db-01')).toBeVisible()
   expect(await editor.insideBoundary('db-01')).toBe(false)
-  await expect(editor.relationships).toHaveAccessibleName('API to db-01: Reads from and writes to [SQL]')
+  await expect(editor.relationship('Reads from and writes to')).toHaveAccessibleName('API to db-01: Reads from and writes to [SQL]')
+  // A card around the frame is deployed when it is put in.
+  await expect(editor.element('Mail')).toBeVisible()
+  expect(await editor.insideBoundary('Mail')).toBe(false)
+  await editor.addExisting('Mail')
+  expect(await editor.insideBoundary('Mail')).toBe(true)
   await editor.backTo('Data centre')
 
   // The containers' connection runs between the nodes they are deployed in.
@@ -67,7 +77,7 @@ test('J83 A deployment node opens one level at a time and its containers are dep
     await expect(editor.key).not.toContainText('Deployment Node')
     await editor.drillDown('Online Shop')
     await expect(editor.element('web-01')).toHaveCount(0)
-    await expect(editor.relationships).toHaveAccessibleName('API to Database: Reads from and writes to [SQL]')
+    await expect(editor.relationship('Reads from and writes to')).toHaveAccessibleName('API to Database: Reads from and writes to [SQL]')
     await editor.backTo('Overview')
     await editor.views.nth(1).click()
     await expect(editor.title).toHaveText('Overview: Deployment')

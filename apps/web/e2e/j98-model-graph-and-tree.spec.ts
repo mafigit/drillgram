@@ -185,4 +185,6 @@ test('J98 The buttons beside the zoom keep clear of the toolbar and of each othe
     expect(await editor.outOfSight([button(name)], { toolbar, ...others }), name).toEqual([])
     expect(await editor.reachable(button(name)), name).toBe(true)
   }
+  // Nor does the key in the other corner, which lists more now (J92).
+  expect(await editor.outOfSight(await editor.key.getByRole('listitem').all(), { toolbar })).toEqual([])
 })

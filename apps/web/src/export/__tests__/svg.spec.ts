@@ -596,7 +596,7 @@ describe('a perspective (J12) and what is not shown for brevity (J94)', () => {
   it('draws the badge of a card under the perspective, fades the cards without, and explains both in the key', () => {
     const doc = parse(diagramSvg(scene, { measure }))
     const badge = doc.querySelector('[data-perspective]')!
-    expect(badge.textContent).toBe('Team A')
+    expect(badge.querySelector('text')?.textContent).toBe('Team A')
     expect(badge.querySelector('title')?.textContent).toBe('Perspective: Ownership - Team A')
     expect(doc.querySelectorAll('[data-faded]')).toHaveLength(1)
     expect(texts(doc)).toEqual(expect.arrayContaining(['Perspective: Ownership', 'Team A', 'No tag of Ownership']))

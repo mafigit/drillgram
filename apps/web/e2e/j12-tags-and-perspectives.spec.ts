@@ -55,8 +55,8 @@ test('J12 A perspective shows the tag of its group on every card, fades the rest
   await expect(editor.perspectiveBadge('Online Shop')).toHaveAttribute('title', 'Perspective: Ownership - Team A')
   await expect(editor.perspectiveBadge('Payment Service')).toHaveText('Team B')
   await expect(editor.perspectiveBadge('Warehouse')).toHaveCount(0)
-  await expect(editor.element('Warehouse')).toHaveClass(/faded/)
-  await expect(editor.element('Online Shop')).not.toHaveClass(/faded/)
+  await expect(editor.element('Warehouse')).not.toHaveCSS('opacity', '1')
+  await expect(editor.element('Online Shop')).toHaveCSS('opacity', '1')
   await expect(editor.key).toContainText('Perspective: Ownership')
   await expect(editor.key).toContainText('Team A')
   await expect(editor.key).toContainText('No tag of Ownership')
@@ -85,6 +85,6 @@ test('J12 A perspective shows the tag of its group on every card, fades the rest
   // Switched off, the cards are as before.
   await editor.perspective('Ownership')
   await expect(editor.perspectiveBadge('Online Shop')).toHaveCount(0)
-  await expect(editor.element('Warehouse')).not.toHaveClass(/faded/)
+  await expect(editor.element('Warehouse')).toHaveCSS('opacity', '1')
   expect(consoleErrors).toEqual([])
 })

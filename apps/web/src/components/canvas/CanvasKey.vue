@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { Panel } from '@xyflow/vue'
 import { useNarrow } from '../../composables/useTouch'
-import { ChevronUpIcon, LightbulbIcon } from '@lucide/vue'
+import { ChevronUpIcon, LightbulbIcon, TagsIcon } from '@lucide/vue'
 import type { ElementKind, LineColour } from '@drillgram/model'
 import { KIND_ICON, KIND_LABEL } from './kinds'
 import type { GroupStyleLook } from './groupStyles'
@@ -13,7 +13,7 @@ import type { RelationshipKind } from './umlForm'
 
 // C4 asks every diagram for a key that explains its notation (c4model.com/diagrams/notation).
 // It lists only what is on the diagram.
-defineProps<{
+const props = defineProps<{
   kinds: ElementKind[]
   external: boolean
   relationships: boolean
@@ -33,7 +33,14 @@ defineProps<{
   hints?: boolean
   /** The UML notation on the diagram (J89): classifiers, the kinds of relationship, multiplicities at their ends. */
   uml?: { classifiers: boolean; abstract: boolean; relationships: RelationshipKind[]; multiplicities: boolean }
+  /** The perspective the reader looks through (J12): its group, the tags on the view, and whether cards without one fade. */
+  perspective?: { group: string; tags: { name: string; colour: LineColour }[]; untagged: boolean }
+  /** What the view leaves off, not shown for brevity (J94): a note beside the key. */
+  leftOff?: { id: string; name: string }[]
+  /** Looked at, not changed (J66): a name in the note shows nothing again. */
+  locked?: boolean
 }>()
+const emit = defineEmits<{ showAgain: [id: string] }>()
 
 /** How the key draws each kind of UML relationship: dashed or not, and what stands at its ends. */
 const UML_LOOK: Record<RelationshipKind, { dashed?: boolean; start?: 'hollow-diamond' | 'filled-diamond'; end?: 'triangle' | 'arrow' }> = {
@@ -53,8 +60,29 @@ const unfolded = ref(false)
 <template>
   <!-- Bottom left: new cards start top left and grow to the right, so this corner stays free longest. -->
   <!-- On a phone above the toolbar of the canvas, which takes the whole width there. -->
-  <Panel v-if="kinds.length > 0 || uml?.classifiers" position="bottom-left" class="mb-6! max-sm:mb-20!">
-    <div class="bg-popover/90 max-w-40 rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur">
+  <Panel v-if="kinds.length > 0 || uml?.classifiers || (leftOff?.length ?? 0) > 0" position="bottom-left" class="mb-6! flex flex-col items-start gap-2 max-sm:mb-20!">
+    <!-- Not shown for brevity (J94): what the view leaves off, as the C4 book asks a diagram to say.
+         A name pressed shows it again. -->
+    <div
+      v-if="props.leftOff && props.leftOff.length > 0"
+      role="note"
+      aria-label="Not shown for brevity"
+      class="bg-popover/90 text-muted-foreground max-w-56 rounded-xl border border-dashed px-3 py-2 text-xs shadow-sm backdrop-blur"
+    >
+      Not shown for brevity:
+      <template v-for="(item, i) in props.leftOff" :key="item.id">
+        <button
+          type="button"
+          class="text-foreground underline decoration-dotted underline-offset-2 hover:decoration-solid disabled:no-underline"
+          :aria-label="`Show ${item.name} again`"
+          :title="locked ? item.name : `Show ${item.name} on this view again`"
+          :disabled="locked"
+          @click="emit('showAgain', item.id)"
+        >{{ item.name }}</button
+        ><template v-if="i < props.leftOff.length - 1">, </template>
+      </template>
+    </div>
+    <div v-if="kinds.length > 0 || uml?.classifiers" class="bg-popover/90 max-w-40 rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur">
       <button
         v-if="narrow"
         type="button"
@@ -153,6 +181,21 @@ const unfolded = ref(false)
           </svg>
           Not yet to a part
         </li>
+        <!-- A perspective (J12): each tag's badge, and the cards that fade for having none. -->
+        <template v-if="perspective">
+          <li class="flex items-center gap-2 font-medium">
+            <TagsIcon class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
+            Perspective: {{ perspective.group }}
+          </li>
+          <li v-for="tag in perspective.tags" :key="tag.name" class="flex items-center gap-2">
+            <span class="perspective-badge h-2.5 w-5 shrink-0 rounded-full" :style="{ '--badge-colour': `var(--line-${tag.colour})` }" />
+            {{ tag.name }}
+          </li>
+          <li v-if="perspective.untagged" class="flex items-center gap-2">
+            <span class="bg-card size-5 shrink-0 rounded-md border opacity-25" />
+            No tag of {{ perspective.group }}
+          </li>
+        </template>
         <li v-if="steps" class="flex items-center gap-2">
           <svg class="text-muted-foreground h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">
             <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" />

@@ -3,6 +3,8 @@ import { COLUMN_KEYS, DiagramFormatError, ELEMENT_ID, ELEMENT_KINDS, canHaveShap
 import type { BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
 import { copyUml, isViewNotation, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
+import { validateTags } from './tags'
+import type { TagGroup } from './tags'
 
 export interface Point {
   x: number
@@ -18,6 +20,11 @@ export interface ModelObject extends Omit<DiagramElement, 'attachedTo'> {
    * with or runs on. Each is the name of an icon in the editor's icon library.
    */
   icons?: string[]
+  /**
+   * Ids of its tags (J12), at most one of each group (tags.ts), in the order they were given.
+   * Absent when it has none.
+   */
+  tags?: string[]
 }
 
 /** How many icons one object can carry: one (owner's call, 2026-11-25; it was six before). */
@@ -112,6 +119,13 @@ export interface View {
    * limits what the view holds. Absent: boxes, as ever.
    */
   notation?: ViewNotation
+  /**
+   * The objects the view leaves off, not shown for brevity (J94, the C4 book's "not shown for
+   * brevity"): cards the diagram would bring by itself (around the frame of a box, or a box of the
+   * Overview), which it no longer brings, in the order they were left off. None of them is placed
+   * on the view. Absent when nothing is left off.
+   */
+  leftOff?: string[]
 }
 
 /** What a flow tells: its steps, in their order. */
@@ -148,6 +162,8 @@ export interface Workspace {
   views: View[]
   /** How the workspace takes the hints of its notations (J87); absent while nothing was switched off or ignored. */
   hints?: HintSettings
+  /** The groups of tags boxes can carry (J12, tags.ts); absent while there are none. */
+  tags?: TagGroup[]
 }
 
 /**
@@ -875,10 +891,11 @@ export function removeObjects(ws: Workspace, objectIds: readonly string[]): Work
 
 /** A view without some cards: their places, sizes and places in frames, and with the connections of `kept` only. */
 function withoutCards(view: View, gone: ReadonlySet<string>, kept: ReadonlySet<string>): View {
-  const { sizes: oldSizes, deployed: oldDeployed, around: oldAround, ...rest } = view
+  const { sizes: oldSizes, deployed: oldDeployed, around: oldAround, leftOff: oldLeftOff, ...rest } = view
   const sizes = Object.entries(oldSizes ?? {}).filter(([id]) => !gone.has(id))
   const deployed = (oldDeployed ?? []).filter((id) => !gone.has(id))
   const around = (oldAround ?? []).filter((id) => !gone.has(id))
+  const leftOff = (oldLeftOff ?? []).filter((id) => !gone.has(id))
   return withGroups(
     {
       ...rest,
@@ -887,6 +904,7 @@ function withoutCards(view: View, gone: ReadonlySet<string>, kept: ReadonlySet<s
       ...(sizes.length > 0 && { sizes: Object.fromEntries(sizes) }),
       ...(deployed.length > 0 && { deployed }),
       ...(around.length > 0 && { around }),
+      ...(leftOff.length > 0 && { leftOff }),
     },
     without(view.groups ?? [], gone),
   )
@@ -925,6 +943,71 @@ export function removeCards(ws: Workspace, viewId: string, objectIds: readonly s
   const kept = new Set(pruned.model.connections.filter((c) => !off.has(c.from) && !off.has(c.to)).map((c) => c.id))
   // On a flow the steps that end at a card taken off go with it.
   return keptSteps(keptAttached({ ...pruned, views: replaceView(pruned, withoutCards(left, off, kept)) }))
+}
+
+/**
+ * Whether a card can be left off a view, not shown for brevity (J94): a card the diagram brings by
+ * itself. On the Overview's first view a box that stands in no other (but an infrastructure or a
+ * deployment node, which nothing brings, J82, J83); on any view inside a box a card from outside
+ * its frame. Not a part of the opened box, which keeps its delete, and nothing on a flow, where
+ * Delete takes any card off.
+ */
+export function canLeaveOff(ws: Workspace, viewId: string, objectId: string): boolean {
+  const view = findView(ws, viewId)
+  const object = ws.model.objects.find((o) => o.id === objectId)
+  if (!view || !object || view.flow || !isPlaced(view, objectId)) return false
+  if (view.scope === undefined) {
+    return view.name === undefined && object.parent === undefined && !isInfrastructureNode(object) && !isDeploymentNode(object)
+  }
+  return !holds(ws, view, objectId)
+}
+
+/**
+ * Leave cards off a view, not shown for brevity (J94): their cards and connections go, and the
+ * view writes them down (`View.leftOff`), so that it never brings them back. The objects stay in
+ * the model and on their other views. A card that cannot be left off (`canLeaveOff`) stays.
+ */
+export function leaveOff(ws: Workspace, viewId: string, objectIds: readonly string[]): Workspace {
+  const view = findView(ws, viewId)
+  const off = [...new Set(objectIds)].filter((id) => canLeaveOff(ws, viewId, id))
+  if (!view || off.length === 0) return ws
+  const gone = new Set(off)
+  const kept = new Set(ws.model.connections.filter((c) => !gone.has(c.from) && !gone.has(c.to)).map((c) => c.id))
+  const without = withoutCards(view, gone, kept)
+  const left: View = { ...without, leftOff: [...(view.leftOff ?? []), ...off] }
+  return keptAttached({ ...ws, views: replaceView(ws, left) })
+}
+
+/**
+ * Show a card that was left off a view again (J94): where the diagram puts it by itself (around
+ * the frame, on the Overview's grid), else at a free place.
+ */
+export function showAgain(ws: Workspace, viewId: string, objectId: string): Workspace {
+  const view = findView(ws, viewId)
+  if (!view?.leftOff?.includes(objectId)) return ws
+  const { leftOff: old, ...rest } = view
+  const leftOff = old!.filter((id) => id !== objectId)
+  const back = syncView({ ...ws, views: replaceView(ws, { ...rest, ...(leftOff.length > 0 && { leftOff }) }) }, viewId)
+  const now = findView(back, viewId)
+  return now && !isPlaced(now, objectId) ? placeObject(back, viewId, objectId) : back
+}
+
+/**
+ * The workspace without what views say they leave off but show after all, or what is no longer
+ * there: a card put back by hand ("Add existing object", an import), a deleted object.
+ */
+export function keptLeftOff(ws: Workspace): Workspace {
+  let changed = false
+  const known = new Set(ws.model.objects.map((o) => o.id))
+  const views = ws.views.map((view) => {
+    if (view.leftOff === undefined || !Array.isArray(view.leftOff)) return view
+    const leftOff = view.leftOff.filter((id) => known.has(id) && !isPlaced(view, id))
+    if (leftOff.length === view.leftOff.length && !view.flow) return view
+    changed = true
+    const { leftOff: _old, ...rest } = view
+    return leftOff.length > 0 && !view.flow ? { ...rest, leftOff } : rest
+  })
+  return changed ? { ...ws, views } : ws
 }
 
 /** Room the frame of a group takes around its cards: at the sides, above them for its name, under them. */
@@ -1271,6 +1354,8 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
     // node an infrastructure node stands in stands for it (J83).
     if (deployment ? !reachesCard(ws, other, shown) : upTo.some((o) => isInfrastructureNode(o) || isDeploymentNode(o))) continue
     const standing = upTo.find((object) => isPlaced(view, object.id))
+    // A card the view leaves off, not shown for brevity, it never brings again (J94).
+    if (!standing && view.leftOff?.includes(shown)) continue
     wanted.add(standing?.id ?? shown)
     if (standing) continue
     if (!above.includes(shown) && !below.includes(shown)) row.push(shown)
@@ -1621,7 +1706,8 @@ export function syncView(ws: Workspace, viewId: string): Workspace {
     // Nothing is put there.
   } else if (view.scope === undefined) {
     for (const object of ws.model.objects) {
-      if (object.parent === undefined && !isInfrastructureNode(object) && !isDeploymentNode(object) && !isPlaced(synced, object.id)) {
+      const leftOff = synced.leftOff?.includes(object.id) === true
+      if (object.parent === undefined && !isInfrastructureNode(object) && !isDeploymentNode(object) && !isPlaced(synced, object.id) && !leftOff) {
         synced = place(synced, object.id)
       }
     }
@@ -2117,7 +2203,7 @@ export function serializeWorkspace(ws: Workspace): string {
  * without the connectors that then have an end missing, instead of being refused as a whole.
  */
 function mended(saved: Workspace): Workspace {
-  const ws = withDeployments(saved)
+  const ws = keptLeftOff(withDeployments(saved))
   const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
   const views = ws.views.map((view) => {
     const scopeKnown = view.scope === undefined || objects.has(view.scope)
@@ -2220,7 +2306,7 @@ function upgrade(ws: Workspace): Workspace {
   const objects = ws.model.objects.map((object) =>
     Array.isArray(object.icons) && object.icons.length > MAX_ICONS ? { ...object, icons: object.icons.slice(0, MAX_ICONS) } : object,
   )
-  return { model: { ...ws.model, objects }, views, ...(ws.hints !== undefined && { hints: ws.hints }) }
+  return { model: { ...ws.model, objects }, views, ...(ws.hints !== undefined && { hints: ws.hints }), ...(ws.tags !== undefined && { tags: ws.tags }) }
 }
 
 export function validateWorkspace(ws: Workspace): void {
@@ -2230,6 +2316,7 @@ export function validateWorkspace(ws: Workspace): void {
       throw new DiagramFormatError('The settings of hints are no lists of names')
     }
   }
+  validateTags(ws)
   const objects = new Map<string, ModelObject>()
   for (const object of ws.model.objects) {
     if (typeof object.id !== 'string' || !ELEMENT_ID.test(object.id)) {
@@ -2331,6 +2418,18 @@ export function validateWorkspace(ws: Workspace): void {
       }
       for (const id of around) {
         if (typeof id !== 'string' || !isPlaced(view, id)) throw new DiagramFormatError(`View ${view.id} has around its frame a card it does not show: ${String(id)}`)
+      }
+    }
+    // What the view leaves off, not shown for brevity (J94): known objects, none of them on it.
+    if (view.leftOff !== undefined) {
+      const leftOff: unknown = view.leftOff
+      if (!Array.isArray(leftOff) || leftOff.length === 0 || new Set(leftOff).size !== leftOff.length || view.flow !== undefined) {
+        throw new DiagramFormatError(`View ${view.id} has an invalid list of what it leaves off`)
+      }
+      for (const id of leftOff) {
+        if (typeof id !== 'string' || !objects.has(id) || isPlaced(view, id)) {
+          throw new DiagramFormatError(`View ${view.id} leaves off what it cannot: ${String(id)}`)
+        }
       }
     }
     // What is deployed in a deployment node, on its first view only (J83).

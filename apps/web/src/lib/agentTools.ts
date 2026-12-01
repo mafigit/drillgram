@@ -86,9 +86,11 @@ function tool<S extends z.ZodType>(description: string, schema: S, effect: Effec
 /** The MCP input schemas also define the messages the Worker sends to the tab. */
 export const agentTools = {
   read_diagram: tool('Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. '
-    + 'On a flow, its numbered steps with their ends.', z.object({}), 'read'),
+    + 'On a flow, its numbered steps with their ends. left_off lists the boxes the view leaves off, not shown for brevity; '
+    + 'each box lists its tag IDs (tags).', z.object({}), 'read'),
   read_workspace: tool('List all boxes, relationships and views in this workspace; a view of kind flow lists its steps. '
-    + 'Use the returned IDs in editing tools.', z.object({}), 'read'),
+    + 'tag_groups lists the groups of tags with their tags; each box lists its tag IDs (tags); a view lists the box IDs it '
+    + 'leaves off (left_off). Use the returned IDs in editing tools.', z.object({}), 'read'),
   find_usages: tool('Find where a box is used: the views it stands on (as: card, around another box\'s frame, deployed in '
     + 'a node, or lifted where a box holding it carries its relationships one level up), its relationships in and out '
     + 'including those of its parts, the flows whose steps go through it with the step numbers, and the deployment nodes '
@@ -120,6 +122,27 @@ export const agentTools = {
     z.object({ note_id: id, box_id: id })),
   detach_note: tool('Take a sticky note off the box it is stuck on; it moves to the nearest free place if it lies over a card.',
     z.object({ note_id: id })),
+  tag_box: tool('Tag a box with a tag of a group, both by name (e.g. group Ownership, tag Team A); a group or tag that '
+    + 'does not exist yet is created. A box has at most one tag per group: the tag replaces its tag of that group. '
+    + 'Readers can focus on, hide, or look through a group of tags as a perspective in the editor.',
+    z.object({ box_id: id, group: name, tag: name })),
+  untag_box: tool('Take a tag off a box by the tag ID (read_workspace lists tag_groups with their tag IDs). The tag itself stays.',
+    z.object({ box_id: id, tag_id: id })),
+  rename_tag: tool('Rename a tag by ID. A group cannot have two tags of the same name.',
+    z.object({ tag_id: id, name })),
+  delete_tag: tool('Delete a tag by ID, from every box. The change can be undone.',
+    z.object({ tag_id: id })),
+  rename_tag_group: tool('Rename a group of tags by ID. Two groups cannot have the same name.',
+    z.object({ group_id: id, name })),
+  delete_tag_group: tool('Delete a group of tags by ID, with its tags, from every box. The change can be undone.',
+    z.object({ group_id: id })),
+  leave_off_view: tool('Leave boxes off the visible view, "not shown for brevity" (C4): boxes the diagram brings by itself, '
+    + 'i.e. any box outside the frame of the opened box, or a top-level box on the Overview\'s first view. The view '
+    + 'remembers them, does not bring them back, draws none of their relationships and says so in a note. The boxes stay '
+    + 'in the workspace. Parts of the opened box are deleted with delete_boxes instead.',
+    z.object({ box_ids: ids })),
+  show_on_view_again: tool('Show a box that was left off the visible view again (read_diagram lists left_off), where the diagram puts it.',
+    z.object({ box_id: id })),
   remove_boxes_from_view: tool('Take boxes off the visible added view only (one made with create_view or create_flow). '
     + 'A box whose last card this is on the views of its scope is deleted. On a first view use delete_boxes.',
     z.object({ box_ids: ids })),

@@ -36,6 +36,10 @@ export interface SceneCard {
   fill?: FillColour
   /** A deployment node's instance count, without the "x" (J84). */
   instances?: string
+  /** Under a perspective (J12): its tag of the perspective's group, a badge on its bottom edge. */
+  perspective?: { group: string; tag: string; colour: LineColour }
+  /** Faded: under a perspective it has no tag of its group. */
+  faded?: boolean
 }
 
 /** A connector, as the canvas draws it. */
@@ -86,6 +90,8 @@ export interface Scene {
   groups?: readonly SceneGroup[]
   /** The lines from each sticky note that is stuck on a card to that card. */
   tethers?: readonly { from: Point; to: Point }[]
+  /** The names of what the view leaves off, not shown for brevity (J94): said in a note under the diagram. */
+  leftOff?: readonly string[]
   /** What the key lists: only what is on the diagram. */
   key: {
     kinds: readonly ElementKind[]
@@ -100,6 +106,8 @@ export interface Scene {
     steps?: boolean
     /** The styles relationships are drawn in besides solid (J85). */
     lineStyles?: readonly LineStyle[]
+    /** The perspective the diagram is drawn under (J12): its group, its tags on the diagram, and whether a card fades. */
+    perspective?: { group: string; tags: readonly { name: string; colour: LineColour }[]; untagged: boolean }
   }
 }
 
@@ -641,8 +649,52 @@ function keyEntries(key: Scene['key']): { sign: (x: number, y: number) => string
   if (key.toFrame) entries.push({ sign: line(1.5, COLOURS.destructive), words: 'Not yet to a part' })
   // A flow (J13): its lines are its steps, each said with its number.
   if (key.steps) entries.push({ sign: line(1.5, COLOURS['muted-foreground']), words: STEP_KEY })
+  // A perspective (J12): its name, each tag's badge, and the cards without one, faded.
+  const perspective = key.perspective
+  if (perspective) {
+    entries.push({ sign: () => '', words: `Perspective: ${perspective.group}` })
+    for (const tag of perspective.tags) entries.push({ sign: (x, y) => badgeSign(x, y + 6, tag.colour), words: tag.name })
+    if (perspective.untagged) {
+      entries.push({
+        sign: (x, y) => `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" fill="${COLOURS.card}" stroke="${COLOURS.border}" opacity="0.25"/>`,
+        words: `No tag of ${perspective.group}`,
+      })
+    }
+  }
   return entries
 }
+
+/** A badge of a perspective as the key shows it: a small pill in the tag's colour. */
+function badgeSign(x: number, y: number, colour: LineColour): string {
+  const hex = LINE_COLOUR_HEX[colour]
+  return `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="9" rx="4.5" fill="${hex}" fill-opacity="0.22" stroke="${hex}"/>`
+}
+
+/**
+ * A card's badge under a perspective (J12), as ObjectNode.vue draws it: its tag in a pill in the
+ * tag's colour, across the middle of its bottom edge, with what it means as its tooltip.
+ */
+function perspectiveBadge(card: SceneCard, measure: SvgOptions['measure']): string {
+  const badge = card.perspective
+  if (!badge) return ''
+  const hex = LINE_COLOUR_HEX[badge.colour]
+  const words = truncate(badge.tag, card.width * 0.8 - 16, FONT.badge, measure)
+  const width = measure(words, FONT.badge) + 16
+  // 16 px high, 12 of them under the card, clear of its type on the last line.
+  const [x, y] = [card.x + (card.width - width) / 2, card.y + card.height - 4]
+  return [
+    '<g data-perspective="">',
+    `<title>${escapeXml(`Perspective: ${badge.group} - ${badge.tag}`)}</title>`,
+    `<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="16" rx="8" fill="${COLOURS.card}"/>`,
+    `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="${n(width - 1)}" height="15" rx="7.5" fill="${hex}" fill-opacity="0.22" stroke="${hex}"/>`,
+    text({ x: x + width / 2, y: y + 8, text: words, font: FONT.badge, size: 10, weight: 600, fill: COLOURS['card-foreground'] }),
+    '</g>',
+  ].join('')
+}
+
+/** What the view leaves off, not shown for brevity (J94), as one line: "Not shown for brevity: Logging, Auditing". */
+const leftOffNote = (names: readonly string[]) => `Not shown for brevity: ${names.join(', ')}`
+const NOTE = { padX: 12, height: 32 }
 
 const KEY = { padX: 12, padTop: 8, heading: 16, gap: 6, row: 20, padBottom: 10 }
 
@@ -696,13 +748,18 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
   for (const g of scene.groups ?? []) grow(bounds, g.x, g.y, g.width, g.height)
   if (bounds.left === Infinity) Object.assign(bounds, { left: 0, top: 0, right: 0, bottom: 0 })
 
+  for (const c of scene.cards) if (c.perspective) grow(bounds, c.x, c.y + c.height + 12)
   const key = keySize(scene.key, measure)
   const diagram = { width: bounds.right - bounds.left, height: bounds.bottom - bounds.top }
   const titleWidth = measure(scene.title, FONT.title)
-  const width = Math.ceil(Math.max(diagram.width, titleWidth, key?.width ?? 0) + 2 * MARGIN)
+  // The note of what is not shown for brevity (J94) stands under the diagram, over the key.
+  const note = scene.leftOff && scene.leftOff.length > 0 ? leftOffNote(scene.leftOff) : undefined
+  const noteWidth = note === undefined ? 0 : Math.ceil(measure(note, FONT.small) + 2 * NOTE.padX)
+  const width = Math.ceil(Math.max(diagram.width, titleWidth, key?.width ?? 0, noteWidth) + 2 * MARGIN)
   const diagramTop = MARGIN + TITLE_HEIGHT + GAP
-  const keyTop = diagramTop + diagram.height + GAP
-  const height = Math.ceil(key ? keyTop + key.height + MARGIN : diagramTop + diagram.height + MARGIN)
+  const noteTop = diagramTop + diagram.height + GAP
+  const keyTop = note === undefined ? noteTop : noteTop + NOTE.height + GAP / 2
+  const height = Math.ceil(key ? keyTop + key.height + MARGIN : note !== undefined ? keyTop - GAP / 2 + MARGIN : diagramTop + diagram.height + MARGIN)
 
   const font = options.font
     ? `<style>@font-face{font-family:'Geist Variable';font-style:normal;font-weight:100 900;src:url(${options.font}) format('woff2')}</style>`
@@ -724,8 +781,11 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
       ({ from, to }) =>
         `<path data-tether="" d="M${n(from.x)} ${n(from.y)}L${n(to.x)} ${n(to.y)}" fill="none" stroke="${COLOURS['note-pin']}" stroke-width="1.5" stroke-dasharray="4 4"/><circle cx="${n(to.x)}" cy="${n(to.y)}" r="3.5" fill="${COLOURS['note-pin']}"/>`,
     ),
-    ...scene.cards.map((c) => card(c, options)),
+    ...scene.cards.map((c) => (c.faded ? `<g data-faded="" opacity="0.25">${card(c, options)}</g>` : card(c, options) + perspectiveBadge(c, measure))),
     '</g>',
+    note === undefined
+      ? ''
+      : `<g data-left-off=""><rect x="${n(MARGIN + 0.5)}" y="${n(noteTop + 0.5)}" width="${noteWidth - 1}" height="${NOTE.height - 1}" rx="14" fill="${COLOURS.popover}" stroke="${COLOURS.border}" stroke-dasharray="4 3"/>${text({ x: MARGIN + NOTE.padX, y: noteTop + NOTE.height / 2, text: note, font: FONT.small, size: 12, weight: 400, fill: COLOURS['muted-foreground'], anchor: 'start' })}</g>`,
     key ? keyBox(key, MARGIN, keyTop) : '',
     '</svg>',
   ].join('\n')

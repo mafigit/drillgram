@@ -234,8 +234,11 @@ Project started 2026-11-03.
   software systems deployed in it, placed on its first view ("Add existing object", an agent's
   `place_box`): the containers themselves, which stay parts of their systems (`deployedIn`,
   `holdsCard`). A connection between containers runs, one level up, between the nodes they are
-  deployed in (`liftedConnections`). Nothing of a node comes onto the Overview or around a frame
-  by itself, and its own diagram gets no neighbours. Delete takes a deployed container's card off
+  deployed in (`liftedConnections`). Nothing of a node comes onto the Overview or around a
+  structure diagram's frame by itself; its own diagram has neighbours like any box's, each as
+  where it runs: the node it is deployed in, or itself (`chainFor`). The breadcrumb leads back
+  through the view each level was opened from: its first view when that shows the box, else an
+  added one that does ("Overview: Deployment"). Delete takes a deployed container's card off
   the node. Mermaid's export writes a node as a container, D2's as a "Deployment Node"; an agent
   adds one with `add_box` (kind `deploymentNode`).
 - Instance counts (J84): a deployment node's `instances` ("1..10", at most 20 characters, one

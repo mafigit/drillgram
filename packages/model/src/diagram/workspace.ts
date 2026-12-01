@@ -170,7 +170,8 @@ export function isInfrastructureNode(object: { kind: ElementKind } | undefined):
  * Whether an object is C4's deployment node (a server, a virtual machine, a Docker container, an
  * execution environment): a box of deployment diagrams that opens like any other (J83). Inside it
  * stand its own nodes and the containers deployed in it (`deployedIn`). Nothing puts it on a
- * diagram by itself (`syncView`), and nothing comes around its frame by itself.
+ * diagram by itself (`syncView`), nor around a structure diagram's frame; its own diagram has its
+ * neighbours like any box's, each as where it runs (`chainFor`).
  */
 export function isDeploymentNode(object: { kind: ElementKind } | undefined): boolean {
   return object?.kind === 'deploymentNode'
@@ -267,10 +268,23 @@ function landsOn(ws: Workspace, view: View, object: ModelObject): boolean {
 function outsideCard(ws: Workspace, view: View, objectId: string): string | undefined {
   if (view.scope === undefined) return undefined
   const around = new Set(ancestors(ws, view.scope).map((o) => o.id))
-  const chain = ancestors(ws, objectId)
+  const chain = chainFor(ws, view, objectId)
   const shared = chain.findIndex((o) => around.has(o.id))
   if (shared === 0 || chain.some((o) => o.id === view.scope)) return undefined
   return (shared === -1 ? chain.at(-1) : chain[shared - 1])?.id
+}
+
+/**
+ * An object and the boxes it stands in, nearest first, as the diagram inside a box sees it: its
+ * parts' way up on a structure diagram; on the diagram inside a deployment node, for what is
+ * deployed, the node it runs in and the nodes around that (J83). What is deployed nowhere has its
+ * parts' way up there too.
+ */
+function chainFor(ws: Workspace, view: View, objectId: string): ModelObject[] {
+  const own = ancestors(ws, objectId)
+  if (!isDeploymentNode(ws.model.objects.find((o) => o.id === view.scope))) return own
+  const runs = deploymentChain(ws, objectId)
+  return runs.length > 0 && own[0] ? [own[0], ...runs] : own
 }
 
 /** Whether an object is somewhere inside the object a view is about, at any depth. */
@@ -1109,12 +1123,14 @@ export const FRAME = { side: 40, top: 72, bottom: 40, gap: 60 }
 function withNeighbours(ws: Workspace, view: View): Workspace {
   const scope = view.scope
   if (scope === undefined) return ws
-  const inside = (id: string) => ancestors(ws, id).some((object) => object.id === scope)
-  const here = (id: string) => id === scope || isWithin(ws, view, id)
+  // Inside a deployment node also what is deployed in it or in a node inside it (J83).
+  const deployment = isDeploymentNode(ws.model.objects.find((o) => o.id === scope))
+  const inside = (id: string) => chainFor(ws, view, id).some((object) => object.id === scope)
+  const here = inside
   const above: string[] = []
   const below: string[] = []
   // The card that stands for an end inside the box: the end, or a box of it that is placed; the box itself.
-  const ownCard = (id: string) => ancestors(ws, id).find((object) => object.id === scope || isPlaced(view, object.id))?.id ?? scope
+  const ownCard = (id: string) => chainFor(ws, view, id).find((object) => object.id === scope || isPlaced(view, object.id))?.id ?? scope
   for (const connection of ws.model.connections) {
     const [end, other, row] = here(connection.to)
       ? [connection.to, connection.from, above]
@@ -1126,10 +1142,12 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
     if (!reachesCard(ws, end, ownCard(end))) continue
     const shown = outsideCard(ws, view, other)
     if (shown === undefined) continue
-    const chain = ancestors(ws, other)
+    const chain = chainFor(ws, view, other)
     const upTo = chain.slice(0, chain.findIndex((object) => object.id === shown) + 1)
-    // Nor one outside: neither itself nor the box that would stand for it comes (J82).
-    if (upTo.some(isInfrastructureNode)) continue
+    // Nor one outside: neither itself nor the box that would stand for it comes (J82), and no
+    // deployment node comes around a structure diagram; around a deployment node's diagram the
+    // node an infrastructure node stands in stands for it (J83).
+    if (deployment ? !reachesCard(ws, other, shown) : upTo.some((o) => isInfrastructureNode(o) || isDeploymentNode(o))) continue
     if (upTo.some((object) => isPlaced(view, object.id))) continue
     if (!above.includes(shown) && !below.includes(shown)) row.push(shown)
   }
@@ -1445,8 +1463,8 @@ export function openView(ws: Workspace, viewId: string): Workspace {
  * - The Overview shows every object that stands inside no other, and the connections between them;
  *   but for an infrastructure node and a deployment node, which stand only where they are put
  *   (J82, J83).
- * - The view inside a deployment node gets nothing around its frame: what stands in it is its own
- *   nodes and what was deployed in it (J83).
+ * - Inside a deployment node, what stands in it is its own nodes and what was deployed in it;
+ *   around its frame, as for any box, what that is connected to, each where it runs (J83).
  * - The view inside an object shows what that object and its parts are connected to, around its
  *   frame (`withNeighbours`), and every connection that has an end at one of its parts.
  * - A view that was added (it has a name) gets no cards by itself, only the connections between
@@ -1465,7 +1483,7 @@ export function syncView(ws: Workspace, viewId: string): Workspace {
         synced = place(synced, object.id)
       }
     }
-  } else if (!isDeploymentNode(ws.model.objects.find((o) => o.id === view.scope))) {
+  } else {
     synced = findView(withNeighbours(ws, view), view.id) ?? view
   }
   const own = (id: string) => view.scope === undefined || holds(ws, view, id)
@@ -1484,13 +1502,20 @@ const OVERVIEW = 'Overview'
 /** The way from the Overview down to a view, for the breadcrumb: every object it is inside. */
 export function breadcrumb(ws: Workspace, viewId: string): { viewId: string; label: string }[] {
   const view = findView(ws, viewId)
-  const trail = ancestors(ws, view?.scope)
-    .reverse()
-    .flatMap((object) => {
-      const inside = findViewInside(ws, object.id)
-      return inside ? [{ viewId: inside.id, label: object.name }] : []
-    })
-  return [{ viewId: ROOT_VIEW_ID, label: OVERVIEW }, ...trail]
+  const down = ancestors(ws, view?.scope).reverse()
+  // Each level leads back to its view that shows the box opened from it: its first view when that
+  // does, else an added one that does (a deployment node is on "Deployment", J83).
+  const back = (scope: string | undefined, first: View | undefined, child: string | undefined, label: string) => {
+    const shows = (v: View) => child !== undefined && isPlaced(v, child)
+    const named = first && shows(first) ? undefined : ws.views.find((v) => v.scope === scope && v.name !== undefined && !v.flow && shows(v))
+    return named ? { viewId: named.id, label: `${label}: ${named.name}` } : first ? { viewId: first.id, label } : undefined
+  }
+  const root = back(undefined, findView(ws, ROOT_VIEW_ID), down[0]?.id, OVERVIEW) ?? { viewId: ROOT_VIEW_ID, label: OVERVIEW }
+  const trail = down.flatMap((object, i) => {
+    const entry = back(object.id, findViewInside(ws, object.id), down[i + 1]?.id, object.name)
+    return entry ? [entry] : []
+  })
+  return [root, ...trail]
 }
 
 /**

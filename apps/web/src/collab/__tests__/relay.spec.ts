@@ -88,6 +88,20 @@ describe('a connection through the server', () => {
     expect(told).toBe(0)
   })
 
+  it('takes what came before the server said that the other side is gone: a goodbye is just ahead of it', async () => {
+    const { one, two } = await pair()
+    const heard: string[] = []
+    two.link.onMessage = (message) => heard.push((message as { t: string }).t)
+    two.link.onClose = () => heard.push('gone')
+    one.link.send({ t: 'bye' })
+    // Sealed and passed on; the server's word that the other side went comes right after it.
+    await one.flushed()
+    two.closed()
+    await two.flushed()
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(heard).toEqual(['bye', 'gone'])
+  })
+
   it('sends what was said before it was closed', async () => {
     const { one, got } = await pair()
     one.link.send({ t: 'bye' })

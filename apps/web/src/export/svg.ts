@@ -94,6 +94,8 @@ export interface Scene {
     toFrame?: boolean
     groups?: boolean
     groupStyles?: readonly GroupStyleLook[]
+    /** Frames with a colour of their own (J86), each look once: plain or a cloud's, in that colour. */
+    groupColours?: readonly { style?: GroupStyleLook; colour: LineColour }[]
     /** The lines are the steps of a flow (J13), numbered in their order. */
     steps?: boolean
     /** The styles relationships are drawn in besides solid (J85). */
@@ -620,6 +622,14 @@ function keyEntries(key: Scene['key']): { sign: (x: number, y: number) => string
       sign: (x, y) =>
         `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" fill="${style.colour}" fill-opacity="${style.tinted ? 0.07 : 0}" stroke="${style.colour}" stroke-width="1.5"${style.dashed ? ' stroke-dasharray="4 3"' : ''}/>`,
       words: `${style.label} (${style.cloud})`,
+    })
+  }
+  for (const { style, colour } of key.groupColours ?? []) {
+    const hex = LINE_COLOUR_HEX[colour]
+    entries.push({
+      sign: (x, y) =>
+        `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" fill="${hex}" fill-opacity="0.1" stroke="${hex}" stroke-width="1.5"${!style || style.dashed ? ' stroke-dasharray="4 3"' : ''}/>`,
+      words: `${style ? `${style.label} (${style.cloud})` : 'Group'}, ${colour}`,
     })
   }
   const line = (width: number, colour: string, dashes?: string) => (x: number, y: number) =>

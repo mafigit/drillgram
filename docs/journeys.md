@@ -1895,7 +1895,9 @@ structure diagram no deployment node comes so, and on a node's diagram no softwa
 of containers comes for its own connections (its containers stand where they run). "Mail" stands
 around the frame of "web-01" until it is added there: then it is deployed there, in the frame.
 A card that a diagram put around its frame by itself goes again when nothing brings it any more. The breadcrumb leads back through the view each
-node was opened from: inside "Data centre" its first entry is "Overview: Deployment". On "Data centre" the
+node was opened from: inside "Data centre" its first entry is "Overview: Deployment". A node's
+diagram is a deployment diagram and says so: its view is called "Deployment" (not "Structure")
+and its title is "Deployment: Data centre". On "Data centre" the
 connection made between the containers runs between the nodes they are deployed in: "web-01 to
 db-01: Reads from and writes to [SQL]". "Deployment" shows "Data centre" as one card and no line.
 A deployment node never comes onto a diagram by itself: not on the Overview's "Structure",

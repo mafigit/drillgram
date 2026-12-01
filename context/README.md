@@ -250,7 +250,8 @@ Project started 2026-11-03.
   view put around a frame by itself (`View.around`) go again when no connection brings them any
   more, on every diagram inside a box; a card put there by hand stays. The breadcrumb leads back
   through the view each level was opened from: its first view when that shows the box, else an
-  added one that does ("Overview: Deployment"). Delete takes a deployed container's card off
+  added one that does ("Overview: Deployment"). A node's first view is called "Deployment" and
+  titled "Deployment: <node>". Delete takes a deployed container's card off
   the node. Mermaid's export writes a node as a container, D2's as a "Deployment Node"; an agent
   adds one with `add_box` (kind `deploymentNode`).
 - Instance counts (J84): a deployment node's `instances` ("1..10", at most 20 characters, one

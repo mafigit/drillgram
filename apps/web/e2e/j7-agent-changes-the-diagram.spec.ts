@@ -652,7 +652,7 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
   try {
     const notation = await call('set_view_notation', { notation: 'umlClass' })
     expect(notation).toMatchObject({ view: { notation: 'umlClass' } })
-    await expect(editor.page.getByRole('combobox', { name: 'Notation' })).toHaveValue('umlClass')
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML class diagram')
     const party = await call('add_box', {
       name: 'Party', uml: { metaclass: 'Class', isAbstract: true, attributes: [{ name: 'name', type: 'String', visibility: 'public' }] },
     })

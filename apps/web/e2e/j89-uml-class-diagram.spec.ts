@@ -6,6 +6,10 @@ test('J89 Classes with their compartments, a generalization and an association 1
   await editor.open()
 
   // The view's notation is a hint: "Add shape" opens on the UML library, nothing else is refused.
+  // Beside the view tabs, a button no wider than its icon until a notation is picked: the row
+  // stays short and covers no more of the canvas.
+  const plain = await editor.notation.boundingBox()
+  expect(plain!.width).toBeLessThanOrEqual(36)
   await editor.setNotation('UML class diagram')
   await page.getByRole('button', { name: 'Add shape' }).click()
   await expect(page.getByRole('tab', { name: 'UML', selected: true })).toBeVisible()
@@ -64,7 +68,7 @@ test('J89 Classes with their compartments, a generalization and an association 1
   await page.reload()
   await expect(editor.element('Order').getByRole('list', { name: 'Attributes' }).getByRole('listitem')).toHaveText(['-id: UUID', '+total: Money [0..1]'])
   await expect(editor.umlRelationship('Association').getByTestId('uml-end-target')).toHaveText(/1\.\.\*/)
-  await expect(editor.page.getByRole('combobox', { name: 'Notation' })).toHaveValue('umlClass')
+  await expect(editor.notation).toHaveAccessibleName('Notation: UML class diagram')
 
   // Mermaid writes it as a class diagram.
   const mermaid = await readFile(await (await editor.exportAs('Mermaid')).path(), 'utf8')
@@ -81,6 +85,6 @@ test('J89 Classes with their compartments, a generalization and an association 1
   await expect(editor.element('Party').getByText('Party', { exact: true })).toHaveCSS('font-style', 'italic')
   await expect(editor.umlRelationship('Generalization')).toHaveCount(1)
   await expect(editor.umlRelationship('Association').getByTestId('uml-end-target')).toHaveText(/1\.\.\*/)
-  await expect(editor.page.getByRole('combobox', { name: 'Notation' })).toHaveValue('umlClass')
+  await expect(editor.notation).toHaveAccessibleName('Notation: UML class diagram')
   expect(consoleErrors).toEqual([])
 })

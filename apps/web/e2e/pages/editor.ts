@@ -517,9 +517,19 @@ export class DiagramEditor {
     await form.getByRole('button', { name: 'Add view' }).click()
   }
 
+  /**
+   * The button beside the view tabs that says the open view's notation (J89): "Notation", or
+   * "Notation: UML class diagram". It opens the choice, so the tabs' row stays short.
+   */
+  get notation(): Locator {
+    return this.page.getByRole('button', { name: /^Notation/ })
+  }
+
   /** Pick the notation of the open view (J89): "UML class diagram", or "Any shapes" for none. */
   async setNotation(label: string): Promise<void> {
+    await this.notation.click()
     await this.page.getByRole('combobox', { name: 'Notation' }).selectOption({ label })
+    await this.page.keyboard.press('Escape')
   }
 
   /**

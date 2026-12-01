@@ -253,7 +253,10 @@ empty. Each step goes along a connection of the model, in its direction or back 
 text and technology of its own; the ends of a step come onto the flow as cards. Only the steps
 are drawn, never the connections of the model: one line per pair of cards and way round, which
 lists its steps by their numbers ("1. Submits the cart [HTTPS] / 3. Pays"), and the key says
-"Step, numbered in order". A connection drawn on the flow picks it for the next step (here as a
+"Step, numbered in order". The list "Along" offers only the connections drawn on the diagrams
+of the flow's box and those between its cards, never one deep inside a box, and finds one by a
+word typed into it (third test: "charg" leaves "Charges through"); picking one puts the cursor in
+the step's text. A connection drawn on the flow picks it for the next step (here as a
 reply) and puts the cursor in the step's text. The list of steps is changed in place: text,
 order, delete, and one undo brings a step back. Playing says "Step 1 of 3" and the step's text
 in a status, marks the step in the list and its line on the canvas, and goes on with "Next

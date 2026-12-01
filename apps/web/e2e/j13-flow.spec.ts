@@ -32,7 +32,7 @@ test('J13 Tell a flow as numbered steps along the model, play it and export it a
   // A connection drawn on the flow picks the connection for the next step, here the reply.
   await editor.connect('Online Shop', 'Customer')
   const adding = page.getByRole('form', { name: 'Add step' })
-  await expect(adding.getByRole('combobox', { name: 'Along' })).toHaveValue('c1')
+  await expect(adding.getByRole('combobox', { name: 'Along' })).toHaveText('Customer to Online Shop: Places orders in')
   await expect(adding.getByRole('checkbox', { name: 'Reply' })).toBeChecked()
   await expect(adding.getByRole('textbox', { name: 'Step text' })).toBeFocused()
 
@@ -145,5 +145,37 @@ test('J13 After Arrange and a fit, the cards and the labels of a flow stand besi
     return found
   }
   await expect.poll(async () => editor.outOfSight([...(await editor.cards.all()), ...(await labels())], over)).toEqual([])
+  expect(consoleErrors).toEqual([])
+})
+
+test('J13 A step is offered along the connections of the box\'s diagrams, found by a word', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.addElement('Software System', 'Payments')
+  await editor.connect('Customer', 'Online Shop', 'Places orders in')
+  await editor.connect('Online Shop', 'Payments', 'Charges through')
+  await editor.drillDown('Online Shop')
+  await editor.addElement('Container', 'Web App')
+  await editor.addElement('Container', 'API')
+  await editor.connect('Web App', 'API', 'Calls')
+  await editor.backTo('Overview')
+  await editor.newFlow('Place an order')
+
+  // Only what the Overview draws, not the connection deep inside the shop.
+  const adding = page.getByRole('form', { name: 'Add step' })
+  const along = adding.getByRole('combobox', { name: 'Along' })
+  await expect(along).toHaveText('Customer to Online Shop: Places orders in')
+  await along.click()
+  const connections = page.getByRole('listbox', { name: 'Connections' }).getByRole('option')
+  await expect(connections).toHaveText(['Customer to Online Shop: Places orders in', 'Online Shop to Payments: Charges through'])
+  await page.getByRole('textbox', { name: 'Find a connection' }).fill('charg')
+  await expect(connections).toHaveText(['Online Shop to Payments: Charges through'])
+  await page.keyboard.press('Enter')
+  await expect(along).toHaveText('Online Shop to Payments: Charges through')
+  await expect(adding.getByRole('textbox', { name: 'Step text' })).toBeFocused()
+  await page.keyboard.type('Charges the card')
+  await page.keyboard.press('Enter')
+  await expect(editor.flowSteps).toHaveText([/^1\.\s*Charges the card/])
   expect(consoleErrors).toEqual([])
 })

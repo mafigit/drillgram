@@ -803,13 +803,9 @@ export class DiagramEditor {
    */
   async addFlowStep(relationshipLabel: string, text: string, options: { technology?: string; reply?: boolean } = {}): Promise<void> {
     const form = this.page.getByRole('form', { name: 'Add step' })
-    const along = form.getByRole('combobox', { name: 'Along' })
-    const value = await along.evaluate(
-      (select, label) => [...(select as HTMLSelectElement).options].find((option) => option.text.includes(label))?.value,
-      relationshipLabel,
-    )
-    if (value === undefined) throw new Error(`No relationship "${relationshipLabel}" to add a step along`)
-    await along.selectOption(value)
+    await form.getByRole('combobox', { name: 'Along' }).click()
+    await this.page.getByRole('textbox', { name: 'Find a connection' }).fill(relationshipLabel)
+    await this.page.getByRole('listbox', { name: 'Connections' }).getByRole('option', { name: relationshipLabel }).first().click()
     await form.getByRole('checkbox', { name: 'Reply' }).setChecked(options.reply ?? false)
     await form.getByRole('textbox', { name: 'Step technology' }).fill(options.technology ?? '')
     await form.getByRole('textbox', { name: 'Step text' }).fill(text)

@@ -17,6 +17,7 @@ import {
   diagramOfView,
   editFlowStep,
   emptyWorkspace,
+  flowAtHand,
   flowLines,
   flowSteppable,
   liftedConnections,
@@ -143,6 +144,26 @@ describe('addFlowStep', () => {
     expect(flowSteppable(ws, 'view-1').map((c) => c.id)).toEqual(['c2', 'c3'])
     expect(flowSteppable(overviewFlow(), 'view-1').map((c) => c.id)).toEqual(['c1', 'c2', 'c3'])
     expect(flowSteppable(shop(), ROOT_VIEW_ID)).toEqual([])
+  })
+})
+
+describe('flowAtHand', () => {
+  it('offers the connections drawn on the diagrams of the box, not every one of the model', () => {
+    expect(flowAtHand(overviewFlow(), 'view-1').map((c) => c.id)).toEqual(['c1'])
+    expect(flowAtHand(shopFlow(), 'view-1').map((c) => c.id)).toEqual(['c2', 'c3'])
+    expect(flowAtHand(shop(), ROOT_VIEW_ID)).toEqual([])
+  })
+
+  it('counts another view of the box, and a connection whose ends both stand on the flow', () => {
+    let ws = addView(shop(), ROOT_VIEW_ID, 'Shop only', false)
+    ws = placeObject(ws, 'view-1', 'WebApp')
+    ws = placeObject(ws, 'view-1', 'API')
+    ws = syncView(openView(ws, 'view-1'), 'view-1')
+    ws = addFlow(ws, ROOT_VIEW_ID, 'Place an order')
+    expect(flowAtHand(ws, 'view-2').map((c) => c.id)).toEqual(['c1', 'c3'])
+
+    const told = addFlowStep(overviewFlow(), 'view-1', 'c2', 'Opens the shop')
+    expect(flowAtHand(told, 'view-1').map((c) => c.id)).toEqual(['c1', 'c2'])
   })
 })
 

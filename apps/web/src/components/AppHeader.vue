@@ -57,6 +57,9 @@ const route = useRoute()
     <div v-if="$slots.actions" class="contents max-sm:order-last max-sm:flex max-sm:w-full max-sm:items-center max-sm:justify-between">
       <slot name="actions" />
     </div>
+    <!-- What the page is connected to (an agent, J7): beside the theme, so on a phone it takes the
+         first row, where there is room, not the second one with the page's buttons. -->
+    <slot name="status" />
     <!-- The theme: chosen from a menu, in use at once. Each theme shows its ground and an accent. -->
     <DropdownMenuRoot v-if="!plain" :modal="false">
       <DropdownMenuTrigger as-child>

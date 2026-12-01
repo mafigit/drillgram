@@ -2344,8 +2344,10 @@ const keyKinds = computed(() =>
           </template>
         </BreadcrumbList>
       </Breadcrumb>
+      <template v-if="AgentConnectionDialog" #status>
+        <AgentConnectionDialog :run-tool="onAgentTool" />
+      </template>
       <template #actions>
-        <AgentConnectionDialog v-if="AgentConnectionDialog" :run-tool="onAgentTool" />
         <ObjectSearch v-model:open="searching" :objects="searchable" @pick="goTo" />
         <template v-if="!readOnly">
         <Button

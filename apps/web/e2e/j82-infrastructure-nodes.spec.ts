@@ -47,7 +47,7 @@ test('J82 An infrastructure node stands on the views it was put on, and nothing 
 
   // On the deployment view it is as it was drawn, and so is the export.
   await editor.views.nth(1).click()
-  await expect(editor.title).toHaveText('Overview: Deployment')
+  await expect(editor.title).toHaveText('Overview - Deployment')
   await expect(editor.relationships).toHaveAccessibleName('Load Balancer to API: Forwards requests to [HTTPS]')
   const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
   expect(svg).toContain('Load Balancer')
@@ -71,7 +71,7 @@ test('J82 An infrastructure node stands on the views it was put on, and nothing 
   await editor.delete('Load Balancer')
   await expect(editor.element('Load Balancer')).toHaveCount(0)
   await editor.views.nth(1).click()
-  await expect(editor.title).toHaveText('Overview: Deployment')
+  await expect(editor.title).toHaveText('Overview - Deployment')
   await expect(editor.element('Load Balancer')).toBeVisible()
   await editor.delete('Load Balancer')
   await expect(editor.element('Load Balancer')).toHaveCount(0)

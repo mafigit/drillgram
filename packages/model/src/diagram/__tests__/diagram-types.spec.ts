@@ -1,0 +1,149 @@
+import { describe, it, expect } from 'vitest'
+import fc from 'fast-check'
+import { applyEvent, describeEvent } from '../events'
+import { flowSequence, sequenceAsMermaid } from '../sequence'
+import {
+  ROOT_VIEW_ID,
+  addFlow,
+  addObject,
+  addView,
+  diagramOfView,
+  diagramTitle,
+  drillDown,
+  emptyWorkspace,
+  ensureViewInside,
+  parseWorkspace,
+  serializeWorkspace,
+  validateWorkspace,
+  viewTitle,
+  viewType,
+} from '../workspace'
+import type { Workspace } from '../workspace'
+
+// C4's diagrams are titled with their type and scope ("Container View: Internet Banking
+// System"). The model has no diagram types (docs/agents/c4.md): the type is read off what a view
+// shows, never kept nor enforced (J93).
+
+/** A shop with a web app, a component of it, a plain box, and their first views. */
+function shop(): Workspace {
+  let ws = emptyWorkspace()
+  ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Online Shop')
+  ws = addObject(ws, ROOT_VIEW_ID, 'box', 'Ideas')
+  ws = ensureViewInside(ws, 'Ideas')
+  ws = ensureViewInside(ws, 'OnlineShop')
+  ws = addObject(ws, 'inside-OnlineShop', 'container', 'Web App')
+  ws = drillDown(ws, 'inside-OnlineShop', 'WebApp')!.workspace
+  ws = addObject(ws, 'inside-WebApp', 'component', 'Orders')
+  ws = drillDown(ws, 'inside-WebApp', 'Orders')!.workspace
+  return ws
+}
+
+describe('viewType', () => {
+  it('reads the C4 type off the box a first view is inside', () => {
+    const ws = shop()
+    expect(viewType(ws, ROOT_VIEW_ID)).toBe('System Landscape')
+    expect(viewType(ws, 'inside-OnlineShop')).toBe('Container')
+    expect(viewType(ws, 'inside-WebApp')).toBe('Component')
+    expect(viewType(ws, 'inside-Orders')).toBe('Code')
+    expect(viewType(ws, 'inside-Ideas')).toBeUndefined()
+    expect(viewType(ws, 'no-such-view')).toBeUndefined()
+  })
+
+  it('gives an added view its box\'s type, a flow Dynamic and a view of deployment nodes Deployment', () => {
+    let ws = shop()
+    ws = addView(ws, 'inside-OnlineShop', 'Runtime', true)
+    ws = addFlow(ws, 'inside-OnlineShop', 'Place an order')
+    ws = addView(ws, ROOT_VIEW_ID, 'Live', false)
+    ws = addFlow(ws, 'inside-Ideas', 'Brainstorm')
+    const [runtime, order, live, brainstorm] = ws.views.slice(-4).map((v) => v.id)
+    expect(viewType(ws, runtime!)).toBe('Container')
+    expect(viewType(ws, order!)).toBe('Dynamic')
+    expect(viewType(ws, brainstorm!)).toBe('Dynamic')
+    expect(viewType(ws, live!)).toBe('System Landscape')
+    ws = addObject(ws, live!, 'deploymentNode', 'Data centre')
+    expect(viewType(ws, live!)).toBe('Deployment')
+    ws = drillDown(ws, live!, 'Datacentre')!.workspace
+    expect(viewType(ws, 'inside-Datacentre')).toBe('Deployment')
+  })
+
+  it('is kept nowhere: the workspace saved is the same with or without it', () => {
+    const ws = shop()
+    expect(serializeWorkspace(ws)).not.toContain('Container')
+    expect(viewType(parseWorkspace(serializeWorkspace(ws)), 'inside-OnlineShop')).toBe('Container')
+  })
+})
+
+describe('diagramTitle', () => {
+  it('says the type and the scope, an added view\'s name after a dash; without a type the view title', () => {
+    let ws = shop()
+    ws = addView(ws, 'inside-OnlineShop', 'Runtime', true)
+    ws = addView(ws, ROOT_VIEW_ID, 'Live', false)
+    const [runtime, live] = ws.views.slice(-2).map((v) => v.id)
+    ws = addObject(ws, live!, 'deploymentNode', 'Data centre')
+    ws = drillDown(ws, live!, 'Datacentre')!.workspace
+    expect(diagramTitle(ws, ROOT_VIEW_ID)).toBe('System Landscape View: Overview')
+    expect(diagramTitle(ws, 'inside-OnlineShop')).toBe('Container View: Online Shop')
+    expect(diagramTitle(ws, runtime!)).toBe('Container View: Online Shop - Runtime')
+    expect(diagramTitle(ws, 'inside-WebApp')).toBe('Component View: Web App')
+    expect(diagramTitle(ws, 'inside-Orders')).toBe('Code View: Orders')
+    expect(diagramTitle(ws, live!)).toBe('Deployment View: Overview - Live')
+    expect(diagramTitle(ws, 'inside-Datacentre')).toBe('Deployment View: Data centre')
+    expect(diagramTitle(ws, 'inside-Ideas')).toBe('Ideas')
+    // The short title stays as it was, for the tabs, the history and the breadcrumb.
+    expect(viewTitle(ws, runtime!)).toBe('Online Shop: Runtime')
+  })
+
+  it('is the title the text formats write, a flow\'s sequence too', () => {
+    let ws = shop()
+    expect(diagramOfView(ws, 'inside-OnlineShop').title).toBe('Container View: Online Shop')
+    ws = addFlow(ws, 'inside-OnlineShop', 'Place an order')
+    const flow = ws.views.at(-1)!.id
+    expect(flowSequence(ws, flow)!.title).toBe('Dynamic View: Online Shop - Place an order')
+    expect(sequenceAsMermaid(flowSequence(ws, flow)!)).toContain('Dynamic View: Online Shop - Place an order')
+  })
+})
+
+// A key's entry says what it means, for the whole workspace (J92).
+describe('keyMeaningSet', () => {
+  it('says what an entry means, takes it off with none, and is one change each', () => {
+    const ws = shop()
+    const meant = applyEvent(ws, { type: 'keyMeaningSet', entry: 'fill:blue', label: 'Card, blue', meaning: 'Changes in this release' })
+    expect(meant.key).toEqual({ meanings: { 'fill:blue': 'Changes in this release' } })
+    expect(describeEvent(ws, { type: 'keyMeaningSet', entry: 'fill:blue', label: 'Card, blue', meaning: 'Changes in this release' })).toBe(
+      'Said "Card, blue" means "Changes in this release"',
+    )
+    expect(applyEvent(meant, { type: 'keyMeaningSet', entry: 'fill:blue', label: 'Card, blue', meaning: 'Changes in this release' })).toBe(meant)
+    const off = applyEvent(meant, { type: 'keyMeaningSet', entry: 'fill:blue', label: 'Card, blue' })
+    expect(off.key).toBeUndefined()
+    expect(describeEvent(meant, { type: 'keyMeaningSet', entry: 'fill:blue', label: 'Card, blue' })).toBe('Took the meaning off "Card, blue"')
+    // Blank is none.
+    expect(applyEvent(ws, { type: 'keyMeaningSet', entry: 'fill:blue', label: 'Card, blue', meaning: '   ' })).toBe(ws)
+  })
+
+  it('is kept through every other change, over a save and a reload', () => {
+    let ws = applyEvent(shop(), { type: 'keyMeaningSet', entry: 'line-colour:orange', label: 'Relationship, orange', meaning: 'Async via Kafka' })
+    ws = applyEvent(ws, { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Customer' })
+    ws = applyEvent(ws, { type: 'hintsSwitched', ruleSet: 'c4', on: false })
+    expect(ws.key?.meanings).toEqual({ 'line-colour:orange': 'Async via Kafka' })
+    const reloaded = parseWorkspace(serializeWorkspace(ws))
+    expect(reloaded.key?.meanings).toEqual({ 'line-colour:orange': 'Async via Kafka' })
+  })
+
+  it('refuses a saved key whose meanings are no texts', () => {
+    const bad = { ...shop(), key: { meanings: { 'fill:blue': 3 } } } as unknown as Workspace
+    expect(() => validateWorkspace(bad)).toThrow(/key/)
+  })
+
+  it('gives a workspace validateWorkspace accepts, whatever is meant', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ entry: fc.constantFrom('fill:blue', 'relationship', 'icon:postgresql'), meaning: fc.option(fc.string({ maxLength: 40 }), { nil: undefined }) })),
+        (said) => {
+          const ws = said.reduce<Workspace>((at, { entry, meaning }) => applyEvent(at, { type: 'keyMeaningSet', entry, label: entry, ...(meaning !== undefined && { meaning }) }), shop())
+          validateWorkspace(ws)
+          expect(Object.values(ws.key?.meanings ?? {}).every((meaning) => meaning.trim() !== '')).toBe(true)
+        },
+      ),
+    )
+  })
+})

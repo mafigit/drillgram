@@ -1,0 +1,62 @@
+import { readFile } from 'node:fs/promises'
+import { test, expect } from './fixtures.ts'
+
+// J93 A diagram's title says its type and scope:
+// docs/journeys.md#j93-a-diagrams-title-says-its-type-and-scope
+test('J93 Every C4 diagram is titled with its type and its scope; a plain box\'s with its name alone', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await expect(editor.heading).toHaveText('System Landscape View: Overview')
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.addElement('Box', 'Ideas')
+
+  // Inside a software system, a container, a component: what C4 calls each diagram there.
+  await editor.drillDown('Online Shop')
+  await expect(editor.heading).toHaveText('Container View: Online Shop')
+  await editor.addElement('Container', 'Web App')
+  await editor.drillDown('Web App')
+  await expect(editor.heading).toHaveText('Component View: Web App')
+  await editor.addElement('Component', 'Orders')
+  await editor.drillDown('Orders')
+  await expect(editor.heading).toHaveText('Code View: Orders')
+  // The breadcrumb keeps the short names.
+  await expect(editor.breadcrumb).toHaveText(/^Overview.*Online Shop.*Web App.*Orders$/)
+
+  // An added view is of its box's type, its name after the box's; the tabs keep their names.
+  await editor.backTo('Online Shop')
+  await editor.addView('Runtime')
+  await expect(editor.heading).toHaveText('Container View: Online Shop - Runtime')
+  await expect(editor.title).toHaveText('Online Shop - Runtime')
+  await expect(editor.views).toHaveText(['Structure', 'Runtime'])
+  // A flow is a dynamic diagram.
+  await editor.newFlow('Place an order')
+  await expect(editor.heading).toHaveText('Dynamic View: Online Shop - Place an order')
+
+  // Inside a plain box there is no C4 type: the name alone.
+  await editor.backTo('Overview')
+  await editor.drillDown('Ideas')
+  await expect(editor.heading).toHaveText('Ideas')
+
+  // A view of deployment nodes, and the view inside one, are deployment diagrams.
+  await editor.backTo('Overview')
+  await editor.addView('Live', { empty: true })
+  await expect(editor.heading).toHaveText('System Landscape View: Overview - Live')
+  await editor.pickShape('Deployment Node')
+  await page.getByRole('form', { name: 'New deployment node' }).getByRole('textbox', { name: 'Title' }).fill('Data centre')
+  await page.keyboard.press('Enter')
+  await expect(editor.heading).toHaveText('Deployment View: Overview - Live')
+  await editor.drillDown('Data centre')
+  await expect(editor.heading).toHaveText('Deployment View: Data centre')
+
+  // The export says the same, in the picture and in the text.
+  await editor.backTo('Overview')
+  await editor.views.nth(0).click()
+  await editor.drillDown('Online Shop')
+  await editor.views.nth(0).click()
+  const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+  expect(svg).toContain('<title>Container View: Online Shop</title>')
+  const mermaid = await readFile(await (await editor.exportAs('Mermaid')).path(), 'utf8')
+  expect(mermaid).toContain('title Container View: Online Shop')
+  const d2 = await readFile(await (await editor.exportAs('D2')).path(), 'utf8')
+  expect(d2).toContain('diagram-title: "Container View: Online Shop"')
+  expect(consoleErrors).toEqual([])
+})

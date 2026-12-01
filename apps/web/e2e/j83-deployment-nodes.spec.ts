@@ -32,7 +32,7 @@ test('J83 A deployment node opens one level at a time and its containers are dep
   await editor.drillDown('Data centre')
   await expect(editor.boundaryName).toContainText('Data centre')
   // A deployment diagram, by its title and the name of its view.
-  await expect(editor.title).toHaveText('Deployment: Data centre')
+  await expect(editor.title).toHaveText('Data centre')
   await expect(editor.views.nth(0)).toHaveText('Deployment')
   // The way back leads to the view it was opened from.
   await expect(editor.breadcrumb.getByRole('link', { name: 'Overview: Deployment' })).toBeVisible()
@@ -83,7 +83,7 @@ test('J83 A deployment node opens one level at a time and its containers are dep
     await expect(editor.relationship('Reads from and writes to')).toHaveAccessibleName('API to Database: Reads from and writes to [SQL]')
     await editor.backTo('Overview')
     await editor.views.nth(1).click()
-    await expect(editor.title).toHaveText('Overview: Deployment')
+    await expect(editor.title).toHaveText('Overview - Deployment')
     await expect(editor.element('Data centre')).toBeVisible()
     await expect(editor.relationships).toHaveCount(0)
   }

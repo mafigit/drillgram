@@ -1,0 +1,87 @@
+import { describe, it, expect } from 'vitest'
+import { keyList } from '../key'
+import { diagramSvg } from '../svg'
+import type { Scene } from '../svg'
+
+// The key explains every colour, shape, icon and line on the diagram (J92), on the canvas
+// (CanvasKey.vue) and in the export alike: one list, each entry with an ID that a meaning is kept
+// under for the whole workspace.
+
+const measure = (text: string) => text.length * 6
+const parse = (svg: string) => new DOMParser().parseFromString(svg, 'image/svg+xml')
+
+const KEY: Scene['key'] = {
+  kinds: ['container'],
+  external: true,
+  relationships: true,
+  shapes: [{ kind: 'container', shape: 'cylinder' }],
+  icons: [{ name: 'postgresql', title: 'PostgreSQL' }],
+  fills: ['blue'],
+  lineColours: ['orange'],
+  lineStyles: ['dashed'],
+  notes: true,
+  lifted: true,
+  instances: '3',
+}
+
+describe('keyList', () => {
+  it('lists each thing on the diagram once, by an ID and in words', () => {
+    expect(keyList(KEY).map(({ id, words }) => [id, words])).toEqual([
+      ['kind:container', 'Container'],
+      ['shape:container:cylinder', 'Container, Database shape'],
+      ['icon:postgresql', 'PostgreSQL'],
+      ['fill:blue', 'Card, blue'],
+      ['instances', 'Number of instances'],
+      ['external', 'External: not ours'],
+      ['note', 'Sticky note'],
+      ['relationship', 'Relationship'],
+      ['line-colour:orange', 'Relationship, orange'],
+      ['line:dashed', 'Relationship, dashed'],
+      ['lifted', 'Relationship of their parts, one level down'],
+    ])
+  })
+
+  it('gives every entry an ID of its own', () => {
+    const all = keyList({
+      ...KEY,
+      groups: true,
+      groupStyles: [{ label: 'Region', cloud: 'AWS', colour: '#00a4a6', dashed: true }, { label: 'Region', cloud: 'Google Cloud', colour: '#4285f4', dashed: true }],
+      groupColours: [{ colour: 'blue' }, { style: { label: 'Region', cloud: 'AWS', colour: '#00a4a6', dashed: true }, colour: 'blue' }],
+      toFrame: true,
+      steps: true,
+      uml: { classifiers: true, abstract: true, relationships: ['Association', 'Generalization'], multiplicities: true },
+    })
+    expect(new Set(all.map((entry) => entry.id)).size).toBe(all.length)
+  })
+
+  it('draws a sign as the diagram draws the thing', () => {
+    const signs = Object.fromEntries(keyList(KEY).map((entry) => [entry.id, entry.sign]))
+    expect(signs['fill:blue']).toEqual({ type: 'fill', colour: 'blue' })
+    expect(signs['shape:container:cylinder']).toEqual({ type: 'shape', shape: 'cylinder' })
+    expect(signs['icon:postgresql']).toEqual({ type: 'icon', name: 'postgresql', title: 'PostgreSQL' })
+    expect(signs['line-colour:orange']).toEqual({ type: 'line', colour: 'orange' })
+    expect(signs['instances']).toEqual({ type: 'instances', count: '3' })
+  })
+})
+
+describe('the exported key', () => {
+  const scene: Scene = { title: 'Container View: Online Shop', cards: [], connectors: [], key: KEY, meanings: { 'fill:blue': 'Changes in this release' } }
+
+  it('lists every entry, and a meaning beside its entry', () => {
+    const svg = diagramSvg(scene, { measure, icons: new Map([['postgresql', 'data:image/svg+xml;base64,PHN2Zy8+']]) })
+    const text = [...parse(svg).querySelectorAll('text')].map((t) => t.textContent)
+    for (const words of keyList(KEY).map((entry) => entry.words)) expect(text).toContain(words)
+    expect(text).toContain('Changes in this release')
+    expect(parse(svg).querySelector('image[href="data:image/svg+xml;base64,PHN2Zy8+"]')).not.toBeNull()
+  })
+
+  it('wraps a long meaning and makes room for it', () => {
+    const long = 'The one database every container of the shop keeps its orders, customers and stock in'
+    const short = diagramSvg(scene, { measure })
+    const wrapped = diagramSvg({ ...scene, meanings: { 'fill:blue': long } }, { measure })
+    const lines = [...parse(wrapped).querySelectorAll('[data-key-meaning] text, text[data-key-meaning]')]
+    expect(lines.length).toBeGreaterThan(1)
+    expect(Number(parse(wrapped).documentElement.getAttribute('height'))).toBeGreaterThan(Number(parse(short).documentElement.getAttribute('height')))
+    expect(Number(parse(wrapped).documentElement.getAttribute('width'))).toBeLessThan(measure(long))
+  })
+})

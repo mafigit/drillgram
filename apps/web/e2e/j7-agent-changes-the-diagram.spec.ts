@@ -560,7 +560,8 @@ test('J7 Behind a proxy, an agent reaches the open tab without a token, and the 
   await page.getByRole('button', { name: 'Connect agent' }).click()
   const dialog = page.getByRole('dialog', { name: 'Connect agent' })
   await dialog.getByRole('checkbox', { name: 'Let agents in whenever Drillgram is open here' }).check()
-  await expect(page.getByRole('button', { name: 'Agent sharing active' })).toBeVisible()
+  // Ticked, the tab shares at once.
+  await expect(dialog.getByRole('button', { name: 'Stop sharing' })).toBeVisible()
   await page.keyboard.press('Escape')
 
   const agent = async () => {

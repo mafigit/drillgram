@@ -963,7 +963,8 @@ export class DiagramEditor {
   /**
    * Press "Join" and wait until the page says how it went: in the session, or why not. Two
    * browsers that find no direct way to each other take the way through the site after the
-   * 8 seconds the app waits for one (`CONNECT_WITHIN`, collab/peer.ts): WebKit in the check,
+   * 3 seconds the app waits for one without a STUN server, as in the journeys (8 with one;
+   * collab/peer.ts): WebKit in the check,
    * which has no network, never finds one.
    */
   async pressJoin(): Promise<void> {

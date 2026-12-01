@@ -123,7 +123,7 @@ Whoever opens a tab that shares, or the link of a shared session, signs in to Dr
 
 Nothing of Drillgram calls outside your infrastructure: not the server, and by default not the
 browsers either. Browsers of a shared session on one network connect directly; the others
-talk through Drillgram after 8 seconds, encrypted. Set `stunUrl` to a STUN server (your own,
+talk through Drillgram after 3 seconds, encrypted. Set `stunUrl` to a STUN server (your own,
 or a public one such as `stun:stun.cloudflare.com:3478`) so browsers on different networks
 connect directly. The browsers then ask it for their public address: it learns that address
 and nothing of the session.

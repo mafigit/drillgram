@@ -169,7 +169,8 @@ may only look shares a workspace nobody changes).
   reached at. The guest leaves the room once connected; the host stays for the next guest and
   takes its seat again when the server lets go of it.
 - **Through the server, when there is no direct way.** A guest whose connection does not open
-  in 8 seconds (or whose browser, or the host's, has no WebRTC: then at once) sends what it
+  in 8 seconds (3 when the room names no STUN server: then only browsers of one network
+  connect directly, and at once; or whose browser, or the host's, has no WebRTC: then at once) sends what it
   has to say through the room instead (`relay` in `rooms.ts`), and stays in the room for it.
   Both sides seal every piece with AES-GCM under a key that the host made and put into the
   link after its "#": a browser sends that part to no server, so the room passes on what it

@@ -27,6 +27,11 @@ export interface Peer {
  * server (collab/relay.ts). A direct way is found in a second or two where there is one.
  */
 const CONNECT_WITHIN = 8_000
+/**
+ * Without a STUN server only browsers of one network connect directly, at once; the others
+ * need not wait long (a server of one's own names none by default).
+ */
+const CONNECT_WITHIN_ALONE = 3_000
 
 /** Whether this browser can connect to another one at all: some have it switched off. */
 export const canConnect = () => typeof RTCPeerConnection === 'function'
@@ -102,7 +107,7 @@ function peer(deps: PeerDeps, offers: boolean): Peer {
       connection.close()
       reject(new Error('The two browsers found no direct way to each other.'))
     }
-    const timeout = setTimeout(fail, CONNECT_WITHIN)
+    const timeout = setTimeout(fail, deps.ice.length > 0 ? CONNECT_WITHIN : CONNECT_WITHIN_ALONE)
     const use = (channel: RTCDataChannel) => {
       const opened = () => {
         clearTimeout(timeout)

@@ -454,7 +454,7 @@ Project started 2026-11-03.
   has a key (`operations.md`, "On Cloudflare"); the server none unless `DRILLGRAM_STUN_URL`
   names one (since 2026-12-01: nothing of a self-hosted deployment goes outside it), and no
   TURN. Two browsers that find no direct way
-  within 8 seconds (a strict firewall, WebRTC switched off) talk through that meeting point
+  within 8 seconds (3 without a STUN server; a strict firewall, WebRTC switched off) talk through that meeting point
   instead, which passes on what they encrypted with a key that only the link has, after its
   "#" (`src/collab/relay.ts`): free, where TURN needs a payment method. How it is built:
   `architecture.md` ("Working together"). The session lasts while the one who shares has the workspace open.

@@ -93,7 +93,7 @@ test('J19 Two people change one diagram together and see each other', async ({ p
 })
 
 test('J19 A guest who leaves is gone for the others, and the name is asked only once', async ({ page, editor, browserOf, account, newAccount, server, browserName }) => {
-  test.slow(browserName === 'webkit', 'Three joins, each through the site after the 8 seconds WebKit waits in vain for a direct way.')
+  test.slow(browserName === 'webkit', 'Three joins, each through the site after the seconds WebKit waits in vain for a direct way.')
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   const link = await editor.share('Ada')

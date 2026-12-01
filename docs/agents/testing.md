@@ -49,8 +49,8 @@ Every change is test-driven. No production code without a failing test that dema
   `--allow-loopback-in-peer-connection`, and any address of the machine only to a page that may
   use the microphone; without both no connection is ever tried (found with a probe in the
   check's image, 2026-11-26). WebKit offers none there: its guests join through the meeting
-  point after the 8 seconds the app waits for a direct way, which `editor.join` waits for
-  (2026-12-01). The meeting point is the server (`e2e/serve`, `DRILLGRAM_STUN_URL=none`) or the
+  point after the 3 seconds the app waits for a direct way without a STUN server (8 with
+  one), which `editor.join` waits for (2026-12-01). The meeting point is the server (`e2e/serve`, `DRILLGRAM_STUN_URL=none`) or the
   Worker itself in wrangler's local runtime (`e2e/serve-browser`), told to name no STUN
   server. What is said between the browsers is tested without any
   (`src/collab/__tests__/`): rooms, sessions over a connection in memory, frames.

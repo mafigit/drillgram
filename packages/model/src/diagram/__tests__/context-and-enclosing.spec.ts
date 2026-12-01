@@ -75,7 +75,7 @@ describe('a System Context view of one box (J95)', () => {
     expect(viewsOf(ws, ROOT_VIEW_ID)).toContainEqual({ id: view.id, name: 'Online Shop: System Context', context: true })
     // The diagram says what it is: a context diagram of that system, with the lines one level up.
     const diagram = diagramOfView(ws, view.id)
-    expect(diagram).toMatchObject({ level: 'context', title: 'Online Shop: System Context' })
+    expect(diagram).toMatchObject({ level: 'context', title: 'System Context View: Online Shop' })
     expect(diagram.boundary).toBeUndefined()
     expect(diagram.relationships).toEqual(
       expect.arrayContaining([
@@ -83,7 +83,7 @@ describe('a System Context view of one box (J95)', () => {
         { from: 'OnlineShop', to: 'Payments', label: 'Pays with' },
       ]),
     )
-    expect(mermaidFormat.serialize(diagram)).toMatch(/^C4Context\n {2}title Online Shop: System Context/)
+    expect(mermaidFormat.serialize(diagram)).toMatch(/^C4Context\n {2}title System Context View: Online Shop/)
   })
 
   it('is made once per box: a second time changes nothing', () => {

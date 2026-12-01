@@ -904,12 +904,14 @@ test('J7 An agent makes the System Context view of a system and switches the bou
 
     // The context view of the shop: made once, filled by itself, said to be what it is.
     const context = await call('create_view', { context_of: shop.id })
-    expect(context).toMatchObject({ kind: 'context', context_of: shop.id, title: 'Online Shop: System Context' })
-    await expect(editor.title).toHaveText('Online Shop: System Context')
+    expect(context).toMatchObject({
+      kind: 'context', context_of: shop.id, title: 'Online Shop: System Context', diagram_type: 'System Context', diagram_title: 'System Context View: Online Shop',
+    })
+    await expect(editor.heading).toHaveText('System Context View: Online Shop')
     await expect(editor.element('Bank')).toBeVisible()
     await expect(editor.element('Warehouse')).toHaveCount(0)
     const read = await call('read_diagram')
-    expect(read).toMatchObject({ level: 'context', title: 'Online Shop: System Context', view: { id: context.id, kind: 'context', context_of: shop.id } })
+    expect(read).toMatchObject({ level: 'context', title: 'System Context View: Online Shop', view: { id: context.id, kind: 'context', context_of: shop.id } })
     expect((read.boxes as { name: string }[]).map((box) => box.name).sort()).toEqual(['Bank', 'Customer', 'Online Shop'])
     expect(await call('create_view', { context_of: shop.id })).toMatchObject({ id: context.id })
     expect((await client.callTool({ name: 'create_view', arguments: { context_of: api.id } })).isError).toBe(true)

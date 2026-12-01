@@ -4,6 +4,7 @@ import { applyEvent, describeEvent } from '../events'
 import { flowSequence, sequenceAsMermaid } from '../sequence'
 import {
   ROOT_VIEW_ID,
+  addContextView,
   addFlow,
   addObject,
   addView,
@@ -14,6 +15,7 @@ import {
   ensureViewInside,
   parseWorkspace,
   serializeWorkspace,
+  titleParts,
   validateWorkspace,
   viewTitle,
   viewType,
@@ -66,6 +68,14 @@ describe('viewType', () => {
     expect(viewType(ws, 'inside-Datacentre')).toBe('Deployment')
   })
 
+  it('calls the view of one box on the Overview System Context (J95), whatever it shows', () => {
+    let ws = addContextView(shop(), 'OnlineShop')
+    const context = ws.views.at(-1)!.id
+    expect(viewType(ws, context)).toBe('System Context')
+    ws = addObject(ws, context, 'deploymentNode', 'Data centre')
+    expect(viewType(ws, context)).toBe('System Context')
+  })
+
   it('is kept nowhere: the workspace saved is the same with or without it', () => {
     const ws = shop()
     expect(serializeWorkspace(ws)).not.toContain('Container')
@@ -91,6 +101,15 @@ describe('diagramTitle', () => {
     expect(diagramTitle(ws, 'inside-Ideas')).toBe('Ideas')
     // The short title stays as it was, for the tabs, the history and the breadcrumb.
     expect(viewTitle(ws, runtime!)).toBe('Online Shop: Runtime')
+  })
+
+  it('titles a System Context view (J95) after its box alone, as the book does; its tab keeps its name', () => {
+    const ws = addContextView(shop(), 'OnlineShop')
+    const context = ws.views.at(-1)!.id
+    expect(diagramTitle(ws, context)).toBe('System Context View: Online Shop')
+    expect(titleParts(ws, context)).toEqual({ type: 'System Context View', box: 'Online Shop', view: '' })
+    expect(diagramOfView(ws, context).title).toBe('System Context View: Online Shop')
+    expect(viewTitle(ws, context)).toBe('Online Shop: System Context')
   })
 
   it('is the title the text formats write, a flow\'s sequence too', () => {

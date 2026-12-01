@@ -36,8 +36,15 @@ test('J93 Every C4 diagram is titled with its type and its scope; a plain box\'s
   await editor.drillDown('Ideas')
   await expect(editor.heading).toHaveText('Ideas')
 
+  // The view of one system on the Overview is its System Context diagram (J95).
+  await editor.backTo('Overview')
+  await editor.contextView('Online Shop')
+  await expect(editor.heading).toHaveText('System Context View: Online Shop')
+  await expect(editor.views.filter({ hasText: 'Online Shop: System Context' })).toHaveAttribute('aria-selected', 'true')
+
   // A view of deployment nodes, and the view inside one, are deployment diagrams.
   await editor.backTo('Overview')
+  await editor.views.nth(0).click()
   await editor.addView('Live', { empty: true })
   await expect(editor.heading).toHaveText('System Landscape View: Overview - Live')
   await editor.pickShape('Deployment Node')

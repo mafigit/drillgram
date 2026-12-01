@@ -23,9 +23,12 @@ test('J95 A System Context view shows one system and what is directly connected 
   await editor.backTo('Overview')
 
   await editor.contextView('Internet Banking')
+  // Its tab is called after the box; the title says the type, as the book does (J93).
   const context = 'Internet Banking: System Context'
+  const titled = 'System Context View: Internet Banking'
   const check = async () => {
-    await expect(editor.title).toHaveText(context)
+    await expect(editor.heading).toHaveText(titled)
+    await expect(editor.title).toHaveText('Internet Banking')
     await expect(editor.views.filter({ hasText: context })).toHaveAttribute('aria-selected', 'true')
     for (const name of ['Internet Banking', 'Customer', 'Core Banking', 'Email Service']) await expect(editor.element(name)).toBeVisible()
     await expect(editor.element('ATM')).toHaveCount(0)
@@ -59,16 +62,16 @@ test('J95 A System Context view shows one system and what is directly connected 
   await expect(editor.page.getByRole('textbox', { name: 'View title' })).toHaveCount(0)
 
   const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
-  expect(svg).toContain(context)
+  expect(svg).toContain(`<title>${titled}</title>`)
   expect(svg).toContain('Email Service')
   expect(svg).not.toContain('ATM')
   const mermaid = await readFile(await (await editor.exportAs('Mermaid')).path(), 'utf8')
   expect(mermaid).toMatch(/^C4Context\n/)
-  expect(mermaid).toContain(`title ${context}`)
+  expect(mermaid).toContain(`title ${titled}`)
   expect(mermaid).toContain('Rel(InternetBanking, EmailService, "Sends email using")')
   expect(mermaid).not.toContain('ATM')
   const d2 = await readFile(await (await editor.exportAs('D2')).path(), 'utf8')
-  expect(d2).toContain(`"${context}"`)
+  expect(d2).toContain(`"${titled}"`)
   expect(d2).not.toContain('ATM')
 
   await editor.page.reload()

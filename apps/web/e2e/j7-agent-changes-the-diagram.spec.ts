@@ -502,6 +502,65 @@ test('J7 An agent finds where a box is used and reads the dependency matrix', as
   }
 })
 
+test('J7 An agent records decisions next to the boxes they are about, and supersedes one', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const shop = await call('add_box', { name: 'Shop', kind: 'softwareSystem' })
+    await call('open_view', { inside_box_id: shop.id })
+    const api = await call('add_box', { name: 'API', kind: 'container' })
+    const db = await call('add_box', { name: 'DB', kind: 'container' })
+    const reads = await call('add_relationship', { from: api.id, to: db.id, label: 'Reads from', technology: 'SQL' })
+
+    const first = await call('add_decision', {
+      title: 'Use PostgreSQL',
+      context: 'Orders need transactions.',
+      decision: 'We use PostgreSQL.',
+      consequences: 'We run a database server.',
+      box_ids: [db.id],
+      relationship_ids: [reads.id],
+    })
+    expect(first).toEqual({
+      number: 1, adr: 'ADR-001', title: 'Use PostgreSQL', status: 'proposed', date: '2026-01-01',
+      context: 'Orders need transactions.', decision: 'We use PostgreSQL.', consequences: 'We run a database server.',
+      box_ids: [db.id], relationship_ids: [reads.id], supersedes: [],
+    })
+    expect(await call('edit_decision', { number: 1, status: 'accepted' })).toMatchObject({ status: 'accepted' })
+    expect(await call('link_decision', { number: 1, box_ids: [api.id] })).toMatchObject({ box_ids: [db.id, api.id] })
+    expect(await call('unlink_decision', { number: 1, box_ids: [api.id] })).toMatchObject({ box_ids: [db.id] })
+
+    const second = await call('add_decision', { title: 'Use a managed database', box_ids: [db.id] })
+    expect(second).toMatchObject({ number: 2, adr: 'ADR-002', status: 'proposed' })
+    expect(await call('supersede_decision', { number: 1, by: 2 })).toMatchObject({ number: 1, status: 'superseded', superseded_by: 2 })
+    await expect(editor.decisionBadge('DB')).toHaveText('2 decisions')
+    await expect(editor.decisionBadge('API')).toHaveCount(0)
+
+    expect(await call('list_decisions')).toEqual({
+      decisions: [
+        { number: 1, adr: 'ADR-001', title: 'Use PostgreSQL', status: 'superseded', superseded_by: 2, date: '2026-01-01', box_ids: [db.id], relationship_ids: [reads.id] },
+        { number: 2, adr: 'ADR-002', title: 'Use a managed database', status: 'proposed', date: '2026-01-01', box_ids: [db.id], relationship_ids: [] },
+      ],
+    })
+    expect(await call('list_decisions', { status: 'superseded' })).toMatchObject({ decisions: [{ number: 1 }] })
+    expect(await call('read_decision', { number: 2 })).toMatchObject({ number: 2, supersedes: [1] })
+    const diagram = await call('read_diagram') as { boxes: { id: string; decisions?: number[] }[] }
+    expect(diagram.boxes.find((item) => item.id === db.id)?.decisions).toEqual([1, 2])
+    expect(diagram.boxes.find((item) => item.id === api.id)?.decisions).toBeUndefined()
+
+    expect((await client.callTool({ name: 'read_decision', arguments: { number: 9 } })).isError).toBe(true)
+    expect((await client.callTool({ name: 'link_decision', arguments: { number: 1, box_ids: ['Nowhere'] } })).isError).toBe(true)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent colours boxes and frames, resizes a card, sticks a note and takes a card off a view', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

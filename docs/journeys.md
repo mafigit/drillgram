@@ -2269,15 +2269,17 @@ Test: `apps/web/e2e/j93-title-says-type-and-scope.spec.ts`
 2. Open "Online Shop", add the container "Web App" and open it; add the component "Orders" and
    open it.
 3. Go back to "Online Shop", add the view "Runtime", then the flow "Place an order".
-4. Open "Ideas". On the Overview add the empty view "Live" and the deployment node "Data
-   centre" on it, and open it.
-5. Export "Online Shop" as SVG, Mermaid and D2.
+4. Open "Ideas". On the Overview press "System Context" on "Online Shop".
+5. On the Overview add the empty view "Live" and the deployment node "Data centre" on it, and
+   open it.
+6. Export "Online Shop" as SVG, Mermaid and D2.
 
 Expected: C4 titles a diagram with its type and its scope. The model keeps no diagram types
 (docs/agents/c4.md): the type is read off what a view shows (`viewType`). The Overview is a
 "System Landscape View: Overview"; inside a software system a "Container View: Online Shop",
 inside a container a "Component View: Web App", inside a component a "Code View: Orders"; a flow
-is a "Dynamic View: Online Shop - Place an order"; a view whose cards are deployment nodes, and
+is a "Dynamic View: Online Shop - Place an order"; the System Context view of a box (J95) a
+"System Context View: Online Shop", its box alone, its tab "Online Shop: System Context"; a view whose cards are deployment nodes, and
 the view inside a deployment node, a "Deployment View: Overview - Live" and "Deployment View:
 Data centre". An added view is of its box's type, its name after a dash: "Container View: Online
 Shop - Runtime", "System Landscape View: Overview - Live" while it has no node yet. Inside a plain
@@ -2338,12 +2340,13 @@ Expected: the System Context view is an added view of the Overview, focused on o
 that stands on the Overview), and fills itself: the box, and every person and box at the other
 end of its connections and its parts' connections, each as the box that stands on the Overview
 for it, nothing else (no "ATM"). The connection of a part is drawn one level up, between the
-cards that hold its ends ("Internet Banking to Email Service: Sends email using"). Its tab and
-title say "Internet Banking: System Context"; its name cannot be changed. A new connection
+cards that hold its ends ("Internet Banking to Email Service: Sends email using"). Its tab says
+"Internet Banking: System Context", its title "System Context View: Internet Banking" (J93);
+its name cannot be changed. A new connection
 elsewhere brings its new neighbour ("Fraud Check"); once deleted, the card that nothing brings
 any more goes again. A box has one context view: a second press opens it, no new tab comes.
 The export writes it as C4's context diagram of that system (Mermaid `C4Context` with its
-title, D2 with its title), without "ATM"; all is kept over a reload.
+typed title, D2 with it too), without "ATM"; all is kept over a reload.
 
 ## J96 Inside a container, its software system is a boundary around its siblings
 

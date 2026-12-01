@@ -2323,10 +2323,7 @@ export function viewTitle(ws: Workspace, viewId: string): string {
   return view.name === undefined ? about : `${about}: ${view.name}`
 }
 
-/**
- * The C4 diagram types (c4model.com/diagrams), as titles name them: "Container View: …" (J93).
- * 'System Context' is no view of its own yet (docs/agents/c4.md); `viewType` has its place.
- */
+/** The C4 diagram types (c4model.com/diagrams), as titles name them: "Container View: …" (J93). */
 export type C4ViewType = 'System Landscape' | 'System Context' | 'Container' | 'Component' | 'Code' | 'Dynamic' | 'Deployment'
 
 /**
@@ -2339,6 +2336,8 @@ export function viewType(ws: Workspace, viewId: string): C4ViewType | undefined 
   if (!view) return undefined
   // A flow tells a feature or use case in numbered steps: C4's dynamic diagram.
   if (view.flow) return 'Dynamic'
+  // The view of one box on the Overview (J95), whatever it shows.
+  if (view.context !== undefined) return 'System Context'
   const scope = view.scope === undefined ? undefined : ws.model.objects.find((o) => o.id === view.scope)
   // Where containers run: the view inside a node, and an added view with the nodes as its cards.
   if (isDeploymentNode(scope) || isInfrastructureNode(scope)) return 'Deployment'
@@ -2346,11 +2345,7 @@ export function viewType(ws: Workspace, viewId: string): C4ViewType | undefined 
     const objects = new Map(ws.model.objects.map((o) => [o.id, o]))
     if (Object.keys(view.positions).some((id) => isDeploymentNode(objects.get(id)))) return 'Deployment'
   }
-  if (view.scope === undefined) {
-    // The hook of 'System Context' (to come): a view of the Overview focused on one software
-    // system returns 'System Context' here, before the landscape.
-    return 'System Landscape'
-  }
+  if (view.scope === undefined) return 'System Landscape'
   switch (scope?.kind) {
     case 'softwareSystem':
       return 'Container'
@@ -2378,8 +2373,12 @@ export function diagramTitle(ws: Workspace, viewId: string): string {
   return `${type} View: ${diagramScope(ws, view)}`
 }
 
-/** The scope a typed title names after its type: the box (or the Overview), then the view's name after a dash. */
+/**
+ * The scope a typed title names after its type: the box (or the Overview), then the view's name
+ * after a dash. A System Context view's is its box alone (J95), as the book titles one.
+ */
 function diagramScope(ws: Workspace, view: View): string {
+  if (view.context !== undefined) return ws.model.objects.find((o) => o.id === view.context)?.name ?? ''
   const about = view.scope === undefined ? OVERVIEW : (ws.model.objects.find((o) => o.id === view.scope)?.name ?? '')
   return view.name === undefined ? about : `${about} - ${view.name}`
 }

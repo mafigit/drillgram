@@ -70,7 +70,8 @@ Project started 2026-11-03.
 - System Context views (J95, 2026-12-01): "System Context" on the card of a box that stands on
   the Overview makes C4's System Context diagram of it the first time and opens it after: an
   added view of the Overview focused on that box (`View.context`, the event `contextViewAdded`),
-  one per box, with a sign on its tab, titled "<box>: System Context" and not renamed. It fills
+  one per box, with a sign on its tab, which says "<box>: System Context" and is not renamed;
+  its title is "System Context View: <box>" (J93). It fills
   itself and stays in sync (`syncView`): the box, and the box on the Overview for every other end
   of a connection of it or its parts; a card it brought goes when nothing brings it any more.
   Exported as a context diagram. An agent: `create_view` with `context_of`.

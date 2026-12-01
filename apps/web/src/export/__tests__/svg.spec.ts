@@ -581,3 +581,29 @@ describe('a deployment node with its instance count and a dashed line (J84, J85)
     expect(texts(parse(svg))).toContain('Relationship, dashed')
   })
 })
+
+describe('a flow drawn as a sequence diagram (J97)', () => {
+  const scene: Scene = {
+    ...SCENE,
+    title: 'Overview: Place an order',
+    connectors: [
+      { path: 'M 150 200 H 510', points: [{ x: 150, y: 200 }, { x: 510, y: 200 }], label: '1. Submits the cart', labelAt: { x: 330, y: 188 } },
+      { path: 'M 510 240 H 150', points: [{ x: 510, y: 240 }, { x: 150, y: 240 }], label: '2. Confirms the order', labelAt: { x: 330, y: 228 }, line: 'dashed' },
+    ],
+    lifelines: [
+      { x: 150, top: 160, bottom: 270 },
+      { x: 510, top: 160, bottom: 270 },
+    ],
+    key: { kinds: ['person', 'softwareSystem'], external: false, relationships: false, steps: true, replies: true, lifelines: true },
+  }
+
+  it('draws a dashed lifeline under each participant, a reply dashed, and says both in the key', () => {
+    const doc = parse(diagramSvg(scene, { measure }))
+    const lifelines = [...doc.querySelectorAll('[data-lifeline]')]
+    expect(lifelines).toHaveLength(2)
+    expect(lifelines[0]!.getAttribute('stroke-dasharray')).not.toBeNull()
+    expect(texts(doc)).toEqual(expect.arrayContaining(['1. Submits the cart', '2. Confirms the order', 'Step, numbered in order', 'Reply', 'Lifeline']))
+    const height = Number(doc.documentElement.getAttribute('height'))
+    expect(height).toBeGreaterThan(270 - 40 + 2 * 32)
+  })
+})

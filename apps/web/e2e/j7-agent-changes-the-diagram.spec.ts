@@ -429,6 +429,11 @@ test('J7 An agent tells a flow as numbered steps along the model', async ({ edit
       expect.objectContaining({ id: 'landscape', kind: 'view' }),
       expect.objectContaining({ id: flow.id, kind: 'flow', steps: [expect.objectContaining({ id: first.id }), expect.objectContaining({ id: reply.id })] }),
     ]))
+    // The same flow drawn as a sequence diagram (J97): read_diagram says the style.
+    expect(await call('read_diagram')).toMatchObject({ view: { style: 'collaboration' }, flow: { style: 'collaboration' } })
+    expect(await call('set_flow_style', { style: 'sequence' })).toMatchObject({ view: { id: flow.id, kind: 'flow', style: 'sequence' } })
+    await expect(editor.canvas.getByTestId('sequence-message')).toHaveText(['1. Submits the cart [HTTPS]', '2. Confirms the order by mail [SMTP]'])
+    expect(await call('read_diagram')).toMatchObject({ view: { style: 'sequence' }, flow: { style: 'sequence' } })
     const mermaid = await call('export_diagram', { format: 'mermaid' })
     expect(mermaid.text).toContain('sequenceDiagram')
     expect(mermaid.text).toContain('Shop-->>Customer: 2. Confirms the order by mail [SMTP]')
@@ -494,6 +499,18 @@ test('J7 An agent finds where a box is used and reads the dependency matrix', as
       columns: [{ box_id: shop.id, name: 'Shop' }],
       rows: [{ box_id: shop.id, counts: [0] }],
     })
+    // The whole model as a graph of nodes and edges (J98), to load into a graph database.
+    const graph = await call('read_model_graph')
+    expect(graph.nodes).toEqual(expect.arrayContaining([
+      { id: api.id, name: 'API', kind: 'container', parent: shop.id },
+      { id: shop.id, name: 'Shop', kind: 'softwareSystem' },
+    ]))
+    expect(graph.nodes).toHaveLength(3)
+    expect(graph.edges).toEqual([
+      { type: 'connection', id: reads.id, from: api.id, to: db.id, label: 'Reads from', technology: 'SQL' },
+      { type: 'partOf', from: api.id, to: shop.id },
+      { type: 'partOf', from: db.id, to: shop.id },
+    ])
     const unknown = await client.callTool({ name: 'find_usages', arguments: { box_id: 'Nowhere' } })
     expect(unknown.isError).toBe(true)
     expect(consoleErrors).toEqual([])

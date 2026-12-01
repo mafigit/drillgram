@@ -1837,3 +1837,31 @@ Mermaid export writes it as a container (Mermaid's C4 diagrams have no infrastru
 D2 export as an "Infrastructure Node". After the reload it is where it was, and nowhere else.
 Delete takes its card off a view; on the last view it stands on it deletes it, with its
 connections, and undo brings it back. Other kinds are deleted as before (J51).
+
+## J83 A deployment node opens like any box, one level at a time
+
+Test: `apps/web/e2e/j83-deployment-nodes.spec.ts`
+
+1. Open the app, add the software system "Online Shop", open it and add the containers "API"
+   (Go) and "Database" (PostgreSQL). Connect "API" to "Database" ("Reads from and writes to",
+   SQL). Go back to the Overview.
+2. Add a view "Deployment" to the Overview, without cards. Add from the "C4" tab of "Add shape"
+   the "Deployment Node" "Data centre" (Hetzner).
+3. Open "Data centre" and add the deployment nodes "web-01" (Ubuntu) and "db-01" (Ubuntu).
+4. Open "web-01" and add the existing "API" to it. Go back to "Data centre", open "db-01" and add
+   the existing "Database". Go back to "Data centre".
+5. Go to the Overview's "Structure", open "Online Shop" there; go back up.
+6. Reload the page. Open "Data centre", then "web-01", and delete "API" there; undo.
+
+Expected: C4's deployment node (c4model.com: a server, a virtual machine, a Docker container, an
+execution environment) is in the "C4" tab beside the Infrastructure Node. Its card says
+"Deployment node: Hetzner" and has an "Open" button like any box; the key lists "Deployment
+Node" on a diagram that has one. Opened, it is the frame around what stands in it, one level
+deeper each time: inside "Data centre" the cards "web-01" and "db-01"; inside "web-01" the
+container "API" itself, in the frame: deployed there, not copied. On "Data centre" the
+connection made between the containers runs between the nodes they are deployed in: "web-01 to
+db-01: Reads from and writes to [SQL]". "Deployment" shows "Data centre" as one card and no line.
+A deployment node never comes onto a diagram by itself: not on the Overview's "Structure",
+although it stands in no box, and nothing of it inside "Online Shop", where "API" and "Database"
+are connected as before. After the reload everything is where it was. Delete takes the card of
+"API" off "web-01" and leaves the container in "Online Shop"; undo puts it back in the frame.

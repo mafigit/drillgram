@@ -1,0 +1,89 @@
+import { test, expect } from './fixtures.ts'
+
+// J83 A deployment node opens like any box, one level at a time:
+// docs/journeys.md#j83-a-deployment-node-opens-like-any-box-one-level-at-a-time
+test('J83 A deployment node opens one level at a time and its containers are deployed in it', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.drillDown('Online Shop')
+  await editor.addElement('Container', 'API', { technology: 'Go' })
+  await editor.addElement('Container', 'Database', { technology: 'PostgreSQL' })
+  await editor.connect('API', 'Database', 'Reads from and writes to', 'SQL')
+  await editor.backTo('Overview')
+
+  // A deployment view of the Overview with one node.
+  await editor.addView('Deployment', { empty: true })
+  await editor.pickShape('Deployment Node')
+  const form = page.getByRole('form', { name: 'New deployment node' })
+  await form.getByRole('textbox', { name: 'Technology' }).fill('Hetzner')
+  await form.getByRole('textbox', { name: 'Title' }).fill('Data centre')
+  await page.keyboard.press('Enter')
+  const centre = editor.element('Data centre')
+  await expect(centre).toBeVisible()
+  await expect(centre.getByTestId('card-type')).toHaveText('Deployment node: Hetzner')
+  await expect(editor.key).toContainText('Deployment Node')
+
+  // One level down: its nodes. Another: the containers deployed in them.
+  await editor.drillDown('Data centre')
+  await expect(editor.boundaryName).toContainText('Data centre')
+  await editor.addElement('Deployment Node', 'web-01', { technology: 'Ubuntu' })
+  await editor.addElement('Deployment Node', 'db-01', { technology: 'Ubuntu' })
+  await editor.drillDown('web-01')
+  await expect(editor.boundaryName).toContainText('web-01')
+  await editor.addExisting('API')
+  await expect(editor.element('API')).toBeVisible()
+  expect(await editor.insideBoundary('API')).toBe(true)
+  await editor.backTo('Data centre')
+  await editor.drillDown('db-01')
+  await editor.addExisting('Database')
+  expect(await editor.insideBoundary('Database')).toBe(true)
+  await editor.backTo('Data centre')
+
+  // The containers' connection runs between the nodes they are deployed in.
+  const onCentre = async () => {
+    await expect(editor.element('web-01')).toBeVisible()
+    await expect(editor.element('db-01')).toBeVisible()
+    await expect(editor.element('API')).toHaveCount(0)
+    await expect(editor.relationships).toHaveAccessibleName('web-01 to db-01: Reads from and writes to [SQL]')
+  }
+  await onCentre()
+
+  // The static diagrams: no deployment node, nothing of it.
+  const structures = async () => {
+    await editor.backTo('Overview')
+    await editor.views.nth(0).click()
+    await expect(editor.title).toHaveText('Overview')
+    await expect(editor.element('Online Shop')).toBeVisible()
+    await expect(editor.element('Data centre')).toHaveCount(0)
+    await expect(editor.key).not.toContainText('Deployment Node')
+    await editor.drillDown('Online Shop')
+    await expect(editor.element('web-01')).toHaveCount(0)
+    await expect(editor.relationships).toHaveAccessibleName('API to Database: Reads from and writes to [SQL]')
+    await editor.backTo('Overview')
+    await editor.views.nth(1).click()
+    await expect(editor.title).toHaveText('Overview: Deployment')
+    await expect(editor.element('Data centre')).toBeVisible()
+    await expect(editor.relationships).toHaveCount(0)
+  }
+  await structures()
+
+  // Kept as it was.
+  await page.reload()
+  await structures()
+  await editor.drillDown('Data centre')
+  await onCentre()
+
+  // Delete takes the instance off the node; the container stays in its system.
+  await editor.drillDown('web-01')
+  await editor.delete('API')
+  await expect(editor.element('API')).toHaveCount(0)
+  await editor.undo()
+  await expect(editor.element('API')).toBeVisible()
+  expect(await editor.insideBoundary('API')).toBe(true)
+  await editor.delete('API')
+  await editor.backTo('Overview')
+  await editor.views.nth(0).click()
+  await editor.drillDown('Online Shop')
+  await expect(editor.element('API')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

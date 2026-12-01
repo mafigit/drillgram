@@ -7,7 +7,7 @@ import type { Download, Locator, Page } from '@playwright/test'
 // The editor features do not exist yet: each feature issue adjusts the helper it needs while
 // turning its journey into a real test.
 
-export type ElementKind = 'Box' | 'Person' | 'Software System' | 'Container' | 'Component' | 'Infrastructure Node'
+export type ElementKind = 'Box' | 'Person' | 'Software System' | 'Container' | 'Component' | 'Infrastructure Node' | 'Deployment Node'
 /** What C4 asks an element to say besides its name. */
 type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 
@@ -426,6 +426,14 @@ export class DiagramEditor {
   /** The frame around the parts of the object the open diagram is about. */
   get boundary(): Locator {
     return this.canvas.getByTestId('boundary')
+  }
+
+  /** Whether a card stands inside the frame of the opened box (J83: deployed in a deployment node). */
+  async insideBoundary(name: string): Promise<boolean> {
+    const frame = await this.boundary.boundingBox()
+    const card = await this.element(name).boundingBox()
+    if (!frame || !card) return false
+    return card.x >= frame.x && card.y >= frame.y && card.x + card.width <= frame.x + frame.width && card.y + card.height <= frame.y + frame.height
   }
 
   /** The lines of the connectors between a card and the frame, in the order of their labels. */

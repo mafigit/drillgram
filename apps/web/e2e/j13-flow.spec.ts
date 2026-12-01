@@ -162,7 +162,7 @@ test('J13 A step is offered along the connections of the box\'s diagrams, found 
   await editor.backTo('Overview')
   await editor.newFlow('Place an order')
 
-  // Only what the Overview draws, not the connection deep inside the shop.
+  // Only what the Overview draws, not the connection deep inside the shop, until a word asks.
   const adding = page.getByRole('form', { name: 'Add step' })
   const along = adding.getByRole('combobox', { name: 'Along' })
   await expect(along).toHaveText('Customer to Online Shop: Places orders in')
@@ -177,5 +177,25 @@ test('J13 A step is offered along the connections of the box\'s diagrams, found 
   await page.keyboard.type('Charges the card')
   await page.keyboard.press('Enter')
   await expect(editor.flowSteps).toHaveText([/^1\.\s*Charges the card/])
+
+  // A word finds the rest of the model too, apart: picked, its ends come onto the flow.
+  await along.click()
+  await expect(connections).toHaveCount(2)
+  await expect(page.getByRole('group', { name: 'Elsewhere in the model' })).toBeHidden()
+  await page.getByRole('textbox', { name: 'Find a connection' }).fill('calls')
+  await expect(connections).toHaveText(['Web App to API: Calls'])
+  await expect(page.getByRole('group', { name: 'Elsewhere in the model' }).getByRole('option')).toHaveText(['Web App to API: Calls'])
+  await page.keyboard.press('Enter')
+  await expect(along).toHaveText('Web App to API: Calls')
+  await page.keyboard.type('Asks for the cart')
+  await page.keyboard.press('Enter')
+  await expect(editor.flowSteps).toHaveText([/^1\.\s*Charges the card/, /^2\.\s*Asks for the cart/])
+  await expect(editor.element('Web App')).toBeVisible()
+  await along.click()
+  await expect(connections).toHaveText([
+    'Customer to Online Shop: Places orders in',
+    'Online Shop to Payments: Charges through',
+    'Web App to API: Calls',
+  ])
   expect(consoleErrors).toEqual([])
 })

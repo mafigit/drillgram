@@ -3,10 +3,12 @@ import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX } from '@drillgram/model
 import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
-import { LINE_DASHES, LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
+import { LINE_DASHES } from '../components/canvas/lineStyles'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shapes'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { COLOURS } from './palette'
+import { keyList } from './key'
+import type { DiagramKey, KeySign, UmlKeyRelationship } from './key'
 
 // The diagram as an SVG file of its own: what the canvas shows, drawn again with plain shapes and
 // text, so that any program can open it (no HTML inside, no links to the app). The cards follow
@@ -72,12 +74,14 @@ export interface SceneGroup {
   height: number
 }
 
-/** What the key says a line of a flow is (J13), on the canvas and in the export. */
-export const STEP_KEY = 'Step, numbered in order'
+export { STEP_KEY } from './key'
 
 /** What the export draws: the open diagram. */
 export interface Scene {
+  /** What the drawing is titled: the diagram's type and scope (J93), "Container View: Online Shop". */
   title: string
+  /** What the file is named after, when not the title: the view's short title, "Online Shop". */
+  file?: string
   cards: readonly SceneCard[]
   connectors: readonly SceneConnector[]
   /** The frame around the parts of the object the diagram is about. */
@@ -86,21 +90,10 @@ export interface Scene {
   groups?: readonly SceneGroup[]
   /** The lines from each sticky note that is stuck on a card to that card. */
   tethers?: readonly { from: Point; to: Point }[]
-  /** What the key lists: only what is on the diagram. */
-  key: {
-    kinds: readonly ElementKind[]
-    external: boolean
-    relationships: boolean
-    toFrame?: boolean
-    groups?: boolean
-    groupStyles?: readonly GroupStyleLook[]
-    /** Frames with a colour of their own (J86), each look once: plain or a cloud's, in that colour. */
-    groupColours?: readonly { style?: GroupStyleLook; colour: LineColour }[]
-    /** The lines are the steps of a flow (J13), numbered in their order. */
-    steps?: boolean
-    /** The styles relationships are drawn in besides solid (J85). */
-    lineStyles?: readonly LineStyle[]
-  }
+  /** What the key lists: only what is on the diagram (export/key.ts). */
+  key: DiagramKey
+  /** What the entries of the key mean, by their IDs (J92): the workspace's words. */
+  meanings?: Readonly<Record<string, string>>
 }
 
 export interface SvgOptions {
@@ -129,6 +122,7 @@ const FONT = {
   groupType: `400 10px ${SANS}`,
   small: `400 12px ${SANS}`,
   keyHeading: `500 12px ${SANS}`,
+  meaning: `400 11px ${SANS}`,
 }
 
 /** Room around the drawing, and between the title, the diagram and the key. */
@@ -596,65 +590,108 @@ function groupFrame(frame: SceneGroup, options: SvgOptions): string {
   ].join('')
 }
 
-/** The key's lines, each with its sign and its words. */
-function keyEntries(key: Scene['key']): { sign: (x: number, y: number) => string; words: string }[] {
-  const entries = key.kinds.map((kind) => ({
-    sign: (x: number, y: number) =>
-      `<rect x="${n(x)}" y="${n(y)}" width="20" height="20" rx="6" fill="${COLOURS.muted}"/>${kindIcon(kind, x + 4, y + 4, 12, COLOURS['muted-foreground'])}`,
-    words: KIND_LABEL[kind],
-  }))
-  if (key.external) {
-    entries.push({
-      sign: (x, y) =>
-        `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" fill="${COLOURS.muted}" stroke="${COLOURS.border}"/>`,
-      words: 'External: not ours',
-    })
+/** How the key draws each kind of UML relationship (J89): dashed or not, and what stands at its ends. */
+const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-diamond' | 'filled-diamond'; end?: 'triangle' | 'arrow' }> = {
+  Association: {},
+  Aggregation: { start: 'hollow-diamond' },
+  Composition: { start: 'filled-diamond' },
+  Generalization: { end: 'triangle' },
+  Realization: { dashed: true, end: 'triangle' },
+  Dependency: { dashed: true, end: 'arrow' },
+}
+
+/** An entry's sign, 20 px wide, its top-left corner at x, y: drawn as the canvas key draws it. */
+function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): string {
+  const muted = COLOURS['muted-foreground']
+  const square = (attributes: string) => `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" ${attributes}/>`
+  switch (sign.type) {
+    case 'kind':
+      return `<rect x="${n(x)}" y="${n(y)}" width="20" height="20" rx="6" fill="${COLOURS.muted}"/>${kindIcon(sign.kind, x + 4, y + 4, 12, muted)}`
+    case 'external':
+      return square(`fill="${COLOURS.muted}" stroke="${COLOURS.border}"`)
+    case 'group':
+      return square(`fill="${COLOURS.foreground}" fill-opacity="0.025" stroke="${muted}" stroke-opacity="0.55" stroke-dasharray="4 3"`)
+    case 'groupStyle': {
+      const { style } = sign
+      return square(`fill="${style.colour}" fill-opacity="${style.tinted ? 0.07 : 0}" stroke="${style.colour}" stroke-width="1.5"${style.dashed ? ' stroke-dasharray="4 3"' : ''}`)
+    }
+    case 'groupColour': {
+      const hex = LINE_COLOUR_HEX[sign.colour]
+      return square(`fill="${hex}" fill-opacity="0.1" stroke="${hex}" stroke-width="1.5"${!sign.style || sign.style.dashed ? ' stroke-dasharray="4 3"' : ''}`)
+    }
+    case 'line': {
+      const colour = sign.colour === undefined ? muted : sign.colour === 'destructive' ? COLOURS.destructive : LINE_COLOUR_HEX[sign.colour]
+      const dashes = sign.line ? ` stroke-dasharray="${LINE_DASHES[sign.line]}"` : ''
+      return `<g transform="translate(${n(x)} ${n(y + 6)})"><path d="M0 4h15" stroke="${colour}" stroke-width="1.5"${dashes}/><path d="M14 1l6 3-6 3z" fill="${colour}"/></g>`
+    }
+    case 'umlClass':
+      return `<g transform="translate(${n(x)} ${n(y + 2)})" fill="none" stroke="${muted}"><rect x="1" y="1" width="18" height="14" rx="1" stroke-width="1.2"/><path d="M1 6h18M1 10.5h18" stroke-width="1"/></g>`
+    case 'umlAbstract':
+      return text({ x: x + 10, y: y + 10, text: 'A', font: FONT.small, size: 12, weight: 600, fill: muted, extra: ' font-style="italic"' })
+    case 'umlRelationship': {
+      const look = UML_LOOK[sign.kind]
+      return [
+        `<g transform="translate(${n(x)} ${n(y + 5)})" stroke="${muted}">`,
+        `<path d="M${look.start ? 9 : 0} 5H${look.end === 'triangle' ? 13 : 19}" stroke-width="1.3"${look.dashed ? ' stroke-dasharray="3 2"' : ''}/>`,
+        look.start ? `<path d="M1 5l4-3 4 3-4 3z" stroke-width="1" fill="${look.start === 'filled-diamond' ? muted : 'none'}"/>` : '',
+        look.end === 'triangle' ? '<path d="M19 5l-6-4v8z" stroke-width="1" fill="none"/>' : '',
+        look.end === 'arrow' ? '<path d="M14 1.5l5 3.5-5 3.5" stroke-width="1.2" fill="none"/>' : '',
+        '</g>',
+      ].join('')
+    }
+    case 'fill':
+      return square(`fill="${FILL_COLOUR_HEX[sign.colour]}" stroke="${COLOURS.border}"`)
+    case 'note':
+      return square(`fill="${COLOURS.note}" stroke="${COLOURS.border}"`)
+    case 'icon': {
+      const picture = options.icons?.get(sign.name)
+      return picture
+        ? `<image href="${escapeXml(picture)}" x="${n(x + 1)}" y="${n(y + 1)}" width="18" height="18" preserveAspectRatio="xMidYMid meet"/>`
+        : square(`fill="${COLOURS.muted}"`)
+    }
+    case 'shape': {
+      const drawing = boxShape(sign.shape, 20, 16)
+      const look = drawing.look
+      const ink = drawing.strong ? COLOURS.foreground : muted
+      return [
+        `<g transform="translate(${n(x)} ${n(y + 2)})" stroke="${ink}" stroke-width="1.2" stroke-linejoin="round">`,
+        look === 'none' ? '' : `<path d="${drawing.outline}" fill="${look === 'solid' ? ink : 'none'}"${look === 'ground' ? ' stroke="none"' : ''}/>`,
+        ...drawing.lines.map((line) => `<path d="${line}" fill="none"/>`),
+        '</g>',
+      ].join('')
+    }
+    case 'instances':
+      return text({ x, y: y + 10, text: `x${sign.count}`, font: FONT.badge, size: 10, weight: 600, fill: muted, anchor: 'start', family: MONO })
   }
-  if (key.groups) {
-    entries.push({
-      sign: (x, y) =>
-        `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" fill="${COLOURS.foreground}" fill-opacity="0.025" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.55" stroke-dasharray="4 3"/>`,
-      words: 'Group',
-    })
-  }
-  for (const style of key.groupStyles ?? []) {
-    entries.push({
-      sign: (x, y) =>
-        `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" fill="${style.colour}" fill-opacity="${style.tinted ? 0.07 : 0}" stroke="${style.colour}" stroke-width="1.5"${style.dashed ? ' stroke-dasharray="4 3"' : ''}/>`,
-      words: `${style.label} (${style.cloud})`,
-    })
-  }
-  for (const { style, colour } of key.groupColours ?? []) {
-    const hex = LINE_COLOUR_HEX[colour]
-    entries.push({
-      sign: (x, y) =>
-        `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" fill="${hex}" fill-opacity="0.1" stroke="${hex}" stroke-width="1.5"${!style || style.dashed ? ' stroke-dasharray="4 3"' : ''}/>`,
-      words: `${style ? `${style.label} (${style.cloud})` : 'Group'}, ${colour}`,
-    })
-  }
-  const line = (width: number, colour: string, dashes?: string) => (x: number, y: number) =>
-    `<g transform="translate(${n(x)} ${n(y + 6)})"><path d="M0 4h15" stroke="${colour}" stroke-width="${width}"${dashes ? ` stroke-dasharray="${dashes}"` : ''}/><path d="M14 1l6 3-6 3z" fill="${colour}"/></g>`
-  if (key.relationships) entries.push({ sign: line(1.5, COLOURS['muted-foreground']), words: 'Relationship' })
-  for (const style of key.lineStyles ?? []) {
-    entries.push({ sign: line(1.5, COLOURS['muted-foreground'], LINE_DASHES[style]), words: LINE_STYLE_LABEL[style] })
-  }
-  if (key.toFrame) entries.push({ sign: line(1.5, COLOURS.destructive), words: 'Not yet to a part' })
-  // A flow (J13): its lines are its steps, each said with its number.
-  if (key.steps) entries.push({ sign: line(1.5, COLOURS['muted-foreground']), words: STEP_KEY })
-  return entries
+}
+
+/** How wide a meaning may run under its entry's words before it wraps. */
+const MEANING_WIDTH = 220
+const MEANING = { line: 14, most: 6 }
+
+/** The key's entries, each with its sign, its words and the lines of its meaning. */
+function keyEntries(scene: Scene, measure: SvgOptions['measure']) {
+  return keyList(scene.key).map((entry) => {
+    const meaning = scene.meanings?.[entry.id]
+    return { ...entry, meaning: meaning ? wrap(meaning, MEANING_WIDTH, MEANING.most, FONT.meaning, measure) : [] }
+  })
 }
 
 const KEY = { padX: 12, padTop: 8, heading: 16, gap: 6, row: 20, padBottom: 10 }
 
-function keySize(key: Scene['key'], measure: SvgOptions['measure']) {
-  const entries = keyEntries(key)
+function keySize(scene: Scene, measure: SvgOptions['measure']) {
+  const entries = keyEntries(scene, measure)
   if (entries.length === 0) return undefined
-  const words = Math.max(measure('KEY', FONT.keyHeading) + 1.5, ...entries.map((entry) => 28 + measure(entry.words, FONT.small)))
-  const height = KEY.padTop + KEY.heading + entries.length * KEY.row + (entries.length - 1) * KEY.gap + KEY.padBottom + 6
+  const words = Math.max(
+    measure('KEY', FONT.keyHeading) + 1.5,
+    ...entries.map((entry) => 28 + Math.max(measure(entry.words, FONT.small), ...entry.meaning.map((line) => measure(line, FONT.meaning)))),
+  )
+  const rows = entries.reduce((sum, entry) => sum + KEY.row + entry.meaning.length * MEANING.line, 0)
+  const height = KEY.padTop + KEY.heading + rows + (entries.length - 1) * KEY.gap + KEY.padBottom + 6
   return { entries, width: Math.ceil(words + 2 * KEY.padX), height }
 }
 
-function keyBox(size: NonNullable<ReturnType<typeof keySize>>, x: number, y: number): string {
+function keyBox(size: NonNullable<ReturnType<typeof keySize>>, x: number, y: number, options: SvgOptions): string {
   const parts = [
     `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="${size.width - 1}" height="${size.height - 1}" rx="14" fill="${COLOURS.popover}" stroke="${COLOURS.border}"/>`,
     text({
@@ -669,13 +706,28 @@ function keyBox(size: NonNullable<ReturnType<typeof keySize>>, x: number, y: num
       extra: ' letter-spacing="0.3"',
     }),
   ]
-  size.entries.forEach((entry, i) => {
-    const top = y + KEY.padTop + KEY.heading + 6 + i * (KEY.row + KEY.gap)
+  let top = y + KEY.padTop + KEY.heading + 6
+  for (const entry of size.entries) {
     parts.push(
-      entry.sign(x + KEY.padX, top),
+      keySign(entry.sign, x + KEY.padX, top, options),
       text({ x: x + KEY.padX + 28, y: top + KEY.row / 2, text: entry.words, font: FONT.small, size: 12, weight: 400, fill: COLOURS.foreground, anchor: 'start' }),
+      // What the entry means (J92), under its words, in the muted colour.
+      ...entry.meaning.map((line, i) =>
+        text({
+          x: x + KEY.padX + 28,
+          y: top + KEY.row + i * MEANING.line + MEANING.line / 2 - 2,
+          text: line,
+          font: FONT.meaning,
+          size: 11,
+          weight: 400,
+          fill: COLOURS['muted-foreground'],
+          anchor: 'start',
+          extra: ' data-key-meaning=""',
+        }),
+      ),
     )
-  })
+    top += KEY.row + entry.meaning.length * MEANING.line + KEY.gap
+  }
   return `<g>${parts.join('')}</g>`
 }
 
@@ -696,7 +748,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
   for (const g of scene.groups ?? []) grow(bounds, g.x, g.y, g.width, g.height)
   if (bounds.left === Infinity) Object.assign(bounds, { left: 0, top: 0, right: 0, bottom: 0 })
 
-  const key = keySize(scene.key, measure)
+  const key = keySize(scene, measure)
   const diagram = { width: bounds.right - bounds.left, height: bounds.bottom - bounds.top }
   const titleWidth = measure(scene.title, FONT.title)
   const width = Math.ceil(Math.max(diagram.width, titleWidth, key?.width ?? 0) + 2 * MARGIN)
@@ -726,7 +778,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     ),
     ...scene.cards.map((c) => card(c, options)),
     '</g>',
-    key ? keyBox(key, MARGIN, keyTop) : '',
+    key ? keyBox(key, MARGIN, keyTop, options) : '',
     '</svg>',
   ].join('\n')
 }

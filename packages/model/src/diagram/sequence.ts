@@ -1,5 +1,5 @@
 import type { ElementKind } from './model'
-import { isStickyNote, stepEnds, viewTitle } from './workspace'
+import { diagramTitle, isStickyNote, stepEnds } from './workspace'
 import type { Workspace } from './workspace'
 
 // A flow (J13) written as a sequence diagram, C4's other way of drawing a dynamic diagram
@@ -7,7 +7,7 @@ import type { Workspace } from './workspace'
 
 /** A flow as a sequence diagram says it, before it is written in a format. */
 export interface FlowSequence {
-  /** The flow's title: "Overview: Place an order". */
+  /** The flow's title, as C4 gives it (J93): "Dynamic View: Overview - Place an order". */
   title: string
   /** The cards of the flow: those its steps start or end at, in the order they first take part, then the others. */
   participants: { id: string; name: string; kind: ElementKind }[]
@@ -33,7 +33,7 @@ export function flowSequence(ws: Workspace, viewId: string): FlowSequence | unde
     const object = ws.model.objects.find((o) => o.id === id)
     return object ? [{ id, name: object.name, kind: object.kind }] : []
   })
-  return { title: viewTitle(ws, viewId), participants, messages }
+  return { title: diagramTitle(ws, viewId), participants, messages }
 }
 
 /** The words of Mermaid's sequence diagrams, which cannot be the name of a participant. */

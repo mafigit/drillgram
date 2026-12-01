@@ -9,6 +9,7 @@ import {
   LINE_STYLES,
   MAX_ICONS,
   MAX_INSTANCES,
+  MAX_KEY_MEANING,
   PARAMETER_DIRECTIONS,
   UML_AGGREGATIONS,
   UML_CLASSIFIERS,
@@ -86,7 +87,9 @@ function tool<S extends z.ZodType>(description: string, schema: S, effect: Effec
 /** The MCP input schemas also define the messages the Worker sends to the tab. */
 export const agentTools = {
   read_diagram: tool('Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. '
-    + 'On a flow, its numbered steps with their ends.', z.object({}), 'read'),
+    + 'On a flow, its numbered steps with their ends. title is the C4 title, type and scope ("Container View: Shop"); view.diagram_type '
+    + 'the C4 diagram type read off what the view shows (none inside a plain box). key lists the entries of its key (every kind, '
+    + 'shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.', z.object({}), 'read'),
   read_workspace: tool('List all boxes, relationships and views in this workspace; a view of kind flow lists its steps. '
     + 'Use the returned IDs in editing tools.', z.object({}), 'read'),
   find_usages: tool('Find where a box is used: the views it stands on (as: card, around another box\'s frame, deployed in '
@@ -191,6 +194,10 @@ export const agentTools = {
     z.object({ step_id: id, position: stepNumber })),
   delete_flow_step: tool('Delete a step of the visible flow. Its boxes stay on the flow. The change can be undone.',
     z.object({ step_id: id })),
+  set_key_meaning: tool('Say what an entry of the key means, for the whole workspace and every view (C4: every colour, shape, '
+    + 'icon and line style needs one, e.g. "Changes in this release" for fill:blue, "Async via Kafka" for line:dashed). entry_id is '
+    + 'an ID from read_diagram\'s key of the visible view; empty meaning takes it off.',
+    z.object({ entry_id: id, meaning: z.string().trim().max(MAX_KEY_MEANING) })),
   set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes '
     + 'offered first and the dialect export_diagram writes (Mermaid: a classDiagram), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),

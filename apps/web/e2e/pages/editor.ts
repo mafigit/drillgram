@@ -580,12 +580,13 @@ export class DiagramEditor {
 
   /** An entry of the key (J92) by the words that name it, with what it means beside them. */
   keyEntry(words: string): Locator {
-    return this.key.getByRole('listitem').filter({ has: this.page.getByTestId('key-words').getByText(words, { exact: true }) })
+    const exact = new RegExp(`^\\s*${words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`)
+    return this.key.getByRole('listitem').filter({ has: this.page.getByTestId('key-words').filter({ hasText: exact }) })
   }
 
   /** Say what an entry of the key means (J92): press it, type, Enter. An empty text takes the meaning off. */
   async mean(words: string, meaning: string): Promise<void> {
-    await this.key.getByRole('button', { name: words, exact: true }).click()
+    await this.key.getByRole('button', { name: `What ${words} means`, exact: true }).click()
     const field = this.key.getByRole('textbox', { name: `Meaning of ${words}` })
     await field.fill(meaning)
     await field.press('Enter')

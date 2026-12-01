@@ -12,7 +12,7 @@ import {
   emptyWorkspace,
   findViewInside,
   openView,
-  viewTitle,
+  diagramTitle,
 } from '../workspace'
 import type { Workspace } from '../workspace'
 
@@ -27,7 +27,7 @@ describe('diagramOfView', () => {
       const shown = opened(ws, view.id)
       const diagram = diagramOfView(shown, view.id)
       validateDiagram(diagram)
-      expect(diagram.title).toBe(viewTitle(shown, view.id))
+      expect(diagram.title).toBe(diagramTitle(shown, view.id))
       expect(d2Format.parse(d2Format.serialize(diagram))).toEqual(diagram)
       const mermaid = writableAsMermaid(diagram)
       expect(mermaidFormat.parse(mermaidFormat.serialize(mermaid))).toEqual(mermaid)

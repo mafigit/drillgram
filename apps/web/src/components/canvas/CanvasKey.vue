@@ -1,42 +1,36 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { Panel } from '@xyflow/vue'
 import { useNarrow } from '../../composables/useTouch'
 import { ChevronUpIcon, LightbulbIcon } from '@lucide/vue'
-import type { ElementKind, LineColour } from '@drillgram/model'
-import { KIND_ICON, KIND_LABEL } from './kinds'
-import type { GroupStyleLook } from './groupStyles'
-import { STEP_KEY } from '../../export/svg'
-import type { LineStyle } from '@drillgram/model'
-import { LINE_DASHES, LINE_STYLE_LABEL } from './lineStyles'
-import type { RelationshipKind } from './umlForm'
+import { FILL_COLOUR_HEX } from '@drillgram/model'
+import { KIND_ICON } from './kinds'
+import { LINE_DASHES } from './lineStyles'
+import { boxShape } from './shapes'
+import { iconUrl } from '../../composables/useTechIcons'
+import type { KeyEntry, KeySign, UmlKeyRelationship } from '../../export/key'
 
-// C4 asks every diagram for a key that explains its notation (c4model.com/diagrams/notation).
-// It lists only what is on the diagram.
-defineProps<{
-  kinds: ElementKind[]
-  external: boolean
-  relationships: boolean
-  /** Connectors run to the frame: what the opened object is connected to, no part of it yet. */
-  toFrame: boolean
-  /** The view has plain frames around cards (groups). */
-  groups?: boolean
-  /** The styles of a cloud the view's frames are drawn in (J77), each once. */
-  groupStyles?: (GroupStyleLook & { id: string })[]
-  /** Frames with a colour of their own (J86), each look once. */
-  groupColours?: { style?: GroupStyleLook & { id: string }; colour: LineColour }[]
-  /** The lines are the numbered steps of a flow (J13). */
-  steps?: boolean
-  /** The styles relationships are drawn in besides solid, each once (J85). */
-  lineStyles?: LineStyle[]
+// C4 asks every diagram for a key that explains its notation (c4model.com/diagrams/notation):
+// every colour, shape, icon, border and line (J92). It lists only what is on the diagram
+// (export/key.ts, the same list the export draws), and says what each entry means in the
+// workspace's own words: a press on an entry opens a field for them.
+const props = defineProps<{
+  entries: KeyEntry[]
+  /** What the entries mean, by their IDs (`Workspace.key`). */
+  meanings: Readonly<Record<string, string>>
+  /** Meanings can be said here: not while locked, nor in the viewer (J80). */
+  editable: boolean
   /** A card or line of the view has the marker of hints (J87). */
   hints?: boolean
-  /** The UML notation on the diagram (J89): classifiers, the kinds of relationship, multiplicities at their ends. */
-  uml?: { classifiers: boolean; abstract: boolean; relationships: RelationshipKind[]; multiplicities: boolean }
+}>()
+
+const emit = defineEmits<{
+  /** Say what an entry means; empty words take the meaning off. */
+  mean: [entry: KeyEntry, meaning: string]
 }>()
 
 /** How the key draws each kind of UML relationship: dashed or not, and what stands at its ends. */
-const UML_LOOK: Record<RelationshipKind, { dashed?: boolean; start?: 'hollow-diamond' | 'filled-diamond'; end?: 'triangle' | 'arrow' }> = {
+const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-diamond' | 'filled-diamond'; end?: 'triangle' | 'arrow' }> = {
   Association: {},
   Aggregation: { start: 'hollow-diamond' },
   Composition: { start: 'filled-diamond' },
@@ -45,16 +39,42 @@ const UML_LOOK: Record<RelationshipKind, { dashed?: boolean; start?: 'hollow-dia
   Dependency: { dashed: true, end: 'arrow' },
 }
 
+/** A shape's outline, small, as the card draws it. */
+const outline = (sign: KeySign & { type: 'shape' }) => boxShape(sign.shape, 20, 16)
+
 // On a phone the key would cover a good part of the diagram: it folds into its name.
 const narrow = useNarrow()
 const unfolded = ref(false)
+
+// The entry whose meaning is being typed, and what is typed.
+const editing = ref<string>()
+const draft = ref('')
+const field = ref<HTMLInputElement[]>([])
+
+async function start(entry: KeyEntry) {
+  editing.value = entry.id
+  draft.value = props.meanings[entry.id] ?? ''
+  await nextTick()
+  field.value[0]?.focus()
+}
+
+function save(entry: KeyEntry) {
+  if (editing.value !== entry.id) return
+  editing.value = undefined
+  const said = draft.value.trim()
+  if (said !== (props.meanings[entry.id] ?? '')) emit('mean', entry, said)
+}
+
+function cancel() {
+  editing.value = undefined
+}
 </script>
 
 <template>
   <!-- Bottom left: new cards start top left and grow to the right, so this corner stays free longest. -->
   <!-- On a phone above the toolbar of the canvas, which takes the whole width there. -->
-  <Panel v-if="kinds.length > 0 || uml?.classifiers" position="bottom-left" class="mb-6! max-sm:mb-20!">
-    <div class="bg-popover/90 max-w-40 rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur">
+  <Panel v-if="entries.length > 0" position="bottom-left" class="mb-6! max-sm:mb-20!">
+    <div class="bg-popover/90 max-h-[60vh] max-w-56 overflow-y-auto rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur">
       <button
         v-if="narrow"
         type="button"
@@ -79,86 +99,108 @@ const unfolded = ref(false)
         </span>
       </div>
       <ul v-if="!narrow || unfolded" aria-label="Key" class="flex flex-col gap-1.5">
-        <li v-for="kind in kinds" :key="kind" class="flex items-center gap-2">
-          <!-- No colours: a card says its kind in words, on its last line. -->
-          <span class="bg-muted text-muted-foreground grid size-5 place-items-center rounded-md">
-            <component :is="KIND_ICON[kind]" class="size-3" aria-hidden="true" />
+        <li v-for="entry in entries" :key="entry.id" class="flex items-start gap-2">
+          <!-- The sign, drawn as the diagram draws the thing. No colours for kinds: a card says its kind in words. -->
+          <span
+            data-testid="key-sign"
+            class="grid h-5 w-5 shrink-0 place-items-center"
+            :data-colour="entry.sign.type === 'line' && entry.sign.colour !== 'destructive' ? entry.sign.colour : undefined"
+            :data-shape="entry.sign.type === 'shape' ? entry.sign.shape : undefined"
+            :class="{
+              'bg-muted text-muted-foreground rounded-md': entry.sign.type === 'kind',
+              'bg-muted rounded-md border': entry.sign.type === 'external',
+              'card-group rounded-md border border-dashed': entry.sign.type === 'group',
+              'card-group is-styled rounded-md border': entry.sign.type === 'groupStyle' || entry.sign.type === 'groupColour',
+              'border-dashed':
+                (entry.sign.type === 'groupStyle' && entry.sign.style.dashed) ||
+                (entry.sign.type === 'groupColour' && (!entry.sign.style || entry.sign.style.dashed)),
+              'is-tinted': entry.sign.type === 'groupStyle' && entry.sign.style.tinted,
+              'rounded-md border': entry.sign.type === 'fill' || entry.sign.type === 'note',
+              'text-muted-foreground': ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'shape', 'instances'].includes(entry.sign.type),
+              'text-destructive': entry.sign.type === 'line' && entry.sign.colour === 'destructive',
+            }"
+            :style="
+              entry.sign.type === 'groupStyle'
+                ? { '--group-colour': entry.sign.style.colour }
+                : entry.sign.type === 'groupColour'
+                  ? { '--group-colour': `var(--line-${entry.sign.colour})` }
+                  : entry.sign.type === 'fill'
+                    ? { backgroundColor: FILL_COLOUR_HEX[entry.sign.colour] }
+                    : entry.sign.type === 'note'
+                      ? { backgroundColor: FILL_COLOUR_HEX.yellow }
+                      : entry.sign.type === 'line' && entry.sign.colour && entry.sign.colour !== 'destructive'
+                        ? { color: `var(--line-${entry.sign.colour})` }
+                        : undefined
+            "
+          >
+            <component :is="KIND_ICON[entry.sign.kind]" v-if="entry.sign.type === 'kind'" class="size-3" aria-hidden="true" />
+            <svg v-else-if="entry.sign.type === 'line'" class="h-2 w-5" viewBox="0 0 20 8" aria-hidden="true">
+              <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="entry.sign.line ? LINE_DASHES[entry.sign.line] : undefined" />
+              <path d="M14 1l6 3-6 3z" fill="currentColor" />
+            </svg>
+            <svg v-else-if="entry.sign.type === 'umlClass'" class="h-4 w-5" viewBox="0 0 20 16" aria-hidden="true">
+              <rect x="1" y="1" width="18" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.2" />
+              <path d="M1 6h18M1 10.5h18" stroke="currentColor" stroke-width="1" />
+            </svg>
+            <span v-else-if="entry.sign.type === 'umlAbstract'" class="font-semibold italic">A</span>
+            <svg v-else-if="entry.sign.type === 'umlRelationship'" class="h-2.5 w-5" viewBox="0 0 20 10" aria-hidden="true">
+              <path
+                :d="`M${UML_LOOK[entry.sign.kind].start ? 9 : 0} 5H${UML_LOOK[entry.sign.kind].end === 'triangle' ? 13 : 19}`"
+                stroke="currentColor"
+                stroke-width="1.3"
+                :stroke-dasharray="UML_LOOK[entry.sign.kind].dashed ? '3 2' : undefined"
+              />
+              <path
+                v-if="UML_LOOK[entry.sign.kind].start"
+                d="M1 5l4-3 4 3-4 3z"
+                stroke="currentColor"
+                stroke-width="1"
+                :fill="UML_LOOK[entry.sign.kind].start === 'filled-diamond' ? 'currentColor' : 'none'"
+              />
+              <path v-if="UML_LOOK[entry.sign.kind].end === 'triangle'" d="M19 5l-6-4v8z" stroke="currentColor" stroke-width="1" fill="none" />
+              <path v-if="UML_LOOK[entry.sign.kind].end === 'arrow'" d="M14 1.5l5 3.5-5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" />
+            </svg>
+            <svg v-else-if="entry.sign.type === 'shape'" class="h-4 w-5" viewBox="-1 -1 22 18" aria-hidden="true">
+              <path
+                v-if="outline(entry.sign).look !== 'none'"
+                :d="outline(entry.sign).outline"
+                :fill="outline(entry.sign).look === 'solid' ? 'currentColor' : 'none'"
+                :stroke="outline(entry.sign).look === 'ground' ? 'none' : 'currentColor'"
+                stroke-width="1.2"
+                stroke-linejoin="round"
+              />
+              <path v-for="(line, i) in outline(entry.sign).lines" :key="i" :d="line" fill="none" stroke="currentColor" stroke-width="1.2" />
+            </svg>
+            <img v-else-if="entry.sign.type === 'icon'" :src="iconUrl(entry.sign.name)" :alt="entry.sign.title" class="size-4.5 object-contain" />
+            <span v-else-if="entry.sign.type === 'instances'" class="font-mono text-[10px] font-semibold">x{{ entry.sign.count }}</span>
           </span>
-          {{ KIND_LABEL[kind] }}
-        </li>
-        <li v-if="external" class="flex items-center gap-2">
-          <span class="bg-muted size-5 shrink-0 rounded-md border" />
-          External: not ours
-        </li>
-        <li v-if="groups" class="flex items-center gap-2">
-          <span class="card-group size-5 shrink-0 rounded-md border border-dashed" />
-          Group
-        </li>
-        <li v-for="style in groupStyles" :key="style.id" class="flex items-center gap-2">
-          <span
-            class="card-group is-styled size-5 shrink-0 rounded-md border"
-            :class="[style.dashed ? 'border-dashed' : 'border-solid', style.tinted && 'is-tinted']"
-            :style="{ '--group-colour': style.colour }"
-          />
-          <span>{{ style.label }} <span class="text-muted-foreground">({{ style.cloud }})</span></span>
-        </li>
-        <li v-for="{ style, colour } in groupColours" :key="`${style?.id ?? 'plain'}-${colour}`" class="flex items-center gap-2">
-          <span
-            class="card-group is-styled size-5 shrink-0 rounded-md border"
-            :class="!style || style.dashed ? 'border-dashed' : 'border-solid'"
-            :style="{ '--group-colour': `var(--line-${colour})` }"
-          />
-          <span v-if="style">{{ style.label }} <span class="text-muted-foreground">({{ style.cloud }})</span>, {{ colour }}</span>
-          <span v-else>Group, {{ colour }}</span>
-        </li>
-        <li v-if="relationships" class="flex items-center gap-2">
-          <svg class="text-muted-foreground h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">
-            <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" />
-            <path d="M14 1l6 3-6 3z" fill="currentColor" />
-          </svg>
-          Relationship
-        </li>
-        <!-- UML (J89): a classifier with its compartments, and each kind of relationship as it is drawn. -->
-        <li v-if="uml?.classifiers" class="flex items-center gap-2">
-          <svg class="text-muted-foreground h-4 w-5 shrink-0" viewBox="0 0 20 16" aria-hidden="true">
-            <rect x="1" y="1" width="18" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.2" />
-            <path d="M1 6h18M1 10.5h18" stroke="currentColor" stroke-width="1" />
-          </svg>
-          Class: attributes, then operations
-        </li>
-        <li v-if="uml?.abstract" class="flex items-center gap-2">
-          <span class="text-muted-foreground w-5 shrink-0 text-center font-semibold italic">A</span>
-          Abstract: its name slanted
-        </li>
-        <li v-for="kind in uml?.relationships ?? []" :key="kind" class="flex items-center gap-2">
-          <svg class="text-muted-foreground h-2.5 w-5 shrink-0" viewBox="0 0 20 10" aria-hidden="true">
-            <path :d="`M${UML_LOOK[kind].start ? 9 : 0} 5H${UML_LOOK[kind].end === 'triangle' ? 13 : 19}`" stroke="currentColor" stroke-width="1.3" :stroke-dasharray="UML_LOOK[kind].dashed ? '3 2' : undefined" />
-            <path v-if="UML_LOOK[kind].start" d="M1 5l4-3 4 3-4 3z" stroke="currentColor" stroke-width="1" :fill="UML_LOOK[kind].start === 'filled-diamond' ? 'currentColor' : 'none'" />
-            <path v-if="UML_LOOK[kind].end === 'triangle'" d="M19 5l-6-4v8z" stroke="currentColor" stroke-width="1" fill="none" />
-            <path v-if="UML_LOOK[kind].end === 'arrow'" d="M14 1.5l5 3.5-5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" />
-          </svg>
-          {{ kind === 'Association' && uml?.multiplicities ? 'Association, with a multiplicity at each end' : kind }}
-        </li>
-        <li v-for="style in lineStyles" :key="style" class="flex items-center gap-2">
-          <svg class="text-muted-foreground h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">
-            <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="LINE_DASHES[style]" />
-            <path d="M14 1l6 3-6 3z" fill="currentColor" />
-          </svg>
-          {{ LINE_STYLE_LABEL[style] }}
-        </li>
-        <li v-if="toFrame" class="flex items-center gap-2">
-          <svg class="text-destructive h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">
-            <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" />
-            <path d="M14 1l6 3-6 3z" fill="currentColor" />
-          </svg>
-          Not yet to a part
-        </li>
-        <li v-if="steps" class="flex items-center gap-2">
-          <svg class="text-muted-foreground h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">
-            <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" />
-            <path d="M14 1l6 3-6 3z" fill="currentColor" />
-          </svg>
-          {{ STEP_KEY }}
+          <div class="min-w-0 flex-1 pt-0.5">
+            <!-- A press says what the entry means. Locked and in the viewer the words are no button. -->
+            <button
+              v-if="editable && editing !== entry.id"
+              type="button"
+              data-testid="key-words"
+              :aria-label="`What ${entry.words} means`"
+              class="hover:decoration-muted-foreground cursor-text text-left underline-offset-2 hover:underline hover:decoration-dotted"
+              :title="meanings[entry.id] ? `What ${entry.words} means: press to change it` : `Say what ${entry.words} means`"
+              @click="start(entry)"
+            >{{ entry.words }}</button>
+            <span v-else data-testid="key-words">{{ entry.words }}</span>
+            <input
+              v-if="editing === entry.id"
+              ref="field"
+              v-model="draft"
+              type="text"
+              maxlength="300"
+              :aria-label="`Meaning of ${entry.words}`"
+              placeholder="What it means"
+              class="nodrag nopan border-input bg-background mt-1 w-full rounded-md border px-1.5 py-0.5 text-xs outline-none focus-visible:ring-1"
+              @keydown.enter.prevent="save(entry)"
+              @keydown.escape.prevent.stop="cancel"
+              @blur="save(entry)"
+            />
+            <p v-else-if="meanings[entry.id]" data-testid="key-meaning" class="text-muted-foreground break-words">{{ meanings[entry.id] }}</p>
+          </div>
         </li>
         <!-- On a phone the key is folded under its name: the hint's entry is in the list there. -->
         <li v-if="hints && narrow" class="flex items-center gap-2">

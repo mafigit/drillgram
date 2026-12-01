@@ -42,9 +42,10 @@ test('J5 Export the diagram as PNG, SVG, Mermaid and D2', async ({ editor, conso
   expect(parsed.broken).toBe(false)
   expect(parsed.root).toBe('svg')
   expect(parsed.texts).toEqual(
-    expect.arrayContaining(['Overview', 'Customer', 'Online Shop', 'Sells books online', 'Places orders in']),
+    expect.arrayContaining(['System Landscape View: Overview', 'Customer', 'Online Shop', 'Sells books online', 'Places orders in']),
   )
-  expect(parsed.images).toEqual(['data:image/svg+xml;base64,'])
+  // The icon on its card, and again in the key (J92).
+  expect(parsed.images).toEqual(['data:image/svg+xml;base64,', 'data:image/svg+xml;base64,'])
   expect(svg).toContain('@font-face')
   expect(svg).not.toMatch(/https?:\/\/(?!www\.w3\.org)|\/tech-icons\//)
 

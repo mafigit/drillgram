@@ -1,7 +1,7 @@
 [
   {
     "name": "read_diagram",
-    "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends.",
+    "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends. title is the C4 title, type and scope (\"Container View: Shop\"); view.diagram_type the C4 diagram type read off what the view shows (none inside a plain box). key lists the entries of its key (every kind, shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2020,6 +2020,37 @@
       },
       "required": [
         "step_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "set_key_meaning",
+    "description": "Say what an entry of the key means, for the whole workspace and every view (C4: every colour, shape, icon and line style needs one, e.g. \"Changes in this release\" for fill:blue, \"Async via Kafka\" for line:dashed). entry_id is an ID from read_diagram's key of the visible view; empty meaning takes it off.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "entry_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "meaning": {
+          "type": "string",
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "entry_id",
+        "meaning"
       ]
     },
     "annotations": {

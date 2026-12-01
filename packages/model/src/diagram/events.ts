@@ -43,6 +43,7 @@ import {
   ungroupCards,
 } from './workspace'
 import type { ArrangedCard, ObjectDetails, Point, Size, Workspace } from './workspace'
+import { MAX_KEY_MEANING } from './workspace'
 import { ignoreHint, ignoredHintSubject, keptHintSettings, ruleSetName, switchRuleSet } from './hints'
 
 /**
@@ -161,6 +162,11 @@ export type WorkspaceEvent =
   | { type: 'hintsSwitched'; ruleSet: string; on: boolean }
   /** A hint was ignored where it is, by its `hintKey`. */
   | { type: 'hintIgnored'; hint: string }
+  /**
+   * What an entry of the key means (J92), for the whole workspace, by the entry's ID; none takes
+   * the meaning off. `label` is the entry's words when it was said, for the history.
+   */
+  | { type: 'keyMeaningSet'; entry: string; label: string; meaning?: string }
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
@@ -172,10 +178,30 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
       return switchRuleSet(ws, event.ruleSet, event.on)
     case 'hintIgnored':
       return ignoreHint(ws, event.hint)
+    case 'keyMeaningSet':
+      return meanKeyEntry(ws, event.entry, event.meaning)
   }
   const after = applied(ws, event)
-  // Every other change keeps the settings of hints, which the model's functions do not know.
-  return after === ws ? ws : keptHintSettings(ws, after)
+  // Every other change keeps the settings of hints and the key's meanings, which the model's
+  // functions do not know.
+  return after === ws ? ws : keptKey(ws, keptHintSettings(ws, after))
+}
+
+/** The workspace with what an entry of the key means (J92); a blank meaning takes it off. */
+function meanKeyEntry(ws: Workspace, entry: string, meaning: string | undefined): Workspace {
+  const said = meaning?.trim().slice(0, MAX_KEY_MEANING)
+  const meanings = { ...ws.key?.meanings }
+  if ((said || undefined) === meanings[entry]) return ws
+  if (said) meanings[entry] = said
+  else delete meanings[entry]
+  const { key: _old, ...rest } = ws
+  return Object.keys(meanings).length === 0 ? rest : { ...rest, key: { meanings } }
+}
+
+/** A change made by the model's functions keeps the key's meanings (J92), unless it brings its own (a workspace brought along). */
+function keptKey(before: Workspace, after: Workspace): Workspace {
+  if (Object.hasOwn(after, 'key') || before.key === undefined) return after
+  return { ...after, key: before.key }
 }
 
 function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
@@ -477,6 +503,8 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       return `Switched the ${ruleSetName(event.ruleSet)} hints ${event.on ? 'on' : 'off'}`
     case 'hintIgnored':
       return `Ignored a hint on ${ignoredHintSubject(before, event.hint)}`
+    case 'keyMeaningSet':
+      return event.meaning?.trim() ? `Said "${event.label}" means "${event.meaning.trim()}"` : `Took the meaning off "${event.label}"`
     default:
       return 'Changed the workspace'
   }

@@ -710,6 +710,49 @@ function toolCaller(client: Client) {
   }
 }
 
+test('J7 An agent gathers a landscape from another workspace, imports Docker Compose and finds what differs', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  // A team's workspace, made in the app; the agent works in the first one.
+  await editor.newWorkspace('Payments team')
+  await editor.addElement('Software System', 'Payment Service')
+  await editor.openWorkspace('My workspace')
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const gathered = await call('gather_workspaces', { workspaces: ['Payments team'] })
+    expect(gathered).toMatchObject({ sources: [{ name: 'Payments team' }], boxes: [expect.objectContaining({ name: 'Payment Service' })] })
+    await expect(editor.element('Payment Service')).toContainText('from Payments team')
+    expect(await call('read_workspace')).toMatchObject({
+      sources: [{ name: 'Payments team' }],
+      boxes: [expect.objectContaining({ name: 'Payment Service', sources: [expect.objectContaining({ workspaceName: 'Payments team' })] })],
+    })
+    expect((await client.callTool({ name: 'gather_workspaces', arguments: { workspaces: ['Nobody'] } })).isError).toBe(true)
+    expect(await call('update_from_sources')).toMatchObject({ changed: false })
+
+    await call('import_diagram', { format: 'compose', text: 'name: shop\nservices:\n  api:\n    image: acme/api:1\n  db:\n    image: postgres:16\n' })
+    await expect(editor.element('shop')).toBeVisible()
+    const shop = (await call('read_workspace')).boxes as { id: string; name: string }[]
+    const shopId = shop.find((box) => box.name === 'shop')!.id
+    const drift = await call('compare_with_compose', { box_id: shopId, text: 'services:\n  api:\n    image: acme/api:2\n  mailer:\n    image: acme/mailer\n' })
+    expect(drift).toMatchObject({
+      differences: [
+        { kind: 'differing', name: 'api', model: 'acme/api:1', file: 'acme/api:2' },
+        { kind: 'missing', service: 'mailer', technology: 'acme/mailer' },
+        { kind: 'extra', name: 'db', technology: 'postgres:16' },
+      ],
+    })
+    expect((await client.callTool({ name: 'import_diagram', arguments: { format: 'compose', text: 'services: [1' } })).isError).toBe(true)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 Behind a proxy, an agent reaches the open tab without a token, and the tab lets it in by itself', async ({ editor, page, account, server, consoleErrors }) => {
   test.skip(!server, 'The Worker has no users: no proxy names one there')
   // The proxy (an MCP portal) names the user, to the page and to the agent alike.

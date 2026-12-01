@@ -55,3 +55,14 @@ describe('check_diagram', () => {
     expect(agentTools.check_diagram.effect).toBe('read')
   })
 })
+
+describe('gather_workspaces, update_from_sources and compare_with_compose (J99, J100)', () => {
+  it('gathers from workspaces by name or ID, updates from the sources, and compares a box with a Compose file', () => {
+    expect(agentTools.gather_workspaces.schema.parse({ workspaces: [' Payments team '] })).toEqual({ workspaces: ['Payments team'] })
+    expect(agentTools.gather_workspaces.schema.safeParse({ workspaces: [] }).success).toBe(false)
+    expect(agentTools.update_from_sources.schema.parse({})).toEqual({})
+    expect(agentTools.compare_with_compose.schema.parse({ box_id: 'Shop', text: 'services: {}' })).toEqual({ box_id: 'Shop', text: 'services: {}' })
+    expect(agentTools.compare_with_compose.effect).toBe('read')
+    expect(agentTools.import_diagram.schema.parse({ format: 'compose', text: 'services: {}' })).toMatchObject({ format: 'compose' })
+  })
+})

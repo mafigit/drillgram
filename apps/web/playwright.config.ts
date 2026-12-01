@@ -60,7 +60,7 @@ export default defineConfig<Options>({
     // the meeting point of shared sessions (J19).
     {
       name: 'browser-only',
-      testMatch: [WITHOUT_A_SERVER, /j(2-first-diagram|7-agent-changes-the-diagram|4-edit-safely|31-timeline|43-clear-the-workspace|58-workspaces|63-tour|19-work-together|17-comments|64-workspace-file|66-lock|72-opens-after-an-update)\.spec\.ts$/],
+      testMatch: [WITHOUT_A_SERVER, /j(2-first-diagram|7-agent-changes-the-diagram|4-edit-safely|31-timeline|43-clear-the-workspace|58-workspaces|99-gathered-landscape|63-tour|19-work-together|17-comments|64-workspace-file|66-lock|72-opens-after-an-update)\.spec\.ts$/],
       use: {
         ...devices['Desktop Chrome'],
         baseURL: browserOnlyURL,

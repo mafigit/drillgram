@@ -183,14 +183,14 @@ watch(
 
 <template>
   <!-- On a phone above the toolbar of the canvas, which takes the whole width there. -->
-  <Panel position="bottom-right" class="max-sm:mb-20!">
+  <Panel position="bottom-right" class="flex flex-col items-end gap-1.5 max-sm:mb-20!">
+    <!-- What the editor adds to the ways of looking at the view (the dependency matrix, J88; the
+         count of hints on a tablet, J87): a row of its own above, so the bar grows no wider. On a
+         tablet a wider bar ran under the toolbar of the canvas, which stands in the middle. -->
+    <div v-if="$slots.default" class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">
+      <slot />
+    </div>
     <div class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">
-      <!-- What the editor adds to the ways of looking at the view (the dependency matrix, J88): first,
-           so the zoom and the keys stay where they were. -->
-      <template v-if="$slots.default">
-        <slot />
-        <span class="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />
-      </template>
       <Button variant="ghost" size="icon" aria-label="Zoom out" @click="zoomOut()">
         <MinusIcon aria-hidden="true" />
       </Button>

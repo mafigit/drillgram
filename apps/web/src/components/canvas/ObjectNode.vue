@@ -23,7 +23,7 @@ const props = defineProps<NodeProps<ObjectNode>>()
 const actions = inject(CANVAS_ACTIONS)
 const locked = computed(() => actions?.locked.value === true)
 const faded = inject(CANVAS_FADED)
-/** What the hints about this card say (J87): a marker on its corner, pressed it opens them. */
+/** What the hints about this card say (J87): a marker beside "Open", pressed it opens them. */
 const hintsOf = inject(CANVAS_HINTS, undefined)
 const hints = computed(() => hintsOf?.value.get(props.id) ?? [])
 /** A sticky note is dragged over this card: let go, it sticks here (J69). */
@@ -365,12 +365,14 @@ function commitText() {
       <ZoomInIcon aria-hidden="true" />
     </Button>
 
-    <!-- Hints (J87): the card breaks a rule of its notation. A marker, never more: bottom left,
-         clear of the corner a card is resized at. -->
+    <!-- Hints (J87): the card breaks a rule of its notation. A marker, never more: top left, beside
+         "Open", in the strip of the card's own buttons. Not at the bottom: a double-click there
+         writes the description (J44, J66), and a marker took it over. Not in a corner: the corners
+         resize the card, the top right holds its tools, the bottom right its instances. -->
     <button
       v-if="hints.length > 0"
       type="button"
-      class="hint-mark nodrag nopan absolute bottom-1 left-1.5 z-10 grid size-4 place-items-center rounded-full"
+      class="hint-mark nodrag nopan absolute top-1.5 left-8 z-10 grid size-4 place-items-center rounded-full"
       :aria-label="hintsLabel(hints)"
       :title="hints.join('\n')"
       @click.stop="actions?.showHints()"

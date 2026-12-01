@@ -2659,7 +2659,10 @@ const umlKey = computed(() => {
         </BreadcrumbList>
       </Breadcrumb>
       <template v-if="AgentConnectionDialog || hintRuleSets.length > 0" #status>
-        <!-- Hints (J87): how many, while the workspace uses the shapes of a notation with rules. -->
+        <!-- Hints (J87): how many, while the workspace uses the shapes of a notation with rules. On a
+             wide screen only: on a tablet the header has no room left, even for the number alone,
+             and the breadcrumb's way back lay under a button (J3). There the count stands with the
+             controls of the view, bottom right. -->
         <Button
           v-if="hintRuleSets.length > 0"
           variant="ghost"
@@ -2667,12 +2670,12 @@ const umlKey = computed(() => {
           :aria-label="hintCount"
           title="Hints: where the diagrams break the rules of their notation"
           :aria-pressed="showHints"
+          class="max-lg:hidden"
           :class="{ 'bg-accent': showHints }"
           @click="openHints()"
         >
           <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
-          <span class="max-sm:hidden">{{ hintCount }}</span>
-          <span v-if="notationHints.length > 0" class="sm:hidden">{{ notationHints.length }}</span>
+          <span>{{ hintCount }}</span>
         </Button>
         <AgentConnectionDialog v-if="AgentConnectionDialog" :run-tool="onAgentTool" />
       </template>
@@ -2915,6 +2918,22 @@ const umlKey = computed(() => {
               @click="matrixOpen = true"
             >
               <Grid3x3Icon aria-hidden="true" />
+            </Button>
+            <!-- The count of hints (J87) where the header has no room for it: the marker and the
+                 number, its name in words. -->
+            <Button
+              v-if="hintRuleSets.length > 0"
+              variant="ghost"
+              size="sm"
+              class="h-8 gap-0.5 px-1.5 lg:hidden"
+              :aria-label="hintCount"
+              title="Hints: where the diagrams break the rules of their notation"
+              :aria-pressed="showHints"
+              :class="{ 'bg-accent': showHints }"
+              @click="openHints()"
+            >
+              <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
+              <span v-if="notationHints.length > 0">{{ notationHints.length }}</span>
             </Button>
           </CanvasControls>
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />

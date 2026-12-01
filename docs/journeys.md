@@ -2012,8 +2012,10 @@ library (C4 today; UML and OCL constraints register into the same engine later),
 boxes of its own library and the lines between two of them, and is on only while the workspace
 uses its shapes: plain boxes and flowchart shapes never get a hint, and without a C4 shape the
 header has no count. A hint never refuses an edit and never shows an error card: it is a small
-marker on the card or the line ("Hint: …", one marker for several, "2 hints: …"), listed in the
-key, and the count in the header ("1 hint", "3 hints", "No hints", "Hints off"). The count opens
+marker on the card (top left, beside "Open": a double-click anywhere on the card still reaches
+the card) or the line ("Hint: …", one marker for several, "2 hints: …"), listed in the key, and
+the count in the header ("1 hint", "3 hints", "No hints", "Hints off"; on a tablet or a phone
+the marker and the number, with the controls of the view: the header has no room there). The count opens
 the panel "Hints": one line per hint saying what is wrong and why ("Container 'API' has no
 technology: C4 asks for one on every container"); pressing it opens the view and selects the
 card, or opens the line's label to be typed. The technology clears the hint at once, in the

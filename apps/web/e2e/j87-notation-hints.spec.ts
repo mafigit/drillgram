@@ -20,6 +20,15 @@ test('J87 A container without a technology gets a hint, which the technology cle
   await expect(editor.hintCount).toHaveAccessibleName('1 hint')
   await expect(editor.errors).toHaveCount(0)
 
+  // The marker takes no gesture of the card: a double-click low on it, where a marker stood, still
+  // writes its description (J44, J66), and the hints stay closed.
+  const api = editor.element('API')
+  await api.dblclick({ position: { x: 20, y: (await api.boundingBox())!.height - 12 } })
+  await expect(api.getByRole('textbox', { name: 'Description' })).toBeVisible()
+  await expect(editor.hintsPanel).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(api.getByRole('textbox', { name: 'Description' })).toHaveCount(0)
+
   // The count opens the hints: what is wrong and why.
   await editor.openHints()
   await expect(editor.hints).toHaveText([NO_TECHNOLOGY])

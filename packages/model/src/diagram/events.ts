@@ -1,4 +1,4 @@
-import { bookshopExample } from './examples'
+import { exampleNamed, exampleWorkspace } from './catalogue'
 import type { Diagram, ElementKind, GroupStyle, LineColour, LineStyle, FillColour } from './model'
 import {
   addFlow,
@@ -130,10 +130,11 @@ export type WorkspaceEvent =
   | { type: 'connectionLined'; connection: string; line?: LineStyle }
   | { type: 'connectionsRemoved'; connections: string[] }
   /**
-   * The made-up bookshop was loaded into an empty workspace. `edition`: which one
-   * (`EXAMPLE_EDITION`); left out, as before there were editions, the first.
+   * An example of the catalogue (J90) was loaded into an empty workspace: `example` is its id,
+   * left out the bookshop, as before there was a catalogue. `edition`: which one of it (the
+   * bookshop's: `EXAMPLE_EDITION`); left out, as before there were editions, the first.
    */
-  | { type: 'exampleLoaded'; edition?: number }
+  | { type: 'exampleLoaded'; edition?: number; example?: string }
   /**
    * A whole workspace was put into an empty one: what a browser had kept from before the app
    * had a server, as it stood when its own change log began.
@@ -224,7 +225,7 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'connectionLined':
       return setConnectionLine(ws, event.connection, event.line)
     case 'exampleLoaded':
-      return ws.model.objects.length === 0 ? bookshopExample(event.edition ?? 1) : ws
+      return ws.model.objects.length === 0 ? (exampleWorkspace(event.example, event.edition ?? 1) ?? ws) : ws
     case 'workspaceBrought':
       return ws.model.objects.length === 0 ? (brought(event.workspace) ?? ws) : ws
     case 'viewArranged':
@@ -415,8 +416,11 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       const ends = connection ? `${name(connection.from)} to ${name(connection.to)}` : event.connection
       return event.line === undefined ? `Drew ${ends} solid` : `Drew ${ends} ${event.line}`
     }
-    case 'exampleLoaded':
-      return 'Loaded the example'
+    case 'exampleLoaded': {
+      // The bookshop was the only one before the catalogue (J90), and is still just "the example".
+      const example = event.example === undefined || event.example === 'bookshop' ? undefined : exampleNamed(event.example)
+      return example ? `Loaded the example "${example.name}"` : 'Loaded the example'
+    }
     case 'workspaceBrought':
       return 'Brought the diagrams of this browser'
     case 'viewArranged': {

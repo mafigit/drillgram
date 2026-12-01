@@ -1,5 +1,5 @@
 import {
-  EXAMPLE_EDITION,
+  exampleNamed,
   cardSize,
   ROOT_VIEW_ID,
   applyEvent,
@@ -362,7 +362,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     }
     case 'load_example': {
       if (model.objects.length) throw new Error('The example needs an empty workspace.')
-      return commit({ type: 'exampleLoaded', edition: EXAMPLE_EDITION }, () => {
+      const example = exampleNamed(tool.args.example ?? 'bookshop')!
+      return commit({ type: 'exampleLoaded', example: example.id, edition: example.edition }, () => {
         editor.showAdded(new Set())
         return { view_id: viewId }
       })

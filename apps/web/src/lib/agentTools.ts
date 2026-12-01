@@ -1,4 +1,4 @@
-import { MAX_COMMENT, BOX_SHAPES, COLUMN_KEYS, ELEMENT_KINDS, FILL_COLOURS, GROUP_STYLES, LINE_COLOURS, LINE_STYLES, MAX_ICONS, MAX_INSTANCES } from '@drillgram/model'
+import { EXAMPLES, MAX_COMMENT, BOX_SHAPES, COLUMN_KEYS, ELEMENT_KINDS, FILL_COLOURS, GROUP_STYLES, LINE_COLOURS, LINE_STYLES, MAX_ICONS, MAX_INSTANCES } from '@drillgram/model'
 import { z } from 'zod'
 
 const id = z.string().min(1).max(500)
@@ -19,6 +19,9 @@ const stepText = z.string().trim().min(1).max(1_000)
 const commentText = z.string().trim().min(1).max(MAX_COMMENT)
 /** A step's number in its flow: 1 is the first. */
 const stepNumber = z.number().int().min(1).max(10_000)
+/** An example of the catalogue (J90), by its id. */
+const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
+const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
 const details = {
   description: text.optional(),
   technology: short.optional(),
@@ -137,7 +140,8 @@ export const agentTools = {
     z.object({ view_id: id })),
   arrange_diagram: tool('Arrange the visible diagram or a selection of at least two boxes with the editor layout engine.',
     z.object({ box_ids: ids.optional() })),
-  load_example: tool('Load the example bookshop into an empty workspace as one undoable edit.', z.object({}), 'add'),
+  load_example: tool(`Load an example of the catalogue into an empty workspace as one undoable edit: a whole set of diagrams to build on. The examples: ${exampleList}. Without one, the C4 bookshop.`,
+    z.object({ example: exampleId.optional() }), 'add'),
   import_diagram: tool('Import Mermaid C4, Mermaid flowchart or D2 text into the visible diagram as one undoable edit.',
     z.object({ format: z.enum(['mermaid', 'd2']), text: z.string().min(1).max(200_000) }), 'add'),
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image.',

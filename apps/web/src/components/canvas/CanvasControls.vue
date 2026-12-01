@@ -37,6 +37,8 @@ const props = defineProps<{
    * stand (a frame of any size), and only the keys that change nothing in the legend.
    */
   readOnly?: boolean
+  /** The whole diagram when it first opens, as the viewer's: a workspace just made with an example (J90). */
+  openWhole?: boolean
 }>()
 
 const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
@@ -143,7 +145,7 @@ watch(
     opened = true
     await then(async () => {
       await nextTick()
-      if (props.readOnly || !getNodes.value.some(inSight)) await fit()
+      if (props.readOnly || props.openWhole || !getNodes.value.some(inSight)) await fit()
     })
   },
   { immediate: true },

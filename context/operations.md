@@ -184,7 +184,7 @@ The tools let it:
 - Open a view or drill into a box. Add, copy, rename and delete custom views.
 - Add, edit, duplicate, place, move and delete boxes. Edit table columns and choose icons.
 - Add, label, color and delete relationships. Create, edit and remove group frames.
-- Arrange the diagram or specific boxes. Load the example into an empty workspace.
+- Arrange the diagram or specific boxes. Load an example of the catalogue (J90) into an empty workspace.
 - Import Mermaid C4, Mermaid flowcharts and D2. Export Mermaid, D2, SVG and PNG.
 - Read the change history, undo, redo or jump to a history position.
 

@@ -1,0 +1,105 @@
+{
+  "about": "Rooms of the meeting point of shared sessions (J19), the same on the server (internal/api/signal_test.go, through WebSockets at /signal/<room>) and in the app's rooms.ts, which the Worker runs (apps/web/src/collab/__tests__/roomScenarios.spec.ts). Steps: `open` a socket into the room of `secret`; `say` a message (`text`: as it is); `leave` (the browser closes); `hear` what each socket named is told next, in order: a message, `{\"text\": …}` for words that are no JSON, or \"closed\" when the server closes it. `$<socket>` is the id the room gave that socket; `$secret`, `$ice` and `$room` are those of the file.",
+  "secret": "the-host-alone-knows-this-1",
+  "ice": [{ "urls": "stun:stun.example.org:3478" }],
+  "scenarios": [
+    {
+      "name": "a host and a guest find each other, and the guest goes",
+      "steps": [
+        { "open": "ada" },
+        { "say": "ada", "message": { "type": "host", "secret": "$secret" } },
+        { "hear": { "ada": [{ "type": "hosting", "ice": "$ice" }] } },
+        { "open": "ben" },
+        { "say": "ben", "message": { "type": "join" } },
+        { "hear": { "ben": [{ "type": "joining", "ice": "$ice" }], "ada": [{ "type": "joined", "peer": "$ben", "ice": "$ice" }] } },
+        { "say": "ben", "message": { "type": "signal", "data": { "description": { "type": "offer", "sdp": "v=0" } } } },
+        { "hear": { "ada": [{ "type": "signal", "from": "$ben", "data": { "description": { "type": "offer", "sdp": "v=0" } } }] } },
+        { "say": "ada", "message": { "type": "signal", "to": "$ben", "data": { "candidate": null } } },
+        { "hear": { "ben": [{ "type": "signal", "data": { "candidate": null } }] } },
+        { "leave": "ben" },
+        { "hear": { "ada": [{ "type": "left", "peer": "$ben" }] } },
+        { "leave": "ada" }
+      ]
+    },
+    {
+      "name": "two browsers without a direct way talk through the room",
+      "steps": [
+        { "open": "ada" },
+        { "say": "ada", "message": { "type": "host", "secret": "$secret" } },
+        { "hear": { "ada": [{ "type": "hosting", "ice": "$ice" }] } },
+        { "open": "ben" },
+        { "say": "ben", "message": { "type": "join" } },
+        { "hear": { "ben": [{ "type": "joining", "ice": "$ice" }], "ada": [{ "type": "joined", "peer": "$ben", "ice": "$ice" }] } },
+        { "say": "ben", "message": { "type": "relay", "to": "somebody", "data": "c2VhbGVk" } },
+        { "hear": { "ada": [{ "type": "relay", "from": "$ben", "data": "c2VhbGVk" }] } },
+        { "say": "ada", "message": { "type": "relay", "to": "$ben", "data": "YmFjaw" } },
+        { "hear": { "ben": [{ "type": "relay", "data": "YmFjaw" }] } },
+        { "say": "ada", "message": { "type": "relay", "to": "nobody-here", "data": "bG9zdA" } },
+        { "say": "ben", "text": "ping" },
+        { "hear": { "ben": [{ "text": "pong" }] } },
+        { "say": "ben", "message": { "type": "relay", "data": 42 } },
+        { "hear": { "ben": ["closed"], "ada": [{ "type": "left", "peer": "$ben" }] } },
+        { "leave": "ada" }
+      ]
+    },
+    {
+      "name": "only who has the secret hosts, and a room has one host",
+      "steps": [
+        { "open": "eve" },
+        { "say": "eve", "message": { "type": "host", "secret": "a-guess" } },
+        { "hear": { "eve": [{ "type": "refused" }, "closed"] } },
+        { "open": "ada" },
+        { "say": "ada", "message": { "type": "host", "secret": "$secret" } },
+        { "hear": { "ada": [{ "type": "hosting", "ice": "$ice" }] } },
+        { "open": "tab" },
+        { "say": "tab", "message": { "type": "host", "secret": "$secret" } },
+        { "hear": { "tab": [{ "type": "refused" }, "closed"] } },
+        { "leave": "ada" }
+      ]
+    },
+    {
+      "name": "nobody shares here",
+      "steps": [
+        { "open": "ben" },
+        { "say": "ben", "message": { "type": "join" } },
+        { "hear": { "ben": [{ "type": "nobody" }, "closed"] } }
+      ]
+    },
+    {
+      "name": "the session ends with its host",
+      "steps": [
+        { "open": "ada" },
+        { "say": "ada", "message": { "type": "host", "secret": "$secret" } },
+        { "hear": { "ada": [{ "type": "hosting", "ice": "$ice" }] } },
+        { "open": "ben" },
+        { "say": "ben", "message": { "type": "join" } },
+        { "hear": { "ben": [{ "type": "joining", "ice": "$ice" }], "ada": [{ "type": "joined", "peer": "$ben", "ice": "$ice" }] } },
+        { "open": "cleo" },
+        { "say": "cleo", "message": { "type": "join" } },
+        { "hear": { "cleo": [{ "type": "joining", "ice": "$ice" }], "ada": [{ "type": "joined", "peer": "$cleo", "ice": "$ice" }] } },
+        { "leave": "ada" },
+        { "hear": { "ben": [{ "type": "ended" }, "closed"], "cleo": [{ "type": "ended" }, "closed"] } }
+      ]
+    },
+    {
+      "name": "who says what a room does not understand is sent away",
+      "steps": [
+        { "open": "ada" },
+        { "say": "ada", "message": { "type": "host", "secret": "$secret" } },
+        { "hear": { "ada": [{ "type": "hosting", "ice": "$ice" }] } },
+        { "open": "bob" },
+        { "say": "bob", "message": { "type": "signal", "data": "hello" } },
+        { "hear": { "bob": ["closed"] } },
+        { "open": "ben" },
+        { "say": "ben", "text": "hello" },
+        { "hear": { "ben": ["closed"] } },
+        { "open": "cleo" },
+        { "say": "cleo", "message": { "type": "join" } },
+        { "hear": { "cleo": [{ "type": "joining", "ice": "$ice" }], "ada": [{ "type": "joined", "peer": "$cleo", "ice": "$ice" }] } },
+        { "say": "cleo", "message": { "type": "join" } },
+        { "hear": { "cleo": ["closed"], "ada": [{ "type": "left", "peer": "$cleo" }] } },
+        { "leave": "ada" }
+      ]
+    }
+  ]
+}

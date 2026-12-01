@@ -71,6 +71,7 @@ func TestWhatCannotWorkIsRefusedAtTheStart(t *testing.T) {
 		"a switch that is neither on nor off": {"DRILLGRAM_AUTH_PASSWORD_ENABLED": "maybe"},
 		"a range that is none":                {"DRILLGRAM_AUTH_PROXY_ENABLED": "true", "DRILLGRAM_AUTH_PROXY_TRUSTED": "the proxy"},
 		"a life that is no duration":          {"DRILLGRAM_SESSION_LIFE": "long"},
+		"a STUN server that is none":          {"DRILLGRAM_STUN_URL": "https://stun.example.org"},
 	} {
 		values := map[string]string{}
 		for key, value := range base {
@@ -82,5 +83,29 @@ func TestWhatCannotWorkIsRefusedAtTheStart(t *testing.T) {
 		if _, err := FromEnv(env(values)); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
+	}
+}
+
+func TestSharedSessionsAskCloudflaresStunServerUnlessToldOtherwise(t *testing.T) {
+	read := func(value string) string {
+		t.Helper()
+		values := map[string]string{"DRILLGRAM_DATABASE_URL": "postgres://db/drillgram"}
+		if value != "" {
+			values["DRILLGRAM_STUN_URL"] = value
+		}
+		cfg, err := FromEnv(env(values))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.StunURL
+	}
+	if got := read(""); got != "stun:stun.cloudflare.com:3478" {
+		t.Errorf("by default the STUN server is %q", got)
+	}
+	if got := read("stun:stun.example.org:3478"); got != "stun:stun.example.org:3478" {
+		t.Errorf("a STUN server of one's own is %q", got)
+	}
+	if got := read("none"); got != "" {
+		t.Errorf("no STUN server is %q", got)
 	}
 }

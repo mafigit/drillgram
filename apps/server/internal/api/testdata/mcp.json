@@ -1,0 +1,273 @@
+{
+  "about": "What /mcp answers for a tab that shares, the same on the server (internal/api/agent_test.go) and on the Worker (apps/web/src/lib/__tests__/agentRelay.spec.ts, which runs worker/mcp.ts). Each case: a request; the answer the tab gives to every call it is sent (`tab`); the calls it must be sent (`calls`, none when left out); the answer. Headers named in the answer must be there as given; the body is the same JSON (`body`), or holds at least what is given (`partial`), or is the text (`text`). `$catalogue` stands for the tools of internal/agent/tools.json. `stream`: an event stream that stays open.",
+  "cases": [
+    {
+      "name": "an agent says hello in a version both speak",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "fixture", "version": "1.0.0" } } }
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "body": { "result": { "protocolVersion": "2025-06-18", "capabilities": { "tools": { "listChanged": true } }, "serverInfo": { "name": "Drillgram", "version": "1.0.0" } }, "jsonrpc": "2.0", "id": 1 }
+      }
+    },
+    {
+      "name": "an agent of a version nobody knows is answered in the latest",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json; charset=utf-8" },
+        "body": { "jsonrpc": "2.0", "id": "hello", "method": "initialize", "params": { "protocolVersion": "1999-01-01", "capabilities": {}, "clientInfo": { "name": "fixture", "version": "1.0.0" } } }
+      },
+      "response": {
+        "status": 200,
+        "body": { "result": { "protocolVersion": "2025-11-25", "capabilities": { "tools": { "listChanged": true } }, "serverInfo": { "name": "Drillgram", "version": "1.0.0" } }, "jsonrpc": "2.0", "id": "hello" }
+      }
+    },
+    {
+      "name": "a notification is taken and not answered",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json", "Mcp-Protocol-Version": "2025-06-18" },
+        "body": { "jsonrpc": "2.0", "method": "notifications/initialized" }
+      },
+      "response": { "status": 202, "text": "" }
+    },
+    {
+      "name": "a ping",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "id": 7, "method": "ping" }
+      },
+      "response": { "status": 200, "body": { "result": {}, "jsonrpc": "2.0", "id": 7 } }
+    },
+    {
+      "name": "the tools",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "id": 2, "method": "tools/list" }
+      },
+      "response": { "status": 200, "headers": { "Content-Type": "application/json" }, "body": { "result": { "tools": "$catalogue" }, "jsonrpc": "2.0", "id": 2 } }
+    },
+    {
+      "name": "a tool the tab answers, without arguments",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "read_diagram" } }
+      },
+      "tab": { "value": { "view": "landscape", "title": "Overview <of> everything", "elements": [] } },
+      "calls": [{ "name": "read_diagram", "args": {} }],
+      "response": {
+        "status": 200,
+        "body": {
+          "result": {
+            "content": [{ "type": "text", "text": "{\"view\":\"landscape\",\"title\":\"Overview <of> everything\",\"elements\":[]}" }],
+            "structuredContent": { "view": "landscape", "title": "Overview <of> everything", "elements": [] }
+          },
+          "jsonrpc": "2.0",
+          "id": 3
+        }
+      }
+    },
+    {
+      "name": "a tool the tab answers, with arguments",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "add_box", "arguments": { "name": "Payment Service", "kind": "softwareSystem" } } }
+      },
+      "tab": { "value": { "id": "payment-service", "name": "Payment Service" } },
+      "calls": [{ "name": "add_box", "args": { "name": "Payment Service", "kind": "softwareSystem" } }],
+      "response": {
+        "status": 200,
+        "body": {
+          "result": {
+            "content": [{ "type": "text", "text": "{\"id\":\"payment-service\",\"name\":\"Payment Service\"}" }],
+            "structuredContent": { "id": "payment-service", "name": "Payment Service" }
+          },
+          "jsonrpc": "2.0",
+          "id": 4
+        }
+      }
+    },
+    {
+      "name": "the tab cannot do it",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": { "name": "edit_box", "arguments": { "box_id": "nothing" } } }
+      },
+      "tab": { "error": "Unknown box: nothing." },
+      "calls": [{ "name": "edit_box", "args": { "box_id": "nothing" } }],
+      "response": {
+        "status": 200,
+        "body": { "result": { "content": [{ "type": "text", "text": "Unknown box: nothing." }], "isError": true }, "jsonrpc": "2.0", "id": 5 }
+      }
+    },
+    {
+      "name": "a PNG comes back as an image",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": { "name": "export_diagram", "arguments": { "format": "png" } } }
+      },
+      "tab": { "value": { "format": "png", "file": "overview.png", "png_base64": "iVBORw0KGgo=", "width": 800 } },
+      "calls": [{ "name": "export_diagram", "args": { "format": "png" } }],
+      "response": {
+        "status": 200,
+        "body": {
+          "result": {
+            "content": [{ "type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png" }],
+            "structuredContent": { "format": "png", "file": "overview.png", "width": 800 }
+          },
+          "jsonrpc": "2.0",
+          "id": 6
+        }
+      }
+    },
+    {
+      "name": "a tool that is not there",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": { "name": "delete_everything", "arguments": {} } }
+      },
+      "response": {
+        "status": 200,
+        "body": { "result": { "content": [{ "type": "text", "text": "MCP error -32602: Tool delete_everything not found" }], "isError": true }, "jsonrpc": "2.0", "id": 8 }
+      }
+    },
+    {
+      "name": "a call without a tool",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": { "arguments": {} } }
+      },
+      "response": { "status": 200, "partial": true, "body": { "jsonrpc": "2.0", "id": 9, "error": { "code": -32603 } } }
+    },
+    {
+      "name": "a method that is not there",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "id": 10, "method": "resources/list" }
+      },
+      "response": { "status": 200, "body": { "jsonrpc": "2.0", "id": 10, "error": { "code": -32601, "message": "Method not found" } } }
+    },
+    {
+      "name": "several messages at once are answered in their order",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": [
+          { "jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": { "name": "read_workspace", "arguments": {} } },
+          { "jsonrpc": "2.0", "method": "notifications/initialized" },
+          { "jsonrpc": "2.0", "id": 12, "method": "ping" }
+        ]
+      },
+      "tab": { "value": { "boxes": [] } },
+      "calls": [{ "name": "read_workspace", "args": {} }],
+      "response": {
+        "status": 200,
+        "body": [
+          { "result": { "content": [{ "type": "text", "text": "{\"boxes\":[]}" }], "structuredContent": { "boxes": [] } }, "jsonrpc": "2.0", "id": 11 },
+          { "result": {}, "jsonrpc": "2.0", "id": 12 }
+        ]
+      }
+    },
+    {
+      "name": "two hellos at once",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": [
+          { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "fixture", "version": "1.0.0" } } },
+          { "jsonrpc": "2.0", "id": 2, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "fixture", "version": "1.0.0" } } }
+        ]
+      },
+      "response": { "status": 400, "body": { "jsonrpc": "2.0", "error": { "code": -32600, "message": "Invalid Request: Only one initialization request is allowed" }, "id": null } }
+    },
+    {
+      "name": "an agent that does not take JSON",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "text/event-stream", "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "id": 1, "method": "ping" }
+      },
+      "response": {
+        "status": 406,
+        "headers": { "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "error": { "code": -32000, "message": "Not Acceptable: Client must accept both application/json and text/event-stream" }, "id": null }
+      }
+    },
+    {
+      "name": "a request that is no JSON by its type",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "text/plain" },
+        "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+      },
+      "response": { "status": 415, "body": { "jsonrpc": "2.0", "error": { "code": -32000, "message": "Unsupported Media Type: Content-Type must be application/json" }, "id": null } }
+    },
+    {
+      "name": "a request that is no JSON",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "text": "{\"jsonrpc\":"
+      },
+      "response": { "status": 400, "body": { "jsonrpc": "2.0", "error": { "code": -32700, "message": "Parse error: Invalid JSON" }, "id": null } }
+    },
+    {
+      "name": "JSON that is no message",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
+        "body": { "jsonrpc": "2.0", "id": 1, "method": "ping", "extra": true }
+      },
+      "response": { "status": 400, "body": { "jsonrpc": "2.0", "error": { "code": -32700, "message": "Parse error: Invalid JSON-RPC message" }, "id": null } }
+    },
+    {
+      "name": "a version of the protocol nobody knows",
+      "request": {
+        "method": "POST",
+        "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json", "Mcp-Protocol-Version": "1999-01-01" },
+        "body": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" }
+      },
+      "response": {
+        "status": 400,
+        "body": { "jsonrpc": "2.0", "error": { "code": -32000, "message": "Bad Request: Unsupported protocol version: 1999-01-01 (supported versions: 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, 2024-10-07)" }, "id": null }
+      }
+    },
+    {
+      "name": "a stream of what the server says by itself",
+      "request": { "method": "GET", "headers": { "Accept": "text/event-stream" } },
+      "response": { "status": 200, "stream": true, "headers": { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform" } }
+    },
+    {
+      "name": "a stream the agent cannot read",
+      "request": { "method": "GET", "headers": { "Accept": "application/json" } },
+      "response": { "status": 406, "body": { "jsonrpc": "2.0", "error": { "code": -32000, "message": "Not Acceptable: Client must accept text/event-stream" }, "id": null } }
+    },
+    {
+      "name": "the end of a session the server never began",
+      "request": { "method": "DELETE", "headers": {} },
+      "response": { "status": 200, "text": "" }
+    },
+    {
+      "name": "a method HTTP has and MCP does not",
+      "request": { "method": "PUT", "headers": { "Content-Type": "application/json" }, "body": {} },
+      "response": {
+        "status": 405,
+        "headers": { "Allow": "GET, POST, DELETE" },
+        "body": { "jsonrpc": "2.0", "error": { "code": -32000, "message": "Method not allowed." }, "id": null }
+      }
+    }
+  ]
+}

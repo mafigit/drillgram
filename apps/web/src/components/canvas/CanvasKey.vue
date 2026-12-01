@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { Panel } from '@xyflow/vue'
 import { useNarrow } from '../../composables/useTouch'
-import { ChevronUpIcon, LightbulbIcon } from '@lucide/vue'
+import { ChevronUpIcon, LightbulbIcon, ScrollTextIcon } from '@lucide/vue'
 import type { ElementKind, LineColour } from '@drillgram/model'
 import { KIND_ICON, KIND_LABEL } from './kinds'
 import type { GroupStyleLook } from './groupStyles'
@@ -31,6 +31,8 @@ defineProps<{
   lineStyles?: LineStyle[]
   /** A card or line of the view has the marker of hints (J87). */
   hints?: boolean
+  /** A card of the view has the badge of decisions (J101). */
+  decisions?: boolean
   /** The UML notation on the diagram (J89): classifiers, the kinds of relationship, multiplicities at their ends. */
   uml?: { classifiers: boolean; abstract: boolean; relationships: RelationshipKind[]; multiplicities: boolean }
 }>()
@@ -53,7 +55,7 @@ const unfolded = ref(false)
 <template>
   <!-- Bottom left: new cards start top left and grow to the right, so this corner stays free longest. -->
   <!-- On a phone above the toolbar of the canvas, which takes the whole width there. -->
-  <Panel v-if="kinds.length > 0 || uml?.classifiers" position="bottom-left" class="mb-6! max-sm:mb-20!">
+  <Panel v-if="kinds.length > 0 || uml?.classifiers || decisions" position="bottom-left" class="mb-6! max-sm:mb-20!">
     <div class="bg-popover/90 max-w-40 rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur">
       <button
         v-if="narrow"
@@ -152,6 +154,13 @@ const unfolded = ref(false)
             <path d="M14 1l6 3-6 3z" fill="currentColor" />
           </svg>
           Not yet to a part
+        </li>
+        <!-- The badge of decisions (J101) on a card: architecture decisions about its box. -->
+        <li v-if="decisions" class="flex items-center gap-2">
+          <span class="decision-key flex h-4 shrink-0 items-center gap-0.5 rounded-full px-1 text-[9px] font-medium">
+            <ScrollTextIcon class="size-2.5" aria-hidden="true" />2
+          </span>
+          Decisions about the box
         </li>
         <li v-if="steps" class="flex items-center gap-2">
           <svg class="text-muted-foreground h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">

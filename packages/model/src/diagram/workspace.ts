@@ -3,6 +3,8 @@ import { COLUMN_KEYS, DiagramFormatError, ELEMENT_ID, ELEMENT_KINDS, canHaveShap
 import type { BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
 import { copyUml, isViewNotation, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
+import { validateDecisions } from './decisions'
+import type { Decision } from './decisions'
 
 export interface Point {
   x: number
@@ -148,6 +150,11 @@ export interface Workspace {
   views: View[]
   /** How the workspace takes the hints of its notations (J87); absent while nothing was switched off or ignored. */
   hints?: HintSettings
+  /**
+   * The architecture decisions (J101): why the boxes are as they are, each about some of them.
+   * Part of the model, changed by events like it. In the order of their numbers; absent when none.
+   */
+  decisions?: Decision[]
 }
 
 /**
@@ -2220,7 +2227,12 @@ function upgrade(ws: Workspace): Workspace {
   const objects = ws.model.objects.map((object) =>
     Array.isArray(object.icons) && object.icons.length > MAX_ICONS ? { ...object, icons: object.icons.slice(0, MAX_ICONS) } : object,
   )
-  return { model: { ...ws.model, objects }, views, ...(ws.hints !== undefined && { hints: ws.hints }) }
+  return {
+    model: { ...ws.model, objects },
+    views,
+    ...(ws.hints !== undefined && { hints: ws.hints }),
+    ...(ws.decisions !== undefined && { decisions: ws.decisions }),
+  }
 }
 
 export function validateWorkspace(ws: Workspace): void {
@@ -2230,6 +2242,7 @@ export function validateWorkspace(ws: Workspace): void {
       throw new DiagramFormatError('The settings of hints are no lists of names')
     }
   }
+  validateDecisions(ws)
   const objects = new Map<string, ModelObject>()
   for (const object of ws.model.objects) {
     if (typeof object.id !== 'string' || !ELEMENT_ID.test(object.id)) {

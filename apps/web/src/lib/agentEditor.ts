@@ -3,8 +3,12 @@ import {
   cardSize,
   ROOT_VIEW_ID,
   applyEvent,
+  adrName,
   checkWorkspace,
   connectable,
+  dayOf,
+  decisionsAbout,
+  supersededBy,
   dependencyMatrix,
   describeEvent,
   findUsages,
@@ -22,7 +26,7 @@ import {
   ruleSetsOf,
   viewTitle,
 } from '@drillgram/model'
-import type { Diagram, ElementKind, ObjectDetails, Point, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, ElementKind, ObjectDetails, Point, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
 import { fileName, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
@@ -86,6 +90,44 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     return found
   }
 
+  /** A box as an agent reads it: with the numbers of the decisions about it (J101), when there are any. */
+  const withDecisions = <T extends { id: string }>(object: T, ws = workspace) => {
+    const numbers = decisionsAbout(ws, object.id)
+    return numbers.length > 0 ? { ...object, decisions: numbers } : object
+  }
+  const decisionAt = (number: number, ws = workspace) => {
+    const found = ws.decisions?.find((item) => item.number === number)
+    if (!found) throw new Error(`Unknown decision: ${number}. list_decisions names them.`)
+    return found
+  }
+  /** A decision as an agent reads it: in the list, or in full. */
+  const decisionSummary = (d: Decision) => ({
+    number: d.number,
+    adr: adrName(d.number),
+    title: d.title,
+    status: d.status,
+    ...(d.supersededBy !== undefined && { superseded_by: d.supersededBy }),
+    date: d.date,
+    box_ids: d.boxes ?? [],
+    relationship_ids: d.connections ?? [],
+  })
+  const decisionNow = (number: number) => {
+    const ws = editor.workspace()
+    const d = decisionAt(number, ws)
+    const { box_ids, relationship_ids, ...rest } = decisionSummary(d)
+    return {
+      ...rest,
+      context: d.context ?? '', decision: d.decision ?? '', consequences: d.consequences ?? '',
+      box_ids, relationship_ids, supersedes: supersededBy(ws, number),
+    }
+  }
+  /** The boxes and relationships an agent names for a decision, each checked. */
+  const aboutOf = ({ box_ids: boxes, relationship_ids: lines }: { box_ids?: string[]; relationship_ids?: string[] }) => {
+    boxes?.forEach(box)
+    lines?.forEach(relationship)
+    return { ...(boxes && { boxes }), ...(lines && { connections: lines }) }
+  }
+
   /** Capture the result of this change before awaiting storage, in case a person edits meanwhile. */
   async function commit(event: WorkspaceEvent, result: () => Record<string, unknown> = () => ({ changed: true })) {
     signal.throwIfAborted()
@@ -133,7 +175,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return {
         ...diagramOfView(workspace, viewId),
         view: viewSummary(view),
-        boxes: model.objects.filter(({ id }) => placed.has(id)),
+        boxes: model.objects.filter(({ id }) => placed.has(id)).map((object) => withDecisions(object)),
         positions: view.positions,
         sizes: view.sizes ?? {},
         groups: view.groups ?? [],
@@ -145,7 +187,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'read_workspace':
       return {
         active_view_id: viewId,
-        boxes: model.objects,
+        boxes: model.objects.map((object) => withDecisions(object)),
         relationships: model.connections,
         views: workspace.views.map((item) => ({ ...viewSummary(item), ...(item.flow && { steps: stepsOf(item, workspace) }) })),
       }
@@ -465,6 +507,48 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       thread(tool.args.thread_id)
       store.comment({ type: 'deleted', thread: tool.args.thread_id })
       return { changed: true }
+    case 'list_decisions': {
+      const { status } = tool.args
+      return { decisions: (workspace.decisions ?? []).filter((d) => status === undefined || d.status === status).map(decisionSummary) }
+    }
+    case 'read_decision':
+      decisionAt(tool.args.number)
+      return decisionNow(tool.args.number)
+    case 'add_decision': {
+      const { title, context, decision, consequences, status, ...rest } = tool.args
+      const number = (workspace.decisions ?? []).reduce((highest, d) => Math.max(highest, d.number), 0) + 1
+      return commit(
+        { type: 'decisionAdded', title, date: dayOf(new Date()), context, decision, consequences, ...(status && { status }), ...aboutOf(rest) },
+        () => decisionNow(number),
+      )
+    }
+    case 'edit_decision': {
+      const { number, status, title, date, context, decision, consequences } = tool.args
+      decisionAt(number)
+      const text = { title, date, context, decision, consequences }
+      const said = Object.values(text).some((value) => value !== undefined)
+      if (said) await commit({ type: 'decisionEdited', number, ...text })
+      if (status) await commit({ type: 'decisionStatusSet', number, status })
+      return decisionNow(number)
+    }
+    case 'link_decision':
+    case 'unlink_decision': {
+      const { number, ...rest } = tool.args
+      decisionAt(number)
+      await commit({ type: tool.name === 'link_decision' ? 'decisionLinked' : 'decisionUnlinked', number, ...aboutOf(rest) })
+      return decisionNow(number)
+    }
+    case 'supersede_decision': {
+      const { number, by } = tool.args
+      decisionAt(number)
+      decisionAt(by)
+      if (number === by) throw new Error('A decision cannot supersede itself.')
+      await commit({ type: 'decisionStatusSet', number, status: 'superseded', by })
+      return decisionNow(number)
+    }
+    case 'delete_decision':
+      decisionAt(tool.args.number)
+      return commit({ type: 'decisionRemoved', number: tool.args.number })
     case 'check_diagram': {
       const id = tool.args.view_id
       const checked = id === undefined ? workspace : openView(workspace, id)

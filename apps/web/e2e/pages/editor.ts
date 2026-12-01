@@ -1110,7 +1110,7 @@ export class DiagramEditor {
   async openDecision(number: string): Promise<void> {
     const back = this.decisionsPanel.getByRole('button', { name: 'All decisions' })
     if (await back.isVisible()) await back.click()
-    await this.decisions.filter({ hasText: number }).getByRole('button').first().click()
+    await this.decisions.filter({ hasText: new RegExp(`^\s*${number}`) }).getByRole('button').first().click()
     await expect(this.decision.getByRole('heading', { name: new RegExp(`^${number}: `) })).toBeVisible()
   }
 

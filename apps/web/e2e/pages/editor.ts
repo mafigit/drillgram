@@ -1140,8 +1140,51 @@ export class DiagramEditor {
     await this.importDiagram('Mermaid', text)
   }
 
+  /** Make a workspace in the workspace menu (J58); it opens at once. */
+  async newWorkspace(name: string): Promise<void> {
+    await this.workspace.click()
+    await this.page.getByRole('menuitem', { name: 'New workspace' }).click()
+    const naming = this.page.getByRole('dialog', { name: 'New workspace' })
+    await naming.getByLabel('Title').fill(name)
+    await naming.getByRole('button', { name: 'Create' }).click()
+    await expect(this.workspace).toContainText(name)
+  }
+
+  /** Open another workspace from the workspace menu (J58). */
+  async openWorkspace(name: string): Promise<void> {
+    await this.workspace.click()
+    await this.page.getByRole('menuitemradio', { name }).click()
+    await expect(this.workspace).toContainText(name)
+  }
+
+  /** The dialog that gathers a landscape from other workspaces (J99). */
+  get gatherDialog(): Locator {
+    return this.page.getByRole('dialog', { name: 'Gather from workspaces' })
+  }
+
+  /** On the Overview, gather the people and software systems of other workspaces (J99). */
+  async gatherFrom(names: string[]): Promise<void> {
+    await this.page.getByRole('button', { name: 'Gather from workspaces' }).click()
+    for (const name of names) await this.gatherDialog.getByRole('checkbox', { name }).check()
+    await this.gatherDialog.getByRole('button', { name: 'Gather', exact: true }).click()
+    await expect(this.gatherDialog).toHaveCount(0)
+  }
+
+  /** The panel that says what differs between a Compose file and a box (J100). */
+  drift(name: string): Locator {
+    return this.page.getByRole('region', { name: `Compare with Docker Compose: ${name}`, exact: true })
+  }
+
+  /** On a box's card, compare its containers with a Compose file (J100). */
+  async compareWithCompose(name: string, text: string): Promise<void> {
+    await this.element(name).click()
+    await this.element(name).getByRole('button', { name: 'Compare with Docker Compose' }).click()
+    await this.drift(name).getByRole('textbox', { name: 'Docker Compose' }).fill(text)
+    await this.drift(name).getByRole('button', { name: 'Compare', exact: true }).click()
+  }
+
   /** Paste a diagram written as text into the import dialog and bring it onto the open diagram. */
-  async importDiagram(format: 'Mermaid' | 'D2', text: string): Promise<void> {
+  async importDiagram(format: 'Mermaid' | 'D2' | 'Docker Compose', text: string): Promise<void> {
     await this.page.getByRole('button', { name: 'Import', exact: true }).click()
     await this.page.getByRole('menuitem', { name: format }).click()
     await this.page.getByRole('textbox', { name: format, exact: true }).fill(text)

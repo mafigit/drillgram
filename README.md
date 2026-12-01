@@ -24,7 +24,13 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
 - **Flows**: C4's dynamic diagram. A flow tells a use case as numbered steps along the
   connections of the model, each with its own text, a reply going back; play it step by step,
   and export it as a picture or as a Mermaid or D2 sequence diagram.
-- **Import and export**: SVG, PNG, Mermaid and D2 out; Mermaid (C4 and flowcharts) and D2 in.
+- **Import and export**: SVG, PNG, Mermaid and D2 out; Mermaid (C4 and flowcharts), D2 and
+  Docker Compose in.
+- **A landscape from the teams' workspaces**: each team keeps its own workspace, and "Gather
+  from workspaces" brings their people and software systems onto one Overview as linked boxes,
+  the same system of two teams as one. "Update from sources" brings their changes in.
+- **Models from what runs**: a Docker Compose file's services become containers, and "Compare
+  with Docker Compose" on a software system lists what differs between the file and the model.
 - **Working together**: share a workspace under a link. Whoever opens it changes the diagrams
   with you, live, and you see each other's pointers. The browsers talk to each other directly
   (WebRTC).

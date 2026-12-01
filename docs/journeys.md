@@ -176,6 +176,11 @@ in the Cloudflare build: the relay is the server, or the Worker.
     the app; take the tag off "Online Shop", delete "Platform", rename the group to "Team" and
     delete it. Open "Online Shop", leave "Logging" off its view, read the diagram, and show
     "Logging" again.
+21. Make the workspace "Payments team" with the software system "Payment Service" and go back
+    to the first. Through MCP, gather from "Payments team" and read the workspace; gather from a
+    workspace that is not there; update from the sources. Import a Docker Compose file of "shop"
+    with "api" and "db", then compare "shop" with a file that has a newer "api" and a "mailer";
+    import a file that is no Compose file.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -224,6 +229,12 @@ or neither a name nor a box is refused; the view opens, filled by itself, and th
 says `level: context`, its title and `kind: context` with the box. Inside a container the
 diagram it reads has the `enclosing` boundary of its system (J96) with the sibling containers,
 which `set_enclosing_boundary` switches off and on for that view; on the Overview that is an
+error. An agent gathers a landscape (J99) as a person does: by the
+names or ids of the workspaces, the answer listing the sources and the boxes that came; a
+workspace that is not there is an error, and the card says where its box came from.
+`read_workspace` lists the sources, and each gathered box its links. An update with nothing new
+changes nothing. `import_diagram` reads Docker Compose (J100), and `compare_with_compose` returns
+what differs between a box and a file, as the panel lists it; a file that is no Compose file is an
 error.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
@@ -2442,3 +2453,72 @@ as its tooltip; under a deployment node also what is deployed in it, marked "dep
 filter keeps the lines whose name, kind or technology has the word, with the boxes they are in.
 A press on a line opens its diagram with the box selected. An agent reads the graph with
 `read_model_graph` (J7).
+
+## J99 A landscape gathered from the workspaces of its teams
+
+Test: `apps/web/e2e/j99-gathered-landscape.spec.ts`. Also on the project `browser-only`.
+
+C4's maturity level 5: each team keeps its own workspace, and the organisation's landscape is
+gathered from them, not drawn again.
+
+1. Open the app. Make the workspace "Payments team" with the person "Customer", the software
+   systems "Internet Banking" and "Core Banking System" (external), "Customer" connected to
+   "Internet Banking" ("Uses") and that to "Core Banking System" ("Gets accounts from").
+2. Make the workspace "Core team" with "Core Banking System" ("Keeps the accounts") and the
+   person "Back-office staff" connected to it ("Investigates problems in").
+3. Make the workspace "Bank landscape". On its Overview press "Gather from workspaces", tick
+   "Payments team" and "Core team" and press "Gather".
+4. Open the form of "Customer".
+5. In "Payments team", rename "Internet Banking" to "Online Banking" and add "ATM". Back in "Bank
+   landscape", press "Gather from workspaces", then "Update from sources". Open the history, undo,
+   redo and reload.
+
+Expected: the dialog lists the other workspaces the user can open, not the open one, with the
+sources gathered before under "Sources". The button spins while the workspaces are read. The
+people and software systems that stand on each Overview, and one relationship per pair of them
+and direction for what connects them (their parts' relationships too, as the Overview draws them
+one level up), come onto the Overview: four cards and the lines "Uses" and "Investigates problems
+in". A box that two sources have (same kind and name, case and spaces aside, or linked to both)
+is one box: "Core Banking System" says "from Payments team and Core team" under its name, and the
+key "From another workspace". Its description is its owner's (the source that does not hold it
+as external); it is external only when every source holds it so. The form of a gathered box
+shows its name and description read-only and says "From Payments team: change its name and
+description there"; its place, size, colour and icons are this workspace's. The update brings
+the rename (the same box, its id kept) and the new system in, and deletes what no source has any
+more; the history says "Updated from 2 workspaces: 1 added, 1 changed", and one undo takes the
+whole update back. All of it stays over a reload. A workspace that cannot be read any more is
+said on a card and left as it was.
+
+## J100 Containers from a Docker Compose file, and what differs
+
+Test: `apps/web/e2e/j100-docker-compose.spec.ts`
+
+1. Open the app and import a Docker Compose file (header button "Import", then "Docker Compose",
+   paste, "Import diagram") of the project "shop" with the services "web" (built from `./web`),
+   "api" (`ghcr.io/acme/shop-api:1.4@sha256:…`, described by a label), "db"
+   (`docker.io/library/postgres:16`) and "cache" (`redis:latest`); "web" depends on "api", "api"
+   on "db". Open "shop", go back, undo and redo.
+2. Import a file whose service depends on one the file does not have.
+3. On the card of "shop" press "Compare with Docker Compose", paste a later file (a newer "api",
+   a new "mailer", no "cache") and press "Compare". Press "cache", "Update api", "Add mailer"; undo;
+   close the panel.
+
+Expected: on the Overview the file is a software system named after the project (`name:`, else
+"Docker Compose"); in an open software system its services are that system's containers. A
+service is a container named after it, with its image as technology, without registry and digest
+and without the tag "latest" (`acme/shop-api:1.4`, `postgres:16`, `redis`), or `build: ./web`;
+its description from the label `org.opencontainers.image.description` or
+`com.drillgram.description`. A database's image is drawn as a cylinder. `depends_on` and `links`
+are relationships "Depends on". Named volumes are left out: a volume is where a container keeps
+its data, not a container. One undo takes the import back. A file that is no Compose file is
+refused at its line ("Line 2: The service web depends on db, which the file does not have") and
+nothing is added.
+
+The comparison is a panel in the top right corner, "Compare with Docker Compose: shop", with
+three lists: "Not in the model" (services the box has no container for, by name), "Different"
+(containers whose technology is not the file's: "acme/shop-api:1.4 in the model,
+acme/shop-api:1.5 in the file") and "Not in the file" (containers whose technology looks like an
+image that the file has no service for; a container whose technology is "Vue 3" is no image and
+is not listed). A press on an entry opens the box with its container selected. "Add" adds the
+container with the file's technology and description, "Update" gives it the file's technology,
+each one change that one undo takes back; the lists follow the model.

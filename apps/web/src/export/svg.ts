@@ -641,6 +641,8 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
       return `<rect x="${n(x)}" y="${n(y)}" width="20" height="20" rx="6" fill="${COLOURS.muted}"/>${kindIcon(sign.kind, x + 4, y + 4, 12, muted)}`
     case 'external':
       return square(`fill="${COLOURS.muted}" stroke="${COLOURS.border}"`)
+    case 'linked':
+      return text({ x: x + 10, y: y + 10, text: 'from', font: FONT.badge, size: 10, weight: 400, fill: muted, extra: ' font-style="italic"' })
     case 'enclosing':
       return `<rect x="${n(x + 1)}" y="${n(y + 1)}" width="18" height="18" rx="6" fill="none" stroke="${muted}" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="4 3"/>`
     case 'group':

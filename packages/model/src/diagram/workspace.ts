@@ -1,6 +1,6 @@
 import type { C4Level } from '../index'
-import { COLUMN_KEYS, DiagramFormatError, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
-import type { BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
+import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
+import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
 import { copyUml, isViewNotation, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { validateTags } from './tags'
@@ -25,6 +25,11 @@ export interface ModelObject extends Omit<DiagramElement, 'attachedTo'> {
    * Absent when it has none.
    */
   tags?: string[]
+  /**
+   * Where it came from, when it was gathered from other workspaces (J99, gather.ts): its name,
+   * description and external are theirs, and change only there. Absent on a box of this workspace.
+   */
+  sources?: SourceLink[]
 }
 
 /** How many icons one object can carry: one (owner's call, 2026-11-25; it was six before). */
@@ -34,6 +39,8 @@ const ICON_NAME = /^[a-z0-9][a-z0-9-]*$/
 
 export interface Connection extends Relationship {
   id: string
+  /** Where it came from, when it was gathered from other workspaces (J99): its label and technology are theirs. */
+  sources?: SourceLink[]
 }
 
 export interface Model {
@@ -652,8 +659,9 @@ export function copyObject(ws: Workspace, viewId: string, objectId: string, at?:
   if (!view || !object || !isPlaced(view, objectId)) return ws
   const name = `${object.name} copy`
   const id = uniqueId(name, new Set(ws.model.objects.map((o) => o.id)))
+  const { sources: _sources, ...own } = object
   const copy: ModelObject = {
-    ...object,
+    ...own,
     id,
     name,
     ...(object.icons && { icons: [...object.icons] }),
@@ -953,7 +961,8 @@ function keptAttached(ws: Workspace): Workspace {
 export function renameObject(ws: Workspace, objectId: string, name: string): Workspace {
   const trimmed = name.trim()
   const object = ws.model.objects.find((o) => o.id === objectId)
-  if (!object || trimmed === '' || trimmed === object.name) return ws
+  // A gathered box is named in its source (J99).
+  if (!object || trimmed === '' || trimmed === object.name || object.sources !== undefined) return ws
   const objects = ws.model.objects.map((o) => (o === object ? { ...o, name: trimmed } : o))
   return { ...ws, model: { ...ws.model, objects } }
 }
@@ -966,6 +975,15 @@ export function renameObject(ws: Workspace, objectId: string, name: string): Wor
  */
 export function editObject(ws: Workspace, objectId: string, name: string, details: ObjectDetails = {}): Workspace {
   const object = ws.model.objects.find((o) => o.id === objectId)
+  // A gathered box (J99) says its name, description and external as its sources do: the rest is free.
+  if (object?.sources !== undefined) {
+    const { description: _d, external: _e, technology: _t, ...free } = details
+    const { sources, ...own } = object
+    const bare = { ...ws, model: { ...ws.model, objects: ws.model.objects.map((o) => (o === object ? own : o)) } }
+    const edited = editObject(bare, objectId, object.name, free)
+    if (edited === bare) return ws
+    return { ...edited, model: { ...edited.model, objects: edited.model.objects.map((o) => (o.id === objectId ? { ...o, sources } : o)) } }
+  }
   const trimmed = name.trim()
   if (!object || trimmed === '') return ws
   const { description: _d, technology: _t, external: _e, shape: _s, columns: _c, instances: _i, uml: _u, fill, ...rest } = object
@@ -2479,7 +2497,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
   }
   const idOf = (id: string) => ids.get(id) ?? id
 
-  const element = ({ parent: _parent, icons: _icons, ...rest }: ModelObject): DiagramElement => ({ ...rest, id: idOf(rest.id) })
+  const element = ({ parent: _parent, icons: _icons, sources: _sources, ...rest }: ModelObject): DiagramElement => ({ ...rest, id: idOf(rest.id) })
   const members = boundaryKind ? placed.filter((o) => isInside(o.id)) : []
   const aroundMembers = around ? placed.filter((o) => around.members.includes(o.id)) : []
   // The members stand together, where the first of them is: those of the boundary around first,
@@ -3101,6 +3119,10 @@ export function validateWorkspace(ws: Workspace): void {
       const problem = umlElementProblem(object.uml)
       if (problem) throw new DiagramFormatError(`Object ${object.id}: ${problem} (UML)`)
     }
+    if (object.sources !== undefined) {
+      const problem = sourcesProblem(object.sources)
+      if (problem) throw new DiagramFormatError(`Object ${object.id}: ${problem}`)
+    }
   }
 
   const connections = new Map<string, Connection>()
@@ -3120,6 +3142,10 @@ export function validateWorkspace(ws: Workspace): void {
     if (connection.uml !== undefined) {
       const problem = umlConnectionProblem(connection.uml)
       if (problem) throw new DiagramFormatError(`Connection ${connection.id}: ${problem} (UML)`)
+    }
+    if (connection.sources !== undefined) {
+      const problem = sourcesProblem(connection.sources)
+      if (problem) throw new DiagramFormatError(`Connection ${connection.id}: ${problem}`)
     }
     connections.set(connection.id, connection)
   }

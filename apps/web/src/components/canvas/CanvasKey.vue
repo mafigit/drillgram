@@ -146,7 +146,7 @@ function cancel() {
               'is-tinted': entry.sign.type === 'groupStyle' && entry.sign.style.tinted,
               'rounded-md border': entry.sign.type === 'fill' || entry.sign.type === 'note',
               'bg-card rounded-md border opacity-25': entry.sign.type === 'untagged',
-              'text-muted-foreground': ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'shape', 'instances', 'perspective', 'lifeline'].includes(entry.sign.type),
+              'text-muted-foreground': ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
               'text-destructive': entry.sign.type === 'line' && entry.sign.colour === 'destructive',
             }"
             :style="
@@ -204,6 +204,7 @@ function cancel() {
             <img v-else-if="entry.sign.type === 'icon'" :src="iconUrl(entry.sign.name)" :alt="entry.sign.title" class="size-4.5 object-contain" />
             <span v-else-if="entry.sign.type === 'instances'" class="font-mono text-[10px] font-semibold">x{{ entry.sign.count }}</span>
             <!-- A perspective (J12): its name, each tag's badge, and the cards that fade for having none. -->
+            <span v-else-if="entry.sign.type === 'linked'" class="text-[10px] italic">from</span>
             <TagsIcon v-else-if="entry.sign.type === 'perspective'" class="size-3.5" aria-hidden="true" />
             <svg v-else-if="entry.sign.type === 'lifeline'" class="h-4 w-5" viewBox="0 0 20 16" aria-hidden="true">
               <path d="M10 0v16" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="LIFELINE_DASHES" />

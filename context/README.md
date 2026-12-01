@@ -359,6 +359,17 @@ Project started 2026-11-03.
   dashed" or "dotted" for a style in use. D2 writes `style.stroke-dash` (5 dashed, 2 dotted) and
   reads up to 3 as dotted. Not on the line one level up, nor in the Mermaid exports. Agents use
   `set_relationship_line`.
+- A landscape gathered from the workspaces of its teams (J99, 2026-12-01; C4's maturity level 5):
+  "Gather from workspaces" on the Overview brings the people and software systems of other
+  workspaces the user can open, and what connects them, in as linked boxes ("from Payments team"
+  on the card), as one change. The same box of two teams (same kind and name, or already linked)
+  is one; its name and description are its owner's and read-only here. "Update from sources"
+  brings renames, new and removed boxes in. Read through the API as ever: nothing new on the
+  server, in `browserServer.ts` or the Worker. See [c4](../docs/agents/c4.md).
+- Docker Compose (J100, 2026-12-01): Import reads a Compose file, a container per service with
+  its image as technology and `depends_on` as "Depends on"; "Compare with Docker Compose" on a
+  software system lists what differs and adds or updates one container at a time. Not yet: a
+  deployment view from the file.
 - Where used (J88, 2026-12-01; MagicDraw's "Used by / Depends on"): "Where used" on every card
   (also locked) opens a panel in the top right corner (`UsagesPanel.vue`) from `findUsages` in
   `packages/model/src/diagram/usages.ts`: the views the box stands on (itself, around a frame,
@@ -643,7 +654,7 @@ Project started 2026-11-03.
   MCP client can be paired with the open workspace. The relay is the Worker or the server
   (`/mcp`), with the same answers (`architecture.md`, "Server").
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
-  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`). It tags boxes (J12: `tag_box`, `untag_box`, `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`; `read_workspace` gives `tag_groups`) and leaves cards off a view (J94: `leave_off_view`, `show_on_view_again`; `read_diagram` gives `left_off`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
+  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`). It gathers a landscape from other workspaces and updates it (J99: `gather_workspaces`, `update_from_sources`; `read_workspace` lists the sources), imports Docker Compose (`import_diagram` with `compose`) and compares a box with a Compose file (J100: `compare_with_compose`). It tags boxes (J12: `tag_box`, `untag_box`, `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`; `read_workspace` gives `tag_groups`) and leaves cards off a view (J94: `leave_off_view`, `show_on_view_again`; `read_diagram` gives `left_off`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the workspace's change log. See [operations](operations.md#connect-an-mcp-client).
   While a client is connected the window glows at its edge, stronger while a tool call runs
   (`AgentPresence.vue` in `App.vue`), and the router asks before the workspace is left, which

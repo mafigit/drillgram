@@ -103,7 +103,12 @@ import {
   isViewNotation,
   sameUml,
   tidyUmlElement,
+  composeDrift,
+  driftView,
+  linkedFrom,
+  workspaceSources,
 } from '@drillgram/model'
+import type { DriftEntry } from '@drillgram/model'
 import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, Size, UmlClassifier, UmlConnection, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
@@ -128,6 +133,9 @@ import ExportMenu from './ExportMenu.vue'
 import FullScreenButton from './FullScreenButton.vue'
 import ImportMenu from './ImportMenu.vue'
 import ExampleCatalogue from './ExampleCatalogue.vue'
+import GatherDialog from './GatherDialog.vue'
+import ComposeDriftPanel from './ComposeDriftPanel.vue'
+import { readLandscapes } from '../lib/landscapes'
 import HistoryPanel from './HistoryPanel.vue'
 import HintsPanel from './HintsPanel.vue'
 import TagsPanel from './TagsPanel.vue'
@@ -565,6 +573,8 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
     exportScene,
     diagramKey: () => diagramKey.value,
     travel: async (position) => (await travel(position, true)) ?? false,
+    otherWorkspaces: async () => (await loadWorkspaces()).filter((known) => known.id !== workspaceKey).map(({ id, name }) => ({ id, name })),
+    readLandscapes,
   }, signal)
 }
 
@@ -655,9 +665,61 @@ const usagesShown = computed<ShownUsages | undefined>(() => {
 
 function showUsages(objectId: string) {
   usagesOf.value = objectId
+  driftOf.value = undefined
   showHistory.value = false
   showComments.value = false
   showHints.value = false
+}
+
+// Compare with Docker Compose (J100): what differs between a file and the containers of a box,
+// in the corner of "Where used". The lists follow the model, so a fix or an undo shows at once.
+const driftOf = ref<{ box: string; text?: string }>()
+const drift = computed<{ entries?: DriftEntry[]; problem?: string }>(() => {
+  const asked = driftOf.value
+  if (asked?.text === undefined) return {}
+  try {
+    return { entries: composeDrift(workspace.value, asked.box, asked.text) }
+  } catch (error) {
+    const line = (error as { line?: number }).line
+    return { problem: `${line !== undefined ? `Line ${line}: ` : ''}${error instanceof Error ? error.message : String(error)}` }
+  }
+})
+function showDrift(objectId: string) {
+  driftOf.value = { box: objectId }
+  usagesOf.value = undefined
+  showTags.value = false
+  showHistory.value = false
+  showComments.value = false
+  showHints.value = false
+}
+/** Open the box with a container of the comparison selected. */
+function goToDrift(objectId: string) {
+  if (driftOf.value) goToCard(driftView(workspace.value, driftOf.value.box), objectId)
+}
+function addFromCompose(entry: DriftEntry & { kind: 'missing' }) {
+  const box = driftOf.value?.box
+  if (box === undefined || locked.value) return
+  dispatch({
+    type: 'objectAdded',
+    view: driftView(workspace.value, box),
+    kind: 'container',
+    name: entry.service,
+    details: { ...(entry.technology && { technology: entry.technology }), ...(entry.description && { description: entry.description }) },
+  })
+}
+function updateFromCompose(entry: DriftEntry & { kind: 'differing' }) {
+  if (locked.value) return
+  dispatch({ type: 'objectEdited', object: entry.box, name: entry.name, details: { technology: entry.file ?? '' } })
+}
+
+// Gather from workspaces (J99): the landscape of other workspaces, read through the API, comes
+// onto the Overview as one change. A workspace that cannot be read is said on a card.
+const gatheredSources = computed(() => workspaceSources(store.workspace.value))
+async function gatherWorkspaces(chosen: { workspace: string; name: string }[], update: boolean) {
+  const { sources, unread } = await readLandscapes(chosen)
+  if (unread.length > 0) showError(`${unread.join(', ')} could not be read: it is gone, or no longer shared with you. What came from it stays as it was.`)
+  if (sources.length === 0) throw new Error('No workspace could be read. Try again in a moment.')
+  dispatch({ type: 'workspacesGathered', view: ROOT_VIEW_ID, sources, ...(update && { update: true as const }) })
 }
 
 /** Open a view with a card selected, brought to the middle; an entry of "Where used" was pressed. */
@@ -1108,6 +1170,7 @@ provide(CANVAS_ACTIONS, {
   tags: (objectId, at) => locked.value || (tagsOfBox.value = { id: objectId, at }),
   leaveOff: (objectId) => dispatch({ type: 'cardsLeftOff', view: viewId.value, objects: [objectId] }),
   contextView: openContextView,
+  compareCompose: showDrift,
   detach: (noteId) => locked.value || dispatch({ type: 'noteDetached', view: viewId.value, note: noteId }),
   fillObject: (objectId, colour) => locked.value || dispatch({ type: 'objectFilled', object: objectId, ...(colour && { colour }) }),
   resize: (objectId, box) => resizeCardTo(objectId, box),
@@ -1207,6 +1270,8 @@ function rebuildNodes() {
         ...(perspectiveGroup.value && { perspective: badgeOf(object.id) }),
         // A card the diagram brings by itself can be left off the view (J94).
         leavable: canLeaveOff(workspace.value, viewId.value, object.id),
+        // Gathered from other workspaces (J99): where it came from.
+        ...(object.sources && { linkedFrom: linkedFrom(object) }),
       },
     }))
 }
@@ -2722,7 +2787,8 @@ function movesCards(before: typeof view.value, after: typeof view.value): boolea
 // into a newly opened diagram under it counts as out of sight: the view then fits itself.
 // On a flow (J13) the list of its steps takes that corner.
 const minimapShown = computed(
-  () => nodes.value.length > 0 && !showHistory.value && !showComments.value && !showHints.value && !usagesShown.value && !flowView.value && !showTags.value,
+  () =>
+    nodes.value.length > 0 && !showHistory.value && !showComments.value && !showHints.value && !usagesShown.value && !driftOf.value && !flowView.value && !showTags.value,
 )
 // The history, the comments and the hints take the corner of "Where used" (J88); a box that is gone takes its panel along.
 watch([showHistory, showComments, showHints, usagesShown], ([history, comments, hints, usages]) => {
@@ -2736,8 +2802,16 @@ watch(showTags, (shown) => {
   showComments.value = false
   showHints.value = false
   usagesOf.value = undefined
+  driftOf.value = undefined
 })
 watch(viewId, () => (tagsOfBox.value = undefined))
+// The comparison with a Compose file goes when the box does, or another panel takes its corner.
+watch(
+  [showHistory, showComments, showHints, showTags, () => driftOf.value && workspace.value.model.objects.some((o) => o.id === driftOf.value!.box)],
+  ([history, comments, hints, tags, there]) => {
+    if (history || comments || hints || tags || !there) driftOf.value = undefined
+  },
+)
 /** The list of a flow's steps with the space around it, in px of the screen, as it is now: as the minimap's room. */
 const flowStepsSize = useElementSize(() => flowSteps.value?.$el as HTMLElement | undefined, undefined, { box: 'border-box' })
 const flowStepsRoom = computed(() => {
@@ -2941,7 +3015,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 // panned to. A connector runs along its route to the cards' outlines, as canvas/ConnectionEdge.vue draws it.
 /** The diagrams as they are now, for the viewer (J80), opening on the one on screen. */
 const workspaceList = useWorkspaces()
-const { workspaces } = workspaceList
+const { workspaces, load: loadWorkspaces } = workspaceList
 /** Made with an example (J90): it opens with all of it on the screen, as the example of J21 does. */
 const openWhole = workspaceList.opensWhole(workspaceKey)
 function viewerFile(): DiagramFile {
@@ -3043,6 +3117,8 @@ const diagramKey = computed((): DiagramKey => {
     // A flow drawn as a sequence (J97): replies dashed, a lifeline from each card.
     replies: sequence.value?.messages.some((m) => m.reply) ?? false,
     lifelines: (sequence.value?.lifelines.length ?? 0) > 0,
+    // Gathered from other workspaces (J99): a card says where from.
+    linked: cards.some((card) => card.linkedFrom !== undefined),
     toFrame: boundaryLinks.value.length > 0,
     ...(enclosure.value && { enclosing: enclosure.value.kind }),
     ...frameKey.value,
@@ -3200,6 +3276,13 @@ const umlKey = computed(() => {
           >
         </Button>
         <ImportMenu :bring="bringDiagram" :disabled="locked" @examples="showCatalogue = true" />
+        <GatherDialog
+          v-if="viewId === ROOT_VIEW_ID && !guest"
+          :current="workspaceKey"
+          :sources="gatheredSources"
+          :gather="gatherWorkspaces"
+          :disabled="locked"
+        />
         <!-- To empty a shared workspace is for the one who shares it. -->
         <ClearWorkspace :disabled="locked || !canClear || guest" @clear="clearWorkspace" />
         </template>
@@ -3387,7 +3470,7 @@ const umlKey = computed(() => {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :open-whole="openWhole">
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown && !showTags && !driftOf ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :open-whole="openWhole">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->
@@ -3733,6 +3816,19 @@ const umlKey = computed(() => {
         @go="goToCard"
         @close="usagesOf = undefined"
       />
+      <ComposeDriftPanel
+        v-if="driftOf && !showHistory && !showComments && !showHints"
+        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        :name="objectName(driftOf.box)"
+        :entries="drift.entries"
+        :problem="drift.problem"
+        :locked="locked"
+        @compare="(text: string) => driftOf && (driftOf = { box: driftOf.box, text })"
+        @select="goToDrift"
+        @add="addFromCompose"
+        @update="updateFromCompose"
+        @close="driftOf = undefined"
+      />
       <DependencyMatrix v-if="matrix" v-model:open="matrixOpen" :title="matrix.title" :boxes="matrix.boxes" :cells="matrix.cells" />
       <ModelGraph v-if="graphOpen" v-model:open="graphOpen" :name="viewerFile().name" :graph="graphShown" @show="showOnItsDiagram" />
       <ModelTree v-if="treeOpen" v-model:open="treeOpen" :lines="treeShown" :objects="workspace.model.objects" @show="showOnItsDiagram" />
@@ -3767,7 +3863,7 @@ const umlKey = computed(() => {
       </Dialog>
       <!-- The steps of a flow (J13), in the corner the history and the comments take when they are open. -->
       <FlowSteps
-        v-if="flowView && !showHistory && !showComments && !showHints && !usagesShown && !showTags"
+        v-if="flowView && !showHistory && !showComments && !showHints && !usagesShown && !showTags && !driftOf"
         ref="flowSteps"
         class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :steps="shownSteps"
@@ -3885,6 +3981,7 @@ const umlKey = computed(() => {
               v-model:name="editName"
               v-model:details="editDetails"
               :kind="editing.kind"
+              :linked="linkedFrom(workspace.model.objects.find((o) => o.id === editing!.id))"
               edit
               @add="commitEditing"
               @cancel="editing = undefined"

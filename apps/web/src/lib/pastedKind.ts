@@ -1,4 +1,4 @@
-import { d2Format, DiagramFormatError, flowchartFormat, isClassDiagram, isFlowchart, mermaidClassFormat, mermaidFormat } from '@drillgram/model'
+import { composeFormat, d2Format, DiagramFormatError, flowchartFormat, isClassDiagram, isFlowchart, mermaidClassFormat, mermaidFormat } from '@drillgram/model'
 import type { Diagram } from '@drillgram/model'
 
 // What a text pasted into the import is, when it is not what the chosen format reads: said in
@@ -36,10 +36,12 @@ export function notWhatWasChosen(format: string, text: string): string | undefin
 
 /** Read the same text and Markdown fences from the import dialog and MCP. */
 export function parseDiagramText(format: string, source: string): Diagram {
-  const problem = notWhatWasChosen(format, source)
+  const problem = format === 'compose' ? undefined : notWhatWasChosen(format, source)
   if (problem) throw new Error(problem)
   const unfenced = /```mermaid\s*\n([\s\S]*?)```/.exec(source)?.[1] ?? source
   try {
+    // A Docker Compose file (J100): YAML, read as it is.
+    if (format === 'compose') return composeFormat.parse(source)
     if (isFlowchart(source)) return flowchartFormat.parse(unfenced)
     if (isClassDiagram(source)) return mermaidClassFormat.parse(unfenced)
     return format === 'mermaid' ? mermaidFormat.parse(unfenced) : d2Format.parse(source)

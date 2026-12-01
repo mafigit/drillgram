@@ -26,6 +26,8 @@ export type UmlKeyRelationship = 'Association' | 'Aggregation' | 'Composition' |
 export interface DiagramKey {
   kinds: readonly ElementKind[]
   external: boolean
+  /** A card was gathered from another workspace (J99) and says from which. */
+  linked?: boolean
   relationships: boolean
   /** Connectors to the frame: what the opened object is connected to, no part of it yet. Red. */
   toFrame?: boolean
@@ -68,6 +70,8 @@ export interface DiagramKey {
 export type KeySign =
   | { type: 'kind'; kind: ElementKind }
   | { type: 'external' }
+  /** A card gathered from another workspace says where from (J99). */
+  | { type: 'linked' }
   /** The dashed boundary of the box around the opened one (J96). */
   | { type: 'enclosing'; kind: ElementKind }
   | { type: 'group' }
@@ -116,6 +120,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   for (const colour of key.fills ?? []) entries.push({ id: `fill:${colour}`, words: `Card, ${colour}`, sign: { type: 'fill', colour } })
   if (key.instances !== undefined) entries.push({ id: 'instances', words: 'Number of instances', sign: { type: 'instances', count: key.instances } })
   if (key.external) entries.push({ id: 'external', words: 'External: not ours', sign: { type: 'external' } })
+  if (key.linked) entries.push({ id: 'linked', words: 'From another workspace: changed there', sign: { type: 'linked' } })
   if (key.enclosing) entries.push({ id: `enclosing:${key.enclosing}`, words: `${KIND_LABEL[key.enclosing]} boundary`, sign: { type: 'enclosing', kind: key.enclosing } })
   if (key.notes) entries.push({ id: 'note', words: 'Sticky note', sign: { type: 'note' } })
   if (key.groups) entries.push({ id: 'group', words: 'Group', sign: { type: 'group' } })

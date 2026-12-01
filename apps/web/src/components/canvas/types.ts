@@ -35,6 +35,8 @@ export type ObjectNode = Node<
     perspective?: { group: string; tag: string; colour: LineColour }
     /** The diagram brings it by itself, so it can be left off the view, not shown for brevity (J94). */
     leavable?: boolean
+    /** Gathered from other workspaces (J99): their names, "Payments team and Core team". */
+    linkedFrom?: string
   },
   'object'
 >
@@ -87,6 +89,8 @@ export interface CanvasActions {
   leaveOff: (objectId: string) => void
   /** Open the System Context view of a box on the Overview (J95), made the first time. */
   contextView: (objectId: string) => void
+  /** Compare a box's containers with a Docker Compose file (J100). */
+  compareCompose: (objectId: string) => void
   /** Take a sticky note off the card it is stuck on. */
   detach: (noteId: string) => void
   /** Fill an object's card with a colour; none: the theme's card again. */

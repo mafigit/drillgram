@@ -446,6 +446,62 @@ test('J7 An agent tells a flow as numbered steps along the model', async ({ edit
   }
 })
 
+test('J7 An agent finds where a box is used and reads the dependency matrix', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const shop = await call('add_box', { name: 'Shop', kind: 'softwareSystem' })
+    await call('open_view', { inside_box_id: shop.id })
+    const api = await call('add_box', { name: 'API', kind: 'container' })
+    const db = await call('add_box', { name: 'DB', kind: 'container' })
+    const reads = await call('add_relationship', { from: api.id, to: db.id, label: 'Reads from', technology: 'SQL' })
+    await call('create_view', { name: 'Runtime' })
+    await call('place_box', { box_id: api.id })
+    const flow = await call('create_flow', { name: 'Checkout' })
+    await call('add_flow_step', { relationship_id: reads.id, text: 'Loads the cart' })
+
+    // Reading changes nothing: the flow stays open.
+    expect(await call('find_usages', { box_id: api.id })).toEqual({
+      box: { id: api.id, name: 'API', kind: 'container' },
+      views: [
+        { view_id: `inside-${shop.id}`, title: 'Shop', as: 'card', card_id: api.id },
+        { view_id: expect.any(String), title: 'Shop: Runtime', as: 'card', card_id: api.id },
+      ],
+      relationships: [
+        { id: reads.id, from: api.id, to: db.id, label: 'Reads from', technology: 'SQL', direction: 'outgoing', end_box_id: api.id, other_box_id: db.id },
+      ],
+      flows: [{ view_id: flow.id, title: 'Shop: Checkout', steps: [1] }],
+      deployment: [],
+    })
+    await expect(editor.title).toHaveText('Shop: Checkout')
+
+    expect(await call('read_dependency_matrix', { inside_box_id: shop.id })).toEqual({
+      scope: { box_id: shop.id, title: 'Shop' },
+      columns: [{ box_id: api.id, name: 'API' }, { box_id: db.id, name: 'DB' }],
+      rows: [
+        { box_id: api.id, name: 'API', counts: [0, 1], relationships: { [db.id as string]: [reads.id] } },
+        { box_id: db.id, name: 'DB', counts: [0, 0], relationships: {} },
+      ],
+    })
+    expect(await call('read_dependency_matrix')).toMatchObject({
+      scope: { box_id: null, title: 'Overview' },
+      columns: [{ box_id: shop.id, name: 'Shop' }],
+      rows: [{ box_id: shop.id, counts: [0] }],
+    })
+    const unknown = await client.callTool({ name: 'find_usages', arguments: { box_id: 'Nowhere' } })
+    expect(unknown.isError).toBe(true)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent colours boxes and frames, resizes a card, sticks a note and takes a card off a view', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

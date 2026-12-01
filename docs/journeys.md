@@ -156,6 +156,10 @@ in the Cloudflare build: the relay is the server, or the Worker.
     (described), open it and add the container "API" (described, no technology). Check the
     workspace, the view inside "Shop", the Overview and a view that is not there. Give "API"
     the technology "Go" and check again.
+18. Through MCP, add the software system "Shop" with the containers "API" and "DB", connected
+    ("Reads from", SQL); create the view "Runtime" with "API" on it and the flow "Checkout" with
+    a step along "Reads from". Find where "API" is used, read the dependency matrix of "Shop"
+    and of the Overview, and find a box that is not there.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -183,7 +187,11 @@ box, answers them, comments on a box itself, resolves, reopens and deletes a thr
 C4's rule set, on, and the hint that "API" has no technology, with its rule, its severity and the
 box it is about, for the workspace and for the view it stands on, none for the Overview; a view
 that is not there is an error. With the technology the hint is gone, in its answer and on the
-canvas.
+canvas. It finds where a box is used (J88) as the panel says it: the views it stands on, its
+relationships in and out with the box at each end, the flows with the numbers of their steps,
+the nodes it is deployed in; reading leaves the view open as it was. It reads the dependency
+matrix of a box, or of the Overview, as rows: per box a count for each column and the
+relationships behind each count. A box that is not there is an error.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -1072,7 +1080,7 @@ Test: `apps/web/e2e/j51-several-views.spec.ts`
 8. In a fresh app: "Customer" to "Online Shop" ("Buys from"); open "Online Shop", add "Web App"
    and "API" and press Delete on "Customer". Add the view "Deployment" with the cards of this
    view, delete "API" there and press Delete on "Customer", then add "Queue" and delete it. On
-   "Structure" delete "Web App", and undo.
+   "Structure" delete "Web App", press "Delete" where it asks, and undo.
 
 Expected: every box, and the Overview, starts with one view, "Structure". An added view has a
 name, a tab and an address of its own (`/view/view-1`); its title is "Online Shop: Deployment".
@@ -1086,7 +1094,8 @@ from a first view leads to its first view (from an added view: J74). The views a
 and no button: the title beside them names the box only, and every added tab has its own delete
 button.
 Delete deletes an object on the first view of the box it is a part of (the Overview for one in
-no box), from every view. On any other view it takes the card off that view only: in step 8
+no box), from every view; as it stands on another view too, it asks first (J88): "Takes it off
+1 view." On any other view it takes the card off that view only: in step 8
 "API" stays on "Structure" and "Deployment" is offered it again; "Queue", which stood on no
 other view of its box, is deleted with its card. A card outside the frame stays, on every view
 of the box ("Customer" on "Structure" and on "Deployment"), and an error card (J50) says "Cards
@@ -2006,3 +2015,47 @@ takes a hint away for that element (and that view, for a hint about a place); th
 turns a rule set off and on for the workspace. Both are changes of the workspace: in the history,
 undone like any, kept over a reload and seen by whoever shares it. Hints are worked out after an
 edit, off the page's thread. An agent checks the same (J7).
+## J88 Where a box is used, and what depends on it
+
+Test: `apps/web/e2e/j88-where-used.spec.ts`
+
+1. Open the app, add the software system "Online Shop", open it and add the containers "API" and
+   "Database"; connect "API" to "Database" ("Reads from", SQL). Open "API", add the component
+   "Orders" and connect it to "Database" ("Writes to"). Go back to "Online Shop".
+2. Add the view "Runtime" without cards and add the existing "API" there. Add the flow
+   "Checkout" with a step along "Reads from". Go to the first view, "Structure".
+3. Select "API" and press "Where used" on its card. Press "Online Shop: Runtime", then
+   "Online Shop: Checkout", then the connection "Writes to". Close the panel.
+4. Add the container "Cache". Press "Dependency matrix"; press the cell from "API" to
+   "Database"; check "Hide empty rows and columns". Close it with Escape. Go to the Overview,
+   add the person "Customer", connect it to "Online Shop" ("Buys from") and open the matrix.
+5. On the first view of "Online Shop", delete "API"; press "Cancel". Delete it again and press
+   "Delete"; look at "Runtime"; undo. Add "Cache" and delete it.
+
+Expected: "Where used" (MagicDraw's "Used by / Depends on") is on the card of every box, whatever
+its kind, also when the workspace is locked. It opens a panel in the top right corner, "Where
+used: API", with four lists. **Views**: every view the box stands on, as itself, as a card around
+another box's frame, deployed in a node, or through the box that holds it where one of its
+connections is drawn one level up; flows are not among them: "Online Shop" and "Online Shop:
+Runtime". **Connections**: those coming in and going out, its own and those of its parts (not
+those between two of its parts), each with the box at the other end, its label and technology,
+and the part it is made at: "Database: Reads from [SQL]" and "Database: Writes to", from
+"Orders". **Flows**: every flow whose steps go through the box or its parts, with the numbers of
+those steps: "Online Shop: Checkout", step 1. **Deployment**: the nodes it is deployed in; here
+"Deployed nowhere". A press on an entry opens that view with the box selected (on a view where it
+is not, the card that holds it); a connection opens a view where it is drawn at the box. The
+panel stays open until it is closed.
+
+"Dependency matrix" beside the tabs of the views opens, read-only, the matrix of the box that is
+open, or of the Overview: rows and columns are its boxes (the Overview's are those that stand in
+no other; a deployment node's also what is deployed in it), and a cell says how many connections
+go from the row to the column, its parts' connections included; an empty cell says nothing.
+A cell's tooltip lists those connections, and a press lists them under the matrix: "API to
+Database: Reads from [SQL]", "Orders to Database: Writes to". "Hide empty rows and columns"
+leaves out a row that has no connection going out and a column with none coming in. Nothing in
+it can be changed. On the Overview, "Customer" has 1 connection to "Online Shop".
+
+Deleting a box that is used elsewhere (on another view, or in a flow) asks first and says what
+goes with it, from the same lookup as the delete: "Deletes 2 connections and 1 flow step, and
+takes it off 2 views." "Cancel" leaves everything as it was; "Delete" deletes it, also from
+"Runtime"; one undo brings it back. A box used nowhere else, as "Cache", goes at once.

@@ -135,9 +135,13 @@ test('J51 Delete takes a card off an added view only, and leaves what stands out
   await expect(editor.changes.filter({ hasText: 'Took "API" off the diagram' })).toHaveCount(1)
   await expect(editor.changes.filter({ hasText: 'Deleted "Queue"' })).toHaveCount(1)
 
-  // On the first view of its box the object itself is deleted: from the other views too. Undo brings it back on both.
+  // On the first view of its box the object itself is deleted: from the other views too, so it
+  // asks first (J88). Undo brings it back on both.
   await editor.views.nth(0).click()
   await editor.delete('Web App')
+  const asking = page.getByRole('dialog', { name: 'Delete "Web App"?' })
+  await expect(asking).toContainText('Takes it off 1 view.')
+  await asking.getByRole('button', { name: 'Delete' }).click()
   await expect(editor.element('Web App')).toHaveCount(0)
   await editor.views.nth(1).click()
   await expect(editor.element('Web App')).toHaveCount(0)

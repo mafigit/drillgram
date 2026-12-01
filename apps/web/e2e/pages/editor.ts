@@ -420,6 +420,27 @@ export class DiagramEditor {
     await this.page.keyboard.press('Delete')
   }
 
+  /** Select a card and open its "Where used" (J88): its views, connections, flows and deployment. */
+  async whereUsed(name: string): Promise<void> {
+    await this.element(name).click()
+    await this.element(name).getByRole('button', { name: 'Where used' }).click()
+  }
+
+  /** The panel that says where a box is used (J88). */
+  usages(name: string): Locator {
+    return this.page.getByRole('region', { name: `Where used: ${name}`, exact: true })
+  }
+
+  /** Open the dependency matrix of the box that is open, or of the Overview (J88). */
+  async openMatrix(): Promise<void> {
+    await this.page.getByRole('button', { name: 'Dependency matrix' }).click()
+  }
+
+  /** The dependency matrix (J88). */
+  get matrix(): Locator {
+    return this.page.getByRole('dialog', { name: /^Dependency matrix/ })
+  }
+
   /** Lay the open diagram out with the layout engine. */
   async arrange(): Promise<void> {
     await this.arrangeButton.click()

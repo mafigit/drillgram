@@ -1,6 +1,7 @@
 # Drillgram on Kubernetes
 
-The chart installs the hosted Drillgram image, which serves the web app and the Go API.
+The chart installs the hosted Drillgram image, which serves the web app and the Go API, with
+agent sharing over MCP and shared sessions (working together on one workspace, live).
 Use the bundled PostgreSQL 17 StatefulSet or connect Drillgram to a PostgreSQL server you manage.
 
 ## Install with bundled PostgreSQL
@@ -92,6 +93,32 @@ OpenID Connect, proxy and JWT sign-in. See the [server environment variables](ht
 
 If you use a private image registry, configure `imagePullSecrets` with a list of Kubernetes
 Secret references. To use your own build, set `image.repository` and `image.tag`.
+
+## Agents and shared sessions
+
+Both need WebSockets that stay open for a long time: a tab that shares its workspace with an
+agent keeps one for up to an hour, and so does every browser of a shared session. Drillgram
+pings each one every 25 seconds, so a proxy sees traffic on a quiet connection.
+
+- With ingress-nginx nothing is to do: the chart's default `ingress.annotations` set
+  `proxy-read-timeout` and `proxy-send-timeout` to 3600 seconds. If you set your own
+  annotations in a values file, Helm merges them with these; set one to `null` to drop it.
+- With another Ingress controller or a proxy of your own, let WebSocket upgrades through to
+  `/api/agent/socket` and `/signal/`, and allow at least a minute of silence on a connection
+  (an hour is better). Those annotations are ignored there.
+
+An agent connects to `<public address>/mcp` with the bearer token the tab shows; see [how to
+connect Claude, Codex or Claude Code](https://github.com/mafigit/drillgram/blob/main/context/operations.md#connect-an-mcp-client).
+Whoever opens a tab that shares, or the link of a shared session, signs in to Drillgram first.
+
+The browsers of a shared session ask a STUN server for their public address. The default is
+Cloudflare's (`stun:stun.cloudflare.com:3478`, free, no key). Set `stunUrl` to another
+`stun:` address, or to `none` when all users are on one network. Browsers that find no direct
+way to each other talk through Drillgram, encrypted.
+
+The chart runs one replica, on purpose: the tabs that share with an agent and the rooms of
+shared sessions live in the memory of the Drillgram process. A second replica would not know
+them. An upgrade or a restart of the pod ends them; users start sharing again.
 
 ## Release
 

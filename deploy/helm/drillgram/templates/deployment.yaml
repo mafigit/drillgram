@@ -9,6 +9,8 @@ metadata:
   labels:
     {{- include "drillgram.appSelector" . | nindent 4 }}
 spec:
+  # One replica: the tabs that share with an agent (/mcp) and the rooms of shared sessions
+  # (/signal) are kept in the server's memory. A second replica would not know them.
   replicas: 1
   selector:
     matchLabels:
@@ -36,6 +38,10 @@ spec:
             {{- if $publicUrl }}
             - name: DRILLGRAM_PUBLIC_URL
               value: {{ $publicUrl | quote }}
+            {{- end }}
+            {{- with .Values.stunUrl }}
+            - name: DRILLGRAM_STUN_URL
+              value: {{ . | quote }}
             {{- end }}
             {{- with .Values.admin.existingSecret }}
             - name: DRILLGRAM_ADMIN_EMAIL

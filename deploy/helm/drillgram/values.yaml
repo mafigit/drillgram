@@ -10,6 +10,10 @@ admin:
 
 # Use the full address behind a TLS proxy, or leave blank to derive it from the Ingress.
 publicUrl: ""
+# The STUN server that the browsers of a shared session ask for their public address
+# (DRILLGRAM_STUN_URL). Empty keeps the server's default, Cloudflare's stun:stun.cloudflare.com:3478;
+# "none" names none, for a cluster whose users are all on one network.
+stunUrl: ""
 # Import extra DRILLGRAM_* variables from ConfigMaps or Secrets.
 envFrom: []
 resources: {}
@@ -17,7 +21,12 @@ resources: {}
 ingress:
   enabled: false
   className: ""
-  annotations: {}
+  # Agent sharing (MCP) and shared sessions keep WebSockets open for up to an hour. The server
+  # pings every 25 seconds, so a proxy sees traffic; these give ingress-nginx an hour too.
+  # Other controllers ignore them: see the chart's README for theirs.
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
   host: ""
   tlsSecret: ""
 

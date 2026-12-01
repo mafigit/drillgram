@@ -64,14 +64,23 @@ throws it away.
 
 The [Helm chart](../deploy/helm/drillgram/README.md) installs the hosted image and an optional
 PostgreSQL StatefulSet. The bundled database uses a volume claim that survives Helm uninstall.
-The external mode takes a PostgreSQL connection URL from a Kubernetes Secret.
+The external mode takes a PostgreSQL connection URL from a Kubernetes Secret. The app it runs
+has everything the server has: agent sharing over MCP (`/mcp`, "Connect an MCP client" below)
+and shared sessions (`/signal/<room>`), both WebSockets the server keeps in memory. So the chart
+runs one replica, and a new release (a new pod) ends the sessions that were open. Its Ingress
+gives WebSockets an hour with ingress-nginx's annotations (the defaults of
+`ingress.annotations`); another controller needs its own (the chart's README). `stunUrl` is
+`DRILLGRAM_STUN_URL`.
 
 The chart's tests are [Chainsaw](https://kyverno.github.io/chainsaw) tests in
 `deploy/helm/tests`, a folder each, each in a namespace of its own: `rendering` (lint, the
-settings the chart refuses, an HTTPS setup the cluster takes), `bundled` (the admin signs in, a
-workspace survives a restart of the PostgreSQL pod) and `external` (a PostgreSQL in another
-namespace; no StatefulSet or volume claim of the chart's, the app's users are in that
-database). `bin/helm-check [chart] [image]` runs them against the cluster kubectl points at,
+settings the chart refuses, an HTTPS setup the cluster takes, the Ingress's timeouts, one
+replica, `stunUrl`), `bundled` (the admin signs in; the app's files, `/sw.js` asked for anew
+each time and no app page for a missing `/assets/` file; a WebSocket to the agent's socket and
+to a room; `/mcp` refuses who has no token (`app-check.sh`); a workspace survives a restart of
+the PostgreSQL pod) and `external` (a PostgreSQL in another namespace; no StatefulSet or volume
+claim of the chart's, the app's users are in that database). The Helm workflow runs on a pull
+request that changes the chart, the image's build, the server or the web app. `bin/helm-check [chart] [image]` runs them against the cluster kubectl points at,
 which has the image loaded; the Helm workflow makes that cluster with kind and tests the
 packaged chart there, before every release. Locally the tools are those of the workflow's
 `env` (mise installs them; Chainsaw as `aqua:kyverno/chainsaw`). Where Docker runs in an LXC

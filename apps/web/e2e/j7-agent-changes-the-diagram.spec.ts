@@ -446,6 +446,103 @@ test('J7 An agent tells a flow as numbered steps along the model', async ({ edit
   }
 })
 
+test('J7 An agent colours boxes and frames, resizes a card, sticks a note and takes a card off a view', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const web = await call('add_box', { name: 'Web' })
+    const api = await call('add_box', { name: 'API' })
+
+    // A box's colour (J70).
+    await call('set_box_color', { box_id: web.id, color: 'blue' })
+    await expect(editor.element('Web').locator('[data-fill="blue"]')).toHaveCount(1)
+    expect((await call('read_diagram')).boxes).toEqual(expect.arrayContaining([expect.objectContaining({ id: web.id, fill: 'blue' })]))
+    await call('set_box_color', { box_id: web.id, color: null })
+    await expect(editor.element('Web').locator('[data-fill]')).toHaveCount(0)
+
+    // A card's size (J68), refused where it would reach another card.
+    await call('resize_box', { box_id: web.id, width: 300, height: 160 })
+    expect((await call('read_diagram')).sizes).toEqual({ [web.id as string]: { width: 300, height: 160 } })
+    const huge = await client.callTool({ name: 'resize_box', arguments: { box_id: web.id, width: 3000, height: 3000 } })
+    expect(huge.isError).toBe(true)
+
+    // A frame's colour and opacity (J86).
+    const prod = await call('group_boxes', { box_ids: [api.id], name: 'prod', color: 'blue', opacity: 40 })
+    expect(prod).toMatchObject({ colour: 'blue', opacity: 40 })
+    await expect(editor.group('prod')).toHaveCSS('border-top-color', 'rgb(37, 99, 235)')
+    await expect(editor.groupFill('prod')).toHaveCSS('opacity', '0.4')
+    await call('edit_group', { group_id: prod.id, color: '', opacity: 100 })
+    await expect(editor.group('prod')).not.toHaveAttribute('data-colour')
+    await expect(editor.groupFill('prod')).toHaveCSS('opacity', '1')
+
+    // A sticky note stuck on a box and taken off it again (J69).
+    const note = await call('add_box', { name: 'Ask legal', shape: 'stickyNote' })
+    await call('attach_note', { note_id: note.id, box_id: web.id })
+    await expect(editor.tethers).toHaveCount(1)
+    expect((await call('read_diagram')).attached).toEqual({ [note.id as string]: web.id })
+    await call('detach_note', { note_id: note.id })
+    await expect(editor.tethers).toHaveCount(0)
+
+    // A card taken off an added view stays in the workspace (J51); the first view deletes instead.
+    expect((await client.callTool({ name: 'remove_boxes_from_view', arguments: { box_ids: [web.id] } })).isError).toBe(true)
+    await call('create_view', { name: 'Deployment', copy: true })
+    await call('remove_boxes_from_view', { box_ids: [web.id] })
+    await expect(editor.element('Web')).toHaveCount(0)
+    expect((await call('read_diagram')).boxes).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: web.id })]))
+    expect((await call('read_workspace')).boxes).toEqual(expect.arrayContaining([expect.objectContaining({ id: web.id })]))
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent reads comments, answers them, comments itself and resolves them', async ({ editor, server, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const web = await call('add_box', { name: 'Web' })
+    const api = await call('add_box', { name: 'API' })
+    // Without a server the app asks for a name with the first comment.
+    await editor.comment(editor.element('Web'), 'Is this cached?', server ? undefined : 'Ada')
+    const [asked] = (await call('read_comments')).threads as { id: string; view: string; box_id?: string; comments: { author: string; text: string }[] }[]
+    expect(asked).toMatchObject({ view: 'landscape', box_id: web.id, comments: [{ text: 'Is this cached?' }] })
+
+    await call('reply_to_comment', { thread_id: asked!.id, text: 'Yes, for five minutes.' })
+    await editor.commentPin('Is this cached?').click()
+    await expect(editor.threadComments).toHaveCount(2)
+    await expect(editor.threadComments.last()).toContainText('Agent')
+    await expect(editor.threadComments.last()).toContainText('Yes, for five minutes.')
+
+    const started = await call('add_comment', { box_id: api.id, text: 'Rate limits?' })
+    await expect(editor.commentPin('Rate limits?')).toBeVisible()
+    await call('resolve_comment', { thread_id: started.id as string, resolved: true })
+    await expect(editor.commentPin('Rate limits?')).toHaveCount(0)
+    expect((await call('read_comments')).threads).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: started.id, resolved: expect.objectContaining({ by: 'Agent' }) }),
+    ]))
+    await call('resolve_comment', { thread_id: started.id as string, resolved: false })
+    await expect(editor.commentPin('Rate limits?')).toBeVisible()
+    await call('delete_comment', { thread_id: started.id as string })
+    await expect(editor.commentPin('Rate limits?')).toHaveCount(0)
+    expect((await client.callTool({ name: 'reply_to_comment', arguments: { thread_id: 'nope', text: 'x' } })).isError).toBe(true)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 function toolCaller(client: Client) {
   return async (name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
     const response = await client.callTool({ name, arguments: args })

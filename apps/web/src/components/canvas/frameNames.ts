@@ -38,9 +38,11 @@ export function groupNameBox(frame: Box, name: { name: string; type?: string; ic
  * (24 px), the name semibold at 14 px and its kind in brackets at 12 px, 8 px apart; as wide as
  * that, never wider than the frame.
  */
-export function boundaryNameBox(frame: Box, name: { name: string; kind: string }, measure: Measure): Box {
+export function boundaryNameBox(frame: Box, name: { name: string; kind: string; instances?: string }, measure: Measure): Box {
   const inner = { x: frame.x + 2, y: frame.y + 2, width: frame.width - 4 }
-  const text = 20 + 24 + 8 + measure(name.name, `600 14px ${FONT}`) + 8 + measure(`[${name.kind}]`, `12px ${FONT}`) + 20
+  // A deployment node's instance count after its kind (J84).
+  const count = name.instances ? 8 + measure(`x${name.instances}`, `600 12px ${FONT}`) : 0
+  const text = 20 + 24 + 8 + measure(name.name, `600 14px ${FONT}`) + 8 + measure(`[${name.kind}]`, `12px ${FONT}`) + count + 20
   const width = Math.min(text + SLACK, inner.width)
   const height = Math.min(16 + 24 + SLACK, FRAME.top - 2 * SLACK)
   return { x: inner.x - SLACK, y: inner.y - SLACK, width: width + SLACK, height: height + SLACK }

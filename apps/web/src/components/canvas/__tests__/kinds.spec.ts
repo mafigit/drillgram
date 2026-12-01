@@ -6,7 +6,7 @@ const found = (query: string) => searchShapes(SHAPE_LIBRARIES, query).map((shape
 describe('the search for shapes', () => {
   it('finds a shape by a part of its name, in any library, whatever the case', () => {
     // By its name first, then what says so of itself.
-    expect(found('contain')).toEqual(['C4: Container', 'C4: Software System', 'C4: Component'])
+    expect(found('contain')).toEqual(['C4: Container', 'C4: Software System', 'C4: Component', 'C4: Deployment Node'])
     expect(found('PYTH')).toEqual(['Code: Python'])
     expect(found('box')[0]).toBe('Basic: Box')
     expect(found('database')).toEqual(['Basic: Database'])
@@ -16,7 +16,7 @@ describe('the search for shapes', () => {
   it('finds a shape by what it is for, and every shape of a library by the library', () => {
     expect(found('role')).toEqual(['C4: Person'])
     expect(found('actor')).toEqual(['Code: Swift actor', 'C4: Person'])
-    expect(found('c4')).toEqual(['C4: Person', 'C4: Software System', 'C4: Container', 'C4: Component', 'C4: Infrastructure Node'])
+    expect(found('c4')).toEqual(['C4: Person', 'C4: Software System', 'C4: Container', 'C4: Component', 'C4: Infrastructure Node', 'C4: Deployment Node'])
   })
 
   it('finds a language by what it has, as that: a trait is a Rust trait', () => {
@@ -99,7 +99,7 @@ describe('the libraries of the clouds', () => {
 describe('the infrastructure node of C4 (J82)', () => {
   it('is in the C4 library beside the other elements, found as "infrastructure" and as a load balancer', () => {
     const c4 = SHAPE_LIBRARIES.find((library) => library.name === 'C4')!
-    expect(c4.shapes.map((shape) => shape.kind)).toEqual(['person', 'softwareSystem', 'container', 'component', 'infrastructureNode'])
+    expect(c4.shapes.map((shape) => shape.kind)).toEqual(['person', 'softwareSystem', 'container', 'component', 'infrastructureNode', 'deploymentNode'])
     expect(KIND_LABEL.infrastructureNode).toBe('Infrastructure Node')
     expect(found('infrastructure')).toEqual(['C4: Infrastructure Node'])
     expect(found('load balancer')).toEqual(['Network: Load balancer', 'C4: Infrastructure Node'])

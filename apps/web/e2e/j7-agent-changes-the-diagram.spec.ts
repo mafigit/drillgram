@@ -339,6 +339,48 @@ test('J7 An agent puts an infrastructure node on a deployment view, and nowhere 
   }
 })
 
+test('J7 An agent deploys containers in a deployment node, counts its instances and dashes a line', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const shop = await call('add_box', { name: 'Shop', kind: 'softwareSystem' })
+    await call('open_view', { inside_box_id: shop.id })
+    const api = await call('add_box', { name: 'API', kind: 'container', technology: 'Go' })
+    const queue = await call('add_box', { name: 'Queue', kind: 'container', technology: 'NATS' })
+    const edge = await call('add_relationship', { from: api.id, to: queue.id, label: 'Publishes to' })
+    await call('open_view', { view_id: 'landscape' })
+    await call('create_view', { name: 'Deployment' })
+    const cluster = await call('add_box', { name: 'Cluster', kind: 'deploymentNode', technology: 'Kubernetes', instances: '3' })
+    expect(cluster).toMatchObject({ name: 'Cluster', kind: 'deploymentNode' })
+    await expect(editor.element('Cluster').getByTestId('card-instances')).toHaveText('x3')
+
+    await call('open_view', { inside_box_id: cluster.id })
+    await call('place_box', { box_id: api.id })
+    await call('place_box', { box_id: queue.id })
+    await call('set_relationship_line', { relationship_id: edge.id, line: 'dashed' })
+    await call('edit_box', { box_id: cluster.id, instances: '1..5' })
+    await expect(editor.relationship('Publishes to')).toHaveAttribute('data-line', 'dashed')
+    expect(await editor.insideBoundary('API')).toBe(true)
+    await expect(editor.boundaryName).toContainText('x1..5')
+    expect(await call('read_diagram')).toMatchObject({
+      boxes: expect.arrayContaining([expect.objectContaining({ id: api.id }), expect.objectContaining({ id: queue.id })]),
+      connections: [expect.objectContaining({ id: edge.id, line: 'dashed' })],
+    })
+    expect((await call('read_workspace')).boxes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: cluster.id, kind: 'deploymentNode', technology: 'Kubernetes', instances: '1..5' }),
+    ]))
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent tells a flow as numbered steps along the model', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

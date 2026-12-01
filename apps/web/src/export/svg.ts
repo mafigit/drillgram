@@ -1,8 +1,9 @@
 import { plainLines } from '@/lib/markdown'
 import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX } from '@drillgram/model'
-import type { BoxShape, ElementKind, LineColour, FillColour, Point, TableColumn } from '@drillgram/model'
+import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
+import { LINE_DASHES, LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shapes'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { COLOURS } from './palette'
@@ -33,6 +34,8 @@ export interface SceneCard {
   stuckOn?: string
   /** The colour the card is filled with; the light theme's card without (a sticky note: yellow). */
   fill?: FillColour
+  /** A deployment node's instance count, without the "x" (J84). */
+  instances?: string
 }
 
 /** A connector, as the canvas draws it. */
@@ -48,6 +51,8 @@ export interface SceneConnector {
   toFrame?: boolean
   /** The colour of its line and arrowhead; the usual grey without. */
   colour?: LineColour
+  /** Dashed or dotted; solid without (J85). */
+  line?: LineStyle
 }
 
 /** A frame around some cards of the view (a group): its name and what it is stand on it. */
@@ -72,7 +77,7 @@ export interface Scene {
   cards: readonly SceneCard[]
   connectors: readonly SceneConnector[]
   /** The frame around the parts of the object the diagram is about. */
-  boundary?: { name: string; kind: ElementKind; x: number; y: number; width: number; height: number }
+  boundary?: { name: string; kind: ElementKind; instances?: string; x: number; y: number; width: number; height: number }
   /** The frames around cards (groups), as the canvas draws them under the cards. */
   groups?: readonly SceneGroup[]
   /** The lines from each sticky note that is stuck on a card to that card. */
@@ -87,6 +92,8 @@ export interface Scene {
     groupStyles?: readonly GroupStyleLook[]
     /** The lines are the steps of a flow (J13), numbered in their order. */
     steps?: boolean
+    /** The styles relationships are drawn in besides solid (J85). */
+    lineStyles?: readonly LineStyle[]
   }
 }
 
@@ -135,6 +142,8 @@ const KIND_SHAPES: Record<ElementKind, string> = {
   code: '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>',
   infrastructureNode:
     '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
+  deploymentNode:
+    '<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
 }
 
 /** Text made safe for XML. */
@@ -443,16 +452,32 @@ function card(card: SceneCard, options: SvgOptions): string {
     ),
   )
   const type = cardType(card)
+  // With an instance count the type keeps clear of it on both sides, still in the middle (J84).
+  const countRoom = card.instances ? 2 * (measure(`x${card.instances}`, FONT.type) + 8) : 0
   if (type) parts.push(
     text({
       x: middle,
       y: bottom + CARD.typeLine / 2,
-      text: truncate(type, inner, FONT.type, measure),
+      text: truncate(type, inner - countRoom, FONT.type, measure),
       font: FONT.type,
       size: 10,
       weight: 400,
       family: MONO,
       fill: COLOURS['muted-foreground'],
+    }),
+  )
+  // A deployment node's instance count, bottom right (J84).
+  if (card.instances) parts.push(
+    text({
+      x: card.x + card.width - 8,
+      y: bottom + CARD.typeLine / 2,
+      text: `x${card.instances}`,
+      font: FONT.type,
+      size: 10,
+      weight: 600,
+      family: MONO,
+      fill: COLOURS['muted-foreground'],
+      anchor: 'end',
     }),
   )
   return `<g>${parts.join('')}</g>`
@@ -475,7 +500,8 @@ function labelBox(connector: SceneConnector, measure: SvgOptions['measure']) {
 function connector(connector: SceneConnector, measure: SvgOptions['measure']): string {
   const colour = connector.toFrame ? COLOURS.destructive : connector.colour ? LINE_COLOUR_HEX[connector.colour] : COLOURS['muted-foreground']
   const marker = connector.toFrame ? 'arrow-to-frame' : connector.colour ? `arrow-${connector.colour}` : 'arrow'
-  const line = `<path d="${connector.path}" fill="none" stroke="${colour}" stroke-width="1.5" marker-end="url(#${marker})"/>`
+  const dashes = connector.line ? ` stroke-dasharray="${LINE_DASHES[connector.line]}"` : ''
+  const line = `<path d="${connector.path}" fill="none" stroke="${colour}" stroke-width="1.5"${dashes} marker-end="url(#${marker})"/>`
   const box = labelBox(connector, measure)
   if (!box) return line
   return `${line}<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${box.height}" rx="${LABEL.radius}" fill="${COLOURS.canvas}"/>${text({
@@ -508,6 +534,21 @@ function boundary(frame: NonNullable<Scene['boundary']>, measure: SvgOptions['me
       fill: COLOURS['muted-foreground'],
       anchor: 'start',
     }),
+    // A deployment node's instance count after its kind (J84).
+    ...(frame.instances
+      ? [
+          text({
+            x: at.x + 32 + nameWidth + 8 + measure(`[${KIND_LABEL[frame.kind]}]`, FONT.small) + 8,
+            y: at.y,
+            text: `x${frame.instances}`,
+            font: FONT.small,
+            size: 12,
+            weight: 600,
+            fill: COLOURS['muted-foreground'],
+            anchor: 'start',
+          }),
+        ]
+      : []),
   ].join('')
 }
 
@@ -573,9 +614,12 @@ function keyEntries(key: Scene['key']): { sign: (x: number, y: number) => string
       words: `${style.label} (${style.cloud})`,
     })
   }
-  const line = (width: number, colour: string) => (x: number, y: number) =>
-    `<g transform="translate(${n(x)} ${n(y + 6)})"><path d="M0 4h15" stroke="${colour}" stroke-width="${width}"/><path d="M14 1l6 3-6 3z" fill="${colour}"/></g>`
+  const line = (width: number, colour: string, dashes?: string) => (x: number, y: number) =>
+    `<g transform="translate(${n(x)} ${n(y + 6)})"><path d="M0 4h15" stroke="${colour}" stroke-width="${width}"${dashes ? ` stroke-dasharray="${dashes}"` : ''}/><path d="M14 1l6 3-6 3z" fill="${colour}"/></g>`
   if (key.relationships) entries.push({ sign: line(1.5, COLOURS['muted-foreground']), words: 'Relationship' })
+  for (const style of key.lineStyles ?? []) {
+    entries.push({ sign: line(1.5, COLOURS['muted-foreground'], LINE_DASHES[style]), words: LINE_STYLE_LABEL[style] })
+  }
   if (key.toFrame) entries.push({ sign: line(1.5, COLOURS.destructive), words: 'Not yet to a part' })
   // A flow (J13): its lines are its steps, each said with its number.
   if (key.steps) entries.push({ sign: line(1.5, COLOURS['muted-foreground']), words: STEP_KEY })

@@ -20,6 +20,7 @@ export const LIGHT = {
   'kind-component': 'oklch(0.68 0.16 60)',
   'kind-code': 'oklch(0.55 0.02 260)',
   'kind-infrastructureNode': 'oklch(0.58 0.14 150)',
+  'kind-deploymentNode': 'oklch(0.55 0.09 45)',
   note: 'oklch(0.924 0.12 95.746)',
   'note-ink': 'oklch(0.268 0.007 34.298)',
   'note-pin': 'oklch(0.577 0.245 27.325)',

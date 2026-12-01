@@ -11,10 +11,10 @@ const HEADERS: Partial<Record<C4Level, string>> = {
 
 /**
  * Mermaid's C4 diagrams (context, container, component) have no plain box, no code and no
- * infrastructure node: `writableAsMermaid` makes them a software system, a component and a
- * container.
+ * infrastructure or deployment node: `writableAsMermaid` makes them a software system, a
+ * component and containers.
  */
-type MermaidKind = Exclude<ElementKind, 'box' | 'code' | 'infrastructureNode'>
+type MermaidKind = Exclude<ElementKind, 'box' | 'code' | 'infrastructureNode' | 'deploymentNode'>
 const ELEMENT_MACROS: Record<MermaidKind, string> = {
   person: 'Person',
   softwareSystem: 'System',
@@ -36,6 +36,7 @@ const MERMAID_KIND: Record<ElementKind, MermaidKind> = {
   component: 'component',
   code: 'component',
   infrastructureNode: 'container',
+  deploymentNode: 'container',
 }
 
 /** Kinds whose third argument is the technology rather than the description. */
@@ -60,6 +61,9 @@ function serializeElement(element: DiagramElement): string {
   if (element.kind === 'code') throw new DiagramFormatError(`Mermaid's C4 diagram has no code element: ${element.id}`)
   if (element.kind === 'infrastructureNode') {
     throw new DiagramFormatError(`Mermaid's C4 diagram has no infrastructure node: ${element.id}`)
+  }
+  if (element.kind === 'deploymentNode') {
+    throw new DiagramFormatError(`Mermaid's C4 diagram has no deployment node: ${element.id}`)
   }
   const macro = ELEMENT_MACROS[element.kind] + (element.external ? '_Ext' : '')
   const optional = HAS_TECHNOLOGY.has(element.kind)
@@ -132,7 +136,7 @@ function serialize(diagram: Diagram): string {
 /**
  * The diagram made fit for Mermaid, for an export that must not fail: double quotes become single
  * ones, line breaks spaces, the title is trimmed, a plain box becomes a software system, code a
- * component and an infrastructure node a container (with its technology and description; C4's
+ * component and an infrastructure or deployment node a container (with its technology and description; C4's
  * deployment diagram, which has nodes, is not one the export writes), and relationships to or
  * from the boundary are left out (Mermaid refuses them).
  */
@@ -147,7 +151,8 @@ export function writableAsMermaid(diagram: Diagram): Diagram {
   return {
     level: diagram.level,
     ...(title !== undefined && { title }),
-    elements: diagram.elements.map(({ name, description, technology, ...rest }) => ({
+    // Mermaid has no instance count and no dashed line (J84, J85).
+    elements: diagram.elements.map(({ name, description, technology, instances: _instances, ...rest }) => ({
       ...rest,
       // Mermaid's C4 diagrams have neither a plain box, nor code, nor an infrastructure node: a
       // system, a component and a container.
@@ -158,7 +163,7 @@ export function writableAsMermaid(diagram: Diagram): Diagram {
     })),
     relationships: diagram.relationships
       .filter((r) => r.from !== boundaryId && r.to !== boundaryId)
-      .map(({ label, technology, ...rest }) => ({
+      .map(({ label, technology, line: _line, ...rest }) => ({
         ...rest,
         ...(optional(label) !== undefined && { label: optional(label) }),
         ...(optional(technology) !== undefined && { technology: optional(technology) }),

@@ -6,9 +6,11 @@ import type { C4Level } from '../index'
  * code, as on C4's code diagrams (a class, an interface, a function, a table): its `technology`
  * says what it is and in which language ("Go struct"). An infrastructure node (DNS, a load
  * balancer, a firewall) belongs on deployment diagrams: nothing puts one on a diagram by itself
- * (see `syncView` in workspace.ts).
+ * (see `syncView` in workspace.ts). A deployment node (a server, a virtual machine, a Docker
+ * container) is a box of deployment diagrams too, opened like any other: inside it stand its own
+ * nodes and the containers deployed in it (J83).
  */
-export const ELEMENT_KINDS = ['box', 'person', 'softwareSystem', 'container', 'component', 'code', 'infrastructureNode'] as const
+export const ELEMENT_KINDS = ['box', 'person', 'softwareSystem', 'container', 'component', 'code', 'infrastructureNode', 'deploymentNode'] as const
 export type ElementKind = (typeof ELEMENT_KINDS)[number]
 
 /**
@@ -158,6 +160,30 @@ export function isLineColour(value: unknown): value is LineColour {
   return typeof value === 'string' && (LINE_COLOURS as readonly string[]).includes(value)
 }
 
+/**
+ * How a connection's line can be drawn besides solid (C4, the book's chapter 10: for example solid
+ * for synchronous, dashed for asynchronous, said on the key). Solid is none of them (J85).
+ */
+export const LINE_STYLES = ['dashed', 'dotted'] as const
+export type LineStyle = (typeof LINE_STYLES)[number]
+
+export function isLineStyle(value: unknown): value is LineStyle {
+  return typeof value === 'string' && (LINE_STYLES as readonly string[]).includes(value)
+}
+
+/** How long the instance count of a deployment node may be: "1..10", "3", "N" (J84). */
+export const MAX_INSTANCES = 20
+
+/**
+ * An instance count as a deployment node keeps it: a few characters on one line, no bracket (D2
+ * writes it after the bracket of the kind), trimmed; `undefined` for anything else.
+ */
+export function tidyInstances(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed !== '' && trimmed.length <= MAX_INSTANCES && !/[\r\n\[\]]/.test(trimmed) ? trimmed : undefined
+}
+
 /** Each colour as a value, for what needs one: a file (D2, the SVG export). The light theme's. */
 export const LINE_COLOUR_HEX: Record<LineColour, string> = {
   red: '#dc2626',
@@ -275,6 +301,11 @@ export interface DiagramElement {
   attachedTo?: string
   /** The colour its card is filled with; the theme's card without (a sticky note: yellow). */
   fill?: FillColour
+  /**
+   * How many instances a deployment node runs, as C4 writes it after "x" ("1..10", J84).
+   * Deployment nodes only; as `tidyInstances` keeps it.
+   */
+  instances?: string
 }
 
 export interface Relationship {
@@ -284,6 +315,8 @@ export interface Relationship {
   technology?: string
   /** The colour of its line; the theme's usual grey without. */
   colour?: LineColour
+  /** Dashed or dotted; solid without (J85). */
+  line?: LineStyle
 }
 
 /**
@@ -360,6 +393,13 @@ export function validateDiagram(diagram: Diagram): void {
     }
   }
   for (const element of diagram.elements) {
+    if (element.instances === undefined) continue
+    if (element.kind !== 'deploymentNode') throw new DiagramFormatError(`Only a deployment node has instances: ${element.id}`)
+    if (tidyInstances(element.instances) !== element.instances) {
+      throw new DiagramFormatError(`Element ${element.id} has instances that are not a short count: ${JSON.stringify(element.instances)}`)
+    }
+  }
+  for (const element of diagram.elements) {
     if (element.fill === undefined) continue
     if (!isFillColour(element.fill)) throw new DiagramFormatError(`Element ${element.id} has an unknown fill: ${String(element.fill)}`)
   }
@@ -388,6 +428,9 @@ export function validateDiagram(diagram: Diagram): void {
   for (const relationship of diagram.relationships) {
     if (relationship.colour !== undefined && !isLineColour(relationship.colour)) {
       throw new DiagramFormatError(`Relationship ${relationship.from} -> ${relationship.to} has an unknown colour: ${String(relationship.colour)}`)
+    }
+    if (relationship.line !== undefined && !isLineStyle(relationship.line)) {
+      throw new DiagramFormatError(`Relationship ${relationship.from} -> ${relationship.to} has an unknown line: ${String(relationship.line)}`)
     }
     for (const end of [relationship.from, relationship.to]) {
       if (!ends.has(end)) {

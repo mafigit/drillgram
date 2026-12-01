@@ -20,12 +20,14 @@ const props = defineProps<{
   edit?: boolean
 }>()
 const name = defineModel<string>('name', { required: true })
-const details = defineModel<{ description: string; technology: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[] }>('details', {
+const details = defineModel<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[] }>('details', {
   required: true,
 })
 const emit = defineEmits<{ add: []; cancel: [] }>()
 
-const hasTechnology = computed(() => props.kind === 'container' || props.kind === 'component' || props.kind === 'infrastructureNode')
+const hasTechnology = computed(
+  () => props.kind === 'container' || props.kind === 'component' || props.kind === 'infrastructureNode' || props.kind === 'deploymentNode',
+)
 const canBeExternal = computed(() => props.kind === 'person' || props.kind === 'softwareSystem')
 /** A box says its shape: a rectangle, or an outline that says what it is (not a person, not code). */
 const hasShape = computed(() => canHaveShape(props.kind))
@@ -104,13 +106,24 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
       </optgroup>
     </select>
     <ColumnsField v-if="isTable" v-model="details.columns" @save="emit('add')" />
-    <Input
-      v-if="hasTechnology"
-      v-model="details.technology"
-      aria-label="Technology"
-      placeholder="Technology, e.g. Vue 3 or PostgreSQL"
-      class="h-9"
-    />
+    <div v-if="hasTechnology" class="flex gap-1.5">
+      <Input
+        v-model="details.technology"
+        aria-label="Technology"
+        placeholder="Technology, e.g. Vue 3 or PostgreSQL"
+        class="h-9 grow"
+      />
+      <!-- C4's instance count of a deployment node: "1..10" is drawn "x1..10" (J84). -->
+      <Input
+        v-if="kind === 'deploymentNode'"
+        v-model="details.instances"
+        aria-label="Instances"
+        title="How many instances it runs, e.g. 1..10"
+        placeholder="x1..10"
+        maxlength="20"
+        class="h-9 w-24"
+      />
+    </div>
     <!-- Markdown; Enter makes a new line here, so Ctrl or Cmd with Enter saves. -->
     <MarkdownField
       v-model="details.description"

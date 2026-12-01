@@ -217,6 +217,11 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       relationship(id)
       return commit({ type: 'connectionColoured', connection: id, colour: color ?? undefined })
     }
+    case 'set_relationship_line': {
+      const { relationship_id: id, line } = tool.args
+      relationship(id)
+      return commit({ type: 'connectionLined', connection: id, ...(line !== 'solid' && { line }) })
+    }
     case 'delete_relationships':
       tool.args.relationship_ids.forEach(relationship)
       return commit({ type: 'connectionsRemoved', connections: tool.args.relationship_ids })

@@ -137,6 +137,11 @@ in the Cloudflare build: the relay is the server, or the Worker.
     at place 1; change the reply's text and technology, move "Opens the shop" to place 3 and
     delete it. Read the diagram and the workspace, export Mermaid, create the flow "Checkout"
     inside "Shop", then read the Overview.
+13. Through MCP, add the software system "Shop" with the containers "API" and "Queue",
+    connected ("Publishes to"), and a view "Deployment" of the Overview; on it add the
+    deployment node "Cluster" (Kubernetes) with the instances "3". Open "Cluster", place "API"
+    and "Queue" there, draw their connection dashed, then change the instances to "1..5". Read
+    the diagram and the workspace.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. An overlapping move leaves all cards in place. The PNG is returned as an MCP image.
@@ -145,7 +150,10 @@ them (J77) and stand in frames (J79) as a person's do: a frame without a name ta
 boxes that make up whole frames put those frames in the new one, and a frame is never put in
 itself, in a frame inside it or in one the view does not have. An agent's infrastructure node
 (J82) is a person's: it stands on the view it was added to, of the kind `infrastructureNode`,
-and neither it nor its connection is on the Overview's first view. An agent's flow (J13) is a
+and neither it nor its connection is on the Overview's first view. An agent's deployment node
+(J83, J84) is a person's: opened, the containers it places there are deployed in it, inside its
+frame, and its instance count is read back as it was set; a line it draws dashed (J85) is read
+back as `dashed`. An agent's flow (J13) is a
 person's: a step is refused on a view that is no flow; on the flow each step is numbered in its
 order and drawn ("1. Submits the cart [HTTPS]"); the diagram it reads has the steps with their
 ends, the workspace's views say which are flows, and Mermaid writes a sequence diagram. The
@@ -823,8 +831,8 @@ Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
 
 Expected: the start diagram is titled "Overview". The tabs are "Basic", "Flowchart", "C4", "Code" (J46),
 "Network" (J75) and a library per cloud (J76); C4 offers
-"Add Person", "Add Software System", "Add Container", "Add Component" and "Add Infrastructure
-Node" (J82), on every diagram alike. The box shows its name and description and no kind line; it has an "Open" button like
+"Add Person", "Add Software System", "Add Container", "Add Component", "Add Infrastructure
+Node" (J82) and "Add Deployment Node" (J83), on every diagram alike. The box shows its name and description and no kind line; it has an "Open" button like
 every box, and the key lists "Box". The software system says "Software system" on its last line; the connector is
 drawn. "Notes" belongs to "Online Shop": it stands inside the frame, and not on the Overview.
 
@@ -1161,7 +1169,7 @@ over a reload and through a new label; "No colour" gives the usual grey back. Th
 export draw it; D2 writes it as the line's stroke and reads any stroke as the nearest colour. A
 flowchart's arrows come with the colour their `linkStyle` gives them, as the nearest of the
 eight (a grey is none); the same arrow drawn twice in two colours is two connections. Not yet:
-the line one level up (it has no colour), dashes and widths, the Mermaid C4 export.
+the line one level up (it has no colour), widths, the Mermaid C4 export. Dashes: J85.
 
 ## J56 A database table with its columns
 
@@ -1841,3 +1849,64 @@ Mermaid export writes it as a container (Mermaid's C4 diagrams have no infrastru
 D2 export as an "Infrastructure Node". After the reload it is where it was, and nowhere else.
 Delete takes its card off a view; on the last view it stands on it deletes it, with its
 connections, and undo brings it back. Other kinds are deleted as before (J51).
+
+## J83 A deployment node opens like any box, one level at a time
+
+Test: `apps/web/e2e/j83-deployment-nodes.spec.ts`
+
+1. Open the app, add the software system "Online Shop", open it and add the containers "API"
+   (Go) and "Database" (PostgreSQL). Connect "API" to "Database" ("Reads from and writes to",
+   SQL). Go back to the Overview.
+2. Add a view "Deployment" to the Overview, without cards. Add from the "C4" tab of "Add shape"
+   the "Deployment Node" "Data centre" (Hetzner).
+3. Open "Data centre" and add the deployment nodes "web-01" (Ubuntu) and "db-01" (Ubuntu).
+4. Open "web-01" and add the existing "API" to it. Go back to "Data centre", open "db-01" and add
+   the existing "Database". Go back to "Data centre".
+5. Go to the Overview's "Structure", open "Online Shop" there; go back up.
+6. Reload the page. Open "Data centre", then "web-01", and delete "API" there; undo.
+
+Expected: C4's deployment node (c4model.com: a server, a virtual machine, a Docker container, an
+execution environment) is in the "C4" tab beside the Infrastructure Node. Its card says
+"Deployment node: Hetzner" and has an "Open" button like any box; the key lists "Deployment
+Node" on a diagram that has one. Opened, it is the frame around what stands in it, one level
+deeper each time: inside "Data centre" the cards "web-01" and "db-01"; inside "web-01" the
+container "API" itself, in the frame: deployed there, not copied. On "Data centre" the
+connection made between the containers runs between the nodes they are deployed in: "web-01 to
+db-01: Reads from and writes to [SQL]". "Deployment" shows "Data centre" as one card and no line.
+A deployment node never comes onto a diagram by itself: not on the Overview's "Structure",
+although it stands in no box, and nothing of it inside "Online Shop", where "API" and "Database"
+are connected as before. After the reload everything is where it was. Delete takes the card of
+"API" off "web-01" and leaves the container in "Online Shop"; undo puts it back in the frame.
+
+## J84 A deployment node says how many instances it runs
+
+Test: `apps/web/e2e/j84-deployment-node-instances.spec.ts`
+
+1. Open the app, add a view "Deployment" to the Overview, without cards, and add the
+   "Deployment Node" "Backend container" (Docker) with the instances "1..10".
+2. Open its form, change the instances to "3" and save; export the diagram as D2 and SVG.
+3. Reload; open its form, clear the instances and save; undo.
+
+Expected: the form of a deployment node has a field "Instances" beside its technology; no other
+kind has one. Its card says "x1..10" in its bottom right corner (C4: an instance count, as Fig 8-9
+of the book draws "x1..10"), then "x3"; without a count nothing. The opened node says it on its
+frame's name too. D2 writes it after the bracket of the kind ("[Deployment Node: Docker] x3") and
+reads it back; the SVG shows it. It is kept over a reload; clearing it is one change, undone by
+one undo.
+
+## J85 A connection is drawn solid, dashed or dotted
+
+Test: `apps/web/e2e/j85-line-styles.spec.ts`
+
+1. Open the app, add "Shop" and "Billing", connect them with "Sends events to".
+2. Double-click the label, press "Dashed" among the lines, then "Dotted". Close the form.
+3. Undo, reload; export the diagram as SVG and D2.
+4. Open the form again and press "Solid".
+
+Expected: the form of a connection has a row "Line" under its colours: solid, dashed and dotted,
+the one in use marked (C4: solid for synchronous, dashed for asynchronous, as the key says). A
+press draws the line so at once and the form stays open; each press is one change. The key lists
+"Relationship, dashed" or "Relationship, dotted" for a line drawn so, and only then. It is kept
+over a reload. The SVG export draws the dashes; D2 writes them as the line's `stroke-dash` and
+reads a short dash as dotted, a longer one as dashed. "Solid" gives the usual line back. Not yet:
+the line one level up (it is solid), the Mermaid exports.

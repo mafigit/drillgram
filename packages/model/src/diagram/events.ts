@@ -1,5 +1,5 @@
 import { bookshopExample } from './examples'
-import type { Diagram, ElementKind, GroupStyle, LineColour, FillColour } from './model'
+import type { Diagram, ElementKind, GroupStyle, LineColour, LineStyle, FillColour } from './model'
 import {
   addFlow,
   addFlowStep,
@@ -33,6 +33,7 @@ import {
   resizeCard,
   setObjectIcons,
   setConnectionColour,
+  setConnectionLine,
   setConnectionLabel,
   ungroupCards,
 } from './workspace'
@@ -114,6 +115,8 @@ export type WorkspaceEvent =
   | { type: 'connectionLabelled'; connection: string; label: string; technology?: string }
   /** The colour of a connection's line; none takes it off. */
   | { type: 'connectionColoured'; connection: string; colour?: LineColour }
+  /** The style of a connection's line, dashed or dotted; none: solid again (J85). */
+  | { type: 'connectionLined'; connection: string; line?: LineStyle }
   | { type: 'connectionsRemoved'; connections: string[] }
   /**
    * The made-up bookshop was loaded into an empty workspace. `edition`: which one
@@ -207,6 +210,8 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
       return setConnectionLabel(ws, event.connection, event.label, event.technology)
     case 'connectionColoured':
       return setConnectionColour(ws, event.connection, event.colour)
+    case 'connectionLined':
+      return setConnectionLine(ws, event.connection, event.line)
     case 'exampleLoaded':
       return ws.model.objects.length === 0 ? bookshopExample(event.edition ?? 1) : ws
     case 'workspaceBrought':
@@ -252,6 +257,7 @@ const KIND: Record<ElementKind, string> = {
   component: 'component',
   code: 'code element',
   infrastructureNode: 'infrastructure node',
+  deploymentNode: 'deployment node',
 }
 
 /** The deletions that can take steps of flows along (J13): what goes along with them is said too. */
@@ -392,6 +398,11 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       const connection = before.model.connections.find((c) => c.id === event.connection)
       const ends = connection ? `${name(connection.from)} to ${name(connection.to)}` : event.connection
       return event.colour === undefined ? `Took the colour off ${ends}` : `Coloured ${ends} ${event.colour}`
+    }
+    case 'connectionLined': {
+      const connection = before.model.connections.find((c) => c.id === event.connection)
+      const ends = connection ? `${name(connection.from)} to ${name(connection.to)}` : event.connection
+      return event.line === undefined ? `Drew ${ends} solid` : `Drew ${ends} ${event.line}`
     }
     case 'exampleLoaded':
       return 'Loaded the example'

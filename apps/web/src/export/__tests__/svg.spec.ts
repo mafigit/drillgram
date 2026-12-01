@@ -523,3 +523,31 @@ describe('a flow (J13)', () => {
     expect(texts(doc)).not.toContain('Relationship')
   })
 })
+
+describe('a deployment node with its instance count and a dashed line (J84, J85)', () => {
+  const scene: Scene = {
+    ...SCENE,
+    cards: [
+      { x: 40, y: 40, width: 220, height: 120, name: 'Backend', kind: 'deploymentNode', technology: 'Docker container on Fargate', instances: '1..10', external: false, icons: [] },
+      { x: 400, y: 40, width: 220, height: 120, name: 'Queue', kind: 'container', external: false, icons: [] },
+    ],
+    connectors: [{ ...SCENE.connectors[0]!, label: 'Publishes to', line: 'dashed' }],
+    key: { kinds: ['deploymentNode', 'container'], external: false, relationships: true, lineStyles: ['dashed'] },
+  }
+
+  it('says the count at the bottom right, the type cut short to keep clear of it', () => {
+    const doc = parse(diagramSvg(scene, { measure }))
+    const all = texts(doc)
+    expect(all).toContain('x1..10')
+    const type = all.find((t) => t?.startsWith('Deployment'))!
+    expect(type.endsWith('…')).toBe(true)
+    // The type stands in the middle; it ends before the count begins.
+    expect(measure(type) / 2 + 150).toBeLessThan(40 + 220 - 8 - measure('x1..10'))
+  })
+
+  it('draws the dashes and says them on the key', () => {
+    const svg = diagramSvg(scene, { measure })
+    expect(svg).toMatch(/<path d="M 260 100 L 400 100"[^>]*stroke-dasharray="6 4"/)
+    expect(texts(parse(svg))).toContain('Relationship, dashed')
+  })
+})

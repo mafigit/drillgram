@@ -1,6 +1,6 @@
 import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { Edge, Node } from '@xyflow/vue'
-import type { BoxShape, ElementKind, LineColour, FillColour, TableColumn } from '@drillgram/model'
+import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, TableColumn } from '@drillgram/model'
 
 /** A model object as Vue Flow draws it. */
 export type ObjectNode = Node<
@@ -24,6 +24,8 @@ export type ObjectNode = Node<
     stuckOn?: string
     /** The colour the card is filled with; none: the theme's card (a sticky note: yellow). */
     fill?: FillColour
+    /** A deployment node's instance count, without the "x" (J84). */
+    instances?: string
   },
   'object'
 >
@@ -36,6 +38,8 @@ export type ConnectionEdge = Edge<
     flowing?: boolean
     /** The colour of the line; the usual grey without. */
     colour?: LineColour
+    /** Dashed or dotted; solid without (J85). */
+    line?: LineStyle
     /** The points the connector runs through, from the layout engine. */
     route?: readonly { x: number; y: number }[]
     /** The top-left corner of the label's box on that route, from the layout engine. */
@@ -78,6 +82,9 @@ export interface CanvasActions {
   /** The colour of the connection whose label is being typed, and a way to give it another (none: the usual line). */
   labelColour: ComputedRef<LineColour | undefined>
   setColour: (colour: LineColour | undefined) => void
+  /** Its line, dashed or dotted (none: solid), and a way to draw it otherwise (J85). */
+  labelLine: ComputedRef<LineStyle | undefined>
+  setLine: (line: LineStyle | undefined) => void
 }
 
 export const CANVAS_ACTIONS: InjectionKey<CanvasActions> = Symbol('canvas actions')

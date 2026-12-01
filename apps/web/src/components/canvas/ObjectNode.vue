@@ -310,7 +310,21 @@ function commitText() {
         v-html="text"
       />
     </div>
-    <span v-if="type" data-testid="card-type" class="card-type text-muted-foreground w-full truncate font-mono text-[10px] leading-tight">{{ type }}</span>
+    <!-- With an instance count the type keeps clear of it, still in the middle (J84). -->
+    <span
+      v-if="type"
+      data-testid="card-type"
+      class="card-type text-muted-foreground w-full truncate font-mono text-[10px] leading-tight"
+      :class="{ 'px-12': data.instances }"
+      >{{ type }}</span
+    >
+    <!-- C4's instance count of a deployment node, bottom right: "x1..10" (J84). -->
+    <span
+      v-if="data.instances"
+      data-testid="card-instances"
+      class="card-instances text-muted-foreground absolute right-2 bottom-1 font-mono text-[10px] font-semibold"
+      >x{{ data.instances }}</span
+    >
 
     <Button
       v-if="data.opens"

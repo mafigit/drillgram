@@ -116,6 +116,8 @@ function relationshipLabel(relationship: Relationship): string | undefined {
 
 function serialize(diagram: Diagram): string {
   validateDiagram(diagram)
+  // A deployment view is written as its cards (`diagramOfView`); its nodes nested are Mermaid's (J91).
+  if (diagram.level === 'deployment') throw new DiagramFormatError("D2 writes the cards of a deployment view, not C4's nested deployment diagram")
   const boundary = diagram.boundary
   // D2 keys are the same in upper and lower case.
   const keys = new Set<string>()

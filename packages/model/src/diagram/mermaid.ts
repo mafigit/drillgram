@@ -1,17 +1,18 @@
 import type { C4Level } from '../index'
 import type { DiagramFormat } from './format'
-import { DiagramFormatError, ELEMENT_ID, validateDiagram } from './model'
+import { DiagramFormatError, ELEMENT_ID, tidyInstances, validateDiagram } from './model'
 import type { Boundary, Diagram, DiagramElement, ElementKind, Relationship } from './model'
 
 const HEADERS: Partial<Record<C4Level, string>> = {
   context: 'C4Context',
   container: 'C4Container',
   component: 'C4Component',
+  deployment: 'C4Deployment',
 }
 
 /**
- * Mermaid's C4 diagrams (context, container, component) have no plain box, no code and no
- * infrastructure or deployment node: `writableAsMermaid` makes them a software system, a
+ * Mermaid's C4 diagrams have no plain box, no code and no infrastructure node, and only a deployment
+ * diagram has deployment nodes (`NODE_MACRO`): `writableAsMermaid` makes them a software system, a
  * component and containers.
  */
 type MermaidKind = Exclude<ElementKind, 'box' | 'code' | 'infrastructureNode' | 'deploymentNode'>
@@ -41,6 +42,23 @@ const MERMAID_KIND: Record<ElementKind, MermaidKind> = {
 
 /** Kinds whose third argument is the technology rather than the description. */
 const HAS_TECHNOLOGY: ReadonlySet<ElementKind> = new Set(['container', 'component'])
+
+/**
+ * Mermaid's deployment node (C4Deployment, J91): `Deployment_Node(alias, label, type, descr)`, a
+ * frame with what stands in it between braces. `Node`, `Node_L` and `Node_R` are the same; the
+ * export writes `Deployment_Node`.
+ */
+const NODE_MACRO = 'Deployment_Node'
+const NODE_MACROS: ReadonlySet<string> = new Set([NODE_MACRO, 'Node', 'Node_L', 'Node_R'])
+
+/** An instance count at the end of a node's description, as the export writes it: "Runs it [x1..10]". */
+const INSTANCES = /^(.*?)\s*\[x([^[\]]+)\]$/s
+
+/** The description of a deployment node as Mermaid's has it: with its instance count at the end. */
+function nodeDescription(element: DiagramElement): string | undefined {
+  if (element.instances === undefined) return element.description
+  return [...(element.description !== undefined ? [element.description] : []), `[x${element.instances}]`].join(' ')
+}
 
 function checkText(value: string | undefined, what: string): void {
   if (value !== undefined && /["\r\n]/.test(value)) {
@@ -80,6 +98,45 @@ function serializeRelationship(relationship: Relationship): string {
   )
 }
 
+/**
+ * A deployment diagram (J91): each node a `Deployment_Node` with its technology and description
+ * (and its instance count at the end of that), what stands in it nested between its braces, the
+ * relationships after all of them. Mermaid draws no relationship to a node.
+ */
+function serializeDeployment(diagram: Diagram, header: string): string {
+  if (diagram.boundary) throw new DiagramFormatError('A deployment diagram has no boundary: its nodes are elements')
+  const nodes = new Set(diagram.elements.filter((e) => e.kind === 'deploymentNode').map((e) => e.id))
+  for (const element of diagram.elements) {
+    if (element.inside !== undefined && !nodes.has(element.inside)) {
+      throw new DiagramFormatError(`Mermaid nests only in a deployment node: ${element.id}`)
+    }
+    if (element.kind === 'deploymentNode' && element.description !== undefined && INSTANCES.test(element.description)) {
+      throw new DiagramFormatError(`Mermaid would read the end of the description of ${element.id} as its instances`)
+    }
+  }
+  for (const relationship of diagram.relationships) {
+    if (nodes.has(relationship.from) || nodes.has(relationship.to)) {
+      throw new DiagramFormatError(`Mermaid draws no relationship to a deployment node: ${relationship.from} -> ${relationship.to}`)
+    }
+  }
+  const write = (element: DiagramElement, indent: string): string[] => {
+    if (element.kind !== 'deploymentNode') return [`${indent}${serializeElement(element)}`]
+    const description = nodeDescription(element)
+    checkText(description, `the description of ${element.id}`)
+    return [
+      `${indent}${call(NODE_MACRO, [element.id, `"${element.name}"`], [element.technology, description])} {`,
+      ...diagram.elements.filter((e) => e.inside === element.id).flatMap((e) => write(e, `${indent}  `)),
+      `${indent}}`,
+    ]
+  }
+  const lines = [
+    ...(diagram.title !== undefined ? [`title ${diagram.title}`] : []),
+    ...diagram.elements.filter((e) => e.inside === undefined).flatMap((e) => write(e, '')),
+    ...diagram.relationships.map(serializeRelationship),
+  ]
+  return [header, ...lines.map((line) => `  ${line}`)].join('\n') + '\n'
+}
+
 function serialize(diagram: Diagram): string {
   validateDiagram(diagram)
   const header = HEADERS[diagram.level]
@@ -105,6 +162,7 @@ function serialize(diagram: Diagram): string {
     checkText(relationship.label, what)
     checkText(relationship.technology, what)
   }
+  if (diagram.level === 'deployment') return serializeDeployment(diagram, header)
   const boundary = diagram.boundary
   if (boundary) {
     if (boundary.name === '') throw new DiagramFormatError('Mermaid cannot write an empty name for the boundary')
@@ -148,21 +206,32 @@ export function writableAsMermaid(diagram: Diagram): Diagram {
   }
   const title = optional(diagram.title)
   const boundaryId = diagram.boundary?.id
+  const deployment = diagram.level === 'deployment'
+  const nodes = new Set(deployment ? diagram.elements.filter((e) => e.kind === 'deploymentNode').map((e) => e.id) : [])
+  // A node's description that would read back as its instance count says it in round brackets.
+  const nodeText = (value: string | undefined) => value?.replace(/\[(x[^[\]]+)\]\s*$/, '($1)')
   return {
     level: diagram.level,
     ...(title !== undefined && { title }),
-    // Mermaid has no instance count and no dashed line (J84, J85).
-    elements: diagram.elements.map(({ name, description, technology, instances: _instances, ...rest }) => ({
-      ...rest,
-      // Mermaid's C4 diagrams have neither a plain box, nor code, nor an infrastructure node: a
-      // system, a component and a container.
-      kind: MERMAID_KIND[rest.kind],
-      name: text(name).trim() || rest.id,
-      ...(optional(description) !== undefined && { description: optional(description) }),
-      ...(optional(technology) !== undefined && { technology: optional(technology) }),
-    })),
+    // Mermaid has no dashed line (J85), and an instance count in a deployment diagram only (J84, J91).
+    elements: diagram.elements.map(({ name, description: said, technology, instances, inside, ...rest }) => {
+      const node = nodes.has(rest.id)
+      const description = optional(node ? nodeText(said) : said)
+      const count = node ? tidyInstances(instances === undefined ? undefined : text(instances)) : undefined
+      return {
+        ...rest,
+        // Mermaid's C4 diagrams have neither a plain box, nor code, nor an infrastructure node: a
+        // system, a component and a container. Only a deployment diagram has nodes.
+        kind: node ? 'deploymentNode' : MERMAID_KIND[rest.kind],
+        name: text(name).trim() || rest.id,
+        ...(description !== undefined && { description }),
+        ...(optional(technology) !== undefined && { technology: optional(technology) }),
+        ...(count !== undefined && { instances: count }),
+        ...(inside !== undefined && (!deployment || nodes.has(inside)) && { inside }),
+      }
+    }),
     relationships: diagram.relationships
-      .filter((r) => r.from !== boundaryId && r.to !== boundaryId)
+      .filter((r) => r.from !== boundaryId && r.to !== boundaryId && !nodes.has(r.from) && !nodes.has(r.to))
       .map(({ label, technology, line: _line, ...rest }) => ({
         ...rest,
         ...(optional(label) !== undefined && { label: optional(label) }),
@@ -242,6 +311,8 @@ function parse(text: string): Diagram {
   let boundary: Boundary | undefined
   /** Whether the lines are inside the boundary's braces. */
   let inside = false
+  /** The deployment nodes the lines stand in, the innermost last (J91). */
+  const nodes: string[] = []
 
   lines.forEach((raw, index) => {
     const line = index + 1
@@ -254,7 +325,7 @@ function parse(text: string): Diagram {
       )
       if (!found) {
         throw new DiagramFormatError(
-          `Expected a C4Context, C4Container or C4Component header, got: ${content}`,
+          `Expected a C4Context, C4Container, C4Component or C4Deployment header, got: ${content}`,
           line,
         )
       }
@@ -272,6 +343,10 @@ function parse(text: string): Diagram {
     }
 
     if (content === '}') {
+      if (level === 'deployment') {
+        if (nodes.pop() === undefined) throw new DiagramFormatError('Unexpected }', line)
+        return
+      }
       if (!inside) throw new DiagramFormatError('Unexpected }', line)
       inside = false
       return
@@ -280,6 +355,30 @@ function parse(text: string): Diagram {
     const opening = BOUNDARY_OPEN.exec(content)
     if (opening) {
       const [, macro = '', argumentText = ''] = opening
+      if (level === 'deployment') {
+        if (!NODE_MACROS.has(macro)) throw new DiagramFormatError(`Unsupported boundary in a deployment diagram: ${macro}`, line)
+        const args = parseArguments(argumentText, line)
+        checkCount(macro, args, 2, 4, line)
+        const id = parseId(args[0], line)
+        const name = args[1]
+        if (name === undefined) throw new DiagramFormatError(`${macro} needs a name`, line)
+        const [, , technology, said] = args
+        // The instance count at the end of the description, as the export writes it.
+        const counted = said === undefined ? null : INSTANCES.exec(said)
+        const instances = counted ? tidyInstances(counted[2]) : undefined
+        const description = instances !== undefined ? counted![1] || undefined : said
+        elements.push({
+          id,
+          kind: 'deploymentNode',
+          name,
+          ...(technology !== undefined && { technology }),
+          ...(description !== undefined && { description }),
+          ...(instances !== undefined && { instances }),
+          ...(nodes.length > 0 && { inside: nodes.at(-1)! }),
+        })
+        nodes.push(id)
+        return
+      }
       const kind = (Object.entries(BOUNDARY_MACROS) as [Boundary['kind'], string][]).find(([, m]) => m === macro)?.[0]
       if (!kind) throw new DiagramFormatError(`Unsupported boundary: ${macro}`, line)
       if (boundary) throw new DiagramFormatError('Only one boundary is supported', line)
@@ -313,12 +412,13 @@ function parse(text: string): Diagram {
         ...(description !== undefined && { description }),
         ...(technology !== undefined && { technology }),
         ...(external && { external }),
+        ...(nodes.length > 0 && { inside: nodes.at(-1)! }),
       })
       if (inside) boundary!.members.push(id)
       return
     }
 
-    if (inside) throw new DiagramFormatError(`Only elements go inside a boundary: ${macro}`, line)
+    if (inside || nodes.length > 0) throw new DiagramFormatError(`Only elements go inside a boundary: ${macro}`, line)
     if (macro === 'Rel') {
       const args = parseArguments(argumentText, line)
       checkCount(macro, args, 3, 4, line)
@@ -337,6 +437,7 @@ function parse(text: string): Diagram {
 
   if (level === undefined) throw new DiagramFormatError('Missing C4 diagram header', lines.length)
   if (inside) throw new DiagramFormatError('The boundary is not closed with }', lines.length)
+  if (nodes.length > 0) throw new DiagramFormatError('A deployment node is not closed with }', lines.length)
   const diagram: Diagram = {
     level,
     ...(title !== undefined && { title }),

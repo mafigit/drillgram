@@ -160,12 +160,13 @@ describe('deployment environments', () => {
     validateWorkspace(ws)
   })
 
-  it('keeps a node of the environment it was drawn in when it is put on another view too', () => {
+  it('keeps a node of the first view it stands on when it is put on a later view too', () => {
     let ws = bank()
-    ws = placeObject(ws, 'view-1', 'corebankinglive')
-    // On "Development" the backend of that environment calls corebanking-dev, not corebanking-live.
-    expect(lines(ws, 'view-1')).toEqual([['DeveloperLaptop', 'corebankingdev', 'c2']])
+    ws = placeObject(ws, 'view-2', 'corebankingdev')
+    // On "Live" the backend of that environment calls corebanking-live, not corebanking-dev.
     expect(lines(ws, 'view-2')).toEqual([['AmazonWebServices', 'corebankinglive', 'c2']])
+    expect(lines(ws, 'view-1')).toEqual([['DeveloperLaptop', 'corebankingdev', 'c2']])
+    expect(cards(openView(ws, 'inside-AmazonWebServices'), 'inside-AmazonWebServices')).toEqual(['Fargate', 'RDS', 'corebankinglive'])
   })
 
   it('takes one instance off and leaves the container and its other instances', () => {

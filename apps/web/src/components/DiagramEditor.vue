@@ -45,6 +45,7 @@ import {
   breadcrumb,
   cardSize,
   describeEvent,
+  deploymentDiagramOfView,
   diagramOfView,
   drillDown,
   eventView,
@@ -2764,6 +2765,7 @@ const umlKey = computed(() => {
           :diagram="() => diagramOfView(workspace, viewId)"
           :viewer="viewerFile"
           :sequence="() => flowSequence(workspace, viewId)"
+          :deployment="() => deploymentDiagramOfView(workspace, viewId)"
           :flow="flowView"
           :disabled="nodes.length === 0"
         />

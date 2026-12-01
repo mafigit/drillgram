@@ -208,7 +208,7 @@ export function isInfrastructureNode(object: { kind: ElementKind } | undefined):
  * execution environment): a box of deployment diagrams that opens like any other (J83). Inside it
  * stand its own nodes and the containers deployed in it (`deployedIn`). Nothing puts it on a
  * diagram by itself (`syncView`), nor around a structure diagram's frame; its own diagram has its
- * neighbours like any box's, each as where it runs (`chainFor`).
+ * neighbours like any box's, each as where it runs (`chainsFor`).
  */
 export function isDeploymentNode(object: { kind: ElementKind } | undefined): boolean {
   return object?.kind === 'deploymentNode'
@@ -243,26 +243,146 @@ function deploys(ws: Workspace, view: View, objectId: string): boolean {
 }
 
 /**
- * The deployment node an object is deployed in, and the nodes that node stands in, nearest first:
- * where it runs, as the deployment diagrams show it one level up (J83). For a part of a deployed
- * container, its container's. Empty for what is deployed nowhere.
+ * Where everything of a workspace is deployed (J83, J91), worked out once per workspace: a
+ * workspace is never changed, so it is kept beside it until it is gone.
  */
-function deploymentChain(ws: Workspace, objectId: string): ModelObject[] {
-  for (const object of ancestors(ws, objectId)) {
-    const node = ws.model.objects.find((o) => isDeploymentNode(o) && deployedIn(ws, o.id, object.id))
-    if (node) return ancestors(ws, node.id)
+interface Deployments {
+  /** The deployment nodes each object is deployed in, in the model's order of the nodes: its instances. */
+  nodesOf: ReadonlyMap<string, readonly string[]>
+  /** The environment a deployment node belongs to (`environmentOf`). */
+  environment: (nodeId: string) => string
+}
+const deploymentsCache = new WeakMap<Workspace, Deployments>()
+
+function deployments(ws: Workspace): Deployments {
+  const cached = deploymentsCache.get(ws)
+  if (cached) return cached
+  const nodesOf = new Map<string, string[]>()
+  for (const node of ws.model.objects) {
+    if (!isDeploymentNode(node)) continue
+    for (const id of findViewInside(ws, node.id)?.deployed ?? []) {
+      if (!deployedIn(ws, node.id, id)) continue
+      nodesOf.set(id, [...(nodesOf.get(id) ?? []), node.id])
+    }
   }
-  return []
+  const environments = new Map<string, string>()
+  const environment = (nodeId: string) => {
+    let found = environments.get(nodeId)
+    if (found === undefined) {
+      found = environmentOf(ws, nodeId)
+      environments.set(nodeId, found)
+    }
+    return found
+  }
+  const made = { nodesOf, environment }
+  deploymentsCache.set(ws, made)
+  return made
+}
+
+/**
+ * The deployment environment of a deployment node (C4: one deployment diagram per environment,
+ * J91): the view its outermost node stands on, as its environment's diagram ("Development", "Live").
+ * That is the first added view, in the order of the views (no flow, not inside a deployment node),
+ * that shows the outermost node, else the first such view at all; a node on none is an environment
+ * of its own. So "Developer Laptop" on the Overview's view "Development" and all inside it are
+ * "Development", also when it is put on a later view too. Which view came first is all a workspace
+ * knows: when a card was put on a view is not kept.
+ */
+function environmentOf(ws: Workspace, nodeId: string): string {
+  let top: ModelObject | undefined
+  for (const object of ancestors(ws, nodeId)) {
+    if (!isDeploymentNode(object)) break
+    top = object
+  }
+  if (!top) return `node:${nodeId}`
+  const drawnOn = ws.views.filter(
+    (v) => !v.flow && isPlaced(v, top.id) && !ancestors(ws, v.scope).some((o) => isDeploymentNode(o)),
+  )
+  const view = drawnOn.find((v) => v.name !== undefined) ?? drawnOn[0]
+  return view ? `view:${view.id}` : `node:${top.id}`
+}
+
+/** The environment of a deployment node or of what stands in one; `undefined` for anything else. */
+function environmentOfObject(ws: Workspace, objectId: string | undefined): string | undefined {
+  const node = ancestors(ws, objectId).find((o) => isDeploymentNode(o))
+  return node ? deployments(ws).environment(node.id) : undefined
+}
+
+/**
+ * The deployment nodes an object is deployed in (J83): every node whose first view it was put on,
+ * each an instance of it (J91), in the model's order of the nodes. Empty for what is deployed
+ * nowhere.
+ */
+export function deploymentsOf(ws: Workspace, objectId: string): string[] {
+  return [...(deployments(ws).nodesOf.get(objectId) ?? [])]
+}
+
+/**
+ * The instances an object runs as: the nodes the nearest of it and the boxes it stands in that is
+ * deployed anywhere is deployed in. For a part of a deployed container, its container's. Empty for
+ * what is deployed nowhere, with the object that is deployed.
+ */
+function instancesOf(ws: Workspace, objectId: string): { object: ModelObject; nodes: readonly string[] } | undefined {
+  const { nodesOf } = deployments(ws)
+  for (const object of ancestors(ws, objectId)) {
+    const nodes = nodesOf.get(object.id)
+    if (nodes && nodes.length > 0) return { object, nodes }
+  }
+  return undefined
 }
 
 /**
  * The boxes whose card stands for an object on a diagram where it is not itself, nearest first:
- * the object, the boxes it stands in, then the deployment node it runs in and the nodes around
- * that (J83). A connection is drawn at the first of them a view has (`liftedConnections`).
+ * the object, the boxes it stands in, then each deployment node it runs in and the nodes around
+ * that (J83, J91). Where a diagram draws its connections it picks among them by environment
+ * (`liftedConnections`).
  */
 export function cardsFor(ws: Workspace, objectId: string): ModelObject[] {
-  return [...ancestors(ws, objectId), ...deploymentChain(ws, objectId)]
+  const found = [...ancestors(ws, objectId)]
+  for (const node of instancesOf(ws, objectId)?.nodes ?? []) {
+    for (const object of ancestors(ws, node)) if (!found.includes(object)) found.push(object)
+  }
+  return found
 }
+
+/** A card a connection's end is drawn at, and the environment it belongs to (none: any). */
+interface EndCard {
+  card: string
+  environment?: string
+}
+
+/**
+ * The cards a diagram draws a connection's end at (J91): the first of the end and the boxes it
+ * stands in that the diagram has a card for (`structural`); else, for each instance of it, the
+ * card that holds that instance (`instance`). A diagram of one environment (`within`) takes
+ * nothing of another one. Several cards for an instance deployed in several nodes.
+ */
+function endCards(
+  ws: Workspace,
+  end: string,
+  structural: (object: ModelObject) => EndCard | undefined,
+  instance: (node: string, object: ModelObject) => string | undefined,
+  within: string | undefined,
+): EndCard[] {
+  const other = (environment: string | undefined) => within !== undefined && environment !== undefined && environment !== within
+  for (const object of ancestors(ws, end)) {
+    const found = structural(object)
+    if (found) return other(found.environment) ? [] : [found]
+  }
+  const instances = instancesOf(ws, end)
+  if (!instances) return []
+  const found: EndCard[] = []
+  for (const node of instances.nodes) {
+    const environment = deployments(ws).environment(node)
+    if (other(environment)) continue
+    const card = instance(node, instances.object)
+    if (card !== undefined && !found.some((f) => f.card === card && f.environment === environment)) found.push({ card, environment })
+  }
+  return found
+}
+
+/** Whether two ends may be drawn connected: not when they are of two environments. */
+const sameEnvironment = (a: EndCard, b: EndCard) => a.environment === undefined || b.environment === undefined || a.environment === b.environment
 
 /**
  * Whether the frame of the box a view is inside holds a card: a part of that box at any depth;
@@ -322,10 +442,9 @@ function landsOn(ws: Workspace, view: View, object: ModelObject): boolean {
  * Component diagram (c4model.com). No kind counts: everything is a box. `undefined` on the
  * Overview, for an object inside the view's box, and for that box and what it stands inside.
  */
-function outsideCard(ws: Workspace, view: View, objectId: string): string | undefined {
+function outsideCard(ws: Workspace, view: View, chain: readonly ModelObject[]): string | undefined {
   if (view.scope === undefined) return undefined
   const around = new Set(ancestors(ws, view.scope).map((o) => o.id))
-  const chain = chainFor(ws, view, objectId)
   const shared = chain.findIndex((o) => around.has(o.id))
   if (shared === 0 || chain.some((o) => o.id === view.scope)) return undefined
   return (shared === -1 ? chain.at(-1) : chain[shared - 1])?.id
@@ -334,14 +453,17 @@ function outsideCard(ws: Workspace, view: View, objectId: string): string | unde
 /**
  * An object and the boxes it stands in, nearest first, as the diagram inside a box sees it: its
  * parts' way up on a structure diagram; on the diagram inside a deployment node, for what is
- * deployed, the node it runs in and the nodes around that (J83). What is deployed nowhere has its
- * parts' way up there too.
+ * deployed, each node it runs in within that node's environment and the nodes around that (J83,
+ * J91): one way up per instance, none for what runs only in other environments. What is
+ * deployed nowhere has its parts' way up there too.
  */
-function chainFor(ws: Workspace, view: View, objectId: string): ModelObject[] {
+function chainsFor(ws: Workspace, view: View, objectId: string): ModelObject[][] {
   const own = ancestors(ws, objectId)
-  if (!isDeploymentNode(ws.model.objects.find((o) => o.id === view.scope))) return own
-  const runs = deploymentChain(ws, objectId)
-  return runs.length > 0 && own[0] ? [own[0], ...runs] : own
+  if (!isDeploymentNode(ws.model.objects.find((o) => o.id === view.scope))) return [own]
+  const instances = instancesOf(ws, objectId)
+  if (!instances || !own[0]) return [own]
+  const within = environmentOfObject(ws, view.scope)
+  return instances.nodes.filter((node) => deployments(ws).environment(node) === within).map((node) => [own[0]!, ...ancestors(ws, node)])
 }
 
 /** Whether an object is somewhere inside the object a view is about, at any depth. */
@@ -1242,38 +1364,41 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
   if (scope === undefined) return ws
   // Inside a deployment node also what is deployed in it or in a node inside it (J83).
   const deployment = isDeploymentNode(ws.model.objects.find((o) => o.id === scope))
-  const inside = (id: string) => chainFor(ws, view, id).some((object) => object.id === scope)
-  const here = inside
+  const isIn = (chain: readonly ModelObject[]) => chain.some((object) => object.id === scope)
+  const inside = (id: string) => chainsFor(ws, view, id).some(isIn)
   const above: string[] = []
   const below: string[] = []
   // Every card outside the frame a connection of a part brings, whether it is there already or not.
   const wanted = new Set<string>()
   // The card that stands for an end inside the box: the end, or a box of it that is placed; the box itself.
-  const ownCard = (id: string) => chainFor(ws, view, id).find((object) => object.id === scope || isPlaced(view, object.id))?.id ?? scope
+  const ownCard = (id: string) => chainsFor(ws, view, id).find(isIn)?.find((object) => object.id === scope || isPlaced(view, object.id))?.id ?? scope
   for (const connection of ws.model.connections) {
-    const [end, other, row] = here(connection.to)
+    const [end, other, row] = inside(connection.to)
       ? [connection.to, connection.from, above]
-      : here(connection.from)
+      : inside(connection.from)
         ? [connection.from, connection.to, below]
         : []
-    if (end === undefined || other === undefined || row === undefined || inside(other)) continue
+    if (end === undefined || other === undefined || row === undefined) continue
     // On a node's diagram a box made of parts that is deployed nowhere itself (a software system
     // of containers) brings no neighbour: its parts stand where they run (J83).
-    if (deployment && ws.model.objects.some((o) => o.parent === other) && deploymentChain(ws, other).length === 0) continue
+    if (deployment && ws.model.objects.some((o) => o.parent === other) && instancesOf(ws, other) === undefined) continue
     // An infrastructure node inside the box that is not on this view brings nothing (J82).
     if (!reachesCard(ws, end, ownCard(end))) continue
-    const shown = outsideCard(ws, view, other)
-    if (shown === undefined) continue
-    const chain = chainFor(ws, view, other)
-    const upTo = chain.slice(0, chain.findIndex((object) => object.id === shown) + 1)
-    // Nor one outside: neither itself nor the box that would stand for it comes (J82), and no
-    // deployment node comes around a structure diagram; around a deployment node's diagram the
-    // node an infrastructure node stands in stands for it (J83).
-    if (deployment ? !reachesCard(ws, other, shown) : upTo.some((o) => isInfrastructureNode(o) || isDeploymentNode(o))) continue
-    const standing = upTo.find((object) => isPlaced(view, object.id))
-    wanted.add(standing?.id ?? shown)
-    if (standing) continue
-    if (!above.includes(shown) && !below.includes(shown)) row.push(shown)
+    // Each instance of the other end in this environment that runs outside the frame (J91).
+    for (const chain of chainsFor(ws, view, other)) {
+      if (isIn(chain)) continue
+      const shown = outsideCard(ws, view, chain)
+      if (shown === undefined) continue
+      const upTo = chain.slice(0, chain.findIndex((object) => object.id === shown) + 1)
+      // Nor one outside: neither itself nor the box that would stand for it comes (J82), and no
+      // deployment node comes around a structure diagram; around a deployment node's diagram the
+      // node an infrastructure node stands in stands for it (J83).
+      if (deployment ? !reachesCard(ws, other, shown) : upTo.some((o) => isInfrastructureNode(o) || isDeploymentNode(o))) continue
+      const standing = upTo.find((object) => isPlaced(view, object.id))
+      wanted.add(standing?.id ?? shown)
+      if (standing) continue
+      if (!above.includes(shown) && !below.includes(shown)) row.push(shown)
+    }
   }
   // What the view put there itself and nothing brings any more goes (a card put there by hand stays).
   const stale = new Set((view.around ?? []).filter((id) => !wanted.has(id) && isPlaced(view, id) && !holds(ws, view, id)))
@@ -1693,23 +1818,37 @@ export function liftedConnections(ws: Workspace, viewId: string): LiftedConnecti
   const view = findView(ws, viewId)
   // A flow draws its steps only (J13).
   if (!view || view.flow) return []
-  // The end itself, a box it stands in, else the deployment node it runs in (J83).
-  const onView = (id: string) => cardsFor(ws, id).find((o) => isPlaced(view, o.id))?.id
+  // The end itself, a box it stands in, else the deployment nodes it runs in (J83), each instance
+  // of this diagram's environment (J91).
+  const within = environmentOfObject(ws, view.scope)
+  const scopeIsNode = isDeploymentNode(ws.model.objects.find((o) => o.id === view.scope))
+  const structural = (o: ModelObject): EndCard | undefined => {
+    if (!isPlaced(view, o.id)) return undefined
+    // What is deployed in the node this diagram is inside is that instance, of its environment.
+    const environment = scopeIsNode && view.deployed?.includes(o.id) ? within : environmentOfObject(ws, o.id)
+    return { card: o.id, ...(environment !== undefined && { environment }) }
+  }
+  const instance = (node: string) => ancestors(ws, node).find((o) => isPlaced(view, o.id))?.id
   const own = new Set(view.connections)
   const drawn = new Set(ws.model.connections.filter((c) => own.has(c.id)).map((c) => `${c.from} ${c.to}`))
   const lifted = new Map<string, LiftedConnection>()
   for (const connection of ws.model.connections) {
     if (own.has(connection.id)) continue
-    const from = onView(connection.from)
-    const to = onView(connection.to)
-    if (from === undefined || to === undefined || from === to) continue
-    if (from === connection.from && to === connection.to) continue
-    if (!reachesCard(ws, connection.from, from) || !reachesCard(ws, connection.to, to)) continue
-    const key = `${from} ${to}`
-    if (drawn.has(key)) continue
-    const entry = lifted.get(key) ?? { from, to, connections: [] }
-    entry.connections.push(connection)
-    lifted.set(key, entry)
+    const froms = endCards(ws, connection.from, structural, instance, within)
+    const tos = endCards(ws, connection.to, structural, instance, within)
+    for (const fromCard of froms) {
+      for (const toCard of tos) {
+        const [from, to] = [fromCard.card, toCard.card]
+        if (!sameEnvironment(fromCard, toCard) || from === to) continue
+        if (from === connection.from && to === connection.to) continue
+        if (!reachesCard(ws, connection.from, from) || !reachesCard(ws, connection.to, to)) continue
+        const key = `${from} ${to}`
+        if (drawn.has(key)) continue
+        const entry = lifted.get(key) ?? { from, to, connections: [] }
+        if (!entry.connections.includes(connection)) entry.connections.push(connection)
+        lifted.set(key, entry)
+      }
+    }
   }
   return [...lifted.values()]
 }
@@ -1942,6 +2081,198 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
 }
 
 /**
+ * The open diagram as C4's deployment diagram (J91), for a format that writes one (Mermaid's
+ * C4Deployment, which draws no line to a node): every deployment node on it with all that stands
+ * in it, nested (`inside`), the instances of containers and software systems in their nodes (one
+ * element per instance, ids made unique as `diagramOfView` does), the other cards beside them, and
+ * the relationships between the elements that hold their ends, each instance with those of its
+ * own environment only. Inside a node, that node is the outermost element, around what the view
+ * holds. `undefined` for a view that is no deployment diagram: neither inside a deployment node
+ * nor showing one, or a flow.
+ */
+export function deploymentDiagramOfView(ws: Workspace, viewId: string): Diagram | undefined {
+  const view = findView(ws, viewId)
+  if (!view || view.flow) return undefined
+  const objectOf = (id: string | undefined) => ws.model.objects.find((o) => o.id === id)
+  const scope = objectOf(view.scope)
+  const scopeIsNode = isDeploymentNode(scope)
+  const placed = ws.model.objects.filter((o) => isPlaced(view, o.id))
+  if (!scopeIsNode && !placed.some((o) => isDeploymentNode(o))) return undefined
+
+  const taken = new Set<string>()
+  const fresh = (id: string) => {
+    let unique = id
+    for (let n = 2; taken.has(unique.toLowerCase()); n++) unique = `${id}${n}`
+    taken.add(unique.toLowerCase())
+    return unique
+  }
+  const elements: DiagramElement[] = []
+  /** The element of each box written as itself, by the box's id. */
+  const written = new Map<string, string>()
+  /** The element of each instance, by its node's and its box's id. */
+  const instances = new Map<string, string>()
+  const write = (object: ModelObject, inside?: string): string => {
+    const { parent: _parent, icons: _icons, ...rest } = object
+    const id = fresh(object.id)
+    elements.push({ ...rest, id, ...(inside !== undefined && { inside }) })
+    return id
+  }
+  /** A box and, for a deployment node, all it holds: its own parts, nodes nested, and the instances deployed in it. */
+  const writeBox = (object: ModelObject, inside?: string) => {
+    if (written.has(object.id)) return
+    const id = write(object, inside)
+    written.set(object.id, id)
+    if (!isDeploymentNode(object)) return
+    for (const part of ws.model.objects) if (part.parent === object.id) writeBox(part, id)
+    for (const deployed of findViewInside(ws, object.id)?.deployed ?? []) {
+      if (deployedIn(ws, object.id, deployed)) instances.set(`${object.id} ${deployed}`, write(objectOf(deployed)!, id))
+    }
+  }
+  if (scopeIsNode) writeBox(scope!)
+  // What stands in a node on the view is written in it.
+  for (const object of placed) {
+    if (!ancestors(ws, object.id).slice(1).some((above) => isDeploymentNode(above) && isPlaced(view, above.id))) writeBox(object)
+  }
+
+  const within = environmentOfObject(ws, view.scope)
+  const structural = (o: ModelObject): EndCard | undefined => {
+    const card = written.get(o.id)
+    const environment = environmentOfObject(ws, o.id)
+    return card === undefined ? undefined : { card, ...(environment !== undefined && { environment }) }
+  }
+  const instance = (node: string, o: ModelObject) => instances.get(`${node} ${o.id}`)
+  const relationships: Relationship[] = []
+  const seen = new Set<string>()
+  for (const connection of ws.model.connections) {
+    for (const from of endCards(ws, connection.from, structural, instance, within)) {
+      for (const to of endCards(ws, connection.to, structural, instance, within)) {
+        if (!sameEnvironment(from, to) || from.card === to.card) continue
+        const { id: _id, from: _from, to: _to, ...said } = connection
+        const relationship: Relationship = { from: from.card, to: to.card, ...said }
+        const key = JSON.stringify(relationship)
+        if (seen.has(key)) continue
+        seen.add(key)
+        relationships.push(relationship)
+      }
+    }
+  }
+  return { level: 'deployment', title: viewTitle(ws, viewId), elements, relationships }
+}
+
+/** Whether a diagram brought in is C4's deployment diagram: its nodes nest, and what is deployed in them is an instance (J91). */
+const isDeployment = (diagram: Diagram) => diagram.level === 'deployment'
+
+/**
+ * The box of the workspace an element of a deployment diagram is an instance of: a container or
+ * software system in a node, of the same kind and name (J91). `undefined` for a new box.
+ */
+function deploymentInstance(ws: Workspace, diagram: Diagram, element: DiagramElement): ModelObject | undefined {
+  const inNode = diagram.elements.find((e) => e.id === element.inside)?.kind === 'deploymentNode'
+  if (!inNode || (element.kind !== 'container' && element.kind !== 'softwareSystem')) return undefined
+  return ws.model.objects.find((o) => o.kind === element.kind && o.name === element.name)
+}
+
+/**
+ * Bring a deployment diagram (Mermaid's C4Deployment) onto an open diagram (J91). Its nodes are
+ * new nodes, nested as in the file, the outermost ones on the open diagram. A container or
+ * software system in a node is an instance: of the box of the workspace of the same kind and name
+ * when there is one, deployed there once more; else a new box of that node. Anything else in a
+ * node is a new box of it. A relationship the model has already (the same ends, text and
+ * technology) is not made twice.
+ */
+function importDeployment(ws: Workspace, view: View, diagram: Diagram, places: Readonly<Record<string, Point>>): Workspace {
+  const taken = new Set(ws.model.objects.map((o) => o.id))
+  const fresh = (name: string) => {
+    const id = uniqueId(name, taken)
+    taken.add(id)
+    return id
+  }
+  const scope = ws.model.objects.find((o) => o.id === view.scope)
+  const instanceOf = (element: DiagramElement) => deploymentInstance(ws, diagram, element)
+  const ids = new Map<string, string>()
+  const deployedThere = new Set<string>()
+  for (const element of diagram.elements) {
+    const existing = instanceOf(element)
+    if (existing) deployedThere.add(element.id)
+    ids.set(element.id, existing?.id ?? fresh(element.name.trim() || element.id))
+  }
+  const objects: ModelObject[] = diagram.elements
+    .filter((element) => !deployedThere.has(element.id))
+    .map((element) => {
+      const parent = element.inside !== undefined ? ids.get(element.inside) : scope?.id
+      const instances = element.kind === 'deploymentNode' ? tidyInstances(element.instances) : undefined
+      return {
+        id: ids.get(element.id)!,
+        kind: element.kind,
+        name: element.name,
+        ...(parent !== undefined && { parent }),
+        ...(element.description !== undefined && { description: element.description }),
+        ...(hasTechnology(element.kind) && element.technology !== undefined && { technology: element.technology }),
+        ...(instances !== undefined && { instances }),
+        ...(canBeExternal(element.kind) && element.external === true && { external: true }),
+        ...(element.shape !== undefined && { shape: element.shape }),
+        ...(element.fill !== undefined && { fill: element.fill }),
+      }
+    })
+  const connections: Connection[] = [...ws.model.connections]
+  const used = new Set(connections.map((c) => c.id))
+  let next = connections.length + 1
+  for (const r of diagram.relationships) {
+    const [from, to] = [ids.get(r.from)!, ids.get(r.to)!]
+    if (from === to || connections.some((c) => c.from === from && c.to === to && c.label === r.label && c.technology === r.technology)) continue
+    while (used.has(`c${next}`)) next++
+    used.add(`c${next}`)
+    connections.push({
+      id: `c${next++}`,
+      from,
+      to,
+      ...(r.label !== undefined && { label: r.label }),
+      ...(r.technology !== undefined && { technology: r.technology }),
+      ...(r.colour !== undefined && { colour: r.colour }),
+      ...(r.line !== undefined && { line: r.line }),
+    })
+  }
+  let result: Workspace = { model: { objects: [...ws.model.objects, ...objects], connections }, views: ws.views }
+  // The outermost elements on the open diagram, each at its place when that is free.
+  let open = findView(result, view.id)!
+  for (const element of diagram.elements.filter((e) => e.inside === undefined)) {
+    const at = places[element.id]
+    open = place(open, ids.get(element.id)!, at && isFree(open, at) ? at : undefined)
+  }
+  result = { ...result, views: replaceView(result, open) }
+  // Each node with what stands in it on its own diagram: its parts, and the instances deployed there.
+  for (const node of diagram.elements.filter((e) => e.kind === 'deploymentNode')) {
+    const nodeId = ids.get(node.id)!
+    const children = diagram.elements.filter((e) => e.inside === node.id)
+    if (children.length === 0) continue
+    result = ensureViewInside(result, nodeId)
+    const insideId = findViewInside(result, nodeId)!.id
+    for (const child of children) {
+      const childId = ids.get(child.id)!
+      if (deployedThere.has(child.id)) result = placeObject(result, insideId, childId)
+      else {
+        const inside = findViewInside(result, nodeId)!
+        if (!isPlaced(inside, childId)) result = { ...result, views: replaceView(result, place(inside, childId)) }
+      }
+    }
+  }
+  // Every view gets the connections between its cards that it shows (`syncView` adds no more).
+  const made = new Set(connections.slice(ws.model.connections.length).map((c) => c.id))
+  result = {
+    ...result,
+    views: result.views.map((v) => {
+      if (v.flow) return v
+      const add = [...made].filter((id) => {
+        const c = connections.find((one) => one.id === id)!
+        return !v.connections.includes(id) && isPlaced(v, c.from) && isPlaced(v, c.to) && (v.id === view.id || holds(result, v, c.from) || holds(result, v, c.to))
+      })
+      return add.length > 0 ? { ...v, connections: [...v.connections, ...add] } : v
+    }),
+  }
+  return result
+}
+
+/**
  * Bring a diagram written as text (Mermaid, D2) into the model, onto an open diagram. Every
  * element becomes a new object, named as in the file, and every relationship a connection.
  * - What the file frames (its boundary) lives inside the frame. A frame of the same kind as the
@@ -1966,6 +2297,8 @@ export function importDiagram(
   } catch {
     return ws
   }
+  // A deployment diagram's containers are instances of those the workspace has (J91).
+  if (isDeployment(diagram)) return view.flow ? ws : importDeployment(ws, view, diagram, places)
   const taken = new Set(ws.model.objects.map((o) => o.id))
   const fresh = (name: string) => {
     const id = uniqueId(name, taken)
@@ -2092,9 +2425,11 @@ export function importedLines(ws: Workspace, viewId: string, diagram: Diagram): 
   const after = importDiagram(ws, viewId, diagram)
   const view = findView(after, viewId)
   if (after === ws || !view) return []
-  // `importDiagram` adds the file's elements last, in their order (after a box of the frame).
+  // `importDiagram` adds the file's elements last, in their order (after a box of the frame); of a
+  // deployment diagram not the instances of boxes the workspace has (J91).
   const added = after.model.objects.slice(ws.model.objects.length)
-  const fileIds = new Map(added.slice(added.length - diagram.elements.length).map((object, i) => [object.id, diagram.elements[i]!.id]))
+  const made = isDeployment(diagram) ? diagram.elements.filter((e) => !deploymentInstance(ws, diagram, e)) : diagram.elements
+  const fileIds = new Map(added.slice(added.length - made.length).map((object, i) => [object.id, made[i]!.id]))
   const says = (c: { label?: string; technology?: string }) => [c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
   const own = new Set(view.connections)
   const lines = [

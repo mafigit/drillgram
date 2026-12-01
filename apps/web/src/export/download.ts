@@ -113,10 +113,11 @@ export function save(blob: Blob, name: string): void {
 
 /**
  * The open diagram as text: Mermaid's C4 diagram or D2. A flow (J13) as a sequence diagram, in
- * either.
+ * either. A deployment diagram (J91) as Mermaid's C4Deployment, its nodes nested; D2 writes its cards.
  */
-export function textOf(diagram: Diagram, format: 'mermaid' | 'd2', sequence?: FlowSequence): string {
+export function textOf(diagram: Diagram, format: 'mermaid' | 'd2', sequence?: FlowSequence, deployment?: Diagram): string {
   if (sequence) return format === 'mermaid' ? sequenceAsMermaid(sequence) : sequenceAsD2(sequence)
+  if (format === 'mermaid' && deployment) return mermaidFormat.serialize(writableAsMermaid(deployment))
   // A view drawn as a UML class diagram is written as one in Mermaid (J89).
   if (format === 'mermaid' && diagram.notation === 'umlClass') return mermaidClassFormat.serialize(diagram)
   return format === 'mermaid' ? mermaidFormat.serialize(writableAsMermaid(diagram)) : d2Format.serialize(diagram)
@@ -126,14 +127,14 @@ export function textOf(diagram: Diagram, format: 'mermaid' | 'd2', sequence?: Fl
  * Make the file of the open diagram in a format and save it: a picture of the scene, the
  * diagram as text (a flow as its sequence), or the diagrams for the viewer.
  */
-export async function exportDiagram(open: { scene: Scene; diagram: Diagram; sequence?: FlowSequence; viewer: DiagramFile }, format: ExportFormat): Promise<void> {
+export async function exportDiagram(open: { scene: Scene; diagram: Diagram; sequence?: FlowSequence; deployment?: Diagram; viewer: DiagramFile }, format: ExportFormat): Promise<void> {
   const name = fileName(open.scene.title, format)
   if (format === 'viewer') {
     save(new Blob([writeDiagramFile(open.viewer, new Date().toISOString())], { type: 'application/json' }), name)
     return
   }
   if (format === 'mermaid' || format === 'd2') {
-    save(new Blob([textOf(open.diagram, format, open.sequence)], { type: 'text/plain;charset=utf-8' }), name)
+    save(new Blob([textOf(open.diagram, format, open.sequence, open.deployment)], { type: 'text/plain;charset=utf-8' }), name)
     return
   }
   const svg = await svgOf(open.scene)

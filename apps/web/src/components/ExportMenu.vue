@@ -21,6 +21,8 @@ const props = defineProps<{
   viewer: () => DiagramFile
   /** The open flow (J13) as a sequence diagram, which the text formats write instead. */
   sequence?: () => FlowSequence | undefined
+  /** The open diagram as C4's deployment diagram (J91), when it is one: Mermaid writes that. */
+  deployment?: () => Diagram | undefined
   /** The open diagram is a flow: the menu says that its text is a sequence diagram. */
   flow?: boolean
   disabled?: boolean
@@ -32,7 +34,7 @@ async function run(format: ExportFormat) {
   if (working.value) return
   working.value = true
   try {
-    await exportDiagram({ scene: props.scene(), diagram: props.diagram(), sequence: props.sequence?.(), viewer: props.viewer() }, format)
+    await exportDiagram({ scene: props.scene(), diagram: props.diagram(), sequence: props.sequence?.(), deployment: props.deployment?.(), viewer: props.viewer() }, format)
   } catch (error) {
     console.warn('The diagram could not be exported:', error)
     const reason = error instanceof Error && error.name === 'DiagramFormatError' ? ` ${error.message}.` : ' Try again.'

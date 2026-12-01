@@ -924,18 +924,72 @@ export class DiagramEditor {
     await this.page.keyboard.press('Enter')
   }
 
-  /** Give an element a tag, creating the tag and its group. */
+  /** Give an element a tag (J12) with "Tags" on its card; the group and the tag are made when they are new. */
   async tag(element: string, group: string, tag: string): Promise<void> {
     await this.element(element).click()
-    await this.page.getByRole('button', { name: 'Add tag' }).click()
-    await this.page.getByRole('textbox', { name: 'Tag group' }).fill(group)
-    await this.page.getByRole('textbox', { name: 'Tag name' }).fill(tag)
+    await this.element(element).getByRole('button', { name: 'Tags' }).click()
+    const form = this.page.getByRole('form', { name: `Tags of ${element}` })
+    await form.getByRole('combobox', { name: 'Tag group' }).fill(group)
+    await form.getByRole('combobox', { name: 'Tag name' }).fill(tag)
+    await this.page.keyboard.press('Enter')
+    await expect(form).toBeHidden()
+  }
+
+  /** The panel of the tags and perspectives (J12). */
+  get tagsPanel(): Locator {
+    return this.page.getByRole('complementary', { name: 'Tags and perspectives' })
+  }
+
+  /** Open the panel of the tags, with the button among the controls of the view. */
+  async openTags(): Promise<void> {
+    if (await this.tagsPanel.isVisible()) return
+    await this.page.getByRole('button', { name: 'Tags and perspectives' }).click()
+    await expect(this.tagsPanel).toBeVisible()
+  }
+
+  /** A tag in the panel, by its name. */
+  tagEntry(name: string): Locator {
+    return this.tagsPanel.getByRole('listitem', { name, exact: true })
+  }
+
+  /** Switch the focus on a tag, or hiding it, on or off, in the panel of the tags. */
+  async toggleTag(action: 'Focus' | 'Hide', tag: string): Promise<void> {
+    await this.openTags()
+    await this.tagsPanel.getByRole('button', { name: `${action} ${tag}`, exact: true }).click()
+  }
+
+  /** Switch the perspective of a tag group on or off (J12). */
+  async perspective(group: string): Promise<void> {
+    await this.openTags()
+    await this.tagsPanel.getByRole('button', { name: `Perspective ${group}`, exact: true }).click()
+  }
+
+  /** The badge a perspective puts on a card: its tag of the perspective's group. */
+  perspectiveBadge(name: string): Locator {
+    return this.element(name).getByTestId('perspective-badge')
+  }
+
+  /** Rename a tag in the panel of the tags. */
+  async renameTag(name: string, to: string): Promise<void> {
+    await this.tagEntry(name).getByRole('button', { name: `Rename the tag ${name}` }).click()
+    await this.tagsPanel.getByRole('textbox', { name: 'Tag name' }).fill(to)
     await this.page.keyboard.press('Enter')
   }
 
-  /** Switch the focus on a tag, or hiding it, on or off. */
-  async toggleTag(action: 'Focus' | 'Hide', tag: string): Promise<void> {
-    await this.page.getByRole('button', { name: `${action} ${tag}` }).click()
+  /** The note of a view that says what it leaves off, not shown for brevity (J94). */
+  get brevityNote(): Locator {
+    return this.page.getByRole('note', { name: 'Not shown for brevity' })
+  }
+
+  /** Leave a card off the open view with the button on it (J94). */
+  async leaveOff(name: string): Promise<void> {
+    await this.element(name).click()
+    await this.element(name).getByRole('button', { name: 'Leave off this view' }).click()
+  }
+
+  /** Show a card that was left off the open view again, from its note (J94). */
+  async showAgain(name: string): Promise<void> {
+    await this.brevityNote.getByRole('button', { name: `Show ${name} again` }).click()
   }
 
   /** Add a flow (J13) to the box that is open, beside its views; it opens. */

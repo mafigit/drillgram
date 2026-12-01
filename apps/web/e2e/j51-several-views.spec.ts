@@ -94,7 +94,7 @@ test('J51 The Overview has views too, and nothing comes onto an added view by it
   await expect(editor.element('Customer')).toHaveCount(0)
 })
 
-test('J51 Delete takes a card off an added view only, and leaves what stands outside the frame', async ({ editor, page, consoleErrors }) => {
+test('J51 Delete takes a card off an added view only, and offers to leave off what stands outside the frame', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Person', 'Customer')
   await editor.addElement('Software System', 'Online Shop')
@@ -103,9 +103,12 @@ test('J51 Delete takes a card off an added view only, and leaves what stands out
   await editor.addElement('Container', 'Web App')
   await editor.addElement('Container', 'API')
 
-  // "Customer" stands around the frame by itself: it is not deleted from inside the box.
+  // "Customer" stands around the frame by itself: it is not deleted from inside the box. Delete
+  // offers to leave it off this view instead (J94); cancelled, it stays.
   await editor.delete('Customer')
-  await expect(editor.errors).toContainText(['Cards outside the frame are deleted on their own diagram, not here.'])
+  const leaving = page.getByRole('dialog', { name: 'Leave "Customer" off this view?' })
+  await leaving.getByRole('button', { name: 'Cancel' }).click()
+  await expect(editor.errors).toHaveCount(0)
   await expect(editor.element('Customer')).toBeVisible()
 
   // On an added view Delete takes the card off that view; the first view keeps it.
@@ -113,12 +116,13 @@ test('J51 Delete takes a card off an added view only, and leaves what stands out
   await editor.delete('API')
   await expect(editor.element('API')).toHaveCount(0)
   await expect(editor.errors).toHaveCount(0)
-  // A card outside the frame stays here too.
+  // A card outside the frame is left off this view only, never deleted.
   await editor.delete('Customer')
-  await expect(editor.errors).toContainText(['Cards outside the frame are deleted on their own diagram, not here.'])
-  await expect(editor.element('Customer')).toBeVisible()
+  await leaving.getByRole('button', { name: 'Leave off' }).click()
+  await expect(editor.element('Customer')).toHaveCount(0)
   await editor.views.nth(0).click()
   await expect(editor.element('API')).toBeVisible()
+  await expect(editor.element('Customer')).toBeVisible()
   await editor.backTo('Overview')
   await expect(editor.element('Customer')).toBeVisible()
 

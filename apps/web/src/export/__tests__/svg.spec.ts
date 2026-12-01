@@ -581,3 +581,30 @@ describe('a deployment node with its instance count and a dashed line (J84, J85)
     expect(texts(parse(svg))).toContain('Relationship, dashed')
   })
 })
+
+describe('a perspective (J12) and what is not shown for brevity (J94)', () => {
+  const scene: Scene = {
+    ...SCENE,
+    cards: [
+      { ...SCENE.cards[0]!, faded: true },
+      { ...SCENE.cards[1]!, perspective: { group: 'Ownership', tag: 'Team A', colour: 'teal' } },
+    ],
+    key: { ...SCENE.key, perspective: { group: 'Ownership', tags: [{ name: 'Team A', colour: 'teal' }], untagged: true } },
+    leftOff: ['Logging', 'Auditing'],
+  }
+
+  it('draws the badge of a card under the perspective, fades the cards without, and explains both in the key', () => {
+    const doc = parse(diagramSvg(scene, { measure }))
+    const badge = doc.querySelector('[data-perspective]')!
+    expect(badge.textContent).toBe('Team A')
+    expect(badge.querySelector('title')?.textContent).toBe('Perspective: Ownership - Team A')
+    expect(doc.querySelectorAll('[data-faded]')).toHaveLength(1)
+    expect(texts(doc)).toEqual(expect.arrayContaining(['Perspective: Ownership', 'Team A', 'No tag of Ownership']))
+  })
+
+  it('says what is left off the diagram in a note under it', () => {
+    const doc = parse(diagramSvg(scene, { measure }))
+    expect(texts(doc)).toContain('Not shown for brevity: Logging, Auditing')
+    expect(texts(parse(diagramSvg(SCENE, { measure })))).not.toContain('Not shown for brevity: Logging, Auditing')
+  })
+})

@@ -86,6 +86,24 @@ spec:
               grep -q 'nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"' ingress.yaml
               grep -q 'replicas: 1$' ingress.yaml
               rm ingress.yaml
+    - name: takes the name and Service port a platform expects, which the cluster takes
+      try:
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              set -e
+              helm template app "$CHART" --set nameOverride=app --set service.port=80 >named.yaml
+              [ "$(grep -c 'app.kubernetes.io/name: app$' named.yaml)" -ge 4 ]
+              if grep -q 'app.kubernetes.io/name: drillgram' named.yaml; then exit 1; fi
+              grep -A2 '^    - name: http$' named.yaml | grep -q 'port: 80$'
+              grep -q 'containerPort: 8080' named.yaml
+              kubectl -n "$NAMESPACE" apply --dry-run=server -f named.yaml
+              helm template drillgram "$CHART" >default.yaml
+              grep -q 'app.kubernetes.io/name: drillgram' default.yaml
+              grep -A2 '^    - name: http$' default.yaml | grep -q 'port: 8080$'
+              rm named.yaml default.yaml
     - name: names the STUN server it is told, and the server's own otherwise
       try:
         - script:

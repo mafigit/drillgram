@@ -1,4 +1,6 @@
 import type { C4Level } from '../index'
+import { isViewNotation, umlConnectionProblem, umlElementProblem } from '../uml/model'
+import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 
 /**
  * The shape of an object. `box` is the plain shape of the Basic library; `person` to `component`
@@ -306,6 +308,8 @@ export interface DiagramElement {
    * Deployment nodes only; as `tidyInstances` keeps it.
    */
   instances?: string
+  /** What it is in UML, when it is a UML element too: a class, an interface (packages/model/src/uml). */
+  uml?: UmlElement
 }
 
 export interface Relationship {
@@ -317,6 +321,8 @@ export interface Relationship {
   colour?: LineColour
   /** Dashed or dotted; solid without (J85). */
   line?: LineStyle
+  /** What it is in UML, when it is a UML relationship too: an association, a generalization. */
+  uml?: UmlConnection
 }
 
 /**
@@ -339,6 +345,8 @@ export interface Diagram {
   elements: DiagramElement[]
   relationships: Relationship[]
   boundary?: Boundary
+  /** The notation of the view it was written from (a UML class diagram): the dialect a format writes it in. */
+  notation?: ViewNotation
 }
 
 export class DiagramFormatError extends Error {
@@ -410,6 +418,14 @@ export function validateDiagram(diagram: Diagram): void {
     if (!on || on === element) throw new DiagramFormatError(`Sticky note ${element.id} is stuck on an unknown element: ${String(element.attachedTo)}`)
     if (on.shape === 'stickyNote') throw new DiagramFormatError(`Sticky note ${element.id} is stuck on another sticky note`)
   }
+  for (const element of diagram.elements) {
+    if (element.uml === undefined) continue
+    const problem = umlElementProblem(element.uml)
+    if (problem) throw new DiagramFormatError(`Element ${element.id}: ${problem}`)
+  }
+  if (diagram.notation !== undefined && !isViewNotation(diagram.notation)) {
+    throw new DiagramFormatError(`Unknown notation: ${String(diagram.notation)}`)
+  }
   const boundary = diagram.boundary
   if (boundary) {
     if (!ELEMENT_ID.test(boundary.id)) {
@@ -431,6 +447,10 @@ export function validateDiagram(diagram: Diagram): void {
     }
     if (relationship.line !== undefined && !isLineStyle(relationship.line)) {
       throw new DiagramFormatError(`Relationship ${relationship.from} -> ${relationship.to} has an unknown line: ${String(relationship.line)}`)
+    }
+    if (relationship.uml !== undefined) {
+      const problem = umlConnectionProblem(relationship.uml)
+      if (problem) throw new DiagramFormatError(`Relationship ${relationship.from} -> ${relationship.to}: ${problem}`)
     }
     for (const end of [relationship.from, relationship.to]) {
       if (!ends.has(end)) {

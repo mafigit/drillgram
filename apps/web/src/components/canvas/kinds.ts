@@ -1,9 +1,10 @@
 import type { Component } from 'vue'
 import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, NetworkIcon, ServerIcon, SquareIcon, UserIcon } from '@lucide/vue'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeTechnology } from './codeLanguages'
-import { BOX_SHAPES } from '@drillgram/model'
-import type { BoxShape, ElementKind } from '@drillgram/model'
+import { BOX_SHAPES, UML_CLASSIFIERS } from '@drillgram/model'
+import type { BoxShape, ElementKind, UmlClassifier, ViewNotation } from '@drillgram/model'
 import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT } from './shapes'
+import { CLASSIFIER_LABEL } from './umlForm'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
   box: 'Box',
@@ -63,6 +64,8 @@ export interface Shape {
   shape?: BoxShape
   /** More it can be found by in the search, each a technology of its own: a language's "trait", "struct". */
   variants?: { word: string; technology: string }[]
+  /** What the new box is in UML: a class, an interface. Nothing in UML without. */
+  uml?: UmlClassifier
 }
 
 /** A library of shapes: what "Add shape" offers, on tabs. */
@@ -85,13 +88,24 @@ export const KIND_ABOUT: Record<ElementKind, string> = {
   deploymentNode: 'A server, virtual machine or Docker container; opens into what is deployed on it',
 }
 
+/** What each UML classifier is for, in one line, for the shape picker. */
+const UML_ABOUT: Record<UmlClassifier, string> = {
+  Class: 'Things with attributes and operations',
+  Interface: 'What others promise to do: «interface»',
+  Enumeration: 'A type with a list of literals: «enumeration»',
+  DataType: 'A value without identity, as money or a date: «dataType»',
+}
+
+/** The library "Add shape" opens on for a view drawn in a notation (J89). */
+export const NOTATION_LIBRARY: Record<ViewNotation, string> = { umlClass: 'UML' }
+
 const shapeOf = (kind: ElementKind): Shape => ({ kind, label: KIND_LABEL[kind], about: KIND_ABOUT[kind] })
 const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[shape].label, about: SHAPE_ABOUT[shape].about, shape })
 
 /**
  * The shape libraries. Basic has the plain box and the shapes most drawings use; Flowchart the
  * rest of a flowchart's; C4 has C4's elements (c4model.com); Code has a
- * shape per language, for C4's code level; Network the devices of a network drawing. They are all boxes: any of them stands anywhere, holds
+ * shape per language, for C4's code level; UML the classifiers of a class diagram; Network the devices of a network drawing. They are all boxes: any of them stands anywhere, holds
  * any other and can be opened.
  */
 export const SHAPE_LIBRARIES: ShapeLibrary[] = [
@@ -128,6 +142,11 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
       })),
       { kind: 'code', label: OTHER_LANGUAGE, about: 'Any other language: say what it is in your own words' },
     ],
+  },
+  {
+    name: 'UML',
+    about: 'A class diagram: classes with their attributes and operations',
+    shapes: UML_CLASSIFIERS.map((metaclass) => ({ kind: 'box' as const, label: CLASSIFIER_LABEL[metaclass], about: UML_ABOUT[metaclass], uml: metaclass })),
   },
   {
     name: 'Network',

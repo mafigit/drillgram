@@ -15,6 +15,7 @@ task touches.
 | Publishing | [docs/agents/publishing.md](docs/agents/publishing.md) | The work is on GitHub and public at once: `bin/pre-push` guards every push. Nothing private in a file, a message or a commit's address |
 | Licences | [docs/agents/licences.md](docs/agents/licences.md) | Apache-2.0; every file, npm package and crate is checked against a list. A new folder or a file from elsewhere must be declared |
 | C4 model | [docs/agents/c4.md](docs/agents/c4.md) | C4 is a shape library, not the model's rules: everything is a box. Then: c4model.com is the reference: abstractions, diagram scopes, notation, open gaps |
+| UML | [docs/agents/uml.md](docs/agents/uml.md) | A typed layer on the box model: `uml` data on boxes and connections, checked for form only; a view's notation is a hint |
 | Layout engine | [docs/agents/layout-engine.md](docs/agents/layout-engine.md) | Rust port of TALA in `packages/layout`, MPL-2.0; record TALA's answers before porting |
 | User journeys | [docs/journeys.md](docs/journeys.md) | J1 to J82, each with an e2e test; journey test first |
 | Workflow | [docs/agents/workflow.md](docs/agents/workflow.md) | Issue is the spec, PR lists tests, leave issues still in design alone; every diagram feature is an MCP tool too |

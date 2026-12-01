@@ -1,6 +1,7 @@
 import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { Edge, Node } from '@xyflow/vue'
-import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, TableColumn } from '@drillgram/model'
+import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
+import type { EndsForm, RelationshipKind } from './umlForm'
 
 /** A model object as Vue Flow draws it. */
 export type ObjectNode = Node<
@@ -26,6 +27,8 @@ export type ObjectNode = Node<
     fill?: FillColour
     /** A deployment node's instance count, without the "x" (J84). */
     instances?: string
+    /** What it is in UML (J89): drawn as UML draws a classifier, with its compartments. */
+    uml?: UmlElement
   },
   'object'
 >
@@ -40,6 +43,8 @@ export type ConnectionEdge = Edge<
     colour?: LineColour
     /** Dashed or dotted; solid without (J85). */
     line?: LineStyle
+    /** What it is in UML (J89): its ends are drawn as UML draws them. */
+    uml?: UmlConnection
     /** The points the connector runs through, from the layout engine. */
     route?: readonly { x: number; y: number }[]
     /** The top-left corner of the label's box on that route, from the layout engine. */
@@ -91,6 +96,11 @@ export interface CanvasActions {
   setLine: (line: LineStyle | undefined) => void
   /** Open the hints (J87): a marker on a card or a line was pressed. */
   showHints: () => void
+  /** What kind of UML relationship it is (J89), `''` none, and a way to make it another, at once. */
+  labelKind: ComputedRef<RelationshipKind | ''>
+  setKind: (kind: RelationshipKind | '') => void
+  /** The multiplicities and roles at its ends, as typed: saved with the label. */
+  newEnds: Ref<EndsForm>
 }
 
 export const CANVAS_ACTIONS: InjectionKey<CanvasActions> = Symbol('canvas actions')

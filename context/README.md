@@ -228,6 +228,22 @@ Project started 2026-11-03.
   interface, trait or protocol, and under a line its members: fixed-width, from the left, a
   `---` line between fields and methods. The SVG and PNG export draw the same. D2 keeps it;
   Mermaid writes a component.
+- UML class diagram (J89, 2026-12-01; the first of the UML slices, [uml](../docs/agents/uml.md)):
+  UML is a typed layer on the boxes, not a model of its own. A box or a connection may carry
+  `uml` data (a classifier with its attributes, operations and literals; a relationship with its
+  ends), whatever its kind: a C4 container can be a class, a piece of code becomes one in its
+  form. `validateWorkspace` checks only the form of the data; UML's rules will be hints. A view
+  may have a notation ("UML class diagram", the select beside its tabs): "Add shape" opens on
+  the library "UML" (Class, Interface, Enumeration, Data Type), and the Mermaid export writes a
+  `classDiagram`, which the import reads back (the view it lands on takes the notation). The
+  form has a row per feature as UML writes it (`+place(items: Item [*]): Order`); the card is a
+  classifier box with its keywords, its name (slanted when abstract) and a compartment each. A
+  connection's form has "UML relationship" (association, aggregation, composition,
+  generalization, realization, dependency) and, for an association, a multiplicity and a role at
+  each end; the line is drawn with UML's ends (`canvas/umlEnds.ts`), and the key lists them. An
+  agent does all of it (`uml` on the box and relationship tools, `set_view_notation`). Not yet:
+  the SVG and PNG draw a classifier as a plain card and the line with no ends; D2 and PlantUML
+  write no class diagram; Mermaid has no role names.
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that
@@ -565,7 +581,7 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11, J13, J15, J17 and J18 to J88 are real tests. J6, J8, J10,
+- Journeys J1 to J5, J7, J9, J11, J13, J15, J17 and J18 to J89 are real tests. J6, J8, J10,
   J12, J14 and J16 are still `test.fixme`.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace

@@ -1,6 +1,8 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
 import type { BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
+import { copyUml, isViewNotation, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem } from '../uml/model'
+import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 
 export interface Point {
   x: number
@@ -104,6 +106,12 @@ export interface View {
    * connections of the model (`connections` stays empty). Absent on any other view.
    */
   flow?: Flow
+  /**
+   * The notation the view is drawn in, as a hint (a UML class diagram): it picks the shape library
+   * "Add shape" opens on, the rules hints are given by and the dialect the export writes. It never
+   * limits what the view holds. Absent: boxes, as ever.
+   */
+  notation?: ViewNotation
 }
 
 /** What a flow tells: its steps, in their order. */
@@ -360,6 +368,8 @@ export interface ObjectDetails {
   icons?: string[]
   /** Deployment nodes only: how many instances it runs ("1..10", J84); `''` for none. */
   instances?: string
+  /** What it is in UML (a class, an interface), tidied as `tidyUmlElement` does; `null` for nothing in UML any more. */
+  uml?: UmlElement | null
 }
 
 /** Icons as `setObjectIcons` takes them: names of icons, each once, `MAX_ICONS` at most. */
@@ -421,6 +431,7 @@ export function addObject(
   const shape = canHaveShape(kind) && isBoxShape(details.shape) ? details.shape : undefined
   const room = isSize(size) ? size : shape === 'stickyNote' ? STICKY_NOTE : undefined
   const columns = shape === 'table' ? tidyColumns(details.columns) : []
+  const uml = tidyUmlElement(details.uml)
   // A sticky note is its text alone: no icons.
   const icons = shape !== 'stickyNote' && validIcons(details.icons) ? details.icons : []
   const object: ModelObject = {
@@ -434,6 +445,7 @@ export function addObject(
     ...(canBeExternal(kind) && details.external === true && { external: true }),
     ...(shape !== undefined && { shape }),
     ...(columns.length > 0 && { columns }),
+    ...(uml !== undefined && { uml }),
     ...(icons.length > 0 && { icons: [...icons] }),
   }
   // On the view inside an object, its parts fill the grid by themselves: the neighbours that
@@ -465,6 +477,7 @@ export function copyObject(ws: Workspace, viewId: string, objectId: string, at?:
     name,
     ...(object.icons && { icons: [...object.icons] }),
     ...(object.columns && { columns: object.columns.map((column) => ({ ...column })) }),
+    ...(object.uml && { uml: copyUml(object.uml) }),
   }
   const size = cardSize(view, objectId)
   const from = view.positions[objectId]!
@@ -773,7 +786,7 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
   const object = ws.model.objects.find((o) => o.id === objectId)
   const trimmed = name.trim()
   if (!object || trimmed === '') return ws
-  const { description: _d, technology: _t, external: _e, shape: _s, columns: _c, instances: _i, fill, ...rest } = object
+  const { description: _d, technology: _t, external: _e, shape: _s, columns: _c, instances: _i, uml: _u, fill, ...rest } = object
   const description = details.description === undefined ? object.description : details.description.trim()
   const technology =
     details.technology === undefined || !hasTechnology(object.kind) ? object.technology : details.technology.trim()
@@ -786,6 +799,8 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
     details.shape === '' ? undefined : isBoxShape(details.shape) && canHaveShape(object.kind) ? details.shape : object.shape
   // Columns are a table's: said, they are the new ones; not said, they stay; no table, none.
   const columns = shape !== 'table' ? [] : details.columns === undefined ? (object.columns ?? []) : tidyColumns(details.columns)
+  // Said, what it is in UML now (`null`: nothing); not said, as it was.
+  const uml = details.uml === undefined ? object.uml : tidyUmlElement(details.uml)
   const changed: ModelObject = {
     ...rest,
     name: trimmed,
@@ -795,12 +810,14 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
     ...(external === true && { external: true }),
     ...(shape !== undefined && { shape }),
     ...(columns.length > 0 && { columns }),
+    ...(uml !== undefined && { uml }),
     // A yellow note that becomes another shape is filled yellow, as it looked.
     ...(fill !== undefined ? { fill } : isStickyNote(object) && shape !== 'stickyNote' ? { fill: 'yellow' as const } : {}),
   }
   const same =
     changed.fill === object.fill &&
     sameColumns(changed.columns, object.columns) &&
+    sameUml(changed.uml, object.uml) &&
     changed.shape === object.shape &&
     changed.name === object.name &&
     changed.description === object.description &&
@@ -1334,6 +1351,7 @@ export function addView(ws: Workspace, likeViewId: string, name: string, copy: b
     ...(copy && like.sizes && { sizes: structuredClone(like.sizes) }),
     ...(copy && like.groups && { groups: structuredClone(like.groups) }),
     ...(copy && like.attached && { attached: { ...like.attached } }),
+    ...(copy && like.notation && { notation: like.notation }),
   }
   return { ...ws, views: [...ws.views, view] }
 }
@@ -1715,13 +1733,16 @@ export function connect(
   from: string,
   to: string,
   label?: string,
+  /** What it is in UML, when it is drawn as a UML relationship (`tidyUmlConnection`). */
+  uml?: UmlConnection,
 ): Workspace {
   const view = findView(ws, viewId)
   if (!view || !connectable(ws, viewId, from, to)) return ws
   const taken = new Set(ws.model.connections.map((c) => c.id))
   let n = taken.size + 1
   while (taken.has(`c${n}`)) n++
-  const connection = withLabel({ id: `c${n}`, from, to }, label)
+  const typed = tidyUmlConnection(uml)
+  const connection = withLabel({ id: `c${n}`, from, to, ...(typed && { uml: typed }) }, label)
   return {
     model: { ...ws.model, connections: [...ws.model.connections, connection] },
     views: replaceView(ws, { ...view, connections: [...view.connections, connection.id] }),
@@ -1759,6 +1780,28 @@ export function setConnectionColour(ws: Workspace, connectionId: string, colour:
   const { colour: _old, ...rest } = old
   const changed: Connection = colour === undefined ? rest : { ...rest, colour }
   return { ...ws, model: { ...ws.model, connections: ws.model.connections.map((c) => (c === old ? changed : c)) } }
+}
+
+/**
+ * Say what a connection is in UML (an association with its ends, a generalization), as
+ * `tidyUmlConnection` keeps it; `undefined`: nothing in UML any more.
+ */
+export function setConnectionUml(ws: Workspace, connectionId: string, uml: UmlConnection | undefined): Workspace {
+  const old = ws.model.connections.find((c) => c.id === connectionId)
+  if (!old) return ws
+  const typed = tidyUmlConnection(uml)
+  if (sameUml(typed, old.uml)) return ws
+  const { uml: _old, ...rest } = old
+  const changed: Connection = typed === undefined ? rest : { ...rest, uml: typed }
+  return { ...ws, model: { ...ws.model, connections: ws.model.connections.map((c) => (c === old ? changed : c)) } }
+}
+
+/** Give a view a notation (a UML class diagram), or none (`undefined`): a hint, see `View.notation`. */
+export function setViewNotation(ws: Workspace, viewId: string, notation: ViewNotation | undefined): Workspace {
+  const view = findView(ws, viewId)
+  if (!view || view.notation === notation || (notation !== undefined && !isViewNotation(notation))) return ws
+  const { notation: _old, ...rest } = view
+  return { ...ws, views: replaceView(ws, notation === undefined ? rest : { ...rest, notation }) }
 }
 
 /** Draw a connection's line dashed or dotted (J85); `undefined`: solid again. */
@@ -1847,7 +1890,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
 
   const relationships: Relationship[] = []
   const seen = new Set<string>()
-  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle }) => {
+  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle; uml?: UmlConnection }) => {
     const relationship: Relationship = {
       from,
       to,
@@ -1855,6 +1898,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
       ...(connection.technology !== undefined && { technology: connection.technology }),
       ...(connection.colour !== undefined && { colour: connection.colour }),
       ...(connection.line !== undefined && { line: connection.line }),
+      ...(connection.uml !== undefined && { uml: connection.uml }),
     }
     const key = JSON.stringify(relationship)
     if (seen.has(key)) return
@@ -1890,6 +1934,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     title: viewTitle(ws, viewId),
     elements,
     relationships: relationships.map((r) => ({ ...r, from: idOf(r.from), to: idOf(r.to) })),
+    ...(view.notation !== undefined && { notation: view.notation }),
     ...(boundaryKind && {
       boundary: { id: idOf(scope!.id), kind: boundaryKind, name: scope!.name, members: members.map((o) => idOf(o.id)) },
     }),
@@ -1963,6 +2008,7 @@ export function importDiagram(
       ...(element.shape !== undefined && { shape: element.shape }),
       ...(element.columns !== undefined && { columns: element.columns.map((column) => ({ ...column })) }),
       ...(element.fill !== undefined && !(element.fill === 'yellow' && element.shape === 'stickyNote') && { fill: element.fill }),
+      ...(tidyUmlElement(element.uml) && { uml: tidyUmlElement(element.uml) }),
     })
   }
   let next = ws.model.connections.length + 1
@@ -1982,6 +2028,7 @@ export function importDiagram(
         ...(r.technology !== undefined && { technology: r.technology }),
         ...(r.colour !== undefined && { colour: r.colour }),
         ...(r.line !== undefined && { line: r.line }),
+        ...(tidyUmlConnection(r.uml) && { uml: tidyUmlConnection(r.uml) }),
       },
     ]
   })
@@ -2018,7 +2065,9 @@ export function importDiagram(
       .map((c) => c.id)
     return { ...shown, connections: [...shown.connections, ...added] }
   }
-  result = { ...result, views: replaceView(result, show(view, (id) => places[byNew.get(id) ?? ''])) }
+  // A class diagram brought onto a view without a notation makes it one: its export writes it back so.
+  const shown = show(view, (id) => places[byNew.get(id) ?? ''])
+  result = { ...result, views: replaceView(result, diagram.notation !== undefined && view.notation === undefined && !view.flow ? { ...shown, notation: diagram.notation } : shown) }
   // Every new box that has something inside gets its diagram, with those cards on it.
   const holders = [
     ...(ownFrame && frame !== undefined ? [frame] : []),
@@ -2234,6 +2283,10 @@ export function validateWorkspace(ws: Workspace): void {
       const problem = columnsProblem(object.columns)
       if (problem) throw new DiagramFormatError(`Object ${object.id}: ${problem} (columns)`)
     }
+    if (object.uml !== undefined) {
+      const problem = umlElementProblem(object.uml)
+      if (problem) throw new DiagramFormatError(`Object ${object.id}: ${problem} (UML)`)
+    }
   }
 
   const connections = new Map<string, Connection>()
@@ -2249,6 +2302,10 @@ export function validateWorkspace(ws: Workspace): void {
     }
     if (connection.line !== undefined && !isLineStyle(connection.line)) {
       throw new DiagramFormatError(`Connection ${connection.id} has an unknown line: ${String(connection.line)}`)
+    }
+    if (connection.uml !== undefined) {
+      const problem = umlConnectionProblem(connection.uml)
+      if (problem) throw new DiagramFormatError(`Connection ${connection.id}: ${problem} (UML)`)
     }
     connections.set(connection.id, connection)
   }
@@ -2298,6 +2355,9 @@ export function validateWorkspace(ws: Workspace): void {
       throw new DiagramFormatError(`View ${view.id} has an invalid name`)
     }
     if (view.id === ROOT_VIEW_ID && view.name !== undefined) throw new DiagramFormatError('The Overview has no name of its own')
+    if (view.notation !== undefined && !isViewNotation(view.notation)) {
+      throw new DiagramFormatError(`View ${view.id} has an unknown notation: ${String(view.notation)}`)
+    }
     if (view.name === undefined && ws.views.some((v) => v !== view && v.scope === view.scope && v.name === undefined)) {
       throw new DiagramFormatError(`${view.scope ?? 'The Overview'} has more than one first view`)
     }

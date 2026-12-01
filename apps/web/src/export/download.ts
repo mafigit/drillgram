@@ -1,5 +1,5 @@
 import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
-import { d2Format, mermaidFormat, sequenceAsD2, sequenceAsMermaid, writableAsMermaid, writeDiagramFile } from '@drillgram/model'
+import { d2Format, mermaidClassFormat, mermaidFormat, sequenceAsD2, sequenceAsMermaid, writableAsMermaid, writeDiagramFile } from '@drillgram/model'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import { iconUrl } from '../composables/useTechIcons'
 import { diagramSvg } from './svg'
@@ -117,6 +117,8 @@ export function save(blob: Blob, name: string): void {
  */
 export function textOf(diagram: Diagram, format: 'mermaid' | 'd2', sequence?: FlowSequence): string {
   if (sequence) return format === 'mermaid' ? sequenceAsMermaid(sequence) : sequenceAsD2(sequence)
+  // A view drawn as a UML class diagram is written as one in Mermaid (J89).
+  if (format === 'mermaid' && diagram.notation === 'umlClass') return mermaidClassFormat.serialize(diagram)
   return format === 'mermaid' ? mermaidFormat.serialize(writableAsMermaid(diagram)) : d2Format.serialize(diagram)
 }
 

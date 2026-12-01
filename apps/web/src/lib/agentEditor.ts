@@ -22,7 +22,7 @@ import {
   ruleSetsOf,
   viewTitle,
 } from '@drillgram/model'
-import type { Diagram, ElementKind, ObjectDetails, Point, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Diagram, ElementKind, ObjectDetails, Point, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
 import { fileName, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
@@ -98,8 +98,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
   }
 
   /** A flow (J13) is a view of its own kind: it tells numbered steps. */
-  function viewSummary({ id, name, scope, flow }: View) {
-    return { id, name, scope, title: viewTitle(editor.workspace(), id), kind: flow ? 'flow' : 'view' }
+  function viewSummary({ id, name, scope, flow, notation }: View) {
+    return { id, name, scope, title: viewTitle(editor.workspace(), id), kind: flow ? 'flow' : 'view', ...(notation && { notation }) }
   }
 
   /** The steps of a flow, numbered, each with its relationship and its ends in its direction. */
@@ -190,15 +190,18 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return { view: viewSummary(editor.view()) }
     }
     case 'add_box': {
-      const { kind, name, at, ...details } = tool.args
+      const { kind, name, at, uml, ...rest } = tool.args
       const before = new Set(Object.keys(view.positions))
+      // What it is in UML is tidied as the model keeps it (false flags, empty lists left out).
+      const details: ObjectDetails = { ...rest, ...(uml && { uml: uml as UmlElement }) }
       return commit(editor.addBox(kind, name, details, at), () => ({
         id: editor.showAdded(before), name, kind,
       }))
     }
     case 'edit_box': {
-      const { box_id: id, name, ...details } = tool.args
+      const { box_id: id, name, uml, ...rest } = tool.args
       const old = box(id)
+      const details: ObjectDetails = { ...rest, ...(uml !== undefined && { uml: uml as UmlElement | null }) }
       return commit(editor.editBox(id, name ?? old.name, details))
     }
     case 'delete_boxes':
@@ -286,18 +289,29 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return commit({ type: 'objectIconsSet', object: id, icons })
     }
     case 'add_relationship': {
-      const { from, to, label, technology } = tool.args
+      const { from, to, label, technology, uml } = tool.args
       if (!connectable(workspace, viewId, from, to)) {
         throw new Error('These boxes cannot be connected on this view. Check the diagram and their IDs.')
       }
-      return commit({ type: 'connected', view: viewId, from, to, label, technology }, () => ({
+      return commit({ type: 'connected', view: viewId, from, to, label, technology, ...(uml && { uml: uml as UmlConnection }) }, () => ({
         ...editor.workspace().model.connections.at(-1)!,
       }))
     }
     case 'edit_relationship': {
-      const { relationship_id: id, label, technology } = tool.args
+      const { relationship_id: id, label, technology, uml } = tool.args
       const old = relationship(id)
-      return commit({ type: 'connectionLabelled', connection: id, label: label ?? old.label ?? '', technology })
+      // Its label and what it is in UML are a change each.
+      const labelled = uml === undefined || label !== undefined || technology !== undefined
+        ? await commit({ type: 'connectionLabelled', connection: id, label: label ?? old.label ?? '', technology })
+        : { changed: false }
+      if (uml === undefined) return labelled
+      const typed = await commit({ type: 'connectionTyped', connection: id, ...(uml && { uml: uml as UmlConnection }) })
+      return { changed: labelled.changed === true || typed.changed === true }
+    }
+    case 'set_view_notation': {
+      const { notation } = tool.args
+      await commit({ type: 'viewNotationSet', view: viewId, ...(notation !== 'none' && { notation }) })
+      return { view: viewSummary(editor.view()) }
     }
     case 'set_relationship_color': {
       const { relationship_id: id, color } = tool.args

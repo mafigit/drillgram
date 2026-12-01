@@ -1,9 +1,10 @@
-import { CARD, STICKY_NOTE } from '@drillgram/model'
-import type { BoxShape, ElementKind, Size, TableColumn } from '@drillgram/model'
+import { CARD, STICKY_NOTE, printAttribute, printOperation } from '@drillgram/model'
+import type { BoxShape, ElementKind, Size, TableColumn, UmlElement } from '@drillgram/model'
 import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
 import { cardType } from './kinds'
 import { boxShape } from './shapes'
+import { umlKeywords } from './umlForm'
 
 /** A card grows with its text up to this height, in canvas pixels; longer text scrolls inside it. */
 export const MAX_CARD_HEIGHT = 480
@@ -22,6 +23,8 @@ export interface CardText {
   shape?: BoxShape | ''
   /** The columns of a table: a row each. As its form has them or as the model does. */
   columns?: readonly Pick<TableColumn, 'name'>[]
+  /** What it is in UML (J89): a classifier is laid out with its compartments, unless it has an outline. */
+  uml?: UmlElement
 }
 
 /**
@@ -34,7 +37,7 @@ export function cardRoom(card: CardText): Size {
   // A sticky note keeps its size; longer text scrolls in it (J69).
   if (card.shape === 'stickyNote') return STICKY_NOTE
   if (typeof document === 'undefined') return CARD
-  if (card.shape !== 'table' && !card.description) return CARD
+  if (card.shape !== 'table' && !isUml(card) && !card.description) return CARD
   const probe = probeFor(card, CARD)
   document.body.append(probe.box)
   const needed = probe.box.offsetHeight + probe.air
@@ -72,8 +75,12 @@ interface Probe {
   type?: HTMLElement
 }
 
+/** Whether a card is drawn as a UML classifier: it has UML data and no outline of its own. */
+const isUml = (card: CardText): card is CardText & { uml: UmlElement } => card.uml !== undefined && !card.shape
+
 function probeFor(card: CardText, size: Size): Probe {
   if (card.shape === 'table') return tableProbe(card, size)
+  if (isUml(card)) return umlProbe(card, size)
   if (card.kind === 'code') return codeProbe(card, size)
   const type = cardType({ kind: card.kind, technology: card.technology, external: card.external === true })
   // An icon node's icon stands over the name, in the room its outline keeps (shapes.ts).
@@ -187,4 +194,45 @@ function tableProbe(card: CardText, size: Size): Probe {
   }
   // To the pixel: four rows fit the usual card, and no row's height is left empty under the last.
   return { box: probe, air: 0, name, type: line }
+}
+
+/**
+ * The same for a UML classifier (J89): its keywords, its name, a compartment per list of
+ * features, its text under them (`.object-card.is-uml` in main.css lays out these classes).
+ */
+function umlProbe(card: CardText & { uml: UmlElement }, size: Size): Probe {
+  const code = card.kind === 'code'
+  const probe = el('div', `object-card is-uml${code ? ' is-code' : ''}`)
+  probe.setAttribute('aria-hidden', 'true')
+  probe.style.cssText = `position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none;box-sizing:border-box;width:${size.width}px;border:1px solid transparent;display:flex;flex-direction:column`
+  const body = el('div', 'card-body flex w-full flex-col')
+  const keywords = umlKeywords(card.uml)
+  if (keywords.length > 0) body.append(el('p', 'card-uml-keywords', keywords.map((keyword) => `«${keyword}»`).join(' ')))
+  const nameRow = el('div', 'card-name-row relative w-full shrink-0')
+  if (code) nameRow.append(el('span', 'code-badge', 'C'))
+  const name = el('strong', 'card-name line-clamp-2 block text-[15px] leading-tight font-semibold', card.name)
+  nameRow.append(name)
+  body.append(nameRow)
+  const compartment = (rows: string[]) => {
+    const list = el('ul', 'card-compartment')
+    for (const row of rows) list.append(el('li', '', row))
+    body.append(list)
+  }
+  const { uml } = card
+  if (uml.metaclass === 'Enumeration' || uml.literals?.length) compartment(uml.literals ?? [])
+  compartment((uml.attributes ?? []).map((attribute) => printAttribute(attribute, { marks: false })))
+  compartment((uml.operations ?? []).map((operation) => printOperation(operation, { marks: false })))
+  if (card.description?.trim()) {
+    const text = el('div', `card-text w-full text-[11px] leading-snug${code ? ' is-code' : ''}`)
+    text.innerHTML = renderMarkdown(card.description)
+    body.append(text)
+  }
+  probe.append(body)
+  const type = cardType({ kind: card.kind, technology: card.technology, external: card.external === true })
+  let line: HTMLElement | undefined
+  if (type) {
+    line = el('span', 'card-type w-full truncate font-mono text-[10px] leading-tight', type)
+    probe.append(line)
+  }
+  return { box: probe, air: 2, name, type: line }
 }

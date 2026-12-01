@@ -2,12 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { ShapesIcon } from '@lucide/vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
-import type { BoxShape, ElementKind } from '@drillgram/model'
+import type { BoxShape, ElementKind, UmlClassifier, ViewNotation } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { iconUrl, useTechIcons } from '../composables/useTechIcons'
 import { Input } from '@/components/ui/input'
-import { KIND_ICON, SHAPE_LIBRARIES, iconLibraries, searchShapes } from './canvas/kinds'
+import { KIND_ICON, NOTATION_LIBRARY, SHAPE_LIBRARIES, iconLibraries, searchShapes } from './canvas/kinds'
 import type { FoundShape } from './canvas/kinds'
 import { rememberShape } from './canvas/recentShapes'
 import ShapeGlyph from './canvas/ShapeGlyph.vue'
@@ -19,16 +19,22 @@ import { startToolDrag } from '../composables/useToolDrag'
 const props = defineProps<{
   /** The shapes the open diagram can hold. */
   kinds: ElementKind[]
+  /** The notation of the open view (J89): it opens on that notation's library. */
+  notation?: ViewNotation
 }>()
-const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string] }>()
+const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlClassifier] }>()
 
 const open = ref(false)
+/** The library of the view's notation, while no other tab was picked since the picker opened. */
+const notationTab = ref<string>()
 // The clouds' libraries (J76) are made from the icon library, which is large: it loads when the
 // picker is first opened, and the libraries are there as soon as it has.
 const opened = ref(false)
 const cloudIcons = computed(() => (opened.value ? useTechIcons().value : new Map()))
 watch(open, (now) => {
   if (now) opened.value = true
+  // A view drawn in a notation opens on its library; another tab picked is taken from then on.
+  if (now) notationTab.value = props.notation && NOTATION_LIBRARY[props.notation]
 })
 // With a finger the search waits for a tap: a keyboard that came by itself would cover the shapes.
 const touch = useTouch()
@@ -48,8 +54,9 @@ function storedTab(): string | undefined {
 }
 const chosen = ref(storedTab())
 const tab = computed({
-  get: () => libraries.value.find((library) => library.name === chosen.value)?.name ?? libraries.value[0]?.name ?? '',
+  get: () => libraries.value.find((library) => library.name === (notationTab.value ?? chosen.value))?.name ?? libraries.value[0]?.name ?? '',
   set: (name: string) => {
+    notationTab.value = undefined
     chosen.value = name
     try {
       window.localStorage.setItem(TAB_KEY, name)
@@ -68,7 +75,7 @@ function pick(shape: FoundShape) {
   open.value = false
   query.value = ''
   rememberShape(shape)
-  emit('pick', shape.kind, shape.technology, shape.shape, shape.icon)
+  emit('pick', shape.kind, shape.technology, shape.shape, shape.icon, shape.uml)
 }
 
 /**

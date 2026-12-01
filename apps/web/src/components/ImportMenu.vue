@@ -22,7 +22,7 @@ const props = defineProps<{
 const FORMATS: { format: DiagramFormat; hint: string; accept: string; icon: typeof FileCodeIcon; example: string }[] = [
   {
     format: mermaidFormat,
-    hint: 'A C4 diagram or a flowchart',
+    hint: 'A C4, flowchart or class diagram',
     accept: '.mmd,.mermaid,.md,.txt',
     icon: FileCodeIcon,
     example: 'C4Context\n  Person(customer, "Customer")\n  System(shop, "Online Shop")\n  Rel(customer, shop, "Places orders in")',

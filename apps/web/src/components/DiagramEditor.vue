@@ -75,8 +75,15 @@ import {
   findUsages,
   findViewInside,
   impactText,
+  NOTATION_LABEL,
+  VIEW_NOTATIONS,
+  isViewNotation,
+  sameUml,
+  tidyUmlElement,
 } from '@drillgram/model'
-import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, Size, UmlClassifier, UmlConnection, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import { emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
+import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -345,7 +352,7 @@ function open(objectId: string) {
 // does, its technology (containers and components) and whether it is ours (people and systems).
 const addingKind = ref<ElementKind | null>(null)
 const newName = ref('')
-const newDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[] }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [] })
+const newDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [], uml: emptyUmlForm() })
 
 /** Where the next card is wanted: the point the quick menu was opened at. The usual place without. */
 const addingAt = ref<Point>()
@@ -354,7 +361,7 @@ const addingIcon = ref<string>()
 /** The point of the diagram a button of the toolbar was dragged to: the new card's middle. */
 const droppedAt = ref<Point>()
 
-function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string) {
+function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlClassifier) {
   if (!at) floatAt.value = undefined
   addingKind.value = kind
   addingAt.value = at
@@ -364,7 +371,7 @@ function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxS
   droppedAt.value = undefined
   newName.value = ''
   // Code starts as Go's most usual thing unless a language was picked: the form says which.
-  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), instances: '', external: false, shape, columns: [] }
+  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), instances: '', external: false, shape, columns: [], uml: emptyUmlForm(uml) }
 }
 
 /** The card that was just put on the diagram, so the canvas can bring it into view. */
@@ -557,11 +564,19 @@ const floatStyle = computed(() => {
   const at = floatAt.value
   if (!at) return undefined
   const within = (value: number, room: number) => Math.max(8, Math.min(value, room - 8))
+  const top = within(at.y - 28, window.innerHeight - FLOAT.height)
   return {
     left: `${within(at.x - FLOAT.width / 2, window.innerWidth - FLOAT.width)}px`,
-    top: `${within(at.y - 28, window.innerHeight - FLOAT.height)}px`,
+    top: `${top}px`,
+    // A form taller than the room under it (a UML class's compartments, J89) scrolls in itself.
+    ...floatRoom(top),
   }
 })
+
+/** The height a floating form may take from where it stands: the window's, less a margin; it scrolls inside. */
+function floatRoom(top: number) {
+  return { maxHeight: `calc(100dvh - ${top + 8}px)`, overflowY: 'auto' as const }
+}
 
 /** Leave the form or the list without adding anything. */
 function stopAdding() {
@@ -582,7 +597,7 @@ function onQuickMenuPick(key: string, at: Point) {
     pickingExisting.value = true
   } else if (shape) {
     rememberShape(shape)
-    startAdding(shape.kind, corner, shape.technology, shape.shape, shape.icon)
+    startAdding(shape.kind, corner, shape.technology, shape.shape, shape.icon, shape.uml)
   }
 }
 
@@ -608,7 +623,7 @@ function addBoxEvent(kind: ElementKind, given: string, details: ObjectDetails, w
   // A sticky note is its text alone, named by its first line (J69).
   const name = details.shape === 'stickyNote' ? noteTitle(details.description ?? '') : given
   // The card is as tall as its text needs (Markdown): measured here, kept with the change.
-  const room = cardRoom({ name, kind, ...details, icons: 0 })
+  const room = cardRoom({ name, kind, ...details, uml: tidyUmlElement(details.uml), icons: 0 })
   const size = room === CARD ? undefined : room
   const at = middle ? droppedPlace(middle, room, details.shape === 'stickyNote') : wanted && size ? freePlaceNear(wanted, size) : wanted
   return { type: 'objectAdded', view: viewId.value, kind, name, details, at, ...(size && { size }) }
@@ -643,7 +658,9 @@ function commitAdding() {
   if (kind) {
     // A shape of a cloud's library starts with its icon (J76).
     const icons = addingIcon.value ? [addingIcon.value] : undefined
-    const event = addBoxEvent(kind, newName.value, { ...newDetails.value, ...(icons && { icons }) }, addingAt.value, droppedAt.value)
+    // What it is in UML (J89), from the rows of its form.
+    const uml = umlOfForm(newDetails.value.uml) ?? undefined
+    const event = addBoxEvent(kind, newName.value, { ...newDetails.value, uml, ...(icons && { icons }) }, addingAt.value, droppedAt.value)
     const id = addToView(event)
     // A note let go on a card sticks on it (J69), as one dragged there does.
     const to = event.type === 'objectAdded' ? event.at : undefined
@@ -701,6 +718,8 @@ watch(viewId, () => {
 const labelling = ref<string | null>(null)
 const newLabel = ref('')
 const newTechnology = ref('')
+/** The multiplicities and roles at the ends of the connection whose form is open (J89). */
+const newEnds = ref<EndsForm>(endsFormOf(undefined))
 
 function onConnect(connection: Connection) {
   // On a flow a drawn line picks the connection for the next step (J13).
@@ -721,6 +740,7 @@ function onConnect(connection: Connection) {
   labelling.value = view.value.connections.at(-1) ?? null
   newLabel.value = ''
   newTechnology.value = ''
+  newEnds.value = endsFormOf(undefined)
 }
 
 // A double-click on a connector opens its label as it is, to change it or to delete the
@@ -743,6 +763,7 @@ function onCanvasDoubleClick(event: MouseEvent) {
   if (!connection) return
   newLabel.value = connection.label ?? ''
   newTechnology.value = connection.technology ?? ''
+  newEnds.value = endsFormOf(connection.uml)
   labelling.value = connection.id
 }
 
@@ -750,7 +771,7 @@ function onCanvasDoubleClick(event: MouseEvent) {
 // corner. Saving is one change.
 const editing = ref<{ id: string; kind: ElementKind; at: Point }>()
 const editName = ref('')
-const editDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[] }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [] })
+const editDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [], uml: emptyUmlForm() })
 
 function startEditing(objectId: string, at: Point) {
   if (locked.value) return
@@ -764,6 +785,7 @@ function startEditing(objectId: string, at: Point) {
     external: object.external === true,
     shape: object.shape ?? '',
     columns: (object.columns ?? []).map((column) => ({ name: column.name, type: column.type ?? '', key: column.key ?? '' })),
+    uml: umlFormOf(object.uml),
   }
   editing.value = { id: objectId, kind: object.kind, at }
 }
@@ -771,7 +793,8 @@ function startEditing(objectId: string, at: Point) {
 function commitEditing() {
   const now = editing.value
   editing.value = undefined
-  if (now) saveEdit(now.id, editName.value, { ...editDetails.value })
+  const before = workspace.value.model.objects.find((o) => o.id === now?.id)?.uml
+  if (now) saveEdit(now.id, editName.value, { ...editDetails.value, uml: umlOfForm(editDetails.value.uml, before) })
 }
 
 /** Change what a card says, as one change, and with it the room the card has for its text. */
@@ -789,7 +812,9 @@ function editBoxEvent(objectId: string, given: string, details: ObjectDetails): 
   // A table's rows are text of the card too, and a card that becomes or stops being a table
   // is laid out another way.
   const shape = details.shape ?? object?.shape
-  const rowsChanged = shape === 'table' || object?.shape === 'table'
+  // So are the compartments of a UML classifier (J89).
+  const uml = details.uml === undefined ? object?.uml : tidyUmlElement(details.uml)
+  const rowsChanged = shape === 'table' || object?.shape === 'table' || !sameUml(uml, object?.uml) || uml !== undefined
   if (object && Object.hasOwn(view.value.positions, objectId) && ((object.description ?? '') !== description.trim() || rowsChanged)) {
     const size = cardRoom({
       columns: details.columns ?? object.columns,
@@ -800,6 +825,7 @@ function editBoxEvent(objectId: string, given: string, details: ObjectDetails): 
       description,
       icons: object.icons?.length ?? 0,
       shape: details.shape ?? object.shape,
+      uml,
     })
     const before = cardSize(view.value, objectId)
     if (size.width !== before.width || size.height !== before.height) {
@@ -831,9 +857,11 @@ const editStyle = computed(() => {
   const at = editing.value?.at
   if (!at) return undefined
   const within = (value: number, room: number) => Math.max(8, Math.min(value, room - 8))
+  const top = within(at.y - 60, window.innerHeight - FLOAT.height)
   return {
     left: `${within(at.x + 8, window.innerWidth - FLOAT.width)}px`,
-    top: `${within(at.y - 60, window.innerHeight - FLOAT.height)}px`,
+    top: `${top}px`,
+    ...floatRoom(top),
   }
 })
 
@@ -845,8 +873,31 @@ function commitLabel() {
       label: newLabel.value,
       technology: newTechnology.value,
     })
+    // The ends of a UML relationship, when they were changed in the form (J89).
+    const before = labelledUml.value
+    const after = before && umlOfKind(relationshipKindOf(before), newEnds.value, before)
+    if (before && after && !sameUml(endsFormOf(after), endsFormOf(before))) {
+      dispatch({ type: 'connectionTyped', connection: labelling.value, uml: after })
+    }
   }
   labelling.value = null
+}
+
+/** What the connection whose form is open is in UML. */
+const labelledUml = computed<UmlConnection | undefined>(() => workspace.value.model.connections.find((c) => c.id === labelling.value)?.uml)
+
+/** Make the connection whose form is open another kind of UML relationship, at once, with the ends typed so far; `''`: none. */
+function setRelationshipKind(kind: RelationshipKind | '') {
+  if (labelling.value === null) return
+  const uml = umlOfKind(kind, newEnds.value, labelledUml.value)
+  dispatch({ type: 'connectionTyped', connection: labelling.value, ...(uml && { uml }) })
+}
+
+// The notation of the view (J89): a hint that picks the library "Add shape" opens on and the
+// dialect the export writes. It never limits what the view holds.
+const notation = computed(() => view.value.notation)
+function setNotation(value: string) {
+  dispatch({ type: 'viewNotationSet', view: viewId.value, ...(isViewNotation(value) && { notation: value }) })
 }
 
 provide(CANVAS_ACTIONS, {
@@ -883,6 +934,9 @@ provide(CANVAS_ACTIONS, {
     if (labelling.value !== null) dispatch({ type: 'connectionLined', connection: labelling.value, ...(line && { line }) })
   },
   showHints: () => openHints(true),
+  labelKind: computed(() => relationshipKindOf(labelledUml.value)),
+  setKind: setRelationshipKind,
+  newEnds,
 })
 
 // Drawing: Vue Flow owns pan, zoom, selection and dragging. The workspace stays the truth: nodes
@@ -934,6 +988,7 @@ function rebuildNodes() {
         external: object.external === true,
         shape: object.shape,
         columns: object.columns,
+        ...(object.uml && { uml: object.uml }),
         // A sticky note is a note, not a box with an inside (J69).
         opens: !isStickyNote(object),
         hasParts: parents.has(object.id),
@@ -1562,8 +1617,8 @@ function onNodeDragStop({ nodes: moved }: NodeDragEvent) {
 function textOf(objectId: string): CardText | undefined {
   const object = workspace.value.model.objects.find((o) => o.id === objectId)
   if (!object) return undefined
-  const { name, kind, description, technology, external, shape, columns } = object
-  return { name, kind, description, technology, external, shape, columns, icons: object.icons?.length ?? 0 }
+  const { name, kind, description, technology, external, shape, columns, uml } = object
+  return { name, kind, description, technology, external, shape, columns, uml, icons: object.icons?.length ?? 0 }
 }
 
 // Resizing (J68): a corner or side of the selected card was pulled. The sides that moved land on
@@ -2038,7 +2093,7 @@ const links = computed(() => {
   const says = (c: { label?: string; technology?: string }) => [c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
-    .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line }))
+    .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml }))
   const lifted = liftedConnections(workspace.value, viewId.value).map((line) => ({
     id: `lifted ${line.from} ${line.to}`,
     from: line.from,
@@ -2046,6 +2101,7 @@ const links = computed(() => {
     label: says(liftedLabel(line)),
     colour: undefined,
     line: undefined,
+    uml: undefined,
   }))
   // A flow (J13): its steps, one line per pair of cards and way round, numbered.
   const steps = flowLines(workspace.value, viewId.value).map((line) => ({
@@ -2055,6 +2111,7 @@ const links = computed(() => {
     label: line.label,
     colour: undefined,
     line: undefined,
+    uml: undefined,
   }))
   return [...own, ...lifted, ...steps]
 })
@@ -2191,20 +2248,23 @@ provide(CANVAS_FADED, computed(() => faded.value.cards))
 
 const edges = computed<ConnectionEdge[]>(() => {
   const name = new Map(workspace.value.model.objects.map((o) => [o.id, o.name]))
-  return links.value.map(({ id, from, to, label, colour, line }) => ({
+  return links.value.map(({ id, from, to, label, colour, line, uml }) => ({
     id,
     source: from,
     target: to,
     type: 'connection',
     label,
     class: faded.value.edges.has(id) ? 'faded' : '',
-    // The line and its arrowhead in the connection's colour, the usual grey without one.
-    markerEnd: {
-      type: MarkerType.ArrowClosed,
-      width: 16,
-      height: 16,
-      color: colour ? `var(--line-${colour})` : 'var(--muted-foreground)',
-    },
+    // The line and its arrowhead in the connection's colour, the usual grey without one. A UML
+    // relationship draws its own ends (J89): a triangle, a diamond, an open arrow or none.
+    ...(!uml && {
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        width: 16,
+        height: 16,
+        color: colour ? `var(--line-${colour})` : 'var(--muted-foreground)',
+      },
+    }),
     // Not focusable: a focusable edge is a `group` named after its ends, like the objects.
     focusable: false,
     ariaLabel: `${name.get(from)} to ${name.get(to)}${label ? `: ${label}` : ''}`,
@@ -2212,6 +2272,7 @@ const edges = computed<ConnectionEdge[]>(() => {
       'data-testid': 'relationship',
       ...(colour && { 'data-colour': colour }),
       ...(line && { 'data-line': line }),
+      ...(uml && { 'data-uml': uml.metaclass }),
       // The line of the flow's step that is being played (J13).
       ...(playedLine.value?.id === id && { 'data-current': 'true' }),
     } as ConnectionEdge['domAttributes'],
@@ -2219,6 +2280,7 @@ const edges = computed<ConnectionEdge[]>(() => {
       labelling: labelling.value === id,
       colour,
       line,
+      ...(uml && { uml }),
       flowing: faded.value.flowing.has(id),
       ...routes.value.get(id),
       ...(hintsHere.value.lines.has(id) && { hints: hintsHere.value.lines.get(id) }),
@@ -2557,10 +2619,21 @@ function exportScene(): Scene {
   }
 }
 
-// The key lists only what is on the diagram.
+// The key lists only what is on the diagram. A box that is a UML classifier is listed as one (J89).
 const keyKinds = computed(() =>
-  KINDS.filter((kind) => nodes.value.some((n) => n.data.kind === kind)),
+  KINDS.filter((kind) => nodes.value.some((n) => n.data.kind === kind && !(kind === 'box' && n.data.uml))),
 )
+
+/** The UML notation on the diagram, for the key (J89): classifiers, each kind of relationship, multiplicities. */
+const umlKey = computed(() => {
+  const relationships = links.value.flatMap((link) => (link.uml ? [{ kind: relationshipKindOf(link.uml) as RelationshipKind, uml: link.uml }] : []))
+  return {
+    classifiers: nodes.value.some((n) => n.data.uml),
+    abstract: nodes.value.some((n) => n.data.uml?.isAbstract),
+    relationships: [...new Set(relationships.map((r) => r.kind))],
+    multiplicities: relationships.some(({ uml }) => uml.source?.multiplicity !== undefined || uml.target?.multiplicity !== undefined),
+  }
+})
 </script>
 
 <template>
@@ -2794,11 +2867,24 @@ const keyKinds = computed(() =>
             >
               <Grid3x3Icon aria-hidden="true" />
             </Button>
+            <!-- A flow tells steps, in no notation of its own. -->
+            <select
+              v-if="!flowView"
+              :value="notation ?? ''"
+              aria-label="Notation"
+              title="The notation this view is drawn in: it picks the shapes offered first and how the export writes it. Any shape still goes anywhere."
+              :disabled="locked"
+              class="form-select text-muted-foreground h-7 w-auto py-0 text-xs"
+              @change="setNotation(($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">Any shapes</option>
+              <option v-for="one in VIEW_NOTATIONS" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
+            </select>
           </Panel>
           <CanvasKey
             :kinds="keyKinds"
             :external="nodes.some((n) => n.data.external)"
-            :relationships="links.length > 0 && !flowView"
+            :relationships="links.some((link) => !link.uml) && !flowView"
             :steps="links.length > 0 && flowView"
             :to-frame="boundaryLinks.length > 0"
             :groups="frameKey.groups"
@@ -2806,6 +2892,7 @@ const keyKinds = computed(() =>
             :group-colours="frameKey.groupColours"
             :line-styles="flowView ? [] : LINE_STYLES.filter((style) => links.some((link) => link.line === style))"
             :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
+            :uml="umlKey"
           />
           <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
@@ -3231,7 +3318,7 @@ const keyKinds = computed(() =>
         />
 
         <template v-else>
-          <ShapePicker :kinds="kinds" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string) => startAdding(kind, undefined, technology, shape, icon)" />
+          <ShapePicker :kinds="kinds" :notation="notation" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlClassifier) => startAdding(kind, undefined, technology, shape, icon, uml)" />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
           <Button
             variant="ghost"

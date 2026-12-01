@@ -1,4 +1,21 @@
-import { MAX_COMMENT, BOX_SHAPES, COLUMN_KEYS, ELEMENT_KINDS, FILL_COLOURS, GROUP_STYLES, LINE_COLOURS, LINE_STYLES, MAX_ICONS, MAX_INSTANCES } from '@drillgram/model'
+import {
+  MAX_COMMENT,
+  BOX_SHAPES,
+  COLUMN_KEYS,
+  ELEMENT_KINDS,
+  FILL_COLOURS,
+  GROUP_STYLES,
+  LINE_COLOURS,
+  LINE_STYLES,
+  MAX_ICONS,
+  MAX_INSTANCES,
+  PARAMETER_DIRECTIONS,
+  UML_AGGREGATIONS,
+  UML_CLASSIFIERS,
+  UML_RELATIONSHIPS,
+  UML_VISIBILITIES,
+  VIEW_NOTATIONS,
+} from '@drillgram/model'
 import { z } from 'zod'
 
 const id = z.string().min(1).max(500)
@@ -19,6 +36,37 @@ const stepText = z.string().trim().min(1).max(1_000)
 const commentText = z.string().trim().min(1).max(MAX_COMMENT)
 /** A step's number in its flow: 1 is the first. */
 const stepNumber = z.number().int().min(1).max(10_000)
+/** UML (J89): what a box or a relationship is in UML, as the workspace keeps it (read_diagram returns the same). */
+const umlText = z.string().trim().min(1).max(200)
+const multiplicity = z.string().trim().min(1).max(40)
+const visibility = z.enum(UML_VISIBILITIES)
+const umlAttribute = z.object({
+  name: umlText, type: umlText.optional(), visibility: visibility.optional(), multiplicity: multiplicity.optional(),
+  defaultValue: umlText.optional(), isStatic: z.boolean().optional(), isReadOnly: z.boolean().optional(), isDerived: z.boolean().optional(),
+})
+const umlOperation = z.object({
+  name: umlText,
+  parameters: z.array(z.object({
+    name: umlText, type: umlText.optional(), direction: z.enum(PARAMETER_DIRECTIONS).optional(), multiplicity: multiplicity.optional(), defaultValue: umlText.optional(),
+  })).max(30).optional(),
+  returnType: umlText.optional(), visibility: visibility.optional(),
+  isStatic: z.boolean().optional(), isAbstract: z.boolean().optional(), isQuery: z.boolean().optional(),
+})
+const umlBox = z.object({
+  metaclass: z.enum(UML_CLASSIFIERS),
+  visibility: visibility.optional(),
+  isAbstract: z.boolean().optional(),
+  stereotypes: z.array(umlText).max(20).optional(),
+  attributes: z.array(umlAttribute).max(100).optional(),
+  operations: z.array(umlOperation).max(100).optional(),
+  literals: z.array(umlText).max(200).optional(),
+}).describe('What the box is in UML: a classifier of a class diagram with its compartments. Independent of kind.')
+const umlEnd = z.object({
+  multiplicity: multiplicity.optional(), role: umlText.optional(), navigable: z.boolean().optional(), aggregation: z.enum(UML_AGGREGATIONS).optional(),
+}).describe('An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole).')
+const umlRelationship = z.object({
+  metaclass: z.enum(UML_RELATIONSHIPS), source: umlEnd.optional(), target: umlEnd.optional(),
+}).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box.')
 const details = {
   description: text.optional(),
   technology: short.optional(),
@@ -27,6 +75,7 @@ const details = {
   external: z.boolean().optional(),
   shape: z.union([z.enum(BOX_SHAPES), z.literal('')]).optional(),
   columns: z.array(z.object({ name, type: short.optional(), key: z.enum(COLUMN_KEYS).optional() })).max(100).optional(),
+  uml: umlBox.nullable().optional(),
 }
 
 type Effect = 'read' | 'add' | 'edit' | 'navigate'
@@ -57,7 +106,8 @@ export const agentTools = {
     + 'A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box '
     + 'deploys an existing container or software system on the view inside it.',
     z.object({ name, kind: z.enum(ELEMENT_KINDS).default('box'), ...details, at: position.optional() }), 'add'),
-  edit_box: tool('Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field.',
+  edit_box: tool('Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field; '
+    + 'uml replaces what it is in UML as a whole, null makes it nothing in UML.',
     z.object({ box_id: id, name: name.optional(), ...details })),
   delete_boxes: tool('Delete boxes from the workspace, including their contents and relationships. The change can be undone.',
     z.object({ box_ids: ids })),
@@ -84,10 +134,12 @@ export const agentTools = {
     z.object({ query: name, limit: z.number().int().min(1).max(50).default(20) }), 'read'),
   set_box_icons: tool('Set the icon on a box using a name from search_icons. An empty list clears it.',
     z.object({ box_id: id, icons: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(200)).max(MAX_ICONS) })),
-  add_relationship: tool('Connect two boxes shown on the current view. The relationship goes from the first box to the second.',
-    z.object({ from: id, to: id, label: short.optional(), technology: short.optional() }), 'add'),
-  edit_relationship: tool('Change a relationship label or technology. Omit a field to keep it; pass empty text to clear it.',
-    z.object({ relationship_id: id, label: short.optional(), technology: short.optional() })),
+  add_relationship: tool('Connect two boxes shown on the current view. The relationship goes from the first box to the second. '
+    + 'With uml it is a UML relationship, drawn with UML\'s ends.',
+    z.object({ from: id, to: id, label: short.optional(), technology: short.optional(), uml: umlRelationship.optional() }), 'add'),
+  edit_relationship: tool('Change a relationship label or technology. Omit a field to keep it; pass empty text to clear it. '
+    + 'uml replaces what it is in UML as a whole, null makes it no UML relationship.',
+    z.object({ relationship_id: id, label: short.optional(), technology: short.optional(), uml: umlRelationship.nullable().optional() })),
   set_relationship_color: tool('Set the color of a relationship. Use null to restore the default color.',
     z.object({ relationship_id: id, color: z.enum(LINE_COLOURS).nullable() })),
   set_relationship_line: tool('Draw a relationship solid, dashed or dotted (C4: e.g. solid for synchronous, dashed for asynchronous). The key lists the styles in use.',
@@ -139,6 +191,9 @@ export const agentTools = {
     z.object({ step_id: id, position: stepNumber })),
   delete_flow_step: tool('Delete a step of the visible flow. Its boxes stay on the flow. The change can be undone.',
     z.object({ step_id: id })),
+  set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes '
+    + 'offered first and the dialect export_diagram writes (Mermaid: a classDiagram), and never limits what the view holds.',
+    z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
     z.object({ view_id: id, name })),
   delete_view: tool('Delete an added view and keep its boxes in the workspace.',
@@ -146,7 +201,7 @@ export const agentTools = {
   arrange_diagram: tool('Arrange the visible diagram or a selection of at least two boxes with the editor layout engine.',
     z.object({ box_ids: ids.optional() })),
   load_example: tool('Load the example bookshop into an empty workspace as one undoable edit.', z.object({}), 'add'),
-  import_diagram: tool('Import Mermaid C4, Mermaid flowchart or D2 text into the visible diagram as one undoable edit.',
+  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram or D2 text into the visible diagram as one undoable edit.',
     z.object({ format: z.enum(['mermaid', 'd2']), text: z.string().min(1).max(200_000) }), 'add'),
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image.',
     z.object({ format: z.enum(['mermaid', 'd2', 'svg', 'png']) }), 'read'),

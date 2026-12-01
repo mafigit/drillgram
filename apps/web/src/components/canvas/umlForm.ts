@@ -1,0 +1,123 @@
+import { CLASSIFIER_KEYWORD, isOperationText, parseAttribute, parseOperation, printAttribute, printOperation } from '@drillgram/model'
+import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlOperation } from '@drillgram/model'
+
+// What a box is in UML as its form holds it (AddObjectForm.vue, UmlMembersField.vue): every
+// feature a line of text as UML writes it, a row each, as the columns of a table are (J56).
+
+export interface UmlForm {
+  /** `''`: the box is nothing in UML. */
+  metaclass: UmlClassifier | ''
+  isAbstract: boolean
+  /** The stereotypes, by name, with commas between them. */
+  stereotypes: string
+  attributes: string[]
+  operations: string[]
+  literals: string[]
+}
+
+/** The names the form and the library give each metaclass. */
+export const CLASSIFIER_LABEL: Record<UmlClassifier, string> = {
+  Class: 'Class',
+  Interface: 'Interface',
+  Enumeration: 'Enumeration',
+  DataType: 'Data Type',
+}
+
+export function emptyUmlForm(metaclass: UmlClassifier | '' = ''): UmlForm {
+  return { metaclass, isAbstract: false, stereotypes: '', attributes: [], operations: [], literals: [] }
+}
+
+/** The form of what a box is in UML; an empty one for a box that is nothing in UML. */
+export function umlFormOf(uml: UmlElement | undefined): UmlForm {
+  if (!uml) return emptyUmlForm()
+  return {
+    metaclass: uml.metaclass,
+    isAbstract: uml.isAbstract === true,
+    stereotypes: (uml.stereotypes ?? []).join(', '),
+    attributes: (uml.attributes ?? []).map((attribute) => printAttribute(attribute)),
+    operations: (uml.operations ?? []).map((operation) => printOperation(operation)),
+    literals: [...(uml.literals ?? [])],
+  }
+}
+
+/**
+ * What a form says a box is in UML: `null` for nothing. A row that is as it was keeps the feature
+ * it was made from (`before`), so saving the form changes only what was changed in it; one that
+ * reads as no feature is kept as its name, what was typed.
+ */
+export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null {
+  if (form.metaclass === '') return null
+  const kept = <T>(features: readonly T[] | undefined, print: (feature: T) => string) => new Map((features ?? []).map((feature) => [print(feature), feature]))
+  const attributes = kept(before?.attributes, (a: UmlAttribute) => printAttribute(a))
+  const operations = kept(before?.operations, (o: UmlOperation) => printOperation(o))
+  const rows = (lines: string[]) => lines.map((line) => line.trim()).filter((line) => line !== '')
+  return {
+    metaclass: form.metaclass,
+    ...(form.isAbstract && { isAbstract: true as const }),
+    stereotypes: form.stereotypes.split(',').map((stereotype) => stereotype.trim()).filter(Boolean),
+    attributes: rows(form.attributes).map((line) => attributes.get(line) ?? (isOperationText(line) ? undefined : parseAttribute(line)) ?? { name: line }),
+    operations: rows(form.operations).map((line) => operations.get(line) ?? parseOperation(line) ?? parseOperation(`${line}()`) ?? { name: line }),
+    literals: rows(form.literals),
+    ...(before?.visibility && { visibility: before.visibility }),
+  }
+}
+
+/** The keywords over a classifier's name: «interface», then its stereotypes. */
+export function umlKeywords(uml: UmlElement): string[] {
+  const keyword = CLASSIFIER_KEYWORD[uml.metaclass]
+  return [...(keyword ? [keyword] : []), ...(uml.stereotypes ?? [])]
+}
+
+/** The kinds of UML relationship the form of a connection offers: aggregation and composition are associations with a diamond. */
+export const RELATIONSHIP_KINDS = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency'] as const
+export type RelationshipKind = (typeof RELATIONSHIP_KINDS)[number]
+
+/** What kind of UML relationship a connection is, as its form offers it; `''` none. */
+export function relationshipKindOf(uml: UmlConnection | undefined): RelationshipKind | '' {
+  if (!uml) return ''
+  if (uml.metaclass !== 'Association') return uml.metaclass
+  const diamond = uml.source?.aggregation ?? uml.target?.aggregation
+  return diamond === 'composite' ? 'Composition' : diamond === 'shared' ? 'Aggregation' : 'Association'
+}
+
+/** The multiplicities and roles at the ends, as the form of a connection holds them. */
+export interface EndsForm {
+  sourceMultiplicity: string
+  sourceRole: string
+  targetMultiplicity: string
+  targetRole: string
+}
+
+export function endsFormOf(uml: UmlConnection | undefined): EndsForm {
+  return {
+    sourceMultiplicity: uml?.source?.multiplicity ?? '',
+    sourceRole: uml?.source?.role ?? '',
+    targetMultiplicity: uml?.target?.multiplicity ?? '',
+    targetRole: uml?.target?.role ?? '',
+  }
+}
+
+/**
+ * A connection as a kind of UML relationship, with the ends of the form: drawn from the whole to
+ * its part, a new aggregation or composition has its diamond at the source. What else its ends
+ * said (navigable, and a diamond while the kind stays) is kept. `undefined` for none.
+ */
+export function umlOfKind(kind: RelationshipKind | '', ends: EndsForm, before?: UmlConnection): UmlConnection | undefined {
+  if (kind === '') return undefined
+  const same = relationshipKindOf(before) === kind
+  const end = (multiplicity: string, role: string, was: UmlEnd | undefined): UmlEnd => {
+    const { aggregation, multiplicity: _m, role: _r, ...rest } = was ?? {}
+    return {
+      ...rest,
+      ...(same && aggregation && { aggregation }),
+      ...(multiplicity.trim() && { multiplicity: multiplicity.trim() }),
+      ...(role.trim() && { role: role.trim() }),
+    }
+  }
+  const source = end(ends.sourceMultiplicity, ends.sourceRole, before?.source)
+  const target = end(ends.targetMultiplicity, ends.targetRole, before?.target)
+  if ((kind === 'Aggregation' || kind === 'Composition') && !same) {
+    return { metaclass: 'Association', source: { ...source, aggregation: kind === 'Composition' ? 'composite' : 'shared' }, target }
+  }
+  return { metaclass: kind === 'Aggregation' || kind === 'Composition' ? 'Association' : kind, source, target }
+}

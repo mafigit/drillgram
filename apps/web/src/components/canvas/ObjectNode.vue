@@ -4,7 +4,7 @@ import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs,
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, printAttribute, printOperation } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
@@ -13,6 +13,7 @@ import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
 import { cardType } from './kinds'
+import { umlKeywords } from './umlForm'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
 import { CANVAS_ACTIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
 import type { ObjectNode } from './types'
@@ -91,7 +92,13 @@ const shapeRoom = computed(() => {
 const isCode = computed(() => props.data.kind === 'code')
 const isTable = computed(() => props.data.shape === 'table')
 const badge = computed(() => (isCode.value ? codeBadge(props.data.technology) : undefined))
-const slanted = computed(() => isCode.value && isAbstractCode(props.data.technology))
+// A UML classifier (J89), whatever its kind (a piece of code too): its keywords in guillemets
+// over its name, then its compartments, each under a line: literals, attributes, operations. A
+// static feature is underlined, an abstract one and an abstract classifier's name slanted. A box
+// drawn as another outline (a table, a cylinder) keeps that outline.
+const uml = computed(() => (!outline.value && !isTable.value && !isNote.value ? props.data.uml : undefined))
+const keywords = computed(() => (uml.value ? umlKeywords(uml.value).map((keyword) => `«${keyword}»`).join(' ') : ''))
+const slanted = computed(() => (isCode.value && isAbstractCode(props.data.technology)) || uml.value?.isAbstract === true)
 
 // The description is Markdown (lib/markdown.ts makes it safe HTML). The card is as tall as the
 // text needs when it was added or edited (cardRoom.ts measures it with the classes used here);
@@ -144,8 +151,8 @@ function onDoubleClick(event: MouseEvent) {
   // Not on a button of the card, and not on a link in its text: those have their own click.
   if (target.closest('button, a, input, textarea, .vue-flow__handle')) return
   if (target.closest('[data-card-name]')) newName.value = props.data.name
-  // A table's columns are written in its form.
-  else if (isTable.value) edit(event)
+  // A table's columns are written in its form, and so are a UML classifier's compartments.
+  else if (isTable.value || uml.value) edit(event)
   else newText.value = props.data.description ?? (isNote.value ? props.data.name : '')
 }
 
@@ -162,8 +169,8 @@ const SMALLEST = { width: 100, height: 60 }
 function shouldResize(_event: unknown, to: ResizeParams) {
   const now = { width: typeof props.width === 'number' ? props.width : CARD.width, height: typeof props.height === 'number' ? props.height : CARD.height }
   if (to.width >= now.width && to.height >= now.height) return true
-  const { name, kind, description, technology, external, shape, columns, icons } = props.data
-  return cardFits({ name, kind, description, technology, external, shape, columns, icons: icons.length }, to)
+  const { name, kind, description, technology, external, shape, columns, icons, uml } = props.data
+  return cardFits({ name, kind, description, technology, external, shape, columns, uml, icons: icons.length }, to)
 }
 const resizing = ({ params }: OnResize) => actions?.resizing(props.id, params)
 const resized = ({ params }: OnResizeEnd) => {
@@ -188,6 +195,7 @@ function commitText() {
       'is-external': data.external,
       'is-code': isCode,
       'is-table': isTable,
+      'is-uml': uml !== undefined,
       'is-shaped': outline !== undefined,
       'is-note': isNote,
       'has-fill': !isNote && data.fill !== undefined,
@@ -252,6 +260,7 @@ function commitText() {
     </div>
 
     <div class="card-body flex min-h-0 w-full flex-1 flex-col items-center gap-1" :class="newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center'">
+      <p v-if="keywords" data-testid="uml-keywords" class="card-uml-keywords">{{ keywords }}</p>
       <!-- The name, with the icons left of it; as much room is kept free on its right. -->
       <div v-if="!isNote" class="card-name-row relative w-full shrink-0" :style="isCode ? undefined : { paddingInline: iconsRoom }">
         <span v-if="badge" data-testid="code-badge" class="code-badge" aria-hidden="true">{{ badge }}</span>
@@ -280,6 +289,20 @@ function commitText() {
         />
         <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted }">{{ data.name }}</strong>
       </div>
+      <!-- A UML classifier's compartments (J89): a list each, a feature a row, as UML writes it. -->
+      <template v-if="uml">
+        <ul v-if="uml.metaclass === 'Enumeration' || uml.literals?.length" aria-label="Literals" class="card-compartment" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
+          <li v-for="(literal, at) in uml.literals ?? []" :key="at">{{ literal }}</li>
+        </ul>
+        <ul aria-label="Attributes" class="card-compartment" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
+          <li v-for="(attribute, at) in uml.attributes ?? []" :key="at" :class="{ 'is-static': attribute.isStatic }">{{ printAttribute(attribute, { marks: false }) }}</li>
+        </ul>
+        <ul aria-label="Operations" class="card-compartment" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
+          <li v-for="(operation, at) in uml.operations ?? []" :key="at" :class="{ 'is-static': operation.isStatic, 'is-abstract': operation.isAbstract }">
+            {{ printOperation(operation, { marks: false }) }}
+          </li>
+        </ul>
+      </template>
       <!-- A table's columns, a row each: its key, its name, its type. -->
       <ul v-if="isTable && data.columns?.length" aria-label="Columns" class="card-columns" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
         <li v-for="(column, at) in data.columns" :key="at" class="card-column" :class="column.key && `is-${column.key}`">

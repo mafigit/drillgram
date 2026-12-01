@@ -1,5 +1,7 @@
 import { bookshopExample } from './examples'
 import type { Diagram, ElementKind, GroupStyle, LineColour, LineStyle, FillColour } from './model'
+import { NOTATION_LABEL } from '../uml/model'
+import type { UmlConnection, ViewNotation } from '../uml/model'
 import {
   addFlow,
   addFlowStep,
@@ -35,6 +37,9 @@ import {
   setConnectionColour,
   setConnectionLine,
   setConnectionLabel,
+  setConnectionUml,
+  setViewNotation,
+  viewTitle,
   ungroupCards,
 } from './workspace'
 import type { ArrangedCard, ObjectDetails, Point, Size, Workspace } from './workspace'
@@ -123,12 +128,17 @@ export type WorkspaceEvent =
   | { type: 'objectsRemoved'; objects: string[] }
   /** "Delete" on cards of a view: deleted where the object is at home, else taken off that view only (`removeCards`). */
   | { type: 'cardsRemoved'; view: string; objects: string[] }
-  | { type: 'connected'; view: string; from: string; to: string; label?: string; technology?: string }
+  /** `uml`: what it is in UML, when it is drawn as a UML relationship. */
+  | { type: 'connected'; view: string; from: string; to: string; label?: string; technology?: string; uml?: UmlConnection }
   | { type: 'connectionLabelled'; connection: string; label: string; technology?: string }
   /** The colour of a connection's line; none takes it off. */
   | { type: 'connectionColoured'; connection: string; colour?: LineColour }
   /** The style of a connection's line, dashed or dotted; none: solid again (J85). */
   | { type: 'connectionLined'; connection: string; line?: LineStyle }
+  /** What a connection is in UML: an association with its ends, a generalization; none: nothing in UML. */
+  | { type: 'connectionTyped'; connection: string; uml?: UmlConnection }
+  /** The notation a view is drawn in (a UML class diagram); none: boxes, as ever. A hint only. */
+  | { type: 'viewNotationSet'; view: string; notation?: ViewNotation }
   | { type: 'connectionsRemoved'; connections: string[] }
   /**
    * The made-up bookshop was loaded into an empty workspace. `edition`: which one
@@ -229,7 +239,7 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return onView(ws, event.view, (w) => removeCards(w, event.view, event.objects))
     case 'connected':
       return onView(ws, event.view, (w) => {
-        const drawn = connect(w, event.view, event.from, event.to, event.label)
+        const drawn = connect(w, event.view, event.from, event.to, event.label, event.uml)
         const id = drawn.model.connections.at(-1)?.id
         if (drawn === w || id === undefined || event.technology === undefined) return drawn
         return setConnectionLabel(drawn, id, event.label ?? '', event.technology)
@@ -240,6 +250,10 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return setConnectionColour(ws, event.connection, event.colour)
     case 'connectionLined':
       return setConnectionLine(ws, event.connection, event.line)
+    case 'connectionTyped':
+      return setConnectionUml(ws, event.connection, event.uml)
+    case 'viewNotationSet':
+      return setViewNotation(ws, event.view, event.notation)
     case 'exampleLoaded':
       return ws.model.objects.length === 0 ? bookshopExample(event.edition ?? 1) : ws
     case 'workspaceBrought':
@@ -431,6 +445,16 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       const connection = before.model.connections.find((c) => c.id === event.connection)
       const ends = connection ? `${name(connection.from)} to ${name(connection.to)}` : event.connection
       return event.line === undefined ? `Drew ${ends} solid` : `Drew ${ends} ${event.line}`
+    }
+    case 'connectionTyped': {
+      const connection = before.model.connections.find((c) => c.id === event.connection)
+      const ends = connection ? `${name(connection.from)} to ${name(connection.to)}` : event.connection
+      if (event.uml === undefined) return `Made ${ends} no UML relationship`
+      return connection?.uml?.metaclass === event.uml.metaclass ? `Changed the ends of ${ends}` : `Made ${ends} a UML ${event.uml.metaclass.toLowerCase()}`
+    }
+    case 'viewNotationSet': {
+      const title = `"${viewTitle(before, event.view)}"`
+      return event.notation === undefined ? `Drew ${title} in no notation` : `Drew ${title} as a ${NOTATION_LABEL[event.notation]}`
     }
     case 'exampleLoaded':
       return 'Loaded the example'

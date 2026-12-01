@@ -1,0 +1,76 @@
+import type { Point, UmlConnection, UmlEnd } from '@drillgram/model'
+
+// The ends of a UML relationship as UML draws them (J89): at the general end of a generalization
+// or realization a hollow triangle, at what a dependency depends on an open arrow, at the whole of
+// an aggregation a hollow diamond, of a composition a filled one, at a navigable end an open arrow
+// and at one that is not a cross. Beside each end its multiplicity on one side and its role on the
+// other. Drawn over the connector's last piece at that end, in the line's colour.
+
+/** What stands at an end. */
+export type EndMark = 'none' | 'triangle' | 'arrow' | 'hollow-diamond' | 'filled-diamond' | 'cross'
+
+export interface DrawnEnd {
+  side: 'source' | 'target'
+  mark: EndMark
+  /** The path of the mark; none for `none`. */
+  path?: string
+  /** A hollow mark is filled with the canvas, a filled one with the line's colour. */
+  fill?: 'hollow' | 'filled'
+  /** The multiplicity and the role, beside the end. */
+  texts: { text: string; x: number; y: number; anchor: 'start' | 'middle' | 'end' }[]
+}
+
+/** The mark at one end of a relationship. */
+export function endMark(uml: UmlConnection, side: 'source' | 'target'): EndMark {
+  if (side === 'target' && (uml.metaclass === 'Generalization' || uml.metaclass === 'Realization')) return 'triangle'
+  if (side === 'target' && uml.metaclass === 'Dependency') return 'arrow'
+  if (uml.metaclass !== 'Association') return 'none'
+  const end: UmlEnd | undefined = uml[side]
+  if (end?.aggregation === 'composite') return 'filled-diamond'
+  if (end?.aggregation === 'shared') return 'hollow-diamond'
+  if (end?.navigable === true) return 'arrow'
+  if (end?.navigable === false) return 'cross'
+  return 'none'
+}
+
+const r = (n: number) => Math.round(n * 10) / 10
+const at = (p: Point, d: Point, along: number, across: number): Point => ({ x: p.x - d.x * along - d.y * across, y: p.y - d.y * along + d.x * across })
+const path = (points: Point[], closed: boolean) => `M ${points.map((p) => `${r(p.x)} ${r(p.y)}`).join(' L ')}${closed ? ' Z' : ''}`
+
+/**
+ * The ends of a relationship drawn along these points, from its source to its target. `tip` is
+ * where the line meets the card, `d` the way the line runs into it.
+ */
+export function umlEnds(uml: UmlConnection, points: readonly Point[]): DrawnEnd[] {
+  if (points.length < 2) return []
+  const ends: [side: 'source' | 'target', tip: Point, before: Point][] = [
+    ['source', points[0]!, points[1]!],
+    ['target', points.at(-1)!, points.at(-2)!],
+  ]
+  return ends.map(([side, tip, before]) => {
+    const length = Math.hypot(tip.x - before.x, tip.y - before.y) || 1
+    const d = { x: (tip.x - before.x) / length, y: (tip.y - before.y) / length }
+    const mark = endMark(uml, side)
+    const drawn: DrawnEnd = { side, mark, texts: [] }
+    if (mark === 'triangle') Object.assign(drawn, { path: path([tip, at(tip, d, 14, 8), at(tip, d, 14, -8)], true), fill: 'hollow' })
+    if (mark === 'hollow-diamond' || mark === 'filled-diamond') {
+      Object.assign(drawn, { path: path([tip, at(tip, d, 9, 5.5), at(tip, d, 18, 0), at(tip, d, 9, -5.5)], true), fill: mark === 'filled-diamond' ? 'filled' : 'hollow' })
+    }
+    if (mark === 'arrow') drawn.path = path([at(tip, d, 11, 6), tip, at(tip, d, 11, -6)], false)
+    if (mark === 'cross') drawn.path = `${path([at(tip, d, 8, 4), at(tip, d, 16, -4)], false)} ${path([at(tip, d, 8, -4), at(tip, d, 16, 4)], false)}`
+    // Beside the end, clear of its mark: the multiplicity on one side of the line, the role on the other.
+    const end = uml[side]
+    const room = mark === 'none' ? 12 : 26
+    const beside = (text: string | undefined, way: 1 | -1) => {
+      if (!text) return
+      const place = at(tip, d, room, 9 * way)
+      // Text grows away from the line: to the side the offset points to.
+      const across = { x: -d.y * way, y: d.x * way }
+      const anchor = Math.abs(across.x) < 0.5 ? 'middle' : across.x > 0 ? 'start' : 'end'
+      drawn.texts.push({ text, x: r(place.x), y: r(place.y + (Math.abs(across.y) > 0.5 ? 4 * Math.sign(across.y) : 0)), anchor })
+    }
+    beside(end?.multiplicity, 1)
+    beside(end?.role, -1)
+    return drawn
+  })
+}

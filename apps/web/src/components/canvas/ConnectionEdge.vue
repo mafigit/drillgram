@@ -5,6 +5,7 @@ import { BaseEdge, EdgeLabelRenderer, EdgeText, storeToRefs, useInternalNode, us
 import type { EdgeProps, InternalNode } from '@xyflow/vue'
 import { LightbulbIcon, Trash2Icon } from '@lucide/vue'
 import { LINE_COLOURS, LINE_STYLES } from '@drillgram/model'
+import type { Point } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CARD, elbow } from './geometry'
@@ -15,6 +16,8 @@ import { toOutlines } from './outlineEnds'
 import { joins, routePath } from './routePath'
 import { CANVAS_ACTIONS, CANVAS_DRAG, hintsLabel } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
+import { RELATIONSHIP_KINDS } from './umlForm'
+import { umlEnds } from './umlEnds'
 
 // A connector runs along the route the layout engine laid for it, around the cards. While one of
 // its cards is dragged, that is the route to the place the card would land on: the connector
@@ -39,7 +42,8 @@ function box(node: InternalNode): Box {
   }
 }
 
-const line = computed(() => {
+/** The points the connector runs through, from the source's outline to the target's, and where its label goes. */
+const course = computed<{ points: Point[]; labelAt?: Point } | undefined>(() => {
   if (!source.value || !target.value) return undefined
   const from = box(source.value)
   const to = box(target.value)
@@ -54,15 +58,27 @@ const line = computed(() => {
   const route = props.data?.route
   const cards = [placed(source.value), placed(target.value)] as const
   if (route && joins(route, ...cards)) {
-    const line = routePath(toOutlines(route, { ...cards[0], shape: fromShape }, { ...cards[1], shape: toShape }))
+    const points = toOutlines(route, { ...cards[0], shape: fromShape }, { ...cards[1], shape: toShape })
     const corner = props.data?.labelAt
-    if (typeof props.label !== 'string' || !corner) return line
+    if (typeof props.label !== 'string' || !corner) return { points }
     // The engine found the place for the label's box: where it covers the least.
     const size = labelSize(props.label)
-    return { path: line.path, labelX: corner.x + size.width / 2, labelY: corner.y + size.height / 2 }
+    return { points, labelAt: { x: corner.x + size.width / 2, y: corner.y + size.height / 2 } }
   }
-  return routePath(toOutlines(elbow(from, to), { ...from, shape: fromShape }, { ...to, shape: toShape }))
+  return { points: toOutlines(elbow(from, to), { ...from, shape: fromShape }, { ...to, shape: toShape }) }
 })
+
+const line = computed(() => {
+  if (!course.value) return undefined
+  const drawn = routePath(course.value.points)
+  const at = course.value.labelAt
+  return at ? { path: drawn.path, labelX: at.x, labelY: at.y } : drawn
+})
+
+/** The ends of a UML relationship (J89), as UML draws them: a mark at each, its multiplicity and role beside it. */
+const ends = computed(() => (props.data?.uml && course.value ? umlEnds(props.data.uml, course.value.points) : []))
+/** A realization and a dependency are dashed, whatever style the line has besides (J85). */
+const dashes = computed(() => (props.data?.line ? LINE_DASHES[props.data.line] : props.data?.uml?.metaclass === 'Realization' || props.data?.uml?.metaclass === 'Dependency' ? LINE_DASHES.dashed : undefined))
 
 /** Where the marker of its hints stands (J87): left of the label, or where a label would be. */
 const hintAt = computed(() => {
@@ -102,8 +118,18 @@ const formStyle = computed(() => {
       :id="id"
       :path="line.path"
       :marker-end="markerEnd"
-      :style="{ ...(data?.colour && { stroke: `var(--line-${data.colour})` }), ...(data?.line && { strokeDasharray: LINE_DASHES[data.line] }) }"
+      :style="{ ...(data?.colour && { stroke: `var(--line-${data.colour})` }), ...(dashes && { strokeDasharray: dashes }) }"
     />
+    <g
+      v-for="end in ends"
+      :key="end.side"
+      :data-testid="`uml-end-${end.side}`"
+      :data-mark="end.mark"
+      :style="data?.colour ? { '--line-colour': `var(--line-${data.colour})` } : undefined"
+    >
+      <path v-if="end.path" :d="end.path" class="uml-end" :class="end.fill && `is-${end.fill}`" />
+      <text v-for="text in end.texts" :key="text.text" :x="text.x" :y="text.y" :text-anchor="text.anchor" dominant-baseline="middle" class="uml-end-text">{{ text.text }}</text>
+    </g>
     <!-- Which way it runs, while a card at one end is selected: over the line, under the label. -->
     <path
       v-if="data?.flowing"
@@ -183,6 +209,26 @@ const formStyle = computed(() => {
             :style="colour ? { background: `var(--line-${colour})` } : undefined"
             @click="actions.setColour(colour)"
           />
+        </div>
+        <!-- What it is in UML (J89): picked, it is drawn so at once; an association has a
+             multiplicity and a role at each end, saved with the label. -->
+        <div class="flex flex-wrap items-center gap-1 px-1">
+          <select
+            :value="actions.labelKind.value"
+            aria-label="UML relationship"
+            class="form-select h-7 w-auto py-0 text-xs"
+            @change="actions.setKind(($event.target as HTMLSelectElement).value as never)"
+          >
+            <option value="">Not UML</option>
+            <option v-for="kind in RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ kind }}</option>
+          </select>
+          <template v-if="actions.labelKind.value === 'Association' || actions.labelKind.value === 'Aggregation' || actions.labelKind.value === 'Composition'">
+            <Input v-model="actions.newEnds.value.sourceMultiplicity" aria-label="Source multiplicity" placeholder="1" title="Multiplicity at the source" class="h-7 w-14 px-1.5 text-xs" />
+            <Input v-model="actions.newEnds.value.sourceRole" aria-label="Source role" placeholder="role" title="Role at the source" class="h-7 w-16 px-1.5 text-xs" />
+            <span class="text-muted-foreground text-xs" aria-hidden="true">→</span>
+            <Input v-model="actions.newEnds.value.targetMultiplicity" aria-label="Target multiplicity" placeholder="*" title="Multiplicity at the target" class="h-7 w-14 px-1.5 text-xs" />
+            <Input v-model="actions.newEnds.value.targetRole" aria-label="Target role" placeholder="role" title="Role at the target" class="h-7 w-16 px-1.5 text-xs" />
+          </template>
         </div>
         <!-- The style of the line (J85): solid, dashed or dotted; a press draws it so at once. -->
         <div role="radiogroup" aria-label="Line" class="flex items-center gap-1 px-1 pb-0.5">

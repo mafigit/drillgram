@@ -272,6 +272,191 @@
             ]
           }
         },
+        "uml": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "metaclass": {
+                  "type": "string",
+                  "enum": [
+                    "Class",
+                    "Interface",
+                    "Enumeration",
+                    "DataType"
+                  ]
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": [
+                    "public",
+                    "private",
+                    "protected",
+                    "package"
+                  ]
+                },
+                "isAbstract": {
+                  "type": "boolean"
+                },
+                "stereotypes": {
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "attributes": {
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "visibility": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "private",
+                          "protected",
+                          "package"
+                        ]
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "defaultValue": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "isStatic": {
+                        "type": "boolean"
+                      },
+                      "isReadOnly": {
+                        "type": "boolean"
+                      },
+                      "isDerived": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "operations": {
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "parameters": {
+                        "maxItems": 30,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "type": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "direction": {
+                              "type": "string",
+                              "enum": [
+                                "in",
+                                "out",
+                                "inout"
+                              ]
+                            },
+                            "multiplicity": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "defaultValue": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ]
+                        }
+                      },
+                      "returnType": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "visibility": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "private",
+                          "protected",
+                          "package"
+                        ]
+                      },
+                      "isStatic": {
+                        "type": "boolean"
+                      },
+                      "isAbstract": {
+                        "type": "boolean"
+                      },
+                      "isQuery": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "literals": {
+                  "maxItems": 200,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              },
+              "required": [
+                "metaclass"
+              ],
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments. Independent of kind."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "at": {
           "type": "object",
           "properties": {
@@ -307,7 +492,7 @@
   },
   {
     "name": "edit_box",
-    "description": "Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field.",
+    "description": "Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field; uml replaces what it is in UML as a whole, null makes it nothing in UML.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -457,6 +642,191 @@
               "name"
             ]
           }
+        },
+        "uml": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "metaclass": {
+                  "type": "string",
+                  "enum": [
+                    "Class",
+                    "Interface",
+                    "Enumeration",
+                    "DataType"
+                  ]
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": [
+                    "public",
+                    "private",
+                    "protected",
+                    "package"
+                  ]
+                },
+                "isAbstract": {
+                  "type": "boolean"
+                },
+                "stereotypes": {
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "attributes": {
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "visibility": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "private",
+                          "protected",
+                          "package"
+                        ]
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "defaultValue": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "isStatic": {
+                        "type": "boolean"
+                      },
+                      "isReadOnly": {
+                        "type": "boolean"
+                      },
+                      "isDerived": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "operations": {
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "parameters": {
+                        "maxItems": 30,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "type": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "direction": {
+                              "type": "string",
+                              "enum": [
+                                "in",
+                                "out",
+                                "inout"
+                              ]
+                            },
+                            "multiplicity": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "defaultValue": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ]
+                        }
+                      },
+                      "returnType": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "visibility": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "private",
+                          "protected",
+                          "package"
+                        ]
+                      },
+                      "isStatic": {
+                        "type": "boolean"
+                      },
+                      "isAbstract": {
+                        "type": "boolean"
+                      },
+                      "isQuery": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "literals": {
+                  "maxItems": 200,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              },
+              "required": [
+                "metaclass"
+              ],
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments. Independent of kind."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -875,7 +1245,7 @@
   },
   {
     "name": "add_relationship",
-    "description": "Connect two boxes shown on the current view. The relationship goes from the first box to the second.",
+    "description": "Connect two boxes shown on the current view. The relationship goes from the first box to the second. With uml it is a UML relationship, drawn with UML's ends.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -897,6 +1267,76 @@
         "technology": {
           "type": "string",
           "maxLength": 200
+        },
+        "uml": {
+          "type": "object",
+          "properties": {
+            "metaclass": {
+              "type": "string",
+              "enum": [
+                "Association",
+                "Generalization",
+                "Realization",
+                "Dependency"
+              ]
+            },
+            "source": {
+              "type": "object",
+              "properties": {
+                "multiplicity": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "role": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "navigable": {
+                  "type": "boolean"
+                },
+                "aggregation": {
+                  "type": "string",
+                  "enum": [
+                    "shared",
+                    "composite"
+                  ]
+                }
+              },
+              "description": "An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole)."
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "multiplicity": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "role": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "navigable": {
+                  "type": "boolean"
+                },
+                "aggregation": {
+                  "type": "string",
+                  "enum": [
+                    "shared",
+                    "composite"
+                  ]
+                }
+              },
+              "description": "An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole)."
+            }
+          },
+          "required": [
+            "metaclass"
+          ],
+          "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box."
         }
       },
       "required": [
@@ -915,7 +1355,7 @@
   },
   {
     "name": "edit_relationship",
-    "description": "Change a relationship label or technology. Omit a field to keep it; pass empty text to clear it.",
+    "description": "Change a relationship label or technology. Omit a field to keep it; pass empty text to clear it. uml replaces what it is in UML as a whole, null makes it no UML relationship.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -932,6 +1372,83 @@
         "technology": {
           "type": "string",
           "maxLength": 200
+        },
+        "uml": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "metaclass": {
+                  "type": "string",
+                  "enum": [
+                    "Association",
+                    "Generalization",
+                    "Realization",
+                    "Dependency"
+                  ]
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "multiplicity": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "role": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "navigable": {
+                      "type": "boolean"
+                    },
+                    "aggregation": {
+                      "type": "string",
+                      "enum": [
+                        "shared",
+                        "composite"
+                      ]
+                    }
+                  },
+                  "description": "An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole)."
+                },
+                "target": {
+                  "type": "object",
+                  "properties": {
+                    "multiplicity": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "role": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "navigable": {
+                      "type": "boolean"
+                    },
+                    "aggregation": {
+                      "type": "string",
+                      "enum": [
+                        "shared",
+                        "composite"
+                      ]
+                    }
+                  },
+                  "description": "An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole)."
+                }
+              },
+              "required": [
+                "metaclass"
+              ],
+              "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1515,6 +2032,34 @@
     }
   },
   {
+    "name": "set_view_notation",
+    "description": "Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (Mermaid: a classDiagram), and never limits what the view holds.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "notation": {
+          "type": "string",
+          "enum": [
+            "umlClass",
+            "none"
+          ]
+        }
+      },
+      "required": [
+        "notation"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
     "name": "rename_view",
     "description": "Rename a view that was added to a box or to the Overview.",
     "inputSchema": {
@@ -1619,7 +2164,7 @@
   },
   {
     "name": "import_diagram",
-    "description": "Import Mermaid C4, Mermaid flowchart or D2 text into the visible diagram as one undoable edit.",
+    "description": "Import Mermaid C4, Mermaid flowchart, Mermaid class diagram or D2 text into the visible diagram as one undoable edit.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",

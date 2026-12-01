@@ -1386,3 +1386,112 @@
   margin-inline: -12px;
   border-color: var(--border);
 }
+
+/* A UML classifier (J89; canvas/ObjectNode.vue, canvas/cardRoom.ts measures with the same
+   classes): square corners; its keywords in guillemets over its name; then its compartments,
+   each under a line from border to border, a feature a row from the left. Static features are
+   underlined, abstract ones slanted, as UML draws them. After the code element's rules: a piece
+   of code that is a UML class too has its compartments instead of its own line under the name. */
+.object-card.is-uml {
+  align-items: stretch;
+  border-radius: 4px;
+  padding: 0;
+}
+
+.object-card.is-uml .card-body {
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+}
+
+.object-card.is-uml .card-name-row {
+  flex: none;
+  padding-block: 8px 6px;
+  border-bottom: 0;
+}
+
+.object-card.is-uml .card-name {
+  padding-inline: 12px;
+}
+
+.card-uml-keywords {
+  flex: none;
+  padding: 7px 12px 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 10.5px;
+  line-height: 1.2;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.object-card.is-uml .card-uml-keywords + .card-name-row {
+  padding-top: 1px;
+}
+
+.card-compartment {
+  display: flex;
+  min-height: 9px;
+  flex: none;
+  flex-direction: column;
+  padding: 3px 10px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: left;
+}
+
+.card-compartment li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-compartment li.is-static {
+  text-decoration: underline;
+}
+
+.card-compartment li.is-abstract {
+  font-style: italic;
+}
+
+.object-card.is-uml .card-text {
+  flex: none;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+
+.object-card.is-uml .card-type {
+  flex: none;
+  padding: 2px 12px 4px;
+  text-align: center;
+}
+
+/* The ends of a UML relationship (canvas/ConnectionEdge.vue): a hollow triangle or diamond is
+   filled with the canvas, so the line does not show through it; a filled diamond with the line's
+   colour. The multiplicity and the role stand beside the end. */
+.uml-end {
+  fill: none;
+  stroke: var(--line-colour, var(--muted-foreground));
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.uml-end.is-hollow {
+  fill: var(--canvas);
+}
+
+.uml-end.is-filled {
+  fill: var(--line-colour, var(--muted-foreground));
+}
+
+.uml-end-text {
+  fill: var(--foreground);
+  font-size: 11px;
+  paint-order: stroke;
+  stroke: var(--canvas);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}

@@ -9,6 +9,7 @@ import type { GroupStyleLook } from './groupStyles'
 import { STEP_KEY } from '../../export/svg'
 import type { LineStyle } from '@drillgram/model'
 import { LINE_DASHES, LINE_STYLE_LABEL } from './lineStyles'
+import type { RelationshipKind } from './umlForm'
 
 // C4 asks every diagram for a key that explains its notation (c4model.com/diagrams/notation).
 // It lists only what is on the diagram.
@@ -30,7 +31,19 @@ defineProps<{
   lineStyles?: LineStyle[]
   /** A card or line of the view has the marker of hints (J87). */
   hints?: boolean
+  /** The UML notation on the diagram (J89): classifiers, the kinds of relationship, multiplicities at their ends. */
+  uml?: { classifiers: boolean; abstract: boolean; relationships: RelationshipKind[]; multiplicities: boolean }
 }>()
+
+/** How the key draws each kind of UML relationship: dashed or not, and what stands at its ends. */
+const UML_LOOK: Record<RelationshipKind, { dashed?: boolean; start?: 'hollow-diamond' | 'filled-diamond'; end?: 'triangle' | 'arrow' }> = {
+  Association: {},
+  Aggregation: { start: 'hollow-diamond' },
+  Composition: { start: 'filled-diamond' },
+  Generalization: { end: 'triangle' },
+  Realization: { dashed: true, end: 'triangle' },
+  Dependency: { dashed: true, end: 'arrow' },
+}
 
 // On a phone the key would cover a good part of the diagram: it folds into its name.
 const narrow = useNarrow()
@@ -40,7 +53,7 @@ const unfolded = ref(false)
 <template>
   <!-- Bottom left: new cards start top left and grow to the right, so this corner stays free longest. -->
   <!-- On a phone above the toolbar of the canvas, which takes the whole width there. -->
-  <Panel v-if="kinds.length > 0" position="bottom-left" class="mb-6! max-sm:mb-20!">
+  <Panel v-if="kinds.length > 0 || uml?.classifiers" position="bottom-left" class="mb-6! max-sm:mb-20!">
     <div class="bg-popover/90 max-w-40 rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur">
       <button
         v-if="narrow"
@@ -104,6 +117,27 @@ const unfolded = ref(false)
             <path d="M14 1l6 3-6 3z" fill="currentColor" />
           </svg>
           Relationship
+        </li>
+        <!-- UML (J89): a classifier with its compartments, and each kind of relationship as it is drawn. -->
+        <li v-if="uml?.classifiers" class="flex items-center gap-2">
+          <svg class="text-muted-foreground h-4 w-5 shrink-0" viewBox="0 0 20 16" aria-hidden="true">
+            <rect x="1" y="1" width="18" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.2" />
+            <path d="M1 6h18M1 10.5h18" stroke="currentColor" stroke-width="1" />
+          </svg>
+          Class: attributes, then operations
+        </li>
+        <li v-if="uml?.abstract" class="flex items-center gap-2">
+          <span class="text-muted-foreground w-5 shrink-0 text-center font-semibold italic">A</span>
+          Abstract: its name slanted
+        </li>
+        <li v-for="kind in uml?.relationships ?? []" :key="kind" class="flex items-center gap-2">
+          <svg class="text-muted-foreground h-2.5 w-5 shrink-0" viewBox="0 0 20 10" aria-hidden="true">
+            <path :d="`M${UML_LOOK[kind].start ? 9 : 0} 5H${UML_LOOK[kind].end === 'triangle' ? 13 : 19}`" stroke="currentColor" stroke-width="1.3" :stroke-dasharray="UML_LOOK[kind].dashed ? '3 2' : undefined" />
+            <path v-if="UML_LOOK[kind].start" d="M1 5l4-3 4 3-4 3z" stroke="currentColor" stroke-width="1" :fill="UML_LOOK[kind].start === 'filled-diamond' ? 'currentColor' : 'none'" />
+            <path v-if="UML_LOOK[kind].end === 'triangle'" d="M19 5l-6-4v8z" stroke="currentColor" stroke-width="1" fill="none" />
+            <path v-if="UML_LOOK[kind].end === 'arrow'" d="M14 1.5l5 3.5-5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" />
+          </svg>
+          {{ kind === 'Association' && uml?.multiplicities ? 'Association, with a multiplicity at each end' : kind }}
         </li>
         <li v-for="style in lineStyles" :key="style" class="flex items-center gap-2">
           <svg class="text-muted-foreground h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">

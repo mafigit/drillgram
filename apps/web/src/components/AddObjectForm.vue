@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { BOX_SHAPES, canHaveShape } from '@drillgram/model'
+import { BOX_SHAPES, UML_CLASSIFIERS, canHaveShape } from '@drillgram/model'
 import type { BoxShape, ElementKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import ColumnsField from './ColumnsField.vue'
 import MarkdownField from './MarkdownField.vue'
+import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
+import { CLASSIFIER_LABEL } from './canvas/umlForm'
+import type { UmlForm } from './canvas/umlForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON, KIND_LABEL } from './canvas/kinds'
 import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT } from './canvas/shapes'
@@ -20,7 +23,7 @@ const props = defineProps<{
   edit?: boolean
 }>()
 const name = defineModel<string>('name', { required: true })
-const details = defineModel<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[] }>('details', {
+const details = defineModel<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm }>('details', {
   required: true,
 })
 const emit = defineEmits<{ add: []; cancel: [] }>()
@@ -63,6 +66,22 @@ watch(
 
 /** A sticky note is its text alone (J69): no title, no shape to pick. */
 const isNote = computed(() => details.value.shape === 'stickyNote')
+
+// What it is in UML (J89): any box can be a class, an interface, whatever its kind (a piece of
+// code too, J46). Its compartments are written row by row; there is a row to type into. A UML
+// classifier is drawn as UML draws it: no outline of its own.
+const uml = computed(() => details.value.uml)
+watch(
+  () => uml.value.metaclass,
+  (metaclass) => {
+    if (metaclass === '') return
+    details.value.shape = ''
+    if (metaclass === 'Enumeration' && uml.value.literals.length === 0) uml.value.literals.push('')
+    if (uml.value.attributes.length === 0) uml.value.attributes.push('')
+    if (uml.value.operations.length === 0) uml.value.operations.push('')
+  },
+  { immediate: true },
+)
 const title = computed(() => `${props.edit ? 'Edit' : 'New'} ${isNote.value ? 'sticky note' : KIND_LABEL[props.kind].toLowerCase()}`)
 const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
 </script>
@@ -93,7 +112,29 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
       </select>
       <Input v-else v-model="code.construct" aria-label="What it is" placeholder="What it is, e.g. Zig struct" class="h-9 min-w-0 flex-1" />
     </div>
-    <select v-if="hasShape && !isNote" v-model="details.shape" aria-label="Shape" class="form-select">
+    <div v-if="!isNote" class="flex items-center gap-2">
+      <select v-model="uml.metaclass" aria-label="UML" title="What it is in UML" class="form-select min-w-0 flex-1">
+        <option value="">Not UML</option>
+        <option v-for="metaclass in UML_CLASSIFIERS" :key="metaclass" :value="metaclass">{{ CLASSIFIER_LABEL[metaclass] }}</option>
+      </select>
+      <label v-if="uml.metaclass" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
+        <input v-model="uml.isAbstract" type="checkbox" class="accent-primary size-4" />
+        Abstract
+      </label>
+    </div>
+    <template v-if="uml.metaclass">
+      <input
+        v-model="uml.stereotypes"
+        aria-label="Stereotypes"
+        placeholder="Stereotypes, e.g. entity, remote"
+        autocomplete="off"
+        class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
+      />
+      <UmlRowsField v-if="uml.metaclass === 'Enumeration'" v-model="uml.literals" label="Literals" row="Literal" placeholder="RED" @save="emit('add')" />
+      <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="emit('add')" />
+      <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="emit('add')" />
+    </template>
+    <select v-if="hasShape && !isNote && !uml.metaclass" v-model="details.shape" aria-label="Shape" class="form-select">
       <option value="">Rectangle</option>
       <optgroup label="Basic">
         <option v-for="shape in BASIC_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
@@ -130,7 +171,7 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
       :label="isNote ? 'Note' : 'Description'"
       :autofocus="isNote"
       :placeholder="isNote ? 'What to remember. Markdown works; Ctrl or Cmd with Enter adds it.' : isCode ? 'Fields, then --- on a line of its own, then methods. Markdown works.' : 'What it does. Markdown works.'"
-      :class="isTable ? 'h-20 text-sm' : 'h-32 text-sm'"
+      :class="isTable || uml.metaclass ? 'h-20 text-sm' : 'h-32 text-sm'"
       @save="emit('add')"
       @cancel="emit('cancel')"
     />

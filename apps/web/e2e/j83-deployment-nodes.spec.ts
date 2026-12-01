@@ -26,6 +26,8 @@ test('J83 A deployment node opens one level at a time and its containers are dep
   // One level down: its nodes. Another: the containers deployed in them.
   await editor.drillDown('Data centre')
   await expect(editor.boundaryName).toContainText('Data centre')
+  // The way back leads to the view it was opened from.
+  await expect(editor.breadcrumb.getByRole('link', { name: 'Overview: Deployment' })).toBeVisible()
   await editor.addElement('Deployment Node', 'web-01', { technology: 'Ubuntu' })
   await editor.addElement('Deployment Node', 'db-01', { technology: 'Ubuntu' })
   await editor.drillDown('web-01')
@@ -37,6 +39,13 @@ test('J83 A deployment node opens one level at a time and its containers are dep
   await editor.drillDown('db-01')
   await editor.addExisting('Database')
   expect(await editor.insideBoundary('Database')).toBe(true)
+  await editor.backTo('Data centre')
+
+  // Inside web-01 what API is connected to stands around the frame, as where it runs.
+  await editor.drillDown('web-01')
+  await expect(editor.element('db-01')).toBeVisible()
+  expect(await editor.insideBoundary('db-01')).toBe(false)
+  await expect(editor.relationships).toHaveAccessibleName('API to db-01: Reads from and writes to [SQL]')
   await editor.backTo('Data centre')
 
   // The containers' connection runs between the nodes they are deployed in.

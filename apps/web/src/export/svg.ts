@@ -78,7 +78,7 @@ export interface SceneGroup {
   height: number
 }
 
-export { STEP_KEY } from './key'
+export { LIFELINE_KEY, REPLY_KEY, STEP_KEY } from './key'
 
 /** What the export draws: the open diagram. */
 export interface Scene {
@@ -98,6 +98,8 @@ export interface Scene {
   tethers?: readonly { from: Point; to: Point }[]
   /** The names of what the view leaves off, not shown for brevity (J94): said in a note under the diagram. */
   leftOff?: readonly string[]
+  /** A flow drawn as a sequence diagram (J97): the dashed line down from each participant. */
+  lifelines?: readonly { x: number; top: number; bottom: number }[]
   /** What the key lists: only what is on the diagram (export/key.ts). */
   key: DiagramKey
   /** What the entries of the key mean, by their IDs (J92): the workspace's words. */
@@ -701,6 +703,9 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
       return badgeSign(x, y + 6, sign.colour)
     case 'untagged':
       return square(`fill="${COLOURS.card}" stroke="${COLOURS.border}" opacity="0.25"`)
+    // A sequence diagram's lifeline (J97).
+    case 'lifeline':
+      return `<path d="M${n(x + 10)} ${n(y + 1)}V${n(y + 19)}" stroke="${muted}" stroke-width="1.5" stroke-dasharray="${LIFELINE_DASHES}"/>`
   }
 }
 
@@ -747,6 +752,9 @@ function perspectiveBadge(card: SceneCard, measure: SvgOptions['measure']): stri
 /** What the view leaves off, not shown for brevity (J94), as one line: "Not shown for brevity: Logging, Auditing". */
 const leftOffNote = (names: readonly string[]) => `Not shown for brevity: ${names.join(', ')}`
 const NOTE = { padX: 12, height: 32 }
+
+/** How a lifeline is dashed (J97), on the canvas (`.sequence-lifeline` in main.css) and here. */
+export const LIFELINE_DASHES = '6 5'
 
 const KEY = { padX: 12, padTop: 8, heading: 16, gap: 6, row: 20, padBottom: 10 }
 
@@ -817,6 +825,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
   }
   if (scene.boundary) grow(bounds, scene.boundary.x, scene.boundary.y, scene.boundary.width, scene.boundary.height)
   if (scene.enclosing) grow(bounds, scene.enclosing.x, scene.enclosing.y, scene.enclosing.width, scene.enclosing.height)
+  for (const l of scene.lifelines ?? []) grow(bounds, l.x, l.top, 0, l.bottom - l.top)
   for (const g of scene.groups ?? []) grow(bounds, g.x, g.y, g.width, g.height)
   if (bounds.left === Infinity) Object.assign(bounds, { left: 0, top: 0, right: 0, bottom: 0 })
 
@@ -848,6 +857,10 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     scene.boundary ? boundary(scene.boundary, measure) : '',
     // The frames of groups under the connectors and the cards, as on the canvas.
     ...(scene.groups ?? []).map((g) => groupFrame(g, options)),
+    // A sequence diagram's lifelines under its arrows (J97).
+    ...(scene.lifelines ?? []).map(
+      (l) => `<path data-lifeline="" d="M${n(l.x)} ${n(l.top)}V${n(l.bottom)}" fill="none" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.7" stroke-width="1.5" stroke-dasharray="${LIFELINE_DASHES}"/>`,
+    ),
     // Connectors under the cards, their labels over the lines, as on the canvas.
     ...scene.connectors.map((c) => connector(c, measure)),
     ...(scene.tethers ?? []).map(
@@ -863,3 +876,6 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     '</svg>',
   ].join('\n')
 }
+
+// For the other pictures of the model (graphSvg.ts, J98): the same text, icons and arrows.
+export { text as svgText, kindIcon, n as svgNumber, arrow as svgArrow }

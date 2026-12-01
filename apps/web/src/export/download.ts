@@ -51,7 +51,7 @@ async function iconPictures(scene: Scene): Promise<Map<string, string>> {
 }
 
 /** Measures text in the fonts of the canvas, once they are loaded. */
-async function measurer(): Promise<(text: string, font: string) => number> {
+export async function measurer(): Promise<(text: string, font: string) => number> {
   await Promise.all(['400', '500', '600'].map((weight) => document.fonts.load(`${weight} 12px "Geist Variable"`)))
   const context = document.createElement('canvas').getContext('2d')
   if (!context) return (text, font) => text.length * (Number(/(\d+)px/.exec(font)?.[1] ?? 12) * 0.6)

@@ -1514,3 +1514,36 @@
   stroke-width: 3px;
   stroke-linejoin: round;
 }
+
+/* A flow drawn as a sequence diagram (J97): a dashed lifeline down from each card, each step a
+   horizontal arrow with its label over it, a reply dashed (the export's LIFELINE_DASHES). Playing
+   it, the step that is on stays clear and the others step back. */
+.sequence-lifeline {
+  width: 0;
+  border-left: 1.5px dashed color-mix(in oklch, var(--muted-foreground) 70%, transparent);
+  margin-left: -0.75px;
+}
+
+.sequence-message {
+  color: var(--muted-foreground);
+  transition: opacity 120ms;
+}
+
+.sequence-message[data-current='true'] {
+  color: var(--foreground);
+}
+
+.sequence-message[data-current='true'] .sequence-line path {
+  stroke-width: 2.5;
+}
+
+.sequence-label {
+  background: var(--canvas);
+  color: var(--foreground);
+  line-height: 16px;
+}
+
+.sequence-message.faded,
+.sequence-lifeline.faded {
+  opacity: 0.2;
+}

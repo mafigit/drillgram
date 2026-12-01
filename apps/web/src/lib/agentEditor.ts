@@ -18,6 +18,8 @@ import {
   drillDown,
   findViewInside,
   flowSequence,
+  flowStyle,
+  modelGraph,
   flowSteppable,
   framesWithin,
   stepEnds,
@@ -117,9 +119,11 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
   /**
    * A flow (J13) is a view of its own kind: it tells numbered steps; so is a System Context view
    * (J95), of one box. Inside a box that stands in another, whether that is drawn around (J96).
-   * Its C4 type and full title (J93), read off what it shows: none inside a plain box.
+   * Its C4 type and full title (J93), read off what it shows: none inside a plain box. A flow
+   * says its style (J97).
    */
-  function viewSummary({ id, name, scope, flow, notation, context }: View) {
+  function viewSummary(of: View) {
+    const { id, name, scope, flow, notation, context } = of
     const ws = editor.workspace()
     const type = viewType(ws, id)
     const around = enclosingSwitch(ws, id)
@@ -130,6 +134,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       ...(notation && { notation }),
       ...(around && { enclosing: around.shown }),
       ...(type && { diagram_type: type }), diagram_title: diagramTitle(ws, id),
+      ...(flow && { style: flowStyle(of) }),
     }
   }
 
@@ -189,7 +194,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         groups: view.groups ?? [],
         attached: view.attached ?? {},
         connections: model.connections.filter(({ id }) => connections.has(id)),
-        ...(view.flow && { flow: { steps: stepsOf(view, workspace) } }),
+        ...(view.flow && { flow: { style: flowStyle(view), steps: stepsOf(view, workspace) } }),
         key: keyNow(),
         // Not shown for brevity (J94).
         left_off: (view.leftOff ?? []).map((id) => ({ id, name: box(id).name })),
@@ -207,6 +212,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
           ...(item.leftOff && { left_off: item.leftOff }),
         })),
       }
+    case 'read_model_graph':
+      return { ...modelGraph(workspace) }
     case 'find_usages': {
       const { box_id: id } = tool.args
       const found = box(id)
@@ -521,6 +528,10 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'delete_flow_step':
       step(tool.args.step_id)
       return commit({ type: 'flowStepRemoved', view: viewId, step: tool.args.step_id })
+    case 'set_flow_style':
+      flowOpen()
+      await commit({ type: 'flowStyleSet', view: viewId, style: tool.args.style })
+      return { view: viewSummary(editor.view()) }
     case 'rename_view':
     case 'delete_view': {
       const id = tool.args.view_id

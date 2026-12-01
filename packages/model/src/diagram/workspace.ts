@@ -144,6 +144,21 @@ export interface View {
 /** What a flow tells: its steps, in their order. */
 export interface Flow {
   steps: FlowStep[]
+  /**
+   * How it is drawn (J97): C4's two styles of a dynamic diagram, which say the same. Absent:
+   * collaboration, numbered lines between the cards (J13); `sequence`: the cards side by side
+   * with a lifeline each, the steps top to bottom.
+   */
+  style?: 'sequence'
+}
+
+/** The styles a flow is drawn in (J97), collaboration the first. */
+export const FLOW_STYLES = ['collaboration', 'sequence'] as const
+export type FlowStyle = (typeof FLOW_STYLES)[number]
+
+/** The style a flow is drawn in; a view that is no flow has none. */
+export function flowStyle(view: View | undefined): FlowStyle | undefined {
+  return view?.flow === undefined ? undefined : (view.flow.style ?? 'collaboration')
 }
 
 /**
@@ -1917,9 +1932,17 @@ function withStepDetails(step: FlowStep, text: string, details: StepDetails): Fl
   return { ...rest, text: text.trim(), ...(technology && { technology }), ...(reverse && { reverse: true as const }) }
 }
 
-/** A flow view with other steps. */
+/** A flow view with other steps, in the style it has. */
 function withSteps(ws: Workspace, view: View, steps: FlowStep[]): Workspace {
-  return { ...ws, views: replaceView(ws, { ...view, flow: { steps } }) }
+  return { ...ws, views: replaceView(ws, { ...view, flow: { ...view.flow, steps } }) }
+}
+
+/** Draw a flow in a style (J97): collaboration or sequence. Refused for a view that is no flow and a style there is not. */
+export function setFlowStyle(ws: Workspace, viewId: string, style: FlowStyle): Workspace {
+  const view = findView(ws, viewId)
+  if (!view?.flow || !(FLOW_STYLES as readonly string[]).includes(style) || flowStyle(view) === style) return ws
+  const { style: _old, ...rest } = view.flow
+  return { ...ws, views: replaceView(ws, { ...view, flow: style === 'sequence' ? { ...rest, style } : rest }) }
 }
 
 /**
@@ -1993,7 +2016,7 @@ function keptSteps(ws: Workspace): Workspace {
     })
     if (kept.length === view.flow.steps.length) return view
     changed = true
-    return { ...view, flow: { steps: kept } }
+    return { ...view, flow: { ...view.flow, steps: kept } }
   })
   return changed ? { ...ws, views } : ws
 }
@@ -3276,6 +3299,8 @@ function validateFlow(view: View, connections: ReadonlyMap<string, Connection>):
   if (!isObject(flow) || !Array.isArray(flow.steps)) throw new DiagramFormatError(`View ${view.id} has an invalid flow`)
   if (view.name === undefined) throw new DiagramFormatError(`View ${view.id} is a flow without a name`)
   if (view.connections.length > 0) throw new DiagramFormatError(`The flow ${view.id} shows connections`)
+  // Collaboration is said by no style (J97).
+  if (flow.style !== undefined && flow.style !== 'sequence') throw new DiagramFormatError(`The flow ${view.id} has an unknown style`)
   const ids = new Set<string>()
   for (const step of flow.steps as unknown[]) {
     if (!isObject(step) || typeof step.id !== 'string' || step.id === '') throw new DiagramFormatError(`The flow ${view.id} has an invalid step`)

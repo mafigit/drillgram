@@ -12,6 +12,10 @@ import type { GroupStyleLook } from '../components/canvas/groupStyles'
 /** What the key says a line of a flow is (J13), on the canvas and in the export. */
 export const STEP_KEY = 'Step, numbered in order'
 
+/** What the key says of a flow drawn as a sequence diagram (J97): a reply is dashed, each participant has a lifeline. */
+export const REPLY_KEY = 'Reply'
+export const LIFELINE_KEY = 'Lifeline'
+
 /** What the key says a line one level up is: it stands for the connections of the parts inside its cards. */
 export const LIFTED_KEY = 'Relationship of their parts, one level down'
 
@@ -35,6 +39,9 @@ export interface DiagramKey {
   groupColours?: readonly { style?: GroupStyleLook; colour: LineColour }[]
   /** The lines are the steps of a flow (J13), numbered in their order. */
   steps?: boolean
+  /** A flow drawn as a sequence diagram (J97): its replies are dashed, its participants have lifelines. */
+  replies?: boolean
+  lifelines?: boolean
   /** The styles relationships are drawn in besides solid (J85). */
   lineStyles?: readonly LineStyle[]
   /** The colours relationships are drawn in (J55). */
@@ -80,6 +87,8 @@ export type KeySign =
   | { type: 'perspective' }
   | { type: 'badge'; colour: LineColour }
   | { type: 'untagged' }
+  /** The dashed line down from a participant of a sequence diagram (J97). */
+  | { type: 'lifeline' }
 
 export interface KeyEntry {
   /** What a meaning is kept under (`Workspace.key`): the same entry on every view has the same ID. */
@@ -134,6 +143,9 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   if (key.toFrame) entries.push({ id: 'to-frame', words: 'Not yet to a part', sign: { type: 'line', colour: 'destructive' } })
   // A flow (J13): its lines are its steps, each said with its number.
   if (key.steps) entries.push({ id: 'step', words: STEP_KEY, sign: { type: 'line' } })
+  // A flow drawn as a sequence (J97): a reply is dashed, each participant has a lifeline.
+  if (key.replies) entries.push({ id: 'reply', words: REPLY_KEY, sign: { type: 'line', line: 'dashed' } })
+  if (key.lifelines) entries.push({ id: 'lifeline', words: LIFELINE_KEY, sign: { type: 'lifeline' } })
   // A perspective (J12): its name, each tag's badge, and the cards without one, faded.
   const perspective = key.perspective
   if (perspective) {

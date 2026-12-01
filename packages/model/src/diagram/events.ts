@@ -43,12 +43,13 @@ import {
   setConnectionLine,
   setConnectionLabel,
   setConnectionUml,
+  setFlowStyle,
   setViewNotation,
   showAgain,
   viewTitle,
   ungroupCards,
 } from './workspace'
-import type { ArrangedCard, ObjectDetails, Point, Size, Workspace } from './workspace'
+import type { ArrangedCard, FlowStyle, ObjectDetails, Point, Size, Workspace } from './workspace'
 import { MAX_KEY_MEANING } from './workspace'
 import { ignoreHint, ignoredHintSubject, keptHintSettings, ruleSetName, switchRuleSet } from './hints'
 import { keptTags, removeTag, removeTagGroup, renameTag, renameTagGroup, tagObject, untagObject } from './tags'
@@ -88,6 +89,8 @@ export type WorkspaceEvent =
   /** A step put at another place in the order of its flow, 0 the first. */
   | { type: 'flowStepMoved'; view: string; step: string; position: number }
   | { type: 'flowStepRemoved'; view: string; step: string }
+  /** A flow drawn in another of C4's two styles (J97). */
+  | { type: 'flowStyleSet'; view: string; style: FlowStyle }
   /** Cards of a view were put in a frame; `name` of a frame that is there: they joined it. `what`: what the frame is. */
   | { type: 'cardsGrouped'; view: string; objects: string[]; name: string; what?: string; style?: GroupStyle; colour?: LineColour; opacity?: number }
   | { type: 'cardsUngrouped'; view: string; objects: string[] }
@@ -269,6 +272,8 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return moveFlowStep(ws, event.view, event.step, event.position)
     case 'flowStepRemoved':
       return removeFlowStep(ws, event.view, event.step)
+    case 'flowStyleSet':
+      return setFlowStyle(ws, event.view, event.style)
     case 'cardsGrouped':
       return onView(ws, event.view, (w) => groupCards(w, event.view, event.objects, event.name, event.what, event.style, { colour: event.colour, opacity: event.opacity }))
     case 'cardsUngrouped':
@@ -531,6 +536,8 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       if (event.uml === undefined) return `Made ${ends} no UML relationship`
       return connection?.uml?.metaclass === event.uml.metaclass ? `Changed the ends of ${ends}` : `Made ${ends} a UML ${event.uml.metaclass.toLowerCase()}`
     }
+    case 'flowStyleSet':
+      return `Drew the flow ${viewName(event.view)} as a ${event.style} diagram`
     case 'viewNotationSet': {
       const title = `"${viewTitle(before, event.view)}"`
       return event.notation === undefined ? `Drew ${title} in no notation` : `Drew ${title} as a ${NOTATION_LABEL[event.notation]}`

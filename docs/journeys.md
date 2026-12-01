@@ -2373,3 +2373,72 @@ outside it, a sibling dragged away takes the boundary along unless it would then
 outside. The key lists "Software System boundary". The SVG draws it, Mermaid writes the
 `Container_Boundary` of "Backend" inside the `System_Boundary` of "Internet Banking" with the
 sibling containers, D2 nests "Backend" in "Internet Banking". All is kept over a reload.
+
+## J97 A flow drawn as a sequence diagram
+
+Test: `apps/web/e2e/j97-flow-as-sequence.spec.ts`
+
+1. Open the app, add the person "Customer" and the software system "Online Shop", connect them;
+   open "Online Shop", add the containers "Web App" (Vue) and "API" (Go), connect "Web App" to
+   "API" ("Calls", JSON/HTTPS) and "Customer" to "Web App" ("Uses").
+2. Add the flow "Checkout" with four steps: "Submits the cart" (HTTPS) along "Uses", "Places the
+   order" (JSON) along "Calls", "Returns the order id" back along "Calls" and "Shows the
+   confirmation" back along "Uses".
+3. Press "Sequence" in "Flow style" beside the tabs.
+4. Play the flow, go to the next step, stop. Edit step 2, move step 4 up.
+5. Open the history; reload; Fit to screen. Export SVG, PNG and Mermaid.
+6. Press "Collaboration", undo; lock the workspace.
+7. Second test: a flow of the Overview as a sequence; add a step in that style.
+
+Expected: a flow is drawn in one of C4's two styles of a dynamic diagram (the book, ch. 7), which
+carry the same information: collaboration (J13, numbered lines between the cards) or sequence.
+The style is the flow's, kept in the workspace and shared (`flowStyleSet`), and says
+"Collaboration" until it is changed. As a sequence, the cards of the flow stand side by side at
+the top, as they look (name, kind and technology, icon), in the order they first take part, those
+inside the flow's box next to each other; a dashed lifeline runs down from each; the steps run
+top to bottom, each a horizontal arrow from lifeline to lifeline with its number, text and
+technology over it ("1. Submits the cart [HTTPS]"), a reply dashed. No line of the collaboration
+style is drawn. The flow's box ("Online Shop") is a boundary around the participants inside it,
+not around "Customer"; a flow of the Overview has none. Cards are not dragged: the sequence lays
+itself out. The key says "Step, numbered in order", "Reply" and "Lifeline". Playing marks the
+step's arrow (`data-current`) and fades the others; an edited, moved or added step shows at
+once. The history says "Drew the flow "Checkout" as a sequence diagram"; the style is there
+after the reload, and Fit shows every label whole. SVG and PNG draw the style shown (lifelines,
+the boundary, the key); Mermaid and D2 write the sequence diagram as before. "Collaboration"
+draws the lines again; undo brings the sequence back. Locked, the switch cannot be pressed.
+
+## J98 See the model as a graph and as a tree
+
+Test: `apps/web/e2e/j98-model-graph-and-tree.spec.ts`
+
+1. Open the app, add "Customer", "Online Shop" and the external system "Payments"; inside "Online
+   Shop" the containers "Web App" (Vue), "API" (Go, "Takes the orders") and "Database"
+   (PostgreSQL), connected ("Calls", "Reads from" [SQL], "Charges through"). On the Overview's
+   view "Deployment" the deployment node "Server" (Ubuntu), with "API" deployed in it.
+2. Press "Model graph" beside "Dependency matrix". Press "API"; zoom with the wheel, drag, press
+   "Fit". Export the
+   graph as SVG, PNG and JSON. Double-click "Database". Open the graph again, press "Customer" and
+   "Open on its diagram".
+3. Lock the workspace. Press "Model tree"; filter for "postgres", clear the filter, press
+   "Database". Open the graph.
+4. Export for the viewer and open the graph and the tree there.
+
+Expected: two other views of the model, as the book's chapter 12 says (alternative
+visualisations): read-only, also when the workspace is locked and in the viewer (J80). "Model
+graph" opens the whole model as a force-directed graph: every box a node (its name, its kind and
+technology, the kind's colour and icon; a sticky note is none), every connection an arrow from
+source to target with its label and technology on hover, each part linked to the box it is in by
+a thin dotted line and what is deployed in a node by a dashed one, all in the graph's key. The
+graph is laid out off the main thread, in a web worker, and says so (`aria-busy`); the same model
+gives the same places every time (a seeded simulation). A press on a node keeps it and its
+neighbours (along connections, its box, its parts, its node) clear and fades the rest; the wheel
+zooms (two fingers pinch) and a drag pans; "Fit" shows all of it again. A double-click, or "Open on its diagram", closes the graph and opens the
+diagram the box stands on with it selected. "Export the graph as SVG" and "as PNG" save the
+picture (`my-workspace-graph.svg`); "as JSON" saves the model as nodes (id, name, kind,
+technology, description, external, parent) and edges (`connection` with id, label and
+technology, `partOf`, `deployedIn`), for a graph database. "Model tree" lists the boxes nested
+as they stand in each other, each line with its name and "[kind: technology]", the description
+as its tooltip; under a deployment node also what is deployed in it, marked "deployed". The
+filter keeps the lines whose name, kind or technology has the word, with the boxes they are in.
+A press on a line opens its diagram with the box selected. An agent reads the graph with
+`read_model_graph` (J7).

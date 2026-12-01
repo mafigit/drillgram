@@ -34,6 +34,23 @@
     }
   },
   {
+    "name": "read_model_graph",
+    "description": "Read the whole model as a graph, for a graph database or a force-directed drawing: nodes (every box but sticky notes, with kind, technology, description, external and parent) and edges (connection with its ID, label and technology; partOf from a part to its box; deployedIn from a container or software system to its deployment node).",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
     "name": "find_usages",
     "description": "Find where a box is used: the views it stands on (as: card, around another box's frame, deployed in a node, or lifted where a box holding it carries its relationships one level up), its relationships in and out including those of its parts, the flows whose steps go through it with the step numbers, and the deployment nodes it is deployed in.",
     "inputSchema": {
@@ -2320,6 +2337,34 @@
       },
       "required": [
         "shown"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "set_flow_style",
+    "description": "Draw the visible flow in one of C4's two styles of a dynamic diagram, which show the same steps: collaboration (numbered lines between the boxes) or sequence (the boxes side by side with a lifeline each, the steps top to bottom, replies dashed).",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "style": {
+          "type": "string",
+          "enum": [
+            "collaboration",
+            "sequence"
+          ]
+        }
+      },
+      "required": [
+        "style"
       ]
     },
     "annotations": {

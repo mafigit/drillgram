@@ -17,6 +17,7 @@ import {
   UML_RELATIONSHIPS,
   UML_VISIBILITIES,
   VIEW_NOTATIONS,
+  FLOW_STYLES,
 } from '@drillgram/model'
 import { z } from 'zod'
 
@@ -99,6 +100,10 @@ export const agentTools = {
   read_workspace: tool('List all boxes, relationships and views in this workspace; a view of kind flow lists its steps. '
     + 'tag_groups lists the groups of tags with their tags; each box lists its tag IDs (tags); a view lists the box IDs it '
     + 'leaves off (left_off). A box deployed in deployment nodes lists them all in deployed_in. Use the returned IDs in editing tools.', z.object({}), 'read'),
+  read_model_graph: tool('Read the whole model as a graph, for a graph database or a force-directed drawing: nodes (every box '
+    + 'but sticky notes, with kind, technology, description, external and parent) and edges (connection with its ID, label '
+    + 'and technology; partOf from a part to its box; deployedIn from a container or software system to its deployment node).',
+    z.object({}), 'read'),
   find_usages: tool('Find where a box is used: the views it stands on (as: card, around another box\'s frame, deployed in '
     + 'a node, or lifted where a box holding it carries its relationships one level up), its relationships in and out '
     + 'including those of its parts, the flows whose steps go through it with the step numbers, and the deployment nodes '
@@ -236,6 +241,10 @@ export const agentTools = {
     + 'draw that box as a dashed boundary around the frame and the boxes of its other parts (C4 component diagram), or not. '
     + 'Drawn by default when the box around is a C4 softwareSystem, container or component. read_diagram returns it as enclosing.',
     z.object({ shown: z.boolean() })),
+  set_flow_style: tool('Draw the visible flow in one of C4\'s two styles of a dynamic diagram, which show the same steps: '
+    + 'collaboration (numbered lines between the boxes) or sequence (the boxes side by side with a lifeline each, the steps '
+    + 'top to bottom, replies dashed).',
+    z.object({ style: z.enum(FLOW_STYLES) })),
   set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes '
     + 'offered first and the dialect export_diagram writes (Mermaid: a classDiagram), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),

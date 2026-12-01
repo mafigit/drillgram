@@ -31,6 +31,7 @@ import {
   removeObjects,
   serializeWorkspace,
   setConnectionLabel,
+  setFlowStyle,
   syncView,
   validateWorkspace,
   viewTitle,
@@ -395,6 +396,55 @@ describe('a saved flow', () => {
   })
 })
 
+describe('the style a flow is drawn in (J97)', () => {
+  const told = () => addFlowStep(overviewFlow(), 'view-1', 'c1', 'Submits the cart')
+
+  it('is collaboration until it is set to sequence, and back; a view that is no flow has none', () => {
+    const ws = told()
+    expect(viewOf(ws, 'view-1').flow).toEqual({ steps: [expect.objectContaining({ id: 's1' })] })
+    const sequence = setFlowStyle(ws, 'view-1', 'sequence')
+    expect(viewOf(sequence, 'view-1').flow).toMatchObject({ style: 'sequence' })
+    expect(setFlowStyle(sequence, 'view-1', 'sequence')).toBe(sequence)
+    expect(setFlowStyle(sequence, 'view-1', 'collaboration')).toEqual(ws)
+    expect(setFlowStyle(ws, 'view-1', 'collaboration')).toBe(ws)
+    expect(setFlowStyle(ws, ROOT_VIEW_ID, 'sequence')).toBe(ws)
+    expect(setFlowStyle(ws, 'view-1', 'other' as 'sequence')).toBe(ws)
+  })
+
+  it('stays when the steps change, and when a card or a connection goes', () => {
+    let ws = setFlowStyle(told(), 'view-1', 'sequence')
+    ws = addFlowStep(ws, 'view-1', 'c1', 'Confirms', { reverse: true })
+    ws = editFlowStep(ws, 'view-1', 's2', 'Confirms the order')
+    ws = moveFlowStep(ws, 'view-1', 's2', 0)
+    ws = removeFlowStep(ws, 'view-1', 's1')
+    expect(viewOf(ws, 'view-1').flow?.style).toBe('sequence')
+    expect(viewOf(removeConnections(ws, ['c1']), 'view-1').flow).toEqual({ style: 'sequence', steps: [] })
+  })
+
+  it('is an event that is undone like any change and says so in words', () => {
+    const ws = told()
+    const event: WorkspaceEvent = { type: 'flowStyleSet', view: 'view-1', style: 'sequence' }
+    expect(applyEvent(ws, event)).toEqual(setFlowStyle(ws, 'view-1', 'sequence'))
+    expect(eventView(event)).toBe('view-1')
+    expect(describeEvent(ws, event)).toBe('Drew the flow "Place an order" as a sequence diagram')
+    expect(describeEvent(ws, { ...event, style: 'collaboration' })).toBe('Drew the flow "Place an order" as a collaboration diagram')
+    let history = record(startHistory(ws), event, '2026-12-01T12:00:00.000Z')
+    expect(history.states[1]).toEqual(applyEvent(ws, event))
+    history = record(history, event, '2026-12-01T12:00:00.000Z')
+    expect(history.log).toHaveLength(1)
+  })
+
+  it('is kept, and a style the editor does not know is refused', () => {
+    const ws = setFlowStyle(told(), 'view-1', 'sequence')
+    expect(parseWorkspace(serializeWorkspace(ws))).toEqual(ws)
+    const saved = JSON.parse(serializeWorkspace(ws)) as Workspace
+    ;(saved.views.find((v) => v.id === 'view-1')!.flow as unknown as Record<string, unknown>).style = 'gantt'
+    expect(() => validateWorkspace(saved)).toThrow(DiagramFormatError)
+    ;(saved.views.find((v) => v.id === 'view-1')!.flow as unknown as Record<string, unknown>).style = 'collaboration'
+    expect(() => validateWorkspace(saved), 'collaboration is said by no style').toThrow(DiagramFormatError)
+  })
+})
+
 describe('a flow as a sequence diagram', () => {
   const told = () => {
     let ws = addFlowStep(overviewFlow(), 'view-1', 'c1', 'Submits the cart', { technology: 'HTTPS' })
@@ -540,6 +590,12 @@ describe('any edits with flows', () => {
       }),
     },
     { weight: 1, arbitrary: fc.nat().map((v) => (ws: Workspace): WorkspaceEvent => ({ type: 'viewRemoved', view: viewAt(ws, v) })) },
+    {
+      weight: 1,
+      arbitrary: fc.tuple(fc.nat(), fc.constantFrom('sequence', 'collaboration', 'other')).map(
+        ([v, style]) => (ws: Workspace): WorkspaceEvent => ({ type: 'flowStyleSet', view: viewAt(ws, v), style: style as 'sequence' }),
+      ),
+    },
     {
       weight: 1,
       arbitrary: fc.tuple(fc.nat(), fc.nat()).map(([v, n]) => (ws: Workspace): WorkspaceEvent => ({ type: 'objectPlaced', view: `inside-${objectAt(ws, n)}`, object: objectAt(ws, v) })),

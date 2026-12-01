@@ -1043,6 +1043,60 @@ export class DiagramEditor {
     await this.brevityNote.getByRole('button', { name: `Show ${name} again` }).click()
   }
 
+  /** Open the whole model as a graph (J98), from the controls of the canvas; the dialog. */
+  async openModelGraph(): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Model graph' }).click()
+    return this.page.getByRole('dialog', { name: 'Model graph' })
+  }
+
+  /** The nodes of the model's graph (J98), one per box. */
+  get graphNodes(): Locator {
+    return this.page.getByRole('dialog', { name: 'Model graph' }).getByTestId('graph-node')
+  }
+
+  /** A node of the model's graph by its name and type: "API [Container: Go]". */
+  graphNode(name: string): Locator {
+    return this.page.getByRole('dialog', { name: 'Model graph' }).getByRole('button', { name, exact: true })
+  }
+
+  /** Drag the empty corner of the model's graph (J98) by an offset: it pans. */
+  async dragGraph(by: Point): Promise<void> {
+    const box = await this.page.getByRole('dialog', { name: 'Model graph' }).getByTestId('graph-canvas').boundingBox()
+    if (!box) throw new Error('The graph is not visible')
+    const start = { x: box.x + box.width - 12, y: box.y + 12 }
+    await this.page.mouse.move(start.x, start.y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(start.x + by.x, start.y + by.y, { steps: 5 })
+    await this.page.mouse.up()
+  }
+
+  /** Save the model's graph (J98) as a picture or as nodes and edges. */
+  async exportGraph(format: 'SVG' | 'PNG' | 'JSON'): Promise<Download> {
+    const download = this.page.waitForEvent('download')
+    await this.page.getByRole('dialog', { name: 'Model graph' }).getByRole('button', { name: `Export the graph as ${format}` }).click()
+    return download
+  }
+
+  /** Open the model as a tree (J98), from the controls of the canvas; the dialog. */
+  async openModelTree(): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Model tree' }).click()
+    return this.page.getByRole('dialog', { name: 'Model tree' })
+  }
+
+  /** A line of the model's tree by its name and type: "API [Container: Go]". */
+  treeLine(name: string): Locator {
+    return this.page.getByRole('dialog', { name: 'Model tree' }).getByRole('button', { name, exact: true })
+  }
+
+  /** The item of the model's tree whose line has this name, with the lines under it. */
+  treeItem(name: string): Locator {
+    return this.page
+      .getByRole('dialog', { name: 'Model tree' })
+      .getByRole('treeitem')
+      .filter({ has: this.page.getByRole('button', { name, exact: true }) })
+      .first()
+  }
+
   /** Add a flow (J13) to the box that is open, beside its views; it opens. */
   async newFlow(name: string): Promise<void> {
     await this.page.getByRole('button', { name: 'New flow' }).click()

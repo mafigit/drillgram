@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
+import { isOperationText, parseAttribute, parseOperation, printAttribute, printOperation, tidyAttribute, tidyOperation } from '../index'
+import type { UmlAttribute, UmlOperation } from '../index'
+
+describe('attributes as UML writes them', () => {
+  it.each<[string, UmlAttribute]>([
+    ['id', { name: 'id' }],
+    ['-id: UUID', { name: 'id', type: 'UUID', visibility: 'private' }],
+    ['+ total : Money [0..1] = 0', { name: 'total', type: 'Money', visibility: 'public', multiplicity: '0..1', defaultValue: '0' }],
+    ['#/age: Integer {readOnly}', { name: 'age', type: 'Integer', visibility: 'protected', isDerived: true, isReadOnly: true }],
+    ['{static} ~count: int', { name: 'count', type: 'int', visibility: 'package', isStatic: true }],
+    ['lines: Map<String, Line> [*]', { name: 'lines', type: 'Map<String, Line>', multiplicity: '*' }],
+    ['tags: String[]', { name: 'tags', type: 'String[]' }],
+  ])('reads %j', (text, attribute) => {
+    expect(parseAttribute(text)).toEqual(attribute)
+  })
+
+  it.each(['', '  ', 'place()', 'two words', ': String'])('reads no attribute in %j', (text) => {
+    expect(parseAttribute(text)).toBeUndefined()
+  })
+
+  it('reads Mermaid\'s way: the type first, $ for static, ~T~ for parameters', () => {
+    expect(parseAttribute('+String owner', { mermaid: true })).toEqual({ name: 'owner', type: 'String', visibility: 'public' })
+    expect(parseAttribute('-List~Item~ items$', { mermaid: true })).toEqual({ name: 'items', type: 'List<Item>', visibility: 'private', isStatic: true })
+    expect(parseAttribute('+lines : Line[1..*]', { mermaid: true })).toEqual({ name: 'lines', type: 'Line', visibility: 'public', multiplicity: '1..*' })
+  })
+
+  it('writes them as UML does, with or without the marks a card draws instead', () => {
+    const count: UmlAttribute = { name: 'count', type: 'int', visibility: 'private', isStatic: true, multiplicity: '0..1', defaultValue: '0', isReadOnly: true }
+    expect(printAttribute(count)).toBe('{static} -count: int [0..1] = 0 {readOnly}')
+    expect(printAttribute(count, { marks: false })).toBe('-count: int [0..1] = 0 {readOnly}')
+    expect(printAttribute({ name: 'age', isDerived: true, visibility: 'public' })).toBe('+/age')
+  })
+})
+
+describe('operations as UML writes them', () => {
+  it.each<[string, UmlOperation]>([
+    ['place()', { name: 'place' }],
+    ['+place(items: Item [1..*], inout note: String = none): Boolean {query}', {
+      name: 'place',
+      visibility: 'public',
+      parameters: [{ name: 'items', type: 'Item', multiplicity: '1..*' }, { name: 'note', type: 'String', direction: 'inout', defaultValue: 'none' }],
+      returnType: 'Boolean',
+      isQuery: true,
+    }],
+    ['{abstract} #total(): Money', { name: 'total', visibility: 'protected', returnType: 'Money', isAbstract: true }],
+    ['{static} {abstract} make(m: Map<K, V>)', { name: 'make', parameters: [{ name: 'm', type: 'Map<K, V>' }], isStatic: true, isAbstract: true }],
+  ])('reads %j', (text, operation) => {
+    expect(parseOperation(text)).toEqual(operation)
+  })
+
+  it.each(['', 'total: Money', '(x)', 'place(', 'two words()', 'place() Boolean'])('reads no operation in %j', (text) => {
+    expect(parseOperation(text)).toBeUndefined()
+  })
+
+  it('reads Mermaid\'s way: the return type after the bracket, $ static, * abstract', () => {
+    expect(parseOperation('+isEmpty() bool', { mermaid: true })).toEqual({ name: 'isEmpty', visibility: 'public', returnType: 'bool' })
+    expect(parseOperation('+deposit(int amount)$ List~Line~', { mermaid: true })).toEqual({
+      name: 'deposit', visibility: 'public', parameters: [{ name: 'amount', type: 'int' }], returnType: 'List<Line>', isStatic: true,
+    })
+    expect(parseOperation('someAbstractMethod() int*', { mermaid: true })).toEqual({ name: 'someAbstractMethod', returnType: 'int', isAbstract: true })
+  })
+
+  it('tells an operation from an attribute', () => {
+    expect(isOperationText('+place(): Boolean')).toBe(true)
+    expect(isOperationText('size: int = max(1, 2)')).toBe(false)
+    expect(isOperationText('-id: UUID')).toBe(false)
+  })
+
+  it('writes them as UML does', () => {
+    expect(printOperation({ name: 'total', visibility: 'protected', returnType: 'Money', isAbstract: true })).toBe('{abstract} #total(): Money')
+    expect(printOperation({ name: 'total', visibility: 'protected', returnType: 'Money', isAbstract: true }, { marks: false })).toBe('#total(): Money')
+    expect(printOperation({ name: 'place', parameters: [{ name: 'x', direction: 'out', type: 'T', multiplicity: '*' }], isQuery: true })).toBe('place(out x: T [*]) {query}')
+  })
+})
+
+describe('reading back what is written (property)', () => {
+  const word = fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_]{0,8}$/)
+  const type = fc.oneof(word, fc.tuple(word, word).map(([a, b]) => `${a}<${b}>`), word.map((a) => `${a}[]`))
+  const multiplicity = fc.constantFrom('1', '*', '0..1', '1..*', '2..5')
+  const visibility = fc.constantFrom('public', 'private', 'protected', 'package' as const)
+  const flag = fc.option(fc.constant(true as const), { nil: undefined })
+  const attribute = fc
+    .record(
+      { name: word, type, visibility, multiplicity, defaultValue: fc.oneof(word, fc.constantFrom('0', '"none"', '1.5')), isStatic: flag, isReadOnly: flag, isDerived: flag },
+      { requiredKeys: ['name'] },
+    )
+    .map((value) => tidyAttribute(value)!)
+  const parameter = fc.record(
+    { name: word, type, direction: fc.constantFrom('in', 'out', 'inout' as const), multiplicity, defaultValue: word },
+    { requiredKeys: ['name'] },
+  )
+  const operation = fc
+    .record(
+      { name: word, parameters: fc.array(parameter, { maxLength: 3 }), returnType: type, visibility, isStatic: flag, isAbstract: flag, isQuery: flag },
+      { requiredKeys: ['name'] },
+    )
+    .map((value) => tidyOperation(value)!)
+
+  it('attributes', () => {
+    fc.assert(fc.property(attribute, (a) => {
+      expect(parseAttribute(printAttribute(a))).toEqual(a)
+    }))
+  })
+
+  it('operations', () => {
+    fc.assert(fc.property(operation, (o) => {
+      expect(parseOperation(printOperation(o))).toEqual(o)
+    }))
+  })
+})

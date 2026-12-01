@@ -160,6 +160,13 @@ in the Cloudflare build: the relay is the server, or the Worker.
     ("Reads from", SQL); create the view "Runtime" with "API" on it and the flow "Checkout" with
     a step along "Reads from". Find where "API" is used, read the dependency matrix of "Shop"
     and of the Overview, and find a box that is not there.
+19. Through MCP, draw the Overview as a UML class diagram; add the abstract class "Party" with
+    the attribute `name: String`, the class "Customer" and the container "Order" (Go) as a class
+    with the operation `place(items: Item [1..*]): Boolean`; try a box with the metaclass
+    "Klass". Connect "Customer" to "Party" as a generalization and to "Order" as an association
+    ("places", `1..*` at the target); then give that association `1` and a hollow diamond at the
+    source and the role "orders" at the target. Give "Customer" the attribute `email: String`.
+    Read the diagram, export Mermaid, then make "Order" and the generalization nothing in UML.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -191,7 +198,11 @@ canvas. It finds where a box is used (J88) as the panel says it: the views it st
 relationships in and out with the box at each end, the flows with the numbers of their steps,
 the nodes it is deployed in; reading leaves the view open as it was. It reads the dependency
 matrix of a box, or of the Overview, as rows: per box a count for each column and the
-relationships behind each count. A box that is not there is an error.
+relationships behind each count. A box that is not there is an error. An agent's UML (J89) is
+a person's: `uml` on `add_box`, `edit_box`, `add_relationship` and `edit_relationship` (`null`
+takes it off), `set_view_notation` for the view's notation; an unknown metaclass is refused, the
+cards and lines are drawn as UML draws them, the diagram it reads has the `uml` data and the
+notation, and its Mermaid is a class diagram.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -2015,6 +2026,7 @@ takes a hint away for that element (and that view, for a hint about a place); th
 turns a rule set off and on for the workspace. Both are changes of the workspace: in the history,
 undone like any, kept over a reload and seen by whoever shares it. Hints are worked out after an
 edit, off the page's thread. An agent checks the same (J7).
+
 ## J88 Where a box is used, and what depends on it
 
 Test: `apps/web/e2e/j88-where-used.spec.ts`
@@ -2059,3 +2071,37 @@ Deleting a box that is used elsewhere (on another view, or in a flow) asks first
 goes with it, from the same lookup as the delete: "Deletes 2 connections and 1 flow step, and
 takes it off 2 views." "Cancel" leaves everything as it was; "Delete" deletes it, also from
 "Runtime"; one undo brings it back. A box used nowhere else, as "Cache", goes at once.
+
+## J89 A UML class diagram
+
+Test: `apps/web/e2e/j89-uml-class-diagram.spec.ts`
+
+1. Open the app and pick "UML class diagram" as the notation of the Overview. Open "Add shape".
+2. From the library "UML" add the class "Order" with the attributes `-id: UUID` and
+   `+total: Money [0..1]` and the operation `+place(): Boolean`; the abstract class "Party" with
+   `+name: String`; the class "Customer" with `-email: String`.
+3. Connect "Customer" to "Party" and pick "Generalization" in the form of the line. Connect
+   "Customer" to "Order", pick "Association", type the multiplicity "1" at the source, "1..*" and
+   the role "orders" at the target, and press Enter.
+4. Add the Go struct "Invoice" from the library "Code"; in its form pick "Class" under "UML" and
+   give it the attribute `+number: String`.
+5. Reload, export the diagram as Mermaid, add the empty view "Read back" and import the file.
+
+Expected: a view's notation is a hint (`View.notation`): it opens "Add shape" on its library
+and makes the Mermaid export a class diagram; it refuses nothing, and any shape still goes
+anywhere. The UML library has Class, Interface, Enumeration and Data Type, each a box with
+`uml` data, whatever its kind. Its form has a row per attribute and per operation (and per
+literal of an enumeration), written as UML writes them; Enter makes the next row. The card is
+drawn as UML draws a classifier: square corners, its keywords in guillemets over its name
+(«interface»), an abstract one's name slanted, then a compartment each under a line, a static
+feature underlined. A connection's form has "UML relationship": a generalization has a hollow
+triangle at the general class, a realization the same, dashed, a dependency an open arrow,
+dashed, an aggregation a hollow and a composition a filled diamond at the whole (the source);
+an association has its multiplicity and role beside each end. The key lists "Class: attributes,
+then operations", "Abstract: its name slanted" and each kind of relationship there is
+("Association, with a multiplicity at each end"). A piece of code becomes a UML class in its
+form and stays code ("Go struct"). All is kept over a reload. The Mermaid export is a
+`classDiagram` (`Customer --|> Party`, `Customer "1" -- "1..*" Order`, the members Mermaid's
+way); imported, it gives the same classes, compartments and ends, and the view it lands on
+takes the notation. Mermaid has no role names: they are not written. Not yet: the SVG and PNG
+draw a classifier as a plain card, D2 and PlantUML write no class diagram.

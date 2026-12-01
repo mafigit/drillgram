@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { notWhatWasChosen } from '../pastedKind'
+import { notWhatWasChosen, parseDiagramText } from '../pastedKind'
 
 describe('a pasted text that is not what was chosen', () => {
   it('is said to be the Mermaid diagram it is, whatever format was chosen', () => {
@@ -7,12 +7,20 @@ describe('a pasted text that is not what was chosen', () => {
     for (const format of ['d2', 'mermaid'] as const) {
       expect(notWhatWasChosen(format, sequence)).toMatch(/^This is a Mermaid sequence diagram\. .* a sequence diagram is not read yet\.$/)
     }
-    expect(notWhatWasChosen('mermaid', '```mermaid\nclassDiagram\n A <|-- B\n```')).toContain('Mermaid class diagram')
+    expect(notWhatWasChosen('mermaid', '```mermaid\nstateDiagram-v2\n [*] --> Open\n```')).toContain('Mermaid state diagram')
   })
 
-  it('leaves a flowchart alone: that is read', () => {
+  it('leaves a flowchart and a class diagram alone: those are read', () => {
     expect(notWhatWasChosen('d2', 'flowchart RL\n  a --> b')).toBeUndefined()
     expect(notWhatWasChosen('mermaid', 'graph TD;\n A-->B')).toBeUndefined()
+    expect(notWhatWasChosen('mermaid', '```mermaid\nclassDiagram\n A <|-- B\n```')).toBeUndefined()
+  })
+
+  it('reads a class diagram as one, from either choice and out of a Markdown fence (J89)', () => {
+    for (const format of ['mermaid', 'd2'] as const) {
+      const diagram = parseDiagramText(format, '```mermaid\nclassDiagram\n  B --|> A\n```')
+      expect(diagram).toMatchObject({ notation: 'umlClass', relationships: [{ from: 'B', to: 'A', uml: { metaclass: 'Generalization' } }] })
+    }
   })
 
   it('is said to be Mermaid C4 when it was given as D2', () => {

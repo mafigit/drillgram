@@ -640,6 +640,67 @@ test('J7 An agent checks the diagrams against the rules of their notation and fi
   }
 })
 
+test('J7 An agent draws a UML class diagram: classes with compartments, a generalization and an association', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const notation = await call('set_view_notation', { notation: 'umlClass' })
+    expect(notation).toMatchObject({ view: { notation: 'umlClass' } })
+    await expect(editor.page.getByRole('combobox', { name: 'Notation' })).toHaveValue('umlClass')
+    const party = await call('add_box', {
+      name: 'Party', uml: { metaclass: 'Class', isAbstract: true, attributes: [{ name: 'name', type: 'String', visibility: 'public' }] },
+    })
+    const customer = await call('add_box', { name: 'Customer', uml: { metaclass: 'Class' } })
+    // A C4 container is a UML class too: kind and metaclass are independent.
+    const order = await call('add_box', {
+      name: 'Order', kind: 'container', technology: 'Go',
+      uml: { metaclass: 'Class', operations: [{ name: 'place', returnType: 'Boolean', visibility: 'public', parameters: [{ name: 'items', type: 'Item', multiplicity: '1..*' }] }] },
+    })
+    await expect(editor.element('Party').getByRole('list', { name: 'Attributes' })).toHaveText('+name: String')
+    await expect(editor.element('Order').getByRole('list', { name: 'Operations' })).toHaveText('+place(items: Item [1..*]): Boolean')
+    const wrong = await client.callTool({ name: 'add_box', arguments: { name: 'Thing', uml: { metaclass: 'Klass' } } })
+    expect(wrong.isError).toBe(true)
+
+    const general = await call('add_relationship', { from: customer.id, to: party.id, uml: { metaclass: 'Generalization' } })
+    expect(general).toMatchObject({ uml: { metaclass: 'Generalization' } })
+    const owns = await call('add_relationship', { from: customer.id, to: order.id, label: 'places', uml: { metaclass: 'Association', target: { multiplicity: '1..*' } } })
+    await expect(editor.umlRelationship('Generalization').getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'triangle')
+    await call('edit_relationship', {
+      relationship_id: owns.id, uml: { metaclass: 'Association', source: { multiplicity: '1', aggregation: 'shared' }, target: { multiplicity: '1..*', role: 'orders' } },
+    })
+    const association = editor.umlRelationship('Association')
+    await expect(association.getByTestId('uml-end-source')).toHaveAttribute('data-mark', 'hollow-diamond')
+    await expect(association.getByTestId('uml-end-target')).toContainText('orders')
+    await call('edit_box', { box_id: customer.id, uml: { metaclass: 'Class', attributes: [{ name: 'email', type: 'String', visibility: 'private' }] } })
+    await expect(editor.element('Customer').getByRole('list', { name: 'Attributes' })).toHaveText('-email: String')
+
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlClass',
+      boxes: expect.arrayContaining([expect.objectContaining({ id: order.id, kind: 'container', uml: expect.objectContaining({ metaclass: 'Class' }) })]),
+      connections: expect.arrayContaining([expect.objectContaining({ id: owns.id, uml: { metaclass: 'Association', source: { multiplicity: '1', aggregation: 'shared' }, target: { multiplicity: '1..*', role: 'orders' } } })]),
+    })
+    const exported = await call('export_diagram', { format: 'mermaid' })
+    expect(exported.text).toContain('classDiagram')
+    expect(exported.text).toContain('Customer --|> Party')
+    expect(exported.text).toContain('Customer "1" o-- "1..*" Order : places')
+
+    // Nothing in UML any more: a plain container again, the line a plain relationship.
+    await call('edit_box', { box_id: order.id, uml: null })
+    await call('edit_relationship', { relationship_id: general.id, uml: null })
+    await expect(editor.element('Order').getByRole('list', { name: 'Operations' })).toHaveCount(0)
+    await expect(editor.umlRelationship('Generalization')).toHaveCount(0)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 function toolCaller(client: Client) {
   return async (name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
     const response = await client.callTool({ name, arguments: args })

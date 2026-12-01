@@ -517,6 +517,51 @@ export class DiagramEditor {
     await form.getByRole('button', { name: 'Add view' }).click()
   }
 
+  /** Pick the notation of the open view (J89): "UML class diagram", or "Any shapes" for none. */
+  async setNotation(label: string): Promise<void> {
+    await this.page.getByRole('combobox', { name: 'Notation' }).selectOption({ label })
+  }
+
+  /**
+   * Add a UML class from the UML library (J89): its attributes and operations a row each, as UML
+   * writes them; `abstract` ticks it.
+   */
+  async addClass(name: string, members: { attributes?: string[]; operations?: string[]; abstract?: boolean } = {}): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Add shape' }).click()
+    await this.page.getByRole('tab', { name: 'UML' }).click()
+    await this.page.getByRole('button', { name: 'Add Class', exact: true }).click()
+    const form = this.page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    for (const [group, row, lines] of [['Attributes', 'Attribute', members.attributes], ['Operations', 'Operation', members.operations]] as const) {
+      const rows = form.getByRole('group', { name: group }).getByRole('textbox', { name: row, exact: true })
+      for (const [at, line] of (lines ?? []).entries()) {
+        if (at > 0) await rows.nth(at - 1).press('Enter')
+        await rows.nth(at).fill(line)
+      }
+    }
+    if (members.abstract) await form.getByRole('checkbox', { name: 'Abstract' }).check()
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return this.element(name)
+  }
+
+  /**
+   * Connect two cards as a UML relationship (J89): picked in the form that opens on the new line,
+   * with a multiplicity at each end and a role at the target's.
+   */
+  async connectAs(from: string, to: string, kind: string, ends: { source?: string; target?: string; role?: string } = {}): Promise<void> {
+    await this.element(from).getByTestId('connection-handle').dragTo(this.element(to))
+    await this.page.getByRole('combobox', { name: 'UML relationship' }).selectOption(kind)
+    if (ends.source !== undefined) await this.page.getByRole('textbox', { name: 'Source multiplicity' }).fill(ends.source)
+    if (ends.target !== undefined) await this.page.getByRole('textbox', { name: 'Target multiplicity' }).fill(ends.target)
+    if (ends.role !== undefined) await this.page.getByRole('textbox', { name: 'Target role' }).fill(ends.role)
+    await this.page.getByRole('textbox', { name: 'Relationship label' }).press('Enter')
+  }
+
+  /** The relationships on the canvas that are UML relationships of a metaclass (J89). */
+  umlRelationship(metaclass: string): Locator {
+    return this.relationships.and(this.page.locator(`[data-uml="${metaclass}"]`))
+  }
+
   /** The button that locks the workspace in this browser (J66): pressed while it is locked. */
   get lockButton(): Locator {
     return this.page.getByRole('button', { name: 'Lock', exact: true })

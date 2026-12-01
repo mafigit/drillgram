@@ -148,6 +148,35 @@ describe('a deployment node', () => {
     validateWorkspace(openView(openView(ws, 'inside-web01'), 'inside-Datacentre'))
   })
 
+  it('deploys only what was put in it: a neighbour around its frame is not deployed and brings no more', () => {
+    let ws = deployment()
+    ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Payments', { external: true })
+    ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Bank', { external: true })
+    ws = connect(ws, ROOT_VIEW_ID, 'Payments', 'Bank', 'Settles with')
+    ws = openView(ws, 'inside-OnlineShop')
+    ws = placeObject(ws, 'inside-OnlineShop', 'Payments')
+    ws = connect(ws, 'inside-OnlineShop', 'API', 'Payments', 'Charges through')
+    ws = openView(openView(ws, 'inside-web01'), 'inside-web01')
+    expect(cards(ws, 'inside-web01')).toEqual(['API', 'Payments', 'db01'])
+    expect(holdsCard(ws, 'inside-web01', 'Payments')).toBe(false)
+    expect(holdsCard(ws, 'inside-web01', 'API')).toBe(true)
+    // One level up Payments is no part of web-01: it stands around the frame, and Bank does not come.
+    ws = openView(ws, 'inside-Datacentre')
+    expect(cards(ws, 'inside-Datacentre')).toEqual(['Payments', 'db01', 'web01'])
+    validateWorkspace(ws)
+  })
+
+  it('keeps what a workspace saved before deployments were written down deploys, and checks them', () => {
+    const ws = openView(deployment(), 'inside-Datacentre')
+    const old = JSON.parse(serializeWorkspace(ws))
+    for (const view of old.views ?? old.workspace?.views ?? []) delete view.deployed
+    const read = parseWorkspace(JSON.stringify(old))
+    expect(holdsCard(read, 'inside-web01', 'API')).toBe(true)
+    expect(liftedConnections(read, 'inside-Datacentre').map(({ from, to }) => [from, to])).toEqual([['web01', 'db01']])
+    const wrong = { ...ws, views: ws.views.map((v) => (v.id === 'inside-web01' ? { ...v, deployed: ['Database'] } : v)) }
+    expect(() => validateWorkspace(wrong)).toThrow()
+  })
+
   it('leads the breadcrumb back through the view each node was opened from', () => {
     const ws = deployment()
     expect(breadcrumb(ws, 'inside-web01')).toEqual([

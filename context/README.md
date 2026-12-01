@@ -232,8 +232,9 @@ Project started 2026-11-03.
   Docker container), in the "C4" tab with a technology. A box that opens like any other, one
   level at a time: inside it its own nodes and infrastructure nodes, and the containers and
   software systems deployed in it, placed on its first view ("Add existing object", an agent's
-  `place_box`): the containers themselves, which stay parts of their systems (`deployedIn`,
-  `holdsCard`). A connection between containers runs, one level up, between the nodes they are
+  `place_box`): the containers themselves, which stay parts of their systems, written down on
+  that view (`View.deployed`; a neighbour around the frame is not deployed; workspaces saved
+  before take every container and system on it, `withDeployments`; `deployedIn`, `holdsCard`). A connection between containers runs, one level up, between the nodes they are
   deployed in (`liftedConnections`). Nothing of a node comes onto the Overview or around a
   structure diagram's frame by itself; its own diagram has neighbours like any box's, each as
   where it runs: the node it is deployed in, or itself (`chainFor`). The breadcrumb leads back

@@ -77,6 +77,12 @@ export interface View {
   /** The frames around cards of this view. A card stands in one of them at most. Absent when there are none. */
   groups?: ViewGroup[]
   /**
+   * On the first view inside a deployment node: the containers and software systems put there,
+   * which are deployed in the node (J83), in the order they were put. Not the cards of its
+   * neighbours around the frame. Absent when nothing is deployed there.
+   */
+  deployed?: string[]
+  /**
    * The sticky notes of this view that are stuck on another card, which they go along with: the
    * note's id to the card's. Both stand on the view; the card is no sticky note. Absent when no
    * note is stuck on anything.
@@ -189,9 +195,20 @@ function deployedIn(ws: Workspace, nodeId: string, objectId: string): boolean {
   const node = ws.model.objects.find((o) => o.id === nodeId)
   if (!isDeploymentNode(node)) return false
   const inside = findViewInside(ws, nodeId)
-  if (!inside || !isPlaced(inside, objectId)) return false
+  if (!inside || !isPlaced(inside, objectId) || !inside.deployed?.includes(objectId)) return false
   const object = ws.model.objects.find((o) => o.id === objectId)
   return isDeployable(object) && !ancestors(ws, objectId).some((above) => above.id === nodeId)
+}
+
+/** Whether placing an object on a view deploys it: a container or software system put on the first view inside a deployment node (J83). */
+function deploys(ws: Workspace, view: View, objectId: string): boolean {
+  const node = ws.model.objects.find((o) => o.id === view.scope)
+  return (
+    isDeploymentNode(node) &&
+    view.name === undefined &&
+    isDeployable(ws.model.objects.find((o) => o.id === objectId)) &&
+    !ancestors(ws, objectId).some((above) => above.id === view.scope)
+  )
 }
 
 /**
@@ -449,10 +466,11 @@ export function placeObject(ws: Workspace, viewId: string, objectId: string, at?
   const own = Object.keys(view.positions).filter((placed) => holds(ws, view, placed)).length
   const object = ws.model.objects.find((o) => o.id === objectId)
   const size = isStickyNote(object) ? STICKY_NOTE : undefined
-  // What is deployed in a deployment node goes among its parts (J83).
-  const among = isWithin(ws, view, objectId) || (isDeploymentNode(ws.model.objects.find((o) => o.id === view.scope)) && isDeployable(object))
-  const usual = among ? firstFree(view, gridSlot, own, size) : undefined
-  return { ...ws, views: replaceView(ws, place(view, objectId, wantedPlace(view, at, size) ?? usual, size)) }
+  // What is deployed in a deployment node goes among its parts, and is written down as deployed (J83).
+  const deployed = deploys(ws, view, objectId)
+  const usual = isWithin(ws, view, objectId) || deployed ? firstFree(view, gridSlot, own, size) : undefined
+  const placed = place(view, objectId, wantedPlace(view, at, size) ?? usual, size)
+  return { ...ws, views: replaceView(ws, deployed ? { ...placed, deployed: [...(view.deployed ?? []), objectId] } : placed) }
 }
 
 /**
@@ -797,14 +815,16 @@ export function removeObjects(ws: Workspace, objectIds: readonly string[]): Work
 
 /** A view without some cards: their places, sizes and places in frames, and with the connections of `kept` only. */
 function withoutCards(view: View, gone: ReadonlySet<string>, kept: ReadonlySet<string>): View {
-  const { sizes: oldSizes, ...rest } = view
+  const { sizes: oldSizes, deployed: oldDeployed, ...rest } = view
   const sizes = Object.entries(oldSizes ?? {}).filter(([id]) => !gone.has(id))
+  const deployed = (oldDeployed ?? []).filter((id) => !gone.has(id))
   return withGroups(
     {
       ...rest,
       positions: Object.fromEntries(Object.entries(view.positions).filter(([id]) => !gone.has(id))),
       connections: view.connections.filter((id) => kept.has(id)),
       ...(sizes.length > 0 && { sizes: Object.fromEntries(sizes) }),
+      ...(deployed.length > 0 && { deployed }),
     },
     without(view.groups ?? [], gone),
   )
@@ -1941,7 +1961,8 @@ export function serializeWorkspace(ws: Workspace): string {
  * containers of another system on a Container diagram, 2026-11-25) is taken without them, and
  * without the connectors that then have an end missing, instead of being refused as a whole.
  */
-function mended(ws: Workspace): Workspace {
+function mended(saved: Workspace): Workspace {
+  const ws = withDeployments(saved)
   const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
   const views = ws.views.map((view) => {
     const scopeKnown = view.scope === undefined || objects.has(view.scope)
@@ -1966,6 +1987,22 @@ function mended(ws: Workspace): Workspace {
     return withKnownSteps(ws, withGroups(kept, without(view.groups ?? [], new Set([...wrong, ...outside]))))
   })
   return views.every((view, i) => view === ws.views[i]) ? ws : { ...ws, views }
+}
+
+/**
+ * A workspace saved before what a deployment node deploys was written down (J83, 2026-12-01):
+ * every container and software system on the first view inside a node was deployed there.
+ */
+function withDeployments(ws: Workspace): Workspace {
+  let changed = false
+  const views = ws.views.map((view) => {
+    if (view.deployed !== undefined || view.name !== undefined || !isDeploymentNode(ws.model.objects.find((o) => o.id === view.scope))) return view
+    const deployed = Object.keys(view.positions).filter((id) => deploys(ws, view, id))
+    if (deployed.length === 0) return view
+    changed = true
+    return { ...view, deployed }
+  })
+  return changed ? { ...ws, views } : ws
 }
 
 /**
@@ -2116,6 +2153,21 @@ export function validateWorkspace(ws: Workspace): void {
     // The Overview looks inside nothing; every other view looks inside an object.
     if (view.id === ROOT_VIEW_ID && view.scope !== undefined) {
       throw new DiagramFormatError('The Overview looks inside an object')
+    }
+    // What is deployed in a deployment node, on its first view only (J83).
+    if (view.deployed !== undefined) {
+      const deployed: unknown = view.deployed
+      if (!Array.isArray(deployed) || deployed.length === 0 || new Set(deployed).size !== deployed.length) {
+        throw new DiagramFormatError(`View ${view.id} has an invalid list of what is deployed`)
+      }
+      if (view.name !== undefined || !isDeploymentNode(scope)) {
+        throw new DiagramFormatError(`View ${view.id} deploys, but is no first view of a deployment node`)
+      }
+      for (const id of deployed) {
+        if (typeof id !== 'string' || !isPlaced(view, id) || !deploys(ws, view, id)) {
+          throw new DiagramFormatError(`View ${view.id} deploys what it cannot: ${String(id)}`)
+        }
+      }
     }
     if (view.id !== ROOT_VIEW_ID && view.scope === undefined && view.name === undefined && ws.views.length > 1) {
       throw new DiagramFormatError(`View ${view.id} looks inside nothing`)

@@ -149,9 +149,13 @@ in the Cloudflare build: the relay is the server, or the Worker.
 15. Comment "Is this cached?" on "Web" in the app. Through MCP, read the comments and reply.
     Comment "Rate limits?" on "API", resolve it, reopen it and delete it; reply to a thread
     that is not there.
+16. Behind a proxy that names the user (an MCP portal), open the sharing dialog and tick "Let
+    agents in whenever Drillgram is open here". An agent the proxy names, with no token, adds
+    "Payment Service". Reload; the agent adds "Online Shop". Untick it, stop sharing and reload.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
-reload. An overlapping move leaves all cards in place. The PNG is returned as an MCP image.
+reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
+reload; the agent reaches it through the proxy alone. Unticked, the next visit shares nothing. An overlapping move leaves all cards in place. The PNG is returned as an MCP image.
 After you stop sharing, the relay refuses the token. An agent's frames are drawn as a cloud draws
 them (J77) and stand in frames (J79) as a person's do: a frame without a name takes its style's,
 boxes that make up whole frames put those frames in the new one, and a frame is never put in

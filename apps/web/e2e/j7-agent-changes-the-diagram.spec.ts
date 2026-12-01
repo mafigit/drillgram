@@ -551,3 +551,49 @@ function toolCaller(client: Client) {
     return response.structuredContent as Record<string, unknown>
   }
 }
+
+test('J7 Behind a proxy, an agent reaches the open tab without a token, and the tab lets it in by itself', async ({ editor, page, account, consoleErrors }) => {
+  // The proxy (an MCP portal) names the user, to the page and to the agent alike.
+  const named = { 'X-WEBAUTH-USER': account.email }
+  await page.setExtraHTTPHeaders(named)
+  await editor.open()
+  await page.getByRole('button', { name: 'Connect agent' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Connect agent' })
+  await dialog.getByRole('checkbox', { name: 'Let agents in whenever Drillgram is open here' }).check()
+  await expect(page.getByRole('button', { name: 'Agent sharing active' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  const agent = async () => {
+    const client = new Client({ name: 'drillgram-journey', version: '1.0.0' })
+    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', page.url()), { requestInit: { headers: named } }))
+    return client
+  }
+  let client = await agent()
+  try {
+    await client.callTool({ name: 'add_box', arguments: { kind: 'softwareSystem', name: 'Payment Service' } })
+    await expect(editor.element('Payment Service')).toBeVisible()
+  } finally {
+    await client.close()
+  }
+
+  // The browser remembers: the next visit lets the agent in without a click.
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Agent sharing active' })).toBeVisible()
+  client = await agent()
+  try {
+    await client.callTool({ name: 'add_box', arguments: { kind: 'softwareSystem', name: 'Online Shop' } })
+    await expect(editor.element('Online Shop')).toBeVisible()
+  } finally {
+    await client.close()
+  }
+
+  // Told no more: the next visit shares nothing until asked.
+  await page.getByRole('button', { name: 'Agent sharing active' }).click()
+  await dialog.getByRole('checkbox', { name: 'Let agents in whenever Drillgram is open here' }).uncheck()
+  await dialog.getByRole('button', { name: 'Stop sharing' }).click()
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await expect(editor.element('Online Shop')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Connect agent' })).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

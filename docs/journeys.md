@@ -137,6 +137,11 @@ in the Cloudflare build: the relay is the server, or the Worker.
     at place 1; change the reply's text and technology, move "Opens the shop" to place 3 and
     delete it. Read the diagram and the workspace, export Mermaid, create the flow "Checkout"
     inside "Shop", then read the Overview.
+13. Through MCP, add the software system "Shop" with the containers "API" and "Queue",
+    connected ("Publishes to"), and a view "Deployment" of the Overview; on it add the
+    deployment node "Cluster" (Kubernetes) with the instances "3". Open "Cluster", place "API"
+    and "Queue" there, draw their connection dashed, then change the instances to "1..5". Read
+    the diagram and the workspace.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. An overlapping move leaves all cards in place. The PNG is returned as an MCP image.
@@ -145,7 +150,10 @@ them (J77) and stand in frames (J79) as a person's do: a frame without a name ta
 boxes that make up whole frames put those frames in the new one, and a frame is never put in
 itself, in a frame inside it or in one the view does not have. An agent's infrastructure node
 (J82) is a person's: it stands on the view it was added to, of the kind `infrastructureNode`,
-and neither it nor its connection is on the Overview's first view. An agent's flow (J13) is a
+and neither it nor its connection is on the Overview's first view. An agent's deployment node
+(J83, J84) is a person's: opened, the containers it places there are deployed in it, inside its
+frame, and its instance count is read back as it was set; a line it draws dashed (J85) is read
+back as `dashed`. An agent's flow (J13) is a
 person's: a step is refused on a view that is no flow; on the flow each step is numbered in its
 order and drawn ("1. Submits the cart [HTTPS]"); the diagram it reads has the steps with their
 ends, the workspace's views say which are flows, and Mermaid writes a sequence diagram. The
@@ -1157,7 +1165,7 @@ over a reload and through a new label; "No colour" gives the usual grey back. Th
 export draw it; D2 writes it as the line's stroke and reads any stroke as the nearest colour. A
 flowchart's arrows come with the colour their `linkStyle` gives them, as the nearest of the
 eight (a grey is none); the same arrow drawn twice in two colours is two connections. Not yet:
-the line one level up (it has no colour), dashes and widths, the Mermaid C4 export.
+the line one level up (it has no colour), widths, the Mermaid C4 export. Dashes: J85.
 
 ## J56 A database table with its columns
 

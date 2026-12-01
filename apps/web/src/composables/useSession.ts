@@ -4,16 +4,21 @@ import type { User } from '../lib/api'
 
 // Who is signed in: one answer for the whole app. `undefined` until the server was asked.
 const user = shallowRef<User | null | undefined>(undefined)
+// Somebody in front of the app (a proxy, a token) signed the user in: the password and the way
+// out are theirs, not the app's.
+const signedInElsewhere = shallowRef(false)
 
 /** Asks the server who is signed in. Throws when it does not answer. */
 async function load(): Promise<User | null> {
-  const session = await api.get<{ user: User | null }>('/session')
+  const session = await api.get<{ user: User | null; signedInBy?: string }>('/session')
+  signedInElsewhere.value = session.signedInBy === 'proxy' || session.signedInBy === 'token'
   user.value = session.user
   return session.user
 }
 
 async function signIn(email: string, password: string): Promise<User> {
   user.value = await api.post<User>('/auth/login', { email, password })
+  signedInElsewhere.value = false
   return user.value
 }
 
@@ -40,5 +45,5 @@ function ended(): void {
 }
 
 export function useSession() {
-  return { user, isAdmin: computed(() => user.value?.role === 'admin'), load, signIn, signOut, ended }
+  return { user, isAdmin: computed(() => user.value?.role === 'admin'), signedInElsewhere, load, signIn, signOut, ended }
 }

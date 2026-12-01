@@ -347,6 +347,8 @@ that cannot work stops the start with the reason.
 
 Behind a proxy that signs people in: a header that names a user wins over a session cookie, and
 the proxy must take away such a header when a request brings one from outside.
+Whom the proxy or a token signs in finds no "Change password" and no "Sign out" in the account
+menu (`signedInBy` of `/api/session`): those are the proxy's.
 
 Besides `/api` and the app, the server answers an agent's MCP client at `/mcp` and takes
 WebSockets at `/api/agent/socket` (a tab that shares with an agent, J7) and `/signal/<room>`

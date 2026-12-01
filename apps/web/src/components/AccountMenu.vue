@@ -11,9 +11,10 @@ import { showError } from '../composables/useErrors'
 import { useSession } from '../composables/useSession'
 import { api, failureText } from '../lib/api'
 
-// Who is signed in, a new password, the way out, and for an admin the way to the users.
+// Who is signed in, a new password, the way out, and for an admin the way to the users. Whom a
+// proxy or a token signed in gets neither a password nor a way out here: those are the proxy's.
 const router = useRouter()
-const { user, isAdmin, signOut } = useSession()
+const { user, isAdmin, signedInElsewhere, signOut } = useSession()
 
 // A new password: the current one is asked for, so an open browser alone is not enough.
 const changing = ref(false)
@@ -67,11 +68,11 @@ async function leave() {
           <UsersIcon class="size-4" aria-hidden="true" />
           Users
         </DropdownMenuItem>
-        <DropdownMenuItem class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none" @select="askForPassword">
+        <DropdownMenuItem v-if="!signedInElsewhere" class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none" @select="askForPassword">
           <KeyRoundIcon class="size-4" aria-hidden="true" />
           Change password
         </DropdownMenuItem>
-        <DropdownMenuItem class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none" @select="leave">
+        <DropdownMenuItem v-if="!signedInElsewhere" class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none" @select="leave">
           <LogOutIcon class="size-4" aria-hidden="true" />
           Sign out
         </DropdownMenuItem>

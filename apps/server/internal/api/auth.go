@@ -22,6 +22,8 @@ type who struct {
 	user store.User
 	// token is the session's, when the user came with a session cookie.
 	token string
+	// by is what signed the user in: "session" (the app's own), "proxy" or "token".
+	by string
 }
 
 const whoKey = "who"
@@ -50,14 +52,14 @@ func (s *server) identify(c fiber.Ctx) error {
 			if s.cfg.Proxy.NameHeader != "" {
 				name = c.Get(s.cfg.Proxy.NameHeader)
 			}
-			return s.identifyAs(c, email, name, s.cfg.Proxy.AutoSignUp)
+			return s.identifyAs(c, email, name, "proxy", s.cfg.Proxy.AutoSignUp)
 		}
 	}
 	if token := c.Cookies(sessionCookie); token != "" {
 		user, err := s.store.UserOfSession(c.Context(), token)
 		switch {
 		case err == nil:
-			c.Locals(whoKey, who{user: user, token: token})
+			c.Locals(whoKey, who{user: user, token: token, by: "session"})
 		case !errors.Is(err, store.ErrNotFound):
 			return err
 		}
@@ -83,16 +85,16 @@ func (s *server) identifyByToken(c fiber.Ctx, header string) error {
 		slog.Info("a token was refused", "error", err)
 		return refuse(fiber.StatusUnauthorized, "The token in the header "+s.cfg.JWT.Header+" cannot be trusted.")
 	}
-	return s.identifyAs(c, email, name, s.cfg.JWT.AutoSignUp)
+	return s.identifyAs(c, email, name, "token", s.cfg.JWT.AutoSignUp)
 }
 
 // identifyAs lets a request through as the user somebody else vouches for.
-func (s *server) identifyAs(c fiber.Ctx, email, name string, signUp bool) error {
+func (s *server) identifyAs(c fiber.Ctx, email, name, by string, signUp bool) error {
 	user, err := s.arrive(c, email, name, signUp)
 	if err != nil {
 		return err
 	}
-	c.Locals(whoKey, who{user: user})
+	c.Locals(whoKey, who{user: user, by: by})
 	return c.Next()
 }
 
@@ -157,7 +159,8 @@ func cleanEmail(text string) (string, bool) {
 // first; a refusal would be an error in the browser's console at every visit of somebody new.
 func (s *server) session(c fiber.Ctx) error {
 	if asking, ok := asker(c); ok {
-		return c.JSON(fiber.Map{"user": viewUser(asking.user)})
+		// The app offers a new password and a way out to its own sessions alone.
+		return c.JSON(fiber.Map{"user": viewUser(asking.user), "signedInBy": asking.by})
 	}
 	return c.JSON(fiber.Map{"user": nil})
 }

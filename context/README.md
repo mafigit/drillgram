@@ -399,8 +399,10 @@ Project started 2026-11-03.
   (`ModelTree.vue`, `modelTree`) nests the boxes as `boxesIn` (the rows of the dependency
   matrix) has them, so under a deployment node also what is deployed in it, with a filter and
   the description as a tooltip. Agents: `read_model_graph`; the tree is `read_workspace`.
-  Below the lg width the matrix, graph and tree buttons stand in a bar of their own above the
-  zoom (`CanvasControls.vue`): the toolbar of a selected card grows over them on a tablet.
+  The matrix, hints (on a tablet), tags, graph, tree and decisions buttons stand in a bar of
+  their own above the zoom on every width (`CanvasControls.vue`): in one bar with the zoom the
+  toolbar of the canvas, which grows while a card is selected, ran over them (J98 checks it on a
+  desktop and a tablet, J65 on a phone).
 - Red at the frame (J40): a connector that runs only to the frame of the opened box (the box is
   connected, none of its parts yet) is red, line and label, on the canvas, in the key ("Not yet
   to a part") and in the SVG and PNG export.

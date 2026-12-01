@@ -185,21 +185,17 @@ watch(
 
 <template>
   <!-- On a phone above the toolbar of the canvas, which takes the whole width there. -->
-  <Panel position="bottom-right" class="flex flex-col items-end gap-1.5 max-sm:mb-20! lg:flex-row lg:items-center lg:gap-0">
+  <Panel position="bottom-right" class="flex flex-col items-end gap-1.5 max-sm:mb-20!">
     <!-- What the editor adds to the ways of looking at the view (the dependency matrix J88, the
          count of hints J87 where the header has no room, tags and perspectives J12, the model's
-         graph and tree J98): first, so the zoom and the keys stay where they were. One bar from lg
-         up; below it a bar of their own above the zoom, so the bar grows no wider (a wider one ran
-         under the toolbar of the canvas on a tablet), where the toolbar of a selected card, which
-         grows on a tablet, does not reach. -->
-    <div
-      v-if="$slots.default"
-      class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur lg:rounded-r-none lg:border-r-0 lg:pr-0"
-    >
+         graph and tree J98, the decisions J101): a bar of their own above the zoom, on every width,
+         so the zoom and the keys stay where they were and the bar grows no wider. In one bar with
+         the zoom they ran under the toolbar of the canvas, which grows while a card is selected:
+         on a tablet with the matrix alone, on a desktop with all of them. -->
+    <div v-if="$slots.default" class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">
       <slot />
-      <span class="bg-border mx-0.5 h-5 w-px max-lg:hidden" aria-hidden="true" />
     </div>
-    <div class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur" :class="$slots.default && 'lg:rounded-l-none lg:border-l-0 lg:pl-0'">
+    <div class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">
       <Button variant="ghost" size="icon" aria-label="Zoom out" @click="zoomOut()">
         <MinusIcon aria-hidden="true" />
       </Button>

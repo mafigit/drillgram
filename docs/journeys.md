@@ -1534,7 +1534,8 @@ Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, t
 Expected: every button of the top bar is on the screen and takes a press, in two rows, "Share"
 and "Connect agent" too, where the app has them (with a server it has both); the page is no
 wider than the screen. The breadcrumb's "Overview" is there to be pressed. The zoom
-buttons and the key stand above the toolbar of the canvas, not under it; the key folds into
+buttons, the matrix, tags, graph, tree and decisions beside them, and the key stand above the
+toolbar of the canvas, not under it; the key folds into
 its name. The card follows the finger and lands where it was let go, on the grid. After a
 reload the diagram is in sight, whole, not the empty corner of it; a card that is added comes
 into sight even where the whole diagram cannot be shown. The form for the label of a
@@ -2464,6 +2465,10 @@ as its tooltip; under a deployment node also what is deployed in it, marked "dep
 filter keeps the lines whose name, kind or technology has the word, with the boxes they are in.
 A press on a line opens its diagram with the box selected. An agent reads the graph with
 `read_model_graph` (J7).
+
+Their buttons stand with the matrix, the tags and the decisions in a bar of their own above the
+zoom, on a desktop and a tablet alike: with a card selected, none of them and none of the
+zoom's lies under the toolbar of the canvas or under another (on a phone: J65).
 
 ## J99 A landscape gathered from the workspaces of its teams
 

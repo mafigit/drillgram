@@ -8,7 +8,6 @@ import {
   toHex,
 } from './agentProtocol'
 import type { AgentCall, AgentReply, AgentTool } from './agentProtocol'
-import { parseAgentTool } from './agentTools'
 
 export interface AgentConnection {
   url: string
@@ -74,6 +73,8 @@ export async function connectAgent(
         const { id, tool } = call
         let reply: AgentReply
         try {
+          // The schemas (zod) load with the first call, not with every page that could share.
+          const { parseAgentTool } = await import('./agentTools')
           reply = { id, value: await run(await parseAgentTool(tool), callSignal) }
         } catch (error) {
           reply = { id, error: error instanceof Error ? error.message : 'Drillgram could not run that tool.' }

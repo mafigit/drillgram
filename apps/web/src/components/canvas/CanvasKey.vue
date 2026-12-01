@@ -16,6 +16,8 @@ import type { RelationshipKind } from './umlForm'
 defineProps<{
   kinds: ElementKind[]
   external: boolean
+  /** A card was gathered from another workspace (J99) and says from which. */
+  linked?: boolean
   relationships: boolean
   /** Connectors run to the frame: what the opened object is connected to, no part of it yet. */
   toFrame: boolean
@@ -89,6 +91,10 @@ const unfolded = ref(false)
         <li v-if="external" class="flex items-center gap-2">
           <span class="bg-muted size-5 shrink-0 rounded-md border" />
           External: not ours
+        </li>
+        <li v-if="linked" class="flex items-center gap-2">
+          <span class="text-muted-foreground w-5 shrink-0 text-center text-[10px] italic">from</span>
+          From another workspace: changed there
         </li>
         <li v-if="groups" class="flex items-center gap-2">
           <span class="card-group size-5 shrink-0 rounded-md border border-dashed" />

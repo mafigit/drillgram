@@ -29,6 +29,8 @@ export type ObjectNode = Node<
     instances?: string
     /** What it is in UML (J89): drawn as UML draws a classifier, with its compartments. */
     uml?: UmlElement
+    /** Gathered from other workspaces (J99): their names, "Payments team and Core team". */
+    linkedFrom?: string
   },
   'object'
 >
@@ -75,6 +77,8 @@ export interface CanvasActions {
   copy: (objectId: string) => void
   /** Show where an object is used (J88): its views, connections, flows and deployment. */
   whereUsed: (objectId: string) => void
+  /** Compare a box's containers with a Docker Compose file (J100). */
+  compareCompose: (objectId: string) => void
   /** Take a sticky note off the card it is stuck on. */
   detach: (noteId: string) => void
   /** Fill an object's card with a colour; none: the theme's card again. */

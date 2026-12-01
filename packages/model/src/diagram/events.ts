@@ -43,6 +43,8 @@ import {
   ungroupCards,
 } from './workspace'
 import type { ArrangedCard, ObjectDetails, Point, Size, Workspace } from './workspace'
+import { gatherSources, gatheredChanges } from './gather'
+import type { GatheredSource } from './gather'
 import { ignoreHint, ignoredHintSubject, keptHintSettings, ruleSetName, switchRuleSet } from './hints'
 
 /**
@@ -161,6 +163,12 @@ export type WorkspaceEvent =
   | { type: 'hintsSwitched'; ruleSet: string; on: boolean }
   /** A hint was ignored where it is, by its `hintKey`. */
   | { type: 'hintIgnored'; hint: string }
+  /**
+   * People and software systems gathered from other workspaces onto the Overview (J99), with what
+   * each source said at that moment (`gatherSources`). `update`: "Update from sources", the
+   * sources that were gathered before.
+   */
+  | { type: 'workspacesGathered'; view: string; sources: GatheredSource[]; update?: true }
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
@@ -262,6 +270,8 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return onView(ws, event.view, (w) => arrangeView(w, event.view, event.cards))
     case 'diagramImported':
       return onView(ws, event.view, (w) => importDiagram(w, event.view, event.diagram, event.places))
+    case 'workspacesGathered':
+      return Array.isArray(event.sources) ? onView(ws, event.view, (w) => gatherSources(w, event.sources)) : ws
     default:
       return ws
   }
@@ -472,6 +482,12 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     case 'diagramImported': {
       const count = event.diagram.elements.length
       return `Imported ${count === 1 ? '1 object' : `${count} objects`}`
+    }
+    case 'workspacesGathered': {
+      const names = event.sources.map((source) => `"${source.name}"`)
+      const from = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+      const said = gatheredChanges(before, applyEvent(before, event))
+      return event.update ? `Updated from ${names.length === 1 ? from : `${names.length} workspaces`}${said}` : `Gathered from ${from}${said}`
     }
     case 'hintsSwitched':
       return `Switched the ${ruleSetName(event.ruleSet)} hints ${event.on ? 'on' : 'off'}`

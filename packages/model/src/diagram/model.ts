@@ -275,6 +275,35 @@ export function canHaveShape(kind: ElementKind): boolean {
   return kind !== 'person' && kind !== 'code'
 }
 
+/** Where a box or a relationship of a gathered landscape came from: a workspace and its own id there. */
+export interface SourceLink {
+  /** The id of the source workspace. */
+  workspace: string
+  /** Its name, when it was last gathered: "Payments team". */
+  workspaceName: string
+  /**
+   * The id of the box in the source workspace; for a relationship, the ids of its ends there,
+   * `from>to` (one relationship per pair of boxes and direction is gathered).
+   */
+  id: string
+  /** A box the source holds as not its own (C4's external): another source may own it. */
+  external?: true
+}
+
+/** What is wrong with the links of a box or a relationship, in words; nothing when they are links. */
+export function sourcesProblem(sources: unknown): string | undefined {
+  if (!Array.isArray(sources) || sources.length === 0) return 'its sources are no list'
+  for (const link of sources as unknown[]) {
+    if (typeof link !== 'object' || link === null) return 'a source is no link'
+    const { workspace, workspaceName, id, external } = link as Record<string, unknown>
+    if (typeof workspace !== 'string' || workspace === '' || typeof workspaceName !== 'string' || typeof id !== 'string' || id === '') {
+      return 'a source names no workspace or no id'
+    }
+    if (external !== undefined && external !== true) return 'a source says external other than true'
+  }
+  return undefined
+}
+
 /** Optional strings are either absent or non-empty, never `''`. */
 export interface DiagramElement {
   /** Matches `/^[A-Za-z_][A-Za-z0-9_]*$/`. */

@@ -2,7 +2,7 @@
 import { computed, inject, ref } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
-import { CopyIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
+import { ContainerIcon, CopyIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, printAttribute, printOperation } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
@@ -150,7 +150,9 @@ function onDoubleClick(event: MouseEvent) {
   const target = event.target as Element
   // Not on a button of the card, and not on a link in its text: those have their own click.
   if (target.closest('button, a, input, textarea, .vue-flow__handle')) return
-  if (target.closest('[data-card-name]')) newName.value = props.data.name
+  // Gathered from another workspace (J99): its name and text are written there; the form says so.
+  if (props.data.linkedFrom !== undefined) edit(event)
+  else if (target.closest('[data-card-name]')) newName.value = props.data.name
   // A table's columns are written in its form, and so are a UML classifier's compartments.
   else if (isTable.value || uml.value) edit(event)
   else newText.value = props.data.description ?? (isNote.value ? props.data.name : '')
@@ -289,6 +291,8 @@ function commitText() {
         />
         <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted }">{{ data.name }}</strong>
       </div>
+      <!-- Gathered from other workspaces (J99), with their names: the key explains it. -->
+      <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>
       <!-- A UML classifier's compartments (J89): a list each, a feature a row, as UML writes it. -->
       <template v-if="uml">
         <ul v-if="uml.metaclass === 'Enumeration' || uml.literals?.length" aria-label="Literals" class="card-compartment" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
@@ -404,6 +408,18 @@ function commitText() {
         <CopyIcon aria-hidden="true" />
       </Button>
       </template>
+      <!-- What differs between a Docker Compose file and its containers (J100). -->
+      <Button
+        v-if="data.kind === 'softwareSystem'"
+        variant="ghost"
+        size="icon-xs"
+        class="text-muted-foreground"
+        aria-label="Compare with Docker Compose"
+        title="Compare with Docker Compose: what differs between a file and its containers"
+        @click.stop="actions?.compareCompose(id)"
+      >
+        <ContainerIcon aria-hidden="true" />
+      </Button>
       <!-- Where its box stands, what it is connected to, the flows through it (J88). -->
       <Button
         variant="ghost"

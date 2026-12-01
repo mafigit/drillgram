@@ -21,6 +21,11 @@ const props = defineProps<{
   kind: ElementKind
   /** Changing an object that is there, not making a new one. */
   edit?: boolean
+  /**
+   * Gathered from other workspaces (J99): their names. Its name, description and external are
+   * theirs, shown here read-only; the rest (its shape) is this workspace's.
+   */
+  linked?: string
 }>()
 const name = defineModel<string>('name', { required: true })
 const details = defineModel<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm }>('details', {
@@ -101,7 +106,8 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
     </p>
     <!-- "Title", not "Name": iOS Safari offers a contact for any field called "Name", whatever its
          autocomplete says, and the name of a box is no person's. -->
-    <Input v-if="!isNote" v-model="name" v-focus aria-label="Title" placeholder="Title" autocomplete="off" class="h-9" />
+    <Input v-if="!isNote" v-model="name" v-focus aria-label="Title" placeholder="Title" autocomplete="off" class="h-9" :readonly="linked !== undefined" />
+    <p v-if="linked" class="text-muted-foreground text-xs">From {{ linked }}: change its name and description there. "Update from sources" on the Overview brings them here.</p>
     <div v-if="isCode" class="flex gap-2">
       <select v-model="code.language" aria-label="Language" class="form-select w-28 shrink-0">
         <option v-for="language in CODE_LANGUAGES" :key="language.name">{{ language.name }}</option>
@@ -166,7 +172,9 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
       />
     </div>
     <!-- Markdown; Enter makes a new line here, so Ctrl or Cmd with Enter saves. -->
+    <p v-if="linked && details.description" data-testid="linked-description" class="text-muted-foreground max-h-32 overflow-y-auto rounded-md border px-2 py-1.5 text-sm whitespace-pre-wrap">{{ details.description }}</p>
     <MarkdownField
+      v-else-if="!linked"
       v-model="details.description"
       :label="isNote ? 'Note' : 'Description'"
       :autofocus="isNote"
@@ -176,7 +184,7 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
       @cancel="emit('cancel')"
     />
     <label v-if="canBeExternal" class="text-muted-foreground flex items-center gap-2 text-sm">
-      <input v-model="details.external" type="checkbox" class="accent-primary size-4" />
+      <input v-model="details.external" type="checkbox" class="accent-primary size-4" :disabled="linked !== undefined" />
       External: not ours
     </label>
     <div class="flex justify-end gap-1">

@@ -21,8 +21,10 @@ import {
   placeableObjects,
   ruleSetsOf,
   viewTitle,
+  composeDrift,
+  workspaceSources,
 } from '@drillgram/model'
-import type { Diagram, ElementKind, ObjectDetails, Point, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
 import { fileName, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
@@ -48,6 +50,10 @@ export interface AgentEditor {
   importDiagram: (diagram: Diagram, signal: AbortSignal) => Promise<void>
   exportScene: () => Scene
   travel: (position: number) => Promise<boolean>
+  /** The workspaces the user can open, but the open one (J99). */
+  otherWorkspaces: () => Promise<{ id: string; name: string }[]>
+  /** What those workspaces say now (J99, lib/landscapes.ts). */
+  readLandscapes: (chosen: { workspace: string; name: string }[]) => Promise<{ sources: GatheredSource[]; unread: string[] }>
 }
 
 export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal: AbortSignal): Promise<Record<string, unknown>> {
@@ -145,6 +151,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'read_workspace':
       return {
         active_view_id: viewId,
+        // Gathered from other workspaces (J99): each box and relationship names its links too.
+        sources: workspaceSources(workspace),
         boxes: model.objects,
         relationships: model.connections,
         views: workspace.views.map((item) => ({ ...viewSummary(item), ...(item.flow && { steps: stepsOf(item, workspace) }) })),
@@ -417,6 +425,39 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         editor.showAdded(new Set())
         return { view_id: viewId }
       })
+    }
+    case 'gather_workspaces':
+    case 'update_from_sources': {
+      const update = tool.name === 'update_from_sources'
+      let chosen: { workspace: string; name: string }[]
+      if (tool.name === 'update_from_sources') {
+        chosen = workspaceSources(workspace)
+        if (chosen.length === 0) throw new Error('Nothing was gathered from another workspace yet: use gather_workspaces.')
+      } else {
+        const known = await editor.otherWorkspaces()
+        chosen = tool.args.workspaces.map((asked) => {
+          const found = known.find((one) => one.id === asked) ?? known.find((one) => one.name === asked)
+          if (!found) throw new Error(`Unknown workspace: ${asked}. The others are: ${known.map((one) => one.name).join(', ') || 'none'}.`)
+          return { workspace: found.id, name: found.name }
+        })
+      }
+      const { sources, unread } = await editor.readLandscapes(chosen)
+      if (unread.length > 0) throw new Error(`Could not read ${unread.join(', ')}: it is gone, or no longer shared with you.`)
+      const from = new Set(chosen.map((one) => one.workspace))
+      return commit({ type: 'workspacesGathered', view: ROOT_VIEW_ID, sources, ...(update && { update: true as const }) }, () => ({
+        sources: workspaceSources(editor.workspace()),
+        boxes: editor.workspace().model.objects.filter((object) => object.sources?.some((link) => from.has(link.workspace))),
+      }))
+    }
+    case 'compare_with_compose': {
+      const { box_id: id, text } = tool.args
+      box(id)
+      try {
+        return { box_id: id, differences: composeDrift(workspace, id, text) }
+      } catch (error) {
+        const line = (error as { line?: number }).line
+        throw new Error(`${line !== undefined ? `Line ${line}: ` : ''}${error instanceof Error ? error.message : String(error)}`)
+      }
     }
     case 'import_diagram':
       await editor.importDiagram(parseDiagramText(tool.args.format, tool.args.text), signal)

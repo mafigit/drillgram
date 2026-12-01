@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ExternalLinkIcon, FileCodeIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon, UploadIcon } from '@lucide/vue'
+import { ContainerIcon, ExternalLinkIcon, FileCodeIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon, UploadIcon } from '@lucide/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { d2Format, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard } from '@drillgram/model'
+import { composeFormat, d2Format, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard } from '@drillgram/model'
 import { parseDiagramText } from '../lib/pastedKind'
-import type { Diagram, DiagramFormat } from '@drillgram/model'
+import type { Diagram } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -19,7 +19,7 @@ const props = defineProps<{
   disabled?: boolean
 }>()
 
-const FORMATS: { format: DiagramFormat; hint: string; accept: string; icon: typeof FileCodeIcon; example: string }[] = [
+const FORMATS: { format: { id: string; name: string }; hint: string; accept: string; icon: typeof FileCodeIcon; example: string }[] = [
   {
     format: mermaidFormat,
     hint: 'A C4, flowchart or class diagram',
@@ -33,6 +33,14 @@ const FORMATS: { format: DiagramFormat; hint: string; accept: string; icon: type
     accept: '.d2,.txt',
     icon: FileTextIcon,
     example: 'vars: {\n  c4-level: context\n}\n"customer": "Customer\\n[Person]" {\n}',
+  },
+  // J100: its services become containers of the open software system, or of a new one.
+  {
+    format: composeFormat,
+    hint: 'Services become containers',
+    accept: '.yaml,.yml,.txt',
+    icon: ContainerIcon,
+    example: 'name: shop\nservices:\n  api:\n    image: acme/api:1.4\n    depends_on: [db]\n  db:\n    image: postgres:16',
   },
 ]
 

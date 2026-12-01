@@ -201,8 +201,21 @@ export const agentTools = {
   arrange_diagram: tool('Arrange the visible diagram or a selection of at least two boxes with the editor layout engine.',
     z.object({ box_ids: ids.optional() })),
   load_example: tool('Load the example bookshop into an empty workspace as one undoable edit.', z.object({}), 'add'),
-  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram or D2 text into the visible diagram as one undoable edit.',
-    z.object({ format: z.enum(['mermaid', 'd2']), text: z.string().min(1).max(200_000) }), 'add'),
+  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, D2 text or a Docker Compose file into the visible diagram '
+    + 'as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), '
+    + 'depends_on and links are relationships "Depends on"; on the Overview they go in a new software system named after the project, '
+    + 'in an open software system they become its containers.',
+    z.object({ format: z.enum(['mermaid', 'd2', 'compose']), text: z.string().min(1).max(200_000) }), 'add'),
+  gather_workspaces: tool('Gather a landscape (C4 system landscape) from other workspaces the user can open, by name or ID: the people and '
+    + 'software systems on each Overview and the relationships between them come onto this Overview as boxes linked to their source, as one '
+    + 'undoable edit. A box with the same kind and name in two sources, or already here, is one box. Their name and description stay the source\'s.',
+    z.object({ workspaces: z.array(name).min(1).max(50) }), 'add'),
+  update_from_sources: tool('Bring in what the source workspaces of gathered boxes say now: renames, new boxes, and boxes they no longer have '
+    + '(deleted here unless another source still has them), as one undoable edit. read_workspace lists the sources.', z.object({})),
+  compare_with_compose: tool('Compare the containers of a box with a Docker Compose file: services missing from the model (kind missing), '
+    + 'containers with an image-like technology that the file lacks (extra), and containers whose technology differs from the file (differing). '
+    + 'Fix them with add_box (kind container) or edit_box.',
+    z.object({ box_id: id, text: z.string().min(1).max(200_000) }), 'read'),
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image.',
     z.object({ format: z.enum(['mermaid', 'd2', 'svg', 'png']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '

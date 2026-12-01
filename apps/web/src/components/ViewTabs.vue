@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { PlusIcon, WorkflowIcon, XIcon } from '@lucide/vue'
+import { LocateFixedIcon, PlusIcon, WorkflowIcon, XIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -12,7 +12,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 // double-click on its tab and deleted with the button in it. A flow (J13) is such a view that
 // tells numbered steps: its tab has its sign, and "New flow" adds one.
 const props = defineProps<{
-  views: { id: string; name: string; to: string; flow?: boolean }[]
+  /** `context`: a System Context view (J95), named after its box: it keeps its name. */
+  views: { id: string; name: string; to: string; flow?: boolean; context?: boolean }[]
   current: string
   /** Looked at, not changed (J66): the tabs only go from view to view. */
   locked?: boolean
@@ -57,8 +58,10 @@ const renaming = ref<string>()
 const renamed = ref('')
 const field = ref<HTMLInputElement[]>()
 
-async function startRenaming(view: { id: string; name: string }) {
-  if (!changeable(view.id)) return
+const renamable = (view: { id: string; context?: boolean }) => changeable(view.id) && !view.context
+
+async function startRenaming(view: { id: string; name: string; context?: boolean }) {
+  if (!renamable(view)) return
   renaming.value = view.id
   renamed.value = view.name
   await nextTick()
@@ -100,12 +103,16 @@ function commitRenaming() {
             role="tab"
             :to="view.to"
             :aria-selected="view.id === current"
-            :title="changeable(view.id) ? 'Double-click to rename' : undefined"
+            :title="renamable(view) ? 'Double-click to rename' : undefined"
             class="text-sm leading-7 font-medium whitespace-nowrap"
             :class="changeable(view.id) ? 'pr-1 pl-2.5' : 'px-2.5'"
             @dblclick.prevent="startRenaming(view)"
           >
-            <WorkflowIcon v-if="view.flow" class="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" />{{ view.name }}
+            <WorkflowIcon v-if="view.flow" class="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" /><LocateFixedIcon
+              v-else-if="view.context"
+              class="mr-1 inline size-3.5 align-[-2px]"
+              aria-hidden="true"
+            />{{ view.name }}
           </RouterLink>
           <button
             v-if="changeable(view.id)"

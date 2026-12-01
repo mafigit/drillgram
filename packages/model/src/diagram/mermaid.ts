@@ -114,17 +114,25 @@ function serialize(diagram: Diagram): string {
       throw new DiagramFormatError('Mermaid cannot write a relationship to or from a boundary')
     }
   }
+  const enclosing = diagram.enclosing
+  if (enclosing) {
+    if (enclosing.name === '') throw new DiagramFormatError('Mermaid cannot write an empty name for the boundary around')
+    checkText(enclosing.name, 'the name of the boundary around')
+  }
   const members = new Set(boundary?.members)
+  const around = new Set(enclosing?.members)
+  const block = (b: Boundary, inside: string[]) => [`${BOUNDARY_MACROS[b.kind]}(${b.id}, "${b.name}") {`, ...inside.map((line) => `  ${line}`), '}']
+  const boundaryBlock = () => block(boundary!, diagram.elements.filter((e) => members.has(e.id)).map(serializeElement))
+  // The boundary around (J96) holds its members and the boundary: Mermaid nests them.
+  const outerBlock = () => block(enclosing!, [...diagram.elements.filter((e) => around.has(e.id)).map(serializeElement), ...boundaryBlock()])
+  const first = diagram.elements.find((e) => members.has(e.id) || around.has(e.id))
   // The members are written together, inside the boundary, where the first of them stands.
   const elements = diagram.elements.flatMap((element) => {
-    if (!members.has(element.id)) return [serializeElement(element)]
-    if (element.id !== boundary!.members[0]) return []
-    const inside = diagram.elements.filter((e) => members.has(e.id)).map((e) => `  ${serializeElement(e)}`)
-    return [`${BOUNDARY_MACROS[boundary!.kind]}(${boundary!.id}, "${boundary!.name}") {`, ...inside, '}']
+    if (!members.has(element.id) && !around.has(element.id)) return [serializeElement(element)]
+    if (element !== first) return []
+    return enclosing ? outerBlock() : boundaryBlock()
   })
-  if (boundary && boundary.members.length === 0) {
-    elements.push(`${BOUNDARY_MACROS[boundary.kind]}(${boundary.id}, "${boundary.name}") {`, '}')
-  }
+  if (boundary && first === undefined) elements.push(...(enclosing ? outerBlock() : boundaryBlock()))
   const lines = [
     ...(diagram.title !== undefined ? [`title ${diagram.title}`] : []),
     ...elements,
@@ -170,6 +178,9 @@ export function writableAsMermaid(diagram: Diagram): Diagram {
       })),
     ...(diagram.boundary && {
       boundary: { ...diagram.boundary, name: text(diagram.boundary.name).trim() || diagram.boundary.id },
+    }),
+    ...(diagram.enclosing && {
+      enclosing: { ...diagram.enclosing, name: text(diagram.enclosing.name).trim() || diagram.enclosing.id },
     }),
   }
 }
@@ -240,8 +251,10 @@ function parse(text: string): Diagram {
   const elements: DiagramElement[] = []
   const relationships: Relationship[] = []
   let boundary: Boundary | undefined
-  /** Whether the lines are inside the boundary's braces. */
-  let inside = false
+  /** The boundary the boundary stands in (J96): Mermaid nests them. */
+  let enclosing: Boundary | undefined
+  /** The boundaries whose braces the lines are inside, the outermost first. */
+  const open: Boundary[] = []
 
   lines.forEach((raw, index) => {
     const line = index + 1
@@ -272,8 +285,8 @@ function parse(text: string): Diagram {
     }
 
     if (content === '}') {
-      if (!inside) throw new DiagramFormatError('Unexpected }', line)
-      inside = false
+      if (open.length === 0) throw new DiagramFormatError('Unexpected }', line)
+      open.pop()
       return
     }
 
@@ -282,13 +295,18 @@ function parse(text: string): Diagram {
       const [, macro = '', argumentText = ''] = opening
       const kind = (Object.entries(BOUNDARY_MACROS) as [Boundary['kind'], string][]).find(([, m]) => m === macro)?.[0]
       if (!kind) throw new DiagramFormatError(`Unsupported boundary: ${macro}`, line)
-      if (boundary) throw new DiagramFormatError('Only one boundary is supported', line)
+      // One boundary, or one inside another (J96).
+      if (open.length === 0 ? boundary !== undefined : open.length > 1 || enclosing !== undefined) {
+        throw new DiagramFormatError('Only one boundary, or one inside another, is supported', line)
+      }
       const args = parseArguments(argumentText, line)
       checkCount(macro, args, 2, 2, line)
       const name = args[1]
       if (name === undefined) throw new DiagramFormatError(`${macro} needs a name`, line)
-      boundary = { id: parseId(args[0], line), kind, name, members: [] }
-      inside = true
+      const opened = { id: parseId(args[0], line), kind, name, members: [] }
+      if (open.length === 1) enclosing = boundary
+      boundary = opened
+      open.push(opened)
       return
     }
 
@@ -314,11 +332,11 @@ function parse(text: string): Diagram {
         ...(technology !== undefined && { technology }),
         ...(external && { external }),
       })
-      if (inside) boundary!.members.push(id)
+      open.at(-1)?.members.push(id)
       return
     }
 
-    if (inside) throw new DiagramFormatError(`Only elements go inside a boundary: ${macro}`, line)
+    if (open.length > 0) throw new DiagramFormatError(`Only elements go inside a boundary: ${macro}`, line)
     if (macro === 'Rel') {
       const args = parseArguments(argumentText, line)
       checkCount(macro, args, 3, 4, line)
@@ -336,13 +354,14 @@ function parse(text: string): Diagram {
   })
 
   if (level === undefined) throw new DiagramFormatError('Missing C4 diagram header', lines.length)
-  if (inside) throw new DiagramFormatError('The boundary is not closed with }', lines.length)
+  if (open.length > 0) throw new DiagramFormatError('The boundary is not closed with }', lines.length)
   const diagram: Diagram = {
     level,
     ...(title !== undefined && { title }),
     elements,
     relationships,
     ...(boundary && { boundary }),
+    ...(enclosing && { enclosing }),
   }
   validateDiagram(diagram)
   return diagram

@@ -17,6 +17,8 @@ export type ObjectNode = Node<
     columns?: TableColumn[]
     /** Whether it has a next level to drill down into. */
     opens: boolean
+    /** Whether it has a System Context view to open, or can have one made (J95): a box on the Overview. */
+    context?: boolean
     /** Whether anything is inside it, in its frame: its magnifier is green then. */
     hasParts: boolean
     /** Names of the icons on the card's corner, in their order. */
@@ -75,6 +77,8 @@ export interface CanvasActions {
   copy: (objectId: string) => void
   /** Show where an object is used (J88): its views, connections, flows and deployment. */
   whereUsed: (objectId: string) => void
+  /** Open the System Context view of a box on the Overview (J95), made the first time. */
+  contextView: (objectId: string) => void
   /** Take a sticky note off the card it is stuck on. */
   detach: (noteId: string) => void
   /** Fill an object's card with a colour; none: the theme's card again. */

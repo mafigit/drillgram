@@ -112,6 +112,19 @@ export interface View {
    * limits what the view holds. Absent: boxes, as ever.
    */
   notation?: ViewNotation
+  /**
+   * A System Context view (J95), C4's diagram of one software system: an added view of the
+   * Overview focused on this box, which it fills by itself (`syncView`) with the box and what it
+   * and its parts are connected to, each as the box that stands on the Overview for it. One per
+   * box. Absent on any other view.
+   */
+  context?: string
+  /**
+   * On the view inside a box that stands in another box: whether that box is drawn as a boundary
+   * around the frame and the cards of its other parts (J96, C4's software system boundary around
+   * a container). Absent: as its kind says (`enclosingOf`): drawn around C4's shapes.
+   */
+  enclosing?: boolean
 }
 
 /** What a flow tells: its steps, in their order. */
@@ -452,10 +465,11 @@ export function addObject(
   // stand around the frame take no place in it.
   const own = Object.keys(view.positions).filter((placed) => holds(ws, view, placed)).length
   const usual = parent !== undefined ? firstFree(view, gridSlot, own, room) : undefined
-  const position = wantedPlace(view, at, room) ?? usual
+  const model = { ...ws.model, objects: [...ws.model.objects, object] }
+  const position = wantedPlace(view, at, room) ?? usual ?? firstFree(view, gridSlot, Object.keys(view.positions).length, room)
   return {
-    model: { ...ws.model, objects: [...ws.model.objects, object] },
-    views: replaceView(ws, place(view, id, position, room)),
+    model,
+    views: replaceView(ws, place(view, id, clearOfEnclosing({ ...ws, model }, view, id, position, room), room)),
   }
 }
 
@@ -521,7 +535,8 @@ export function placeObject(ws: Workspace, viewId: string, objectId: string, at?
   const from = isPlaced(view, objectId) ? { ...view, positions: others } : view
   const own = Object.keys(from.positions).filter((placed) => holds(ws, from, placed)).length
   const usual = isWithin(ws, view, objectId) || deployed ? firstFree(from, gridSlot, own, size) : undefined
-  const placed = place(from, objectId, wantedPlace(from, at, size) ?? usual, size)
+  const spot = wantedPlace(from, at, size) ?? usual ?? firstFree(from, gridSlot, Object.keys(from.positions).length, size)
+  const placed = place(from, objectId, clearOfEnclosing({ ...ws, views: replaceView(ws, from) }, from, objectId, spot, size), size)
   if (!deployed) return { ...ws, views: replaceView(ws, placed) }
   // Put in by hand now: no longer a card the view put around the frame by itself.
   const { around: oldAround, ...rest } = placed
@@ -869,7 +884,10 @@ export function removeObjects(ws: Workspace, objectIds: readonly string[]): Work
   if (gone.size === 0) return ws
   const connections = ws.model.connections.filter((c) => !gone.has(c.from) && !gone.has(c.to))
   const kept = new Set(connections.map((c) => c.id))
-  const views = ws.views.filter((v) => v.scope === undefined || !gone.has(v.scope)).map((v) => withoutCards(v, gone, kept))
+  // A System Context view (J95) goes with its box.
+  const views = ws.views
+    .filter((v) => (v.scope === undefined || !gone.has(v.scope)) && (v.context === undefined || !gone.has(v.context)))
+    .map((v) => withoutCards(v, gone, kept))
   return keptSteps(keptAttached({ model: { objects: ws.model.objects.filter((o) => !gone.has(o.id)), connections }, views }))
 }
 
@@ -1291,9 +1309,35 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
   const top = Math.min(...boxes.map((box) => box.y)) - FRAME.top - FRAME.gap - CARD.height
   const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + FRAME.bottom + FRAME.gap
   let synced = cleaned
-  for (const [ids, y] of [[above, top], [below, bottom]] as const) {
+  // With the box around drawn as a boundary (J96) its other parts come first in a row, next to the
+  // frame, and every other card where the boundary does not run over it.
+  const enclosing = enclosingSwitch(ws, view.id)
+  const sibling = (id: string) => enclosing?.shown === true && ancestors(ws, id).slice(1).some((o) => o.id === enclosing.box.id)
+  const clear = (onView: View, id: string, at: Point) => {
+    if (!enclosing?.shown) return true
+    const before = inTheEnclosingsWay({ ...ws, views: replaceView(ws, onView) }, onView, {})
+    const trial = place(onView, id, at)
+    return [...inTheEnclosingsWay({ ...ws, views: replaceView(ws, trial) }, trial, {})].every((card) => before.has(card))
+  }
+  // The other parts in the rows next to the frame, inside the boundary; the rest in rows beyond it.
+  const shown = enclosing?.shown === true
+  const others = (ids: string[]) => ids.filter((id) => !sibling(id))
+  const rows: (readonly [string[], number])[] = shown
+    ? [
+        [above.filter(sibling), top],
+        [below.filter(sibling), bottom],
+        [others(above), (above.some(sibling) ? top : top + CARD.height + FRAME.gap) - ENCLOSING_FRAME.top - FRAME.gap - CARD.height],
+        [others(below), (below.some(sibling) ? bottom + CARD.height : bottom - FRAME.gap) + ENCLOSING_FRAME.bottom + FRAME.gap],
+      ]
+    : [[above, top], [below, bottom]]
+  for (const [ids, y] of rows) {
     for (const id of ids) {
-      synced = place(synced, id, firstFree(synced, (index) => ({ x: left + index * 320, y })))
+      const wanted = (index: number) => ({ x: left + index * 320, y })
+      let at: Point | undefined
+      for (let index = 0; index < 200 && at === undefined; index++) {
+        if (isFree(synced, wanted(index)) && clear(synced, id, wanted(index))) at = wanted(index)
+      }
+      synced = place(synced, id, at ?? firstFree(synced, wanted))
     }
   }
   const around = [...(synced.around ?? []), ...above, ...below]
@@ -1320,14 +1364,16 @@ function firstViewName(ws: Workspace, scope: string | undefined): string {
  * The views of the same box as a view (of the Overview, for a view of that), the first one first.
  * A flow (J13) says it is one.
  */
-export function viewsOf(ws: Workspace, viewId: string): { id: string; name: string; flow?: true }[] {
+export function viewsOf(ws: Workspace, viewId: string): { id: string; name: string; flow?: true; context?: true }[] {
   const view = findView(ws, viewId)
   if (!view) return []
   const same = ws.views.filter((v) => v.scope === view.scope)
   return [...same.filter((v) => v.name === undefined), ...same.filter((v) => v.name !== undefined)].map((v) => ({
     id: v.id,
-    name: v.name ?? firstViewName(ws, v.scope),
+    // A System Context view (J95) is called after its box, as its title is.
+    name: v.context !== undefined ? viewTitle(ws, v.id) : (v.name ?? firstViewName(ws, v.scope)),
     ...(v.flow && { flow: true as const }),
+    ...(v.context !== undefined && { context: true as const }),
   }))
 }
 
@@ -1340,10 +1386,8 @@ export function addView(ws: Workspace, likeViewId: string, name: string, copy: b
   const like = findView(ws, likeViewId)
   const trimmed = name.trim()
   if (!like || trimmed === '') return ws
-  // Past every number a view has or had while a higher one is still there: ids are not reused.
-  const numbers = ws.views.map((v) => Number(/^view-(\d+)$/.exec(v.id)?.[1] ?? 0))
   const view: View = {
-    id: `view-${Math.max(0, ...numbers) + 1}`,
+    id: nextViewId(ws),
     name: trimmed,
     ...(like.scope !== undefined && { scope: like.scope }),
     positions: copy ? structuredClone(like.positions) : {},
@@ -1356,11 +1400,20 @@ export function addView(ws: Workspace, likeViewId: string, name: string, copy: b
   return { ...ws, views: [...ws.views, view] }
 }
 
-/** Give a view that was added another name. The first view of a box has none to change. */
+/** The id of a view to add: past every number a view has or had while a higher one is still there, so ids are not reused. */
+function nextViewId(ws: Workspace): string {
+  const numbers = ws.views.map((v) => Number(/^view-(\d+)$/.exec(v.id)?.[1] ?? 0))
+  return `view-${Math.max(0, ...numbers) + 1}`
+}
+
+/**
+ * Give a view that was added another name. The first view of a box has none to change, nor has a
+ * System Context view (J95): it is named after its box.
+ */
 export function renameView(ws: Workspace, viewId: string, name: string): Workspace {
   const view = findView(ws, viewId)
   const trimmed = name.trim()
-  if (!view || view.name === undefined || trimmed === '' || trimmed === view.name) return ws
+  if (!view || view.name === undefined || view.context !== undefined || trimmed === '' || trimmed === view.name) return ws
   return { ...ws, views: replaceView(ws, { ...view, name: trimmed }) }
 }
 
@@ -1369,6 +1422,208 @@ export function removeView(ws: Workspace, viewId: string): Workspace {
   const view = findView(ws, viewId)
   if (!view || view.name === undefined) return ws
   return { ...ws, views: ws.views.filter((v) => v !== view) }
+}
+
+// The System Context diagram (J95, c4model.com/diagrams/system-context): one software system in
+// the middle, the people and software systems directly connected to it around it. Here: an
+// added view of the Overview, focused on one box that stands there, which fills itself.
+
+/** What a System Context view is called: its tab and title say it after its box (`viewTitle`). */
+export const CONTEXT_VIEW_NAME = 'System Context'
+
+/** Whether a box can have a System Context view: one that stands on the Overview by itself. */
+export function contextable(object: ModelObject | undefined): object is ModelObject {
+  return object !== undefined && object.parent === undefined && !isInfrastructureNode(object) && !isDeploymentNode(object) && !isStickyNote(object)
+}
+
+/** A box's System Context view (J95), when it has one. */
+export function contextViewOf(ws: Workspace, objectId: string): View | undefined {
+  return ws.views.find((v) => v.context === objectId)
+}
+
+/**
+ * Make the System Context view of a box that stands on the Overview (J95): an added view of the
+ * Overview, filled by itself (`syncView`). A box has one: when it has it already, nothing changes.
+ */
+export function addContextView(ws: Workspace, objectId: string): Workspace {
+  if (!contextable(ws.model.objects.find((o) => o.id === objectId)) || contextViewOf(ws, objectId)) return ws
+  const view: View = { id: nextViewId(ws), name: CONTEXT_VIEW_NAME, context: objectId, positions: {}, connections: [] }
+  return syncView({ ...ws, views: [...ws.views, view] }, view.id)
+}
+
+/** Where the box of a System Context view stands the first time: the middle of its diagram. */
+const CONTEXT_MIDDLE: Point = { x: 680, y: 260 }
+
+/**
+ * A System Context view brought up to date (J95): its box, and around it every box that stands
+ * on the Overview for the other end of a connection of the box or of its parts: who points at it
+ * in a row above, what it points at in a row below. As on the Overview, no infrastructure or
+ * deployment node comes, nor a box for one. A card the view put there itself goes again when
+ * nothing brings it any more (`around`); a card put there by hand stays.
+ */
+function withContext(ws: Workspace, view: View): Workspace {
+  const focus = ws.model.objects.find((o) => o.id === view.context)
+  if (!focus) return ws
+  const inside = (id: string) => ancestors(ws, id).some((o) => o.id === focus.id)
+  const above: string[] = []
+  const below: string[] = []
+  const wanted = new Set<string>([focus.id])
+  for (const connection of ws.model.connections) {
+    const [end, other, row] =
+      inside(connection.to) && !inside(connection.from)
+        ? [connection.to, connection.from, above]
+        : inside(connection.from) && !inside(connection.to)
+          ? [connection.from, connection.to, below]
+          : []
+    if (end === undefined || other === undefined || row === undefined || !reachesCard(ws, end, focus.id)) continue
+    const chain = ancestors(ws, other)
+    if (chain.length === 0 || chain.some((o) => isInfrastructureNode(o) || isDeploymentNode(o))) continue
+    const standing = chain.find((o) => isPlaced(view, o.id))
+    const top = chain.at(-1)!.id
+    wanted.add(standing?.id ?? top)
+    if (!standing && !above.includes(top) && !below.includes(top)) row.push(top)
+  }
+  const stale = new Set((view.around ?? []).filter((id) => !wanted.has(id) && isPlaced(view, id)))
+  if (above.length === 0 && below.length === 0 && stale.size === 0 && isPlaced(view, focus.id)) return ws
+  const kept = new Set(view.connections.filter((id) => {
+    const c = ws.model.connections.find((connection) => connection.id === id)
+    return c !== undefined && !stale.has(c.from) && !stale.has(c.to)
+  }))
+  let synced = stale.size > 0 ? withoutCards(view, stale, kept) : view
+  if (!isPlaced(synced, focus.id)) synced = place(synced, focus.id, firstFree(synced, (i) => ({ x: CONTEXT_MIDDLE.x + i * 320, y: CONTEXT_MIDDLE.y })))
+  const middle = synced.positions[focus.id]!
+  // Each row centred over and under the box: straight above it first, then to either side.
+  const along = (index: number) => Math.ceil(index / 2) * 320 * (index % 2 === 1 ? 1 : -1)
+  for (const [ids, y] of [[above, middle.y - CARD.height - 140], [below, middle.y + cardSize(synced, focus.id).height + 140]] as const) {
+    for (const id of ids) synced = place(synced, id, firstFree(synced, (index) => ({ x: middle.x + along(index), y })))
+  }
+  const around = [...(synced.around ?? []), ...above, ...below]
+  return { ...ws, views: replaceView(ws, { ...synced, ...(around.length > 0 && { around }) }) }
+}
+
+// The boundary of the box around the opened one (J96, the book's Fig 5-4): on a Component
+// diagram the container is drawn as its frame inside the dashed boundary of its software system,
+// with the system's other containers inside that boundary and everything else outside.
+
+/** The kinds whose boundary is drawn around the view of a box inside them unless switched off: C4's. */
+const ENCLOSING_KINDS: readonly ElementKind[] = ['softwareSystem', 'container', 'component']
+
+/** Room the boundary of the box around takes beyond the frame and the cards it holds: at the sides, above for its name, under them. */
+export const ENCLOSING_FRAME = { side: 24, top: 52, bottom: 24 }
+
+/** The box around the opened box of a view, which can be drawn as a boundary: none on the Overview, for a box on it, or for deployment nodes. */
+function enclosingBox(ws: Workspace, view: View | undefined): ModelObject | undefined {
+  const scope = view?.scope === undefined ? undefined : ws.model.objects.find((o) => o.id === view.scope)
+  const box = scope?.parent === undefined ? undefined : ws.model.objects.find((o) => o.id === scope.parent)
+  return box && !isDeploymentNode(scope) && !isDeploymentNode(box) ? box : undefined
+}
+
+/**
+ * Whether the view inside a box draws the box around it as a boundary (J96), and which box that
+ * is; `undefined` where there is no such box. Shown unless switched off for C4's shapes, only when
+ * switched on for any other.
+ */
+export function enclosingSwitch(ws: Workspace, viewId: string): { box: ModelObject; shown: boolean } | undefined {
+  const view = findView(ws, viewId)
+  const box = enclosingBox(ws, view)
+  return box && { box, shown: view!.enclosing ?? ENCLOSING_KINDS.includes(box.kind) }
+}
+
+/**
+ * The boundary of the box around the opened one on a view, when it is drawn (J96): the box, and
+ * the cards of its other parts that it holds besides the frame (`members`, in the view's order).
+ * Everything else outside the frame stands outside it.
+ */
+export function enclosingOf(ws: Workspace, viewId: string): { box: ModelObject; members: string[] } | undefined {
+  const view = findView(ws, viewId)
+  const switched = enclosingSwitch(ws, viewId)
+  if (!view || !switched?.shown) return undefined
+  const { box } = switched
+  const members = Object.keys(view.positions).filter(
+    (id) => view.attached?.[id] === undefined && !holds(ws, view, id) && ancestors(ws, id).slice(1).some((o) => o.id === box.id),
+  )
+  return { box, members }
+}
+
+/** Draw the box around the opened one as a boundary on a view, or not (J96); `undefined`: as its kind says. */
+export function setViewEnclosing(ws: Workspace, viewId: string, shown: boolean | undefined): Workspace {
+  const view = findView(ws, viewId)
+  const box = enclosingBox(ws, view)
+  if (!view || !box) return ws
+  const kept = shown === undefined || shown === ENCLOSING_KINDS.includes(box.kind) ? undefined : shown
+  if (kept === view.enclosing) return ws
+  const { enclosing: _old, ...rest } = view
+  return { ...ws, views: replaceView(ws, kept === undefined ? rest : { ...rest, enclosing: kept }) }
+}
+
+/**
+ * Where the boundary of the box around is on a view (J96), with the cards where `changed` puts
+ * them: around the frame of the opened box (its cards with `FRAME`; where the first card will be
+ * while it has none) and the cards it holds, with `ENCLOSING_FRAME` beyond them.
+ */
+function enclosingFrame(ws: Workspace, view: View, members: readonly string[], changed: Readonly<Record<string, Point & Partial<Size>>>): Point & Size {
+  const own = Object.keys(view.positions).filter((id) => view.attached?.[id] === undefined && holds(ws, view, id)).map((id) => cardBox(view, id, changed))
+  const cards = own.length > 0 ? own : [{ x: 40, y: 40, ...CARD }]
+  const frame = {
+    x: Math.min(...cards.map((b) => b.x)) - FRAME.side,
+    y: Math.min(...cards.map((b) => b.y)) - FRAME.top,
+    right: Math.max(...cards.map((b) => b.x + b.width)) + FRAME.side,
+    bottom: Math.max(...cards.map((b) => b.y + b.height)) + FRAME.bottom,
+  }
+  const boxes = [frame, ...members.map((id) => cardBox(view, id, changed)).map((b) => ({ x: b.x, y: b.y, right: b.x + b.width, bottom: b.y + b.height }))]
+  const x = Math.min(...boxes.map((b) => b.x)) - ENCLOSING_FRAME.side
+  const y = Math.min(...boxes.map((b) => b.y)) - ENCLOSING_FRAME.top
+  const right = Math.max(...boxes.map((b) => b.right)) + ENCLOSING_FRAME.side
+  const bottom = Math.max(...boxes.map((b) => b.bottom)) + ENCLOSING_FRAME.bottom
+  return { x, y, width: right - x, height: bottom - y }
+}
+
+/** The cards in the way of the boundary of the box around (J96): neither in the frame nor held by the boundary, and not clear of it. */
+function inTheEnclosingsWay(ws: Workspace, view: View, changed: Readonly<Record<string, Point & Partial<Size>>>): Set<string> {
+  const enclosing = enclosingOf(ws, view.id)
+  if (!enclosing) return new Set()
+  const frame = enclosingFrame(ws, view, enclosing.members, changed)
+  const members = new Set(enclosing.members)
+  return new Set(
+    Object.keys(view.positions).filter((id) => {
+      if (members.has(id) || view.attached?.[id] !== undefined || holds(ws, view, id)) return false
+      const card = cardBox(view, id, changed)
+      return !apart(card, card, frame, frame)
+    }),
+  )
+}
+
+/**
+ * Where a new card goes on a view so that the boundary of the box around (J96) runs over no card
+ * it does not hold: `at` when it does not, else the first free place of the grid where it does
+ * not; `at` again when there is none. `ws` has the object and the view as they are before.
+ */
+function clearOfEnclosing(ws: Workspace, view: View, objectId: string, at: Point, size?: Size): Point {
+  if (!enclosingOf(ws, view.id)) return at
+  const before = inTheEnclosingsWay(ws, view, {})
+  const clear = (spot: Point) => {
+    const trial = place(view, objectId, spot, size)
+    return [...inTheEnclosingsWay({ ...ws, views: replaceView(ws, trial) }, trial, {})].every((id) => before.has(id))
+  }
+  if (clear(at)) return at
+  for (let index = 0; index < 400; index++) {
+    const spot = gridSlot(index)
+    if (isFree(view, spot, undefined, size) && clear(spot)) return spot
+  }
+  return at
+}
+
+/**
+ * Whether the boundary of the box around the opened one (J96) stays clear of every card it does
+ * not hold when some cards go to other places or sizes (`changed`), as a frame does
+ * (`groupFramesStayClear`): a card outside comes into it, or a card it holds or the frame takes it
+ * over one. A card that stood in its way before may stay there.
+ */
+export function enclosingStaysClear(ws: Workspace, viewId: string, changed: Readonly<Record<string, Point & Partial<Size>>>): boolean {
+  const view = findView(ws, viewId)
+  if (!view) return true
+  const before = inTheEnclosingsWay(ws, view, {})
+  return [...inTheEnclosingsWay(ws, view, changed)].every((id) => before.has(id))
 }
 
 // Flows (J13): C4's dynamic diagram (c4model.com/diagrams/dynamic), how elements of the static
@@ -1617,7 +1872,10 @@ export function syncView(ws: Workspace, viewId: string): Workspace {
   // A flow shows its steps, and none of the connections of the model (J13).
   if (!view || view.flow) return ws
   let synced = view
-  if (view.name !== undefined) {
+  if (view.context !== undefined) {
+    // A System Context view (J95) fills itself, around its box.
+    synced = findView(withContext(ws, view), view.id) ?? view
+  } else if (view.name !== undefined) {
     // Nothing is put there.
   } else if (view.scope === undefined) {
     for (const object of ws.model.objects) {
@@ -1818,6 +2076,8 @@ export function setConnectionLine(ws: Workspace, connectionId: string, line: Lin
 export function viewTitle(ws: Workspace, viewId: string): string {
   const view = findView(ws, viewId)
   if (!view) return ''
+  // C4 titles a System Context diagram after its system (J95).
+  if (view.context !== undefined) return `${ws.model.objects.find((o) => o.id === view.context)?.name ?? ''}: ${CONTEXT_VIEW_NAME}`
   const about = view.scope === undefined ? OVERVIEW : (ws.model.objects.find((o) => o.id === view.scope)?.name ?? '')
   // A deployment node's own diagram says its type first, as C4 titles a diagram (J83).
   if (view.name === undefined && isDeploymentNode(ws.model.objects.find((o) => o.id === view.scope))) return `${DEPLOYMENT_VIEW_NAME}: ${about}`
@@ -1868,11 +2128,13 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
   // The formats know two frames: a software system's, and a container's for every other box.
   const boundaryKind = scope === undefined ? undefined : scope.kind === 'softwareSystem' ? 'softwareSystem' : 'container'
   const isInside = (id: string) => holds(ws, view, id)
+  // The box around the opened one, a boundary around its frame and its other parts (J96).
+  const around = boundaryKind ? enclosingOf(ws, viewId) : undefined
 
   // Ids that differ only in case get a number.
   const ids = new Map<string, string>()
   const taken = new Set<string>()
-  for (const object of [...(boundaryKind ? [scope!] : []), ...placed]) {
+  for (const object of [...(around ? [around.box] : []), ...(boundaryKind ? [scope!] : []), ...placed]) {
     let id = object.id
     for (let n = 2; taken.has(id.toLowerCase()); n++) id = `${object.id}${n}`
     taken.add(id.toLowerCase())
@@ -1882,10 +2144,14 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
 
   const element = ({ parent: _parent, icons: _icons, ...rest }: ModelObject): DiagramElement => ({ ...rest, id: idOf(rest.id) })
   const members = boundaryKind ? placed.filter((o) => isInside(o.id)) : []
-  // The members stand together, where the first of them is.
+  const aroundMembers = around ? placed.filter((o) => around.members.includes(o.id)) : []
+  // The members stand together, where the first of them is: those of the boundary around first,
+  // then the boundary's own, as the formats write them.
+  const enclosed = [...aroundMembers, ...members]
+  const first = placed.find((o) => enclosed.includes(o))
   const elements = placed.flatMap((o) => {
-    if (!members.includes(o)) return [element(o)]
-    return o === members[0] ? members.map(element) : []
+    if (!enclosed.includes(o)) return [element(o)]
+    return o === first ? enclosed.map(element) : []
   })
 
   const relationships: Relationship[] = []
@@ -1937,6 +2203,14 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     ...(view.notation !== undefined && { notation: view.notation }),
     ...(boundaryKind && {
       boundary: { id: idOf(scope!.id), kind: boundaryKind, name: scope!.name, members: members.map((o) => idOf(o.id)) },
+    }),
+    ...(around && {
+      enclosing: {
+        id: idOf(around.box.id),
+        kind: around.box.kind === 'softwareSystem' ? ('softwareSystem' as const) : ('container' as const),
+        name: around.box.name,
+        members: aroundMembers.map((o) => idOf(o.id)),
+      },
     }),
   }
 }
@@ -2326,7 +2600,7 @@ export function validateWorkspace(ws: Workspace): void {
     // The cards a view put around its frame by itself: cards of it, inside a box.
     if (view.around !== undefined) {
       const around: unknown = view.around
-      if (!Array.isArray(around) || around.length === 0 || new Set(around).size !== around.length || view.scope === undefined) {
+      if (!Array.isArray(around) || around.length === 0 || new Set(around).size !== around.length || (view.scope === undefined && view.context === undefined)) {
         throw new DiagramFormatError(`View ${view.id} has an invalid list of the cards around its frame`)
       }
       for (const id of around) {
@@ -2347,6 +2621,20 @@ export function validateWorkspace(ws: Workspace): void {
           throw new DiagramFormatError(`View ${view.id} deploys what it cannot: ${String(id)}`)
         }
       }
+    }
+    // A System Context view (J95): an added view of the Overview, of a box there is, one per box.
+    if (view.context !== undefined) {
+      const focus = typeof view.context === 'string' ? objects.get(view.context) : undefined
+      if (!focus || view.scope !== undefined || view.name === undefined || view.flow !== undefined) {
+        throw new DiagramFormatError(`View ${view.id} is a System Context view of nothing it can be: ${String(view.context)}`)
+      }
+      if (ws.views.some((v) => v !== view && v.context === view.context)) {
+        throw new DiagramFormatError(`${view.context} has more than one System Context view`)
+      }
+    }
+    // Whether the box around the opened one is drawn (J96): a switch, wherever it is kept.
+    if (view.enclosing !== undefined && typeof view.enclosing !== 'boolean') {
+      throw new DiagramFormatError(`View ${view.id} has an invalid switch of its boundary around`)
     }
     if (view.id !== ROOT_VIEW_ID && view.scope === undefined && view.name === undefined && ws.views.length > 1) {
       throw new DiagramFormatError(`View ${view.id} looks inside nothing`)

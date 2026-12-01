@@ -19,6 +19,8 @@ defineProps<{
   relationships: boolean
   /** Connectors run to the frame: what the opened object is connected to, no part of it yet. */
   toFrame: boolean
+  /** The kind of the box around the opened one, drawn as a boundary around its frame (J96). */
+  enclosing?: ElementKind
   /** The view has plain frames around cards (groups). */
   groups?: boolean
   /** The styles of a cloud the view's frames are drawn in (J77), each once. */
@@ -89,6 +91,10 @@ const unfolded = ref(false)
         <li v-if="external" class="flex items-center gap-2">
           <span class="bg-muted size-5 shrink-0 rounded-md border" />
           External: not ours
+        </li>
+        <li v-if="enclosing" class="flex items-center gap-2">
+          <span class="enclosing size-5 shrink-0 rounded-md border-2 border-dashed" />
+          {{ KIND_LABEL[enclosing] }} boundary
         </li>
         <li v-if="groups" class="flex items-center gap-2">
           <span class="card-group size-5 shrink-0 rounded-md border border-dashed" />

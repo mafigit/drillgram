@@ -70,6 +70,12 @@ import {
   reachesCard,
   viewTitle,
   viewsOf,
+  contextable,
+  contextViewOf,
+  enclosingOf,
+  enclosingStaysClear,
+  enclosingSwitch,
+  ENCLOSING_FRAME,
   LINE_STYLES,
   deletionImpact,
   dependencyMatrix,
@@ -231,8 +237,21 @@ const title = computed(() => viewTitle(workspace.value, viewId.value))
 // Views: the box that is open can have several, each with its own cards and layout. The tabs
 // beside the title go from one to the other; every view has its own address.
 const views = computed(() => viewsOf(workspace.value, viewId.value).map((v) => ({ ...v, to: viewPath(v.id, ROOT_VIEW_ID) })))
-/** The box the views are of, as the first view is titled: the same on every view of it. */
-const boxTitle = computed(() => viewTitle(workspace.value, views.value[0]?.id ?? viewId.value))
+/**
+ * The box the views are of, as the first view is titled: the same on every view of it. A System
+ * Context view (J95) is of one box of the Overview: its whole title.
+ */
+const boxTitle = computed(() => (view.value.context !== undefined ? title.value : viewTitle(workspace.value, views.value[0]?.id ?? viewId.value)))
+
+/**
+ * The System Context view of a box on the Overview (J95): made the first time, opened after. It
+ * fills itself with what the box and its parts are connected to.
+ */
+function openContextView(objectId: string) {
+  if (!contextViewOf(workspace.value, objectId) && !locked.value) dispatch({ type: 'contextViewAdded', object: objectId })
+  const made = contextViewOf(workspace.value, objectId)
+  if (made) router.push(viewPath(made.id, ROOT_VIEW_ID))
+}
 
 function addView(name: string, copy: boolean) {
   const before = new Set(workspace.value.views.map((v) => v.id))
@@ -910,6 +929,7 @@ provide(CANVAS_ACTIONS, {
   edit: startEditing,
   copy: (objectId) => copyCards([objectId]),
   whereUsed: showUsages,
+  contextView: openContextView,
   detach: (noteId) => locked.value || dispatch({ type: 'noteDetached', view: viewId.value, note: noteId }),
   fillObject: (objectId, colour) => locked.value || dispatch({ type: 'objectFilled', object: objectId, ...(colour && { colour }) }),
   resize: (objectId, box) => resizeCardTo(objectId, box),
@@ -993,6 +1013,8 @@ function rebuildNodes() {
         ...(object.uml && { uml: object.uml }),
         // A sticky note is a note, not a box with an inside (J69).
         opens: !isStickyNote(object),
+        // A box on the Overview has a System Context view (J95); locked, only one there is opens.
+        context: contextable(object) && (!locked.value || contextViewOf(workspace.value, object.id) !== undefined),
         hasParts: parents.has(object.id),
         // A code element without an icon of its own shows its language's.
         icons: object.icons ?? (object.kind === 'code' ? [languageIcon(object.technology)].filter((icon) => icon !== undefined) : []),
@@ -1001,7 +1023,7 @@ function rebuildNodes() {
       },
     }))
 }
-watch([workspace, viewId, notesHidden], rebuildNodes, { immediate: true })
+watch([workspace, viewId, notesHidden, locked], rebuildNodes, { immediate: true })
 
 // The boundary: inside an object (a system's Container diagram, a container's Component diagram)
 // the object itself is not a card but a frame around its parts, with its name on it, as C4 draws
@@ -1063,6 +1085,39 @@ function frameAround(cards: readonly Box[], lines: readonly Box[]): Box {
   const right = Math.max(...all.map((card) => card.x + card.width)) + BOUNDARY_ROOM.side
   const bottom = Math.max(...all.map((card) => card.y + card.height)) + BOUNDARY_ROOM.bottom
   return { x: left, y: top, width: right - left, height: bottom - top }
+}
+
+// The box around the opened one (J96, the book's Fig 5-4): a dashed boundary around the frame and
+// the cards of its other parts, as C4 draws the software system around a container's components.
+// Everything else stands outside it; the model keeps it so (`enclosingStaysClear`).
+const enclosure = computed(() => {
+  const frame = boundary.value
+  const around = frame && enclosingOf(workspace.value, viewId.value)
+  if (!frame || !around) return undefined
+  const members = new Set(around.members)
+  const boxes = [
+    frame,
+    ...nodes.value
+      .filter((node) => members.has(node.id))
+      .map((node) => ({
+        ...node.position,
+        width: typeof node.width === 'number' ? node.width : CARD.width,
+        height: typeof node.height === 'number' ? node.height : CARD.height,
+      })),
+  ]
+  const x = Math.min(...boxes.map((b) => b.x)) - ENCLOSING_FRAME.side
+  const y = Math.min(...boxes.map((b) => b.y)) - ENCLOSING_FRAME.top
+  const right = Math.max(...boxes.map((b) => b.x + b.width)) + ENCLOSING_FRAME.side
+  const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + ENCLOSING_FRAME.bottom
+  return { name: around.box.name, kind: around.box.kind, members, x, y, width: right - x, height: bottom - y }
+})
+/** The card the boundary around stands as among the cards outside it, for the layout engine. */
+const ENCLOSURE_CARD = '\u0000enclosure'
+
+/** Whether the open view can draw the box around its box (J96), and whether it does: the switch beside the notation. */
+const enclosingShown = computed(() => enclosingSwitch(workspace.value, viewId.value))
+function showEnclosing(shown: boolean) {
+  dispatch({ type: 'viewEnclosingSet', view: viewId.value, shown })
 }
 
 // Groups: frames of this view around some of its cards (a deployment node, a zone), with a
@@ -1454,7 +1509,9 @@ function landingPlace(objectId: string, wanted: Point, alone = true): Point {
   const place = bestPlace(objectId, wanted)
   const inside = framed.value?.isInside(objectId) ?? false
   const clear = (at: Point) =>
-    (!inside || frameStaysClear(objectId, at)) && (!alone || groupFramesStayClear(view.value, { [objectId]: at }))
+    (!inside || frameStaysClear(objectId, at)) &&
+    (!alone || groupFramesStayClear(view.value, { [objectId]: at })) &&
+    (!alone || enclosingStaysClear(workspace.value, viewId.value, { [objectId]: at }))
   if (clear(place)) return place
   const fits = (at: Point) => fitsOnView(workspace.value, viewId.value, objectId, at) && clear(at)
   return nearestPlace(wanted, SNAP_GRID, fits) ?? { ...view.value.positions[objectId]! }
@@ -1467,9 +1524,29 @@ function bestPlace(objectId: string, wanted: Point): Point {
   const cards = Object.entries(view.value.positions)
     .filter(([id]) => id === objectId || !isAttached(id))
     .map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) }))
-  // A card outside the frame lands among the other cards outside and the frame, one card.
+  // A card outside the frame lands among the other cards outside and the frame, one card; one
+  // outside the boundary around (J96) among the others and that boundary, one card.
   const frame = boundary.value
   const outside = framed.value && frame && !framed.value.isInside(objectId)
+  const around = enclosure.value
+  if (outside && around && !around.members.has(objectId)) {
+    const held = (id: string) => framed.value!.isInside(id) || around.members.has(id)
+    try {
+      const { x, y } = engine.value.snap({
+        cards: [...cards.filter((card) => !held(card.id)), { id: ENCLOSURE_CARD, x: around.x, y: around.y, width: around.width, height: around.height }],
+        connections: aroundTheFrame()
+          .map((link) => ({ ...link, from: link.from === FRAME_CARD || held(link.from) ? ENCLOSURE_CARD : link.from, to: link.to === FRAME_CARD || held(link.to) ? ENCLOSURE_CARD : link.to }))
+          .filter((link) => link.from !== link.to),
+        moving: objectId,
+        wanted,
+        cellSize: SNAP_GRID,
+      })
+      return { x, y }
+    } catch (error) {
+      console.warn('The layout engine could not place the card:', error)
+      return fallback
+    }
+  }
   try {
     const { x, y } = engine.value.snap({
       cards: outside
@@ -1606,7 +1683,8 @@ function onNodeDragStop({ nodes: moved }: NodeDragEvent) {
   }))
   // Several cards: where they all land, a group's frame must not run over a card outside it.
   // Then none of them moves, and a card says why.
-  if (moves.length > 1 && !groupFramesStayClear(view.value, Object.fromEntries(moves.map((move) => [move.object, move.to])))) {
+  const landed = Object.fromEntries(moves.map((move) => [move.object, move.to]))
+  if (moves.length > 1 && !(groupFramesStayClear(view.value, landed) && enclosingStaysClear(workspace.value, viewId.value, landed))) {
     showError('A frame would run over a card that is not in it there, so the cards stay where they were.')
   } else {
     dispatch({ type: 'objectsMoved', view: viewId.value, moves })
@@ -1652,7 +1730,8 @@ function resizeCardTo(objectId: string, box: Point & Size) {
   const to = { x: left, y: top }
   const same = to.x === was.x && to.y === was.y && size.width === was.width && size.height === was.height
   if (!same) {
-    if (frameStaysClear(objectId, to, size) && groupFramesStayClear(view.value, { [objectId]: { ...to, ...size } })) {
+    const changed = { [objectId]: { ...to, ...size } }
+    if (frameStaysClear(objectId, to, size) && groupFramesStayClear(view.value, changed) && enclosingStaysClear(workspace.value, viewId.value, changed)) {
       dispatch({ type: 'cardResized', view: viewId.value, object: objectId, size, ...((to.x !== was.x || to.y !== was.y) && { to }) })
     }
     const now = { ...view.value.positions[objectId]!, ...cardSize(view.value, objectId) }
@@ -1720,7 +1799,8 @@ async function arrangeAroundFrame(inside: readonly (Box & { id: string })[], out
   if (!box) return undefined
   const frame = { id: FRAME_CARD, x: box.x, y: box.y, width: box.right - box.x, height: box.bottom - box.y }
   try {
-    const answer = await arrangeInBackground({ cards: [...outside, frame], connections: aroundTheFrame() })
+    const laid = new Set([...outside.map((card) => card.id), FRAME_CARD])
+    const answer = await arrangeInBackground({ cards: [...outside, frame], connections: aroundTheFrame().filter((link) => laid.has(link.from) && laid.has(link.to)) })
     const placed = answer.cards.find((card) => card.id === FRAME_CARD)
     if (!placed) return undefined
     const by = { x: placed.x - frame.x, y: placed.y - frame.y }
@@ -1750,6 +1830,49 @@ async function arrangeAroundFrame(inside: readonly (Box & { id: string })[], out
     return [...moved, ...(beside ?? around)]
   } catch (error) {
     console.warn('The layout engine could not lay out the cards around the frame:', error)
+    return undefined
+  }
+}
+
+/**
+ * The cards outside the frame laid out around it, with the boundary of the box around (J96) kept
+ * whole: first the frame among the cards that boundary holds, then that boundary, one card of its
+ * own, among the rest. Without such a boundary as `arrangeAroundFrame`.
+ */
+async function arrangeAroundEnclosure(inside: readonly (Box & { id: string })[], outside: (Box & { id: string })[]) {
+  const around = enclosure.value
+  if (!around) return arrangeAroundFrame(inside, outside)
+  const siblings = outside.filter((card) => around.members.has(card.id))
+  const others = outside.filter((card) => !around.members.has(card.id))
+  const first = siblings.length > 0 ? await arrangeAroundFrame(inside, siblings) : [...inside]
+  if (!first || others.length === 0) return first
+  // The block: the frame as it will be drawn, its lines and labels too, and the cards held, with
+  // the boundary's room around them, up to the grid.
+  const ids = new Set(inside.map((card) => card.id))
+  const own = first.filter((card) => ids.has(card.id))
+  const frame = own.length > 0 ? frameAround(own, linesInsideAt(own)) : boundary.value
+  if (!frame) return undefined
+  const boxes = [frame, ...first.filter((card) => !ids.has(card.id))]
+  const up = (value: number) => Math.ceil(value / SNAP_GRID) * SNAP_GRID
+  const x = Math.min(...boxes.map((b) => b.x)) - up(ENCLOSING_FRAME.side) - FRAME_SLACK
+  const y = Math.min(...boxes.map((b) => b.y)) - up(ENCLOSING_FRAME.top) - FRAME_SLACK
+  const right = Math.max(...boxes.map((b) => b.x + b.width)) + up(ENCLOSING_FRAME.side) + FRAME_SLACK
+  const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + up(ENCLOSING_FRAME.bottom) + FRAME_SLACK
+  const block = { id: ENCLOSURE_CARD, x, y, width: right - x, height: bottom - y }
+  const held = (id: string) => id === FRAME_CARD || around.members.has(id)
+  const laid = new Set([...others.map((card) => card.id), ENCLOSURE_CARD])
+  const connections = aroundTheFrame()
+    .map((link) => ({ ...link, from: held(link.from) ? ENCLOSURE_CARD : link.from, to: held(link.to) ? ENCLOSURE_CARD : link.to }))
+    .filter((link) => link.from !== link.to && laid.has(link.from) && laid.has(link.to))
+  try {
+    const answer = await arrangeInBackground({ cards: [...others, block], connections })
+    const placed = answer.cards.find((card) => card.id === ENCLOSURE_CARD)
+    if (!placed) return undefined
+    // The block's cards on the grid with it.
+    const by = { x: Math.round((placed.x - block.x) / SNAP_GRID) * SNAP_GRID, y: Math.round((placed.y - block.y) / SNAP_GRID) * SNAP_GRID }
+    return [...first.map((card) => ({ ...card, x: card.x + by.x, y: card.y + by.y })), ...answer.cards.filter((card) => card.id !== ENCLOSURE_CARD)]
+  } catch (error) {
+    console.warn('The layout engine could not lay out the cards around the boundary:', error)
     return undefined
   }
 }
@@ -1884,7 +2007,7 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
     const answer = { cards: arranged }
     // With a frame, the whole diagram: then the frame, a card of its own, among its neighbours.
     const whole = framed.value && !selection && staying.length > 0
-    const around = whole ? await arrangeAroundFrame(answer.cards, staying) : undefined
+    const around = whole ? await arrangeAroundEnclosure(answer.cards, staying) : undefined
     const cards = around ?? answer.cards
     const by = placeBlock(cards, around ? [] : staying, CARD_GAP, SNAP_GRID)
     if (!by) {
@@ -2597,6 +2720,9 @@ function exportScene(): Scene {
     connectors,
     tethers: tethers.value.map(({ from, to }) => ({ from, to })),
     boundary: boundary.value,
+    ...(enclosure.value && {
+      enclosing: { name: enclosure.value.name, kind: enclosure.value.kind, x: enclosure.value.x, y: enclosure.value.y, width: enclosure.value.width, height: enclosure.value.height },
+    }),
     // Outer frames first (`groupFrames` keeps that order), so the export draws them under the frames in them.
     groups: groupFrames.value.map(({ name, type, style, colour, opacity, x, y, width, height }) => ({
       name,
@@ -2615,6 +2741,7 @@ function exportScene(): Scene {
       relationships: links.value.length > 0 && !flowView.value,
       steps: links.value.length > 0 && flowView.value,
       toFrame: boundaryLinks.value.length > 0,
+      ...(enclosure.value && { enclosing: enclosure.value.kind }),
       ...frameKey.value,
       lineStyles: flowView.value ? [] : LINE_STYLES.filter((style) => links.value.some((link) => link.line === style)),
     },
@@ -2886,6 +3013,16 @@ const umlKey = computed(() => {
                 <p class="text-muted-foreground text-xs">
                   A hint: it picks the shapes "Add shape" offers first and how the export writes the view. Any shape still goes anywhere.
                 </p>
+                <!-- Inside a box that stands in another (J96): that box as a boundary around this one. -->
+                <label v-if="enclosingShown" class="flex items-center gap-2 border-t pt-2 text-xs">
+                  <input
+                    type="checkbox"
+                    class="size-3.5"
+                    :checked="enclosingShown.shown"
+                    @change="showEnclosing(($event.target as HTMLInputElement).checked)"
+                  />
+                  Draw {{ enclosingShown.box.name }} around it
+                </label>
               </PopoverContent>
             </Popover>
           </Panel>
@@ -2895,6 +3032,7 @@ const umlKey = computed(() => {
             :relationships="links.some((link) => !link.uml) && !flowView"
             :steps="links.length > 0 && flowView"
             :to-frame="boundaryLinks.length > 0"
+            :enclosing="enclosure?.kind"
             :groups="frameKey.groups"
             :group-styles="frameKey.groupStyles"
             :group-colours="frameKey.groupColours"
@@ -2902,7 +3040,7 @@ const umlKey = computed(() => {
             :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
             :uml="umlKey"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly">
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->
@@ -3012,6 +3150,24 @@ const umlKey = computed(() => {
                 >
                   <XIcon class="size-3.5" aria-hidden="true" />
                 </button>
+              </div>
+              <!-- The box around the opened one (J96): its boundary, dashed, around the frame and the
+                   cards of its other parts, its name and kind at its top. -->
+              <div
+                v-if="enclosure"
+                data-testid="enclosing"
+                class="enclosing pointer-events-none absolute top-0 left-0 rounded-[28px] border-2 border-dashed"
+                :style="{
+                  transform: `translate(${enclosure.x}px, ${enclosure.y}px)`,
+                  width: `${enclosure.width}px`,
+                  height: `${enclosure.height}px`,
+                }"
+              >
+                <p data-testid="enclosing-name" class="flex w-fit items-center gap-2 px-4 pt-3 text-sm">
+                  <component :is="KIND_ICON[enclosure.kind]" class="text-muted-foreground size-3.5" aria-hidden="true" />
+                  <strong class="font-semibold">{{ enclosure.name }}</strong>
+                  <span class="text-muted-foreground text-xs">[{{ KIND_LABEL[enclosure.kind] }}]</span>
+                </p>
               </div>
               <div
                 v-if="boundary"

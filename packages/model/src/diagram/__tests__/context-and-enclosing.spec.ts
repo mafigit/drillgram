@@ -147,7 +147,7 @@ describe('the boundary of the box around the opened one (J96)', () => {
 
   it('inside a container is its software system, around the frame and the sibling containers, and nothing else', () => {
     const ws = opened()
-    expect(cards(ws, 'inside-WebApp')).toEqual(['Checkout', 'Customer', 'Orders', 'Payments'])
+    expect(cards(ws, 'inside-WebApp')).toEqual(['Checkout', 'Orders', 'Payments'])
     expect(enclosingOf(ws, 'inside-WebApp')).toEqual({ box: expect.objectContaining({ id: 'OnlineShop' }), members: ['Orders'] })
     // None on the Overview, inside a box on the Overview, nor on a flow.
     expect(enclosingOf(ws, ROOT_VIEW_ID)).toBeUndefined()
@@ -203,7 +203,7 @@ describe('the boundary of the box around the opened one (J96)', () => {
     expect(mermaid).toMatch(/System_Boundary\(OnlineShop, "Online Shop"\) \{\n\s+Container\(Orders[^\n]*\n\s+Container_Boundary\(WebApp, "Web App"\) \{\n\s+Component\(Checkout/)
     expect(mermaidFormat.parse(mermaid)).toEqual(diagram)
     const d2 = d2Format.serialize(diagram)
-    expect(d2).toContain('"OnlineShop": {')
+    expect(d2).toContain('"OnlineShop": "Online Shop\\n[Software System]" {')
     expect(d2).toContain('"OnlineShop"."WebApp"."Checkout" -> "OnlineShop"."Orders"')
     expect(d2Format.parse(d2)).toEqual(diagram)
     // Switched off, no word of it.

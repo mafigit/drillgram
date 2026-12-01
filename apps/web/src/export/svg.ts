@@ -82,6 +82,8 @@ export interface Scene {
   connectors: readonly SceneConnector[]
   /** The frame around the parts of the object the diagram is about. */
   boundary?: { name: string; kind: ElementKind; instances?: string; x: number; y: number; width: number; height: number }
+  /** The boundary of the box around the opened one (J96), around the frame and the cards of its other parts. */
+  enclosing?: { name: string; kind: ElementKind; x: number; y: number; width: number; height: number }
   /** The frames around cards (groups), as the canvas draws them under the cards. */
   groups?: readonly SceneGroup[]
   /** The lines from each sticky note that is stuck on a card to that card. */
@@ -92,6 +94,8 @@ export interface Scene {
     external: boolean
     relationships: boolean
     toFrame?: boolean
+    /** The kind of the box drawn as a boundary around the opened one (J96). */
+    enclosing?: ElementKind
     groups?: boolean
     groupStyles?: readonly GroupStyleLook[]
     /** Frames with a colour of their own (J86), each look once: plain or a cloud's, in that colour. */
@@ -596,6 +600,28 @@ function groupFrame(frame: SceneGroup, options: SvgOptions): string {
   ].join('')
 }
 
+/** The boundary of the box around the opened one (J96), as the canvas draws it (.enclosing): dashed, no fill, its name and kind at its top. */
+function enclosingFrame(frame: NonNullable<Scene['enclosing']>, measure: SvgOptions['measure']): string {
+  const at = { x: frame.x + 16, y: frame.y + 24 }
+  return [
+    `<g data-enclosing="${escapeXml(frame.name)}">`,
+    `<rect x="${n(frame.x + 1)}" y="${n(frame.y + 1)}" width="${n(frame.width - 2)}" height="${n(frame.height - 2)}" rx="28" fill="none" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="6 4"/>`,
+    kindIcon(frame.kind, at.x, at.y - 7, 14, COLOURS['muted-foreground']),
+    text({ x: at.x + 22, y: at.y, text: frame.name, font: FONT.boundaryName, size: 14, weight: 600, fill: COLOURS.foreground, anchor: 'start' }),
+    text({
+      x: at.x + 22 + measure(frame.name, FONT.boundaryName) + 8,
+      y: at.y,
+      text: `[${KIND_LABEL[frame.kind]}]`,
+      font: FONT.small,
+      size: 12,
+      weight: 400,
+      fill: COLOURS['muted-foreground'],
+      anchor: 'start',
+    }),
+    '</g>',
+  ].join('')
+}
+
 /** The key's lines, each with its sign and its words. */
 function keyEntries(key: Scene['key']): { sign: (x: number, y: number) => string; words: string }[] {
   const entries = key.kinds.map((kind) => ({
@@ -608,6 +634,13 @@ function keyEntries(key: Scene['key']): { sign: (x: number, y: number) => string
       sign: (x, y) =>
         `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="19" height="19" rx="6" fill="${COLOURS.muted}" stroke="${COLOURS.border}"/>`,
       words: 'External: not ours',
+    })
+  }
+  if (key.enclosing) {
+    entries.push({
+      sign: (x, y) =>
+        `<rect x="${n(x + 1)}" y="${n(y + 1)}" width="18" height="18" rx="6" fill="none" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="4 3"/>`,
+      words: `${KIND_LABEL[key.enclosing]} boundary`,
     })
   }
   if (key.groups) {
@@ -693,6 +726,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     if (box) grow(bounds, box.x, box.y, box.width, box.height)
   }
   if (scene.boundary) grow(bounds, scene.boundary.x, scene.boundary.y, scene.boundary.width, scene.boundary.height)
+  if (scene.enclosing) grow(bounds, scene.enclosing.x, scene.enclosing.y, scene.enclosing.width, scene.enclosing.height)
   for (const g of scene.groups ?? []) grow(bounds, g.x, g.y, g.width, g.height)
   if (bounds.left === Infinity) Object.assign(bounds, { left: 0, top: 0, right: 0, bottom: 0 })
 
@@ -715,6 +749,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     `<rect width="${width}" height="${height}" fill="${COLOURS.canvas}"/>`,
     text({ x: MARGIN, y: MARGIN + TITLE_HEIGHT / 2, text: scene.title, font: FONT.title, size: 16, weight: 600, fill: COLOURS.foreground, anchor: 'start' }),
     `<g transform="${shift}">`,
+    scene.enclosing ? enclosingFrame(scene.enclosing, measure) : '',
     scene.boundary ? boundary(scene.boundary, measure) : '',
     // The frames of groups under the connectors and the cards, as on the canvas.
     ...(scene.groups ?? []).map((g) => groupFrame(g, options)),

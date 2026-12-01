@@ -2,7 +2,7 @@
 import { computed, inject, ref } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
-import { CopyIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
+import { CopyIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, printAttribute, printOperation } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
@@ -414,6 +414,18 @@ function commitText() {
         @click.stop="actions?.whereUsed(id)"
       >
         <WaypointsIcon aria-hidden="true" />
+      </Button>
+      <!-- C4's System Context diagram of a box on the Overview (J95). -->
+      <Button
+        v-if="data.context"
+        variant="ghost"
+        size="icon-xs"
+        class="text-muted-foreground"
+        aria-label="System Context"
+        title="System Context: this box and what is directly connected to it"
+        @click.stop="actions?.contextView(id)"
+      >
+        <LocateFixedIcon aria-hidden="true" />
       </Button>
     </div>
 

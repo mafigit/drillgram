@@ -20,7 +20,8 @@ async function cardsInSight(page: Page, cards: Locator): Promise<number> {
 test('J65 Every button of the top bar is on the screen, and the way back can be pressed', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   await loadExample(page)
-  for (const name of ['Search', 'Arrange', 'Undo', 'Redo', 'History', 'Import', 'Export', 'Theme', 'Account']) {
+  // Sharing with others and with an agent too, which the app with a server has now as well.
+  for (const name of ['Search', 'Arrange', 'Undo', 'Redo', 'History', 'Import', 'Export', 'Share', 'Connect agent', 'Theme', 'Account']) {
     const button = page.getByRole('button', { name, exact: true })
     expect(await editor.onScreen(button), name).toBe(true)
     // A button that cannot be pressed yet (Redo) lets a press through.

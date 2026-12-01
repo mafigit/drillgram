@@ -1402,8 +1402,9 @@ Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, t
 7. Add two cards, press "Select several" and tap both, then one of them again.
 8. In a browser the tour was never shown to, start the tour and go through it.
 
-Expected: every button of the top bar is on the screen and takes a press, in two rows; the
-page is no wider than the screen. The breadcrumb's "Overview" is there to be pressed. The zoom
+Expected: every button of the top bar is on the screen and takes a press, in two rows, "Share"
+and "Connect agent" too, where the app has them (with a server it has both); the page is no
+wider than the screen. The breadcrumb's "Overview" is there to be pressed. The zoom
 buttons and the key stand above the toolbar of the canvas, not under it; the key folds into
 its name. The card follows the finger and lands where it was let go, on the grid. After a
 reload the diagram is in sight, whole, not the empty corner of it; a card that is added comes

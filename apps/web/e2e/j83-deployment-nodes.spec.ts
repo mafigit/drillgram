@@ -31,6 +31,9 @@ test('J83 A deployment node opens one level at a time and its containers are dep
   // One level down: its nodes. Another: the containers deployed in them.
   await editor.drillDown('Data centre')
   await expect(editor.boundaryName).toContainText('Data centre')
+  // A deployment diagram, by its title and the name of its view.
+  await expect(editor.title).toHaveText('Deployment: Data centre')
+  await expect(editor.views.nth(0)).toHaveText('Deployment')
   // The way back leads to the view it was opened from.
   await expect(editor.breadcrumb.getByRole('link', { name: 'Overview: Deployment' })).toBeVisible()
   await editor.addElement('Deployment Node', 'web-01', { technology: 'Ubuntu' })

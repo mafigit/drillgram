@@ -23,6 +23,8 @@ import {
   serializeWorkspace,
   syncView,
   validateWorkspace,
+  viewTitle,
+  viewsOf,
 } from '../workspace'
 import type { View, Workspace } from '../workspace'
 
@@ -231,6 +233,16 @@ describe('a deployment node', () => {
     ws = openView(openView(ws, 'inside-web01'), 'inside-web01')
     expect(cards(ws, 'inside-web01')).toContain('Operator')
     validateWorkspace(ws)
+  })
+
+  it('calls its first view "Deployment" and says so in the title', () => {
+    const ws = deployment()
+    expect(viewsOf(ws, 'inside-web01')).toEqual([{ id: 'inside-web01', name: 'Deployment' }])
+    expect(viewTitle(ws, 'inside-web01')).toBe('Deployment: web-01')
+    // Any other box keeps its "Structure", titled by its name.
+    expect(viewsOf(ws, 'inside-OnlineShop')[0]!.name).toBe('Structure')
+    expect(viewTitle(ws, 'inside-OnlineShop')).toBe('Online Shop')
+    expect(diagramOfView(openView(ws, 'inside-web01'), 'inside-web01').title).toBe('Deployment: web-01')
   })
 
   it('leads the breadcrumb back through the view each node was opened from', () => {

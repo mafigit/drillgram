@@ -50,5 +50,10 @@ func URL(t testing.TB) string {
 		t.Fatal(err)
 	}
 	address.Path = "/" + name
+	// As behind a pooler in transaction mode (PgBouncer), where the server is told this mode:
+	// no prepared statements, and a parameter's type comes from its Go type.
+	query := address.Query()
+	query.Set("default_query_exec_mode", "exec")
+	address.RawQuery = query.Encode()
 	return address.String()
 }

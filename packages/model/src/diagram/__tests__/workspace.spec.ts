@@ -48,6 +48,8 @@ import {
   setConnectionColour,
   setConnectionLabel,
   syncView,
+  addContextView,
+  setViewEnclosing,
   editObject,
   removeConnections,
   removeGroup,
@@ -1107,6 +1109,9 @@ describe('any sequence of edits', () => {
     fc.tuple(fc.constantFrom('context', 'inside'), fc.nat()).map(([p, n]): Edit => (ws) => openView(ws, `${p}-${object(ws, n)}`)),
     fc.tuple(fc.nat(), fc.nat()).map(([v, n]): Edit => (ws) => drillDown(ws, view(ws, v), object(ws, n))?.workspace ?? ws),
     fc.nat().map((v): Edit => (ws) => syncView(ws, view(ws, v))),
+    // A System Context view (J95) fills itself; the boundary around the opened box (J96) is switched per view.
+    fc.nat().map((n): Edit => (ws) => addContextView(ws, object(ws, n))),
+    fc.tuple(fc.nat(), fc.option(fc.boolean(), { nil: undefined })).map(([v, shown]): Edit => (ws) => setViewEnclosing(ws, view(ws, v), shown)),
     fc.tuple(fc.nat(), fc.nat()).map(([v, n]): Edit => (ws) => placeObject(ws, view(ws, v), object(ws, n))),
     fc
       .tuple(fc.nat(), fc.nat(), fc.integer({ min: -5000, max: 5000 }), fc.integer({ min: -5000, max: 5000 }))

@@ -757,3 +757,60 @@ test('J7 Behind a proxy, an agent reaches the open tab without a token, and the 
   await expect(page.getByRole('button', { name: 'Connect agent' })).toBeVisible()
   expect(consoleErrors).toEqual([])
 })
+
+test('J7 An agent makes the System Context view of a system and switches the boundary of a system around a container', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const customer = await call('add_box', { name: 'Customer', kind: 'person' })
+    const shop = await call('add_box', { name: 'Online Shop', kind: 'softwareSystem' })
+    const bank = await call('add_box', { name: 'Bank', kind: 'softwareSystem' })
+    await call('add_box', { name: 'Warehouse', kind: 'softwareSystem' })
+    await call('add_relationship', { from: customer.id, to: shop.id, label: 'Buys from' })
+    await call('open_view', { inside_box_id: shop.id })
+    const api = await call('add_box', { name: 'API', kind: 'container', technology: 'Go' })
+    const db = await call('add_box', { name: 'Database', kind: 'container', technology: 'PostgreSQL' })
+    await call('add_relationship', { from: api.id, to: db.id, label: 'Reads from' })
+    await call('place_box', { box_id: bank.id })
+    await call('add_relationship', { from: api.id, to: bank.id, label: 'Charges with' })
+
+    // The context view of the shop: made once, filled by itself, said to be what it is.
+    const context = await call('create_view', { context_of: shop.id })
+    expect(context).toMatchObject({ kind: 'context', context_of: shop.id, title: 'Online Shop: System Context' })
+    await expect(editor.title).toHaveText('Online Shop: System Context')
+    await expect(editor.element('Bank')).toBeVisible()
+    await expect(editor.element('Warehouse')).toHaveCount(0)
+    const read = await call('read_diagram')
+    expect(read).toMatchObject({ level: 'context', title: 'Online Shop: System Context', view: { id: context.id, kind: 'context', context_of: shop.id } })
+    expect((read.boxes as { name: string }[]).map((box) => box.name).sort()).toEqual(['Bank', 'Customer', 'Online Shop'])
+    expect(await call('create_view', { context_of: shop.id })).toMatchObject({ id: context.id })
+    expect((await client.callTool({ name: 'create_view', arguments: { context_of: api.id } })).isError).toBe(true)
+    expect((await client.callTool({ name: 'create_view', arguments: {} })).isError).toBe(true)
+
+    // Inside the API its system is a boundary around the frame and the database.
+    await call('open_view', { inside_box_id: api.id })
+    await expect(editor.enclosing).toBeVisible()
+    expect(await call('read_diagram')).toMatchObject({
+      enclosing: { id: shop.id, kind: 'softwareSystem', name: 'Online Shop', members: [db.id] },
+      view: { enclosing: true },
+    })
+    await call('set_enclosing_boundary', { shown: false })
+    await expect(editor.enclosing).toHaveCount(0)
+    const hidden = await call('read_diagram')
+    expect(hidden.enclosing).toBeUndefined()
+    expect(hidden).toMatchObject({ view: { enclosing: false } })
+    await call('set_enclosing_boundary', { shown: true })
+    await expect(editor.enclosing).toBeVisible()
+    await call('open_view', { view_id: 'landscape' })
+    expect((await client.callTool({ name: 'set_enclosing_boundary', arguments: { shown: true } })).isError).toBe(true)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})

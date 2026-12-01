@@ -1890,7 +1890,8 @@ is connected to what stands in it, as any box's diagram has it, each as where it
 "web-01" the card "db-01" outside the frame, "API to db-01: Reads from and writes to [SQL]"; on a
 structure diagram no deployment node comes so, and on a node's diagram no software system made
 of containers comes for its own connections (its containers stand where they run). "Mail" stands
-around the frame of "web-01" until it is added there: then it is deployed there, in the frame. The breadcrumb leads back through the view each
+around the frame of "web-01" until it is added there: then it is deployed there, in the frame.
+A card that a diagram put around its frame by itself goes again when nothing brings it any more. The breadcrumb leads back through the view each
 node was opened from: inside "Data centre" its first entry is "Overview: Deployment". On "Data centre" the
 connection made between the containers runs between the nodes they are deployed in: "web-01 to
 db-01: Reads from and writes to [SQL]". "Deployment" shows "Data centre" as one card and no line.

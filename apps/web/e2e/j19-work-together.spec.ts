@@ -1,12 +1,12 @@
 import { test, expect } from './fixtures.ts'
+import type { Account } from './fixtures.ts'
 
 // J19 Work together on one diagram: docs/journeys.md#j19-work-together-on-one-diagram
-// Two browsers that find each other through the site and then talk directly. Only the app
-// without a server shares so far: with a server the journey skips itself.
-const NO_SERVER_ONLY = 'Only the app without a server shares a workspace so far.'
+// Two browsers that find each other through the site and then talk directly. With a server
+// the others are people of their own, signed in; without one there is nobody to sign in.
+const somebodyElse = (server: boolean, account: Account, newAccount: () => Promise<Account>) => (server ? newAccount() : Promise.resolve(account))
 
-test('J19 Two people change one diagram together and see each other', async ({ page, editor, browserOf, account, server, consoleErrors }) => {
-  test.skip(server, NO_SERVER_ONLY)
+test('J19 Two people change one diagram together and see each other', async ({ page, editor, browserOf, account, newAccount, server, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   // Nobody is here but Ada: no list of people before she shares.
@@ -16,7 +16,7 @@ test('J19 Two people change one diagram together and see each other', async ({ p
   await expect(editor.people).toHaveCount(1)
 
   // Ben opens the link in a browser of his own: first who he is, nothing of the diagram yet.
-  const ben = await browserOf(account)
+  const ben = await browserOf(await somebodyElse(server, account, newAccount))
   await ben.page.goto(link)
   await expect(ben.page.getByRole('heading', { name: 'Join a shared workspace' })).toBeVisible()
   await expect(ben.editor.canvas).toHaveCount(0)
@@ -92,13 +92,13 @@ test('J19 Two people change one diagram together and see each other', async ({ p
   expect(consoleErrors).toEqual([])
 })
 
-test('J19 A guest who leaves is gone for the others, and the name is asked only once', async ({ page, editor, browserOf, account, server }) => {
-  test.skip(server, NO_SERVER_ONLY)
+test('J19 A guest who leaves is gone for the others, and the name is asked only once', async ({ page, editor, browserOf, account, newAccount, server, browserName }) => {
+  test.slow(browserName === 'webkit', 'Three joins, each through the site after the 8 seconds WebKit waits in vain for a direct way.')
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   const link = await editor.share('Ada')
 
-  const ben = await browserOf(account)
+  const ben = await browserOf(await somebodyElse(server, account, newAccount))
   await ben.page.goto(link)
   await ben.editor.join('Ben')
   await expect(editor.people).toHaveCount(2)
@@ -117,8 +117,8 @@ test('J19 A guest who leaves is gone for the others, and the name is asked only 
   // He comes again: the browser knows his name, and a second guest joins beside him.
   await ben.page.goto(link)
   await expect(ben.page.getByRole('textbox', { name: 'Your name' })).toHaveValue('Ben')
-  await ben.page.getByRole('form', { name: 'Join' }).getByRole('button', { name: 'Join' }).click()
-  const cleo = await browserOf(account)
+  await ben.editor.pressJoin()
+  const cleo = await browserOf(await somebodyElse(server, account, newAccount))
   await cleo.page.goto(link)
   await cleo.editor.join('Cleo')
   await expect(editor.people).toHaveCount(3)
@@ -138,8 +138,7 @@ test('J19 A guest who leaves is gone for the others, and the name is asked only 
   await expect(cleo.page.getByRole('heading', { name: 'This session is over' })).toBeVisible()
 })
 
-test('J19 Two browsers that find no direct way work together through the site, which reads nothing of it', async ({ page, editor, browserOf, account, server, consoleErrors }) => {
-  test.skip(server, NO_SERVER_ONLY)
+test('J19 Two browsers that find no direct way work together through the site, which reads nothing of it', async ({ page, editor, browserOf, account, newAccount, server, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   const link = await editor.share('Ada')
@@ -151,7 +150,7 @@ test('J19 Two browsers that find no direct way work together through the site, w
   const noDirectWay = () => {
     ;(window as unknown as { RTCPeerConnection?: unknown }).RTCPeerConnection = undefined
   }
-  const ben = await browserOf(account)
+  const ben = await browserOf(await somebodyElse(server, account, newAccount))
   await ben.context.addInitScript(noDirectWay)
   // Everything that passes between his browser and the site's meeting point.
   const passed: string[] = []
@@ -186,12 +185,12 @@ test('J19 Two browsers that find no direct way work together through the site, w
   await ben.editor.drillDown('Web Shop')
   await expect(ben.page).toHaveURL(/\/view\/inside-[^#]+#[\w-]{22}$/)
   await ben.page.reload()
-  await ben.page.getByRole('form', { name: 'Join' }).getByRole('button', { name: 'Join' }).click()
+  await ben.editor.pressJoin()
   await expect(ben.editor.title).toHaveText('Web Shop')
   await expect(editor.people).toHaveCount(2)
 
   // A link without its key is no way in for a browser that needs the site to pass things on.
-  const dana = await browserOf(account)
+  const dana = await browserOf(await somebodyElse(server, account, newAccount))
   await dana.context.addInitScript(noDirectWay)
   await dana.page.goto(link.replace(/#.*$/, ''))
   await dana.editor.join('Dana')
@@ -206,8 +205,7 @@ test('J19 Two browsers that find no direct way work together through the site, w
   expect(consoleErrors).toEqual([])
 })
 
-test('J19 A link that nobody shares says so', async ({ page, editor, server, consoleErrors }) => {
-  test.skip(server, NO_SERVER_ONLY)
+test('J19 A link that nobody shares says so', async ({ page, editor, consoleErrors }) => {
   await page.goto(`/s/${'a'.repeat(22)}`)
   await editor.join('Ben')
   await expect(page.getByRole('heading', { name: 'Nobody is sharing here right now' })).toBeVisible()

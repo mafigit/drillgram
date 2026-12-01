@@ -5,7 +5,7 @@ import type { Locator } from '@playwright/test'
 // A browser the tour was never shown to: every other journey starts after it.
 test.use({ tour: true })
 
-test('J63 The first visit starts a tour that leads through the app on the example', async ({ page, editor, server, consoleErrors }) => {
+test('J63 The first visit starts a tour that leads through the app on the example', async ({ page, editor, consoleErrors }) => {
   /** The diagram is shown as "Fit to screen" shows it, not at the zoom of the one before: a card of it is as big. */
   async function expectShownWhole(card: Locator) {
     const shown = (await card.boundingBox())!.width
@@ -22,8 +22,7 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   // The tour is about the example: starting it loads the bookshop.
   await editor.tourPress('Start the tour')
   await expect(editor.tourStep).toHaveText('Boxes that open')
-  // Without a server the app can share a workspace, and where it can share with an agent it says
-  // so: a step more each. Which it is, the step after the themes tells (the button for an agent
+  // Where the app can share with an agent it says so: a step more. Which it is, the step after the themes tells (the button for an agent
   // comes with the rest of the page, not before).
   const steps = Number(/Step 1 of (\d+)/.exec(await editor.tour.innerText())?.[1])
   await expect(editor.element('Web Shop')).toBeVisible()
@@ -131,14 +130,12 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await expect(editor.tourStep).toHaveText('Themes')
   await editor.expectTourPointsAt(page.getByRole('button', { name: 'Theme' }))
   await editor.tourPress('Next')
-  if (!server) {
-    await expect(editor.tourStep).toHaveText('Work together')
-    await editor.expectTourPointsAt(page.getByRole('button', { name: 'Share', exact: true }))
-    await editor.tourPress('Next')
-  }
-  await expect(editor.tourStep).not.toHaveText(server ? 'Themes' : 'Work together')
+  await expect(editor.tourStep).toHaveText('Work together')
+  await editor.expectTourPointsAt(page.getByRole('button', { name: 'Share', exact: true }))
+  await editor.tourPress('Next')
+  await expect(editor.tourStep).not.toHaveText('Work together')
   const agent = (await editor.tourStep.innerText()) === 'Work with an agent'
-  expect(steps).toBe(20 + (server ? 0 : 1) + (agent ? 1 : 0))
+  expect(steps).toBe(21 + (agent ? 1 : 0))
   // There where the app has "Connect agent", and only there.
   await expect(page.getByRole('button', { name: 'Connect agent' })).toHaveCount(agent ? 1 : 0)
   if (agent) {

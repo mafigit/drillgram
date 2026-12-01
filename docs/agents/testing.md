@@ -42,16 +42,24 @@ Every change is test-driven. No production code without a failing test that dema
   `test.use({ tour: true })` is a browser that has not.
 - Working together (J19) is two browsers of one test that connect to each other (WebRTC):
   `browserOf(account)` opens the second one, which without a server is a browser that never
-  ran the app. The project `browser-only` starts Chromium with a flag and a permission for it
-  (`playwright.config.ts`): the check runs without a network, where a machine has only its own
-  loopback address. Chromium offers that address only with `--allow-loopback-in-peer-connection`,
-  and any address of the machine only to a page that may use the microphone; without both no
-  connection is ever tried (found with a probe in the check's image, 2026-11-26). The meeting point is
-  the Worker itself in wrangler's local runtime (`e2e/serve-browser`), told to name no STUN
+  ran the app; with one, the journey gives it a user of its own (`newAccount()`). The projects
+  `chromium` and `browser-only` start Chromium with a flag and a permission for it
+  (`PEER_TO_PEER` in `playwright.config.ts`): the check runs without a network, where a machine
+  has only its own loopback address. Chromium offers that address only with
+  `--allow-loopback-in-peer-connection`, and any address of the machine only to a page that may
+  use the microphone; without both no connection is ever tried (found with a probe in the
+  check's image, 2026-11-26). WebKit offers none there: its guests join through the meeting
+  point after the 8 seconds the app waits for a direct way, which `editor.join` waits for
+  (2026-12-01). The meeting point is the server (`e2e/serve`, `DRILLGRAM_STUN_URL=none`) or the
+  Worker itself in wrangler's local runtime (`e2e/serve-browser`), told to name no STUN
   server. What is said between the browsers is tested without any
   (`src/collab/__tests__/`): rooms, sessions over a connection in memory, frames.
+- The relay of an agent (J7) and the meeting point (J19) are the server's and the Worker's,
+  which must answer alike: the cases and scenarios in `apps/server/internal/api/testdata/` are
+  played by both (Go tests through HTTP and WebSockets; `agentRelay.spec.ts` and
+  `roomScenarios.spec.ts` on the Worker's code). A change to one is a case there first.
 - A fourth project, `browser-only`, runs against the app built without a server
-  (`e2e/serve-browser`): J7, J62 and the journeys named in `playwright.config.ts`. Wrangler runs
+  (`e2e/serve-browser`): J62, J71 and the journeys named in `playwright.config.ts`. Wrangler runs
   the Cloudflare worker locally. There the option
   `server` is off: `account` makes nobody and signs nobody in, `newAccount` refuses. A journey
   that needs somebody else skips itself there (`test.skip(!server, …)`). A journey about what

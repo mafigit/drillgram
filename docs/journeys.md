@@ -16,7 +16,8 @@ which else starts over every empty workspace; J63 is about a browser that has no
 
 A fourth project, `browser-only`, runs against the app built to run without a server (J62), in
 desktop Chromium: J62 itself and, of the journeys above it, those about what a workspace keeps
-(J2, J4, J31, J43, J58), the tour (J63), working together (J19) and a workspace as a file
+(J2, J4, J31, J43, J58), the tour (J63), the two that need a place of the site that is no file
+there, the Cloudflare Worker (an agent, J7; working together, J19), and a workspace as a file
 (J64). J71 is about this build alone. There "open the app" means a browser that never
 ran it.
 
@@ -102,9 +103,10 @@ Expected: the app loads offline and the new element is shown.
 
 ## J7 Agent changes the diagram
 
-Test: `apps/web/e2e/j7-agent-changes-the-diagram.spec.ts`. Project `browser-only` only.
+Test: `apps/web/e2e/j7-agent-changes-the-diagram.spec.ts`. With the server, and on `browser-only`
+in the Cloudflare build: the relay is the server, or the Worker.
 
-1. Open the Cloudflare build and start sharing the workspace with an agent.
+1. Open the app and start sharing the workspace with an agent.
 2. Open the Claude, Codex and Claude Code instructions in the sharing dialog.
 3. Connect an MCP client with the URL and bearer token. Add a software system "Payment Service".
 4. Read the diagram through MCP. Stop sharing and try to use the same token again.
@@ -154,6 +156,8 @@ from the menu, a new one) a dialog asks first: leaving ends the agent's connecti
 changes nothing: the workspace, the glow and the token are as before. "Leave and stop
 sharing" opens the other workspace, the glow is gone and the relay refuses the token.
 Another diagram of the same workspace is no leaving, and without an agent nobody is asked.
+The MCP URL is `/mcp` of the app's own address, and the sharing dialog says what the agent
+goes through: this server, or Cloudflare.
 
 ## J8 Tablet
 
@@ -369,8 +373,9 @@ that takes a connection of its box makes no second line between the boxes.
 
 ## J19 Work together on one diagram
 
-Test: `apps/web/e2e/j19-work-together.spec.ts`. Project `browser-only` only: so far the app
-without a server alone shares a workspace.
+Test: `apps/web/e2e/j19-work-together.spec.ts`. With the server, and on `browser-only` without
+one. With a server Ben, Cleo and Dana are users of their own, signed in; the workspace is Ada's
+on the server.
 
 1. Ada opens the app, adds a software system "Online Shop", presses "Share", enters her name
    and presses "Start sharing". She gives the share link to Ben.
@@ -409,8 +414,7 @@ key after its "#", so a reload joins again. Without the key such a browser is to
 there is no way to the other one.
 
 Not yet: two changes made in the same moment (the later one is not kept, and its maker is
-told), undo of one's own changes only, a session that outlives the tab of who shares, and
-sharing in the app with a server.
+told), undo of one's own changes only, and a session that outlives the tab of who shares.
 
 ## J20 A diagram that explains itself
 
@@ -1336,9 +1340,9 @@ what they ask for, then press "End the tour". Also: open a workspace that has a 
 browser the tour was never shown to.
 
 Expected: a card in the middle of the screen welcomes and says how long the tour takes (about
-four minutes); the page behind it waits. "Start the tour" loads the example, and each of the 20
-steps that follow ("Step 1 of 20"; one more without a server, where the app shares a workspace,
-and one more where it shares one with an agent, "Connect agent") says what a part of the app is
+four minutes); the page behind it waits. "Start the tour" loads the example, and each of the 21
+steps that follow ("Step 1 of 21"; one more where the app shares a workspace with an agent,
+"Connect agent") says what a part of the app is
 for, with a frame of light around that part and the card beside it, never on it. After the
 views of "Web Shop" the tour opens the example's flow "Checkout" inside "Shop API" (J13), with
 its list of steps in the light; after the selection of several cards, the Overview's view

@@ -947,9 +947,20 @@ export class DiagramEditor {
 
   /** On the page a share link leads to: say who you are and join. */
   async join(name: string): Promise<void> {
-    const form = this.page.getByRole('form', { name: 'Join' })
-    await form.getByRole('textbox', { name: 'Your name' }).fill(name)
-    await form.getByRole('button', { name: 'Join' }).click()
+    await this.page.getByRole('form', { name: 'Join' }).getByRole('textbox', { name: 'Your name' }).fill(name)
+    await this.pressJoin()
+  }
+
+  /**
+   * Press "Join" and wait until the page says how it went: in the session, or why not. Two
+   * browsers that find no direct way to each other take the way through the site after the
+   * 8 seconds the app waits for one (`CONNECT_WITHIN`, collab/peer.ts): WebKit in the check,
+   * which has no network, never finds one.
+   */
+  async pressJoin(): Promise<void> {
+    await this.page.getByRole('form', { name: 'Join' }).getByRole('button', { name: 'Join' }).click()
+    // In the session, or a page that says why not.
+    await expect(this.page.getByRole('heading', { name: 'Join a shared workspace' })).toHaveCount(0, { timeout: 15_000 })
   }
 
   /** Everybody in the shared session, as the top bar shows them: the one who shares first. */

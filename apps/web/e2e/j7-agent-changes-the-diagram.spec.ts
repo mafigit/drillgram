@@ -2,9 +2,16 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { test, expect } from './fixtures.ts'
 
-test('J7 A paired MCP client reads and changes the open diagram', async ({ editor, page, request, consoleErrors }) => {
+// J7 Agent changes the diagram: docs/journeys.md#j7-agent-changes-the-diagram
+// The relay is the server, or without one the Cloudflare Worker (wrangler's local runtime).
+
+test('J7 A paired MCP client reads and changes the open diagram', async ({ editor, page, request, server, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()
+  expect(url).toBe(new URL('/mcp', page.url()).href)
+  await page.getByRole('button', { name: 'Agent sharing active' }).click()
+  await expect(page.getByRole('dialog', { name: 'Connect agent' })).toContainText(server ? 'through this server' : 'through Cloudflare')
+  await page.keyboard.press('Escape')
   await editor.checkAgentSetup(url, token)
 
   const list = (headers: Record<string, string> = {}) => request.post(url, {

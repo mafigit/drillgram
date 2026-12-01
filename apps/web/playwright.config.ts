@@ -8,7 +8,18 @@ const baseURL = `http://localhost:${port}`
 const browserOnlyPort = 4174
 const browserOnlyURL = `http://127.0.0.1:${browserOnlyPort}`
 /** Journeys that only run in the browser-only build. */
-const WITHOUT_A_SERVER = /j(7-agent-changes-the-diagram|62-without-a-server|71-folder)\.spec\.ts$/
+const WITHOUT_A_SERVER = /j(62-without-a-server|71-folder)\.spec\.ts$/
+/**
+ * J19: two browsers of this machine connect to each other (WebRTC). The check runs without a
+ * network, where a machine has only its own loopback address. Chromium offers that one only
+ * when told to, and any address of the machine only to a page that may use the microphone (to
+ * others it offers the way to the internet alone, and there is none). WebKit is not told: its
+ * browsers find the way through the site instead (src/collab/relay.ts).
+ */
+const PEER_TO_PEER = {
+  launchOptions: { args: ['--allow-loopback-in-peer-connection'] },
+  permissions: ['microphone'],
+}
 
 /**
  * The projects asked for on the command line (`--project=webkit`); none means all of them.
@@ -37,29 +48,24 @@ export default defineConfig<Options>({
     video: 'retain-on-failure',
   },
   projects: [
-    { name: 'chromium', testIgnore: WITHOUT_A_SERVER, use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', testIgnore: WITHOUT_A_SERVER, use: { ...devices['Desktop Chrome'], ...PEER_TO_PEER } },
     { name: 'webkit', testIgnore: WITHOUT_A_SERVER, use: { ...devices['Desktop Safari'] } },
     { name: 'tablet', testIgnore: WITHOUT_A_SERVER, use: { ...devices['iPad Pro 11'], hasTouch: true } },
     // A narrow screen and a finger (J65): its own journey only, the others are for wider screens.
     { name: 'phone', testMatch: /j65-phone\.spec\.ts$/, use: { ...devices['iPhone 15'] } },
     // The same app without a server: its own journey, and those of the others that are about
     // what a workspace keeps (the cards, the change log, clearing, several workspaces), and the
-    // tour (J63): the site without a server is where most first visits are. And working
-    // together (J19), which only this build has so far.
+    // tour (J63): the site without a server is where most first visits are. And the two parts
+    // that need a place of the site's own, the Cloudflare Worker here: an agent's relay (J7) and
+    // the meeting point of shared sessions (J19).
     {
       name: 'browser-only',
-      testMatch: [WITHOUT_A_SERVER, /j(2-first-diagram|4-edit-safely|31-timeline|43-clear-the-workspace|58-workspaces|63-tour|19-work-together|17-comments|64-workspace-file|66-lock|72-opens-after-an-update)\.spec\.ts$/],
+      testMatch: [WITHOUT_A_SERVER, /j(2-first-diagram|7-agent-changes-the-diagram|4-edit-safely|31-timeline|43-clear-the-workspace|58-workspaces|63-tour|19-work-together|17-comments|64-workspace-file|66-lock|72-opens-after-an-update)\.spec\.ts$/],
       use: {
         ...devices['Desktop Chrome'],
         baseURL: browserOnlyURL,
         server: false,
-        // J19: two browsers of this machine connect to each other (WebRTC). The check runs
-        // without a network, where a machine has only its own loopback address. Chromium
-        // offers that one only when told to, and any address of the machine only to a page
-        // that may use the microphone (to others it offers the way to the internet alone,
-        // and there is none).
-        launchOptions: { args: ['--allow-loopback-in-peer-connection'] },
-        permissions: ['microphone'],
+        ...PEER_TO_PEER,
       },
     },
   ],

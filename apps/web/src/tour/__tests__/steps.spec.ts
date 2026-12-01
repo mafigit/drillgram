@@ -124,9 +124,9 @@ describe('tourSteps', () => {
     expect(done('history', { historyOpen: true }, { historyOpen: true })).toBe(false)
   })
 
-  it('has a step on working together where the app can: without a server', () => {
+  it('has a step on working together, with a server and without one', () => {
     const ids = (browserOnly: boolean) => tourSteps(browserOnly).map((known) => known.id)
-    expect(ids(false)).not.toContain('share')
+    expect(ids(false).slice(-3)).toEqual(['share', 'keep', 'done'])
     expect(ids(true).slice(-3)).toEqual(['share', 'keep', 'done'])
   })
 

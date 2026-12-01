@@ -123,8 +123,7 @@ test('J17 With a server the author is the user who is signed in, also in a locke
   expect(consoleErrors).toEqual([])
 })
 
-test('J17 In a shared session the comments carry the names people share and join with', async ({ editor, browserOf, account, server, consoleErrors }) => {
-  test.skip(server, 'Only the app without a server shares a workspace so far.')
+test('J17 In a shared session the comments carry the names people share and join with', async ({ editor, browserOf, account, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   const link = await editor.share('Ada')

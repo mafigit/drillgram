@@ -20,13 +20,17 @@ import {
   openView,
   placeableObjects,
   ruleSetsOf,
+  diagramTitle,
   viewTitle,
+  viewType,
 } from '@drillgram/model'
 import type { Diagram, ElementKind, ObjectDetails, Point, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
 import { fileName, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
 import type { Scene } from '../export/svg'
+import { keyList } from '../export/key'
+import type { DiagramKey } from '../export/key'
 import type { AgentTool } from './agentProtocol'
 import { parseDiagramText } from './pastedKind'
 
@@ -47,6 +51,8 @@ export interface AgentEditor {
   fits: (boxId: string, size: { width: number; height: number }) => boolean
   importDiagram: (diagram: Diagram, signal: AbortSignal) => Promise<void>
   exportScene: () => Scene
+  /** What the key of the visible diagram lists (J92). */
+  diagramKey: () => DiagramKey
   travel: (position: number) => Promise<boolean>
 }
 
@@ -98,8 +104,20 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
   }
 
   /** A flow (J13) is a view of its own kind: it tells numbered steps. */
+  // Its C4 type and full title (J93), read off what it shows: none inside a plain box.
   function viewSummary({ id, name, scope, flow, notation }: View) {
-    return { id, name, scope, title: viewTitle(editor.workspace(), id), kind: flow ? 'flow' : 'view', ...(notation && { notation }) }
+    const ws = editor.workspace()
+    const type = viewType(ws, id)
+    return {
+      id, name, scope, title: viewTitle(ws, id), kind: flow ? 'flow' : 'view', ...(notation && { notation }),
+      ...(type && { diagram_type: type }), diagram_title: diagramTitle(ws, id),
+    }
+  }
+
+  /** The entries of the visible diagram's key (J92), each with what the workspace says it means. */
+  function keyNow() {
+    const meanings = editor.workspace().key?.meanings ?? {}
+    return keyList(editor.diagramKey()).map(({ id, words }) => ({ id, label: words, ...(meanings[id] && { meaning: meanings[id] }) }))
   }
 
   /** The steps of a flow, numbered, each with its relationship and its ends in its direction. */
@@ -140,6 +158,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         attached: view.attached ?? {},
         connections: model.connections.filter(({ id }) => connections.has(id)),
         ...(view.flow && { flow: { steps: stepsOf(view, workspace) } }),
+        key: keyNow(),
       }
     }
     case 'read_workspace':
@@ -307,6 +326,13 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       if (uml === undefined) return labelled
       const typed = await commit({ type: 'connectionTyped', connection: id, ...(uml && { uml: uml as UmlConnection }) })
       return { changed: labelled.changed === true || typed.changed === true }
+    }
+    case 'set_key_meaning': {
+      const { entry_id: id, meaning } = tool.args
+      const entry = keyList(editor.diagramKey()).find((item) => item.id === id)
+      if (!entry) throw new Error(`The key of this diagram has no entry ${id}: read_diagram lists its entries.`)
+      await commit({ type: 'keyMeaningSet', entry: id, label: entry.words, ...(meaning && { meaning }) })
+      return keyNow().find((item) => item.id === id)!
     }
     case 'set_view_notation': {
       const { notation } = tool.args

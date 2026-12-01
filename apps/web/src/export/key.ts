@@ -1,0 +1,127 @@
+import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle } from '@drillgram/model'
+import { KIND_LABEL } from '../components/canvas/kinds'
+import { LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
+import { SHAPE_ABOUT } from '../components/canvas/shapes'
+import type { GroupStyleLook } from '../components/canvas/groupStyles'
+
+// The key of a diagram (c4model.com/diagrams/notation): every colour, shape, icon, border and
+// line on it, each once, drawn as it looks (J92). "Every visual variation is a claim": each entry
+// can say what it means, in the workspace's words, kept by its ID (`Workspace.key`). The canvas
+// (canvas/CanvasKey.vue) and the export (svg.ts) draw this one list; `read_diagram` reports it.
+
+/** What the key says a line of a flow is (J13), on the canvas and in the export. */
+export const STEP_KEY = 'Step, numbered in order'
+
+/** What the key says a line one level up is: it stands for the connections of the parts inside its cards. */
+export const LIFTED_KEY = 'Relationship of their parts, one level down'
+
+/** The kinds of UML relationship the key tells apart (J89). */
+export type UmlKeyRelationship = 'Association' | 'Aggregation' | 'Composition' | 'Generalization' | 'Realization' | 'Dependency'
+
+/** What is on the diagram, for its key. Only what is there is listed. */
+export interface DiagramKey {
+  kinds: readonly ElementKind[]
+  external: boolean
+  relationships: boolean
+  /** Connectors to the frame: what the opened object is connected to, no part of it yet. Red. */
+  toFrame?: boolean
+  /** Plain frames around cards (groups). */
+  groups?: boolean
+  /** The styles of a cloud the frames are drawn in (J77), each once. */
+  groupStyles?: readonly GroupStyleLook[]
+  /** Frames with a colour of their own (J86), each look once: plain or a cloud's, in that colour. */
+  groupColours?: readonly { style?: GroupStyleLook; colour: LineColour }[]
+  /** The lines are the steps of a flow (J13), numbered in their order. */
+  steps?: boolean
+  /** The styles relationships are drawn in besides solid (J85). */
+  lineStyles?: readonly LineStyle[]
+  /** The colours relationships are drawn in (J55). */
+  lineColours?: readonly LineColour[]
+  /** The colours cards are filled with (J70). */
+  fills?: readonly FillColour[]
+  /** The icons on cards (J36), by name, with the words their library gives them. */
+  icons?: readonly { name: string; title: string }[]
+  /** Each shape a kind is drawn in (J53), each pair once. */
+  shapes?: readonly { kind: ElementKind; shape: BoxShape }[]
+  /** Sticky notes (J69) are on the diagram. */
+  notes?: boolean
+  /** A line stands for the connections of the parts inside its cards, one level down (J18). */
+  lifted?: boolean
+  /** A deployment node says its instance count (J84): the first one's, as it is drawn without the "x". */
+  instances?: string
+  /** UML's notation (J89), on the canvas: classifiers, the kinds of relationship, multiplicities. */
+  uml?: { classifiers: boolean; abstract: boolean; relationships: readonly UmlKeyRelationship[]; multiplicities: boolean }
+}
+
+/** How an entry is drawn, the same on the canvas and in the export. */
+export type KeySign =
+  | { type: 'kind'; kind: ElementKind }
+  | { type: 'external' }
+  | { type: 'group' }
+  | { type: 'groupStyle'; style: GroupStyleLook }
+  | { type: 'groupColour'; style?: GroupStyleLook; colour: LineColour }
+  /** An arrow; `colour` a line colour or red for "not yet to a part"; dashed or dotted by `line`. */
+  | { type: 'line'; colour?: LineColour | 'destructive'; line?: LineStyle }
+  | { type: 'umlClass' }
+  | { type: 'umlAbstract' }
+  | { type: 'umlRelationship'; kind: UmlKeyRelationship }
+  | { type: 'fill'; colour: FillColour }
+  | { type: 'icon'; name: string; title: string }
+  | { type: 'shape'; shape: BoxShape }
+  | { type: 'note' }
+  | { type: 'instances'; count: string }
+
+export interface KeyEntry {
+  /** What a meaning is kept under (`Workspace.key`): the same entry on every view has the same ID. */
+  id: string
+  /** What the entry is, in words. */
+  words: string
+  sign: KeySign
+}
+
+/** A part of an ID from words: "Google Cloud" gives "google-cloud". */
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const styleId = (style: GroupStyleLook) => `${slug(style.cloud)}:${slug(style.label)}`
+
+/** Shapes that are said otherwise: an icon node by its icon, a sticky note as one, a text has no outline. */
+const SAID_OTHERWISE: ReadonlySet<BoxShape> = new Set(['icon', 'stickyNote', 'text'])
+
+/** The entries of a diagram's key, in the order they are listed. */
+export function keyList(key: DiagramKey): KeyEntry[] {
+  const entries: KeyEntry[] = key.kinds.map((kind) => ({ id: `kind:${kind}`, words: KIND_LABEL[kind], sign: { type: 'kind', kind } }))
+  for (const { kind, shape } of key.shapes ?? []) {
+    if (SAID_OTHERWISE.has(shape)) continue
+    entries.push({ id: `shape:${kind}:${shape}`, words: `${KIND_LABEL[kind]}, ${SHAPE_ABOUT[shape].label} shape`, sign: { type: 'shape', shape } })
+  }
+  for (const { name, title } of key.icons ?? []) entries.push({ id: `icon:${name}`, words: title, sign: { type: 'icon', name, title } })
+  for (const colour of key.fills ?? []) entries.push({ id: `fill:${colour}`, words: `Card, ${colour}`, sign: { type: 'fill', colour } })
+  if (key.instances !== undefined) entries.push({ id: 'instances', words: 'Number of instances', sign: { type: 'instances', count: key.instances } })
+  if (key.external) entries.push({ id: 'external', words: 'External: not ours', sign: { type: 'external' } })
+  if (key.notes) entries.push({ id: 'note', words: 'Sticky note', sign: { type: 'note' } })
+  if (key.groups) entries.push({ id: 'group', words: 'Group', sign: { type: 'group' } })
+  for (const style of key.groupStyles ?? []) {
+    entries.push({ id: `frame:${styleId(style)}`, words: `${style.label} (${style.cloud})`, sign: { type: 'groupStyle', style } })
+  }
+  for (const { style, colour } of key.groupColours ?? []) {
+    entries.push({
+      id: `frame-colour:${style ? styleId(style) : 'plain'}:${colour}`,
+      words: `${style ? `${style.label} (${style.cloud})` : 'Group'}, ${colour}`,
+      sign: { type: 'groupColour', ...(style && { style }), colour },
+    })
+  }
+  if (key.relationships) entries.push({ id: 'relationship', words: 'Relationship', sign: { type: 'line' } })
+  // UML (J89): a classifier with its compartments, and each kind of relationship as it is drawn.
+  if (key.uml?.classifiers) entries.push({ id: 'uml:class', words: 'Class: attributes, then operations', sign: { type: 'umlClass' } })
+  if (key.uml?.abstract) entries.push({ id: 'uml:abstract', words: 'Abstract: its name slanted', sign: { type: 'umlAbstract' } })
+  for (const kind of key.uml?.relationships ?? []) {
+    const words = kind === 'Association' && key.uml?.multiplicities ? 'Association, with a multiplicity at each end' : kind
+    entries.push({ id: `uml:${slug(kind)}`, words, sign: { type: 'umlRelationship', kind } })
+  }
+  for (const colour of key.lineColours ?? []) entries.push({ id: `line-colour:${colour}`, words: `Relationship, ${colour}`, sign: { type: 'line', colour } })
+  for (const line of key.lineStyles ?? []) entries.push({ id: `line:${line}`, words: LINE_STYLE_LABEL[line], sign: { type: 'line', line } })
+  if (key.lifted) entries.push({ id: 'lifted', words: LIFTED_KEY, sign: { type: 'line' } })
+  if (key.toFrame) entries.push({ id: 'to-frame', words: 'Not yet to a part', sign: { type: 'line', colour: 'destructive' } })
+  // A flow (J13): its lines are its steps, each said with its number.
+  if (key.steps) entries.push({ id: 'step', words: STEP_KEY, sign: { type: 'line' } })
+  return entries
+}

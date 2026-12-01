@@ -440,7 +440,7 @@ test('J7 An agent tells a flow as numbered steps along the model', async ({ edit
 
     // A flow inside a box opens there; the Overview says nothing of the steps.
     expect(await call('create_flow', { name: 'Checkout', inside_box_id: shop.id })).toMatchObject({ kind: 'flow', scope: shop.id, title: 'Shop: Checkout' })
-    await expect(editor.title).toHaveText('Shop: Checkout')
+    await expect(editor.title).toHaveText('Shop - Checkout')
     await call('open_view', { view_id: 'landscape' })
     const overview = await call('read_diagram')
     expect(overview).toMatchObject({ view: { kind: 'view' }, relationships: [expect.objectContaining({ label: 'Places orders in' })] })
@@ -484,7 +484,7 @@ test('J7 An agent finds where a box is used and reads the dependency matrix', as
       flows: [{ view_id: flow.id, title: 'Shop: Checkout', steps: [1] }],
       deployment: [],
     })
-    await expect(editor.title).toHaveText('Shop: Checkout')
+    await expect(editor.title).toHaveText('Shop - Checkout')
 
     expect(await call('read_dependency_matrix', { inside_box_id: shop.id })).toEqual({
       scope: { box_id: shop.id, title: 'Shop' },
@@ -700,6 +700,47 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
     await call('edit_relationship', { relationship_id: general.id, uml: null })
     await expect(editor.element('Order').getByRole('list', { name: 'Operations' })).toHaveCount(0)
     await expect(editor.umlRelationship('Generalization')).toHaveCount(0)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent reads a diagram\'s type, title and key, and says what an entry of the key means', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const shop = await call('add_box', { name: 'Shop', kind: 'softwareSystem' })
+    await call('open_view', { inside_box_id: shop.id })
+    const web = await call('add_box', { name: 'Web', kind: 'container' })
+    const db = await call('add_box', { name: 'Orders DB', kind: 'container', shape: 'cylinder' })
+    await call('set_box_color', { box_id: web.id, color: 'blue' })
+    await call('add_relationship', { from: web.id, to: db.id, label: 'Reads from', technology: 'SQL' })
+
+    // The type and the full title (J93), and the key's entries with their IDs (J92).
+    const read = await call('read_diagram')
+    expect(read).toMatchObject({ title: 'Container View: Shop', view: { title: 'Shop', diagram_type: 'Container', diagram_title: 'Container View: Shop' } })
+    expect(read.key).toEqual(expect.arrayContaining([
+      { id: 'kind:container', label: 'Container' },
+      { id: 'shape:container:cylinder', label: 'Container, Database shape' },
+      { id: 'fill:blue', label: 'Card, blue' },
+      { id: 'relationship', label: 'Relationship' },
+    ]))
+
+    // A meaning for the workspace, on every view; an empty one takes it off; an unknown entry is refused.
+    expect(await call('set_key_meaning', { entry_id: 'fill:blue', meaning: 'Changes in this release' })).toMatchObject({ id: 'fill:blue', label: 'Card, blue', meaning: 'Changes in this release' })
+    await expect(editor.keyEntry('Card, blue')).toContainText('Changes in this release')
+    expect((await call('read_diagram')).key).toEqual(expect.arrayContaining([{ id: 'fill:blue', label: 'Card, blue', meaning: 'Changes in this release' }]))
+    const unknown = await client.callTool({ name: 'set_key_meaning', arguments: { entry_id: 'fill:green', meaning: 'Done' } })
+    expect(unknown.isError).toBe(true)
+    await call('set_key_meaning', { entry_id: 'fill:blue', meaning: '' })
+    await expect(editor.keyEntry('Card, blue')).not.toContainText('Changes in this release')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

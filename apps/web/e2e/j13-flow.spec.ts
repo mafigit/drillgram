@@ -12,7 +12,7 @@ test('J13 Tell a flow as numbered steps along the model, play it and export it a
   await editor.newFlow('Place an order')
   await expect(editor.views).toHaveText(['Structure', 'Place an order'])
   await expect(editor.views.nth(1)).toHaveAttribute('aria-selected', 'true')
-  await expect(editor.title).toHaveText('Overview: Place an order')
+  await expect(editor.title).toHaveText('Overview - Place an order')
   await expect(editor.cards).toHaveCount(0)
 
   // Steps go along the connection, one back as a reply; their ends come onto the flow.
@@ -78,7 +78,7 @@ test('J13 Tell a flow as numbered steps along the model, play it and export it a
 
   // The export writes the flow as it is drawn, and as a sequence diagram.
   const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
-  expect(svg).toContain('Overview: Place an order')
+  expect(svg).toContain('Dynamic View: Overview - Place an order')
   expect(svg).toContain('1. Submits the cart [HTTPS] / 2. Pays by card')
   expect(svg).toContain('Step, numbered in order')
   expect(svg).not.toContain('Places orders in')

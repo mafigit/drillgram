@@ -20,8 +20,13 @@ const HINT_MARK = /^(Hint|\d+ hints): /
 export class DiagramEditor {
   readonly canvas: Locator
   readonly breadcrumb: Locator
-  /** The title of the open diagram: its type and scope. */
+  /**
+   * The scope of the open diagram, as its title names it: "Online Shop", "Online Shop - Runtime".
+   * The title says the type of the diagram before it (J93), as `heading` has it.
+   */
   readonly title: Locator
+  /** The title of the open diagram: its type and scope, "Container View: Online Shop" (J93). */
+  readonly heading: Locator
   /** The key (legend) of the open diagram. */
   readonly key: Locator
   /** The button that says which workspace is open, and opens the workspaces. */
@@ -30,7 +35,8 @@ export class DiagramEditor {
   constructor(readonly page: Page) {
     this.canvas = page.getByRole('application', { name: 'Diagram canvas' })
     this.breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
-    this.title = page.getByRole('heading', { level: 2 })
+    this.heading = page.getByRole('heading', { level: 2 })
+    this.title = this.heading.getByTestId('view-scope')
     this.key = page.getByRole('list', { name: 'Key' })
     this.workspace = page.getByRole('button', { name: /^Workspace: / })
   }
@@ -570,6 +576,21 @@ export class DiagramEditor {
   /** The relationships on the canvas that are UML relationships of a metaclass (J89). */
   umlRelationship(metaclass: string): Locator {
     return this.relationships.and(this.page.locator(`[data-uml="${metaclass}"]`))
+  }
+
+  /** An entry of the key (J92) by the words that name it, with what it means beside them. */
+  keyEntry(words: string): Locator {
+    const exact = new RegExp(`^\\s*${words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`)
+    return this.key.getByRole('listitem').filter({ has: this.page.getByTestId('key-words').filter({ hasText: exact }) })
+  }
+
+  /** Say what an entry of the key means (J92): press it, type, Enter. An empty text takes the meaning off. */
+  async mean(words: string, meaning: string): Promise<void> {
+    await this.key.getByRole('button', { name: `What ${words} means`, exact: true }).click()
+    const field = this.key.getByRole('textbox', { name: `Meaning of ${words}` })
+    await field.fill(meaning)
+    await field.press('Enter')
+    await expect(field).toHaveCount(0)
   }
 
   /** The button that locks the workspace in this browser (J66): pressed while it is locked. */

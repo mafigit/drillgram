@@ -14,7 +14,7 @@ const CATALOGUE: [group: string, examples: string[]][] = [
 const over = (page: Page, editor: DiagramEditor) => ({
   toolbar: page.getByRole('toolbar', { name: 'Diagram tools' }),
   minimap: editor.canvas.getByRole('img', { name: 'Minimap' }),
-  title: editor.title,
+  title: editor.heading,
 })
 
 /** The catalogue, opened from the Import menu: it is there whatever the workspace holds. */
@@ -57,7 +57,7 @@ test('J90 The catalogue offers whole sets of C4, AWS and Google Cloud; one comes
   // A flow tells what a page request does, step by step (J13).
   await expect(editor.views).toHaveText(['Structure', 'Page request'])
   await editor.views.filter({ hasText: 'Page request' }).click()
-  await expect(editor.title).toHaveText('Overview: Page request')
+  await expect(editor.heading).toHaveText('Dynamic View: Overview - Page request')
   await expect(editor.flowSteps).toHaveCount(7)
   await expect(editor.relationship('3. Forwards the request [HTTPS]')).toBeVisible()
 

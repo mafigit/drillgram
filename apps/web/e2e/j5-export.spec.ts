@@ -42,9 +42,10 @@ test('J5 Export the diagram as PNG, SVG, Mermaid and D2', async ({ editor, conso
   expect(parsed.broken).toBe(false)
   expect(parsed.root).toBe('svg')
   expect(parsed.texts).toEqual(
-    expect.arrayContaining(['Overview', 'Customer', 'Online Shop', 'Sells books online', 'Places orders in']),
+    expect.arrayContaining(['System Landscape View: Overview', 'Customer', 'Online Shop', 'Sells books online', 'Places orders in']),
   )
-  expect(parsed.images).toEqual(['data:image/svg+xml;base64,'])
+  // The icon on its card, and again in the key (J92).
+  expect(parsed.images).toEqual(['data:image/svg+xml;base64,', 'data:image/svg+xml;base64,'])
   expect(svg).toContain('@font-face')
   expect(svg).not.toMatch(/https?:\/\/(?!www\.w3\.org)|\/tech-icons\//)
 
@@ -75,7 +76,7 @@ test('J5 Export the diagram as PNG, SVG, Mermaid and D2', async ({ editor, conso
   expect(mermaid.suggestedFilename()).toBe('overview.mmd')
   expect(await readFile(await mermaid.path(), 'utf8')).toBe(
     'C4Context\n' +
-      '  title Overview\n' +
+      '  title System Landscape View: Overview\n' +
       '  Person(Customer, "Customer")\n' +
       '  System(OnlineShop, "Online Shop", "Sells books online")\n' +
       '  Rel(Customer, OnlineShop, "Places orders in")\n',
@@ -83,7 +84,7 @@ test('J5 Export the diagram as PNG, SVG, Mermaid and D2', async ({ editor, conso
   const d2 = await editor.exportAs('D2')
   expect(d2.suggestedFilename()).toBe('overview.d2')
   const d2Text = await readFile(await d2.path(), 'utf8')
-  expect(d2Text).toContain('diagram-title: "Overview" {')
+  expect(d2Text).toContain('diagram-title: "System Landscape View: Overview" {')
   expect(d2Text).toContain('"Customer": "Customer\\n[Person]" {\n  shape: c4-person\n')
   expect(d2Text).toContain('"OnlineShop": "Online Shop\\n[Software System]\\n\\nSells books online" {')
   expect(d2Text).toContain('"Customer" -> "OnlineShop": "Places orders in"\n')

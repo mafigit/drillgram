@@ -70,6 +70,10 @@ import {
   reachesCard,
   viewTitle,
   viewsOf,
+  diagramTitle,
+  titleParts,
+  FILL_COLOURS,
+  LINE_COLOURS,
   LINE_STYLES,
   deletionImpact,
   dependencyMatrix,
@@ -166,6 +170,9 @@ import { clearOfCards, noteTarget, tether } from './canvas/notes'
 import type { ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import type { Scene, SceneConnector } from '../export/svg'
+import { keyList } from '../export/key'
+import type { DiagramKey, KeyEntry } from '../export/key'
+import { useTechIcons } from '../composables/useTechIcons'
 import { useWorkspaceStore } from '../composables/useWorkspaceStore'
 import { failureText } from '../lib/api'
 import { agentSharingAvailable } from '../lib/agentSharing'
@@ -228,12 +235,16 @@ watch(viewId, () => {
 const kinds = computed(() => KINDS)
 const trail = computed(() => breadcrumb(workspace.value, viewId.value))
 const title = computed(() => viewTitle(workspace.value, viewId.value))
+/**
+ * The title C4 gives the diagram, its type and its scope (J93): "Container View: Online Shop".
+ * The heading, the export and the text formats say it; file names keep the short `title`.
+ */
+const fullTitle = computed(() => diagramTitle(workspace.value, viewId.value))
+const heading = computed(() => titleParts(workspace.value, viewId.value))
 
 // Views: the box that is open can have several, each with its own cards and layout. The tabs
 // beside the title go from one to the other; every view has its own address.
 const views = computed(() => viewsOf(workspace.value, viewId.value).map((v) => ({ ...v, to: viewPath(v.id, ROOT_VIEW_ID) })))
-/** The box the views are of, as the first view is titled: the same on every view of it. */
-const boxTitle = computed(() => viewTitle(workspace.value, views.value[0]?.id ?? viewId.value))
 
 function addView(name: string, copy: boolean) {
   const before = new Set(workspace.value.views.map((v) => v.id))
@@ -421,6 +432,7 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
     },
     importDiagram: bringDiagram,
     exportScene,
+    diagramKey: () => diagramKey.value,
     travel: async (position) => (await travel(position, true)) ?? false,
   }, signal)
 }
@@ -2129,7 +2141,7 @@ const links = computed(() => {
   const says = (c: { label?: string; technology?: string }) => [c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
-    .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml }))
+    .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, lifted: false }))
   const lifted = liftedConnections(workspace.value, viewId.value).map((line) => ({
     id: `lifted ${line.from} ${line.to}`,
     from: line.from,
@@ -2138,6 +2150,7 @@ const links = computed(() => {
     colour: undefined,
     line: undefined,
     uml: undefined,
+    lifted: true,
   }))
   // A flow (J13): its steps, one line per pair of cards and way round, numbered.
   const steps = flowLines(workspace.value, viewId.value).map((line) => ({
@@ -2148,6 +2161,7 @@ const links = computed(() => {
     colour: undefined,
     line: undefined,
     uml: undefined,
+    lifted: false,
   }))
   return [...own, ...lifted, ...steps]
 })
@@ -2629,7 +2643,8 @@ function exportScene(): Scene {
     connectors.push({ path: link.path, points: [], label: link.label || undefined, labelAt: { x: link.labelX, y: link.labelY }, toFrame: true })
   }
   return {
-    title: title.value,
+    title: fullTitle.value,
+    file: title.value,
     cards: nodes.value.map((node) => ({ ...box(node.id), ...node.data })),
     connectors,
     tethers: tethers.value.map(({ from, to }) => ({ from, to })),
@@ -2646,22 +2661,59 @@ function exportScene(): Scene {
       width,
       height,
     })),
-    key: {
-      kinds: keyKinds.value,
-      external: nodes.value.some((n) => n.data.external),
-      relationships: links.value.length > 0 && !flowView.value,
-      steps: links.value.length > 0 && flowView.value,
-      toFrame: boundaryLinks.value.length > 0,
-      ...frameKey.value,
-      lineStyles: flowView.value ? [] : LINE_STYLES.filter((style) => links.value.some((link) => link.line === style)),
-    },
+    // The picture draws a classifier as a plain card (J89): its key has no UML.
+    key: { ...diagramKey.value, uml: undefined, relationships: links.value.length > 0 && !flowView.value },
+    meanings: keyMeanings.value,
   }
 }
 
-// The key lists only what is on the diagram. A box that is a UML classifier is listed as one (J89).
+// The key lists only what is on the diagram. A box that is a UML classifier is listed as one (J89),
+// a sticky note as a note (J92).
 const keyKinds = computed(() =>
-  KINDS.filter((kind) => nodes.value.some((n) => n.data.kind === kind && !(kind === 'box' && n.data.uml))),
+  KINDS.filter((kind) => nodes.value.some((n) => n.data.kind === kind && !(kind === 'box' && (n.data.uml || isStickyNote(n.data))))),
 )
+
+/** The icon library, for the names of the icons in the key; asked for only when a card has icons. */
+const iconLibrary = computed(() => (nodes.value.some((node) => node.data.icons.length > 0) ? useTechIcons().value : undefined))
+
+/**
+ * What the key lists (J92): every colour, shape, icon and line on the diagram, each once. The
+ * canvas and the export draw the same list (export/key.ts); an agent reads it (`read_diagram`).
+ */
+const diagramKey = computed((): DiagramKey => {
+  const cards = nodes.value.map((node) => node.data)
+  const plain = cards.filter((card) => !isStickyNote(card))
+  const shapes = new Map(plain.flatMap((card) => (card.shape && !card.uml ? [[`${card.kind}:${card.shape}`, { kind: card.kind, shape: card.shape }]] : [])))
+  const lines = flowView.value ? [] : links.value
+  // A deployment node's count (J84), on a card or on the frame of the opened node.
+  const count = cards.find((card) => card.instances)?.instances ?? boundary.value?.instances
+  return {
+    kinds: keyKinds.value,
+    external: cards.some((card) => card.external),
+    relationships: lines.some((link) => !link.uml),
+    steps: links.value.length > 0 && flowView.value,
+    toFrame: boundaryLinks.value.length > 0,
+    ...frameKey.value,
+    lineStyles: LINE_STYLES.filter((style) => lines.some((link) => link.line === style)),
+    lineColours: LINE_COLOURS.filter((colour) => lines.some((link) => link.colour === colour)),
+    fills: FILL_COLOURS.filter((colour) => cards.some((card) => card.fill === colour)),
+    icons: [...new Set(cards.flatMap((card) => card.icons))].map((name) => ({ name, title: iconLibrary.value?.get(name)?.title ?? name })),
+    shapes: [...shapes.values()],
+    notes: cards.some((card) => isStickyNote(card)),
+    lifted: lines.some((link) => link.lifted),
+    ...(count && { instances: count }),
+    uml: umlKey.value,
+  }
+})
+const keyEntries = computed(() => keyList(diagramKey.value))
+/** What the entries of the key mean (J92): the workspace's, the same on every view. */
+const keyMeanings = computed(() => workspace.value.key?.meanings ?? {})
+
+/** Say what an entry of the key means, for the whole workspace (J92); empty words take it off. */
+function mean(entry: KeyEntry, meaning: string) {
+  if (locked.value) return
+  dispatch({ type: 'keyMeaningSet', entry: entry.id, label: entry.words, ...(meaning && { meaning }) })
+}
 
 /** The UML notation on the diagram, for the key (J89): classifiers, each kind of relationship, multiplicities. */
 const umlKey = computed(() => {
@@ -2891,10 +2943,17 @@ const umlKey = computed(() => {
           </MiniMap>
           <!-- The title and, beside it, the views of this box: in one row, so that the panel
                stays as low as the title and covers no card. The title shows the box only (the
-               tab says which view): it is as wide on every view, and the tabs stay in place. -->
+               tab says which view, as the heading does to a screen reader): it is as wide on
+               every view, and the tabs stay in place. The type of the diagram (J93) stands small
+               over the box's name, in the room above the row: the row grows no wider for it. -->
           <Panel position="top-left" class="flex items-center gap-2.5">
-            <h2 class="text-base font-semibold">
-              {{ boxTitle }}<span v-if="title !== boxTitle" class="sr-only">{{ title.slice(boxTitle.length) }}</span>
+            <h2 class="relative text-base font-semibold">
+              <span
+                v-if="heading.type"
+                data-testid="view-type"
+                class="text-muted-foreground pointer-events-none absolute bottom-full left-0 mb-px text-[10px] leading-none font-medium tracking-wide whitespace-nowrap uppercase"
+              >{{ heading.type }}<span class="sr-only">: </span></span>
+              <span data-testid="view-scope">{{ heading.box }}<span v-if="heading.view" class="sr-only">{{ heading.view }}</span></span>
             </h2>
             <ViewTabs :views="views" :current="viewId" :locked="locked" @add="addView" @add-flow="addFlow" @rename="renameView" @remove="removeView" />
             <!-- A flow tells steps, in no notation of its own. A button no wider than its icon
@@ -2930,17 +2989,11 @@ const umlKey = computed(() => {
             </Popover>
           </Panel>
           <CanvasKey
-            :kinds="keyKinds"
-            :external="nodes.some((n) => n.data.external)"
-            :relationships="links.some((link) => !link.uml) && !flowView"
-            :steps="links.length > 0 && flowView"
-            :to-frame="boundaryLinks.length > 0"
-            :groups="frameKey.groups"
-            :group-styles="frameKey.groupStyles"
-            :group-colours="frameKey.groupColours"
-            :line-styles="flowView ? [] : LINE_STYLES.filter((style) => links.some((link) => link.line === style))"
+            :entries="keyEntries"
+            :meanings="keyMeanings"
+            :editable="!locked"
             :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
-            :uml="umlKey"
+            @mean="mean"
           />
           <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :open-whole="openWhole">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,

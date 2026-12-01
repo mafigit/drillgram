@@ -302,7 +302,7 @@ Test: `apps/web/e2e/j13-flow.spec.ts`
 
 Expected: a flow is C4's dynamic diagram (c4model.com: how elements of the static model work
 together at run time for one feature or use case, as numbered interactions). It is a view of its
-own, with a tab beside the box's views and the title "Overview: Place an order", and starts
+own, with a tab beside the box's views and the title "Dynamic View: Overview - Place an order" (J93), and starts
 empty. Each step goes along a connection of the model, in its direction or back (a reply), with a
 text and technology of its own; the ends of a step come onto the flow as cards. Only the steps
 are drawn, never the connections of the model: one line per pair of cards and way round, which
@@ -489,9 +489,9 @@ Test: `apps/web/e2e/j20-diagram-explains-itself.spec.ts`
 4. Add the existing object "Payment Provider" and connect "Web App" to it with the label "Starts
    payments with" and the technology "HTTPS".
 
-Expected: the first diagram is titled "Overview", "Online Shop" shows its
+Expected: the first diagram is titled "System Landscape View: Overview" (J93), "Online Shop" shows its
 description and "Payment Provider" is marked as external. The diagram inside "Online Shop" is titled
-"Online Shop", "Web App" shows "Vue 3", the relationship shows its label and "HTTPS",
+"Container View: Online Shop", "Web App" shows "Vue 3", the relationship shows its label and "HTTPS",
 and the key names every kind of object on the diagram.
 
 ## J21 Start from an example
@@ -1095,7 +1095,7 @@ Test: `apps/web/e2e/j51-several-views.spec.ts`
    "Structure" delete "Web App", press "Delete" where it asks, and undo.
 
 Expected: every box, and the Overview, starts with one view, "Structure". An added view has a
-name, a tab and an address of its own (`/view/view-1`); its title is "Online Shop: Deployment".
+name, a tab and an address of its own (`/view/view-1`); its title is "Container View: Online Shop - Deployment" (J93).
 Started with the cards of the view it was made from, it shows them where they stood, with their
 connections and the frame. Each view keeps its own cards and places: "Queue" is a part of
 "Online Shop" but stands on "Deployment" only (the other views are offered it as an existing
@@ -1708,7 +1708,7 @@ Test: `apps/web/e2e/j74-open-on-the-same-view.spec.ts`
 Expected: a box opens on its view with the same name as the view it is opened from, so a
 layer (deployment, data flow) can be followed down from box to box. In step 2 "Online Shop" has
 no "Deployment" view yet and opens on its first view, "Structure". In step 4 it opens on its
-"Deployment" view, with "Queue" and the title "Online Shop: Deployment"; the breadcrumb leads
+"Deployment" view, with "Queue" and the title "Online Shop - Deployment" after its type (J93); the breadcrumb leads
 back up through "Online Shop". From the Overview's first view, and from "Flow", which
 "Online Shop" has no view of, it opens on "Structure". The name must be written the same.
 
@@ -1931,7 +1931,7 @@ around the frame of "web-01" until it is added there: then it is deployed there,
 A card that a diagram put around its frame by itself goes again when nothing brings it any more. The breadcrumb leads back through the view each
 node was opened from: inside "Data centre" its first entry is "Overview: Deployment". A node's
 diagram is a deployment diagram and says so: its view is called "Deployment" (not "Structure")
-and its title is "Deployment: Data centre". On "Data centre" the
+and its title is "Deployment View: Data centre" (J93). On "Data centre" the
 connection made between the containers runs between the nodes they are deployed in: "web-01 to
 db-01: Reads from and writes to [SQL]". "Deployment" shows "Data centre" as one card and no line.
 A deployment node never comes onto a diagram by itself: not on the Overview's "Structure",
@@ -2137,3 +2137,66 @@ Cloud)"), which opens; the workspace that was open keeps what it had. The same e
 more is another workspace ("Web app on Cloud Run (Google Cloud) 2"). Every example opens with
 every card and frame on the screen, no connection left to a frame, and nothing said wrong. An
 agent loads any of them by its id (`load_example`, J7).
+
+## J92 The key explains every colour, shape, icon and line
+
+Test: `apps/web/e2e/j92-key-explains-everything.spec.ts`
+
+1. Open the app, add the software system "Online Shop" and the external one "Payments", and open
+   "Online Shop". Add the container "Web App" and the container "Orders DB" with the shape
+   "Database", and give "Orders DB" the icon "PostgreSQL".
+2. Colour "Web App" blue, connect it to "Orders DB" ("Reads from", "SQL"), colour that line
+   orange, and add the sticky note "Check the backups".
+3. Press "Card, blue" in the key, type "Changes in this release" and press Enter; the same for
+   "Relationship, orange" ("Reads at every page view") and "PostgreSQL" (a long sentence). Undo,
+   redo.
+4. Go back to the Overview and colour "Online Shop" blue. Place "Payments" inside "Online Shop",
+   connect "Web App" to it, and go back to the Overview.
+5. Reload, export as SVG, take the meaning off "Relationship, orange" with an empty field, and
+   open the diagram in the viewer (J80).
+6. On a view "Deployment" of the Overview add a deployment node with 3 instances and say what its
+   count means; lock the workspace.
+
+Expected: C4 asks for a key that explains every colour, shape, icon, border and line ("every
+visual variation is a claim"). The key lists each of these that is on the diagram, once, drawn as
+it looks: the kinds; each shape a kind is drawn in ("Container, Database shape", its outline);
+each icon by its name ("PostgreSQL", the icon itself); each colour of a card ("Card, blue",
+filled with it); each colour and style of a line ("Relationship, orange", "Relationship,
+dashed"); a line one level up that stands for its parts' connections ("Relationship of their
+parts, one level down"); a deployment node's count ("x3", "Number of instances"); sticky notes;
+external, frames, steps and UML as before. A sticky note is no "Box" there. Every entry can say
+what it means, in words of the workspace's own: a press on it opens a field, Enter keeps the
+words, an empty field takes them off, Escape leaves it as it was. A meaning belongs to the
+workspace, by the entry's ID (`kind:container`, `fill:blue`, `line-colour:orange`,
+`icon:postgresql`, `shape:container:cylinder`, `lifted`, `instances`, …): it holds on every view
+the entry is on, stands under the entry's words on the canvas and in the SVG and PNG, wraps when
+long (the key stays narrow; on a phone it still folds), is one change in the history ('Said "Card,
+blue" means "Changes in this release"'), undone and done again, kept over a reload and shared
+with whoever works on the workspace. A locked workspace and the viewer show the meanings and
+change none: the entries are no buttons there. An agent reads the key with `read_diagram` and
+says what an entry means with `set_key_meaning` (J7).
+
+## J93 A diagram's title says its type and scope
+
+Test: `apps/web/e2e/j93-title-says-type-and-scope.spec.ts`
+
+1. Open the app, add the software system "Online Shop" and the box "Ideas".
+2. Open "Online Shop", add the container "Web App" and open it; add the component "Orders" and
+   open it.
+3. Go back to "Online Shop", add the view "Runtime", then the flow "Place an order".
+4. Open "Ideas". On the Overview add the empty view "Live" and the deployment node "Data
+   centre" on it, and open it.
+5. Export "Online Shop" as SVG, Mermaid and D2.
+
+Expected: C4 titles a diagram with its type and its scope. The model keeps no diagram types
+(docs/agents/c4.md): the type is read off what a view shows (`viewType`). The Overview is a
+"System Landscape View: Overview"; inside a software system a "Container View: Online Shop",
+inside a container a "Component View: Web App", inside a component a "Code View: Orders"; a flow
+is a "Dynamic View: Online Shop - Place an order"; a view whose cards are deployment nodes, and
+the view inside a deployment node, a "Deployment View: Overview - Live" and "Deployment View:
+Data centre". An added view is of its box's type, its name after a dash: "Container View: Online
+Shop - Runtime", "System Landscape View: Overview - Live" while it has no node yet. Inside a plain
+box (or another kind C4 has no diagram for) the title is the box's name alone: "Ideas". The
+heading over the canvas says it so; the breadcrumb and the tabs keep their short names. The SVG
+and PNG, Mermaid's `title` and D2's title say the same. An agent reads the type and the title
+with `read_diagram` (J7).

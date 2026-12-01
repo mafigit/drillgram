@@ -127,7 +127,7 @@ export function textOf(diagram: Diagram, format: 'mermaid' | 'd2', sequence?: Fl
  * diagram as text (a flow as its sequence), or the diagrams for the viewer.
  */
 export async function exportDiagram(open: { scene: Scene; diagram: Diagram; sequence?: FlowSequence; viewer: DiagramFile }, format: ExportFormat): Promise<void> {
-  const name = fileName(open.scene.title, format)
+  const name = fileName(open.scene.file ?? open.scene.title, format)
   if (format === 'viewer') {
     save(new Blob([writeDiagramFile(open.viewer, new Date().toISOString())], { type: 'application/json' }), name)
     return

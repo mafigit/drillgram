@@ -205,7 +205,7 @@ describe('a flow view', () => {
   it('is written as the canvas draws it: its cards and its numbered lines', () => {
     expect(diagramOfView(told(), 'view-1')).toEqual({
       level: 'context',
-      title: 'Overview: Place an order',
+      title: 'Dynamic View: Overview - Place an order',
       elements: [
         { id: 'Customer', kind: 'person', name: 'Customer' },
         { id: 'OnlineShop', kind: 'softwareSystem', name: 'Online Shop' },
@@ -402,7 +402,7 @@ describe('a flow as a sequence diagram', () => {
     return addFlowStep(ws, 'view-1', 'c1', 'Confirms the order', { reverse: true })
   }
   const sequence: FlowSequence = {
-    title: 'Overview: Place an order',
+    title: 'Dynamic View: Overview - Place an order',
     participants: [
       { id: 'Customer', kind: 'person', name: 'Customer' },
       { id: 'OnlineShop', kind: 'softwareSystem', name: 'Online Shop' },
@@ -424,7 +424,7 @@ describe('a flow as a sequence diagram', () => {
     expect(sequenceAsMermaid(sequence)).toBe(
       [
         '---',
-        'title: "Overview: Place an order"',
+        'title: "Dynamic View: Overview - Place an order"',
         '---',
         'sequenceDiagram',
         '  actor Customer as Customer',
@@ -456,9 +456,9 @@ describe('a flow as a sequence diagram', () => {
   it('is written as a D2 sequence diagram', () => {
     expect(sequenceAsD2(sequence)).toBe(
       [
-        '# Overview: Place an order: a flow, as a sequence diagram',
+        '# Dynamic View: Overview - Place an order: a flow, as a sequence diagram',
         'flow: {',
-        '  label: "Overview: Place an order"',
+        '  label: "Dynamic View: Overview - Place an order"',
         '  shape: sequence_diagram',
         '  "Customer": "Customer" {shape: person}',
         '  "OnlineShop": "Online Shop"',

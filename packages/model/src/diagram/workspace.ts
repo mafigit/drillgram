@@ -148,7 +148,21 @@ export interface Workspace {
   views: View[]
   /** How the workspace takes the hints of its notations (J87); absent while nothing was switched off or ignored. */
   hints?: HintSettings
+  /** What the entries of the key mean, in the workspace's own words (J92); absent while none says. */
+  key?: KeySettings
 }
+
+/**
+ * What the entries of the key mean (J92), for every view: an entry's ID, as the key names it
+ * (`fill:blue`, `line:dashed`, `icon:postgresql`), to its meaning ("Changes in this release").
+ * The key's entries are the app's (apps/web/src/export/key.ts); the model keeps only the words.
+ */
+export interface KeySettings {
+  meanings: Record<string, string>
+}
+
+/** The longest meaning of an entry of the key (J92). */
+export const MAX_KEY_MEANING = 300
 
 /**
  * The workspace's settings of hints (hints.ts, J87): the rule sets switched off, and the hints
@@ -1825,6 +1839,82 @@ export function viewTitle(ws: Workspace, viewId: string): string {
 }
 
 /**
+ * The C4 diagram types (c4model.com/diagrams), as titles name them: "Container View: …" (J93).
+ * 'System Context' is no view of its own yet (docs/agents/c4.md); `viewType` has its place.
+ */
+export type C4ViewType = 'System Landscape' | 'System Context' | 'Container' | 'Component' | 'Code' | 'Dynamic' | 'Deployment'
+
+/**
+ * The C4 diagram a view is, read off what it shows (J93). The model keeps no diagram types and
+ * limits nothing by them (docs/agents/c4.md): this only names one, for the title. Undefined where
+ * C4 has no diagram for it: inside a plain box, a person, a piece of code.
+ */
+export function viewType(ws: Workspace, viewId: string): C4ViewType | undefined {
+  const view = findView(ws, viewId)
+  if (!view) return undefined
+  // A flow tells a feature or use case in numbered steps: C4's dynamic diagram.
+  if (view.flow) return 'Dynamic'
+  const scope = view.scope === undefined ? undefined : ws.model.objects.find((o) => o.id === view.scope)
+  // Where containers run: the view inside a node, and an added view with the nodes as its cards.
+  if (isDeploymentNode(scope) || isInfrastructureNode(scope)) return 'Deployment'
+  if (view.name !== undefined) {
+    const objects = new Map(ws.model.objects.map((o) => [o.id, o]))
+    if (Object.keys(view.positions).some((id) => isDeploymentNode(objects.get(id)))) return 'Deployment'
+  }
+  if (view.scope === undefined) {
+    // The hook of 'System Context' (to come): a view of the Overview focused on one software
+    // system returns 'System Context' here, before the landscape.
+    return 'System Landscape'
+  }
+  switch (scope?.kind) {
+    case 'softwareSystem':
+      return 'Container'
+    case 'container':
+      return 'Component'
+    case 'component':
+      return 'Code'
+    default:
+      return undefined
+  }
+}
+
+/**
+ * The title C4 gives a diagram, its type and its scope (J93): "Container View: Online Shop"; an
+ * added view's name after a dash, "Container View: Online Shop - Runtime", as the site writes
+ * "Deployment View: Internet Banking System - Live"; a deployment node's own view "Deployment
+ * View: Data centre". Without a type, the view's title (`viewTitle`): "Ideas", "Ideas: Later".
+ * The canvas, the export and the text formats write it; the tabs, the breadcrumb and the history
+ * keep the short `viewTitle`.
+ */
+export function diagramTitle(ws: Workspace, viewId: string): string {
+  const type = viewType(ws, viewId)
+  const view = findView(ws, viewId)
+  if (!type || !view) return viewTitle(ws, viewId)
+  return `${type} View: ${diagramScope(ws, view)}`
+}
+
+/** The scope a typed title names after its type: the box (or the Overview), then the view's name after a dash. */
+function diagramScope(ws: Workspace, view: View): string {
+  const about = view.scope === undefined ? OVERVIEW : (ws.model.objects.find((o) => o.id === view.scope)?.name ?? '')
+  return view.name === undefined ? about : `${about} - ${view.name}`
+}
+
+/**
+ * The parts of a view's title as the canvas sets them (J93): the type ("Container View"), absent
+ * where there is none, and the scope after it ("Online Shop - Runtime"; without a type the
+ * view's title, "Ideas: Later"). `box` is the scope of the box's first view, which the heading
+ * shows on every view of the box; `view` the rest, which the tab says.
+ */
+export function titleParts(ws: Workspace, viewId: string): { type?: string; box: string; view: string } {
+  const type = viewType(ws, viewId)
+  const view = findView(ws, viewId)
+  if (!view) return { box: '', view: '' }
+  const full = type ? diagramScope(ws, view) : viewTitle(ws, viewId)
+  const box = type ? diagramScope(ws, { ...view, name: undefined }) : viewTitle(ws, viewsOf(ws, viewId)[0]?.id ?? viewId)
+  return { ...(type && { type: `${type} View` }), box, view: full.startsWith(box) ? full.slice(box.length) : '' }
+}
+
+/**
  * The C4 level a text format writes a view as: the formats are C4's (Mermaid's C4 diagrams, D2 as
  * the export writes it) and need one. The Overview is a context diagram; the view inside a
  * software system a container diagram; inside anything else a component diagram.
@@ -1931,7 +2021,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
 
   return {
     level: exchangeLevel(ws, view),
-    title: viewTitle(ws, viewId),
+    title: diagramTitle(ws, viewId),
     elements,
     relationships: relationships.map((r) => ({ ...r, from: idOf(r.from), to: idOf(r.to) })),
     ...(view.notation !== undefined && { notation: view.notation }),
@@ -2220,10 +2310,16 @@ function upgrade(ws: Workspace): Workspace {
   const objects = ws.model.objects.map((object) =>
     Array.isArray(object.icons) && object.icons.length > MAX_ICONS ? { ...object, icons: object.icons.slice(0, MAX_ICONS) } : object,
   )
-  return { model: { ...ws.model, objects }, views, ...(ws.hints !== undefined && { hints: ws.hints }) }
+  return { model: { ...ws.model, objects }, views, ...(ws.hints !== undefined && { hints: ws.hints }), ...(ws.key !== undefined && { key: ws.key }) }
 }
 
 export function validateWorkspace(ws: Workspace): void {
+  if (ws.key !== undefined) {
+    const meanings = isObject(ws.key) ? ws.key.meanings : undefined
+    if (!isObject(meanings) || !Object.values(meanings).every((meaning) => typeof meaning === 'string' && meaning.trim() !== '' && meaning.length <= MAX_KEY_MEANING)) {
+      throw new DiagramFormatError('The meanings of the key are no texts')
+    }
+  }
   if (ws.hints !== undefined) {
     const names = (list: unknown) => list === undefined || (Array.isArray(list) && list.every((name) => typeof name === 'string'))
     if (!isObject(ws.hints) || !names(ws.hints.off) || !names(ws.hints.ignored)) {

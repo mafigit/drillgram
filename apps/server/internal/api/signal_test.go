@@ -155,11 +155,11 @@ func TestOnlySignedInPagesOfTheServerMeet(t *testing.T) {
 }
 
 // The servers a browser asks on its way to a direct connection: the STUN server the server is
-// told of, Cloudflare's unless told otherwise, or none.
+// told of, or none, so that by default no browser is sent outside the deployment.
 func TestARoomNamesTheStunServerItIsToldOf(t *testing.T) {
 	for want, cfg := range map[string]func(*config.Config){
-		`[{"urls":"stun:stun.cloudflare.com:3478"}]`: func(*config.Config) {},
-		`[]`: func(cfg *config.Config) { cfg.StunURL = "" },
+		`[]`: func(*config.Config) {},
+		`[{"urls":"stun:stun.example.org:3478"}]`: func(cfg *config.Config) { cfg.StunURL = "stun:stun.example.org:3478" },
 	} {
 		s := start(t, cfg)
 		address := s.listen()

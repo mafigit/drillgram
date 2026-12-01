@@ -86,7 +86,7 @@ func TestWhatCannotWorkIsRefusedAtTheStart(t *testing.T) {
 	}
 }
 
-func TestSharedSessionsAskCloudflaresStunServerUnlessToldOtherwise(t *testing.T) {
+func TestSharedSessionsAskNoStunServerUnlessToldOne(t *testing.T) {
 	read := func(value string) string {
 		t.Helper()
 		values := map[string]string{"DRILLGRAM_DATABASE_URL": "postgres://db/drillgram"}
@@ -99,8 +99,12 @@ func TestSharedSessionsAskCloudflaresStunServerUnlessToldOtherwise(t *testing.T)
 		}
 		return cfg.StunURL
 	}
-	if got := read(""); got != "stun:stun.cloudflare.com:3478" {
+	// A server of one's own sends the browsers to nobody outside by itself.
+	if got := read(""); got != "" {
 		t.Errorf("by default the STUN server is %q", got)
+	}
+	if got := read("stun:stun.cloudflare.com:3478"); got != "stun:stun.cloudflare.com:3478" {
+		t.Errorf("Cloudflare's STUN server is %q", got)
 	}
 	if got := read("stun:stun.example.org:3478"); got != "stun:stun.example.org:3478" {
 		t.Errorf("a STUN server of one's own is %q", got)

@@ -1,5 +1,5 @@
-# The chart with its own PostgreSQL: it installs, the admin signs in, and a workspace survives a
-# restart of the database. $CHART, $IMAGE_REPOSITORY and $IMAGE_TAG come from bin/helm-check.
+# The chart with its own PostgreSQL: it installs, the admin signs in, the app's files, its
+# WebSockets and its MCP endpoint answer, and a workspace survives a restart of the database. $CHART, $IMAGE_REPOSITORY and $IMAGE_TAG come from bin/helm-check.
 apiVersion: chainsaw.kyverno.io/v1alpha1
 kind: Test
 metadata:
@@ -66,6 +66,14 @@ spec:
             content: |
               ../signed-in.sh 'curl -fsS -b "$COOKIE" -H "Content-Type: application/json" \
                 -d "{\"name\":\"Helm smoke workspace\"}" "$APP/api/workspaces"'
+      catch: *logs
+    - name: the app gives out its files, takes WebSockets, and lets no agent in without a token
+      try:
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: ../signed-in.sh ../app-check.sh
       catch: *logs
     - name: the workspace survives a restart of the database
       try:

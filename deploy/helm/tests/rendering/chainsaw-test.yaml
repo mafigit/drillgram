@@ -1,5 +1,5 @@
-# The chart as text: it lints, refuses what cannot work, and renders an HTTPS setup that the
-# cluster takes. $CHART is the chart (a folder or a packaged archive), set by bin/helm-check.
+# The chart as text: it lints, refuses what cannot work, renders an HTTPS setup that the
+# cluster takes, keeps WebSockets open behind ingress-nginx and names the STUN server it is told. $CHART is the chart (a folder or a packaged archive), set by bin/helm-check.
 apiVersion: chainsaw.kyverno.io/v1alpha1
 kind: Test
 metadata:
@@ -37,3 +37,23 @@ spec:
               grep -q 'value: "https://drillgram.example.org"' https.yaml
               kubectl -n "$NAMESPACE" apply --dry-run=server -f https.yaml
               rm https.yaml
+    - name: keeps WebSockets open behind ingress-nginx, one replica
+      try:
+        - script:
+            content: |
+              set -e
+              helm template drillgram "$CHART" --set ingress.enabled=true --set ingress.host=drillgram.example.org >ingress.yaml
+              grep -q 'nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"' ingress.yaml
+              grep -q 'nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"' ingress.yaml
+              grep -q 'replicas: 1$' ingress.yaml
+              rm ingress.yaml
+    - name: names the STUN server it is told, and the server's own otherwise
+      try:
+        - script:
+            content: |
+              set -e
+              helm template drillgram "$CHART" --set stunUrl=none >stun.yaml
+              grep -A1 'name: DRILLGRAM_STUN_URL' stun.yaml | grep -q 'value: "none"'
+              helm template drillgram "$CHART" >stun.yaml
+              if grep -q DRILLGRAM_STUN_URL stun.yaml; then exit 1; fi
+              rm stun.yaml

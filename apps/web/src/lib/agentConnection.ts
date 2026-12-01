@@ -8,13 +8,18 @@ import {
   toHex,
 } from './agentProtocol'
 import type { AgentCall, AgentReply, AgentTool } from './agentProtocol'
+import { parseAgentTool } from './agentTools'
 
 export interface AgentConnection {
   url: string
   token: string
 }
 
-/** Open a same-origin socket only after the user has chosen to share. */
+/**
+ * Open a same-origin socket only after the user has chosen to share. The relay at the other
+ * end is the Worker (the app without a server) or the server itself: both send the same calls,
+ * the server's with arguments the tab checks itself.
+ */
 export async function connectAgent(
   run: (tool: AgentTool, signal: AbortSignal) => Promise<Record<string, unknown>>,
   onClose: (reason: string) => void,
@@ -69,7 +74,7 @@ export async function connectAgent(
         const { id, tool } = call
         let reply: AgentReply
         try {
-          reply = { id, value: await run(tool, callSignal) }
+          reply = { id, value: await run(await parseAgentTool(tool), callSignal) }
         } catch (error) {
           reply = { id, error: error instanceof Error ? error.message : 'Drillgram could not run that tool.' }
         }

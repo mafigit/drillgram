@@ -22,7 +22,7 @@
 | `apps/server` | Go module | The server: users, sign-in, workspaces and the change log of each, in PostgreSQL, under `/api`. Can also give out the built web app. See "Server" below. |
 | `deploy/licences` | `@drillgram/licences` | The licence gate (`pnpm licences`: npm packages and crates against an allow-list) and the REUSE check of every file (`reuse`). See `docs/agents/licences.md`. |
 | `bin/` | | `ci-check` (full check), `with-postgres` (a PostgreSQL for the server's tests), `publish`, `public-check`, `engine`, `docker-build`. |
-| `apps/web/worker` | Cloudflare Workers | MCP relay for the browser-only app. |
+| `apps/web/worker` | Cloudflare Workers | MCP relay and meeting point of shared sessions for the browser-only app; the server has its own of both (`apps/server/internal/agent`, `internal/rooms`). |
 
 ## Server
 
@@ -51,6 +51,31 @@ The web app needs it: see "The web app and the server" below.
   `/api/auth/config|login|logout`, `/api/auth/oidc/start|callback`,
   `/api/me` (and `/password`), `/api/users` (admins), `/api/workspaces` with `/:id`,
   `/:id/members` and `/:id/log`. Errors are `{"error": "…"}` with the status.
+- **Beside the API, as the Worker of the app without a server has them**, so that the same web
+  app works with both: the agent's relay (J7: the tab's WebSocket `/api/agent/socket`, the MCP
+  endpoint `/mcp`; `internal/agent`, `api/agent.go`) and the meeting point of shared sessions
+  (J19: `/signal/<room>`; `internal/rooms`, `api/signal.go`). What they answer is the Worker's,
+  word for word: the cases in `internal/api/testdata/mcp.json` and the scenarios in
+  `rooms.json` are played by the server's tests through HTTP and WebSockets and by the web
+  app's on the Worker's code (`src/lib/__tests__/agentRelay.spec.ts`,
+  `src/collab/__tests__/roomScenarios.spec.ts`). The tools an agent is offered are
+  `internal/agent/tools.json`, written from `agentTools.ts` by that spec. The Worker's MCP SDK
+  checks a call's arguments before the tab is asked; the server passes them on as they came,
+  and the tab checks them with the same schemas and says what is wrong in the SDK's words
+  (`parseAgentTool`).
+- **Who may use them** (2026-12-01): the tab's socket and a room take a signed-in user of the
+  server, from one of its own pages (`Origin`), as any request of the app; `/mcp` knows only
+  the bearer token, the hash of the tab's secret, as on the Worker. So a guest of a shared
+  session signs in to the server first, as anybody who uses that app; whoever has an agent's
+  token reaches that tab and nothing else, for an hour at most.
+- **In memory**: the sessions of tabs and the rooms live in the one server and end with it
+  (a restart, a new release). One replica therefore (the chart's). A session ends after an
+  hour, when its tab goes, or when the server goes; a call waits 30 s for the tab, 16 at a
+  time. The server pings every socket every 25 s (a proxy in front sees traffic, a dead
+  connection is found), which the Worker leaves to Cloudflare. STUN: `DRILLGRAM_STUN_URL`,
+  Cloudflare's by default, handed to who takes a seat in a room as the Worker hands it; no
+  TURN (the Worker's needs a key of Cloudflare's): browsers without a direct way talk through
+  the room, encrypted.
 - **The web app from the same server:** with `DRILLGRAM_WEB_DIR` it gives out the built app;
   an address that is no file (a diagram, `/login`) gets the app's page.
 

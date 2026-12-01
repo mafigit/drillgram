@@ -123,3 +123,27 @@ export type AgentToolName = keyof typeof agentTools
 export type AgentTool = {
   [Name in AgentToolName]: { name: Name; args: z.output<(typeof agentTools)[Name]['schema']> }
 }[AgentToolName]
+
+/**
+ * A call as its tool's schema takes it: defaults filled in, text trimmed. The Worker's MCP SDK
+ * checks a call before the tab is asked; the server (apps/server, internal/agent) leaves that
+ * to the tab, which throws what is wrong in the SDK's words, so an agent is told the same by
+ * both. A call that was checked already comes out as it went in.
+ */
+export async function parseAgentTool(tool: { name: string; args?: unknown }): Promise<AgentTool> {
+  if (!Object.hasOwn(agentTools, tool.name)) throw new Error(`MCP error -32602: Tool ${tool.name} not found`)
+  const name = tool.name as AgentToolName
+  const parsed = await agentTools[name].schema.safeParseAsync(tool.args ?? {})
+  if (!parsed.success) {
+    const said = parsed.error.issues
+      .map((issue) => (issue.path.length > 0 ? `${issue.message} at ${dotPath(issue.path)}` : issue.message))
+      .join('\n')
+    throw new Error(`MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${said}`)
+  }
+  return { name, args: parsed.data } as AgentTool
+}
+
+/** Where in the arguments a problem is, as the SDK writes it: `moves[1].box_id`. */
+function dotPath(path: readonly PropertyKey[]): string {
+  return path.reduce<string>((at, step, index) => (index === 0 ? String(step) : typeof step === 'number' ? `${at}[${step}]` : `${at}.${String(step)}`), '')
+}

@@ -12,7 +12,9 @@ What it is told at the start, and how to run it: [operations](../../context/oper
 | `internal/config` | The configuration: environment variables `DRILLGRAM_*`, checked at the start. |
 | `internal/store` | Every SQL statement, and `migrations/`. |
 | `internal/auth` | Password hashes, tokens of a header, single sign-on. No HTTP, no SQL. |
-| `internal/api` | Routes and handlers, and the tests of everything through HTTP. |
+| `internal/api` | Routes and handlers, and the tests of everything through HTTP (WebSockets on a port of its own: `listen` in `sockets_test.go`). |
+| `internal/agent` | The relay of an agent's MCP calls to the tab that shares (J7), and `tools.json`, the tools the Worker lists. No HTTP framework. |
+| `internal/rooms` | The rooms of shared sessions (J19): `rooms.ts` of the web app in Go, pure. |
 | `internal/testdb` | A database of its own for each test. |
 
 ## Rules
@@ -41,6 +43,9 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   token in a header, then the proxy's header, then the session cookie.
 - **An answer never carries a password hash**; `viewUser` is the only way a user leaves the API.
 - A new module: `pnpm licences` judges it ([licences.md](licences.md)).
+- **The relay and the rooms answer as the Worker does** (`apps/web/worker/`), so that one web
+  app works with both: a change is a case in `internal/api/testdata/mcp.json` or a scenario in
+  `rooms.json` first, which the web app's tests play on the Worker's code too.
 - `gofmt` and `go vet` must be clean; the check's image fails otherwise.
 
 ## Sign-in, the four ways

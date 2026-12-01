@@ -309,6 +309,7 @@ that cannot work stops the start with the reason.
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The first user, an admin, made when there is no user yet. Of no effect later. |
 | `SESSION_LIFE` | `720h` | How long a sign-in holds. |
 | `LOGIN_TRIES_PER_MINUTE` | `10` | Wrong passwords for one address within a minute before sign-in is refused; `0` for no limit. |
+| `STUN_URL` | `stun:stun.cloudflare.com:3478` | The STUN server the browsers of a shared session (J19) ask under which address they can be reached; `none` for none (browsers of one network find each other without; else they talk through the server). |
 | `AUTH_PASSWORD_ENABLED` | `true` | Sign-in with e-mail and password. |
 | `AUTH_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | none | Single sign-on through an OpenID Connect provider; on when the issuer is set. The provider must allow the address `<PUBLIC_URL>/api/auth/oidc/callback`. |
 | `AUTH_OIDC_SCOPES` | `openid email profile` | What is asked of the provider. |
@@ -329,6 +330,14 @@ that cannot work stops the start with the reason.
 
 Behind a proxy that signs people in: a header that names a user wins over a session cookie, and
 the proxy must take away such a header when a request brings one from outside.
+
+Besides `/api` and the app, the server answers an agent's MCP client at `/mcp` and takes
+WebSockets at `/api/agent/socket` (a tab that shares with an agent, J7) and `/signal/<room>`
+(the rooms of shared sessions, J19), as the Cloudflare Worker does for the app without a
+server. A proxy in front must let WebSockets through and keep a quiet one open: the server
+pings each every 25 seconds. They are kept in the server's memory: run one server for a
+database, and a restart ends what was shared. Who opens a socket must be signed in; `/mcp` takes
+the bearer token of a tab that shares, and nothing else. See `architecture.md` ("Server").
 
 ## CI
 

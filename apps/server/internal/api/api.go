@@ -1,5 +1,6 @@
 // Package api is the server's HTTP side: sign-in, users, workspaces and their change logs,
-// all under /api, in JSON.
+// all under /api, in JSON; the relay of an agent's MCP calls to the tab that shares (/mcp,
+// /api/agent/socket) and the meeting point of shared sessions (/signal/<room>).
 package api
 
 import (
@@ -12,6 +13,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
+	"github.com/mafigit/drillgram/apps/server/internal/agent"
 	"github.com/mafigit/drillgram/apps/server/internal/auth"
 	"github.com/mafigit/drillgram/apps/server/internal/config"
 	"github.com/mafigit/drillgram/apps/server/internal/store"
@@ -25,12 +27,22 @@ type server struct {
 	tokens *auth.Tokens
 	// sso is single sign-on; nil when there is no provider.
 	sso *auth.SSO
+	// agents are the tabs that share their workspace with an agent (J7), meeting the rooms of
+	// shared sessions (J19). Both in memory.
+	agents  *agent.Relay
+	meeting *meetingPoint
 }
 
 // New makes the server's app over a database that is migrated, and makes the first admin when
 // the configuration names one and there is no user yet.
 func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, error) {
-	s := &server{cfg: cfg, store: db, logins: newTries(cfg.LoginTriesPerMinute)}
+	s := &server{
+		cfg:     cfg,
+		store:   db,
+		logins:  newTries(cfg.LoginTriesPerMinute),
+		agents:  agent.NewRelay(cfg.AgentLife, cfg.AgentTimeout),
+		meeting: newMeetingPoint(cfg.StunURL),
+	}
 	if cfg.JWT.Enabled {
 		s.tokens = auth.NewTokens(cfg.JWT)
 	}
@@ -78,9 +90,14 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 	api.Post("/workspaces/:id/log", signedIn, s.appendLog)
 	api.Delete("/workspaces/:id/log", signedIn, s.clearLog)
 
+	api.Get("/agent/socket", signedIn, s.agentSocket)
+
 	api.Use(func(fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusNotFound, "There is no such address in the API.")
 	})
+	// An agent's MCP client knows the token of the tab alone; a room asks who is there itself.
+	app.All("/mcp", s.mcp)
+	app.Get("/signal/:room", s.identify, s.signal)
 	if cfg.WebDir != "" {
 		if err := serveWeb(app, cfg.WebDir); err != nil {
 			return nil, err

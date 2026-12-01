@@ -20,6 +20,7 @@ const tag = ref('')
 const offeredTags = computed(() => props.groups.find((g) => g.name.toLowerCase() === group.value.trim().toLowerCase())?.tags ?? [])
 const ready = computed(() => group.value.trim() !== '' && tag.value.trim() !== '')
 
+// Enter adds at once: WebKit takes it for picking a suggestion of the list otherwise, and does not submit.
 function add() {
   if (ready.value) emit('add', group.value, tag.value)
 }
@@ -51,8 +52,8 @@ const vFocus = { mounted: (el: HTMLElement) => el.focus() }
     </ul>
     <p v-else class="text-muted-foreground text-xs">No tags yet.</p>
     <div class="flex gap-2">
-      <input v-model="group" v-focus list="tag-groups" aria-label="Tag group" placeholder="Group, e.g. Ownership" autocomplete="off" class="form-select min-w-0 flex-1" />
-      <input v-model="tag" list="tag-names" aria-label="Tag name" placeholder="Tag, e.g. Team A" autocomplete="off" class="form-select min-w-0 flex-1" />
+      <input v-model="group" v-focus list="tag-groups" @keydown.enter.prevent="add" aria-label="Tag group" placeholder="Group, e.g. Ownership" autocomplete="off" class="form-select min-w-0 flex-1" />
+      <input v-model="tag" list="tag-names" @keydown.enter.prevent="add" aria-label="Tag name" placeholder="Tag, e.g. Team A" autocomplete="off" class="form-select min-w-0 flex-1" />
     </div>
     <datalist id="tag-groups">
       <option v-for="one in groups" :key="one.name" :value="one.name" />

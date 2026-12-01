@@ -1856,12 +1856,14 @@ Test: `apps/web/e2e/j83-deployment-nodes.spec.ts`
 
 1. Open the app, add the software system "Online Shop", open it and add the containers "API"
    (Go) and "Database" (PostgreSQL). Connect "API" to "Database" ("Reads from and writes to",
-   SQL). Go back to the Overview.
+   SQL). Go back to the Overview, add the software system "Mail", add it to "Online Shop" and
+   connect "API" to it ("Sends mail through").
 2. Add a view "Deployment" to the Overview, without cards. Add from the "C4" tab of "Add shape"
    the "Deployment Node" "Data centre" (Hetzner).
 3. Open "Data centre" and add the deployment nodes "web-01" (Ubuntu) and "db-01" (Ubuntu).
 4. Open "web-01" and add the existing "API" to it. Go back to "Data centre", open "db-01" and add
-   the existing "Database". Go back to "Data centre", open "web-01" again and go back.
+   the existing "Database". Go back to "Data centre", open "web-01" again, add the existing
+   "Mail" there and go back.
 5. Go to the Overview's "Structure", open "Online Shop" there; go back up.
 6. Reload the page. Open "Data centre", then "web-01", and delete "API" there; undo.
 
@@ -1873,7 +1875,9 @@ deeper each time: inside "Data centre" the cards "web-01" and "db-01"; inside "w
 container "API" itself, in the frame: deployed there, not copied. Around the frame stands what
 is connected to what stands in it, as any box's diagram has it, each as where it runs: inside
 "web-01" the card "db-01" outside the frame, "API to db-01: Reads from and writes to [SQL]"; on a
-structure diagram no deployment node comes so. The breadcrumb leads back through the view each
+structure diagram no deployment node comes so, and on a node's diagram no software system made
+of containers comes for its own connections (its containers stand where they run). "Mail" stands
+around the frame of "web-01" until it is added there: then it is deployed there, in the frame. The breadcrumb leads back through the view each
 node was opened from: inside "Data centre" its first entry is "Overview: Deployment". On "Data centre" the
 connection made between the containers runs between the nodes they are deployed in: "web-01 to
 db-01: Reads from and writes to [SQL]". "Deployment" shows "Data centre" as one card and no line.

@@ -18,6 +18,7 @@ import {
   openView,
   parseWorkspace,
   placeObject,
+  placeableObjects,
   removeCards,
   serializeWorkspace,
   syncView,
@@ -175,6 +176,34 @@ describe('a deployment node', () => {
     expect(liftedConnections(read, 'inside-Datacentre').map(({ from, to }) => [from, to])).toEqual([['web01', 'db01']])
     const wrong = { ...ws, views: ws.views.map((v) => (v.id === 'inside-web01' ? { ...v, deployed: ['Database'] } : v)) }
     expect(() => validateWorkspace(wrong)).toThrow()
+  })
+
+  it('deploys a card that stands around its frame when it is put in', () => {
+    let ws = deployment()
+    ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Mail')
+    ws = openView(ws, 'inside-OnlineShop')
+    ws = placeObject(ws, 'inside-OnlineShop', 'Mail')
+    ws = connect(ws, 'inside-OnlineShop', 'API', 'Mail', 'Sends mail through')
+    ws = openView(ws, 'inside-web01')
+    expect(holdsCard(ws, 'inside-web01', 'Mail')).toBe(false)
+    expect(placeableObjects(ws, 'inside-web01').map((o) => o.id)).toContain('Mail')
+    ws = placeObject(ws, 'inside-web01', 'Mail')
+    expect(holdsCard(ws, 'inside-web01', 'Mail')).toBe(true)
+    expect(placeableObjects(ws, 'inside-web01').map((o) => o.id)).not.toContain('Mail')
+    validateWorkspace(ws)
+  })
+
+  it('takes a software system made of containers for its containers: no neighbour for its own connections', () => {
+    let ws = deployment()
+    // Mail is deployed in web-01; the shop as a whole sends mail through it.
+    ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Mail')
+    ws = connect(ws, ROOT_VIEW_ID, 'OnlineShop', 'Mail', 'Sends mail through')
+    ws = placeObject(ws, 'inside-web01', 'Mail')
+    ws = openView(ws, 'inside-web01')
+    // Not "Online Shop" around the frame: its containers stand where they run.
+    expect(cards(ws, 'inside-web01')).toEqual(['API', 'Mail', 'db01'])
+    expect(liftedConnections(ws, 'inside-web01').map(({ from, to }) => [from, to])).toEqual([['API', 'db01']])
+    validateWorkspace(ws)
   })
 
   it('leads the breadcrumb back through the view each node was opened from', () => {

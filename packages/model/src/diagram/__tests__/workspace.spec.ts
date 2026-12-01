@@ -1276,6 +1276,16 @@ describe('the neighbours of an opened object', () => {
     expect(openView(moved, 'inside-OnlineShop')).toBe(moved)
   })
 
+  it('takes a neighbour it put there off again when nothing brings it any more, not one put there by hand', () => {
+    let ws = openView(shop(), 'inside-OnlineShop')
+    ws = placeObject(ws, 'inside-OnlineShop', 'Unrelated')
+    const charges = ws.model.connections.find((c) => c.label === 'Charges through')!.id
+    ws = openView(removeConnections(ws, [charges]), 'inside-OnlineShop')
+    expect(Object.keys(inner(ws).positions).sort()).toEqual(['Customer', 'Unrelated', 'WebApp'])
+    validateWorkspace(ws)
+    expect(parseWorkspace(serializeWorkspace(ws))).toEqual(ws)
+  })
+
   it('shows a neighbour that is a part of another object as that object, and stays valid', () => {
     let ws = shop()
     // A container of Payments calls the shop directly.

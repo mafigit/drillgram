@@ -87,6 +87,12 @@ export interface View {
    */
   deployed?: string[]
   /**
+   * On the first view inside a box: the cards the view put around its frame by itself, for what
+   * its parts are connected to (`withNeighbours`). They go again when nothing brings them any
+   * more; a card put there by hand is none of them. Absent when there are none.
+   */
+  around?: string[]
+  /**
    * The sticky notes of this view that are stuck on another card, which they go along with: the
    * note's id to the card's. Both stand on the view; the card is no sticky note. Absent when no
    * note is stuck on anything.
@@ -481,7 +487,11 @@ export function placeObject(ws: Workspace, viewId: string, objectId: string, at?
   const own = Object.keys(from.positions).filter((placed) => holds(ws, from, placed)).length
   const usual = isWithin(ws, view, objectId) || deployed ? firstFree(from, gridSlot, own, size) : undefined
   const placed = place(from, objectId, wantedPlace(from, at, size) ?? usual, size)
-  return { ...ws, views: replaceView(ws, deployed ? { ...placed, deployed: [...(view.deployed ?? []), objectId] } : placed) }
+  if (!deployed) return { ...ws, views: replaceView(ws, placed) }
+  // Put in by hand now: no longer a card the view put around the frame by itself.
+  const { around: oldAround, ...rest } = placed
+  const around = (oldAround ?? []).filter((id) => id !== objectId)
+  return { ...ws, views: replaceView(ws, { ...rest, ...(around.length > 0 && { around }), deployed: [...(view.deployed ?? []), objectId] }) }
 }
 
 /**
@@ -826,9 +836,10 @@ export function removeObjects(ws: Workspace, objectIds: readonly string[]): Work
 
 /** A view without some cards: their places, sizes and places in frames, and with the connections of `kept` only. */
 function withoutCards(view: View, gone: ReadonlySet<string>, kept: ReadonlySet<string>): View {
-  const { sizes: oldSizes, deployed: oldDeployed, ...rest } = view
+  const { sizes: oldSizes, deployed: oldDeployed, around: oldAround, ...rest } = view
   const sizes = Object.entries(oldSizes ?? {}).filter(([id]) => !gone.has(id))
   const deployed = (oldDeployed ?? []).filter((id) => !gone.has(id))
+  const around = (oldAround ?? []).filter((id) => !gone.has(id))
   return withGroups(
     {
       ...rest,
@@ -836,6 +847,7 @@ function withoutCards(view: View, gone: ReadonlySet<string>, kept: ReadonlySet<s
       connections: view.connections.filter((id) => kept.has(id)),
       ...(sizes.length > 0 && { sizes: Object.fromEntries(sizes) }),
       ...(deployed.length > 0 && { deployed }),
+      ...(around.length > 0 && { around }),
     },
     without(view.groups ?? [], gone),
   )
@@ -1195,6 +1207,8 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
   const here = inside
   const above: string[] = []
   const below: string[] = []
+  // Every card outside the frame a connection of a part brings, whether it is there already or not.
+  const wanted = new Set<string>()
   // The card that stands for an end inside the box: the end, or a box of it that is placed; the box itself.
   const ownCard = (id: string) => chainFor(ws, view, id).find((object) => object.id === scope || isPlaced(view, object.id))?.id ?? scope
   for (const connection of ws.model.connections) {
@@ -1217,23 +1231,34 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
     // deployment node comes around a structure diagram; around a deployment node's diagram the
     // node an infrastructure node stands in stands for it (J83).
     if (deployment ? !reachesCard(ws, other, shown) : upTo.some((o) => isInfrastructureNode(o) || isDeploymentNode(o))) continue
-    if (upTo.some((object) => isPlaced(view, object.id))) continue
+    const standing = upTo.find((object) => isPlaced(view, object.id))
+    wanted.add(standing?.id ?? shown)
+    if (standing) continue
     if (!above.includes(shown) && !below.includes(shown)) row.push(shown)
   }
-  if (above.length === 0 && below.length === 0) return ws
+  // What the view put there itself and nothing brings any more goes (a card put there by hand stays).
+  const stale = new Set((view.around ?? []).filter((id) => !wanted.has(id) && isPlaced(view, id) && !holds(ws, view, id)))
+  if (above.length === 0 && below.length === 0 && stale.size === 0) return ws
+  const kept = new Set(view.connections.filter((id) => {
+    const c = ws.model.connections.find((connection) => connection.id === id)
+    return c !== undefined && !stale.has(c.from) && !stale.has(c.to)
+  }))
+  const cleaned = stale.size > 0 ? withoutCards(view, stale, kept) : view
+  if (above.length === 0 && below.length === 0) return { ...ws, views: replaceView(ws, cleaned) }
   // The cards of the object itself; with none yet, the place the first one will take.
   const own = Object.keys(view.positions).filter(inside)
   const boxes = own.length > 0 ? own.map((id) => ({ ...view.positions[id]!, ...cardSize(view, id) })) : [{ ...gridSlot(0), ...CARD }]
   const left = Math.min(...boxes.map((box) => box.x))
   const top = Math.min(...boxes.map((box) => box.y)) - FRAME.top - FRAME.gap - CARD.height
   const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + FRAME.bottom + FRAME.gap
-  let synced = view
+  let synced = cleaned
   for (const [ids, y] of [[above, top], [below, bottom]] as const) {
     for (const id of ids) {
       synced = place(synced, id, firstFree(synced, (index) => ({ x: left + index * 320, y })))
     }
   }
-  return { ...ws, views: replaceView(ws, synced) }
+  const around = [...(synced.around ?? []), ...above, ...below]
+  return { ...ws, views: replaceView(ws, { ...synced, around }) }
 }
 
 /** The view that looks inside an object, if it was opened before: its first view, not one that was added. */
@@ -2202,6 +2227,16 @@ export function validateWorkspace(ws: Workspace): void {
     // The Overview looks inside nothing; every other view looks inside an object.
     if (view.id === ROOT_VIEW_ID && view.scope !== undefined) {
       throw new DiagramFormatError('The Overview looks inside an object')
+    }
+    // The cards a view put around its frame by itself: cards of it, inside a box.
+    if (view.around !== undefined) {
+      const around: unknown = view.around
+      if (!Array.isArray(around) || around.length === 0 || new Set(around).size !== around.length || view.scope === undefined) {
+        throw new DiagramFormatError(`View ${view.id} has an invalid list of the cards around its frame`)
+      }
+      for (const id of around) {
+        if (typeof id !== 'string' || !isPlaced(view, id)) throw new DiagramFormatError(`View ${view.id} has around its frame a card it does not show: ${String(id)}`)
+      }
     }
     // What is deployed in a deployment node, on its first view only (J83).
     if (view.deployed !== undefined) {

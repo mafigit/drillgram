@@ -138,6 +138,19 @@ export interface Size {
 export interface Workspace {
   model: Model
   views: View[]
+  /** How the workspace takes the hints of its notations (J87); absent while nothing was switched off or ignored. */
+  hints?: HintSettings
+}
+
+/**
+ * The workspace's settings of hints (hints.ts, J87): the rule sets switched off, and the hints
+ * ignored where they are. Each list is absent when empty.
+ */
+export interface HintSettings {
+  /** Ids of the rule sets switched off ("c4"). */
+  off?: string[]
+  /** Hints ignored, each as `hintKey` names it. */
+  ignored?: string[]
 }
 
 /** The size of every card, unless its view gives it another one (`cardSize`). In canvas pixels. */
@@ -2149,10 +2162,16 @@ function upgrade(ws: Workspace): Workspace {
   const objects = ws.model.objects.map((object) =>
     Array.isArray(object.icons) && object.icons.length > MAX_ICONS ? { ...object, icons: object.icons.slice(0, MAX_ICONS) } : object,
   )
-  return { model: { ...ws.model, objects }, views }
+  return { model: { ...ws.model, objects }, views, ...(ws.hints !== undefined && { hints: ws.hints }) }
 }
 
 export function validateWorkspace(ws: Workspace): void {
+  if (ws.hints !== undefined) {
+    const names = (list: unknown) => list === undefined || (Array.isArray(list) && list.every((name) => typeof name === 'string'))
+    if (!isObject(ws.hints) || !names(ws.hints.off) || !names(ws.hints.ignored)) {
+      throw new DiagramFormatError('The settings of hints are no lists of names')
+    }
+  }
   const objects = new Map<string, ModelObject>()
   for (const object of ws.model.objects) {
     if (typeof object.id !== 'string' || !ELEMENT_ID.test(object.id)) {

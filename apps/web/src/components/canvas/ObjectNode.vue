@@ -2,7 +2,7 @@
 import { computed, inject, ref } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
-import { CopyIcon, ImagePlusIcon, PaletteIcon, PencilIcon, PinIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
+import { CopyIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOURS, FILL_COLOUR_HEX } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
@@ -14,7 +14,7 @@ import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
 import { cardType } from './kinds'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
-import { CANVAS_ACTIONS, CANVAS_FADED, CANVAS_NOTE_TARGET } from './types'
+import { CANVAS_ACTIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
 import type { ObjectNode } from './types'
 
 const props = defineProps<NodeProps<ObjectNode>>()
@@ -22,6 +22,9 @@ const props = defineProps<NodeProps<ObjectNode>>()
 const actions = inject(CANVAS_ACTIONS)
 const locked = computed(() => actions?.locked.value === true)
 const faded = inject(CANVAS_FADED)
+/** What the hints about this card say (J87): a marker on its corner, pressed it opens them. */
+const hintsOf = inject(CANVAS_HINTS, undefined)
+const hints = computed(() => hintsOf?.value.get(props.id) ?? [])
 /** A sticky note is dragged over this card: let go, it sticks here (J69). */
 const noteTarget = inject(CANVAS_NOTE_TARGET, undefined)
 const takesNote = computed(() => noteTarget?.value === props.id)
@@ -338,6 +341,20 @@ function commitText() {
     >
       <ZoomInIcon aria-hidden="true" />
     </Button>
+
+    <!-- Hints (J87): the card breaks a rule of its notation. A marker, never more: bottom left,
+         clear of the corner a card is resized at. -->
+    <button
+      v-if="hints.length > 0"
+      type="button"
+      class="hint-mark nodrag nopan absolute bottom-1 left-1.5 z-10 grid size-4 place-items-center rounded-full"
+      :aria-label="hintsLabel(hints)"
+      :title="hints.join('\n')"
+      @click.stop="actions?.showHints()"
+      @dblclick.stop
+    >
+      <LightbulbIcon class="size-2.5" aria-hidden="true" />
+    </button>
 
     <!-- Shown with the card selected or under the pointer (main.css). -->
     <div v-if="!locked" class="card-tools nodrag nopan absolute top-1 right-1 gap-0.5">

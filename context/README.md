@@ -187,6 +187,21 @@ Project started 2026-11-03.
   under the connectors and the cards. A coloured frame without an opacity is filled at 10. Agents
   set both (J7). The key lists each coloured look once ("Group, blue", `frameKey` in
   `DiagramEditor.vue`, `groupColours` in the export's key).
+- Hints (J87, 2026-12-01): where a diagram breaks the rules of the notation its shapes come
+  from, said and never enforced: no refused edit, no error card. A rule set belongs to a shape
+  library (C4 today, `C4_RULES`; UML and OCL later register into the same engine, `hints.ts`),
+  checks only its own boxes and the lines between two of them, and is on while the workspace
+  uses its shapes, so plain boxes never get a hint. C4's seven rules: a relationship without a
+  label; between containers without a technology; a container or component without a
+  technology; an element without a description; an infrastructure or deployment node on a view
+  that is no deployment view (a first view or a flow; added views and views inside a node are
+  deployment views); a container in no software system, a component in no container; a person
+  or software system on a Container or Component diagram connected to nothing there. A marker
+  on the card or line, a count in the header ("3 hints", "No hints", "Hints off"), the panel
+  "Hints" with one line each (a press opens the view and selects the card, or opens the line's
+  label), "Ignore here" per element (and view), a switch per rule set. Both are events
+  (`hintIgnored`, `hintsSwitched`) kept in `Workspace.hints`: undone, kept, shared. Worked out in
+  a worker a moment after an edit. An agent asks `check_diagram`.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
   on "Close" or with the next change (`composables/useErrors.ts`, `ErrorCards.vue` in `App.vue`).

@@ -1788,6 +1788,29 @@
     }
   },
   {
+    "name": "check_diagram",
+    "description": "Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4 today: labels and technologies, descriptions, where nodes stand, what holds containers and components, what is directly connected). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "view_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
     "name": "read_history",
     "description": "Read positions and descriptions from this workspace change history.",
     "inputSchema": {

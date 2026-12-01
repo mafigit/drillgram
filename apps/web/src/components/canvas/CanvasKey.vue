@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { Panel } from '@xyflow/vue'
 import { useNarrow } from '../../composables/useTouch'
-import { ChevronUpIcon } from '@lucide/vue'
+import { ChevronUpIcon, LightbulbIcon } from '@lucide/vue'
 import type { ElementKind, LineColour } from '@drillgram/model'
 import { KIND_ICON, KIND_LABEL } from './kinds'
 import type { GroupStyleLook } from './groupStyles'
@@ -28,6 +28,8 @@ defineProps<{
   steps?: boolean
   /** The styles relationships are drawn in besides solid, each once (J85). */
   lineStyles?: LineStyle[]
+  /** A card or line of the view has the marker of hints (J87). */
+  hints?: boolean
 }>()
 
 // On a phone the key would cover a good part of the diagram: it folds into its name.
@@ -52,7 +54,17 @@ const unfolded = ref(false)
         Key
         <ChevronUpIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': unfolded }" aria-hidden="true" />
       </button>
-      <p v-else class="text-muted-foreground mb-1.5 font-medium tracking-wide uppercase">Key</p>
+      <!-- The marker of hints (J87) beside the key's name: it is the editor's, not the diagram's,
+           and takes no row of its own, so the key grows no higher over the cards for it. -->
+      <div v-else class="mb-1.5 flex items-center justify-between gap-2">
+        <p class="text-muted-foreground font-medium tracking-wide uppercase">Key</p>
+        <span v-if="hints" data-testid="key-hint" class="flex items-center gap-1" title="Hint: a rule of the notation is not kept">
+          <span class="hint-key grid size-4 shrink-0 place-items-center rounded-full">
+            <LightbulbIcon class="size-2.5" aria-hidden="true" />
+          </span>
+          Hint
+        </span>
+      </div>
       <ul v-if="!narrow || unfolded" aria-label="Key" class="flex flex-col gap-1.5">
         <li v-for="kind in kinds" :key="kind" class="flex items-center gap-2">
           <!-- No colours: a card says its kind in words, on its last line. -->
@@ -113,6 +125,13 @@ const unfolded = ref(false)
             <path d="M14 1l6 3-6 3z" fill="currentColor" />
           </svg>
           {{ STEP_KEY }}
+        </li>
+        <!-- On a phone the key is folded under its name: the hint's entry is in the list there. -->
+        <li v-if="hints && narrow" class="flex items-center gap-2">
+          <span class="hint-key grid size-4 shrink-0 place-items-center rounded-full">
+            <LightbulbIcon class="size-2.5" aria-hidden="true" />
+          </span>
+          Hint
         </li>
       </ul>
     </div>

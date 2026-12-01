@@ -3,7 +3,7 @@ import { computed, inject, ref } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { BaseEdge, EdgeLabelRenderer, EdgeText, storeToRefs, useInternalNode, useVueFlowStore } from '@xyflow/vue'
 import type { EdgeProps, InternalNode } from '@xyflow/vue'
-import { Trash2Icon } from '@lucide/vue'
+import { LightbulbIcon, Trash2Icon } from '@lucide/vue'
 import { LINE_COLOURS, LINE_STYLES } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,7 +13,7 @@ import { labelSize } from './labelSize'
 import { LINE_DASHES } from './lineStyles'
 import { toOutlines } from './outlineEnds'
 import { joins, routePath } from './routePath'
-import { CANVAS_ACTIONS, CANVAS_DRAG } from './types'
+import { CANVAS_ACTIONS, CANVAS_DRAG, hintsLabel } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
 
 // A connector runs along the route the layout engine laid for it, around the cards. While one of
@@ -62,6 +62,13 @@ const line = computed(() => {
     return { path: line.path, labelX: corner.x + size.width / 2, labelY: corner.y + size.height / 2 }
   }
   return routePath(toOutlines(elbow(from, to), { ...from, shape: fromShape }, { ...to, shape: toShape }))
+})
+
+/** Where the marker of its hints stands (J87): left of the label, or where a label would be. */
+const hintAt = computed(() => {
+  if (!line.value || !props.data?.hints?.length) return undefined
+  const room = typeof props.label === 'string' ? labelSize(props.label).width / 2 + 12 : 0
+  return { x: line.value.labelX - room, y: line.value.labelY }
 })
 
 const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
@@ -114,6 +121,18 @@ const formStyle = computed(() => {
       :label-bg-padding="[6, 3]"
       :label-bg-border-radius="4"
     />
+    <!-- Hints (J87): the line breaks a rule of its notation; pressed, the marker opens them. -->
+    <g
+      v-if="hintAt && data?.hints"
+      role="button"
+      class="hint-mark-line"
+      :aria-label="hintsLabel(data.hints)"
+      :transform="`translate(${hintAt.x} ${hintAt.y})`"
+      @click.stop="actions?.showHints()"
+    >
+      <circle r="8" />
+      <LightbulbIcon :x="-5" :y="-5" :width="10" :height="10" aria-hidden="true" />
+    </g>
     <EdgeLabelRenderer v-if="data?.labelling && actions">
       <form
         ref="form"

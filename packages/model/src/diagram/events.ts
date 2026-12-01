@@ -38,6 +38,7 @@ import {
   ungroupCards,
 } from './workspace'
 import type { ArrangedCard, ObjectDetails, Point, Size, Workspace } from './workspace'
+import { ignoreHint, ignoredHintSubject, keptHintSettings, ruleSetName, switchRuleSet } from './hints'
 
 /**
  * A change to a workspace, as the change log keeps it. Every change the editor makes is one of
@@ -146,12 +147,28 @@ export type WorkspaceEvent =
    * elements are wanted there, by their ids in the file.
    */
   | { type: 'diagramImported'; view: string; diagram: Diagram; places?: Record<string, Point> }
+  /** A rule set of hints (J87) was switched on or off for the workspace, by its id ("c4"). */
+  | { type: 'hintsSwitched'; ruleSet: string; on: boolean }
+  /** A hint was ignored where it is, by its `hintKey`. */
+  | { type: 'hintIgnored'; hint: string }
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
  * returns its input. Must stay deterministic: saved logs are replayed through it.
  */
 export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
+  switch (event.type) {
+    case 'hintsSwitched':
+      return switchRuleSet(ws, event.ruleSet, event.on)
+    case 'hintIgnored':
+      return ignoreHint(ws, event.hint)
+  }
+  const after = applied(ws, event)
+  // Every other change keeps the settings of hints, which the model's functions do not know.
+  return after === ws ? ws : keptHintSettings(ws, after)
+}
+
+function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
   switch (event.type) {
     case 'objectAdded':
       return onView(ws, event.view, (w) => addObject(w, event.view, event.kind, event.name, event.details, event.at, event.size))
@@ -432,6 +449,10 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       const count = event.diagram.elements.length
       return `Imported ${count === 1 ? '1 object' : `${count} objects`}`
     }
+    case 'hintsSwitched':
+      return `Switched the ${ruleSetName(event.ruleSet)} hints ${event.on ? 'on' : 'off'}`
+    case 'hintIgnored':
+      return `Ignored a hint on ${ignoredHintSubject(before, event.hint)}`
     default:
       return 'Changed the workspace'
   }

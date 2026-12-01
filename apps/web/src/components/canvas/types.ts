@@ -44,6 +44,8 @@ export type ConnectionEdge = Edge<
     route?: readonly { x: number; y: number }[]
     /** The top-left corner of the label's box on that route, from the layout engine. */
     labelAt?: { x: number; y: number }
+    /** What the hints about it say (J87), one each; none: no marker. */
+    hints?: readonly string[]
   },
   'connection'
 >
@@ -85,6 +87,8 @@ export interface CanvasActions {
   /** Its line, dashed or dotted (none: solid), and a way to draw it otherwise (J85). */
   labelLine: ComputedRef<LineStyle | undefined>
   setLine: (line: LineStyle | undefined) => void
+  /** Open the hints (J87): a marker on a card or a line was pressed. */
+  showHints: () => void
 }
 
 export const CANVAS_ACTIONS: InjectionKey<CanvasActions> = Symbol('canvas actions')
@@ -98,3 +102,11 @@ export const CANVAS_NOTE_TARGET: InjectionKey<Ref<string | undefined>> = Symbol(
 
 /** Ids of the cards that are faded because another card has the focus. */
 export const CANVAS_FADED: InjectionKey<ComputedRef<ReadonlySet<string>>> = Symbol('canvas faded')
+
+/** What the hints say about each card of the open view (J87), by object id; none: no marker. */
+export const CANVAS_HINTS: InjectionKey<ComputedRef<ReadonlyMap<string, readonly string[]>>> = Symbol('canvas hints')
+
+/** How a marker of hints is called: "Hint: …" for one, "2 hints: … …" for more. */
+export function hintsLabel(messages: readonly string[]): string {
+  return messages.length === 1 ? `Hint: ${messages[0]}` : `${messages.length} hints: ${messages.join(' ')}`
+}

@@ -1063,6 +1063,59 @@
   color: white;
 }
 
+/* Hints (J87): a small marker on a card or a line that breaks a rule of its notation, in the
+   theme's orange, the same in the key and the hints panel. A hint, not an error: never red. */
+.hint-mark,
+.hint-key {
+  background: var(--line-orange);
+  color: var(--background);
+}
+
+.hint-mark:hover {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--line-orange) 30%, transparent);
+}
+
+.hint-mark-line {
+  cursor: pointer;
+  pointer-events: all;
+  color: var(--background);
+}
+
+.hint-mark-line circle {
+  fill: var(--line-orange);
+}
+
+.hint-icon {
+  color: var(--line-orange);
+}
+
+/* The switch of a rule set in the hints panel. */
+.hint-switch {
+  display: inline-flex;
+  width: 1.75rem;
+  height: 1rem;
+  padding: 2px;
+  border-radius: 9999px;
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.hint-switch > span {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 9999px;
+  background: var(--muted-foreground);
+}
+
+.hint-switch.is-on {
+  justify-content: flex-end;
+  background: var(--primary);
+}
+
+.hint-switch.is-on > span {
+  background: var(--primary-foreground);
+}
+
 /* A card filled with a colour: light, so its ink is dark in every theme. */
 .object-card.has-fill:not(.is-shaped) {
   background: var(--fill);

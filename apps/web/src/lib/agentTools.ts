@@ -155,6 +155,12 @@ export const agentTools = {
     z.object({ thread_id: id, resolved: z.boolean() })),
   delete_comment: tool('Delete a comment thread with all its replies. This cannot be undone.',
     z.object({ thread_id: id })),
+  check_diagram: tool('Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4 '
+    + 'today: labels and technologies, descriptions, where nodes stand, what holds containers and components, what is '
+    + 'directly connected). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
+    + 'relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say '
+    + 'with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.',
+    z.object({ view_id: id.optional() }), 'read'),
   read_history: tool('Read positions and descriptions from this workspace change history.',
     z.object({ after: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(50) }), 'read'),
   move_history: tool('Undo, redo, or move to a history position. Position 0 is the initial workspace.',

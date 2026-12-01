@@ -3,6 +3,7 @@ import {
   cardSize,
   ROOT_VIEW_ID,
   applyEvent,
+  checkWorkspace,
   connectable,
   describeEvent,
   diagramOfView,
@@ -13,8 +14,10 @@ import {
   framesWithin,
   stepEnds,
   groupable,
+  hintsOnView,
   openView,
   placeableObjects,
+  ruleSetsOf,
   viewTitle,
 } from '@drillgram/model'
 import type { Diagram, ElementKind, ObjectDetails, Point, View, Workspace, WorkspaceEvent } from '@drillgram/model'
@@ -414,6 +417,23 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       thread(tool.args.thread_id)
       store.comment({ type: 'deleted', thread: tool.args.thread_id })
       return { changed: true }
+    case 'check_diagram': {
+      const id = tool.args.view_id
+      const checked = id === undefined ? workspace : openView(workspace, id)
+      if (id !== undefined && !checked.views.some((item) => item.id === id)) throw new Error('That view is not in this workspace.')
+      const found = checkWorkspace(checked)
+      return {
+        rule_sets: ruleSetsOf(checked),
+        hints: (id === undefined ? found : hintsOnView(checked, found, id)).map(({ rule, ruleSet, severity, element, view: about, message }) => ({
+          rule,
+          rule_set: ruleSet,
+          severity,
+          ...(element.kind === 'object' ? { box_id: element.id } : { relationship_id: element.id }),
+          ...(about !== undefined && { view_id: about }),
+          message,
+        })),
+      }
+    }
     case 'read_history': {
       const { log, cursor, states } = store.history.value
       const { after, limit } = tool.args

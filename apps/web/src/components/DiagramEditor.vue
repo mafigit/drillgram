@@ -8,6 +8,7 @@ import {
   EyeOffIcon,
   StickyNoteIcon,
   HistoryIcon,
+  LightbulbIcon,
   MessageSquarePlusIcon,
   MessagesSquareIcon,
   LayoutDashboardIcon,
@@ -57,6 +58,9 @@ import {
   flowAtHand,
   flowSteppable,
   stepEnds,
+  hintKey,
+  hintsOnView,
+  ruleSetsOf,
   openView,
   liftedConnections,
   liftedLabel,
@@ -66,7 +70,7 @@ import {
   viewsOf,
   LINE_STYLES,
 } from '@drillgram/model'
-import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, ObjectDetails, Point, Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { GROUP_STYLE } from './canvas/groupStyles'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -87,6 +91,8 @@ import ExportMenu from './ExportMenu.vue'
 import FullScreenButton from './FullScreenButton.vue'
 import ImportMenu from './ImportMenu.vue'
 import HistoryPanel from './HistoryPanel.vue'
+import HintsPanel from './HintsPanel.vue'
+import { useHints } from '../composables/useHints'
 import IconPicker from './IconPicker.vue'
 import ObjectSearch from './ObjectSearch.vue'
 import ShapePicker from './ShapePicker.vue'
@@ -135,7 +141,7 @@ import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES } from './canvas/kinds'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
 import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
-import { CANVAS_ACTIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_NOTE_TARGET } from './canvas/types'
+import { CANVAS_ACTIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET } from './canvas/types'
 import { clearOfCards, noteTarget, tether } from './canvas/notes'
 import type { ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
@@ -805,6 +811,7 @@ provide(CANVAS_ACTIONS, {
   setLine: (line) => {
     if (labelling.value !== null) dispatch({ type: 'connectionLined', connection: labelling.value, ...(line && { line }) })
   },
+  showHints: () => openHints(true),
 })
 
 // Drawing: Vue Flow owns pan, zoom, selection and dragging. The workspace stays the truth: nodes
@@ -1892,6 +1899,68 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal) {
  * line is no connection of this diagram: it is changed where it was made (its id is none of the
  * model's).
  */
+// Hints (J87): what breaks a rule of the notation the workspace's shapes come from (C4 today).
+// Soft: a marker on the card or line, a count in the header and a panel, never a refused edit nor
+// an error card. Worked out off the main thread a moment after an edit (`useHints`); what is
+// switched off or ignored goes at once, without waiting for that.
+const hintsFound = readOnly ? shallowRef<readonly Hint[]>([]) : useHints(() => workspace.value)
+/** The rule sets the workspace uses: the count shows while there is one. None in the viewer (J80). */
+const hintRuleSets = computed(() => (readOnly ? [] : ruleSetsOf(workspace.value)))
+const notationHints = computed(() => {
+  const on = new Set(hintRuleSets.value.filter((set) => set.on).map((set) => set.id))
+  const ignored = new Set(workspace.value.hints?.ignored ?? [])
+  return hintsFound.value.filter((hint) => on.has(hint.ruleSet) && !ignored.has(hintKey(hint)))
+})
+const hintCount = computed(() => {
+  if (hintRuleSets.value.every((set) => !set.on)) return 'Hints off'
+  const n = notationHints.value.length
+  return n === 0 ? 'No hints' : n === 1 ? '1 hint' : `${n} hints`
+})
+const showHints = ref(false)
+/** Open the hints, in the corner the history and the comments take; `open` false closes them. */
+function openHints(open = !showHints.value) {
+  showHints.value = open
+  if (!open) return
+  showHistory.value = false
+  showComments.value = false
+}
+/** What the hints of the open view say, by card and by line. */
+const hintsHere = computed(() => {
+  const cards = new Map<string, string[]>()
+  const lines = new Map<string, string[]>()
+  for (const hint of hintsOnView(workspace.value, notationHints.value, viewId.value)) {
+    const into = hint.element.kind === 'object' ? cards : lines
+    into.set(hint.element.id, [...(into.get(hint.element.id) ?? []), hint.message])
+  }
+  return { cards, lines }
+})
+provide(CANVAS_HINTS, computed(() => hintsHere.value.cards))
+
+/**
+ * A hint was pressed: its view opens, the one it is about or the first that shows its element.
+ * A card is selected and brought into sight; a line's label opens, to be typed.
+ */
+async function showHint(hint: Hint) {
+  const { kind, id } = hint.element
+  if (kind === 'object') {
+    const on = hint.view ?? viewShowing(id)
+    if (on === undefined) return
+    selectNext = [id]
+    found.value = { id }
+    if (on === viewId.value) rebuildNodes()
+    else await router.push(viewPath(on, ROOT_VIEW_ID))
+    return
+  }
+  const connection = workspace.value.model.connections.find((c) => c.id === id)
+  const on = hint.view ?? (view.value.connections.includes(id) ? viewId.value : workspace.value.views.find((v) => v.connections.includes(id))?.id)
+  if (!connection || on === undefined) return
+  if (on !== viewId.value) await router.push(viewPath(on, ROOT_VIEW_ID))
+  if (locked.value) return
+  newLabel.value = connection.label ?? ''
+  newTechnology.value = connection.technology ?? ''
+  labelling.value = id
+}
+
 const links = computed(() => {
   const shown = new Set(view.value.connections)
   // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]".
@@ -2075,7 +2144,14 @@ const edges = computed<ConnectionEdge[]>(() => {
       // The line of the flow's step that is being played (J13).
       ...(playedLine.value?.id === id && { 'data-current': 'true' }),
     } as ConnectionEdge['domAttributes'],
-    data: { labelling: labelling.value === id, colour, line, flowing: faded.value.flowing.has(id), ...routes.value.get(id) },
+    data: {
+      labelling: labelling.value === id,
+      colour,
+      line,
+      flowing: faded.value.flowing.has(id),
+      ...routes.value.get(id),
+      ...(hintsHere.value.lines.has(id) && { hints: hintsHere.value.lines.get(id) }),
+    },
   }))
 })
 
@@ -2126,7 +2202,7 @@ function movesCards(before: typeof view.value, after: typeof view.value): boolea
 // The minimap stands in the top right corner, over the canvas. A card that is added or comes
 // into a newly opened diagram under it counts as out of sight: the view then fits itself.
 // On a flow (J13) the list of its steps takes that corner.
-const minimapShown = computed(() => nodes.value.length > 0 && !showHistory.value && !showComments.value && !flowView.value)
+const minimapShown = computed(() => nodes.value.length > 0 && !showHistory.value && !showComments.value && !showHints.value && !flowView.value)
 /** The list of a flow's steps with the space around it, in px of the screen, as it is now: as the minimap's room. */
 const flowStepsSize = useElementSize(() => flowSteps.value?.$el as HTMLElement | undefined, undefined, { box: 'border-box' })
 const flowStepsRoom = computed(() => {
@@ -2411,8 +2487,23 @@ const keyKinds = computed(() =>
           </template>
         </BreadcrumbList>
       </Breadcrumb>
-      <template v-if="AgentConnectionDialog" #status>
-        <AgentConnectionDialog :run-tool="onAgentTool" />
+      <template v-if="AgentConnectionDialog || hintRuleSets.length > 0" #status>
+        <!-- Hints (J87): how many, while the workspace uses the shapes of a notation with rules. -->
+        <Button
+          v-if="hintRuleSets.length > 0"
+          variant="ghost"
+          size="sm"
+          :aria-label="hintCount"
+          title="Hints: where the diagrams break the rules of their notation"
+          :aria-pressed="showHints"
+          :class="{ 'bg-accent': showHints }"
+          @click="openHints()"
+        >
+          <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
+          <span class="max-sm:hidden">{{ hintCount }}</span>
+          <span v-if="notationHints.length > 0" class="sm:hidden">{{ notationHints.length }}</span>
+        </Button>
+        <AgentConnectionDialog v-if="AgentConnectionDialog" :run-tool="onAgentTool" />
       </template>
       <template #actions>
         <ObjectSearch v-model:open="searching" :objects="searchable" @pick="goTo" />
@@ -2470,7 +2561,7 @@ const keyKinds = computed(() =>
           :disabled="locked"
           :aria-pressed="showHistory"
           :class="{ 'bg-accent': showHistory }"
-          @click="(showHistory = !showHistory), (showComments = false)"
+          @click="(showHistory = !showHistory), (showComments = false), (showHints = false)"
         >
           <HistoryIcon aria-hidden="true" />
         </Button>
@@ -2482,7 +2573,7 @@ const keyKinds = computed(() =>
           class="relative"
           :aria-pressed="showComments"
           :class="{ 'bg-accent': showComments }"
-          @click="(showComments = !showComments), (showHistory = false)"
+          @click="(showComments = !showComments), (showHistory = false), (showHints = false)"
         >
           <MessagesSquareIcon aria-hidden="true" />
           <span
@@ -2606,8 +2697,9 @@ const keyKinds = computed(() =>
             :group-styles="frameKey.groupStyles"
             :group-colours="frameKey.groupColours"
             :line-styles="flowView ? [] : LINE_STYLES.filter((style) => links.some((link) => link.line === style))"
+            :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" />
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
           <CanvasToolDrop @drop="onToolDropped" />
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />
@@ -2837,7 +2929,7 @@ const keyKinds = computed(() =>
       <CommentsPanel v-if="showComments" class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[30vh]" :comments="comments" />
       <!-- The steps of a flow (J13), in the corner the history and the comments take when they are open. -->
       <FlowSteps
-        v-if="flowView && !showHistory && !showComments"
+        v-if="flowView && !showHistory && !showComments && !showHints"
         ref="flowSteps"
         class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :steps="shownSteps"
@@ -2850,6 +2942,16 @@ const keyKinds = computed(() =>
         @move="(step: string, position: number) => dispatch({ type: 'flowStepMoved', view: viewId, step, position })"
         @remove="(step: string) => dispatch({ type: 'flowStepRemoved', view: viewId, step })"
         @play="play"
+      />
+      <HintsPanel
+        v-if="showHints"
+        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        :hints="notationHints"
+        :rule-sets="hintRuleSets"
+        :locked="locked"
+        @go="showHint"
+        @ignore="(hint: Hint) => dispatch({ type: 'hintIgnored', hint: hintKey(hint) })"
+        @switch="(ruleSet: string, on: boolean) => dispatch({ type: 'hintsSwitched', ruleSet, on })"
       />
       <HistoryPanel
         v-if="showHistory"

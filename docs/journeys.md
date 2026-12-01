@@ -170,6 +170,12 @@ in the Cloudflare build: the relay is the server, or the Worker.
     ("places", `1..*` at the target); then give that association `1` and a hollow diamond at the
     source and the role "orders" at the target. Give "Customer" the attribute `email: String`.
     Read the diagram, export Mermaid, then make "Order" and the generalization nothing in UML.
+20. Through MCP, add the software systems "Online Shop" and "Logging", connected ("Logs to").
+    Tag "Online Shop" "Team A" and "Logging" "Platform" in the group "Ownership"; read the
+    workspace. Rename "Team A" to "Storefront" and look through the perspective "Ownership" in
+    the app; take the tag off "Online Shop", delete "Platform", rename the group to "Team" and
+    delete it. Open "Online Shop", leave "Logging" off its view, read the diagram, and show
+    "Logging" again.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -205,7 +211,14 @@ relationships behind each count. A box that is not there is an error. An agent's
 a person's: `uml` on `add_box`, `edit_box`, `add_relationship` and `edit_relationship` (`null`
 takes it off), `set_view_notation` for the view's notation; an unknown metaclass is refused, the
 cards and lines are drawn as UML draws them, the diagram it reads has the `uml` data and the
-notation, and its Mermaid is a class diagram.
+notation, and its Mermaid is a class diagram. An agent's tags (J12) are a person's: `tag_box`
+makes the group and the tag by their names and answers with the box's tags, `read_workspace`
+lists `tag_groups` with their tags' IDs and each box its `tags`, `untag_box`, `rename_tag`,
+`delete_tag`, `rename_tag_group` and `delete_tag_group` change them, and the badges of a
+perspective follow at once. Focus, hiding and the perspective are the reader's and no tool. It
+leaves a card the diagram brings by itself off a view (J94, `leave_off_view`; a part of the
+opened box is refused), `read_diagram` lists `left_off`, and `show_on_view_again` brings it
+back.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -274,17 +287,39 @@ the found card comes to the middle of the canvas, at the zoom the diagram has. I
 part of the name is enough, capitals do not matter); a text that fits nothing says "No object
 found."; Escape closes the search.
 
-## J12 Tag overlay
+## J12 Tags and perspectives
 
-Test: `apps/web/e2e/j12-tag-overlay.spec.ts`
+Test: `apps/web/e2e/j12-tags-and-perspectives.spec.ts`
 
-1. Open the app and add the software systems "Online Shop" and "Payment Service".
-2. Tag "Payment Service" with a new tag "PCI" in a new group "Compliance".
+1. Open the app and add the software systems "Online Shop" and "Payment Service", connected.
+2. Tag "Payment Service" with a new tag "PCI" in a new group "Compliance" ("Tags" on its card).
 3. Focus on the tag "PCI", then leave the focus.
-4. Hide the tag "PCI".
+4. Hide the tag "PCI"; reload; show it again.
+5. In another workspace, add "Warehouse" too; tag "Online Shop" "Team A" and "Payment Service"
+   "Team B", both in the group "Ownership", and "Payment Service" "PCI" in "Compliance". Tag
+   "Online Shop" "Team B"; undo.
+6. Pick the perspective "Ownership"; export the SVG; reload.
+7. Rename "Team A" to "Storefront" and delete the group "Compliance" in the panel; undo. Switch
+   the perspective off.
 
-Expected: with the focus only "Payment Service" is shown; with the tag hidden only "Online Shop"
-is shown.
+Expected: tags are model data (C4 book, ch. 12: perspectives, after Woods and Rozanski). A tag
+stands in a group; a box has at most one tag of a group, as a perspective shows one value of its
+group on a card ("Ownership: Team A"): another tag of the group takes the place of the one it had.
+The card's "Tags" opens its form ("Tags of Payment Service"): the tags it has, each to take off,
+and "Tag group" and "Tag name", which offer those there are and make new ones. Tagging, taking a
+tag off, renaming and deleting a tag or a group are changes of the workspace: in the history
+("Tagged "Payment Service" PCI (Compliance)"), undone like any, kept over a reload and seen by
+whoever shares it. The panel "Tags and perspectives" (its button is among the controls of the
+view) lists the groups with their tags and how many boxes have each. "Focus PCI" shows only the
+boxes with that tag, "Hide PCI" hides them; a line to a box that is not shown goes with it.
+"Perspective Ownership" puts on every card its tag of the group as a badge, with the tooltip
+"Perspective: Ownership - Team A", fades the cards without one, and the key says "Perspective:
+Ownership", each tag with its colour and "No tag of Ownership". Focus, hide and the perspective
+are the reader's settings, kept in this browser for the workspace like the lock (J66): no change
+of the workspace, on every view until switched off. Without a perspective the cards show no tags.
+The SVG and PNG draw what is shown, badges and key included. An agent tags and untags boxes and
+renames and deletes tags and groups (J7); `read_workspace` lists the groups with their tags and
+each box its tags.
 
 ## J13 Tell a flow
 
@@ -1092,8 +1127,9 @@ Test: `apps/web/e2e/j51-several-views.spec.ts`
 6. On the Overview add a view "Team map" without cards, add the existing "Online Shop" to it;
    add a person on the first view.
 8. In a fresh app: "Customer" to "Online Shop" ("Buys from"); open "Online Shop", add "Web App"
-   and "API" and press Delete on "Customer". Add the view "Deployment" with the cards of this
-   view, delete "API" there and press Delete on "Customer", then add "Queue" and delete it. On
+   and "API" and press Delete on "Customer", then "Cancel". Add the view "Deployment" with the
+   cards of this view, delete "API" there and press Delete on "Customer", then "Leave off"; add
+   "Queue" and delete it. On
    "Structure" delete "Web App", press "Delete" where it asks, and undo.
 
 Expected: every box, and the Overview, starts with one view, "Structure". An added view has a
@@ -1111,9 +1147,9 @@ Delete deletes an object on the first view of the box it is a part of (the Overv
 no box), from every view; as it stands on another view too, it asks first (J88): "Takes it off
 1 view." On any other view it takes the card off that view only: in step 8
 "API" stays on "Structure" and "Deployment" is offered it again; "Queue", which stood on no
-other view of its box, is deleted with its card. A card outside the frame stays, on every view
-of the box ("Customer" on "Structure" and on "Deployment"), and an error card (J50) says "Cards
-outside the frame are deleted on their own diagram, not here."
+other view of its box, is deleted with its card. A card outside the frame is never deleted
+there: Delete asks "Leave "Customer" off this view?" (J94); "Cancel" keeps it, "Leave off" takes it
+off that view only ("Deployment"), and "Structure" keeps it.
 
 ## J52 Frames that hold cards
 
@@ -2243,3 +2279,34 @@ box (or another kind C4 has no diagram for) the title is the box's name alone: "
 heading over the canvas says it so; the breadcrumb and the tabs keep their short names. The SVG
 and PNG, Mermaid's `title` and D2's title say the same. An agent reads the type and the title
 with `read_diagram` (J7).
+
+## J94 Leave a neighbour off a diagram, not shown for brevity
+
+Test: `apps/web/e2e/j94-not-shown-for-brevity.spec.ts`
+
+1. Open the app, add the person "Customer" and the software systems "Online Shop", "Logging" and
+   "Auditing"; connect "Customer" to "Online Shop" ("Buys from"), "Online Shop" to "Logging" ("Logs
+   to") and to "Auditing" ("Audits with"). Open "Online Shop", add the containers "Web App" and
+   "API" and connect "API" to "Auditing" ("Writes audit records to").
+2. Delete "Logging", which stands around the frame by itself, and press "Leave off". Delete "Web
+   App" (a part); undo.
+3. Reload, go to the Overview and open "Online Shop" again.
+4. Press "Leave off this view" on "Auditing". Export the SVG.
+5. Press "Logging" in the note; undo.
+6. In another workspace, on the Overview, leave "Logging" off, open "Online Shop", go back and show
+   "Logging" again.
+
+Expected: as the C4 book asks (ch. 12, "not shown for brevity"), a card a diagram brings by
+itself (what stands around the frame of a box, J40, J81; a box of the Overview's first view) can
+be left off a view: "Leave off this view" on its card, and Delete on a card outside the frame
+asks "Leave "Logging" off this view?" instead of the error card it gave before. A part of the
+opened box keeps its delete (J51, J88). The view remembers what it leaves off (`View.leftOff`):
+it never brings it back, draws none of its connections there (not to the frame either, so no "Not
+yet to a part"), and gives no hint about it (J87). The box itself stays in the model and on its
+other views. A note on the canvas, beside the key, says "Not shown for brevity: Logging, Auditing";
+a name pressed there shows it again where the diagram puts it ("Show Logging again"). Leaving off
+and showing again are changes of the workspace ("Left "Auditing" off "Online Shop", not shown for
+brevity", "Showed "Logging" again on "Online Shop""): undone like any, kept over a reload, seen by
+whoever shares it. "Add existing object" puts a card that was left off back by hand. The SVG and
+PNG carry the note. An agent leaves cards off a view and shows them again (J7); `read_diagram`
+lists what the view leaves off.

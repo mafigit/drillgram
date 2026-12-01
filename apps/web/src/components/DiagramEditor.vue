@@ -21,6 +21,7 @@ import {
   Trash2Icon,
   GroupIcon,
   Grid3x3Icon,
+  TagsIcon,
   XIcon,
   UngroupIcon,
   Undo2Icon,
@@ -69,6 +70,9 @@ import {
   liftedLabel,
   placeableObjects,
   reachesCard,
+  canLeaveOff,
+  taggedWith,
+  tagsOf,
   viewTitle,
   viewsOf,
   diagramTitle,
@@ -113,6 +117,10 @@ import ImportMenu from './ImportMenu.vue'
 import ExampleCatalogue from './ExampleCatalogue.vue'
 import HistoryPanel from './HistoryPanel.vue'
 import HintsPanel from './HintsPanel.vue'
+import TagsPanel from './TagsPanel.vue'
+import type { ShownTagGroup } from './TagsPanel.vue'
+import TagForm from './TagForm.vue'
+import { hiddenByLens, knownTags, tagColour, useTagLens } from '../composables/useTagLens'
 import { useHints } from '../composables/useHints'
 import IconPicker from './IconPicker.vue'
 import ObjectSearch from './ObjectSearch.vue'
@@ -233,6 +241,66 @@ watch(viewId, () => {
   comments.placing.value = false
   comments.opened.value = undefined
 })
+
+// Tags and perspectives (J12): the tags are the workspace's; the focus, the hidden tags and the
+// perspective are the reader's (useTagLens), kept in this browser and on every view until
+// switched off. A box the focus or a hidden tag leaves out is not drawn, nor its lines.
+const tagLens = useTagLens(workspaceKey)
+const showTags = ref(false)
+/** The boxes the reader's focus and hidden tags leave out, on every view. */
+const hiddenByTags = computed(() => {
+  const lens = tagLens.value
+  if (lens.focus.length === 0 && lens.hidden.length === 0) return new Set<string>()
+  const known = knownTags(workspace.value)
+  return new Set(workspace.value.model.objects.filter((o) => hiddenByLens(lens, o.tags, known)).map((o) => o.id))
+})
+/** The group of tags of the perspective the reader looks through, while it is there. */
+const perspectiveGroup = computed(() => workspace.value.tags?.find((group) => group.id === tagLens.value.perspective))
+/** A box's badge under the perspective: its tag of the group, in that tag's colour. */
+function badgeOf(objectId: string) {
+  const group = perspectiveGroup.value
+  const tag = group && tagsOf(workspace.value, objectId).find((each) => each.group.id === group.id)?.tag
+  return group && tag ? { group: group.name, tag: tag.name, colour: tagColour(group, tag.id) } : undefined
+}
+/** Put a tag in a list of the lens, or take it out. */
+function toggleTag(list: 'focus' | 'hidden', tagId: string) {
+  const now = tagLens.value[list]
+  tagLens.value = { ...tagLens.value, [list]: now.includes(tagId) ? now.filter((id) => id !== tagId) : [...now, tagId] }
+}
+function togglePerspective(groupId: string) {
+  const { perspective, ...rest } = tagLens.value
+  tagLens.value = perspective === groupId ? rest : { ...rest, perspective: groupId }
+}
+/** The groups of tags as the panel lists them, each tag with how many boxes carry it. */
+const tagGroups = computed<ShownTagGroup[]>(() =>
+  (workspace.value.tags ?? []).map((group) => ({
+    id: group.id,
+    name: group.name,
+    tags: group.tags.map((tag) => ({ id: tag.id, name: tag.name, boxes: taggedWith(workspace.value, tag.id).length, colour: tagColour(group, tag.id) })),
+  })),
+)
+// The tags of one box: its card's "Tags" opens them where it was pressed.
+const tagsOfBox = ref<{ id: string; at: Point }>()
+const tagFormStyle = computed(() => {
+  const at = tagsOfBox.value?.at
+  if (!at) return undefined
+  const [width, height] = [300, 260]
+  const within = (value: number, room: number) => Math.max(8, Math.min(value, room - 8))
+  return { left: `${within(at.x + 8, window.innerWidth - width)}px`, top: `${within(at.y - 40, window.innerHeight - height)}px` }
+})
+const boxTags = computed(() =>
+  tagsOfBox.value ? tagsOf(workspace.value, tagsOfBox.value.id).map(({ group, tag }) => ({ id: tag.id, name: tag.name, group: group.name })) : [],
+)
+const offeredTags = computed(() => (workspace.value.tags ?? []).map((group) => ({ name: group.name, tags: group.tags.map((tag) => tag.name) })))
+function tagBox(group: string, tag: string) {
+  const id = tagsOfBox.value?.id
+  tagsOfBox.value = undefined
+  if (id !== undefined) dispatch({ type: 'objectTagged', object: id, group, tag })
+}
+
+// Not shown for brevity (J94): what the open view leaves off, named in a note beside the key.
+const leftOff = computed(() => (view.value.leftOff ?? []).map((id) => ({ id, name: objectName(id) })))
+
 const kinds = computed(() => KINDS)
 const trail = computed(() => breadcrumb(workspace.value, viewId.value))
 const title = computed(() => viewTitle(workspace.value, viewId.value))
@@ -957,6 +1025,8 @@ provide(CANVAS_ACTIONS, {
   edit: startEditing,
   copy: (objectId) => copyCards([objectId]),
   whereUsed: showUsages,
+  tags: (objectId, at) => locked.value || (tagsOfBox.value = { id: objectId, at }),
+  leaveOff: (objectId) => dispatch({ type: 'cardsLeftOff', view: viewId.value, objects: [objectId] }),
   detach: (noteId) => locked.value || dispatch({ type: 'noteDetached', view: viewId.value, note: noteId }),
   fillObject: (objectId, colour) => locked.value || dispatch({ type: 'objectFilled', object: objectId, ...(colour && { colour }) }),
   resize: (objectId, box) => resizeCardTo(objectId, box),
@@ -1016,7 +1086,10 @@ function rebuildNodes() {
     return on === undefined ? undefined : names.get(on)
   }
   nodes.value = workspace.value.model.objects
-    .filter((object) => Object.hasOwn(view.value.positions, object.id) && !(notesHidden.value && isStickyNote(object)))
+    .filter(
+      (object) =>
+        Object.hasOwn(view.value.positions, object.id) && !(notesHidden.value && isStickyNote(object)) && !hiddenByTags.value.has(object.id),
+    )
     .map((object) => ({
       id: object.id,
       type: 'object',
@@ -1045,10 +1118,14 @@ function rebuildNodes() {
         icons: object.icons ?? (object.kind === 'code' ? [languageIcon(object.technology)].filter((icon) => icon !== undefined) : []),
         stuckOn: stuckOn(object.id),
         ...(object.fill && { fill: object.fill }),
+        // A perspective (J12) puts the box's tag of its group on the card.
+        ...(perspectiveGroup.value && { perspective: badgeOf(object.id) }),
+        // A card the diagram brings by itself can be left off the view (J94).
+        leavable: canLeaveOff(workspace.value, viewId.value, object.id),
       },
     }))
 }
-watch([workspace, viewId, notesHidden], rebuildNodes, { immediate: true })
+watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup], rebuildNodes, { immediate: true })
 
 // The boundary: inside an object (a system's Container diagram, a container's Component diagram)
 // the object itself is not a card but a frame around its parts, with its name on it, as C4 draws
@@ -2164,7 +2241,9 @@ const links = computed(() => {
     uml: undefined,
     lifted: false,
   }))
-  return [...own, ...lifted, ...steps]
+  // A box the reader's tags leave out goes with its lines (J12).
+  const out = hiddenByTags.value
+  return [...own, ...lifted, ...steps].filter((link) => !out.has(link.from) && !out.has(link.to))
 })
 
 // Routes: the layout engine lays every connector around the cards, for the places the cards have
@@ -2295,7 +2374,22 @@ const faded = computed(() => {
   const cards = selected.size === 0 ? [] : nodes.value.map((n) => n.id).filter((id) => !clear.has(id))
   return { cards: new Set(cards), edges, flowing }
 })
-provide(CANVAS_FADED, computed(() => faded.value.cards))
+/** Under a perspective (J12) the cards without a tag of its group fade; sticky notes are no boxes to tag. */
+const perspectiveFaded = computed(() =>
+  perspectiveGroup.value === undefined ? new Set<string>() : new Set(nodes.value.filter((n) => n.data.perspective === undefined && !isStickyNote(n.data)).map((n) => n.id)),
+)
+provide(CANVAS_FADED, computed(() => (perspectiveFaded.value.size === 0 ? faded.value.cards : new Set([...faded.value.cards, ...perspectiveFaded.value]))))
+/** What the key says of the perspective: its group, the tags on the view with their colours, and whether a card fades. */
+const perspectiveKey = computed(() => {
+  const group = perspectiveGroup.value
+  if (!group) return undefined
+  const shown = new Set(nodes.value.map((n) => n.data.perspective?.tag))
+  return {
+    group: group.name,
+    tags: group.tags.filter((tag) => shown.has(tag.name)).map((tag) => ({ name: tag.name, colour: tagColour(group, tag.id) })),
+    untagged: perspectiveFaded.value.size > 0,
+  }
+})
 
 const edges = computed<ConnectionEdge[]>(() => {
   const name = new Map(workspace.value.model.objects.map((o) => [o.id, o.name]))
@@ -2351,9 +2445,31 @@ const selectedGrouped = computed(() => selected.value.some((id) => view.value.gr
 // what goes with it (J88), counted from the delete itself.
 const deleting = ref<{ cards: string[]; title: string; text: string }>()
 
+// Inside a box a card from outside its frame is not deleted there: Delete offers to leave it off
+// this view, not shown for brevity (J94). Parts selected with it are deleted after.
+const leaving = ref<{ cards: string[]; rest: string[]; title: string }>()
+
 function removeSelected() {
   const cards = selected.value
   if (cards.length === 0 || locked.value) return
+  const off = view.value.scope === undefined ? [] : cards.filter((id) => canLeaveOff(workspace.value, viewId.value, id))
+  if (off.length > 0) {
+    const title = off.length === 1 ? `Leave "${objectName(off[0]!)}" off this view?` : `Leave ${off.length} cards off this view?`
+    leaving.value = { cards: off, rest: cards.filter((id) => !off.includes(id)), title }
+    return
+  }
+  return removeCardsOf(cards)
+}
+
+function confirmLeaveOff() {
+  const asked = leaving.value
+  leaving.value = undefined
+  if (!asked) return
+  dispatch({ type: 'cardsLeftOff', view: viewId.value, objects: asked.cards })
+  if (asked.rest.length > 0) return removeCardsOf(asked.rest)
+}
+
+function removeCardsOf(cards: string[]) {
   const impact = deletionImpact(workspace.value, viewId.value, cards)
   const text = impactText(impact, cards.length)
   if (text !== undefined && (impact.views > 0 || impact.steps > 0)) {
@@ -2407,11 +2523,23 @@ function movesCards(before: typeof view.value, after: typeof view.value): boolea
 // The minimap stands in the top right corner, over the canvas. A card that is added or comes
 // into a newly opened diagram under it counts as out of sight: the view then fits itself.
 // On a flow (J13) the list of its steps takes that corner.
-const minimapShown = computed(() => nodes.value.length > 0 && !showHistory.value && !showComments.value && !showHints.value && !usagesShown.value && !flowView.value)
+const minimapShown = computed(
+  () => nodes.value.length > 0 && !showHistory.value && !showComments.value && !showHints.value && !usagesShown.value && !flowView.value && !showTags.value,
+)
 // The history, the comments and the hints take the corner of "Where used" (J88); a box that is gone takes its panel along.
 watch([showHistory, showComments, showHints, usagesShown], ([history, comments, hints, usages]) => {
   if (history || comments || hints || !usages) usagesOf.value = undefined
+  // And the corner of the tags (J12).
+  if (history || comments || hints || usages) showTags.value = false
 })
+watch(showTags, (shown) => {
+  if (!shown) return
+  showHistory.value = false
+  showComments.value = false
+  showHints.value = false
+  usagesOf.value = undefined
+})
+watch(viewId, () => (tagsOfBox.value = undefined))
 /** The list of a flow's steps with the space around it, in px of the screen, as it is now: as the minimap's room. */
 const flowStepsSize = useElementSize(() => flowSteps.value?.$el as HTMLElement | undefined, undefined, { box: 'border-box' })
 const flowStepsRoom = computed(() => {
@@ -2646,7 +2774,9 @@ function exportScene(): Scene {
   return {
     title: fullTitle.value,
     file: title.value,
-    cards: nodes.value.map((node) => ({ ...box(node.id), ...node.data })),
+    cards: nodes.value.map((node) => ({ ...box(node.id), ...node.data, ...(perspectiveFaded.value.has(node.id) && { faded: true }) })),
+    // What the view leaves off, not shown for brevity (J94).
+    ...(leftOff.value.length > 0 && { leftOff: leftOff.value.map((each) => each.name) }),
     connectors,
     tethers: tethers.value.map(({ from, to }) => ({ from, to })),
     boundary: boundary.value,
@@ -2704,6 +2834,7 @@ const diagramKey = computed((): DiagramKey => {
     lifted: lines.some((link) => link.lifted),
     ...(count && { instances: count }),
     uml: umlKey.value,
+    ...(perspectiveKey.value && { perspective: perspectiveKey.value }),
   }
 })
 const keyEntries = computed(() => keyList(diagramKey.value))
@@ -2996,6 +3127,9 @@ const umlKey = computed(() => {
             :editable="!locked"
             :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
             @mean="mean"
+            :left-off="leftOff"
+            :locked="locked"
+            @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
           <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :open-whole="openWhole">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
@@ -3026,6 +3160,18 @@ const umlKey = computed(() => {
             >
               <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
               <span v-if="notationHints.length > 0">{{ notationHints.length }}</span>
+            </Button>
+            <!-- Tags and perspectives (J12): the reader's settings, so also when locked and in the viewer. -->
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Tags and perspectives"
+              title="Tags and perspectives: focus on a tag, hide one, or look through a group of them"
+              :aria-pressed="showTags"
+              :class="{ 'bg-accent': showTags || tagLens.focus.length > 0 || tagLens.hidden.length > 0 || perspectiveGroup !== undefined }"
+              @click="showTags = !showTags"
+            >
+              <TagsIcon aria-hidden="true" />
             </Button>
           </CanvasControls>
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
@@ -3277,9 +3423,25 @@ const umlKey = computed(() => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <!-- Leaving a card off the view, not shown for brevity (J94): what Delete offers outside the frame. -->
+      <Dialog :open="leaving !== undefined" @update:open="(open: boolean) => open || (leaving = undefined)">
+        <DialogContent v-if="leaving" class="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{{ leaving.title }}</DialogTitle>
+            <DialogDescription>
+              A card outside the frame is deleted on its own diagram. Here it can be left off, not shown for brevity: the view
+              says so in a note and no longer brings it. Undo brings it back.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" @click="leaving = undefined">Cancel</Button>
+            <Button @click="confirmLeaveOff">Leave off</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <!-- The steps of a flow (J13), in the corner the history and the comments take when they are open. -->
       <FlowSteps
-        v-if="flowView && !showHistory && !showComments && !showHints && !usagesShown"
+        v-if="flowView && !showHistory && !showComments && !showHints && !usagesShown && !showTags"
         ref="flowSteps"
         class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :steps="shownSteps"
@@ -3292,6 +3454,24 @@ const umlKey = computed(() => {
         @move="(step: string, position: number) => dispatch({ type: 'flowStepMoved', view: viewId, step, position })"
         @remove="(step: string) => dispatch({ type: 'flowStepRemoved', view: viewId, step })"
         @play="play"
+      />
+      <TagsPanel
+        v-if="showTags"
+        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        :groups="tagGroups"
+        :focus="tagLens.focus"
+        :hidden="tagLens.hidden"
+        :perspective="perspectiveGroup?.id"
+        :locked="locked"
+        @focus="(tag: string) => toggleTag('focus', tag)"
+        @hide="(tag: string) => toggleTag('hidden', tag)"
+        @perspective="togglePerspective"
+        @clear="tagLens = { focus: [], hidden: [] }"
+        @rename-tag="(tag: string, name: string) => dispatch({ type: 'tagRenamed', tag, name })"
+        @remove-tag="(tag: string) => dispatch({ type: 'tagRemoved', tag })"
+        @rename-group="(group: string, name: string) => dispatch({ type: 'tagGroupRenamed', group, name })"
+        @remove-group="(group: string) => dispatch({ type: 'tagGroupRemoved', group })"
+        @close="showTags = false"
       />
       <HintsPanel
         v-if="showHints"
@@ -3382,6 +3562,21 @@ const umlKey = computed(() => {
               edit
               @add="commitEditing"
               @cancel="editing = undefined"
+            />
+          </div>
+        </div>
+      </Teleport>
+
+      <Teleport to="body">
+        <div v-if="tagsOfBox" class="fixed inset-0 z-50" @pointerdown.self="tagsOfBox = undefined">
+          <div class="float-panel bg-popover text-popover-foreground absolute rounded-2xl border shadow-xl" :style="tagFormStyle">
+            <TagForm
+              :name="objectName(tagsOfBox.id)"
+              :tags="boxTags"
+              :groups="offeredTags"
+              @add="tagBox"
+              @remove="(tag: string) => tagsOfBox && dispatch({ type: 'objectUntagged', object: tagsOfBox.id, tag })"
+              @close="tagsOfBox = undefined"
             />
           </div>
         </div>

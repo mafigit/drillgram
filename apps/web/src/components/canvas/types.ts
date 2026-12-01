@@ -29,6 +29,10 @@ export type ObjectNode = Node<
     instances?: string
     /** What it is in UML (J89): drawn as UML draws a classifier, with its compartments. */
     uml?: UmlElement
+    /** Under a perspective (J12): its tag of the perspective's group, as a badge in that tag's colour. */
+    perspective?: { group: string; tag: string; colour: LineColour }
+    /** The diagram brings it by itself, so it can be left off the view, not shown for brevity (J94). */
+    leavable?: boolean
   },
   'object'
 >
@@ -75,6 +79,10 @@ export interface CanvasActions {
   copy: (objectId: string) => void
   /** Show where an object is used (J88): its views, connections, flows and deployment. */
   whereUsed: (objectId: string) => void
+  /** Open the tags of an object (J12), at a point of the screen. */
+  tags: (objectId: string, at: { x: number; y: number }) => void
+  /** Leave a card off the open view, not shown for brevity (J94). */
+  leaveOff: (objectId: string) => void
   /** Take a sticky note off the card it is stuck on. */
   detach: (noteId: string) => void
   /** Fill an object's card with a colour; none: the theme's card again. */

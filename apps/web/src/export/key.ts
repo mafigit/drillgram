@@ -51,6 +51,8 @@ export interface DiagramKey {
   instances?: string
   /** UML's notation (J89), on the canvas: classifiers, the kinds of relationship, multiplicities. */
   uml?: { classifiers: boolean; abstract: boolean; relationships: readonly UmlKeyRelationship[]; multiplicities: boolean }
+  /** The perspective the reader looks through (J12): its group, its tags on the diagram, and whether a card fades for having none. */
+  perspective?: { group: string; tags: readonly { name: string; colour: LineColour }[]; untagged: boolean }
 }
 
 /** How an entry is drawn, the same on the canvas and in the export. */
@@ -70,6 +72,10 @@ export type KeySign =
   | { type: 'shape'; shape: BoxShape }
   | { type: 'note' }
   | { type: 'instances'; count: string }
+  /** A perspective's name (J12), its tags' badges, and a card faded for having no tag of its group. */
+  | { type: 'perspective' }
+  | { type: 'badge'; colour: LineColour }
+  | { type: 'untagged' }
 
 export interface KeyEntry {
   /** What a meaning is kept under (`Workspace.key`): the same entry on every view has the same ID. */
@@ -123,5 +129,13 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   if (key.toFrame) entries.push({ id: 'to-frame', words: 'Not yet to a part', sign: { type: 'line', colour: 'destructive' } })
   // A flow (J13): its lines are its steps, each said with its number.
   if (key.steps) entries.push({ id: 'step', words: STEP_KEY, sign: { type: 'line' } })
+  // A perspective (J12): its name, each tag's badge, and the cards without one, faded.
+  const perspective = key.perspective
+  if (perspective) {
+    const group = slug(perspective.group)
+    entries.push({ id: `perspective:${group}`, words: `Perspective: ${perspective.group}`, sign: { type: 'perspective' } })
+    for (const tag of perspective.tags) entries.push({ id: `tag:${group}:${slug(tag.name)}`, words: tag.name, sign: { type: 'badge', colour: tag.colour } })
+    if (perspective.untagged) entries.push({ id: `untagged:${group}`, words: `No tag of ${perspective.group}`, sign: { type: 'untagged' } })
+  }
   return entries
 }

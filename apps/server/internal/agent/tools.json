@@ -1,7 +1,7 @@
 [
   {
     "name": "read_diagram",
-    "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. title is the C4 title, type and scope (\"Container View: Shop\"); view.diagram_type the C4 diagram type read off what the view shows (none inside a plain box). key lists the entries of its key (every kind, shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.",
+    "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. left_off lists the boxes the view leaves off, not shown for brevity; each box lists its tag IDs (tags). title is the C4 title, type and scope (\"Container View: Shop\"); view.diagram_type the C4 diagram type read off what the view shows (none inside a plain box). key lists the entries of its key (every kind, shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -18,7 +18,7 @@
   },
   {
     "name": "read_workspace",
-    "description": "List all boxes, relationships and views in this workspace; a view of kind flow lists its steps. Use the returned IDs in editing tools. A box deployed in deployment nodes lists them all in deployed_in.",
+    "description": "List all boxes, relationships and views in this workspace; a view of kind flow lists its steps. tag_groups lists the groups of tags with their tags; each box lists its tag IDs (tags); a view lists the box IDs it leaves off (left_off). A box deployed in deployment nodes lists them all in deployed_in. Use the returned IDs in editing tools.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1006,6 +1006,249 @@
       },
       "required": [
         "note_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "tag_box",
+    "description": "Tag a box with a tag of a group, both by name (e.g. group Ownership, tag Team A); a group or tag that does not exist yet is created. A box has at most one tag per group: the tag replaces its tag of that group. Readers can focus on, hide, or look through a group of tags as a perspective in the editor.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "box_id",
+        "group",
+        "tag"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "untag_box",
+    "description": "Take a tag off a box by the tag ID (read_workspace lists tag_groups with their tag IDs). The tag itself stays.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "tag_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "box_id",
+        "tag_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "rename_tag",
+    "description": "Rename a tag by ID. A group cannot have two tags of the same name.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "tag_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "tag_id",
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "delete_tag",
+    "description": "Delete a tag by ID, from every box. The change can be undone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "tag_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "tag_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "rename_tag_group",
+    "description": "Rename a group of tags by ID. Two groups cannot have the same name.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "group_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "group_id",
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "delete_tag_group",
+    "description": "Delete a group of tags by ID, with its tags, from every box. The change can be undone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "group_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "group_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "leave_off_view",
+    "description": "Leave boxes off the visible view, \"not shown for brevity\" (C4): boxes the diagram brings by itself, i.e. any box outside the frame of the opened box, or a top-level box on the Overview's first view. The view remembers them, does not bring them back, draws none of their relationships and says so in a note. The boxes stay in the workspace. Parts of the opened box are deleted with delete_boxes instead.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_ids": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "required": [
+        "box_ids"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "show_on_view_again",
+    "description": "Show a box that was left off the visible view again (read_diagram lists left_off), where the diagram puts it.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "box_id"
       ]
     },
     "annotations": {

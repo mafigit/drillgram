@@ -49,8 +49,24 @@ Project started 2026-11-03.
   Delete takes a card off an added view only (`removeCards`, the event
   `cardsRemoved`): the object is deleted on the first view of its box, or with its last card on
   the views of its box. Inside a box, a card from outside its frame is neither deleted nor
-  taken off. Not yet: taking a card off the first view only, and taking an outside card off a
-  view (but the card of a container deployed in a deployment node, J83).
+  taken off; Delete there offers to leave it off that view instead (J94).
+- Not shown for brevity (J94, 2026-12-01, C4 book ch. 12): a card the diagram brings by itself (a
+  neighbour around the frame of a box, on any of its views; a box of the Overview's first view)
+  can be left off a view: "Leave off this view" on the card, or Delete on a card outside the
+  frame, which asks first. The view keeps the list (`View.leftOff`, events `cardsLeftOff` and
+  `cardShownAgain`), `syncView` never brings it back, none of its connections is drawn there,
+  and no hint is given about it. A note beside the key ("Not shown for brevity: Logging") names
+  them; a name pressed there shows it again. The SVG and PNG carry the note. Gaps:
+  [C4](../docs/agents/c4.md#open-gaps).
+- Tags and perspectives (J12, 2026-12-01): boxes carry tags in groups (`Workspace.tags`,
+  `ModelObject.tags`, `packages/model/src/diagram/tags.ts`), at most one tag of a group per box
+  (a perspective shows one value of its group). "Tags" on a card opens `TagForm.vue`; the
+  panel "Tags and perspectives" (`TagsPanel.vue`, its button among the controls of the view)
+  renames and deletes tags and groups, all events (`objectTagged`, `objectUntagged`,
+  `tagRenamed`, `tagRemoved`, `tagGroupRenamed`, `tagGroupRemoved`). Focus on a tag, hide a
+  tag and the perspective (a badge with the box's tag of the group on every card, the rest
+  faded, explained in the key and drawn in the export) are the reader's settings
+  (`useTagLens.ts`, in this browser per workspace, on every view), no change of the workspace.
 - Flows (J13, 2026-11-30): C4's dynamic diagram as a view of its own (`View.flow`), added with
   "New flow" beside the tabs of the Overview or of any box; its tab has a sign of its own. Each
   step goes along a connection of the model (`FlowStep`: connection, text, technology, reverse
@@ -581,7 +597,7 @@ Project started 2026-11-03.
   MCP client can be paired with the open workspace. The relay is the Worker or the server
   (`/mcp`), with the same answers (`architecture.md`, "Server").
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
-  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
+  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`). It tags boxes (J12: `tag_box`, `untag_box`, `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`; `read_workspace` gives `tag_groups`) and leaves cards off a view (J94: `leave_off_view`, `show_on_view_again`; `read_diagram` gives `left_off`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the workspace's change log. See [operations](operations.md#connect-an-mcp-client).
   While a client is connected the window glows at its edge, stronger while a tool call runs
   (`AgentPresence.vue` in `App.vue`), and the router asks before the workspace is left, which

@@ -431,6 +431,13 @@
   transition: opacity 120ms;
 }
 
+/* A perspective's badge (J12): the tag's colour, light, with its name in the page's ink. */
+.perspective-badge {
+  border: 1px solid var(--badge-colour);
+  background: color-mix(in oklch, var(--badge-colour) 22%, var(--card));
+  color: var(--card-foreground);
+}
+
 .vue-flow__node:has(.is-faded) {
   opacity: 0.25;
 }

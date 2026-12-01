@@ -771,6 +771,58 @@ test('J7 An agent reads a diagram\'s type, title and key, and says what an entry
   }
 })
 
+test('J7 An agent tags boxes and leaves a card off a view, not shown for brevity', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const shop = await call('add_box', { name: 'Online Shop', kind: 'softwareSystem' })
+    const logging = await call('add_box', { name: 'Logging', kind: 'softwareSystem' })
+    await call('add_relationship', { from: shop.id, to: logging.id, label: 'Logs to' })
+
+    // Tags (J12): made by name with their group, one of a group on a box; read back with their IDs.
+    expect(await call('tag_box', { box_id: shop.id, group: 'Ownership', tag: 'Team A' })).toMatchObject({
+      box_id: shop.id, tags: [{ group: 'Ownership', tag: 'Team A' }],
+    })
+    await call('tag_box', { box_id: logging.id, group: 'Ownership', tag: 'Platform' })
+    const workspace = await call('read_workspace')
+    const [ownership] = workspace.tag_groups as { id: string; name: string; tags: { id: string; name: string }[] }[]
+    expect(ownership).toMatchObject({ name: 'Ownership', tags: [{ name: 'Team A' }, { name: 'Platform' }] })
+    const [teamA, platform] = ownership!.tags
+    expect(workspace.boxes).toContainEqual(expect.objectContaining({ id: shop.id, tags: [teamA!.id] }))
+    await call('rename_tag', { tag_id: teamA!.id, name: 'Storefront' })
+    await editor.perspective('Ownership')
+    await expect(editor.perspectiveBadge('Online Shop')).toHaveText('Storefront')
+    await call('untag_box', { box_id: shop.id, tag_id: teamA!.id })
+    await expect(editor.perspectiveBadge('Online Shop')).toHaveCount(0)
+    await call('delete_tag', { tag_id: platform!.id })
+    await expect(editor.perspectiveBadge('Logging')).toHaveCount(0)
+    await call('rename_tag_group', { group_id: ownership!.id, name: 'Team' })
+    await expect(editor.tagsPanel.getByRole('button', { name: 'Perspective Team', exact: true })).toBeVisible()
+    await call('delete_tag_group', { group_id: ownership!.id })
+    expect(await call('read_workspace')).toMatchObject({ tag_groups: [] })
+
+    // Not shown for brevity (J94): a card the diagram brings by itself is left off a view and shown again.
+    await call('open_view', { inside_box_id: shop.id })
+    await expect(editor.element('Logging')).toBeVisible()
+    await call('leave_off_view', { box_ids: [logging.id] })
+    await expect(editor.element('Logging')).toHaveCount(0)
+    await expect(editor.brevityNote).toContainText('Logging')
+    expect(await call('read_diagram')).toMatchObject({ left_off: [{ id: logging.id, name: 'Logging' }] })
+    await call('show_on_view_again', { box_id: logging.id })
+    await expect(editor.element('Logging')).toBeVisible()
+    expect(await call('read_diagram')).toMatchObject({ left_off: [] })
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 function toolCaller(client: Client) {
   return async (name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
     const response = await client.callTool({ name, arguments: args })

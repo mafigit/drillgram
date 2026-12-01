@@ -2,7 +2,7 @@
 import { computed, inject, ref } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
-import { CopyIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
+import { CopyIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, printAttribute, printOperation } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
@@ -118,6 +118,7 @@ const cornerOf = (event: MouseEvent) => {
 }
 const pickIcons = (event: MouseEvent) => actions?.pickIcons(props.id, cornerOf(event))
 const edit = (event: MouseEvent) => actions?.edit(props.id, cornerOf(event))
+const openTags = (event: MouseEvent) => actions?.tags(props.id, cornerOf(event))
 
 // Renaming: double-click the card and type. Enter or leaving the field saves, Escape does not.
 const newName = ref<string>()
@@ -351,6 +352,15 @@ function commitText() {
       class="card-instances text-muted-foreground absolute right-2 bottom-1 font-mono text-[10px] font-semibold"
       >x{{ data.instances }}</span
     >
+    <!-- A perspective (J12): the box's tag of its group, on the bottom edge of the card (a person's figure is on the top). -->
+    <span
+      v-if="data.perspective"
+      data-testid="perspective-badge"
+      class="perspective-badge pointer-events-auto absolute -bottom-3 left-1/2 z-10 max-w-[80%] -translate-x-1/2 truncate rounded-full px-2 text-[10px] leading-4 font-semibold"
+      :style="{ '--badge-colour': `var(--line-${data.perspective.colour})` }"
+      :title="`Perspective: ${data.perspective.group} - ${data.perspective.tag}`"
+      >{{ data.perspective.tag }}</span
+    >
 
     <Button
       v-if="data.opens"
@@ -404,6 +414,22 @@ function commitText() {
       </Button>
       <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Copy" title="Copy" @click.stop="actions?.copy(id)">
         <CopyIcon aria-hidden="true" />
+      </Button>
+      <!-- Tags (J12): a sticky note is no box to tag. -->
+      <Button v-if="!isNote" variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Tags" title="Tags" @click.stop="openTags">
+        <TagIcon aria-hidden="true" />
+      </Button>
+      <!-- A card the diagram brings by itself is left off this view, not shown for brevity (J94). -->
+      <Button
+        v-if="data.leavable"
+        variant="ghost"
+        size="icon-xs"
+        class="text-muted-foreground"
+        aria-label="Leave off this view"
+        title="Leave off this view: not shown for brevity, said in a note"
+        @click.stop="actions?.leaveOff(id)"
+      >
+        <EyeOffIcon aria-hidden="true" />
       </Button>
       </template>
       <!-- Where its box stands, what it is connected to, the flows through it (J88). -->

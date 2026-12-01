@@ -3,6 +3,8 @@ import {
   cardSize,
   ROOT_VIEW_ID,
   applyEvent,
+  canLeaveOff,
+  tagsOf,
   checkWorkspace,
   connectable,
   dependencyMatrix,
@@ -126,6 +128,19 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     const meanings = editor.workspace().key?.meanings ?? {}
     return keyList(editor.diagramKey()).map(({ id, words }) => ({ id, label: words, ...(meanings[id] && { meaning: meanings[id] }) }))
   }
+  /** A tag by its ID, with its group (J12). */
+  const tag = (id: string) => {
+    const group = workspace.tags?.find((item) => item.tags.some((one) => one.id === id))
+    if (!group) throw new Error(`Unknown tag: ${id}. read_workspace lists tag_groups with their tag IDs.`)
+    return group.tags.find((one) => one.id === id)!
+  }
+  const tagGroup = (id: string) => {
+    const found = workspace.tags?.find((item) => item.id === id)
+    if (!found) throw new Error(`Unknown group of tags: ${id}. read_workspace lists tag_groups.`)
+    return found
+  }
+  /** A box's tags, by group and tag name, as they are after a change. */
+  const tagsNow = (id: string) => tagsOf(editor.workspace(), id).map(({ group, tag: one }) => ({ group: group.name, group_id: group.id, tag: one.name, tag_id: one.id }))
 
   /** The steps of a flow, numbered, each with its relationship and its ends in its direction. */
   function stepsOf(of: View, ws = editor.workspace()) {
@@ -166,6 +181,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         connections: model.connections.filter(({ id }) => connections.has(id)),
         ...(view.flow && { flow: { steps: stepsOf(view, workspace) } }),
         key: keyNow(),
+        // Not shown for brevity (J94).
+        left_off: (view.leftOff ?? []).map((id) => ({ id, name: box(id).name })),
       }
     }
     case 'read_workspace':
@@ -173,7 +190,12 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         active_view_id: viewId,
         boxes: model.objects.map(deployedIn),
         relationships: model.connections,
-        views: workspace.views.map((item) => ({ ...viewSummary(item), ...(item.flow && { steps: stepsOf(item, workspace) }) })),
+        tag_groups: workspace.tags ?? [],
+        views: workspace.views.map((item) => ({
+          ...viewSummary(item),
+          ...(item.flow && { steps: stepsOf(item, workspace) }),
+          ...(item.leftOff && { left_off: item.leftOff }),
+        })),
       }
     case 'find_usages': {
       const { box_id: id } = tool.args
@@ -261,6 +283,46 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       note(tool.args.note_id)
       if (view.attached?.[tool.args.note_id] === undefined) throw new Error('That sticky note is not stuck on a box.')
       return commit({ type: 'noteDetached', view: viewId, note: tool.args.note_id })
+    }
+    case 'tag_box': {
+      const { box_id: id, group, tag: name } = tool.args
+      box(id)
+      const result = await commit({ type: 'objectTagged', object: id, group, tag: name })
+      return { ...result, box_id: id, tags: tagsNow(id) }
+    }
+    case 'untag_box': {
+      const { box_id: id, tag_id: tagId } = tool.args
+      box(id)
+      tag(tagId)
+      const result = await commit({ type: 'objectUntagged', object: id, tag: tagId })
+      return { ...result, box_id: id, tags: tagsNow(id) }
+    }
+    case 'rename_tag':
+      tag(tool.args.tag_id)
+      return commit({ type: 'tagRenamed', tag: tool.args.tag_id, name: tool.args.name })
+    case 'delete_tag':
+      tag(tool.args.tag_id)
+      return commit({ type: 'tagRemoved', tag: tool.args.tag_id })
+    case 'rename_tag_group':
+      tagGroup(tool.args.group_id)
+      return commit({ type: 'tagGroupRenamed', group: tool.args.group_id, name: tool.args.name })
+    case 'delete_tag_group':
+      tagGroup(tool.args.group_id)
+      return commit({ type: 'tagGroupRemoved', group: tool.args.group_id })
+    case 'leave_off_view': {
+      const { box_ids: boxIds } = tool.args
+      for (const id of boxIds) {
+        visible(id)
+        if (!canLeaveOff(workspace, viewId, id)) {
+          throw new Error(`Box ${id} is not brought by this diagram itself (a part of the opened box, or a view that brings nothing): use delete_boxes or remove_boxes_from_view.`)
+        }
+      }
+      return commit({ type: 'cardsLeftOff', view: viewId, objects: boxIds }, () => ({ left_off: editor.view().leftOff ?? [] }))
+    }
+    case 'show_on_view_again': {
+      const { box_id: id } = tool.args
+      if (!view.leftOff?.includes(id)) throw new Error(`Box ${id} is not left off this view. read_diagram lists left_off.`)
+      return commit({ type: 'cardShownAgain', view: viewId, object: id }, () => ({ id, left_off: editor.view().leftOff ?? [] }))
     }
     case 'remove_boxes_from_view': {
       tool.args.box_ids.forEach(visible)

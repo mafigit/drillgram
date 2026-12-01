@@ -17,6 +17,8 @@ import {
   fillObject,
   detachNote,
   isStickyNote,
+  keptLeftOff,
+  leaveOff,
   moveFlowStep,
   moveObjects,
   openView,
@@ -39,12 +41,14 @@ import {
   setConnectionLabel,
   setConnectionUml,
   setViewNotation,
+  showAgain,
   viewTitle,
   ungroupCards,
 } from './workspace'
 import type { ArrangedCard, ObjectDetails, Point, Size, Workspace } from './workspace'
 import { MAX_KEY_MEANING } from './workspace'
 import { ignoreHint, ignoredHintSubject, keptHintSettings, ruleSetName, switchRuleSet } from './hints'
+import { keptTags, removeTag, removeTagGroup, renameTag, renameTagGroup, tagObject, untagObject } from './tags'
 
 /**
  * A change to a workspace, as the change log keeps it. Every change the editor makes is one of
@@ -168,6 +172,23 @@ export type WorkspaceEvent =
    * the meaning off. `label` is the entry's words when it was said, for the history.
    */
   | { type: 'keyMeaningSet'; entry: string; label: string; meaning?: string }
+  /**
+   * A box was given a tag of a group (J12), both by their names: made when they are new. Its tag
+   * of that group before goes: a box has one of each group.
+   */
+  | { type: 'objectTagged'; object: string; group: string; tag: string }
+  /** A tag was taken off a box. */
+  | { type: 'objectUntagged'; object: string; tag: string }
+  | { type: 'tagRenamed'; tag: string; name: string }
+  /** A tag was deleted, from every box. */
+  | { type: 'tagRemoved'; tag: string }
+  | { type: 'tagGroupRenamed'; group: string; name: string }
+  /** A group of tags was deleted with its tags, from every box. */
+  | { type: 'tagGroupRemoved'; group: string }
+  /** Cards a view brings by itself were left off it, not shown for brevity (J94). */
+  | { type: 'cardsLeftOff'; view: string; objects: string[] }
+  /** A card that was left off a view is shown there again. */
+  | { type: 'cardShownAgain'; view: string; object: string }
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
@@ -181,11 +202,25 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
       return ignoreHint(ws, event.hint)
     case 'keyMeaningSet':
       return meanKeyEntry(ws, event.entry, event.meaning)
+    // The changes of tags (J12) make the groups of tags themselves: none to keep from before.
+    case 'objectTagged':
+      return keptKey(ws, keptHintSettings(ws, tagObject(ws, event.object, event.group, event.tag)))
+    case 'objectUntagged':
+      return keptKey(ws, keptHintSettings(ws, untagObject(ws, event.object, event.tag)))
+    case 'tagRenamed':
+      return keptKey(ws, keptHintSettings(ws, renameTag(ws, event.tag, event.name)))
+    case 'tagRemoved':
+      return keptKey(ws, keptHintSettings(ws, removeTag(ws, event.tag)))
+    case 'tagGroupRenamed':
+      return keptKey(ws, keptHintSettings(ws, renameTagGroup(ws, event.group, event.name)))
+    case 'tagGroupRemoved':
+      return keptKey(ws, keptHintSettings(ws, removeTagGroup(ws, event.group)))
   }
   const after = applied(ws, event)
-  // Every other change keeps the settings of hints and the key's meanings, which the model's
-  // functions do not know.
-  return after === ws ? ws : keptKey(ws, keptHintSettings(ws, after))
+  // Every other change keeps the settings of hints, the key's meanings and the groups of tags,
+  // which the model's functions do not know, and a view forgets leaving off a card that is on it
+  // after all (J94).
+  return after === ws ? ws : keptLeftOff(keptTags(ws, keptKey(ws, keptHintSettings(ws, after))))
 }
 
 /** The workspace with what an entry of the key means (J92); a blank meaning takes it off. */
@@ -289,6 +324,10 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return onView(ws, event.view, (w) => arrangeView(w, event.view, event.cards))
     case 'diagramImported':
       return onView(ws, event.view, (w) => importDiagram(w, event.view, event.diagram, event.places))
+    case 'cardsLeftOff':
+      return onView(ws, event.view, (w) => leaveOff(w, event.view, event.objects))
+    case 'cardShownAgain':
+      return onView(ws, event.view, (w) => showAgain(w, event.view, event.object))
     default:
       return ws
   }
@@ -366,6 +405,8 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     const at = steps.findIndex((s) => s.id === step)
     return { number: at + 1, text: steps[at]?.text ?? step, flow: viewName(view) }
   }
+  const tagName = (id: string) => before.tags?.flatMap((group) => group.tags).find((tag) => tag.id === id)?.name ?? id
+  const tagGroupName = (id: string) => before.tags?.find((group) => group.id === id)?.name ?? id
   const some = (ids: string[]) => (ids.length === 1 ? name(ids[0]!) : `${ids.length} objects`)
   const says = (label?: string, technology?: string) => {
     const text = [label?.trim(), technology?.trim() && `[${technology.trim()}]`].filter(Boolean).join(' ')
@@ -509,6 +550,22 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       return `Ignored a hint on ${ignoredHintSubject(before, event.hint)}`
     case 'keyMeaningSet':
       return event.meaning?.trim() ? `Said "${event.label}" means "${event.meaning.trim()}"` : `Took the meaning off "${event.label}"`
+    case 'objectTagged':
+      return `Tagged ${name(event.object)} ${event.tag.trim()} (${event.group.trim()})`
+    case 'objectUntagged':
+      return `Took the tag ${tagName(event.tag)} off ${name(event.object)}`
+    case 'tagRenamed':
+      return `Renamed the tag ${tagName(event.tag)} to "${event.name.trim()}"`
+    case 'tagRemoved':
+      return `Deleted the tag ${tagName(event.tag)}`
+    case 'tagGroupRenamed':
+      return `Renamed the tag group ${tagGroupName(event.group)} to "${event.name.trim()}"`
+    case 'tagGroupRemoved':
+      return `Deleted the tag group ${tagGroupName(event.group)}`
+    case 'cardsLeftOff':
+      return `Left ${some(event.objects)} off "${viewTitle(before, event.view)}", not shown for brevity`
+    case 'cardShownAgain':
+      return `Showed ${name(event.object)} again on "${viewTitle(before, event.view)}"`
     default:
       return 'Changed the workspace'
   }

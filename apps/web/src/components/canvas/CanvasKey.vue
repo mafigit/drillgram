@@ -2,7 +2,7 @@
 import { nextTick, ref } from 'vue'
 import { Panel } from '@xyflow/vue'
 import { useNarrow } from '../../composables/useTouch'
-import { ChevronUpIcon, LightbulbIcon } from '@lucide/vue'
+import { ChevronUpIcon, LightbulbIcon, TagsIcon } from '@lucide/vue'
 import { FILL_COLOUR_HEX } from '@drillgram/model'
 import { KIND_ICON } from './kinds'
 import { LINE_DASHES } from './lineStyles'
@@ -22,11 +22,17 @@ const props = defineProps<{
   editable: boolean
   /** A card or line of the view has the marker of hints (J87). */
   hints?: boolean
+  /** What the view leaves off, not shown for brevity (J94): a note beside the key. */
+  leftOff?: { id: string; name: string }[]
+  /** Looked at, not changed (J66): a name in the note shows nothing again. */
+  locked?: boolean
 }>()
 
 const emit = defineEmits<{
   /** Say what an entry means; empty words take the meaning off. */
   mean: [entry: KeyEntry, meaning: string]
+  /** Show a card the view leaves off again (J94). */
+  showAgain: [id: string]
 }>()
 
 /** How the key draws each kind of UML relationship: dashed or not, and what stands at its ends. */
@@ -73,8 +79,29 @@ function cancel() {
 <template>
   <!-- Bottom left: new cards start top left and grow to the right, so this corner stays free longest. -->
   <!-- On a phone above the toolbar of the canvas, which takes the whole width there. -->
-  <Panel v-if="entries.length > 0" position="bottom-left" class="mb-6! max-sm:mb-20!">
-    <div class="bg-popover/90 max-h-[60vh] max-w-56 overflow-y-auto rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur">
+  <Panel v-if="entries.length > 0 || (leftOff?.length ?? 0) > 0" position="bottom-left" class="mb-6! flex flex-col items-start gap-2 max-sm:mb-20!">
+    <!-- Not shown for brevity (J94): what the view leaves off, as the C4 book asks a diagram to say.
+         A name pressed shows it again. -->
+    <div
+      v-if="props.leftOff && props.leftOff.length > 0"
+      role="note"
+      aria-label="Not shown for brevity"
+      class="bg-popover/90 text-muted-foreground max-w-56 rounded-xl border border-dashed px-3 py-2 text-xs shadow-sm backdrop-blur"
+    >
+      Not shown for brevity:
+      <template v-for="(item, i) in props.leftOff" :key="item.id">
+        <button
+          type="button"
+          class="text-foreground underline decoration-dotted underline-offset-2 hover:decoration-solid disabled:no-underline"
+          :aria-label="`Show ${item.name} again`"
+          :title="locked ? item.name : `Show ${item.name} on this view again`"
+          :disabled="locked"
+          @click="emit('showAgain', item.id)"
+        >{{ item.name }}</button
+        ><template v-if="i < props.leftOff.length - 1">, </template>
+      </template>
+    </div>
+    <div v-if="entries.length > 0" class="bg-popover/90 max-h-[60vh] max-w-56 overflow-y-auto rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur">
       <button
         v-if="narrow"
         type="button"
@@ -116,7 +143,8 @@ function cancel() {
                 (entry.sign.type === 'groupColour' && (!entry.sign.style || entry.sign.style.dashed)),
               'is-tinted': entry.sign.type === 'groupStyle' && entry.sign.style.tinted,
               'rounded-md border': entry.sign.type === 'fill' || entry.sign.type === 'note',
-              'text-muted-foreground': ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'shape', 'instances'].includes(entry.sign.type),
+              'bg-card rounded-md border opacity-25': entry.sign.type === 'untagged',
+              'text-muted-foreground': ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'shape', 'instances', 'perspective'].includes(entry.sign.type),
               'text-destructive': entry.sign.type === 'line' && entry.sign.colour === 'destructive',
             }"
             :style="
@@ -173,6 +201,13 @@ function cancel() {
             </svg>
             <img v-else-if="entry.sign.type === 'icon'" :src="iconUrl(entry.sign.name)" :alt="entry.sign.title" class="size-4.5 object-contain" />
             <span v-else-if="entry.sign.type === 'instances'" class="font-mono text-[10px] font-semibold">x{{ entry.sign.count }}</span>
+            <!-- A perspective (J12): its name, each tag's badge, and the cards that fade for having none. -->
+            <TagsIcon v-else-if="entry.sign.type === 'perspective'" class="size-3.5" aria-hidden="true" />
+            <span
+              v-else-if="entry.sign.type === 'badge'"
+              class="perspective-badge h-2.5 w-5 rounded-full"
+              :style="{ '--badge-colour': `var(--line-${entry.sign.colour})` }"
+            />
           </span>
           <div class="min-w-0 flex-1 pt-0.5">
             <!-- A press says what the entry means. Locked and in the viewer the words are no button. -->

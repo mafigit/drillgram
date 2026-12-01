@@ -2,7 +2,7 @@
 import { computed, inject, ref } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
-import { ContainerIcon, CopyIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
+import { ContainerIcon, CopyIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, printAttribute, printOperation } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
@@ -15,7 +15,7 @@ import { cardFits } from './cardRoom'
 import { cardType } from './kinds'
 import { umlKeywords } from './umlForm'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
-import { CANVAS_ACTIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
+import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
 import type { ObjectNode } from './types'
 
 const props = defineProps<NodeProps<ObjectNode>>()
@@ -26,6 +26,9 @@ const faded = inject(CANVAS_FADED)
 /** What the hints about this card say (J87): a marker beside "Open", pressed it opens them. */
 const hintsOf = inject(CANVAS_HINTS, undefined)
 const hints = computed(() => hintsOf?.value.get(props.id) ?? [])
+/** How many decisions are about this card's box (J101): a badge on its top edge, pressed it lists them. */
+const decisionsOf = inject(CANVAS_DECISIONS, undefined)
+const decisions = computed(() => decisionsOf?.value.get(props.id) ?? 0)
 /** A sticky note is dragged over this card: let go, it sticks here (J69). */
 const noteTarget = inject(CANVAS_NOTE_TARGET, undefined)
 const takesNote = computed(() => noteTarget?.value === props.id)
@@ -378,6 +381,21 @@ function commitText() {
     >
       <ZoomInIcon aria-hidden="true" />
     </Button>
+
+    <!-- Decisions (J101): why the box is so. A badge on the top edge, beside the Open button and
+         clear of the figure of a person and the pin of a note in the middle; explained in the key. -->
+    <button
+      v-if="decisions > 0"
+      type="button"
+      class="decision-badge nodrag nopan absolute -top-2.5 left-8 z-10 flex h-5 items-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-medium shadow-xs"
+      :aria-label="`${decisions} ${decisions === 1 ? 'decision' : 'decisions'}`"
+      :title="`Decisions about ${data.name}: why it is so`"
+      @click.stop="actions?.showDecisions(id)"
+      @dblclick.stop
+    >
+      <ScrollTextIcon class="size-3" aria-hidden="true" />
+      {{ decisions }} {{ decisions === 1 ? 'decision' : 'decisions' }}
+    </button>
 
     <!-- Hints (J87): the card breaks a rule of its notation. A marker, never more: top left, beside
          "Open", in the strip of the card's own buttons. Not at the bottom: a double-click there

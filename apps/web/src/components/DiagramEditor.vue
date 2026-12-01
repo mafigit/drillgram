@@ -26,6 +26,7 @@ import {
   ListTreeIcon,
   WaypointsIcon,
   NetworkIcon,
+  ScrollTextIcon,
   XIcon,
   UngroupIcon,
   Undo2Icon,
@@ -36,6 +37,9 @@ import '@xyflow/vue/style.css'
 import {
   CARD_GAP,
   ELEMENT_KINDS,
+  dayOf,
+  decisionCounts,
+  decisionsMarkdown,
   FRAME,
   GROUP_FRAME,
   ROOT_VIEW_ID,
@@ -170,6 +174,7 @@ import MinimapMarks from './canvas/MinimapMarks.vue'
 import type { CameraMarks } from './canvas/cameraMarks'
 import CanvasComments from './comments/CanvasComments.vue'
 import CommentsPanel from './comments/CommentsPanel.vue'
+import DecisionsPanel from './decisions/DecisionsPanel.vue'
 import { useComments } from './comments/useComments'
 import type { QuickMenuItem } from './canvas/CanvasQuickMenu.vue'
 import ConnectionEdgeView from './canvas/ConnectionEdge.vue'
@@ -198,7 +203,7 @@ import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES } from './canvas/kinds'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
 import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
-import { CANVAS_ACTIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET } from './canvas/types'
+import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET } from './canvas/types'
 import { clearOfCards, noteTarget, tether } from './canvas/notes'
 import type { ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
@@ -206,6 +211,7 @@ import type { Scene, SceneConnector } from '../export/svg'
 import { keyList } from '../export/key'
 import type { DiagramKey, KeyEntry } from '../export/key'
 import { useTechIcons } from '../composables/useTechIcons'
+import { save } from '../export/download'
 import { useWorkspaceStore } from '../composables/useWorkspaceStore'
 import { failureText } from '../lib/api'
 import { agentSharingAvailable } from '../lib/agentSharing'
@@ -688,6 +694,7 @@ function showDrift(objectId: string) {
   driftOf.value = { box: objectId }
   usagesOf.value = undefined
   showTags.value = false
+  showDecisions.value = false
   showHistory.value = false
   showComments.value = false
   showHints.value = false
@@ -720,6 +727,48 @@ async function gatherWorkspaces(chosen: { workspace: string; name: string }[], u
   if (unread.length > 0) showError(`${unread.join(', ')} could not be read: it is gone, or no longer shared with you. What came from it stays as it was.`)
   if (sources.length === 0) throw new Error('No workspace could be read. Try again in a moment.')
   dispatch({ type: 'workspacesGathered', view: ROOT_VIEW_ID, sources, ...(update && { update: true as const }) })
+}
+
+// Decisions (J101): why the boxes are as they are, kept beside them. "Decisions" with the zoom
+// opens them in the top right corner; the badge on a card opens those about its box. Read-only
+// when locked and in the viewer.
+const showDecisions = ref(false)
+/** The box whose decisions alone the panel lists; none: all of them. */
+const decisionsAboutBox = ref<string>()
+function openDecisions(about?: string) {
+  decisionsAboutBox.value = about
+  showDecisions.value = true
+  showHistory.value = false
+  showComments.value = false
+  showHints.value = false
+  usagesOf.value = undefined
+  showTags.value = false
+  driftOf.value = undefined
+}
+const decisionsCounted = computed(() => decisionCounts(workspace.value))
+provide(CANVAS_DECISIONS, decisionsCounted)
+const connectionSaid = (id: string) => {
+  const connection = workspace.value.model.connections.find((c) => c.id === id)
+  return connection ? saysConnection(connection).says : id
+}
+/** A box of a decision was pressed: the view where it stands opens, with it selected. */
+function goToDecisionBox(objectId: string) {
+  const on = viewShowing(objectId)
+  if (on === undefined) {
+    showError(`"${objectName(objectId)}" stands on no view yet: add it to one with "Add existing object".`)
+    return
+  }
+  goToCard(on, objectId)
+}
+/** Every decision as one Markdown document of ADRs (J101), saved as a file. */
+function exportDecisions() {
+  const ws = workspace.value
+  const kind = (id: string) => ws.model.objects.find((o) => o.id === id)?.kind
+  const text = decisionsMarkdown(ws, {
+    box: (id) => (kind(id) ? `${objectName(id)} (${KIND_LABEL[kind(id)!]})` : objectName(id)),
+    connection: connectionSaid,
+  })
+  save(new Blob([text], { type: 'text/markdown' }), 'decisions.md')
 }
 
 /** Open a view with a card selected, brought to the middle; an entry of "Where used" was pressed. */
@@ -1197,6 +1246,7 @@ provide(CANVAS_ACTIONS, {
     if (labelling.value !== null) dispatch({ type: 'connectionLined', connection: labelling.value, ...(line && { line }) })
   },
   showHints: () => openHints(true),
+  showDecisions: (objectId) => openDecisions(objectId),
   labelKind: computed(() => relationshipKindOf(labelledUml.value)),
   setKind: setRelationshipKind,
   newEnds,
@@ -2783,12 +2833,21 @@ function movesCards(before: typeof view.value, after: typeof view.value): boolea
   })
 }
 
+/**
+ * A panel holds the top right corner: the history, the comments, the hints, "Where used" (J88),
+ * the tags (J12), the comparison with Docker Compose (J100) or the decisions (J101). One at a
+ * time: each takes it from the others. The minimap and a flow's steps stay out of it then.
+ */
+const cornerTaken = computed(
+  () =>
+    showHistory.value || showComments.value || showHints.value || usagesShown.value || showTags.value || driftOf.value !== undefined || showDecisions.value,
+)
+
 // The minimap stands in the top right corner, over the canvas. A card that is added or comes
 // into a newly opened diagram under it counts as out of sight: the view then fits itself.
 // On a flow (J13) the list of its steps takes that corner.
 const minimapShown = computed(
-  () =>
-    nodes.value.length > 0 && !showHistory.value && !showComments.value && !showHints.value && !usagesShown.value && !driftOf.value && !flowView.value && !showTags.value,
+  () => nodes.value.length > 0 && !cornerTaken.value && !flowView.value,
 )
 // The history, the comments and the hints take the corner of "Where used" (J88); a box that is gone takes its panel along.
 watch([showHistory, showComments, showHints, usagesShown], ([history, comments, hints, usages]) => {
@@ -2803,15 +2862,20 @@ watch(showTags, (shown) => {
   showHints.value = false
   usagesOf.value = undefined
   driftOf.value = undefined
+  showDecisions.value = false
 })
 watch(viewId, () => (tagsOfBox.value = undefined))
 // The comparison with a Compose file goes when the box does, or another panel takes its corner.
 watch(
-  [showHistory, showComments, showHints, showTags, () => driftOf.value && workspace.value.model.objects.some((o) => o.id === driftOf.value!.box)],
-  ([history, comments, hints, tags, there]) => {
-    if (history || comments || hints || tags || !there) driftOf.value = undefined
+  [showHistory, showComments, showHints, showTags, showDecisions, () => driftOf.value && workspace.value.model.objects.some((o) => o.id === driftOf.value!.box)],
+  ([history, comments, hints, tags, decisions, there]) => {
+    if (history || comments || hints || tags || decisions || !there) driftOf.value = undefined
   },
 )
+// Any other panel of the corner takes it from the decisions (J101).
+watch([showHistory, showComments, showHints, usagesOf, showTags, driftOf], (now) => {
+  if (now.some(Boolean)) showDecisions.value = false
+})
 /** The list of a flow's steps with the space around it, in px of the screen, as it is now: as the minimap's room. */
 const flowStepsSize = useElementSize(() => flowSteps.value?.$el as HTMLElement | undefined, undefined, { box: 'border-box' })
 const flowStepsRoom = computed(() => {
@@ -3084,7 +3148,7 @@ function exportScene(): Scene {
       height,
     })),
     // The picture draws a classifier as a plain card (J89): its key has no UML.
-    key: { ...diagramKey.value, uml: undefined, relationships: links.value.length > 0 && !flowView.value },
+    key: { ...diagramKey.value, uml: undefined, decisions: undefined, relationships: links.value.length > 0 && !flowView.value },
     meanings: keyMeanings.value,
   }
 }
@@ -3119,6 +3183,8 @@ const diagramKey = computed((): DiagramKey => {
     lifelines: (sequence.value?.lifelines.length ?? 0) > 0,
     // Gathered from other workspaces (J99): a card says where from.
     linked: cards.some((card) => card.linkedFrom !== undefined),
+    // The badge of decisions on a card (J101).
+    decisions: nodes.value.some((node) => decisionsCounted.value.has(node.id)),
     toFrame: boundaryLinks.value.length > 0,
     ...(enclosure.value && { enclosing: enclosure.value.kind }),
     ...frameKey.value,
@@ -3470,7 +3536,7 @@ const umlKey = computed(() => {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments && !showHints && !usagesShown && !showTags && !driftOf ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :open-whole="openWhole">
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !cornerTaken ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :open-whole="openWhole">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->
@@ -3518,6 +3584,18 @@ const umlKey = computed(() => {
             </Button>
             <Button variant="ghost" size="icon" aria-label="Model tree" title="Model tree: every box as it stands in the others" :aria-pressed="treeOpen" @click="treeOpen = true">
               <ListTreeIcon aria-hidden="true" />
+            </Button>
+            <!-- Decisions (J101): read-only too, so here with the matrix, also in the viewer. -->
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Decisions"
+              title="Decisions: why the boxes are as they are"
+              :aria-pressed="showDecisions"
+              :class="{ 'bg-accent': showDecisions }"
+              @click="showDecisions ? (showDecisions = false) : openDecisions()"
+            >
+              <ScrollTextIcon aria-hidden="true" />
             </Button>
           </CanvasControls>
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
@@ -3863,7 +3941,7 @@ const umlKey = computed(() => {
       </Dialog>
       <!-- The steps of a flow (J13), in the corner the history and the comments take when they are open. -->
       <FlowSteps
-        v-if="flowView && !showHistory && !showComments && !showHints && !usagesShown && !showTags && !driftOf"
+        v-if="flowView && !cornerTaken"
         ref="flowSteps"
         class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :steps="shownSteps"
@@ -3904,6 +3982,21 @@ const umlKey = computed(() => {
         @go="showHint"
         @ignore="(hint: Hint) => dispatch({ type: 'hintIgnored', hint: hintKey(hint) })"
         @switch="(ruleSet: string, on: boolean) => dispatch({ type: 'hintsSwitched', ruleSet, on })"
+      />
+      <DecisionsPanel
+        v-if="showDecisions"
+        v-model:about="decisionsAboutBox"
+        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[55vh] max-sm:w-[calc(100%-1.5rem)]"
+        :workspace="workspace"
+        :locked="locked"
+        :selected="selected"
+        :box-name="objectName"
+        :connection-name="connectionSaid"
+        :today="() => dayOf(new Date())"
+        @dispatch="dispatch"
+        @go="goToDecisionBox"
+        @export="exportDecisions"
+        @close="showDecisions = false"
       />
       <HistoryPanel
         v-if="showHistory"

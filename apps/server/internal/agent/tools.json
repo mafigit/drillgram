@@ -1,7 +1,7 @@
 [
   {
     "name": "read_diagram",
-    "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. left_off lists the boxes the view leaves off, not shown for brevity; each box lists its tag IDs (tags). title is the C4 title, type and scope (\"Container View: Shop\"); view.diagram_type the C4 diagram type read off what the view shows (none inside a plain box). key lists the entries of its key (every kind, shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.",
+    "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. left_off lists the boxes the view leaves off, not shown for brevity; each box lists its tag IDs (tags). A box with architecture decisions names their numbers (decisions). title is the C4 title, type and scope (\"Container View: Shop\"); view.diagram_type the C4 diagram type read off what the view shows (none inside a plain box). key lists the entries of its key (every kind, shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2809,6 +2809,343 @@
       },
       "required": [
         "thread_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "list_decisions",
+    "description": "List the architecture decisions (ADRs) of the workspace: number, title, status, the decision that superseded it, date, and the IDs of the boxes and relationships each is about. status lists those of one status alone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "proposed",
+            "accepted",
+            "deprecated",
+            "superseded"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "read_decision",
+    "description": "Read one architecture decision in full: its context, decision and consequences (Markdown), the boxes and relationships it is about, and the decisions it supersedes.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "The number of the decision: 1 is ADR-001."
+        }
+      },
+      "required": [
+        "number"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_decision",
+    "description": "Record an architecture decision (Nygard's ADR format) next to the boxes and relationships it is about. It is numbered after the highest there is and dated today; proposed unless a status is given. Diagrams show the outcome of decisions; the why goes here. Returns the decision.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "context": {
+          "description": "Markdown: the forces at play, why a decision is needed.",
+          "type": "string",
+          "maxLength": 20000
+        },
+        "decision": {
+          "description": "Markdown: what is decided, in full sentences (\"We will...\").",
+          "type": "string",
+          "maxLength": 20000
+        },
+        "consequences": {
+          "description": "Markdown: what becomes easier or harder because of it.",
+          "type": "string",
+          "maxLength": 20000
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "proposed",
+            "accepted",
+            "deprecated"
+          ]
+        },
+        "box_ids": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "relationship_ids": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "required": [
+        "title"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "edit_decision",
+    "description": "Change a decision by its number: title, sections (empty text clears one), date (YYYY-MM-DD) or status. Omit a field to keep it. To supersede a decision use supersede_decision.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "The number of the decision: 1 is ADR-001."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "context": {
+          "description": "Markdown: the forces at play, why a decision is needed.",
+          "type": "string",
+          "maxLength": 20000
+        },
+        "decision": {
+          "description": "Markdown: what is decided, in full sentences (\"We will...\").",
+          "type": "string",
+          "maxLength": 20000
+        },
+        "consequences": {
+          "description": "Markdown: what becomes easier or harder because of it.",
+          "type": "string",
+          "maxLength": 20000
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "proposed",
+            "accepted",
+            "deprecated"
+          ]
+        }
+      },
+      "required": [
+        "number"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "link_decision",
+    "description": "Say a decision is also about these boxes and relationships, by their IDs.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "The number of the decision: 1 is ADR-001."
+        },
+        "box_ids": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "relationship_ids": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "required": [
+        "number"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "unlink_decision",
+    "description": "Say a decision is no longer about these boxes and relationships.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "The number of the decision: 1 is ADR-001."
+        },
+        "box_ids": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "relationship_ids": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "required": [
+        "number"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "supersede_decision",
+    "description": "Mark a decision superseded by another one (its status becomes superseded, naming the other). Add the new decision first with add_decision.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "The number of the decision: 1 is ADR-001."
+        },
+        "by": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "The number of the decision: 1 is ADR-001."
+        }
+      },
+      "required": [
+        "number",
+        "by"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "delete_decision",
+    "description": "Delete a decision. The change can be undone. Usually a decision is deprecated or superseded instead.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "The number of the decision: 1 is ADR-001."
+        }
+      },
+      "required": [
+        "number"
       ]
     },
     "annotations": {

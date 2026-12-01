@@ -181,6 +181,12 @@ in the Cloudflare build: the relay is the server, or the Worker.
     workspace that is not there; update from the sources. Import a Docker Compose file of "shop"
     with "api" and "db", then compare "shop" with a file that has a newer "api" and a "mailer";
     import a file that is no Compose file.
+22. Through MCP, add the software system "Shop" with the containers "API" and "DB", connected
+    ("Reads from", SQL). Add the decision "Use PostgreSQL" about "DB" and the connection, with
+    its context, decision and consequences; accept it; link "API" to it and unlink it again.
+    Add the decision "Use a managed database" about "DB" and supersede the first by it. List the
+    decisions, the superseded ones alone, read the first and read the diagram; read a decision
+    that is not there and link a box that is not there.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -235,7 +241,12 @@ workspace that is not there is an error, and the card says where its box came fr
 `read_workspace` lists the sources, and each gathered box its links. An update with nothing new
 changes nothing. `import_diagram` reads Docker Compose (J100), and `compare_with_compose` returns
 what differs between a box and a file, as the panel lists it; a file that is no Compose file is an
-error.
+error. An agent's decisions (J101) are a person's: numbered
+1, 2 (ADR-001, ADR-002) in the order they are added, dated the day they are added, proposed until
+their status is set; the boxes and relationships they are about are listed by their IDs, and the
+card of "DB" says "2 decisions". Superseding sets the first decision's status to "superseded"
+with the number of the one that supersedes it. The diagram it reads names the decisions of each
+box (`decisions` on a box: their numbers). A decision or a box that is not there is an error.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -2522,3 +2533,47 @@ image that the file has no service for; a container whose technology is "Vue 3" 
 is not listed). A press on an entry opens the box with its container selected. "Add" adds the
 container with the file's technology and description, "Update" gives it the file's technology,
 each one change that one undo takes back; the lists follow the model.
+
+## J101 Record an architecture decision next to the boxes it is about
+
+Test: `apps/web/e2e/j101-decisions.spec.ts`
+
+1. Open the app, add the software system "Online Shop", open it and add the containers "API" and
+   "Database"; connect "API" to "Database" ("Reads from", SQL).
+2. Select "API" and "Database". Press "Decisions" with the zoom in the bottom right corner, then
+   "New decision". Type the title "Use PostgreSQL for orders", the context "Orders need
+   transactions.", the decision "We use **PostgreSQL**." and the consequences "We run a database
+   server." and press "Add".
+3. Set its status to "Accepted". Go back to all decisions and add "Use a managed database";
+   pick "Database" under "Link a box". Open the first decision and set its status to
+   "Superseded" by ADR-002; press "Superseded by ADR-002".
+4. Close the panel. Press "2 decisions" on the card of "Database". Filter by "Superseded".
+5. Go to the Overview, open ADR-001 and press "API" under "About".
+6. Edit ADR-002: its title becomes "Use a managed PostgreSQL". Look at the history; undo; redo.
+   Add the decision "Try a cache" and delete it. Reload.
+7. Press "Export" in the panel. Lock the workspace and look at the panel.
+8. Export the diagrams for the viewer and open them there; open the decisions.
+
+Expected: diagrams show the outcome of decisions, not the why (C4, chapter 12); the why is kept
+beside them as architecture decision records in Nygard's format. They are part of the workspace's
+model: each change to one is a change of the change log (history, undo, reload, shared sessions,
+the workspace file of J64), and the viewer's file (J80) carries them. "Decisions" opens a panel in
+the top right corner, where the history and the comments open: the list of decisions, each with
+its number (ADR-001, given in the order they are added), its title and status; "Filter by status"
+shows one status alone. A new decision is about the cards that were selected ("About: API,
+Database"), proposed, and dated today (2026-01-01 in the test). Opened, a decision shows its
+number and title, status and date, its Context, Decision and Consequences as Markdown (HTML
+off), then the boxes and connections it is about ("About"), each a button. A status is Proposed,
+Accepted, Deprecated or "Superseded by ADR-n"; "Superseded by ADR-002" opens ADR-002, which says
+"Supersedes ADR-001". A card whose box has decisions shows a small badge at its top edge with
+their number ("1 decision", "2 decisions"), explained in the key ("Decisions about the box");
+pressed, it opens the panel with that box's decisions alone ("About Database", which can be
+cleared). A box of a decision opens the view where it stands, with it selected (from the
+Overview: "Online Shop", "API" selected). The history says "Added the decision ADR-001 "Use
+PostgreSQL for orders"", "Linked ADR-002 to "Database"", "Marked ADR-001 superseded by
+ADR-002", "Changed ADR-002"; undo takes the title back, redo brings it again. A deleted decision
+is gone from the list and from the badges. After the reload all is as it was. "Export" saves
+`decisions.md`: one Markdown document with every decision as an ADR (number and title, status,
+date, the boxes it is about, then its sections). Locked, and in the viewer, the panel and the
+badges show and open everything, but nothing changes: no "New decision", no "Edit", no status,
+no linking, no "Delete".

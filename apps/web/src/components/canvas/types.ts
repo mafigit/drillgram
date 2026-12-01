@@ -112,6 +112,8 @@ export interface CanvasActions {
   setLine: (line: LineStyle | undefined) => void
   /** Open the hints (J87): a marker on a card or a line was pressed. */
   showHints: () => void
+  /** Open the decisions about a box (J101): the badge on its card was pressed. */
+  showDecisions: (objectId: string) => void
   /** What kind of UML relationship it is (J89), `''` none, and a way to make it another, at once. */
   labelKind: ComputedRef<RelationshipKind | ''>
   setKind: (kind: RelationshipKind | '') => void
@@ -133,6 +135,9 @@ export const CANVAS_FADED: InjectionKey<ComputedRef<ReadonlySet<string>>> = Symb
 
 /** What the hints say about each card of the open view (J87), by object id; none: no marker. */
 export const CANVAS_HINTS: InjectionKey<ComputedRef<ReadonlyMap<string, readonly string[]>>> = Symbol('canvas hints')
+
+/** How many decisions there are about each box of the open view (J101), by object id; none: no badge. */
+export const CANVAS_DECISIONS: InjectionKey<ComputedRef<ReadonlyMap<string, number>>> = Symbol('canvas decisions')
 
 /** How a marker of hints is called: "Hint: …" for one, "2 hints: … …" for more. */
 export function hintsLabel(messages: readonly string[]): string {

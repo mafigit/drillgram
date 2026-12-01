@@ -654,7 +654,7 @@ Project started 2026-11-03.
   MCP client can be paired with the open workspace. The relay is the Worker or the server
   (`/mcp`), with the same answers (`architecture.md`, "Server").
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
-  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`). It gathers a landscape from other workspaces and updates it (J99: `gather_workspaces`, `update_from_sources`; `read_workspace` lists the sources), imports Docker Compose (`import_diagram` with `compose`) and compares a box with a Compose file (J100: `compare_with_compose`). It tags boxes (J12: `tag_box`, `untag_box`, `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`; `read_workspace` gives `tag_groups`) and leaves cards off a view (J94: `leave_off_view`, `show_on_view_again`; `read_diagram` gives `left_off`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
+  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`). It records architecture decisions (J101: `list_decisions`, `read_decision`, `add_decision`, `edit_decision`, `link_decision`, `unlink_decision`, `supersede_decision`, `delete_decision`; `read_diagram` and `read_workspace` give a box's `decisions`). It gathers a landscape from other workspaces and updates it (J99: `gather_workspaces`, `update_from_sources`; `read_workspace` lists the sources), imports Docker Compose (`import_diagram` with `compose`) and compares a box with a Compose file (J100: `compare_with_compose`). It tags boxes (J12: `tag_box`, `untag_box`, `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`; `read_workspace` gives `tag_groups`) and leaves cards off a view (J94: `leave_off_view`, `show_on_view_again`; `read_diagram` gives `left_off`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the workspace's change log. See [operations](operations.md#connect-an-mcp-client).
   While a client is connected the window glows at its edge, stronger while a tool call runs
   (`AgentPresence.vue` in `App.vue`), and the router asks before the workspace is left, which
@@ -673,21 +673,40 @@ Project started 2026-11-03.
   the history does not list them, and a locked workspace still takes them. Not yet: editing a
   comment, comments in the exports, an agent's tools for them, J17's kinds (question,
   inaccuracy, idea) of the first sketch.
+- Decisions (J101, 2026-12-01): architecture decision records in Nygard's format next to the
+  boxes, because a diagram shows the outcome of decisions, not the why (C4, chapter 12;
+  `docs/agents/c4.md`). `Workspace.decisions` (`diagram/decisions.ts`): a number (ADR-001,
+  the next after the highest there is), title, status (proposed, accepted, deprecated, superseded
+  with `supersededBy`), a day, Markdown sections Context, Decision and Consequences, and the ids
+  of the boxes and connections it is about. Part of the model: `decisionAdded`,
+  `decisionEdited`, `decisionStatusSet`, `decisionLinked`, `decisionUnlinked`,
+  `decisionRemoved` are `WorkspaceEvent`s (history, undo, reload, shared sessions, the
+  workspace file); `keptDecisions` carries them over every other change, as `keptHintSettings`
+  does the hints, and lets go of a box or connection that is deleted. The viewer's file carries
+  them. "Decisions" with the zoom (`CanvasControls` slot, beside the dependency matrix) opens
+  `components/decisions/DecisionsPanel.vue` in the top right corner: the list (filter by status),
+  one opened (sections through `lib/markdown.ts`, its boxes open where they stand, selected), the
+  form. A card whose box has decisions has a badge on its top edge ("2 decisions",
+  `CANVAS_DECISIONS`), explained in the key, that opens the panel with that box's decisions.
+  "Export as Markdown" in the panel saves `decisions.md` (`decisionsMarkdown`): one document, no
+  zip, so no new dependency. Locked and in the viewer it only reads. Not yet: a decision's
+  connections cannot be opened from it, a badge on a connection, numbers never given again
+  after the highest was deleted.
 - Lock (J66, 2026-11-26): "Lock" in the top bar makes the editor look-only for that workspace,
   kept in the browser (`drillgram.locked.<workspace or room>`, `useLock`). The controls that
   change anything are disabled or gone, and the editor's own `dispatch` does nothing while
   locked; agents write to the store directly and are not held back.
 - Viewer (J80, 2026-11-30): "Export", then "Viewer" saves the diagrams as they are now
   (`writeDiagramFile` in `@drillgram/model`: format `drillgram-diagram`, the workspace's name,
-  the open view, the workspace; no log, no comments). `build:viewer` builds `viewer.html` and
+  the open view, the workspace with its decisions (J101); no log, no comments). `build:viewer` builds `viewer.html` and
   `embed.js`, files for any static host under any path (relative addresses, the open view after
   "#"): `viewer.html?src=<file>` shows the file read-only in the editor, locked for good, the whole
   diagram in the middle when it first opens, and only the keys that change nothing in its legend; "Full screen"
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11, J13, J15, J17 and J18 to J89 are real tests. J6, J8, J10,
-  J12, J14 and J16 are still `test.fixme`.
+- Journeys J1 to J5, J7, J9, J11 to J13, J15 and J17 to J101 are real tests. J6, J8, J10, J14
+  and J16 are still `test.fixme`.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace
   from it. Still to come for real multi-user behaviour (several people on one diagram): changes

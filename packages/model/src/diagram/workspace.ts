@@ -5,6 +5,8 @@ import { copyUml, isViewNotation, sameUml, tidyUmlConnection, tidyUmlElement, um
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
+import { validateDecisions } from './decisions'
+import type { Decision } from './decisions'
 
 export interface Point {
   x: number
@@ -201,6 +203,11 @@ export interface Workspace {
   key?: KeySettings
   /** The groups of tags boxes can carry (J12, tags.ts); absent while there are none. */
   tags?: TagGroup[]
+  /**
+   * The architecture decisions (J101): why the boxes are as they are, each about some of them.
+   * Part of the model, changed by events like it. In the order of their numbers; absent when none.
+   */
+  decisions?: Decision[]
 }
 
 /**
@@ -3045,7 +3052,14 @@ function upgrade(ws: Workspace): Workspace {
   const objects = ws.model.objects.map((object) =>
     Array.isArray(object.icons) && object.icons.length > MAX_ICONS ? { ...object, icons: object.icons.slice(0, MAX_ICONS) } : object,
   )
-  return { model: { ...ws.model, objects }, views, ...(ws.hints !== undefined && { hints: ws.hints }), ...(ws.key !== undefined && { key: ws.key }), ...(ws.tags !== undefined && { tags: ws.tags }) }
+  return {
+    model: { ...ws.model, objects },
+    views,
+    ...(ws.hints !== undefined && { hints: ws.hints }),
+    ...(ws.key !== undefined && { key: ws.key }),
+    ...(ws.tags !== undefined && { tags: ws.tags }),
+    ...(ws.decisions !== undefined && { decisions: ws.decisions }),
+  }
 }
 
 export function validateWorkspace(ws: Workspace): void {
@@ -3062,6 +3076,7 @@ export function validateWorkspace(ws: Workspace): void {
     }
   }
   validateTags(ws)
+  validateDecisions(ws)
   const objects = new Map<string, ModelObject>()
   for (const object of ws.model.objects) {
     if (typeof object.id !== 'string' || !ELEMENT_ID.test(object.id)) {

@@ -55,6 +55,8 @@ import { gatherSources, gatheredChanges } from './gather'
 import type { GatheredSource } from './gather'
 import { ignoreHint, ignoredHintSubject, keptHintSettings, ruleSetName, switchRuleSet } from './hints'
 import { keptTags, removeTag, removeTagGroup, renameTag, renameTagGroup, tagObject, untagObject } from './tags'
+import { addDecision, adrName, editDecision, keptDecisions, linkDecision, removeDecision, setDecisionStatus, unlinkDecision } from './decisions'
+import type { DecisionStatus } from './decisions'
 
 /**
  * A change to a workspace, as the change log keeps it. Every change the editor makes is one of
@@ -207,6 +209,30 @@ export type WorkspaceEvent =
    * sources that were gathered before.
    */
   | { type: 'workspacesGathered'; view: string; sources: GatheredSource[]; update?: true }
+  /**
+   * An architecture decision (J101) was recorded, numbered after the highest there is, dated
+   * `date` (a day: 2026-01-01); about the boxes and connections named. Proposed without a status.
+   */
+  | {
+      type: 'decisionAdded'
+      title: string
+      date: string
+      status?: DecisionStatus
+      context?: string
+      decision?: string
+      consequences?: string
+      boxes?: string[]
+      connections?: string[]
+    }
+  /** A decision's title, day or sections; what is left out stays, empty text takes a section away. */
+  | { type: 'decisionEdited'; number: number; title?: string; date?: string; context?: string; decision?: string; consequences?: string }
+  /** A decision's status; `by`: the decision that supersedes it, when superseded. */
+  | { type: 'decisionStatusSet'; number: number; status: DecisionStatus; by?: number }
+  /** More boxes and connections a decision is about. */
+  | { type: 'decisionLinked'; number: number; boxes?: string[]; connections?: string[] }
+  /** Boxes and connections a decision is no longer about. */
+  | { type: 'decisionUnlinked'; number: number; boxes?: string[]; connections?: string[] }
+  | { type: 'decisionRemoved'; number: number }
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
@@ -233,12 +259,24 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
       return keptKey(ws, keptHintSettings(ws, renameTagGroup(ws, event.group, event.name)))
     case 'tagGroupRemoved':
       return keptKey(ws, keptHintSettings(ws, removeTagGroup(ws, event.group)))
+    case 'decisionAdded':
+      return addDecision(ws, event, { boxes: event.boxes, connections: event.connections }, event.status)
+    case 'decisionEdited':
+      return editDecision(ws, event.number, event)
+    case 'decisionStatusSet':
+      return setDecisionStatus(ws, event.number, event.status, event.by)
+    case 'decisionLinked':
+      return linkDecision(ws, event.number, event)
+    case 'decisionUnlinked':
+      return unlinkDecision(ws, event.number, event)
+    case 'decisionRemoved':
+      return removeDecision(ws, event.number)
   }
   const after = applied(ws, event)
-  // Every other change keeps the settings of hints, the key's meanings and the groups of tags,
-  // which the model's functions do not know, and a view forgets leaving off a card that is on it
-  // after all (J94).
-  return after === ws ? ws : keptLeftOff(keptTags(ws, keptKey(ws, keptHintSettings(ws, after))))
+  // Every other change keeps the settings of hints, the key's meanings, the groups of tags and the
+  // decisions (J101), which the model's functions do not know; a decision lets go of what is
+  // deleted, and a view forgets leaving off a card that is on it after all (J94).
+  return after === ws ? ws : keptLeftOff(keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after)))))
 }
 
 /** The workspace with what an entry of the key means (J92); a blank meaning takes it off. */
@@ -434,6 +472,15 @@ function described(before: Workspace, event: WorkspaceEvent): string {
   const tagName = (id: string) => before.tags?.flatMap((group) => group.tags).find((tag) => tag.id === id)?.name ?? id
   const tagGroupName = (id: string) => before.tags?.find((group) => group.id === id)?.name ?? id
   const some = (ids: string[]) => (ids.length === 1 ? name(ids[0]!) : `${ids.length} objects`)
+  /** What a decision is linked to or unlinked from (J101): "API", "2 boxes", the connection "API" to "DB". */
+  const about = ({ boxes = [], connections = [] }: { boxes?: string[]; connections?: string[] }) => {
+    if (connections.length === 0) return boxes.length === 1 ? name(boxes[0]!) : `${boxes.length} boxes`
+    if (boxes.length > 0) return `${boxes.length + connections.length} boxes and connections`
+    const connection = before.model.connections.find((c) => c.id === connections[0])
+    if (connections.length > 1 || !connection) return `${connections.length} connections`
+    return `the connection ${name(connection.from)} to ${name(connection.to)}`
+  }
+  const nextDecision = (ws: Workspace) => (ws.decisions ?? []).reduce((highest, d) => Math.max(highest, d.number), 0) + 1
   const says = (label?: string, technology?: string) => {
     const text = [label?.trim(), technology?.trim() && `[${technology.trim()}]`].filter(Boolean).join(' ')
     return text && `: ${text}`
@@ -607,6 +654,22 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       return `Left ${some(event.objects)} off "${viewTitle(before, event.view)}", not shown for brevity`
     case 'cardShownAgain':
       return `Showed ${name(event.object)} again on "${viewTitle(before, event.view)}"`
+    case 'decisionAdded':
+      return `Added the decision ${adrName(nextDecision(before))} "${event.title.trim()}"`
+    case 'decisionEdited':
+      return `Changed ${adrName(event.number)}`
+    case 'decisionStatusSet':
+      return event.status === 'superseded' && event.by !== undefined
+        ? `Marked ${adrName(event.number)} superseded by ${adrName(event.by)}`
+        : `Marked ${adrName(event.number)} ${event.status}`
+    case 'decisionLinked':
+      return `Linked ${adrName(event.number)} to ${about(event)}`
+    case 'decisionUnlinked':
+      return `Took ${about(event)} off ${adrName(event.number)}`
+    case 'decisionRemoved': {
+      const title = before.decisions?.find((d) => d.number === event.number)?.title
+      return `Deleted ${adrName(event.number)}${title === undefined ? '' : ` "${title}"`}`
+    }
     default:
       return 'Changed the workspace'
   }

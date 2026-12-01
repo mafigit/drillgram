@@ -1,6 +1,8 @@
 import {
   EXAMPLES,
+  DECISION_STATUSES,
   MAX_COMMENT,
+  MAX_DECISION_TEXT,
   BOX_SHAPES,
   COLUMN_KEYS,
   ELEMENT_KINDS,
@@ -37,6 +39,18 @@ const length = z.number().int().min(40).max(5_000)
 const stepText = z.string().trim().min(1).max(1_000)
 /** A comment (J17). */
 const commentText = z.string().trim().min(1).max(MAX_COMMENT)
+/** An architecture decision (J101): its number (1 is ADR-001), title and sections in Markdown. */
+const decisionNumber = z.number().int().min(1).max(100_000).describe('The number of the decision: 1 is ADR-001.')
+const decisionTitle = z.string().trim().min(1).max(200)
+const decisionSection = z.string().trim().max(MAX_DECISION_TEXT)
+const decisionSections = {
+  context: decisionSection.optional().describe('Markdown: the forces at play, why a decision is needed.'),
+  decision: decisionSection.optional().describe('Markdown: what is decided, in full sentences ("We will...").'),
+  consequences: decisionSection.optional().describe('Markdown: what becomes easier or harder because of it.'),
+}
+/** A status an agent sets by itself; superseded goes through supersede_decision. */
+const decisionStatus = z.enum(['proposed', 'accepted', 'deprecated'])
+const about = { box_ids: ids.optional(), relationship_ids: ids.optional() }
 /** A step's number in its flow: 1 is the first. */
 const stepNumber = z.number().int().min(1).max(10_000)
 /** UML (J89): what a box or a relationship is in UML, as the workspace keeps it (read_diagram returns the same). */
@@ -94,6 +108,7 @@ export const agentTools = {
   read_diagram: tool('Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. '
     + 'On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. '
     + 'left_off lists the boxes the view leaves off, not shown for brevity; each box lists its tag IDs (tags). '
+    + 'A box with architecture decisions names their numbers (decisions). '
     + 'title is the C4 title, type and scope ("Container View: Shop"); view.diagram_type '
     + 'the C4 diagram type read off what the view shows (none inside a plain box). key lists the entries of its key (every kind, '
     + 'shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.', z.object({}), 'read'),
@@ -286,6 +301,29 @@ export const agentTools = {
     z.object({ thread_id: id, resolved: z.boolean() })),
   delete_comment: tool('Delete a comment thread with all its replies. This cannot be undone.',
     z.object({ thread_id: id })),
+  list_decisions: tool('List the architecture decisions (ADRs) of the workspace: number, title, status, the decision that '
+    + 'superseded it, date, and the IDs of the boxes and relationships each is about. status lists those of one status alone.',
+    z.object({ status: z.enum(DECISION_STATUSES).optional() }), 'read'),
+  read_decision: tool('Read one architecture decision in full: its context, decision and consequences (Markdown), the boxes '
+    + 'and relationships it is about, and the decisions it supersedes.', z.object({ number: decisionNumber }), 'read'),
+  add_decision: tool('Record an architecture decision (Nygard\'s ADR format) next to the boxes and relationships it is about. '
+    + 'It is numbered after the highest there is and dated today; proposed unless a status is given. Diagrams show the '
+    + 'outcome of decisions; the why goes here. Returns the decision.',
+    z.object({ title: decisionTitle, ...decisionSections, status: decisionStatus.optional(), ...about }), 'add'),
+  edit_decision: tool('Change a decision by its number: title, sections (empty text clears one), date (YYYY-MM-DD) or status. '
+    + 'Omit a field to keep it. To supersede a decision use supersede_decision.',
+    z.object({
+      number: decisionNumber, title: decisionTitle.optional(), ...decisionSections,
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), status: decisionStatus.optional(),
+    })),
+  link_decision: tool('Say a decision is also about these boxes and relationships, by their IDs.',
+    z.object({ number: decisionNumber, ...about }).refine((args) => Boolean(args.box_ids ?? args.relationship_ids), 'Supply box IDs or relationship IDs.')),
+  unlink_decision: tool('Say a decision is no longer about these boxes and relationships.',
+    z.object({ number: decisionNumber, ...about }).refine((args) => Boolean(args.box_ids ?? args.relationship_ids), 'Supply box IDs or relationship IDs.')),
+  supersede_decision: tool('Mark a decision superseded by another one (its status becomes superseded, naming the other). Add the '
+    + 'new decision first with add_decision.', z.object({ number: decisionNumber, by: decisionNumber })),
+  delete_decision: tool('Delete a decision. The change can be undone. Usually a decision is deprecated or superseded instead.',
+    z.object({ number: decisionNumber })),
   check_diagram: tool('Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4 '
     + 'today: labels and technologies, descriptions, where nodes stand, what holds containers and components, what is '
     + 'directly connected). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '

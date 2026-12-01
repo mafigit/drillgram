@@ -2,7 +2,7 @@
 import { nextTick, ref } from 'vue'
 import { Panel } from '@xyflow/vue'
 import { useNarrow } from '../../composables/useTouch'
-import { ChevronUpIcon, LightbulbIcon, TagsIcon } from '@lucide/vue'
+import { ChevronUpIcon, LightbulbIcon, ScrollTextIcon, TagsIcon } from '@lucide/vue'
 import { FILL_COLOUR_HEX } from '@drillgram/model'
 import { KIND_ICON } from './kinds'
 import { LINE_DASHES } from './lineStyles'
@@ -205,6 +205,10 @@ function cancel() {
             <span v-else-if="entry.sign.type === 'instances'" class="font-mono text-[10px] font-semibold">x{{ entry.sign.count }}</span>
             <!-- A perspective (J12): its name, each tag's badge, and the cards that fade for having none. -->
             <span v-else-if="entry.sign.type === 'linked'" class="text-[10px] italic">from</span>
+            <!-- The badge of decisions (J101) on a card: architecture decisions about its box. -->
+            <span v-else-if="entry.sign.type === 'decisions'" class="decision-key flex h-4 items-center gap-0.5 rounded-full px-1 text-[9px] font-medium">
+              <ScrollTextIcon class="size-2.5" aria-hidden="true" />2
+            </span>
             <TagsIcon v-else-if="entry.sign.type === 'perspective'" class="size-3.5" aria-hidden="true" />
             <svg v-else-if="entry.sign.type === 'lifeline'" class="h-4 w-5" viewBox="0 0 20 16" aria-hidden="true">
               <path d="M10 0v16" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="LIFELINE_DASHES" />

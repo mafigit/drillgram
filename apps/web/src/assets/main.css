@@ -1108,6 +1108,40 @@
   color: var(--line-orange);
 }
 
+/* Decisions (J101): the badge on a card whose box has some, sitting on its top edge, and the key's
+   entry for it; the status of a decision in the panel. */
+.decision-badge,
+.decision-key {
+  border: 1px solid color-mix(in oklab, var(--line-blue) 45%, var(--border));
+  background: var(--popover);
+  color: var(--line-blue);
+}
+
+.decision-badge:hover {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--line-blue) 25%, transparent);
+}
+
+.decision-status {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.decision-status.is-accepted {
+  color: var(--line-green);
+}
+
+.decision-status.is-proposed {
+  color: var(--line-blue);
+}
+
+/* The sections of a decision: Markdown as on a card, at the panel's size. */
+.decision-text {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
 /* The switch of a rule set in the hints panel. */
 .hint-switch {
   display: inline-flex;

@@ -1,0 +1,179 @@
+import { readFile } from 'node:fs/promises'
+import { test, expect } from './fixtures.ts'
+import { DiagramEditor } from './pages/editor.ts'
+import { viewerURL } from './support/viewer.ts'
+
+// J101 Record an architecture decision next to the boxes it is about:
+// docs/journeys.md#j101-record-an-architecture-decision-next-to-the-boxes-it-is-about
+
+/** "Online Shop" with the containers "API" and "Database", "API" reading from "Database" (SQL). Ends inside "Online Shop". */
+async function shop(editor: DiagramEditor) {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.drillDown('Online Shop')
+  await editor.addElement('Container', 'API')
+  await editor.addElement('Container', 'Database')
+  await editor.connect('API', 'Database', 'Reads from', 'SQL')
+}
+
+test('J101 A decision says why, next to the boxes it is about, and is kept like any change', async ({ page, editor, consoleErrors }, testInfo) => {
+  await shop(editor)
+  const panel = editor.decisionsPanel
+
+  // A new decision is about the cards that are selected, proposed, dated today.
+  await editor.element('API').click()
+  await editor.selectAlso('Database')
+  await editor.openDecisions()
+  await expect(panel).toContainText('No decisions yet')
+  await panel.getByRole('button', { name: 'New decision' }).click()
+  await expect(panel.getByRole('form', { name: 'Decision' })).toContainText('About: API, Database')
+  await panel.getByRole('button', { name: 'Cancel' }).click()
+  await editor.newDecision('Use PostgreSQL for orders', {
+    context: 'Orders need transactions.',
+    decision: 'We use **PostgreSQL**.',
+    consequences: 'We run a database server.',
+  })
+  const first = editor.decision
+  await expect(first.getByRole('combobox', { name: 'Status' })).toHaveValue('proposed')
+  await expect(first).toContainText('2026-01-01')
+  for (const section of ['Context', 'Decision', 'Consequences']) await expect(first.getByRole('heading', { name: section, exact: true })).toBeVisible()
+  // Markdown, as on a card.
+  await expect(first.locator('strong')).toHaveText('PostgreSQL')
+  await expect(first.getByRole('list', { name: 'About' }).getByRole('listitem')).toHaveText([/^API/, /^Database/])
+
+  // Each box shows it on its card, and the key says what the badge is.
+  await expect(editor.decisionBadge('API')).toHaveText('1 decision')
+  await expect(editor.decisionBadge('Database')).toHaveText('1 decision')
+  await expect(editor.key).toContainText('Decisions about the box')
+
+  // Accepted; then superseded by a second one.
+  await first.getByRole('combobox', { name: 'Status' }).selectOption('accepted')
+  await panel.getByRole('button', { name: 'All decisions' }).click()
+  await editor.clickCanvas()
+  await editor.newDecision('Use a managed database')
+  await expect(editor.decision.getByRole('list', { name: 'About' })).toHaveCount(0)
+  await editor.decision.getByRole('combobox', { name: 'Link a box' }).selectOption({ label: 'Database' })
+  await expect(editor.decision.getByRole('list', { name: 'About' }).getByRole('listitem')).toHaveText([/^Database/])
+  await expect(editor.decisionBadge('Database')).toHaveText('2 decisions')
+  await expect(editor.decisionBadge('API')).toHaveText('1 decision')
+
+  await editor.openDecision('ADR-001')
+  await editor.decision.getByRole('combobox', { name: 'Status' }).selectOption('superseded')
+  await editor.decision.getByRole('combobox', { name: 'Superseded by' }).selectOption({ label: 'ADR-002: Use a managed database' })
+  await editor.decision.getByRole('button', { name: 'Superseded by ADR-002' }).click()
+  await expect(editor.decision.getByRole('heading', { name: 'ADR-002: Use a managed database' })).toBeVisible()
+  await expect(editor.decision.getByRole('button', { name: 'Supersedes ADR-001' })).toBeVisible()
+
+  // The list, with number, title and status; filtered by status.
+  await panel.getByRole('button', { name: 'All decisions' }).click()
+  await expect(editor.decisions).toHaveText([/ADR-001.*Use PostgreSQL for orders.*Superseded by ADR-002/, /ADR-002.*Use a managed database.*Proposed/])
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(panel).toHaveCount(0)
+
+  // The badge opens the decisions of its box alone.
+  await editor.decisionBadge('Database').click()
+  await expect(panel).toBeVisible()
+  await expect(panel).toContainText('About Database')
+  await expect(editor.decisions).toHaveCount(2)
+  await panel.getByRole('combobox', { name: 'Filter by status' }).selectOption('superseded')
+  await expect(editor.decisions).toHaveText([/ADR-001/])
+  await panel.getByRole('combobox', { name: 'Filter by status' }).selectOption('')
+  await editor.decisionBadge('API').click()
+  await expect(panel).toContainText('About API')
+  await expect(editor.decisions).toHaveText([/ADR-001/])
+  await panel.getByRole('button', { name: 'All boxes' }).click()
+  await expect(editor.decisions).toHaveCount(2)
+
+  // From a decision, its box opens where it stands, selected.
+  await editor.backTo('Overview')
+  await editor.openDecision('ADR-001')
+  await editor.decision.getByRole('list', { name: 'About' }).getByRole('button', { name: 'API', exact: true }).click()
+  await expect(editor.title).toHaveText('Online Shop')
+  await expect(editor.element('API')).toHaveClass(/selected/)
+
+  // Edited; the history says it; undo and redo.
+  await editor.openDecision('ADR-002')
+  await editor.decision.getByRole('button', { name: 'Edit' }).click()
+  await panel.getByRole('form', { name: 'Decision' }).getByRole('textbox', { name: 'Title' }).fill('Use a managed PostgreSQL')
+  await panel.getByRole('form', { name: 'Decision' }).getByRole('button', { name: 'Save' }).click()
+  await expect(editor.decision.getByRole('heading', { name: 'ADR-002: Use a managed PostgreSQL' })).toBeVisible()
+  await editor.openHistory()
+  await expect(editor.changes.filter({ hasText: 'Added the decision ADR-001 "Use PostgreSQL for orders"' })).toHaveCount(1)
+  await expect(editor.changes.filter({ hasText: 'Linked ADR-002 to "Database"' })).toHaveCount(1)
+  await expect(editor.changes.filter({ hasText: 'Marked ADR-001 superseded by ADR-002' })).toHaveCount(1)
+  await expect(editor.changes.last()).toContainText('Changed ADR-002')
+  await editor.openHistory()
+  await editor.undo()
+  await editor.openDecisions()
+  await expect(editor.decisions).toHaveText([/ADR-001/, /ADR-002.*Use a managed database/])
+  await editor.redo()
+  await expect(editor.decisions).toHaveText([/ADR-001/, /ADR-002.*Use a managed PostgreSQL/])
+
+  // A decision deleted is gone from the list and the badges.
+  await editor.clickCanvas()
+  await editor.element('API').click()
+  await editor.newDecision('Try a cache')
+  await expect(editor.decisionBadge('API')).toHaveText('2 decisions')
+  await editor.decision.getByRole('button', { name: 'Delete' }).click()
+  await expect(editor.decisions).toHaveCount(2)
+  await expect(editor.decisionBadge('API')).toHaveText('1 decision')
+
+  // All is there after a reload.
+  await page.reload()
+  await expect(editor.decisionBadge('Database')).toHaveText('2 decisions')
+  await editor.openDecisions()
+  await expect(editor.decisions).toHaveText([/ADR-001.*Superseded by ADR-002/, /ADR-002.*Use a managed PostgreSQL/])
+
+  // One Markdown document with every decision.
+  const saving = page.waitForEvent('download')
+  await panel.getByRole('button', { name: 'Export as Markdown' }).click()
+  const download = await saving
+  expect(download.suggestedFilename()).toBe('decisions.md')
+  const file = testInfo.outputPath('decisions.md')
+  await download.saveAs(file)
+  const text = await readFile(file, 'utf8')
+  expect(text).toContain('## ADR-001: Use PostgreSQL for orders')
+  expect(text).toContain('- Status: Superseded by ADR-002')
+  expect(text).toContain('- Date: 2026-01-01')
+  expect(text).toContain('- About: API (Container), Database (Container)')
+  expect(text).toContain('### Context\n\nOrders need transactions.')
+  expect(text).toContain('## ADR-002: Use a managed PostgreSQL')
+
+  // Locked: everything shows and opens, nothing changes.
+  await editor.lockButton.click()
+  await expect(panel.getByRole('button', { name: 'New decision' })).toHaveCount(0)
+  await editor.openDecision('ADR-001')
+  await expect(editor.decision).toContainText('Superseded by ADR-002')
+  for (const name of ['Edit', 'Delete']) await expect(editor.decision.getByRole('button', { name })).toHaveCount(0)
+  for (const name of ['Status', 'Link a box']) await expect(editor.decision.getByRole('combobox', { name })).toHaveCount(0)
+  await expect(editor.decision.getByRole('button', { name: /^Unlink/ })).toHaveCount(0)
+  await editor.decisionBadge('API').click()
+  await expect(editor.decisions).toHaveText([/ADR-001/])
+  expect(consoleErrors).toEqual([])
+})
+
+test('J101 The viewer shows the decisions and their badges, read-only', async ({ page, editor, consoleErrors }, testInfo) => {
+  await shop(editor)
+  await editor.element('Database').click()
+  await editor.openDecisions()
+  await editor.newDecision('Use PostgreSQL for orders', { decision: 'We use PostgreSQL.' })
+
+  const download = await editor.exportAs('Viewer')
+  const file = testInfo.outputPath('online-shop.json')
+  await download.saveAs(file)
+  const text = await readFile(file, 'utf8')
+  await page.route(`${viewerURL}/diagrams/online-shop.json`, (route) => route.fulfill({ contentType: 'application/json', body: text }))
+  const viewer = new DiagramEditor(page)
+  await page.goto(`${viewerURL}/viewer.html?src=diagrams/online-shop.json`)
+  await expect(viewer.element('Database')).toBeVisible()
+
+  await expect(viewer.decisionBadge('Database')).toHaveText('1 decision')
+  await viewer.decisionBadge('Database').click()
+  await expect(viewer.decisions).toHaveText([/ADR-001.*Use PostgreSQL for orders.*Proposed/])
+  await expect(viewer.decisionsPanel.getByRole('button', { name: 'New decision' })).toHaveCount(0)
+  await viewer.openDecision('ADR-001')
+  await expect(viewer.decision).toContainText('We use PostgreSQL.')
+  for (const name of ['Edit', 'Delete']) await expect(viewer.decision.getByRole('button', { name })).toHaveCount(0)
+  await expect(viewer.decision.getByRole('combobox')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})

@@ -28,6 +28,8 @@ export interface DiagramKey {
   external: boolean
   /** A card was gathered from another workspace (J99) and says from which. */
   linked?: boolean
+  /** A card carries the badge of decisions about its box (J101). */
+  decisions?: boolean
   relationships: boolean
   /** Connectors to the frame: what the opened object is connected to, no part of it yet. Red. */
   toFrame?: boolean
@@ -72,6 +74,8 @@ export type KeySign =
   | { type: 'external' }
   /** A card gathered from another workspace says where from (J99). */
   | { type: 'linked' }
+  /** The badge of decisions on a card (J101). */
+  | { type: 'decisions' }
   /** The dashed boundary of the box around the opened one (J96). */
   | { type: 'enclosing'; kind: ElementKind }
   | { type: 'group' }
@@ -122,6 +126,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   if (key.external) entries.push({ id: 'external', words: 'External: not ours', sign: { type: 'external' } })
   if (key.linked) entries.push({ id: 'linked', words: 'From another workspace: changed there', sign: { type: 'linked' } })
   if (key.enclosing) entries.push({ id: `enclosing:${key.enclosing}`, words: `${KIND_LABEL[key.enclosing]} boundary`, sign: { type: 'enclosing', kind: key.enclosing } })
+  if (key.decisions) entries.push({ id: 'decisions', words: 'Decisions about the box', sign: { type: 'decisions' } })
   if (key.notes) entries.push({ id: 'note', words: 'Sticky note', sign: { type: 'note' } })
   if (key.groups) entries.push({ id: 'group', words: 'Group', sign: { type: 'group' } })
   for (const style of key.groupStyles ?? []) {

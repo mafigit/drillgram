@@ -1275,6 +1275,52 @@ export class DiagramEditor {
     return this.page.getByRole('list', { name: `${which} comments` }).getByRole('listitem')
   }
 
+  /** "Decisions" with the zoom, bottom right (J101): the architecture decisions of the workspace. */
+  async openDecisions(): Promise<void> {
+    await this.page.getByRole('button', { name: 'Decisions', exact: true }).click()
+    await expect(this.decisionsPanel).toBeVisible()
+  }
+
+  /** The panel of the decisions (J101), top right. */
+  get decisionsPanel(): Locator {
+    return this.page.getByRole('complementary', { name: 'Decisions' })
+  }
+
+  /** The decisions the panel lists, one line each: "ADR-001 Use PostgreSQL Accepted". */
+  get decisions(): Locator {
+    return this.decisionsPanel.getByRole('list', { name: 'Decision records' }).getByRole('listitem')
+  }
+
+  /** The decision open in the panel, by the heading it shows: "ADR-001: Use PostgreSQL". */
+  get decision(): Locator {
+    return this.decisionsPanel.getByRole('article')
+  }
+
+  /** "New decision" in the panel, the form filled in and added: the new decision opens. */
+  async newDecision(title: string, sections: { context?: string; decision?: string; consequences?: string } = {}): Promise<void> {
+    await this.decisionsPanel.getByRole('button', { name: 'New decision' }).click()
+    const form = this.decisionsPanel.getByRole('form', { name: 'Decision' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(title)
+    if (sections.context) await form.getByRole('textbox', { name: 'Context' }).fill(sections.context)
+    if (sections.decision) await form.getByRole('textbox', { name: 'Decision' }).fill(sections.decision)
+    if (sections.consequences) await form.getByRole('textbox', { name: 'Consequences' }).fill(sections.consequences)
+    await form.getByRole('button', { name: 'Add' }).click()
+    await expect(this.decision.getByRole('heading', { name: new RegExp(`^ADR-\\d{3}: ${title}$`) })).toBeVisible()
+  }
+
+  /** Open a decision of the panel's list by its number: "ADR-001". */
+  async openDecision(number: string): Promise<void> {
+    const back = this.decisionsPanel.getByRole('button', { name: 'All decisions' })
+    if (await back.isVisible()) await back.click()
+    await this.decisions.filter({ hasText: new RegExp(`^\s*${number}`) }).getByRole('button').first().click()
+    await expect(this.decision.getByRole('heading', { name: new RegExp(`^${number}: `) })).toBeVisible()
+  }
+
+  /** The badge on a card whose box has decisions: "1 decision", "2 decisions" (J101). */
+  decisionBadge(name: string): Locator {
+    return this.element(name).getByRole('button', { name: /^\d+ decisions?$/ })
+  }
+
   /** What "Share" in the top bar opens. */
   get shareDialog(): Locator {
     return this.page.getByRole('dialog', { name: 'Share' })

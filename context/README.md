@@ -236,6 +236,17 @@ Project started 2026-11-03.
   by itself, and its own diagram gets no neighbours. Delete takes a deployed container's card off
   the node. Mermaid's export writes a node as a container, D2's as a "Deployment Node"; an agent
   adds one with `add_box` (kind `deploymentNode`).
+- Instance counts (J84): a deployment node's `instances` ("1..10", at most 20 characters, one
+  line, no bracket: `tidyInstances`), in its form beside the technology, drawn "x1..10" at the
+  bottom right of its card and after the kind on the frame of its diagram. D2 writes it after the
+  bracket of the kind ("[Deployment Node: Docker] x1..10") and reads it back; Mermaid leaves it
+  out. Agents set it with the detail `instances` of `add_box` and `edit_box`.
+- Line styles (J85): a connection's `line`, `dashed` or `dotted` (solid without), chosen in its
+  form under the colours (event `connectionLined`), drawn with `LINE_DASHES`
+  (`canvas/lineStyles.ts`) on the canvas and in the SVG export; the key lists "Relationship,
+  dashed" or "dotted" for a style in use. D2 writes `style.stroke-dash` (5 dashed, 2 dotted) and
+  reads up to 3 as dotted. Not on the line one level up, nor in the Mermaid exports. Agents use
+  `set_relationship_line`.
 - Red at the frame (J40): a connector that runs only to the frame of the opened box (the box is
   connected, none of its parts yet) is red, line and label, on the canvas, in the key ("Not yet
   to a part") and in the SVG and PNG export.

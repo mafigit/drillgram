@@ -1,7 +1,7 @@
 import type { C4Level } from '../index'
 import type { DiagramFormat } from './format'
 import { DiagramFormatError, ELEMENT_ID, LINE_COLOUR_HEX, canHaveShape, nearestLineColour, validateDiagram } from './model'
-import type { Boundary, BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, LineColour, Relationship } from './model'
+import type { Boundary, BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, LineColour, LineStyle, Relationship } from './model'
 
 // D2 (d2lang.com), in the C4 notation: every element is a box whose label says its name, its
 // kind and technology in brackets and its description, coloured as C4's own examples are; a
@@ -55,7 +55,8 @@ function noBreak(value: string | undefined, what: string): void {
 function elementLabel(element: DiagramElement): string {
   if (element.kind === 'box') return [element.name, ...(element.description !== undefined ? ['', element.description] : [])].join('\n')
   const kind = `${element.external ? 'External ' : ''}${KIND_WORDS[element.kind]}`
-  const said = `[${kind}${element.technology !== undefined ? `: ${element.technology}` : ''}]`
+  // A deployment node's instance count after the bracket, as C4 writes it: "x1..10" (J84).
+  const said = `[${kind}${element.technology !== undefined ? `: ${element.technology}` : ''}]${element.instances !== undefined ? ` x${element.instances}` : ''}`
   return [element.name, said, ...(element.description !== undefined ? ['', element.description] : [])].join('\n')
 }
 
@@ -78,6 +79,10 @@ const D2_SHAPE: Partial<Record<BoxShape, string>> = {
   text: 'text',
   table: 'sql_table',
 }
+/** D2's `stroke-dash` (0 to 10) for each line style; read back, up to `DOTTED_UP_TO` is dotted (J85). */
+const STROKE_DASH: Record<LineStyle, number> = { dashed: 5, dotted: 2 }
+const DOTTED_UP_TO = 3
+
 /** A column's key as D2 says it, as the constraint of the column. */
 const D2_KEY: Record<ColumnKey, string> = { primary: 'primary_key', foreign: 'foreign_key', unique: 'unique' }
 const OUR_KEY = new Map(Object.entries(D2_KEY).map(([ours, d2]) => [d2, ours as ColumnKey]))
@@ -165,8 +170,12 @@ function serialize(diagram: Diagram): string {
   if (boundary && boundary.members.length === 0) lines.push(...boundaryBlock(boundary))
   for (const relationship of diagram.relationships) {
     const label = relationshipLabel(relationship)
-    // A coloured line says so as its stroke, in a block after what it says.
-    const said = [...(label !== undefined ? [quote(label)] : []), ...(relationship.colour ? [`{style.stroke: "${LINE_COLOUR_HEX[relationship.colour]}"}`] : [])]
+    // A coloured or dashed line says so as its stroke, in a block after what it says (J55, J85).
+    const style = [
+      ...(relationship.colour ? [`style.stroke: "${LINE_COLOUR_HEX[relationship.colour]}"`] : []),
+      ...(relationship.line ? [`style.stroke-dash: ${STROKE_DASH[relationship.line]}`] : []),
+    ]
+    const said = [...(label !== undefined ? [quote(label)] : []), ...(style.length > 0 ? [`{${style.join('; ')}}`] : [])]
     lines.push(`${path(relationship.from)} -> ${path(relationship.to)}${said.length > 0 ? `: ${said.join(' ')}` : ''}`)
   }
   return `${lines.join('\n')}\n`
@@ -204,7 +213,7 @@ function readPath(text: string, line: number): { keys: string[]; rest: string } 
   }
 }
 
-const ELEMENT_KIND = /^\[(External )?(Person|Software System|Container|Component|Code|Infrastructure Node|Deployment Node)(?:: (.*))?\]$/s
+const ELEMENT_KIND = /^\[(External )?(Person|Software System|Container|Component|Code|Infrastructure Node|Deployment Node)(?:: (.*))?\](?: x([^\]\r\n]+))?$/s
 const BOUNDARY_KIND = /^\[(Software System|Container)\]$/
 
 function parseId(value: string, line: number): string {
@@ -231,13 +240,15 @@ function parseElement(id: string, label: string, line: number): DiagramElement {
   if (gap !== undefined && (gap !== '' || description.length === 0)) {
     throw new DiagramFormatError('The description follows an empty line', line)
   }
-  const [, external, words = '', technology] = match
+  const [, external, words = '', technology, instances] = match
+  if (instances !== undefined && words !== 'Deployment Node') throw new DiagramFormatError(`Only a deployment node has instances: ${id}`, line)
   return {
     id,
     kind: kindOf(words),
     name,
     ...(description.length > 0 && { description: description.join('\n') }),
     ...(technology !== undefined && { technology }),
+    ...(instances !== undefined && { instances }),
     ...(external !== undefined && { external: true }),
   }
 }
@@ -330,6 +341,7 @@ function parse(text: string): Diagram {
       const after = to.rest.trim()
       let label: string | undefined
       let colour: LineColour | undefined
+      let lineStyle: LineStyle | undefined
       if (after !== '') {
         if (!after.startsWith(':')) throw new DiagramFormatError(`Unsupported line: ${content}`, line)
         let said = after.slice(1).trimStart()
@@ -338,17 +350,28 @@ function parse(text: string): Diagram {
           label = read.value
           said = read.rest.trim()
         }
-        // The stroke of the line, as the export writes it: the nearest of our colours.
-        const stroke = /^\{\s*style\.stroke\s*:\s*"?([^"}\s]+)"?\s*\}$/.exec(said)
-        if (said !== '' && !stroke) throw new DiagramFormatError(`Unsupported line: ${content}`, line)
-        if (stroke) colour = nearestLineColour(stroke[1]!)
+        // The stroke of the line, as the export writes it: the nearest of our colours; its dash,
+        // short dotted, longer dashed (J85).
+        const block = /^\{(.*)\}$/.exec(said)
+        if (said !== '' && !block) throw new DiagramFormatError(`Unsupported line: ${content}`, line)
+        for (const part of block ? block[1]!.split(';').map((p) => p.trim()).filter(Boolean) : []) {
+          const stroke = /^style\.stroke\s*:\s*"?([^"}\s]+)"?$/.exec(part)
+          const dash = /^style\.stroke-dash\s*:\s*(\d+(?:\.\d+)?)$/.exec(part)
+          if (stroke) colour = nearestLineColour(stroke[1]!)
+          else if (dash) lineStyle = Number(dash[1]) === 0 ? undefined : Number(dash[1]) <= DOTTED_UP_TO ? 'dotted' : 'dashed'
+          else throw new DiagramFormatError(`Unsupported line: ${content}`, line)
+        }
       }
       const end = (keys: string[]) => {
         if (keys.length === 2 && boundary && keys[0] === boundary.id) return parseId(keys[1]!, line)
         if (keys.length !== 1) throw new DiagramFormatError(`Unknown path: ${keys.join('.')}`, line)
         return parseId(keys[0]!, line)
       }
-      relationships.push({ ...parseRelationship(end(path.keys), end(to.keys), label), ...(colour !== undefined && { colour }) })
+      relationships.push({
+        ...parseRelationship(end(path.keys), end(to.keys), label),
+        ...(colour !== undefined && { colour }),
+        ...(lineStyle !== undefined && { line: lineStyle }),
+      })
       return
     }
 

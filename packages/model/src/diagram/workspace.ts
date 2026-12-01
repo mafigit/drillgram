@@ -1,6 +1,6 @@
 import type { C4Level } from '../index'
-import { COLUMN_KEYS, DiagramFormatError, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isFillColour, validateDiagram } from './model'
-import type { BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, FillColour, Relationship, TableColumn } from './model'
+import { COLUMN_KEYS, DiagramFormatError, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
+import type { BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
 
 export interface Point {
   x: number
@@ -295,6 +295,8 @@ export interface ObjectDetails {
    * when it is added: afterwards `setObjectIcons` gives an object its icons.
    */
   icons?: string[]
+  /** Deployment nodes only: how many instances it runs ("1..10", J84); `''` for none. */
+  instances?: string
 }
 
 /** Icons as `setObjectIcons` takes them: names of icons, each once, `MAX_ICONS` at most. */
@@ -352,6 +354,7 @@ export function addObject(
   const id = uniqueId(trimmed, new Set(ws.model.objects.map((o) => o.id)))
   const description = details.description?.trim()
   const technology = hasTechnology(kind) ? details.technology?.trim() : undefined
+  const instances = kind === 'deploymentNode' ? tidyInstances(details.instances) : undefined
   const shape = canHaveShape(kind) && isBoxShape(details.shape) ? details.shape : undefined
   const room = isSize(size) ? size : shape === 'stickyNote' ? STICKY_NOTE : undefined
   const columns = shape === 'table' ? tidyColumns(details.columns) : []
@@ -364,6 +367,7 @@ export function addObject(
     ...(parent !== undefined && { parent }),
     ...(description && { description }),
     ...(technology && { technology }),
+    ...(instances !== undefined && { instances }),
     ...(canBeExternal(kind) && details.external === true && { external: true }),
     ...(shape !== undefined && { shape }),
     ...(columns.length > 0 && { columns }),
@@ -694,11 +698,14 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
   const object = ws.model.objects.find((o) => o.id === objectId)
   const trimmed = name.trim()
   if (!object || trimmed === '') return ws
-  const { description: _d, technology: _t, external: _e, shape: _s, columns: _c, fill, ...rest } = object
+  const { description: _d, technology: _t, external: _e, shape: _s, columns: _c, instances: _i, fill, ...rest } = object
   const description = details.description === undefined ? object.description : details.description.trim()
   const technology =
     details.technology === undefined || !hasTechnology(object.kind) ? object.technology : details.technology.trim()
   const external = details.external === undefined || !canBeExternal(object.kind) ? object.external : details.external
+  // Said, the new count ('' none); not said, as it was. A deployment node's only (J84).
+  const instances =
+    object.kind !== 'deploymentNode' ? undefined : details.instances === undefined ? object.instances : tidyInstances(details.instances)
   // Said empty: the plain rectangle again. Not said, or no shape there is: as it was.
   const shape =
     details.shape === '' ? undefined : isBoxShape(details.shape) && canHaveShape(object.kind) ? details.shape : object.shape
@@ -709,6 +716,7 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
     name: trimmed,
     ...(description && { description }),
     ...(technology && { technology }),
+    ...(instances !== undefined && { instances }),
     ...(external === true && { external: true }),
     ...(shape !== undefined && { shape }),
     ...(columns.length > 0 && { columns }),
@@ -722,6 +730,7 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
     changed.name === object.name &&
     changed.description === object.description &&
     changed.technology === object.technology &&
+    changed.instances === object.instances &&
     (changed.external === true) === (object.external === true)
   if (same) return ws
   return keptAttached({ ...ws, model: { ...ws.model, objects: ws.model.objects.map((o) => (o === object ? changed : o)) } })
@@ -1591,6 +1600,16 @@ export function setConnectionColour(ws: Workspace, connectionId: string, colour:
   return { ...ws, model: { ...ws.model, connections: ws.model.connections.map((c) => (c === old ? changed : c)) } }
 }
 
+/** Draw a connection's line dashed or dotted (J85); `undefined`: solid again. */
+export function setConnectionLine(ws: Workspace, connectionId: string, line: LineStyle | undefined): Workspace {
+  const old = ws.model.connections.find((c) => c.id === connectionId)
+  if (!old || old.line === line) return ws
+  if (line !== undefined && !isLineStyle(line)) return ws
+  const { line: _old, ...rest } = old
+  const changed: Connection = line === undefined ? rest : { ...rest, line }
+  return { ...ws, model: { ...ws.model, connections: ws.model.connections.map((c) => (c === old ? changed : c)) } }
+}
+
 /** The title of a diagram: "Overview" for the start diagram, else the name of the object it is inside. */
 export function viewTitle(ws: Workspace, viewId: string): string {
   const view = findView(ws, viewId)
@@ -1665,13 +1684,14 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
 
   const relationships: Relationship[] = []
   const seen = new Set<string>()
-  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour }) => {
+  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle }) => {
     const relationship: Relationship = {
       from,
       to,
       ...(connection.label !== undefined && { label: connection.label }),
       ...(connection.technology !== undefined && { technology: connection.technology }),
       ...(connection.colour !== undefined && { colour: connection.colour }),
+      ...(connection.line !== undefined && { line: connection.line }),
     }
     const key = JSON.stringify(relationship)
     if (seen.has(key)) return
@@ -1798,6 +1818,7 @@ export function importDiagram(
         ...(r.label !== undefined && { label: r.label }),
         ...(r.technology !== undefined && { technology: r.technology }),
         ...(r.colour !== undefined && { colour: r.colour }),
+        ...(r.line !== undefined && { line: r.line }),
       },
     ]
   })
@@ -1999,6 +2020,9 @@ export function validateWorkspace(ws: Workspace): void {
     if (!hasTechnology(object.kind) && object.technology !== undefined) {
       throw new DiagramFormatError(`A ${object.kind} has no technology: ${object.id}`)
     }
+    if (object.instances !== undefined && (object.kind !== 'deploymentNode' || tidyInstances(object.instances) !== object.instances)) {
+      throw new DiagramFormatError(`Object ${object.id} has instances that are not a deployment node's short count`)
+    }
     if (object.icons !== undefined) {
       const icons = object.icons
       const fine =
@@ -2036,6 +2060,9 @@ export function validateWorkspace(ws: Workspace): void {
     }
     if (connection.colour !== undefined && !isLineColour(connection.colour)) {
       throw new DiagramFormatError(`Connection ${connection.id} has an unknown colour: ${String(connection.colour)}`)
+    }
+    if (connection.line !== undefined && !isLineStyle(connection.line)) {
+      throw new DiagramFormatError(`Connection ${connection.id} has an unknown line: ${String(connection.line)}`)
     }
     connections.set(connection.id, connection)
   }

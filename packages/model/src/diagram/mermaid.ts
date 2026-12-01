@@ -151,7 +151,8 @@ export function writableAsMermaid(diagram: Diagram): Diagram {
   return {
     level: diagram.level,
     ...(title !== undefined && { title }),
-    elements: diagram.elements.map(({ name, description, technology, ...rest }) => ({
+    // Mermaid has no instance count and no dashed line (J84, J85).
+    elements: diagram.elements.map(({ name, description, technology, instances: _instances, ...rest }) => ({
       ...rest,
       // Mermaid's C4 diagrams have neither a plain box, nor code, nor an infrastructure node: a
       // system, a component and a container.
@@ -162,7 +163,7 @@ export function writableAsMermaid(diagram: Diagram): Diagram {
     })),
     relationships: diagram.relationships
       .filter((r) => r.from !== boundaryId && r.to !== boundaryId)
-      .map(({ label, technology, ...rest }) => ({
+      .map(({ label, technology, line: _line, ...rest }) => ({
         ...rest,
         ...(optional(label) !== undefined && { label: optional(label) }),
         ...(optional(technology) !== undefined && { technology: optional(technology) }),

@@ -95,6 +95,10 @@
           "type": "string",
           "maxLength": 200
         },
+        "instances": {
+          "type": "string",
+          "maxLength": 20
+        },
         "external": {
           "type": "boolean"
         },
@@ -276,6 +280,10 @@
         "technology": {
           "type": "string",
           "maxLength": 200
+        },
+        "instances": {
+          "type": "string",
+          "maxLength": 20
         },
         "external": {
           "type": "boolean"
@@ -751,6 +759,41 @@
       "required": [
         "relationship_id",
         "color"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "set_relationship_line",
+    "description": "Draw a relationship solid, dashed or dotted (C4: e.g. solid for synchronous, dashed for asynchronous). The key lists the styles in use.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "relationship_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "line": {
+          "type": "string",
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted"
+          ]
+        }
+      },
+      "required": [
+        "relationship_id",
+        "line"
       ]
     },
     "annotations": {

@@ -4,12 +4,13 @@ import { useElementSize } from '@vueuse/core'
 import { BaseEdge, EdgeLabelRenderer, EdgeText, storeToRefs, useInternalNode, useVueFlowStore } from '@xyflow/vue'
 import type { EdgeProps, InternalNode } from '@xyflow/vue'
 import { Trash2Icon } from '@lucide/vue'
-import { LINE_COLOURS } from '@drillgram/model'
+import { LINE_COLOURS, LINE_STYLES } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CARD, elbow } from './geometry'
 import type { Box } from './geometry'
 import { labelSize } from './labelSize'
+import { LINE_DASHES } from './lineStyles'
 import { toOutlines } from './outlineEnds'
 import { joins, routePath } from './routePath'
 import { CANVAS_ACTIONS, CANVAS_DRAG } from './types'
@@ -94,7 +95,7 @@ const formStyle = computed(() => {
       :id="id"
       :path="line.path"
       :marker-end="markerEnd"
-      :style="data?.colour ? { stroke: `var(--line-${data.colour})` } : undefined"
+      :style="{ ...(data?.colour && { stroke: `var(--line-${data.colour})` }), ...(data?.line && { strokeDasharray: LINE_DASHES[data.line] }) }"
     />
     <!-- Which way it runs, while a card at one end is selected: over the line, under the label. -->
     <path
@@ -163,6 +164,25 @@ const formStyle = computed(() => {
             :style="colour ? { background: `var(--line-${colour})` } : undefined"
             @click="actions.setColour(colour)"
           />
+        </div>
+        <!-- The style of the line (J85): solid, dashed or dotted; a press draws it so at once. -->
+        <div role="radiogroup" aria-label="Line" class="flex items-center gap-1 px-1 pb-0.5">
+          <button
+            v-for="style in [undefined, ...LINE_STYLES]"
+            :key="style ?? 'solid'"
+            type="button"
+            role="radio"
+            :aria-checked="actions.labelLine.value === style"
+            :aria-label="style ? style[0]!.toUpperCase() + style.slice(1) : 'Solid'"
+            :title="style ? style[0]!.toUpperCase() + style.slice(1) : 'Solid'"
+            class="line-style hover:bg-accent grid h-6 w-8 place-items-center rounded-md"
+            :class="{ 'bg-accent ring-ring ring-1': actions.labelLine.value === style }"
+            @click="actions.setLine(style)"
+          >
+            <svg class="h-2 w-6" viewBox="0 0 24 4" aria-hidden="true">
+              <path d="M1 2h22" stroke="currentColor" stroke-width="2" :stroke-dasharray="style ? LINE_DASHES[style] : undefined" />
+            </svg>
+          </button>
         </div>
         <button type="submit" class="sr-only">Save</button>
       </form>

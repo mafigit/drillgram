@@ -63,6 +63,7 @@ import {
   reachesCard,
   viewTitle,
   viewsOf,
+  LINE_STYLES,
 } from '@drillgram/model'
 import type { BoxShape, Diagram, DiagramFile, ElementKind, GroupStyle, ObjectDetails, Point, Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { GROUP_STYLE } from './canvas/groupStyles'
@@ -320,7 +321,7 @@ function open(objectId: string) {
 // does, its technology (containers and components) and whether it is ours (people and systems).
 const addingKind = ref<ElementKind | null>(null)
 const newName = ref('')
-const newDetails = ref<{ description: string; technology: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[] }>({ description: '', technology: '', external: false, shape: '', columns: [] })
+const newDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[] }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [] })
 
 /** Where the next card is wanted: the point the quick menu was opened at. The usual place without. */
 const addingAt = ref<Point>()
@@ -339,7 +340,7 @@ function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxS
   droppedAt.value = undefined
   newName.value = ''
   // Code starts as Go's most usual thing unless a language was picked: the form says which.
-  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), external: false, shape, columns: [] }
+  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), instances: '', external: false, shape, columns: [] }
 }
 
 /** The card that was just put on the diagram, so the canvas can bring it into view. */
@@ -662,7 +663,7 @@ function onCanvasDoubleClick(event: MouseEvent) {
 // corner. Saving is one change.
 const editing = ref<{ id: string; kind: ElementKind; at: Point }>()
 const editName = ref('')
-const editDetails = ref<{ description: string; technology: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[] }>({ description: '', technology: '', external: false, shape: '', columns: [] })
+const editDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[] }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [] })
 
 function startEditing(objectId: string, at: Point) {
   if (locked.value) return
@@ -672,6 +673,7 @@ function startEditing(objectId: string, at: Point) {
   editDetails.value = {
     description: object.description ?? '',
     technology: object.technology ?? '',
+    instances: object.instances ?? '',
     external: object.external === true,
     shape: object.shape ?? '',
     columns: (object.columns ?? []).map((column) => ({ name: column.name, type: column.type ?? '', key: column.key ?? '' })),
@@ -788,6 +790,10 @@ provide(CANVAS_ACTIONS, {
   setColour: (colour) => {
     if (labelling.value !== null) dispatch({ type: 'connectionColoured', connection: labelling.value, ...(colour && { colour }) })
   },
+  labelLine: computed(() => workspace.value.model.connections.find((c) => c.id === labelling.value)?.line),
+  setLine: (line) => {
+    if (labelling.value !== null) dispatch({ type: 'connectionLined', connection: labelling.value, ...(line && { line }) })
+  },
 })
 
 // Drawing: Vue Flow owns pan, zoom, selection and dragging. The workspace stays the truth: nodes
@@ -835,6 +841,7 @@ function rebuildNodes() {
         kind: object.kind,
         description: object.description,
         technology: object.technology,
+        ...(object.instances && { instances: object.instances }),
         external: object.external === true,
         shape: object.shape,
         columns: object.columns,
@@ -896,7 +903,7 @@ const boundary = computed(() => {
       width: typeof node.width === 'number' ? node.width : CARD.width,
       height: typeof node.height === 'number' ? node.height : CARD.height,
     }))
-  return { name: about.name, kind: about.kind, ...frameAround(cards, linesInside(isInside, (link) => routes.value.get(link.id))) }
+  return { name: about.name, kind: about.kind, instances: about.instances, ...frameAround(cards, linesInside(isInside, (link) => routes.value.get(link.id))) }
 })
 
 /**
@@ -1843,13 +1850,14 @@ const links = computed(() => {
   const says = (c: { label?: string; technology?: string }) => [c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
-    .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour }))
+    .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line }))
   const lifted = liftedConnections(workspace.value, viewId.value).map((line) => ({
     id: `lifted ${line.from} ${line.to}`,
     from: line.from,
     to: line.to,
     label: says(liftedLabel(line)),
     colour: undefined,
+    line: undefined,
   }))
   // A flow (J13): its steps, one line per pair of cards and way round, numbered.
   const steps = flowLines(workspace.value, viewId.value).map((line) => ({
@@ -1858,6 +1866,7 @@ const links = computed(() => {
     to: line.to,
     label: line.label,
     colour: undefined,
+    line: undefined,
   }))
   return [...own, ...lifted, ...steps]
 })
@@ -1884,7 +1893,7 @@ const routes = computed(() => {
   const groups = groupFramesAt(drag.value ? { [drag.value.id]: drag.value.place } : {})
   const route = (frame?: Box) => {
     const about = framed.value?.about
-    const boundaryName = frame && about ? [boundaryNameBox(frame, { name: about.name, kind: KIND_LABEL[about.kind] }, textWidth)] : []
+    const boundaryName = frame && about ? [boundaryNameBox(frame, { name: about.name, kind: KIND_LABEL[about.kind], instances: about.instances }, textWidth)] : []
     const names = namesInTheWay([...groups.map((group) => group.name), ...boundaryName], cards)
     const holds = (inside: (id: string) => boolean, link: (typeof routed)[number]) => inside(link.from) && inside(link.to)
     const keepOff = (i: number) => [
@@ -1994,7 +2003,7 @@ provide(CANVAS_FADED, computed(() => faded.value.cards))
 
 const edges = computed<ConnectionEdge[]>(() => {
   const name = new Map(workspace.value.model.objects.map((o) => [o.id, o.name]))
-  return links.value.map(({ id, from, to, label, colour }) => ({
+  return links.value.map(({ id, from, to, label, colour, line }) => ({
     id,
     source: from,
     target: to,
@@ -2014,10 +2023,11 @@ const edges = computed<ConnectionEdge[]>(() => {
     domAttributes: {
       'data-testid': 'relationship',
       ...(colour && { 'data-colour': colour }),
+      ...(line && { 'data-line': line }),
       // The line of the flow's step that is being played (J13).
       ...(playedLine.value?.id === id && { 'data-current': 'true' }),
     } as ConnectionEdge['domAttributes'],
-    data: { labelling: labelling.value === id, colour, flowing: faded.value.flowing.has(id), ...routes.value.get(id) },
+    data: { labelling: labelling.value === id, colour, line, flowing: faded.value.flowing.has(id), ...routes.value.get(id) },
   }))
 })
 
@@ -2292,7 +2302,7 @@ function exportScene(): Scene {
       corner && link.label
         ? { x: corner.x + labelSize(link.label).width / 2, y: corner.y + labelSize(link.label).height / 2 }
         : { x: line.labelX, y: line.labelY }
-    return [{ path: line.path, points, label: link.label, labelAt, ...(link.colour && { colour: link.colour }) }]
+    return [{ path: line.path, points, label: link.label, labelAt, ...(link.colour && { colour: link.colour }), ...(link.line && { line: link.line }) }]
   })
   for (const link of boundaryLinks.value) {
     connectors.push({ path: link.path, points: [], label: link.label || undefined, labelAt: { x: link.labelX, y: link.labelY }, toFrame: true })
@@ -2313,6 +2323,7 @@ function exportScene(): Scene {
       toFrame: boundaryLinks.value.length > 0,
       groups: groupFrames.value.some((frame) => !frame.style),
       groupStyles: [...new Map(groupFrames.value.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()],
+      lineStyles: flowView.value ? [] : LINE_STYLES.filter((style) => links.value.some((link) => link.line === style)),
     },
   }
 }
@@ -2536,6 +2547,7 @@ const keyKinds = computed(() =>
             :to-frame="boundaryLinks.length > 0"
             :groups="groupFrames.some((frame) => !frame.style)"
             :group-styles="[...new Map(groupFrames.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()]"
+            :line-styles="flowView ? [] : LINE_STYLES.filter((style) => links.some((link) => link.line === style))"
           />
           <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !showHistory && !showComments ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
@@ -2626,6 +2638,7 @@ const keyKinds = computed(() =>
                   </span>
                   <strong class="font-semibold">{{ boundary.name }}</strong>
                   <span class="text-muted-foreground text-xs">[{{ KIND_LABEL[boundary.kind] }}]</span>
+                  <span v-if="boundary.instances" class="text-muted-foreground font-mono text-xs font-semibold">x{{ boundary.instances }}</span>
                 </p>
               </div>
               <!-- The framed object's own connections: lines of our own between a card and the

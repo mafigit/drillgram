@@ -1,4 +1,4 @@
-import { BOX_SHAPES, COLUMN_KEYS, ELEMENT_KINDS, GROUP_STYLES, LINE_COLOURS, MAX_ICONS } from '@drillgram/model'
+import { BOX_SHAPES, COLUMN_KEYS, ELEMENT_KINDS, GROUP_STYLES, LINE_COLOURS, LINE_STYLES, MAX_ICONS, MAX_INSTANCES } from '@drillgram/model'
 import { z } from 'zod'
 
 const id = z.string().min(1).max(500)
@@ -16,6 +16,8 @@ const stepNumber = z.number().int().min(1).max(10_000)
 const details = {
   description: text.optional(),
   technology: short.optional(),
+  /** A deploymentNode's instance count, e.g. "1..10", drawn "x1..10" (J84); empty text clears it. */
+  instances: z.string().max(MAX_INSTANCES).optional(),
   external: z.boolean().optional(),
   shape: z.union([z.enum(BOX_SHAPES), z.literal('')]).optional(),
   columns: z.array(z.object({ name, type: short.optional(), key: z.enum(COLUMN_KEYS).optional() })).max(100).optional(),
@@ -62,6 +64,8 @@ export const agentTools = {
     z.object({ relationship_id: id, label: short.optional(), technology: short.optional() })),
   set_relationship_color: tool('Set the color of a relationship. Use null to restore the default color.',
     z.object({ relationship_id: id, color: z.enum(LINE_COLOURS).nullable() })),
+  set_relationship_line: tool('Draw a relationship solid, dashed or dotted (C4: e.g. solid for synchronous, dashed for asynchronous). The key lists the styles in use.',
+    z.object({ relationship_id: id, line: z.enum(['solid', ...LINE_STYLES]) })),
   delete_relationships: tool('Delete relationships by ID from all views. The change can be undone.',
     z.object({ relationship_ids: ids })),
   group_boxes: tool('Put boxes in a frame on the visible view. A matching name adds the boxes to that frame. A style draws '

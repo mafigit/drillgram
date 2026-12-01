@@ -7,6 +7,8 @@ import type { ElementKind } from '@drillgram/model'
 import { KIND_ICON, KIND_LABEL } from './kinds'
 import type { GroupStyleLook } from './groupStyles'
 import { STEP_KEY } from '../../export/svg'
+import type { LineStyle } from '@drillgram/model'
+import { LINE_DASHES, LINE_STYLE_LABEL } from './lineStyles'
 
 // C4 asks every diagram for a key that explains its notation (c4model.com/diagrams/notation).
 // It lists only what is on the diagram.
@@ -22,6 +24,8 @@ defineProps<{
   groupStyles?: (GroupStyleLook & { id: string })[]
   /** The lines are the numbered steps of a flow (J13). */
   steps?: boolean
+  /** The styles relationships are drawn in besides solid, each once (J85). */
+  lineStyles?: LineStyle[]
 }>()
 
 // On a phone the key would cover a good part of the diagram: it folds into its name.
@@ -77,6 +81,13 @@ const unfolded = ref(false)
             <path d="M14 1l6 3-6 3z" fill="currentColor" />
           </svg>
           Relationship
+        </li>
+        <li v-for="style in lineStyles" :key="style" class="flex items-center gap-2">
+          <svg class="text-muted-foreground h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">
+            <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="LINE_DASHES[style]" />
+            <path d="M14 1l6 3-6 3z" fill="currentColor" />
+          </svg>
+          {{ LINE_STYLE_LABEL[style] }}
         </li>
         <li v-if="toFrame" class="flex items-center gap-2">
           <svg class="text-destructive h-2 w-5 shrink-0" viewBox="0 0 20 8" aria-hidden="true">

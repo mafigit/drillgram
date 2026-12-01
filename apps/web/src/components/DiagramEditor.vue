@@ -53,6 +53,7 @@ import {
   framesWithin,
   flowLines,
   flowSequence,
+  flowAtHand,
   flowSteppable,
   stepEnds,
   openView,
@@ -254,9 +255,9 @@ const shownSteps = computed<ShownStep[]>(() =>
     }
   }),
 )
-/** The connections a step of the open flow can go along, as the list of "Add step" says them. */
+/** The connections a step of the open flow is offered along, as the list of "Add step" says them. */
 const stepAlong = computed(() =>
-  flowSteppable(workspace.value, viewId.value).map((c) => ({
+  flowAtHand(workspace.value, viewId.value).map((c) => ({
     id: c.id,
     says: `${objectName(c.from)} to ${objectName(c.to)}${c.label ? `: ${c.label}` : ''}${c.technology ? ` [${c.technology}]` : ''}`,
   })),

@@ -1183,6 +1183,18 @@ export function flowSteppable(ws: Workspace, viewId: string): Connection[] {
   return ws.model.connections.filter((c) => shows(c.from) && shows(c.to))
 }
 
+/**
+ * The connections a step of a flow is offered along: of those it can go along, the ones drawn on
+ * a diagram of the same box, and those whose ends both stand on the flow already.
+ */
+export function flowAtHand(ws: Workspace, viewId: string): Connection[] {
+  const view = findView(ws, viewId)
+  if (!view?.flow) return []
+  const drawn = new Set(ws.views.filter((v) => v.scope === view.scope && !v.flow).flatMap((v) => v.connections))
+  const on = (id: string) => view.positions[id] !== undefined
+  return flowSteppable(ws, viewId).filter((c) => drawn.has(c.id) || (on(c.from) && on(c.to)))
+}
+
 /** What a step says besides its text. `technology`: `''` takes it away; left out, it stays. */
 export interface StepDetails {
   technology?: string

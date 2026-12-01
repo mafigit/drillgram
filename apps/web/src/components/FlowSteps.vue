@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowDownIcon, ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, PencilIcon, PlayIcon, SquareIcon, Trash2Icon } from '@lucide/vue'
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, PencilIcon, PlayIcon, SquareIcon, Trash2Icon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 // The steps of a flow (J13), C4's dynamic diagram: a list in their order, each said with its
 // number, to change, move and delete in place; a form to add one along a connection of the
@@ -21,7 +23,10 @@ export interface ShownStep {
 
 const props = defineProps<{
   steps: ShownStep[]
-  /** The connections a step can go along here, said as "Customer to Online Shop: Places orders in". */
+  /**
+   * The connections a step is offered along here (those of the box's diagrams), said as
+   * "Customer to Online Shop: Places orders in".
+   */
   along: { id: string; says: string }[]
   /** Looked at, not changed (J66): the steps can be played, not changed. */
   locked?: boolean
@@ -42,6 +47,21 @@ const reverse = ref(false)
 const text = ref('')
 const technology = ref('')
 const textField = ref<InstanceType<typeof Input>>()
+/** The picker of the connection is open: a list to find one in by a word. */
+const choosing = ref(false)
+const chosen = computed(() => props.along.find((option) => option.id === connection.value))
+
+async function focusText() {
+  await nextTick()
+  const field = textField.value?.$el as HTMLInputElement | undefined
+  field?.focus()
+}
+
+function choose(id: string) {
+  connection.value = id
+  choosing.value = false
+  void focusText()
+}
 watch(
   () => props.along.map((option) => option.id).join(' '),
   () => {
@@ -63,9 +83,7 @@ async function pick(id: string, back: boolean) {
   folded.value = false
   connection.value = id
   reverse.value = back
-  await nextTick()
-  const field = textField.value?.$el as HTMLInputElement | undefined
-  field?.focus()
+  await focusText()
 }
 defineExpose({ pick })
 
@@ -224,18 +242,46 @@ const folded = ref(false)
     <!-- While the flow is played the list is what counts: adding waits. -->
     <form v-if="!locked && playing === undefined" aria-label="Add step" class="flex flex-col gap-1.5 border-t pt-2" @submit.prevent="add">
       <p v-if="along.length === 0" class="text-muted-foreground text-xs">
-        Nothing to go along yet: connect two boxes on a diagram of the model, then add the step here.
+        Nothing to go along yet: connect two boxes on a diagram of this box, then add the step here.
       </p>
       <template v-else>
         <label class="text-muted-foreground text-xs" for="flow-step-along">Along</label>
-        <select
-          id="flow-step-along"
-          v-model="connection"
-          class="border-input bg-background h-8 w-full rounded-md border px-2 text-sm"
-          title="The connection the step goes along; draw from card to card on the canvas to pick one"
-        >
-          <option v-for="option in along" :key="option.id" :value="option.id">{{ option.says }}</option>
-        </select>
+        <Popover v-model:open="choosing">
+          <PopoverTrigger as-child>
+            <button
+              id="flow-step-along"
+              type="button"
+              role="combobox"
+              :aria-expanded="choosing"
+              aria-haspopup="listbox"
+              class="border-input bg-background hover:bg-accent flex min-h-8 w-full items-center gap-2 rounded-md border px-2 py-1 text-left text-sm"
+              title="The connection the step goes along; draw from card to card on the canvas to pick one"
+            >
+              <span class="min-w-0 flex-1 break-words">{{ chosen?.says }}</span>
+              <ChevronDownIcon class="size-4 shrink-0 opacity-50" aria-hidden="true" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" class="w-(--reka-popover-trigger-width) min-w-72 p-0" @close-auto-focus.prevent>
+            <Command>
+              <CommandInput placeholder="Find a connection" aria-label="Find a connection" />
+              <CommandList aria-label="Connections" class="max-h-72">
+                <CommandEmpty>No connection found.</CommandEmpty>
+                <CommandGroup>
+                  <CommandItem
+                    v-for="option in along"
+                    :key="option.id"
+                    :value="option.id"
+                    :data-checked="option.id === connection"
+                    class="items-start"
+                    @select="choose(option.id)"
+                  >
+                    <span class="min-w-0 flex-1 break-words">{{ option.says }}</span>
+                  </CommandItem>
+                </CommandGroup>
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
         <label class="text-muted-foreground flex items-center gap-2 text-xs">
           <input v-model="reverse" type="checkbox" class="size-3.5" />
           Reply: the other way

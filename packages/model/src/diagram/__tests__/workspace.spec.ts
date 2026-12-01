@@ -1893,6 +1893,38 @@ describe('groups of cards on a view', () => {
     expect(GROUP_STYLES).toContain('k8sNamespace')
   })
 
+  it('gives a group a colour and an opacity, kept, changed and taken off (J86)', () => {
+    let ws = groupCards(deployment(), 'view-1', ['WebApp'], 'prod', '', 'awsVpc', { colour: 'blue', opacity: 40 })
+    validateWorkspace(ws)
+    expect(groups(ws)).toEqual([{ id: 'g1', name: 'prod', style: 'awsVpc', colour: 'blue', opacity: 40, members: ['WebApp'] }])
+    expect(parseWorkspace(serializeWorkspace(ws))).toEqual(ws)
+    // Left out, both stay: a change saved before frames had colours.
+    ws = editGroup(ws, 'view-1', 'g1', 'production', '', 'awsVpc')
+    expect(groups(ws)![0]).toMatchObject({ colour: 'blue', opacity: 40 })
+    ws = editGroup(ws, 'view-1', 'g1', 'production', '', 'awsVpc', undefined, { colour: 'orange', opacity: 100 })
+    expect(groups(ws)![0]).toMatchObject({ colour: 'orange', opacity: 100 })
+    expect(editGroup(ws, 'view-1', 'g1', 'production', '', 'awsVpc', undefined, { colour: 'orange', opacity: 100 })).toBe(ws)
+    // No colour: the frame's own again; the opacity stays.
+    ws = editGroup(ws, 'view-1', 'g1', 'production', '', '', undefined, { colour: '' })
+    expect(groups(ws)).toEqual([{ id: 'g1', name: 'production', opacity: 100, members: ['WebApp'] }])
+    // An opacity is a whole number from 0 to 100; a colour nobody knows is none.
+    expect(groups(editGroup(ws, 'view-1', 'g1', 'production', '', '', undefined, { opacity: 42.4 }))![0]!.opacity).toBe(42)
+    expect(groups(editGroup(ws, 'view-1', 'g1', 'production', '', '', undefined, { opacity: 180 }))![0]!.opacity).toBe(100)
+    expect(groups(editGroup(ws, 'view-1', 'g1', 'production', '', '', undefined, { opacity: -3 }))![0]!.opacity).toBe(0)
+    expect(editGroup(ws, 'view-1', 'g1', 'production', '', '', undefined, { opacity: Number.NaN })).toBe(ws)
+    expect(groups(groupCards(deployment(), 'view-1', ['WebApp'], 'X', '', undefined, { colour: 'nope' as never }))).toEqual([{ id: 'g1', name: 'X', members: ['WebApp'] }])
+  })
+
+  it('refuses a saved group whose colour or opacity is not one', () => {
+    const ws = groupCards(deployment(), 'view-1', ['WebApp'], 'X')
+    const saved = (look: object) => ({ ...ws, views: ws.views.map((v) => (v.id === 'view-1' ? { ...v, groups: [{ ...v.groups![0]!, ...look }] } : v)) }) as Workspace
+    expect(() => validateWorkspace(saved({ colour: 'nope' }))).toThrow(/colour/)
+    expect(() => validateWorkspace(saved({ opacity: 101 }))).toThrow(/opacity/)
+    expect(() => validateWorkspace(saved({ opacity: 2.5 }))).toThrow(/opacity/)
+    expect(() => validateWorkspace(saved({ opacity: '40' }))).toThrow(/opacity/)
+    validateWorkspace(saved({ colour: 'teal', opacity: 0 }))
+  })
+
   it('refuses a saved group whose style is not one', () => {
     const ws = groupCards(deployment(), 'view-1', ['WebApp'], 'X')
     const bad = { ...ws, views: ws.views.map((v) => (v.id === 'view-1' ? { ...v, groups: [{ ...v.groups![0]!, style: 'nope' }] } : v)) }

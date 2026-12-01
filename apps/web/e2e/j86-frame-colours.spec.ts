@@ -1,0 +1,87 @@
+import { readFile } from 'node:fs/promises'
+import { test, expect } from './fixtures.ts'
+
+// J86 A frame with a colour and an opacity: docs/journeys.md#j86-a-frame-with-a-colour-and-an-opacity
+
+const BLUE = 'rgb(37, 99, 235)'
+const ORANGE = 'rgb(234, 88, 12)'
+
+test('J86 A frame takes a colour and an opacity in its form, and keeps them', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  for (const name of ['Web', 'API', 'Mail']) await editor.addElement('Box', name)
+  // Lower down, so that the frames' names stand clear of the tabs at the top of the canvas.
+  for (const name of ['Web', 'API', 'Mail']) await editor.move(name, { x: 0, y: 200 })
+  await editor.groupCards(['Web', 'API'], 'prod')
+  const prod = editor.group('prod')
+  const fill = (name: string) => editor.groupFill(name)
+  await expect(fill('prod')).toHaveCount(0)
+
+  // The form offers no colour and the eight of a connection, and an opacity.
+  await prod.getByRole('button', { name: 'Group prod', exact: true }).dblclick()
+  const edit = page.getByRole('form', { name: 'Edit the group' })
+  const colours = edit.getByRole('radiogroup', { name: 'Colour' })
+  await expect(colours.getByRole('radio')).toHaveCount(9)
+  await expect(colours.getByRole('radio', { name: 'No colour' })).toBeChecked()
+  const opacity = edit.getByRole('slider', { name: 'Opacity' })
+  await expect(opacity).toHaveAttribute('min', '0')
+  await expect(opacity).toHaveAttribute('max', '100')
+  await expect(opacity).toHaveAttribute('step', '5')
+  await colours.getByRole('radio', { name: 'Blue' }).click()
+  await expect(colours.getByRole('radio', { name: 'Blue' })).toBeChecked()
+  await opacity.fill('40')
+  await expect(edit).toContainText('40%')
+  await edit.getByRole('button', { name: 'Save' }).click()
+
+  await expect(prod).toHaveCSS('border-top-color', BLUE)
+  await expect(prod.getByRole('button', { name: 'Group prod', exact: true }).locator('strong')).toHaveCSS('color', BLUE)
+  await expect(fill('prod')).toHaveCSS('background-color', BLUE)
+  await expect(fill('prod')).toHaveCSS('opacity', '0.4')
+
+  // One change: undone and done again, kept.
+  await editor.undo()
+  await expect(prod).not.toHaveCSS('border-top-color', BLUE)
+  await expect(fill('prod')).toHaveCount(0)
+  await editor.redo()
+  await expect(prod).toHaveCSS('border-top-color', BLUE)
+  await page.reload()
+  await expect(prod).toHaveCSS('border-top-color', BLUE)
+  await expect(fill('prod')).toHaveCSS('opacity', '0.4')
+
+  // The export draws the colour and the fill.
+  const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+  const drawn = await page.evaluate((text) => {
+    const rect = new DOMParser().parseFromString(text, 'image/svg+xml').querySelector('[data-group] rect')!
+    return { stroke: rect.getAttribute('stroke'), fill: rect.getAttribute('fill'), opacity: rect.getAttribute('fill-opacity') }
+  }, svg)
+  expect(drawn).toEqual({ stroke: '#2563eb', fill: '#2563eb', opacity: '0.4' })
+
+  // A cloud's frame takes the colour and keeps its icon; a solid fill puts the name on the canvas's colour.
+  await editor.element('Mail').click()
+  await page.getByRole('button', { name: 'Group', exact: true }).click()
+  const form = page.getByRole('form', { name: 'Group the selection' })
+  await form.getByRole('combobox', { name: 'Style' }).selectOption({ label: 'VPC' })
+  await form.getByRole('radiogroup', { name: 'Colour' }).getByRole('radio', { name: 'Orange' }).click()
+  await form.getByRole('slider', { name: 'Opacity' }).fill('100')
+  await form.getByRole('button', { name: 'Group', exact: true }).click()
+  const vpc = editor.group('VPC')
+  await expect(vpc).toHaveAttribute('data-style', 'awsVpc')
+  await expect(vpc).toHaveCSS('border-top-color', ORANGE)
+  await expect(vpc.getByRole('img', { name: 'VPC' })).toBeVisible()
+  await expect(fill('VPC')).toHaveCSS('opacity', '1')
+  // The fill lies under the card: it stays the card's own white.
+  for (const part of await editor.colourOnCard('Mail')) expect(part).toBeGreaterThan(240)
+  const name = vpc.getByRole('button', { name: 'Group VPC', exact: true })
+  await expect(name).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(prod.getByRole('button', { name: 'Group prod', exact: true })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+
+  // "No colour" gives the frame its own colour back and keeps its opacity.
+  await prod.getByRole('button', { name: 'Group prod', exact: true }).dblclick()
+  await expect(colours.getByRole('radio', { name: 'Blue' })).toBeChecked()
+  await expect(opacity).toHaveValue('40')
+  await colours.getByRole('radio', { name: 'No colour' }).click()
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(prod).not.toHaveCSS('border-top-color', BLUE)
+  await expect(fill('prod')).toHaveCSS('opacity', '0.4')
+  await expect(fill('prod')).not.toHaveCSS('background-color', BLUE)
+  expect(consoleErrors).toEqual([])
+})

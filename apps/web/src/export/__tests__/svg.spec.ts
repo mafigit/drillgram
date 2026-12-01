@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { diagramSvg, escapeXml, truncate, wrap } from '../svg'
-import type { Scene } from '../svg'
+import type { Scene, SceneGroup } from '../svg'
 import { COLOURS } from '../palette'
 
 /** Every character is 7 px wide, whatever the font. */
@@ -492,6 +492,28 @@ describe('a frame drawn as a cloud draws it', () => {
 
   it('is in the key by its name and its cloud', () => {
     expect(texts(parse(diagramSvg(STYLED, { measure })))).toContain('Public subnet (AWS)')
+  })
+})
+
+describe('a frame with a colour and an opacity (J86)', () => {
+  const frame = (look: Partial<SceneGroup>) => {
+    const doc = parse(diagramSvg({ ...SCENE, groups: [{ name: 'prod', x: 386, y: 0, width: 248, height: 174, ...look }] }, { measure }))
+    const g = doc.querySelector('[data-group]')!
+    const rect = g.querySelector('rect')!
+    return { stroke: rect.getAttribute('stroke'), fill: rect.getAttribute('fill'), opacity: rect.getAttribute('fill-opacity'), name: g.querySelector('text')!.getAttribute('fill') }
+  }
+
+  it('draws its line, name and fill in its colour, as strong as its opacity', () => {
+    expect(frame({ colour: 'blue', opacity: 40 })).toEqual({ stroke: '#2563eb', fill: '#2563eb', opacity: '0.4', name: '#2563eb' })
+  })
+
+  it('takes its colour over a cloud style, and from half on writes the name in ink', () => {
+    const vpc = { id: 'awsVpc', label: 'VPC', cloud: 'AWS' as const, colour: '#8c4fff', dashed: false }
+    expect(frame({ style: vpc, colour: 'orange', opacity: 100 })).toEqual({ stroke: '#ea580c', fill: '#ea580c', opacity: '1', name: COLOURS.foreground })
+  })
+
+  it('fills a frame without a colour in grey', () => {
+    expect(frame({ opacity: 20 })).toMatchObject({ fill: COLOURS['muted-foreground'], opacity: '0.2' })
   })
 })
 

@@ -1918,3 +1918,23 @@ press draws the line so at once and the form stays open; each press is one chang
 over a reload. The SVG export draws the dashes; D2 writes them as the line's `stroke-dash` and
 reads a short dash as dotted, a longer one as dashed. "Solid" gives the usual line back. Not yet:
 the line one level up (it is solid), the Mermaid exports.
+
+## J86 A frame with a colour and an opacity
+
+Test: `apps/web/e2e/j86-frame-colours.spec.ts`
+
+1. Open the app, add the boxes "Web", "API" and "Mail"; group "Web" and "API" as "prod".
+2. Double-click the frame's name, press "Blue" among the colours, set "Opacity" to 40 and save.
+3. Undo, redo, reload; export the diagram as SVG.
+4. Group "Mail" with the style "VPC" of AWS, the colour "Orange" and the opacity 100.
+5. Open the form of "prod" again, press "No colour" and save.
+
+Expected: the form of a frame, new or changed, has a row "Colour" under its style: none and the
+eight colours of a connection (J55), the one in use marked, and a slider "Opacity" from 0 to 100
+in fives, its number beside it. The frame's line and name take the colour, in the theme's tone of
+it; the inside is filled with it as strongly as the opacity says (0 none, 100 solid), over the
+frames it stands in and under its cards. From half on, the name stands on the canvas's colour,
+so that it stays readable. A cloud's frame (J77) keeps its line and its icon and takes the
+colour. Each save is one change, kept over a reload; the SVG export draws the colour and the
+fill. "No colour" gives the frame its own colour back (grey, or its cloud's) and keeps its
+opacity. Not yet: agents (J7) and the key know nothing of a frame's colour.

@@ -452,6 +452,23 @@ export class DiagramEditor {
     return this.groups.filter({ has: this.page.getByRole('button', { name: `Group ${name}`, exact: true }) })
   }
 
+  /** The fill of a frame with that name (J86), under the cards; none when it has no opacity. */
+  groupFill(name: string): Locator {
+    return this.canvas.locator(`[data-testid="group-fill"][data-group="${name}"]`)
+  }
+
+  /** The colour on the screen at a point of a card, near its bottom left, whatever lies over it: `[r, g, b]`. */
+  async colourOnCard(name: string): Promise<number[]> {
+    const box = (await this.element(name).boundingBox())!
+    const shot = await this.page.screenshot({ clip: { x: box.x + 14, y: box.y + box.height - 14, width: 1, height: 1 } })
+    return this.page.evaluate(async (png) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: 'image/png' }))
+      const context = new OffscreenCanvas(1, 1).getContext('2d')!
+      context.drawImage(bitmap, 0, 0)
+      return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+    }, shot.toString('base64'))
+  }
+
   /** Select cards and put them in a frame: a new one with this name, or the one that has it. */
   async groupCards(names: string[], name: string, what?: string): Promise<void> {
     await this.element(names[0]!).click()

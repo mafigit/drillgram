@@ -349,6 +349,14 @@ describe('groups as changes', () => {
     expect(describeEvent(ws, removed)).toBe('Deleted the group "prod"')
   })
 
+  it('carries a frame\'s colour and opacity (J86)', () => {
+    const ws = applyEvent(before(), { ...grouped, colour: 'blue', opacity: 40 })
+    expect(ws.views[0]!.groups![0]).toMatchObject({ colour: 'blue', opacity: 40 })
+    const edited = applyEvent(ws, { type: 'groupEdited', view: ROOT_VIEW_ID, group: 'g1', name: 'prod', what: 'Deployment Node', colour: '', opacity: 100 })
+    expect(edited.views[0]!.groups![0]!.colour).toBeUndefined()
+    expect(edited.views[0]!.groups![0]!.opacity).toBe(100)
+  })
+
   it('changes nothing for cards or a group that are not there', () => {
     const ws = before()
     expect(applyEvent(ws, { ...grouped, objects: ['Nobody'] })).toBe(ws)

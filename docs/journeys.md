@@ -1229,6 +1229,9 @@ Also: open the address of a diagram inside a box while signed out, and sign in. 
 sign-in page as single sign-on leaves it when it let nobody in (`/login?error=…`). And: sign
 in, choose "Change password" in the account menu, give a wrong current password, then a new one
 that is too short, then a good one; sign out and sign in with the old and with the new one.
+And: open the app behind a proxy that signs people in (its header names the user), and open
+"Account": the menu names the user and offers neither "Change password" nor "Sign out", which
+the proxy owns.
 
 Expected: step 1 leads to the sign-in page (`/login`), with no editor. Step 2 says beside the
 form that the address or the password is wrong, and keeps what was typed. Step 3 opens the

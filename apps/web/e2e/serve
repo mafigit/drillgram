@@ -23,5 +23,7 @@ export DRILLGRAM_ADMIN_EMAIL=admin@example.org DRILLGRAM_ADMIN_PASSWORD='the adm
 # No STUN server for shared sessions (J19): browsers of one machine find each other without,
 # and a journey asks nothing outside the machine.
 export DRILLGRAM_STUN_URL=none
+# A proxy in front that signs people in (J57): the browser of a test sends its header itself.
+export DRILLGRAM_AUTH_PROXY_ENABLED=true DRILLGRAM_AUTH_PROXY_TRUSTED='127.0.0.1/32 ::1/128'
 # with-postgres says where its database is in DRILLGRAM_TEST_DATABASE_URL.
 exec ../../bin/with-postgres sh -c 'DRILLGRAM_DATABASE_URL=$DRILLGRAM_TEST_DATABASE_URL exec "$0"' "$server"

@@ -264,3 +264,27 @@ func TestATokenOnlyLetsKnownUsersInWhenSignUpIsOff(t *testing.T) {
 	c.headers["X-JWT-Assertion"] = k.token(obj{"email": adminEmail})
 	c.get("/api/me").is(http.StatusOK)
 }
+
+// The app offers a new password and a way out only to a session of its own: whom a proxy or a
+// token vouches for has neither here.
+func TestTheSessionSaysWhoSignedTheUserIn(t *testing.T) {
+	k := newKeys(t)
+	s := start(t, behindProxy(testPeer), withTokens(k))
+
+	if by := s.admin().get("/api/session").is(http.StatusOK).field("signedInBy"); by != "session" {
+		t.Fatalf("a session of the app's own is signed in by %v", by)
+	}
+	proxied := s.client()
+	proxied.headers["X-WEBAUTH-USER"] = "ada@example.org"
+	if by := proxied.get("/api/session").is(http.StatusOK).field("signedInBy"); by != "proxy" {
+		t.Fatalf("whom the proxy names is signed in by %v", by)
+	}
+	tokened := s.client()
+	tokened.headers["X-JWT-Assertion"] = k.token(obj{"email": "ada@example.org"})
+	if by := tokened.get("/api/session").is(http.StatusOK).field("signedInBy"); by != "token" {
+		t.Fatalf("whom a token names is signed in by %v", by)
+	}
+	if by := s.client().get("/api/session").is(http.StatusOK).field("signedInBy"); by != nil {
+		t.Fatalf("nobody is signed in by %v", by)
+	}
+}

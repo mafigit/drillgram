@@ -105,3 +105,14 @@ test('J57 A user changes their own password', async ({ page, editor, account, co
   // The refused requests are in the browser's console; nothing else is.
   expect(consoleErrors.filter((text) => !/40[013]/.test(text))).toEqual([])
 })
+
+test('J57 Behind a proxy that signs people in, the menu offers no password and no way out', async ({ page, editor }) => {
+  // The proxy's header, on what this page asks alone: the tests' own requests stay the admin's.
+  await page.setExtraHTTPHeaders({ 'X-WEBAUTH-USER': 'proxied@example.org' })
+  await page.goto('/')
+  await expect(editor.title).toHaveText('Overview')
+  await page.getByRole('button', { name: 'Account' }).click()
+  await expect(page.getByRole('menu')).toContainText('proxied@example.org')
+  await expect(page.getByRole('menuitem', { name: 'Change password' })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toHaveCount(0)
+})

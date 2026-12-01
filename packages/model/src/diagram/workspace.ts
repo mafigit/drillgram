@@ -1269,6 +1269,14 @@ export function findViewInside(ws: Workspace, objectId: string): View | undefine
 /** What the first view of a box is called among its views: it shows how the box is built. */
 export const FIRST_VIEW_NAME = 'Structure'
 
+/** What the first view of a deployment node is called: it is a deployment diagram (J83). */
+export const DEPLOYMENT_VIEW_NAME = 'Deployment'
+
+/** The name of a box's first view among its views: "Deployment" for a deployment node, else "Structure". */
+function firstViewName(ws: Workspace, scope: string | undefined): string {
+  return isDeploymentNode(ws.model.objects.find((o) => o.id === scope)) ? DEPLOYMENT_VIEW_NAME : FIRST_VIEW_NAME
+}
+
 /**
  * The views of the same box as a view (of the Overview, for a view of that), the first one first.
  * A flow (J13) says it is one.
@@ -1279,7 +1287,7 @@ export function viewsOf(ws: Workspace, viewId: string): { id: string; name: stri
   const same = ws.views.filter((v) => v.scope === view.scope)
   return [...same.filter((v) => v.name === undefined), ...same.filter((v) => v.name !== undefined)].map((v) => ({
     id: v.id,
-    name: v.name ?? FIRST_VIEW_NAME,
+    name: v.name ?? firstViewName(ws, v.scope),
     ...(v.flow && { flow: true as const }),
   }))
 }
@@ -1746,6 +1754,8 @@ export function viewTitle(ws: Workspace, viewId: string): string {
   const view = findView(ws, viewId)
   if (!view) return ''
   const about = view.scope === undefined ? OVERVIEW : (ws.model.objects.find((o) => o.id === view.scope)?.name ?? '')
+  // A deployment node's own diagram says its type first, as C4 titles a diagram (J83).
+  if (view.name === undefined && isDeploymentNode(ws.model.objects.find((o) => o.id === view.scope))) return `${DEPLOYMENT_VIEW_NAME}: ${about}`
   return view.name === undefined ? about : `${about}: ${view.name}`
 }
 

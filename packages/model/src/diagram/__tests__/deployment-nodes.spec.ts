@@ -206,6 +206,33 @@ describe('a deployment node', () => {
     validateWorkspace(ws)
   })
 
+  it('takes a neighbour it put around the frame off again when it no longer stands for a connection', () => {
+    let ws = deployment()
+    // While only API is deployed in a new node, Database stands around it as the node it runs in.
+    ws = addObject(ws, 'inside-Datacentre', 'deploymentNode', 'web-02')
+    ws = drillDown(ws, 'inside-Datacentre', 'web02')!.workspace
+    ws = removeCards(ws, 'inside-db01', ['Database'])
+    ws = removeCards(ws, 'inside-web01', ['API'])
+    ws = placeObject(ws, 'inside-web02', 'API')
+    ws = openView(ws, 'inside-web02')
+    // Database is deployed nowhere now: it stands as its system.
+    expect(cards(ws, 'inside-web02')).toEqual(['API', 'OnlineShop'])
+    // Deployed here too, the system around the frame stands for nothing any more: it goes.
+    ws = placeObject(ws, 'inside-web02', 'Database')
+    ws = openView(ws, 'inside-web02')
+    expect(cards(ws, 'inside-web02')).toEqual(['API', 'Database'])
+    validateWorkspace(ws)
+  })
+
+  it('keeps a card somebody put around the frame, whatever it stands for', () => {
+    let ws = deployment()
+    ws = addObject(ws, ROOT_VIEW_ID, 'person', 'Operator')
+    ws = placeObject(ws, 'inside-web01', 'Operator')
+    ws = openView(openView(ws, 'inside-web01'), 'inside-web01')
+    expect(cards(ws, 'inside-web01')).toContain('Operator')
+    validateWorkspace(ws)
+  })
+
   it('leads the breadcrumb back through the view each node was opened from', () => {
     const ws = deployment()
     expect(breadcrumb(ws, 'inside-web01')).toEqual([

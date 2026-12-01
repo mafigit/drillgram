@@ -64,7 +64,7 @@ import {
   viewTitle,
   viewsOf,
 } from '@drillgram/model'
-import type { BoxShape, Diagram, DiagramFile, ElementKind, GroupStyle, ObjectDetails, Point, Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, GroupStyle, ObjectDetails, Point, Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { GROUP_STYLE } from './canvas/groupStyles'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -255,13 +255,19 @@ const shownSteps = computed<ShownStep[]>(() =>
     }
   }),
 )
+const saysConnection = (c: ModelConnection) => ({
+  id: c.id,
+  says: `${objectName(c.from)} to ${objectName(c.to)}${c.label ? `: ${c.label}` : ''}${c.technology ? ` [${c.technology}]` : ''}`,
+})
 /** The connections a step of the open flow is offered along, as the list of "Add step" says them. */
-const stepAlong = computed(() =>
-  flowAtHand(workspace.value, viewId.value).map((c) => ({
-    id: c.id,
-    says: `${objectName(c.from)} to ${objectName(c.to)}${c.label ? `: ${c.label}` : ''}${c.technology ? ` [${c.technology}]` : ''}`,
-  })),
-)
+const stepAlong = computed(() => flowAtHand(workspace.value, viewId.value).map(saysConnection))
+/** The rest it can go along, which that list finds only by a word. */
+const stepElsewhere = computed(() => {
+  const atHand = new Set(stepAlong.value.map((option) => option.id))
+  return flowSteppable(workspace.value, viewId.value)
+    .filter((c) => !atHand.has(c.id))
+    .map(saysConnection)
+})
 const flowSteps = ref<InstanceType<typeof FlowSteps>>()
 
 function addStep(connection: string, text: string, technology: string, reverse: boolean) {
@@ -2747,6 +2753,7 @@ const keyKinds = computed(() =>
         class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :steps="shownSteps"
         :along="stepAlong"
+        :elsewhere="stepElsewhere"
         :locked="locked"
         :playing="playing"
         @add="addStep"

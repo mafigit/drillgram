@@ -66,7 +66,12 @@ function filterItems() {
   filterState.filtered.count = itemCount
 }
 
+/** What is typed into the field, for a list that shows more once something is. */
+const search = defineModel<string>('search', { default: '' })
+watch(search, (typed) => (filterState.search = typed))
+
 watch(() => filterState.search, () => {
+  search.value = filterState.search
   filterItems()
 })
 

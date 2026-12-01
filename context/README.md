@@ -59,7 +59,8 @@ Project started 2026-11-03.
   round (`flowLines`); the key says "Step, numbered in order". The list in the top right corner
   (`FlowSteps.vue`) adds a step along a connection picked from a list or drawn from card to card
   on the canvas; the list (`flowAtHand`) holds only the connections drawn on the diagrams of the
-  flow's box and those between its cards, and is searched by a word; changes its text, technology and way round, moves and deletes it; "Play flow"
+  flow's box and those between its cards, and is searched by a word, which also finds the rest
+  of the model under "Elsewhere in the model"; changes its text, technology and way round, moves and deletes it; "Play flow"
   goes through the steps (a status "Flow step", the arrow keys, Escape), the step's line and its
   two cards in focus. Every change is an event (`flowAdded`, `flowStepAdded`, `flowStepEdited`,
   `flowStepMoved`, `flowStepRemoved`), so undo, the history and sharing know it. A deleted

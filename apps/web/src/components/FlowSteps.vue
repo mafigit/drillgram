@@ -28,6 +28,8 @@ const props = defineProps<{
    * "Customer to Online Shop: Places orders in".
    */
   along: { id: string; says: string }[]
+  /** The other connections a step can go along, found only by a word (deep inside a box, say). */
+  elsewhere?: { id: string; says: string }[]
   /** Looked at, not changed (J66): the steps can be played, not changed. */
   locked?: boolean
   /** The step being played, by its place in the order; none while the flow is not played. */
@@ -49,7 +51,11 @@ const technology = ref('')
 const textField = ref<InstanceType<typeof Input>>()
 /** The picker of the connection is open: a list to find one in by a word. */
 const choosing = ref(false)
-const chosen = computed(() => props.along.find((option) => option.id === connection.value))
+/** The word typed into the picker: only with one does it show the rest of the model. */
+const query = ref('')
+watch(choosing, () => (query.value = ''))
+const offered = computed(() => [...props.along, ...(props.elsewhere ?? [])])
+const chosen = computed(() => offered.value.find((option) => option.id === connection.value))
 
 async function focusText() {
   await nextTick()
@@ -63,9 +69,9 @@ function choose(id: string) {
   void focusText()
 }
 watch(
-  () => props.along.map((option) => option.id).join(' '),
+  () => offered.value.map((option) => option.id).join(' '),
   () => {
-    if (!props.along.some((option) => option.id === connection.value)) connection.value = props.along[0]?.id ?? ''
+    if (!offered.value.some((option) => option.id === connection.value)) connection.value = props.along[0]?.id ?? ''
   },
   { immediate: true },
 )
@@ -262,7 +268,7 @@ const folded = ref(false)
             </button>
           </PopoverTrigger>
           <PopoverContent align="start" class="w-(--reka-popover-trigger-width) min-w-72 p-0" @close-auto-focus.prevent>
-            <Command>
+            <Command v-model:search="query">
               <CommandInput placeholder="Find a connection" aria-label="Find a connection" />
               <CommandList aria-label="Connections" class="max-h-72">
                 <CommandEmpty>No connection found.</CommandEmpty>
@@ -271,6 +277,20 @@ const folded = ref(false)
                     v-for="option in along"
                     :key="option.id"
                     :value="option.id"
+                    :data-checked="option.id === connection"
+                    class="items-start"
+                    @select="choose(option.id)"
+                  >
+                    <span class="min-w-0 flex-1 break-words">{{ option.says }}</span>
+                  </CommandItem>
+                </CommandGroup>
+                <!-- Always there, so the field's filter knows them; shown and reachable only for a word. -->
+                <CommandGroup v-if="elsewhere?.length" v-show="query.trim() !== ''" heading="Elsewhere in the model">
+                  <CommandItem
+                    v-for="option in elsewhere"
+                    :key="option.id"
+                    :value="option.id"
+                    :disabled="query.trim() === ''"
                     :data-checked="option.id === connection"
                     class="items-start"
                     @select="choose(option.id)"

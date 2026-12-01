@@ -167,6 +167,12 @@ in the Cloudflare build: the relay is the server, or the Worker.
     ("places", `1..*` at the target); then give that association `1` and a hollow diamond at the
     source and the role "orders" at the target. Give "Customer" the attribute `email: String`.
     Read the diagram, export Mermaid, then make "Order" and the generalization nothing in UML.
+20. Through MCP, add the software systems "Online Shop" and "Logging", connected ("Logs to").
+    Tag "Online Shop" "Team A" and "Logging" "Platform" in the group "Ownership"; read the
+    workspace. Rename "Team A" to "Storefront" and look through the perspective "Ownership" in
+    the app; take the tag off "Online Shop", delete "Platform", rename the group to "Team" and
+    delete it. Open "Online Shop", leave "Logging" off its view, read the diagram, and show
+    "Logging" again.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -202,7 +208,14 @@ relationships behind each count. A box that is not there is an error. An agent's
 a person's: `uml` on `add_box`, `edit_box`, `add_relationship` and `edit_relationship` (`null`
 takes it off), `set_view_notation` for the view's notation; an unknown metaclass is refused, the
 cards and lines are drawn as UML draws them, the diagram it reads has the `uml` data and the
-notation, and its Mermaid is a class diagram.
+notation, and its Mermaid is a class diagram. An agent's tags (J12) are a person's: `tag_box`
+makes the group and the tag by their names and answers with the box's tags, `read_workspace`
+lists `tag_groups` with their tags' IDs and each box its `tags`, `untag_box`, `rename_tag`,
+`delete_tag`, `rename_tag_group` and `delete_tag_group` change them, and the badges of a
+perspective follow at once. Focus, hiding and the perspective are the reader's and no tool. It
+leaves a card the diagram brings by itself off a view (J94, `leave_off_view`; a part of the
+opened box is refused), `read_diagram` lists `left_off`, and `show_on_view_again` brings it
+back.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace

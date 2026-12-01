@@ -190,6 +190,15 @@ The tools let it:
 
 Select **Stop sharing** in Drillgram to end access.
 
+##### Behind a proxy that signs people in (an MCP portal)
+
+When the proxy in front (`AUTH_PROXY_*`) also stands in front of `/mcp` and names the user, as
+an organisation's MCP portal does, the agent needs no token: `/mcp` sends its calls to the
+newest tab of that user that shares. Without one it still answers (the portal stays
+connected), and a tool call says to open Drillgram. Tick **Let agents in whenever Drillgram is
+open here** in **Connect agent**: the browser remembers it, and every workspace it opens shares
+at once, and again when the hour is up. A session cookie alone is no way into `/mcp`.
+
 ##### Claude web and desktop
 
 Use the deployed HTTPS URL. Claude's custom connector needs access to **Request headers**,

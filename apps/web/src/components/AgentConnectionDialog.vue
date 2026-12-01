@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { LoaderCircleIcon, PlugIcon } from '@lucide/vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,31 @@ const open = ref(false)
 const connection = shallowRef<AgentConnection>()
 const { busy, run } = useBusy()
 let sharing: AbortController | undefined
+
+// Agents may come in whenever this browser has Drillgram open: the tab shares as soon as a
+// workspace opens, and again when its hour is up. Kept in this browser alone. Behind a proxy
+// that names the user (an MCP portal) the agent needs no token, so nothing has to be copied.
+const ALWAYS = 'drillgram.agentAlways'
+function remembered(): boolean {
+  try {
+    return window.localStorage.getItem(ALWAYS) === '1'
+  } catch {
+    return false // No storage (a private window): as long as the page.
+  }
+}
+const always = ref(remembered())
+watch(always, (now) => {
+  try {
+    if (now) window.localStorage.setItem(ALWAYS, '1')
+    else window.localStorage.removeItem(ALWAYS)
+  } catch {
+    // As above.
+  }
+  if (now && !connection.value && !busy.value) start()
+}, { flush: 'sync' })
+onMounted(() => {
+  if (always.value) start()
+})
 
 const clients = [
   { id: 'claude', label: 'Claude' },
@@ -68,6 +93,7 @@ function start() {
         if (sharing !== attempt) return
         stop()
         if (reason !== 'Sharing expired') showError('Agent sharing disconnected. Start sharing again to reconnect.')
+        else if (always.value) start()
       }, attempt.signal)
       // The rest of the app knows: the window glows, and leaving the workspace asks first.
       agentActive.value = sharing === attempt
@@ -154,6 +180,10 @@ onBeforeUnmount(stop)
           </TabsRoot>
         </section>
       </template>
+      <label class="flex items-center gap-2 text-sm">
+        <input v-model="always" type="checkbox" class="accent-primary size-4" />
+        Let agents in whenever Drillgram is open here
+      </label>
       <DialogFooter>
         <Button v-if="connection" variant="outline" @click="stop">Stop sharing</Button>
         <Button v-else :disabled="busy" :aria-busy="busy" @click="start">

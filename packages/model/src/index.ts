@@ -1,4 +1,4 @@
-export type C4Level = 'context' | 'container' | 'component' | 'code'
+export type C4Level = 'context' | 'container' | 'component' | 'code' | 'deployment'
 export * from './issues/model'
 export * from './issues/provider'
 export * from './issues/gitea'

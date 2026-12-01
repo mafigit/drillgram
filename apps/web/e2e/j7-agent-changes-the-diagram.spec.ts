@@ -375,6 +375,30 @@ test('J7 An agent deploys containers in a deployment node, counts its instances 
     expect((await call('read_workspace')).boxes).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: cluster.id, kind: 'deploymentNode', technology: 'Kubernetes', instances: '1..5' }),
     ]))
+
+    // A node of another environment deploys the same API once more: an instance, not a move.
+    await call('open_view', { view_id: 'landscape' })
+    const live = await call('create_view', { name: 'Live' })
+    const region = await call('add_box', { name: 'Region', kind: 'deploymentNode', technology: 'AWS' })
+    await call('open_view', { inside_box_id: region.id })
+    await call('place_box', { box_id: api.id })
+    await expect(editor.element('API')).toBeVisible()
+    expect(await editor.insideBoundary('API')).toBe(true)
+    expect(await call('read_diagram')).toMatchObject({
+      boxes: [expect.objectContaining({ id: api.id, deployed_in: [cluster.id, region.id] })],
+    })
+    expect((await call('read_workspace')).boxes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: api.id, deployed_in: [cluster.id, region.id] }),
+      expect.objectContaining({ id: queue.id, deployed_in: [cluster.id] }),
+    ]))
+    // Taken off the node again, the one instance goes; the container and its other instance stay.
+    await call('remove_boxes_from_view', { box_ids: [api.id] })
+    await expect(editor.element('API')).toHaveCount(0)
+    expect((await call('read_workspace')).boxes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: api.id, deployed_in: [cluster.id] }),
+    ]))
+    await call('open_view', { view_id: live.id })
+    await expect(editor.element('Region')).toBeVisible()
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

@@ -79,6 +79,28 @@ CONTRACT_DIAGRAMS.push({
   boundary: { id: 'shop', kind: 'softwareSystem', name: 'Online Shop', members: ['web', 'api'] },
 })
 
+
+/** A deployment diagram (C4, chapter 8): nested deployment nodes and the instances in them. */
+CONTRACT_DIAGRAMS.push({
+  level: 'deployment',
+  title: 'Deployment: Live',
+  elements: [
+    { id: 'customer', kind: 'person', name: 'Customer' },
+    { id: 'aws', kind: 'deploymentNode', name: 'Amazon Web Services', technology: 'AWS' },
+    { id: 'fargate', kind: 'deploymentNode', name: 'Fargate', technology: 'AWS Fargate', description: 'Runs the backend', instances: '1..10', inside: 'aws' },
+    { id: 'backend', kind: 'container', name: 'Backend', technology: 'Java', inside: 'fargate' },
+    { id: 'rds', kind: 'deploymentNode', name: 'RDS', inside: 'aws' },
+    { id: 'db', kind: 'container', name: 'Database', technology: 'MySQL', inside: 'rds' },
+    { id: 'bank', kind: 'deploymentNode', name: 'corebanking-live', technology: 'Ubuntu' },
+    { id: 'core', kind: 'softwareSystem', name: 'Core Banking System', external: true, inside: 'bank' },
+  ],
+  relationships: [
+    { from: 'customer', to: 'backend', label: 'Uses', technology: 'HTTPS' },
+    { from: 'backend', to: 'db', label: 'Reads from and writes to', technology: 'MySQL protocol' },
+    { from: 'backend', to: 'core', label: 'Makes API requests to' },
+  ],
+})
+
 export function runDiagramFormatContract(
   format: DiagramFormat,
   capabilities: { levels?: C4Level[] } = {},

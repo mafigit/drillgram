@@ -141,7 +141,9 @@ in the Cloudflare build: the relay is the server, or the Worker.
     connected ("Publishes to"), and a view "Deployment" of the Overview; on it add the
     deployment node "Cluster" (Kubernetes) with the instances "3". Open "Cluster", place "API"
     and "Queue" there, draw their connection dashed, then change the instances to "1..5". Read
-    the diagram and the workspace.
+    the diagram and the workspace. Create the view "Live" with the deployment node "Region" (AWS),
+    open it and place "API" there too; read the diagram and the workspace; take "API" off
+    "Region" again and read the workspace.
 14. Through MCP, add "Web" and "API". Colour "Web" blue and take the colour off; make its card
     300 by 160, then try 3000 by 3000. Group "API" as "prod", blue at 40; then no colour at 100.
     Add the sticky note "Ask legal", stick it on "Web" and take it off. Try to take "Web" off
@@ -2105,3 +2107,44 @@ form and stays code ("Go struct"). All is kept over a reload. The Mermaid export
 way); imported, it gives the same classes, compartments and ends, and the view it lands on
 takes the notation. Mermaid has no role names: they are not written. Not yet: the SVG and PNG
 draw a classifier as a plain card, D2 and PlantUML write no class diagram.
+
+## J91 One deployment diagram per environment
+
+Test: `apps/web/e2e/j91-deployment-environments.spec.ts`
+
+1. Open the app, add the software system "Internet Banking System" and the external software
+   system "Core Banking System". Open "Internet Banking System", add the containers "Backend"
+   (Java) and "Database" (MySQL), connect "Backend" to "Database" ("Reads from and writes to",
+   SQL), add the existing "Core Banking System" and connect "Backend" to it ("Makes API requests
+   to", XML/HTTPS).
+2. Add the view "Development" to the Overview, without cards, with the deployment nodes
+   "Developer Laptop" (macOS) and "corebanking-dev" (Ubuntu). In "Developer Laptop" add the node
+   "Docker" and the existing "Backend"; in "Docker" the existing "Database"; in "corebanking-dev"
+   the existing "Core Banking System".
+3. Add the view "Live" the same way, with "Amazon Web Services" (AWS) and "corebanking-live"
+   (Ubuntu). In "Amazon Web Services" add the nodes "Fargate" and "RDS"; in "Fargate" the
+   existing "Backend", in "RDS" the existing "Database"; in "corebanking-live" the existing
+   "Core Banking System".
+4. Look at "Live" and "Amazon Web Services", then at "Development" and "Developer Laptop". Open
+   "Where used" of "Backend" in "Internet Banking System".
+5. Open "Fargate" and delete "Backend" there; look at "Amazon Web Services" and "Developer
+   Laptop"; undo. Reload.
+6. On "Live" export Mermaid and D2. Add the view "Read back", without cards, and import the
+   Mermaid there; open "Amazon Web Services", then "Fargate".
+
+Expected: C4 draws one deployment diagram per environment, and the same containers are deployed
+in each: a container placed on the diagram inside a node is an instance of it, in as many nodes
+as it is placed in. An environment is the view its outermost node was drawn on ("Development",
+"Live"). Each diagram draws the connections between the instances of its own environment: on
+"Live" "Amazon Web Services to corebanking-live: Makes API requests to [XML/HTTPS]", inside
+"Amazon Web Services" "Fargate to RDS: Reads from and writes to [SQL]" and "Fargate to
+corebanking-live", with nothing of "Development" around the frame; inside "Developer Laptop"
+"Backend to Docker" and "Backend to corebanking-dev", with nothing of "Live". "Where used" lists
+both nodes "Backend" is deployed in. Delete takes the one instance off "Fargate": "Amazon Web
+Services" then has no line, "Developer Laptop" keeps its own; undo puts it back, and all is kept
+over the reload. The Mermaid export is a `C4Deployment`: each node a `Deployment_Node` with its
+technology, nested as they are, the instances inside them as `Container` and `System_Ext`, the
+relationships between the instances of that environment (none of "corebanking-dev"). D2 writes
+the cards of the view, as before. Imported onto "Read back", the Mermaid gives new nodes with the
+same names, and in "Fargate" the same "Backend", deployed there once more: "Where used" lists
+three nodes.

@@ -6,7 +6,8 @@ import { getDiagramFormat } from '../format'
 import { DiagramFormatError } from '../model'
 import type { Diagram } from '../model'
 
-runDiagramFormatContract(d2Format)
+// D2 writes the cards of a deployment view as they are; Mermaid alone writes C4's deployment diagram.
+runDiagramFormatContract(d2Format, { levels: ['context', 'container', 'component'] })
 
 const J2_D2 = `# C4 context diagram
 vars: {

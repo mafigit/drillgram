@@ -2,6 +2,7 @@ package api
 
 import (
 	"bufio"
+	"encoding/json"
 	"regexp"
 	"strings"
 	"time"
@@ -44,7 +45,8 @@ func (s *server) agentSocket(c fiber.Ctx) error {
 	}
 	// The token is the hash of the secret, the session's key the hash of the token.
 	key := agent.Hash(agent.Hash(protocols[1]))
-	session, ok := s.agents.Reserve(key)
+	asking, _ := asker(c)
+	session, ok := s.agents.Reserve(key, asking.user.ID)
 	if !ok {
 		return plain(c, fiber.StatusConflict, "A tab is already sharing this session.")
 	}
@@ -59,20 +61,36 @@ func (s *server) agentSocket(c fiber.Ctx) error {
 	return err
 }
 
-// mcp is the agent's side: the MCP endpoint, for the bearer token of a tab that shares.
+// What an agent the proxy names is told when no tab of its user shares.
+const noTab = "No Drillgram tab of yours is open for agents. Open Drillgram in a browser and let agents work in it."
+
+// mcp is the agent's side: the MCP endpoint, for the bearer token of a tab that shares, or for
+// a user the proxy in front names (an MCP portal), whose newest tab that shares gets the calls.
+// A user without such a tab is answered all the same, so that the portal stays connected.
 func (s *server) mcp(c fiber.Ctx) error {
 	if origin := c.Get(fiber.HeaderOrigin); origin != "" && !s.isOwnOrigin(c, origin) {
 		return plain(c, fiber.StatusForbidden, "Origin not allowed.")
 	}
-	token := bearer.FindStringSubmatch(c.Get(fiber.HeaderAuthorization))
-	if token == nil {
-		return unpaired(c)
+	var session *agent.Session
+	if token := bearer.FindStringSubmatch(c.Get(fiber.HeaderAuthorization)); token != nil {
+		session, _ = s.agents.Live(agent.Hash(token[1]))
 	}
-	session, ok := s.agents.Live(agent.Hash(token[1]))
-	if !ok {
-		return unpaired(c)
+	if session == nil {
+		// A session cookie is no way in: a page could send it without its user knowing.
+		asking, ok := asker(c)
+		if !ok || asking.by == "session" {
+			return unpaired(c)
+		}
+		session, _ = s.agents.Newest(asking.user.ID)
 	}
-	answer := agent.Serve(c.Method(), func(name string) string { return c.Get(name) }, c.Body(), session.Forward)
+	var forward agent.Forward = func(string, json.RawMessage) func() agent.Reply {
+		return func() agent.Reply { return agent.Reply{Error: noTab, Failed: true} }
+	}
+	var done <-chan struct{}
+	if session != nil {
+		forward, done = session.Forward, session.Done()
+	}
+	answer := agent.Serve(c.Method(), func(name string) string { return c.Get(name) }, c.Body(), forward)
 	for _, header := range answer.Header {
 		c.Set(header[0], header[1])
 	}
@@ -80,8 +98,8 @@ func (s *server) mcp(c fiber.Ctx) error {
 	if !answer.Stream {
 		return c.Send(answer.Body)
 	}
-	// An event stream that says nothing but that it is there, until the tab stops sharing.
-	done := session.Done()
+	// An event stream that says nothing but that it is there, until the tab stops sharing (or,
+	// without a tab, until the agent goes).
 	return c.SendStreamWriter(func(w *bufio.Writer) {
 		ticker := time.NewTicker(agent.KeepAlive * time.Millisecond)
 		defer ticker.Stop()

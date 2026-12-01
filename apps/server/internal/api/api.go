@@ -95,8 +95,9 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 	api.Use(func(fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusNotFound, "There is no such address in the API.")
 	})
-	// An agent's MCP client knows the token of the tab alone; a room asks who is there itself.
-	app.All("/mcp", s.mcp)
+	// An agent's MCP client knows the token of a tab, or the proxy names its user; a room asks
+	// who is there itself.
+	app.All("/mcp", s.identify, s.mcp)
 	app.Get("/signal/:room", s.identify, s.signal)
 	if cfg.WebDir != "" {
 		if err := serveWeb(app, cfg.WebDir); err != nil {

@@ -56,6 +56,8 @@ type Relay struct {
 
 	mu       sync.Mutex
 	sessions map[string]*Session
+	// opened counts the sessions, so the newest of a user is known.
+	opened uint64
 }
 
 // NewRelay makes a relay; the Worker's times are an hour and half a minute.
@@ -65,8 +67,12 @@ func NewRelay(life, timeout time.Duration) *Relay {
 
 // Session is a tab that shares, under the hash of its token.
 type Session struct {
-	relay   *Relay
-	key     string
+	relay *Relay
+	key   string
+	// user is who opened the tab, order when: the newest tab of a user gets the calls that
+	// come for the user and not for a token.
+	user    string
+	order   uint64
 	expires time.Time
 	// ready is closed when the tab's socket is open: a browser is told that it is (101) a
 	// moment before the server has the socket in its hands, and may give the token to an
@@ -87,9 +93,9 @@ func (r *Relay) Busy(key string) bool {
 	return ok
 }
 
-// Reserve makes the session of a tab whose socket is about to open (Open). false: another
-// tab shares under this key.
-func (r *Relay) Reserve(key string) (*Session, bool) {
+// Reserve makes the session of a user's tab whose socket is about to open (Open). false:
+// another tab shares under this key.
+func (r *Relay) Reserve(key, user string) (*Session, bool) {
 	if r.Busy(key) {
 		return nil, false
 	}
@@ -98,9 +104,12 @@ func (r *Relay) Reserve(key string) (*Session, bool) {
 	if _, taken := r.sessions[key]; taken {
 		return nil, false
 	}
+	r.opened++
 	session := &Session{
 		relay:   r,
 		key:     key,
+		user:    user,
+		order:   r.opened,
 		expires: time.Now().Add(r.Life),
 		ready:   make(chan struct{}),
 		done:    make(chan struct{}),
@@ -140,6 +149,25 @@ func (r *Relay) Live(key string) (*Session, bool) {
 		session.Closed()
 	}
 	return nil, false
+}
+
+// Newest gives the session of the tab that a user opened last, of those that share.
+func (r *Relay) Newest(user string) (*Session, bool) {
+	r.mu.Lock()
+	var keys []string
+	for key, session := range r.sessions {
+		if session.user == user {
+			keys = append(keys, key)
+		}
+	}
+	r.mu.Unlock()
+	var newest *Session
+	for _, key := range keys {
+		if session, ok := r.Live(key); ok && (newest == nil || session.order > newest.order) {
+			newest = session
+		}
+	}
+	return newest, newest != nil
 }
 
 // Done is closed when the session ends.

@@ -1,5 +1,5 @@
 import { ref, shallowRef } from 'vue'
-import { browserOnly } from './api'
+import { agentRelay } from './api'
 
 // What the rest of the app knows of agent sharing (J7): whether an MCP client is connected to
 // the open workspace, and the question that is asked before that workspace is left, which
@@ -7,10 +7,10 @@ import { browserOnly } from './api'
 
 /**
  * This build can share a workspace with an agent: it has "Connect agent". The one place that
- * says so: the editor shows the button by it, and the tour (J63) has a step on it. Today the
- * build for Cloudflare, whose Worker relays the agent's calls.
+ * says so: the editor shows the button by it, and the tour (J63) has a step on it. Every build
+ * with a relay for the agent's calls (`agentRelay`): the one with a server and the one for Cloudflare.
  */
-export const agentSharingAvailable = browserOnly && import.meta.env.VITE_AGENT_RELAY === '1'
+export const agentSharingAvailable = agentRelay
 
 /** An MCP client is paired with the open workspace. */
 export const agentActive = ref(false)

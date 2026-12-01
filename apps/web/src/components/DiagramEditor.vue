@@ -362,7 +362,7 @@ function showAdded(before: Set<string>): string | undefined {
   return id
 }
 
-const AgentConnectionDialog = agentSharingAvailable
+const AgentConnectionDialog = agentSharingAvailable && !readOnly
   ? defineAsyncComponent(() => import('./AgentConnectionDialog.vue'))
   : undefined
 

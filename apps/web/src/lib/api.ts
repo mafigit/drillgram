@@ -9,6 +9,13 @@ import { storageServer } from './folder'
  */
 export const browserOnly = import.meta.env.VITE_BROWSER_ONLY === '1'
 
+/**
+ * An agent's MCP client can be paired with the open workspace (J7): through a relay at the
+ * app's own address, which is the server (apps/server) or, without one, the Cloudflare Worker
+ * (`build:cloudflare`). A static host has none (`build:browser`).
+ */
+export const agentRelay = !browserOnly || import.meta.env.VITE_AGENT_RELAY === '1'
+
 /** The server refused a request: its status and what it says about it. */
 export class ApiError extends Error {
   constructor(

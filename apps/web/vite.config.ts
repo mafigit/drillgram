@@ -94,9 +94,16 @@ export default defineConfig({
       },
     }),
   ],
-  // The dev server gives out the app; the API is the server's (apps/server), started beside it.
-  // The app without a server (`dev:browser`, `build:browser`) asks nobody.
-  server: browserOnly ? {} : { proxy: { '/api': process.env.DRILLGRAM_API ?? 'http://localhost:8080' } },
+  // The dev server gives out the app; the API is the server's (apps/server), started beside it,
+  // and so are the agent's relay (/mcp, the tab's socket under /api) and the rooms of shared
+  // sessions (/signal). The app without a server (`dev:browser`, `build:browser`) asks nobody.
+  server: browserOnly
+    ? {}
+    : {
+        proxy: Object.fromEntries(
+          ['/api', '/mcp', '/signal'].map((path) => [path, { target: process.env.DRILLGRAM_API ?? 'http://localhost:8080', ws: true }]),
+        ),
+      },
   // Without a server the site says who runs it: the imprint and the privacy policy are pages
   // of that build alone. Who runs a server for others says their own.
   base: viewer ? './' : '/',

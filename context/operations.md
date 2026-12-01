@@ -158,7 +158,12 @@ requests do not count toward the Worker request limit.
 
 #### Connect an MCP client
 
-1. Open a workspace in the Cloudflare build. Select **Connect agent**, then **Start sharing**.
+The same with a server (the image, the chart, `mise run dev`): there the relay is the server
+itself, at `/mcp` of its address, and the tab that shares is signed in. Behind a proxy, let
+WebSockets through to `/api/agent/socket`.
+
+1. Open a workspace in the app with a server or the Cloudflare build. Select **Connect agent**,
+   then **Start sharing**.
 2. Copy the **MCP URL** and the **Bearer token**. Keep the Drillgram tab open.
 3. In **How to connect**, select the tab for your client. The same steps are below.
 
@@ -238,7 +243,9 @@ add it again with the new token. For either CLI, repeat the terminal setup and r
 The saved CLI server configuration can stay in place if the URL is the same.
 
 For local testing, run `apps/web/e2e/serve-browser 4174` from the repository root. It builds
-the Cloudflare variant and starts the relay in Wrangler. Use `http://127.0.0.1:4174`.
+the Cloudflare variant and starts the relay in Wrangler. Use `http://127.0.0.1:4174`. With a
+server, `mise run dev` is enough: the app's dev server passes `/mcp`, `/api` and `/signal` on to
+the server, WebSockets too.
 
 #### Shared sessions
 

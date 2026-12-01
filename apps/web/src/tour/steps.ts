@@ -247,17 +247,12 @@ export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[
       text: 'Light, Dark, two Solarized and two Catppuccin themes. The one you choose is kept in this browser.',
       target: [button('Theme')],
     },
-    // Only the app without a server shares a workspace so far (collab/).
-    ...(browserOnly
-      ? [
-          {
-            id: 'share',
-            title: 'Work together',
-            text: 'Share this workspace under a link. Whoever opens it changes the diagrams with you, each sees what the others do as they do it, and where their pointers are. The browsers talk to each other directly.',
-            target: [button('Share')],
-          } satisfies TourStep,
-        ]
-      : []),
+    {
+      id: 'share',
+      title: 'Work together',
+      text: 'Share this workspace under a link. Whoever opens it changes the diagrams with you, each sees what the others do as they do it, and where their pointers are. The browsers talk to each other directly.',
+      target: [button('Share')],
+    },
     // Where the app shares a workspace with an agent: the button for it is there (J7).
     ...(agentSharing
       ? [

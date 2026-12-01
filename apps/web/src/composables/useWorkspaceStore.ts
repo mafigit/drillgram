@@ -3,7 +3,7 @@ import type { ComputedRef, InjectionKey, ShallowRef } from 'vue'
 import type { CommentEvent, CommentThread, History, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { hostSharing, joinSharing } from '../collab/sharing'
 import type { HostSharing, Sharing } from '../collab/sharing'
-import { api, ApiError, browserOnly } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { storedOutbox } from '../lib/outbox'
 import { WorkspaceLog } from '../lib/workspaceLog'
 import type { LogServer, Outbox, Problem, ServerEntry } from '../lib/workspaceLog'
@@ -39,7 +39,7 @@ export interface WorkspaceStore {
   pull: () => Promise<void>
   /**
    * Working on the workspace with others (collab/): to share it, or the session this browser
-   * is a guest of. Only the app without a server has it so far.
+   * is a guest of. None in the viewer.
    */
   sharing?: Sharing
   /** The viewer's (J80): diagrams of a file, looked at and never changed. */
@@ -74,11 +74,11 @@ export function serverLog(workspaceId: string): LogServer {
  */
 export async function openWorkspaceStore(workspaceId: string, onProblem: (problem: Problem) => void): Promise<WorkspaceStore> {
   const own = serverLog(workspaceId)
-  if (!browserOnly) return storeOf(await openLog(own, storedOutbox(workspaceId), onProblem))
 
-  // Without a server the browser can share the workspace: it is then the server of its log
-  // for its guests. What the host writes itself, the guests are told; what a guest writes,
-  // the host's own editor takes.
+  // The browser can share the workspace: it is then the server of its log for its guests,
+  // which it keeps itself, or reads from and writes to the server (in the app with one, as
+  // the user who shares). What the host writes itself, the guests are told; what a guest
+  // writes, the host's own editor takes.
   let sharing: HostSharing | undefined
   const told: LogServer = {
     read: own.read,

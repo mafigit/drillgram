@@ -25,9 +25,12 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
   connections of the model, each with its own text, a reply going back; play it step by step,
   and export it as a picture or as a Mermaid or D2 sequence diagram.
 - **Import and export**: SVG, PNG, Mermaid and D2 out; Mermaid (C4 and flowcharts) and D2 in.
-- **Working together**: without a server, share a workspace under a link. Whoever opens it
-  changes the diagrams with you, live, and you see each other's pointers. The browsers talk to
-  each other directly (WebRTC).
+- **Working together**: share a workspace under a link. Whoever opens it changes the diagrams
+  with you, live, and you see each other's pointers. The browsers talk to each other directly
+  (WebRTC).
+- **Agents over MCP**: pair Claude, Codex or any MCP client with the open workspace. It can
+  navigate and edit the diagrams, arrange them, import and export, and undo changes; you see
+  each change as it is made.
 - **A workspace as a file**: export a workspace with its history, and import it in another
   browser or on another server.
 - **A tour**: the first visit offers a tour of three minutes through all of this, on an
@@ -37,9 +40,6 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
 
 ## Not built yet
 
-- **MCP sharing**: let an agent navigate and edit the workspace, arrange diagrams, import and export, and undo changes in the Cloudflare build.
-- **Working together with a server**: sharing a workspace in the app that has one (the
-  server can already). Without a server it is there.
 - **More export formats**, decided in issues. iOS and Android apps may follow the web app.
 
 ## Run it
@@ -70,7 +70,8 @@ More commands, and everything the server can be told:
 ### On Kubernetes
 
 The [Helm chart](deploy/helm/drillgram/README.md) installs the hosted app with either a
-bundled PostgreSQL database or an external PostgreSQL connection.
+bundled PostgreSQL database or an external PostgreSQL connection. Agent sharing and working
+together come with it: see [how to connect an MCP client](context/operations.md#connect-an-mcp-client).
 
 ### Without a server
 
@@ -82,9 +83,10 @@ mise run browser     # on http://localhost:5174
 ```
 
 `pnpm --filter @drillgram/web build:browser` writes it to `apps/web/dist-browser`: files for any
-static host. Before you host it for others, put your own name into `apps/web/imprint.html`
+static host. Agents and working together need a place of the site that is no file, which a
+static host does not have. Before you host it for others, put your own name into `apps/web/imprint.html`
 and `apps/web/privacy.html`: they say who runs the site. `mise run cloudflare` deploys the app
-with optional MCP sharing on Cloudflare Workers Free. See
+with both, MCP sharing and shared sessions, on Cloudflare Workers Free. See
 [how to connect Claude, Codex, or Claude Code](context/operations.md#connect-an-mcp-client).
 
 ## What is where

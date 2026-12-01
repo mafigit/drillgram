@@ -109,8 +109,9 @@ The web app needs it: see "The web app and the server" below.
   Where the browser wants its user's word again, `FolderGate.vue` asks before anything is read.
   "Keep in a folder" (`AboutSite.vue`) copies the browser's workspaces with changes in; "Keep in
   this browser instead" forgets the folder, and the browser's workspaces are as they were.
-- **Agent sharing** (`build:cloudflare`, J7): the tab opens a same-origin WebSocket to a
-  Durable Object when the user starts sharing. The MCP client sends its bearer token to `/mcp`.
+- **Agent sharing** (J7; with a server, and without one in `build:cloudflare`, `agentRelay` in
+  `api.ts`): the tab opens a same-origin WebSocket to the relay when the user starts sharing:
+  the server (see "Server" above), or on Cloudflare a Durable Object. The MCP client sends its bearer token to `/mcp`.
   The token is the hash of the tab credential. The Worker hashes the token to find its session.
   Each session ends after one hour or when the tab disconnects. The Worker routes MCP requests
   to the session's Durable Object, which handles Streamable HTTP and validates the input with
@@ -145,9 +146,11 @@ The web app needs it: see "The web app and the server" below.
 
 ## Working together
 
-In the app without a server (J19). The workspace stays where it is: in the browser of who
-shares it, as a change log that is the one truth. A shared session makes that browser the
-server of this one log for the others.
+With a server and without one (J19). The workspace stays where it is: in the browser of who
+shares it, or on the server that browser writes to, as a change log that is the one truth. A
+shared session makes that browser the server of this one log for the others: with a server,
+guests read and write it through the host's browser, which writes as the host (so a host who
+may only look shares a workspace nobody changes).
 
 - **The host is the server.** A guest's editor is the same editor on a `WorkspaceLog` whose
   `LogServer` is not `lib/api.ts` but the connection to the host (`GuestSession.server`): read

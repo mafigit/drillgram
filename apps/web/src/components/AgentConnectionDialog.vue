@@ -11,6 +11,7 @@ import { connectAgent } from '../lib/agentConnection'
 import type { AgentConnection } from '../lib/agentConnection'
 import type { AgentTool } from '../lib/agentProtocol'
 import { agentActive, agentCalls } from '../lib/agentSharing'
+import { browserOnly } from '../lib/api'
 
 const props = defineProps<{ runTool: (tool: AgentTool, signal: AbortSignal) => Promise<Record<string, unknown>> }>()
 const open = ref(false)
@@ -106,7 +107,7 @@ onBeforeUnmount(stop)
       <DialogHeader>
         <DialogTitle>Connect agent</DialogTitle>
         <DialogDescription>
-          Let your MCP client read and edit this workspace through Cloudflare. It can delete boxes and
+          Let your MCP client read and edit this workspace through {{ browserOnly ? 'Cloudflare' : 'this server' }}. It can delete boxes and
           move through the undo history. Sharing lasts up to one hour or until this workspace closes.
         </DialogDescription>
       </DialogHeader>

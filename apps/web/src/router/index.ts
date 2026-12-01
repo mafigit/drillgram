@@ -2,7 +2,6 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useSession } from '../composables/useSession'
 import { useWorkspaces } from '../composables/useWorkspaces'
 import { mayLeave } from '../lib/agentSharing'
-import { browserOnly } from '../lib/api'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -13,14 +12,10 @@ const router = createRouter({
     { path: '/w/:workspace', name: 'workspace', component: () => import('../pages/WorkspacePage.vue'), props: true },
     { path: '/w/:workspace/view/:viewId', name: 'view', component: () => import('../pages/WorkspacePage.vue'), props: true },
     { path: '/users', name: 'users', component: () => import('../pages/UsersPage.vue'), meta: { admin: true } },
-    // A workspace somebody else shares, by its link (collab/): only the app without a server
-    // has sessions so far.
-    ...(browserOnly
-      ? [
-          { path: '/s/:room', name: 'shared', component: () => import('../pages/SharedPage.vue'), props: true },
-          { path: '/s/:room/view/:viewId', name: 'shared-view', component: () => import('../pages/SharedPage.vue'), props: true },
-        ]
-      : []),
+    // A workspace somebody else shares, by its link (collab/). With a server, who opens it
+    // signs in first, as everywhere in that app.
+    { path: '/s/:room', name: 'shared', component: () => import('../pages/SharedPage.vue'), props: true },
+    { path: '/s/:room/view/:viewId', name: 'shared-view', component: () => import('../pages/SharedPage.vue'), props: true },
     { path: '/:unknown(.*)*', redirect: '/' },
   ],
 })

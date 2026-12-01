@@ -180,6 +180,12 @@ Project started 2026-11-03.
   itself, `framesWithin`). A frame left with nothing goes, and so may those around it (`pruned`);
   a deleted frame leaves its cards and frames to the one around it. "Arrange" lays out the
   innermost frames first, each a block in the one around it. Agents' group tools do not nest yet.
+- A frame's colour and opacity (J86): `ViewGroup.colour` (one of `LINE_COLOURS`, over its style's)
+  and `ViewGroup.opacity` (whole number 0 to 100), set in the group's form, carried by
+  `cardsGrouped` and `groupEdited` (left out, both stay). The frames are drawn in Vue Flow's label
+  layer, over the cards; their fills therefore go in the `zoom-pane` slot at `z-index: -1`,
+  under the connectors and the cards. A coloured frame without an opacity is filled at 10. Agents
+  and the key know nothing of it yet.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
   on "Close" or with the next change (`composables/useErrors.ts`, `ErrorCards.vue` in `App.vue`).

@@ -66,7 +66,7 @@ import {
   viewsOf,
   LINE_STYLES,
 } from '@drillgram/model'
-import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, GroupStyle, ObjectDetails, Point, Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, ObjectDetails, Point, Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { GROUP_STYLE } from './canvas/groupStyles'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -956,7 +956,10 @@ const groupFrames = computed(() => {
       const box = boxes.get(group.id)
       if (!box) return []
       const style = group.style && { id: group.style, ...GROUP_STYLE[group.style] }
-      return [{ id: group.id, name: group.name, type: group.type, style, parent: group.parent, depth: depth(group), members: group.members, ...box }]
+      // A colour of its own goes over its style's (J86); one without an opacity has a light fill.
+      const colour = group.colour
+      const opacity = group.opacity ?? (colour ? 10 : undefined)
+      return [{ id: group.id, name: group.name, type: group.type, style, colour, opacity, parent: group.parent, depth: depth(group), members: group.members, ...box }]
     })
     .sort((a, b) => a.depth - b.depth)
 })
@@ -987,8 +990,17 @@ const grouping = ref(false)
 /** The selected cards that can stand in a frame here: inside a box, only its own (not what is outside its frame). */
 const selectedGroupable = computed(() => groupable(workspace.value, viewId.value, selected.value))
 
-function groupSelected(name: string, what: string, style: GroupStyle | '') {
-  dispatch({ type: 'cardsGrouped', view: viewId.value, objects: selectedGroupable.value, name, ...(what.trim() && { what }), ...(style && { style }) })
+function groupSelected(name: string, what: string, style: GroupStyle | '', _parent: string | undefined, look: FrameLook) {
+  dispatch({
+    type: 'cardsGrouped',
+    view: viewId.value,
+    objects: selectedGroupable.value,
+    name,
+    ...(what.trim() && { what }),
+    ...(style && { style }),
+    ...(look.colour && { colour: look.colour }),
+    ...(look.opacity !== undefined && { opacity: look.opacity }),
+  })
   grouping.value = false
 }
 
@@ -1022,12 +1034,24 @@ const groupEditStyle = computed(() => {
   const at = groupEditing.value?.at
   if (!at) return undefined
   const within = (value: number, room: number) => Math.max(8, Math.min(value, room - 8))
-  // Room for the whole form below the point: title, what it is, style, where it stands, buttons.
-  return { left: `${within(at.x, window.innerWidth - 290)}px`, top: `${within(at.y + 12, window.innerHeight - 290)}px` }
+  // Room for the whole form below the point: title, what it is, style, colour, opacity, where it stands, buttons.
+  return { left: `${within(at.x, window.innerWidth - 290)}px`, top: `${within(at.y + 12, window.innerHeight - 370)}px` }
 })
 
-function saveGroup(name: string, what: string, style: GroupStyle | '', parent?: string) {
-  if (groupEditing.value) dispatch({ type: 'groupEdited', view: viewId.value, group: groupEditing.value.id, name, what, style, ...(parent !== undefined && { parent }) })
+function saveGroup(name: string, what: string, style: GroupStyle | '', parent: string | undefined, look: FrameLook) {
+  if (groupEditing.value) {
+    dispatch({
+      type: 'groupEdited',
+      view: viewId.value,
+      group: groupEditing.value.id,
+      name,
+      what,
+      style,
+      ...(parent !== undefined && { parent }),
+      colour: look.colour ?? '',
+      ...(look.opacity !== undefined && { opacity: look.opacity }),
+    })
+  }
   groupEditing.value = undefined
 }
 
@@ -2321,7 +2345,17 @@ function exportScene(): Scene {
     tethers: tethers.value.map(({ from, to }) => ({ from, to })),
     boundary: boundary.value,
     // Outer frames first (`groupFrames` keeps that order), so the export draws them under the frames in them.
-    groups: groupFrames.value.map(({ name, type, style, x, y, width, height }) => ({ name, ...(type && { type }), ...(style && { style }), x, y, width, height })),
+    groups: groupFrames.value.map(({ name, type, style, colour, opacity, x, y, width, height }) => ({
+      name,
+      ...(type && { type }),
+      ...(style && { style }),
+      ...(colour && { colour }),
+      ...(opacity !== undefined && { opacity }),
+      x,
+      y,
+      width,
+      height,
+    })),
     key: {
       kinds: keyKinds.value,
       external: nodes.value.some((n) => n.data.external),
@@ -2567,6 +2601,26 @@ const keyKinds = computed(() =>
             @pick="onQuickMenuPick"
             @close="quickMenuAt = undefined"
           />
+          <!-- The fills of frames (J86), under the connectors and the cards: the frames themselves
+               are in the label layer, over the cards, where a strong fill would hide them. -->
+          <template #zoom-pane>
+            <div class="pointer-events-none absolute top-0 left-0 -z-1">
+              <div
+                v-for="frame in groupFrames.filter((each) => each.opacity !== undefined)"
+                :key="frame.id"
+                data-testid="group-fill"
+                :data-group="frame.name"
+                class="card-group-fill absolute top-0 left-0 rounded-2xl"
+                :style="{
+                  transform: `translate(${frame.x}px, ${frame.y}px)`,
+                  width: `${frame.width}px`,
+                  height: `${frame.height}px`,
+                  opacity: frame.opacity! / 100,
+                  ...((frame.colour || frame.style) && { '--group-colour': frame.colour ? `var(--line-${frame.colour})` : frame.style!.colour }),
+                }"
+              />
+            </div>
+          </template>
           <!-- The label layer moves and zooms with the diagram, which the preview must too. Its
                own wrapper is hidden: only the teleported outline shows. -->
           <div class="hidden">
@@ -2584,13 +2638,19 @@ const keyKinds = computed(() =>
                 :key="frame.id"
                 data-testid="card-group"
                 class="card-group pointer-events-none absolute top-0 left-0 rounded-2xl border"
-                :class="frame.style ? ['is-styled', frame.style.dashed ? 'border-dashed' : 'border-solid', frame.style.tinted && 'is-tinted'] : 'border-dashed'"
+                :class="[
+                  frame.style || frame.colour ? 'is-styled' : '',
+                  frame.style && !frame.style.dashed ? 'border-solid' : 'border-dashed',
+                  frame.style?.tinted && 'is-tinted',
+                  frame.opacity !== undefined && 'is-filled',
+                ]"
                 :data-style="frame.style?.id"
+                :data-colour="frame.colour"
                 :style="{
                   transform: `translate(${frame.x}px, ${frame.y}px)`,
                   width: `${frame.width}px`,
                   height: `${frame.height}px`,
-                  ...(frame.style && { '--group-colour': frame.style.colour }),
+                  ...((frame.colour || frame.style) && { '--group-colour': frame.colour ? `var(--line-${frame.colour})` : frame.style!.colour }),
                 }"
               >
                 <!-- A cloud's frame (J77): its icon as it is, before the name. -->
@@ -2607,7 +2667,7 @@ const keyKinds = computed(() =>
                   :aria-label="`Group ${frame.name}`"
                   title="Press to select its cards, double-click to change it"
                   class="nodrag nopan hover:bg-accent/60 pointer-events-auto absolute top-1 flex flex-col items-start rounded-md px-1.5 py-0.5 text-left"
-                  :class="frame.style?.icon ? 'left-8 max-w-[calc(100%-62px)]' : 'left-1.5 max-w-[calc(100%-36px)]'"
+                  :class="[frame.style?.icon ? 'left-8 max-w-[calc(100%-62px)]' : 'left-1.5 max-w-[calc(100%-36px)]', (frame.opacity ?? 0) >= 50 && 'card-group-label-on-fill']"
                   @click.stop="(event: MouseEvent) => selectGroup(frame.id, event.shiftKey || event.ctrlKey || event.metaKey)"
                   @dblclick.stop="(event: MouseEvent) => locked || (groupEditing = { id: frame.id, at: { x: event.clientX, y: event.clientY } })"
                 >

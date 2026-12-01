@@ -62,6 +62,10 @@ export interface SceneGroup {
   type?: string
   /** How a cloud draws it (J77, canvas/groupStyles.ts); dashed and grey without. */
   style?: GroupStyleLook
+  /** Its own colour (J86), over its style's. */
+  colour?: LineColour
+  /** How strongly its colour fills it, 0 to 100 (J86); its usual tint without. */
+  opacity?: number
   x: number
   y: number
   width: number
@@ -562,14 +566,18 @@ function groupFrame(frame: SceneGroup, options: SvgOptions): string {
   // The name has the frame's width less the room of its × on the canvas, and its own padding.
   const room = frame.width - 48 - indent
   const at = { x: frame.x + 12 + indent, y: frame.y + 12 }
-  const line = style
-    ? `fill="${style.colour}" fill-opacity="${style.tinted ? 0.07 : 0}" stroke="${style.colour}" stroke-width="1.5"${style.dashed ? ' stroke-dasharray="6 4"' : ''}`
-    : `fill="${COLOURS.foreground}" fill-opacity="0.025" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.55" stroke-dasharray="4 3"`
+  const colour = frame.colour ? LINE_COLOUR_HEX[frame.colour] : style?.colour
+  const fill = frame.opacity !== undefined ? `fill="${colour ?? COLOURS['muted-foreground']}" fill-opacity="${frame.opacity / 100}"` : undefined
+  const line = colour
+    ? `${fill ?? `fill="${colour}" fill-opacity="${style?.tinted ? 0.07 : 0}"`} stroke="${colour}" stroke-width="1.5"${!style ? ' stroke-dasharray="4 3"' : style.dashed ? ' stroke-dasharray="6 4"' : ''}`
+    : `${fill ?? `fill="${COLOURS.foreground}" fill-opacity="0.025"`} stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.55" stroke-dasharray="4 3"`
+  // From half on the fill the name is in the ink of the page, as on the canvas, where it stands on the canvas's colour.
+  const ink = colour && (frame.opacity ?? 0) < 50 ? colour : COLOURS.foreground
   return [
     '<g data-group="">',
     `<rect x="${n(frame.x + 0.5)}" y="${n(frame.y + 0.5)}" width="${n(frame.width - 1)}" height="${n(frame.height - 1)}" rx="16" ${line}/>`,
     icon ? `<image x="${n(frame.x + 6)}" y="${n(frame.y + 6)}" width="24" height="24" preserveAspectRatio="xMidYMid meet" href="${icon}"/>` : '',
-    text({ x: at.x, y: at.y, text: truncate(frame.name, room, FONT.groupName, measure), font: FONT.groupName, size: 12, weight: 600, fill: style?.colour ?? COLOURS.foreground, anchor: 'start' }),
+    text({ x: at.x, y: at.y, text: truncate(frame.name, room, FONT.groupName, measure), font: FONT.groupName, size: 12, weight: 600, fill: ink, anchor: 'start' }),
     frame.type
       ? text({
           x: at.x,

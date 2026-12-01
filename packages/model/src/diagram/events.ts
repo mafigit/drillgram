@@ -75,13 +75,24 @@ export type WorkspaceEvent =
   | { type: 'flowStepMoved'; view: string; step: string; position: number }
   | { type: 'flowStepRemoved'; view: string; step: string }
   /** Cards of a view were put in a frame; `name` of a frame that is there: they joined it. `what`: what the frame is. */
-  | { type: 'cardsGrouped'; view: string; objects: string[]; name: string; what?: string; style?: GroupStyle }
+  | { type: 'cardsGrouped'; view: string; objects: string[]; name: string; what?: string; style?: GroupStyle; colour?: LineColour; opacity?: number }
   | { type: 'cardsUngrouped'; view: string; objects: string[] }
   /**
    * `style`: how the frame is drawn, `''` plain; left out (as before frames had styles) it stays.
    * `parent`: the frame it stands in (J79), `''` none; left out, it stays where it is.
+   * `colour` (`''` none) and `opacity` (J86): left out, they stay.
    */
-  | { type: 'groupEdited'; view: string; group: string; name: string; what: string; style?: GroupStyle | ''; parent?: string }
+  | {
+      type: 'groupEdited'
+      view: string
+      group: string
+      name: string
+      what: string
+      style?: GroupStyle | ''
+      parent?: string
+      colour?: LineColour | ''
+      opacity?: number
+    }
   | { type: 'groupRemoved'; view: string; group: string }
   /** An object of the model was put on one more diagram. */
   | { type: 'objectPlaced'; view: string; object: string; at?: Point }
@@ -163,11 +174,11 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'flowStepRemoved':
       return removeFlowStep(ws, event.view, event.step)
     case 'cardsGrouped':
-      return onView(ws, event.view, (w) => groupCards(w, event.view, event.objects, event.name, event.what, event.style))
+      return onView(ws, event.view, (w) => groupCards(w, event.view, event.objects, event.name, event.what, event.style, { colour: event.colour, opacity: event.opacity }))
     case 'cardsUngrouped':
       return onView(ws, event.view, (w) => ungroupCards(w, event.view, event.objects))
     case 'groupEdited':
-      return onView(ws, event.view, (w) => editGroup(w, event.view, event.group, event.name, event.what, event.style, event.parent))
+      return onView(ws, event.view, (w) => editGroup(w, event.view, event.group, event.name, event.what, event.style, event.parent, { colour: event.colour, opacity: event.opacity }))
     case 'groupRemoved':
       return onView(ws, event.view, (w) => removeGroup(w, event.view, event.group))
     case 'objectsCopied':

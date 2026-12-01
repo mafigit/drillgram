@@ -46,6 +46,10 @@ export interface ViewGroup {
   style?: GroupStyle
   /** The frame of the same view it stands in, when it stands in one (a subnet in a VPC, J79). */
   parent?: string
+  /** The colour of its line, name and fill (J86), over its style's; grey, or its style's, without. */
+  colour?: LineColour
+  /** How strongly its colour fills it, 0 to 100 (J86); the frame's usual tint without. */
+  opacity?: number
   /**
    * Ids of the objects whose cards it holds itself, each placed on the view: one at least,
    * unless a frame stands in it.
@@ -1006,12 +1010,31 @@ export function groupable(ws: Workspace, viewId: string, objectIds: readonly str
   return [...new Set(objectIds)].filter((id) => isPlaced(view, id) && (view.scope === undefined || holds(ws, view, id)))
 }
 
+/** How a frame is coloured (J86). `colour` `''` takes its colour off; left out, colour or opacity stays. */
+export interface FrameLook {
+  colour?: LineColour | ''
+  opacity?: number
+}
+
+/** An opacity as kept: a whole number from 0 to 100; none for what is no number. */
+function frameOpacity(value: number | undefined): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : undefined
+}
+
 /**
  * Put cards of a view in a frame with a name. With the name of a frame the view has, they join
  * it; else the frame is new. A card stands in one frame at most: it leaves the one it was in.
  * Only cards that can be grouped there (`groupable`).
  */
-export function groupCards(ws: Workspace, viewId: string, objectIds: readonly string[], name: string, type?: string, style?: GroupStyle): Workspace {
+export function groupCards(
+  ws: Workspace,
+  viewId: string,
+  objectIds: readonly string[],
+  name: string,
+  type?: string,
+  style?: GroupStyle,
+  look: FrameLook = {},
+): Workspace {
   const view = findView(ws, viewId)
   const trimmed = name.trim()
   const cards = groupable(ws, viewId, objectIds)
@@ -1057,6 +1080,8 @@ export function groupCards(ws: Workspace, viewId: string, objectIds: readonly st
     ...(said && { type: said }),
     ...(isGroupStyle(style) && { style }),
     ...(parent !== undefined && { parent }),
+    ...(isLineColour(look.colour) && { colour: look.colour }),
+    ...(frameOpacity(look.opacity) !== undefined && { opacity: frameOpacity(look.opacity) }),
     members: loose,
   }
   const moved = old.map((g) =>
@@ -1093,6 +1118,7 @@ export function editGroup(
   type: string,
   style?: GroupStyle | '',
   parent?: string,
+  look: FrameLook = {},
 ): Workspace {
   const view = findView(ws, viewId)
   const group = view?.groups?.find((g) => g.id === groupId)
@@ -1103,14 +1129,27 @@ export function editGroup(
   const within = parent === undefined || parent === '' ? undefined : parent
   if (within !== undefined && (!view.groups!.some((g) => g.id === within) || framesWithin(view.groups!, group.id).has(within))) return ws
   const standsIn = parent === undefined ? group.parent : within
-  if (trimmed === group.name && said === (group.type ?? '') && drawn === group.style && standsIn === group.parent) return ws
-  const { type: _old, style: _style, parent: _parent, members, ...rest } = group
+  const colour = look.colour === undefined ? group.colour : isLineColour(look.colour) ? look.colour : undefined
+  const opacity = frameOpacity(look.opacity) ?? group.opacity
+  if (
+    trimmed === group.name &&
+    said === (group.type ?? '') &&
+    drawn === group.style &&
+    standsIn === group.parent &&
+    colour === group.colour &&
+    opacity === group.opacity
+  ) {
+    return ws
+  }
+  const { type: _old, style: _style, parent: _parent, colour: _colour, opacity: _opacity, members, ...rest } = group
   const edited: ViewGroup = {
     ...rest,
     name: trimmed,
     ...(said && { type: said }),
     ...(drawn && { style: drawn }),
     ...(standsIn !== undefined && { parent: standsIn }),
+    ...(colour && { colour }),
+    ...(opacity !== undefined && { opacity }),
     members,
   }
   // A frame it leaves may hold nothing then: it goes.
@@ -2227,6 +2266,12 @@ export function validateWorkspace(ws: Workspace): void {
       }
       if (group.style !== undefined && !isGroupStyle(group.style)) {
         throw new DiagramFormatError(`View ${view.id} has a group with an unknown style: ${String(group.style)}`)
+      }
+      if (group.colour !== undefined && !isLineColour(group.colour)) {
+        throw new DiagramFormatError(`View ${view.id} has a group with an unknown colour: ${String(group.colour)}`)
+      }
+      if (group.opacity !== undefined && !(Number.isInteger(group.opacity) && group.opacity >= 0 && group.opacity <= 100)) {
+        throw new DiagramFormatError(`View ${view.id} has a group with an invalid opacity: ${String(group.opacity)}`)
       }
       if (group.parent !== undefined) {
         if (typeof group.parent !== 'string' || !view.groups!.some((g) => isObject(g) && g.id === group.parent)) {

@@ -748,6 +748,20 @@
   color: color-mix(in oklch, var(--group-colour) 55%, white);
 }
 
+/* A frame's own fill (J86): its colour, or grey, as strong as the opacity says; the tint above
+   gives way to it. From half on the name stands on the canvas's colour, to stay readable. */
+.card-group.is-filled {
+  background: transparent;
+}
+
+.card-group-fill {
+  background: var(--group-colour, var(--muted-foreground));
+}
+
+.card-group-label-on-fill {
+  background: color-mix(in oklch, var(--canvas) 88%, transparent);
+}
+
 .dark .card-group-icon {
   border-radius: 4px;
   padding: 1px;

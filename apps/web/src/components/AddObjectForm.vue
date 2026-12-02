@@ -8,7 +8,7 @@ import ColumnsField from './ColumnsField.vue'
 import MarkdownField from './MarkdownField.vue'
 import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
-import { PSEUDOSTATE_LABEL } from './canvas/umlForm'
+import { PSEUDOSTATE_LABEL, constraintProblem } from './canvas/umlForm'
 import { CANVAS_STEREOTYPES } from './canvas/types'
 import type { UmlForm } from './canvas/umlForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
@@ -150,6 +150,12 @@ function setTagValue(stereotype: string, tag: string, value: string) {
 
 const title = computed(() => `${props.edit ? 'Edit' : 'New'} ${isNote.value ? 'sticky note' : KIND_LABEL[props.kind].toLowerCase()}`)
 const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
+
+// An OCL constraint (UML 10/15) is a note whose text is its OCL: typed here, and where it does not
+// parse said under the field as it is typed (design.md: what is wrong with a field stands at it).
+// It is kept as typed all the same: a constraint that does not parse is a hint, not a refusal.
+const isConstraint = computed(() => uml.value.metaclass === 'Constraint')
+const oclProblem = computed(() => (isConstraint.value ? constraintProblem(uml.value.specification ?? '') : undefined))
 </script>
 
 <template>
@@ -168,6 +174,25 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
     <!-- "Title", not "Name": iOS Safari offers a contact for any field called "Name", whatever its
          autocomplete says, and the name of a box is no person's. -->
     <Input v-if="!isNote" v-model="name" v-focus aria-label="Title" placeholder="Title" autocomplete="off" class="h-9" :readonly="linked !== undefined" />
+    <template v-if="isConstraint">
+      <!-- Enter makes a new line in OCL too; Ctrl or Cmd with Enter saves. -->
+      <textarea
+        v-model="uml.specification"
+        v-focus
+        aria-label="Constraint"
+        placeholder="inv: self.age >= 0"
+        rows="4"
+        spellcheck="false"
+        autocomplete="off"
+        :aria-invalid="oclProblem ? 'true' : undefined"
+        :aria-describedby="oclProblem ? 'constraint-problem' : undefined"
+        class="border-input bg-background rounded-md border px-2 py-1.5 font-mono text-xs outline-none focus-visible:ring-2 aria-invalid:border-destructive"
+        @keydown.enter.ctrl.prevent="emit('add')"
+        @keydown.enter.meta.prevent="emit('add')"
+        @keydown.esc="emit('cancel')"
+      />
+      <p v-if="oclProblem" id="constraint-problem" data-testid="constraint-problem" class="text-destructive text-xs">{{ oclProblem }}</p>
+    </template>
     <p v-if="linked" class="text-muted-foreground text-xs">From {{ linked }}: change its name and description there. "Update from sources" on the Overview brings them here.</p>
     <div v-if="isCode" class="flex gap-2">
       <select v-model="code.language" aria-label="Language" class="form-select w-28 shrink-0">
@@ -301,7 +326,7 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
     <!-- Markdown; Enter makes a new line here, so Ctrl or Cmd with Enter saves. -->
     <p v-if="linked && details.description" data-testid="linked-description" class="text-muted-foreground max-h-32 overflow-y-auto rounded-md border px-2 py-1.5 text-sm whitespace-pre-wrap">{{ details.description }}</p>
     <MarkdownField
-      v-else-if="!linked"
+      v-else-if="!linked && !isConstraint"
       v-model="details.description"
       :label="isNote ? 'Note' : 'Description'"
       :autofocus="isNote"

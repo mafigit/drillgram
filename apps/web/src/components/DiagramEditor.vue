@@ -48,6 +48,8 @@ import {
   isPort,
   portSide,
   noteTitle,
+  constraintName,
+  isConstraint,
   notesOn,
   boxesAround,
   connectable,
@@ -676,8 +678,20 @@ function startAddingPort(objectId: string) {
   addingPortOn.value = objectId
 }
 
+/** The box a constraint is being added to (UML 10/15): its form is open, and Add sticks the note on that box. */
+const addingConstraintOn = ref<string>()
+
+/** "Add constraint" on a card (UML 10/15): the form of an OCL constraint, a note stuck on that card. */
+function startAddingConstraint(objectId: string) {
+  if (locked.value) return
+  notesHidden.value = false
+  startAdding('box', undefined, '', 'stickyNote', undefined, 'Constraint')
+  addingConstraintOn.value = objectId
+}
+
 function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) {
   addingPortOn.value = undefined
+  addingConstraintOn.value = undefined
   if (!at) floatAt.value = undefined
   addingKind.value = kind
   addingAt.value = at
@@ -1025,6 +1039,7 @@ function floatRoom(top: number) {
 function stopAdding() {
   addingKind.value = null
   addingPortOn.value = undefined
+  addingConstraintOn.value = undefined
   pickingExisting.value = false
   addingAt.value = undefined
   droppedAt.value = undefined
@@ -1137,6 +1152,16 @@ function commitAdding() {
   if (kind && owner) {
     const uml = umlOfForm(newDetails.value.uml) ?? undefined
     addToView({ type: 'portAdded', view: viewId.value, object: owner, name: newName.value, ...(uml && { uml }) })
+    stopAdding()
+    return
+  }
+  // An OCL constraint (UML 10/15): a note stuck on the box it was asked for on. Without its OCL the
+  // form stays open, its field to be typed into.
+  const constrained = addingConstraintOn.value
+  if (kind && constrained) {
+    const specification = newDetails.value.uml.specification?.trim() ?? ''
+    if (specification === '') return
+    addToView({ type: 'constraintAdded', view: viewId.value, object: constrained, specification })
     stopAdding()
     return
   }
@@ -1295,7 +1320,9 @@ function saveEdit(objectId: string, name: string, details: ObjectDetails) {
 function editBoxEvent(objectId: string, given: string, details: ObjectDetails): WorkspaceEvent {
   const object = workspace.value.model.objects.find((o) => o.id === objectId)
   const description = details.description ?? object?.description ?? ''
-  const name = (details.shape ?? object?.shape) === 'stickyNote' ? noteTitle(description) : given
+  // An OCL constraint's note (UML 10/15) is named by its OCL, as any other note by its text.
+  const constraint = details.uml === undefined ? object?.uml : details.uml
+  const name = constraint?.metaclass === 'Constraint' ? constraintName(constraint.specification ?? '') : (details.shape ?? object?.shape) === 'stickyNote' ? noteTitle(description) : given
   // Another text needs another room: the card grows or shrinks with it, on this diagram, and
   // moves to the nearest free place where it would otherwise reach into another card.
   let card: { view: string; size: Size; to?: Point } | undefined
@@ -1414,6 +1441,7 @@ provide(CANVAS_ACTIONS, {
   compareCompose: showDrift,
   detach: (noteId) => locked.value || dispatch({ type: 'noteDetached', view: viewId.value, note: noteId }),
   addPort: startAddingPort,
+  addConstraint: startAddingConstraint,
   fillObject: (objectId, colour) => locked.value || dispatch({ type: 'objectFilled', object: objectId, ...(colour && { colour }) }),
   resize: (objectId, box) => resizeCardTo(objectId, box),
   resizing: resizingCard,
@@ -3479,7 +3507,8 @@ const diagramKey = computed((): DiagramKey => {
     fills: FILL_COLOURS.filter((colour) => cards.some((card) => card.fill === colour)),
     icons: [...new Set(cards.flatMap((card) => card.icons))].map((name) => ({ name, title: iconLibrary.value?.get(name)?.title ?? name })),
     shapes: [...shapes.values()],
-    notes: cards.some((card) => isStickyNote(card)),
+    // A constraint's note is said by an entry of its own (UML 10/15).
+    notes: cards.some((card) => isStickyNote(card) && !isConstraint(card)),
     lifted: lines.some((link) => link.lifted),
     ...(count && { instances: count }),
     uml: umlKey.value,
@@ -3522,6 +3551,8 @@ const umlKey = computed(() => {
     pseudostates: [...new Set(nodes.value.flatMap((n) => (n.data.uml?.metaclass === 'FinalState' ? ['final' as const] : n.data.uml?.kind ? [n.data.uml.kind] : [])))],
     // Tagged values of a stereotype (UML 15/15), in a compartment of a classifier.
     taggedValues: classifiers.some((n) => Object.keys(n.data.uml?.taggedValues ?? {}).length > 0),
+    // An OCL constraint (UML 10/15): a note, its OCL in braces.
+    constraints: nodes.value.some((n) => n.data.uml?.metaclass === 'Constraint'),
   }
 })
 /**

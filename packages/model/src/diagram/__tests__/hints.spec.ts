@@ -89,6 +89,7 @@ describe('the engine of hints', () => {
     expect(ruleSets().map((set) => [set.id, set.name])).toEqual([
       ['c4', 'C4'],
       ['uml', 'UML'],
+      ['ocl', 'OCL'],
       ['later', 'Later, again'],
     ])
     expect(ruleSets()[0]).toBe(C4_RULES)

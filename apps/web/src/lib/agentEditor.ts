@@ -48,6 +48,9 @@ import {
   messageNumbers,
   stateDiagramOfView,
   profilesOf,
+  checkConstraints,
+  constraintName,
+  parseOcl,
 } from '@drillgram/model'
 import type { Decision, Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlAttribute, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 
@@ -235,6 +238,28 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       ...(findViewInside(ws, profile.id) && { view_id: findViewInside(ws, profile.id)!.id }),
       stereotypes: profile.stereotypes.map((one) => ({ id: one.id, name: one.name, extends: one.extends.map((e) => e.metaclass), tags: one.tags })),
     }))
+
+  /** An OCL constraint's box (UML 10/15), by its id. */
+  const constraintBox = (id: string) => {
+    const found = box(id)
+    if (found.uml?.metaclass !== 'Constraint') throw new Error(`Box ${id} is no constraint. read_diagram lists the boxes with uml metaclass Constraint.`)
+    return found
+  }
+  /** A constraint as an agent reads it after a change: its box, name and OCL, and whether that parses (where not). */
+  const constraintNow = (id: string | undefined) => {
+    const found = editor.workspace().model.objects.find((object) => object.id === id)
+    if (!found) return {}
+    const specification = found.uml?.specification ?? ''
+    const parsed = parseOcl(specification)
+    return {
+      id: found.id,
+      name: found.name,
+      ...(found.parent !== undefined && { box_id: found.parent }),
+      specification,
+      parses: parsed.ok,
+      ...(!parsed.ok && { problem: { line: parsed.error.line, column: parsed.error.column, message: parsed.error.message } }),
+    }
+  }
 
   /** The steps of a flow, numbered, each with its relationship and its ends in its direction. */
   function stepsOf(of: View, ws = editor.workspace()) {
@@ -998,6 +1023,56 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         stereotypes: kept?.stereotypes ?? [],
         tagged_values: kept?.taggedValues ?? {},
         hints: checkWorkspace(now).filter((hint) => PROFILE_HINTS.includes(hint.rule) && hint.element.id === id).map((hint) => hint.message),
+      }
+    }
+    case 'add_constraint': {
+      // An OCL constraint (UML 10/15): a note stuck on the box, its context.
+      const { box_id: id, specification, name } = tool.args
+      visible(id)
+      if (box(id).shape === 'stickyNote') throw new Error('A constraint goes on a box that is no sticky note.')
+      const before = new Set(model.objects.map((object) => object.id))
+      const result = await commit({ type: 'constraintAdded', view: viewId, object: id, specification, ...(name && { name }) }, () => ({
+        changed: true,
+        ...constraintNow(editor.workspace().model.objects.find((object) => !before.has(object.id) && object.uml?.metaclass === 'Constraint')?.id),
+      }))
+      return result
+    }
+    case 'edit_constraint': {
+      const { constraint_id: id, specification, name } = tool.args
+      const old = constraintBox(id)
+      const said = specification ?? old.uml!.specification ?? ''
+      const uml: UmlElement = { ...old.uml!, specification: said }
+      const result = await commit({ type: 'objectEdited', object: id, name: name ?? (specification !== undefined ? constraintName(said) : old.name), details: { uml } })
+      return { ...result, ...constraintNow(id) }
+    }
+    case 'delete_constraint':
+      constraintBox(tool.args.constraint_id)
+      return commit({ type: 'objectsRemoved', objects: [tool.args.constraint_id] })
+    case 'check_constraints': {
+      const wanted = tool.args.constraint_id
+      if (wanted !== undefined) constraintBox(wanted)
+      const now = editor.workspace()
+      const named = (box: string) => now.model.objects.find((object) => object.id === box)?.name ?? box
+      return {
+        constraints: checkConstraints(now)
+          .filter((check) => wanted === undefined || check.id === wanted)
+          .map((check) => ({
+            id: check.id,
+            name: check.name,
+            specification: check.specification,
+            ...(check.context && { context: { ...(check.context.id !== undefined && { box_id: check.context.id }), name: check.context.name, level: check.context.level } }),
+            ...(check.problem && { problem: check.problem }),
+            results: check.results.map((result) => ({
+              box_id: result.element,
+              name: named(result.element),
+              clause: result.clause,
+              ...(result.name !== undefined && { invariant: result.name }),
+              ...(result.derivation && { derives: result.derivation.property }),
+              outcome: result.outcome,
+              ...(result.reason !== undefined && { reason: result.reason }),
+              ...(result.derivation?.said !== undefined && { said: result.derivation.said, derived: result.derivation.value }),
+            })),
+          })),
       }
     }
     default:

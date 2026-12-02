@@ -19,6 +19,8 @@ import { UML_PROFILE_CLASSIFIERS, UML_PROFILE_PACKAGES, UML_PROFILE_RELATIONSHIP
 import type { TaggedValues, UmlProfileClassifier, UmlProfilePackage, UmlProfileRelationship } from './profile'
 import { CONNECTOR_KINDS, UML_COMPONENT_CLASSIFIERS, UML_CONNECTORS, UML_STRUCTURE_ELEMENTS } from './component'
 import type { ConnectorKind, UmlComponentClassifier, UmlConnector, UmlStructureElement } from './component'
+import { UML_CONSTRAINTS, specificationProblem, tidySpecification } from './constraint'
+import type { UmlConstraint } from './constraint'
 
 /** Who may see a feature or a classifier: `+`, `-`, `#`, `~`. */
 export const UML_VISIBILITIES = ['public', 'private', 'protected', 'package'] as const
@@ -53,8 +55,9 @@ export const UML_METACLASSES = [
   ...UML_PACKAGES,
   ...UML_INSTANCES,
   ...UML_PROFILE_PACKAGES,
+  ...UML_CONSTRAINTS,
 ] as const
-export type UmlMetaclass = UmlClassifier | UmlStateVertex | UmlActivityNode | UmlStructureElement | UmlDeploymentTarget | UmlPackage | UmlInstance | UmlProfilePackage
+export type UmlMetaclass = UmlClassifier | UmlStateVertex | UmlActivityNode | UmlStructureElement | UmlDeploymentTarget | UmlPackage | UmlInstance | UmlProfilePackage | UmlConstraint
 
 /** Whether a metaclass is a classifier: drawn with its compartments, written in a class diagram. */
 export function isClassifier(metaclass: unknown): metaclass is UmlClassifier {
@@ -176,6 +179,8 @@ export interface UmlElement {
   provided?: string[]
   /** The interfaces a component, a class or a port requires, by name: a socket each (J109). */
   required?: string[]
+  /** Of a constraint (UML 10/15): its OCL as written, over lines if so (constraint.ts). */
+  specification?: string
 }
 
 /** The relationships of UML: of a class diagram, then a use case diagram's include and extend (UML 3/15). */
@@ -310,7 +315,7 @@ export const CONNECTION_KEYWORD: Readonly<Partial<Record<UmlConnectionMetaclass,
 }
 
 /** A part of a box's `uml` data that only some metaclasses have. */
-export type UmlElementPart = 'kind' | 'classifier' | 'slots' | 'applied' | 'type' | 'multiplicity' | 'provided' | 'required'
+export type UmlElementPart = 'kind' | 'classifier' | 'slots' | 'applied' | 'type' | 'multiplicity' | 'provided' | 'required' | 'specification'
 
 /**
  * The parts of a box's `uml` data each metaclass has besides its metaclass, stereotypes and
@@ -331,6 +336,8 @@ export const ELEMENT_PARTS: Readonly<Partial<Record<UmlMetaclass, readonly UmlEl
   Property: ['type', 'multiplicity'],
   InstanceSpecification: ['classifier', 'slots'],
   Profile: ['applied'],
+  // An OCL constraint's text (UML 10/15).
+  Constraint: ['specification'],
 }
 
 /** Whether a box of this metaclass has that part of `uml` data (`ELEMENT_PARTS`). */
@@ -348,6 +355,7 @@ const PART_SAID: Record<UmlElementPart, string> = {
   multiplicity: 'has a multiplicity',
   provided: 'provides interfaces',
   required: 'requires interfaces',
+  specification: 'has a specification',
 }
 
 /** A metaclass in words, with its article: "an instance specification". */
@@ -512,6 +520,7 @@ export function umlElementProblem(uml: unknown): string | undefined {
     listProblem(uml.literals, 'literals', (literal) => (said(literal) ? undefined : 'a literal has no name')) ??
     (optional(uml.type) ? undefined : 'it has an empty type') ??
     (optional(uml.multiplicity) ? undefined : 'it has an empty multiplicity') ??
+    specificationProblem(uml.specification) ??
     listProblem(uml.provided, 'provided interfaces', (name) => (said(name) ? undefined : 'a provided interface has no name')) ??
     listProblem(uml.required, 'required interfaces', (name) => (said(name) ? undefined : 'a required interface has no name'))
   )
@@ -672,6 +681,7 @@ export function tidyUmlElement(value: unknown): UmlElement | undefined {
     multiplicity: has('multiplicity') ? tidyMultiplicity(value.multiplicity) : undefined,
     provided: has('provided') ? names(value.provided) : undefined,
     required: has('required') ? names(value.required) : undefined,
+    specification: has('specification') ? tidySpecification(value.specification) : undefined,
   })
 }
 

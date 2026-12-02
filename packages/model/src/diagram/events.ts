@@ -63,6 +63,8 @@ import type { InteractionEvent } from '../uml/interactionEvents'
 import { importInteraction, keptInteractionsAfter, showInteraction } from '../uml/sequenceDiagram'
 import { applyProfileEvent, describeProfileEvent, isProfileEvent } from '../uml/profileEvents'
 import type { ProfileEvent } from '../uml/profileEvents'
+import { applyConstraintEvent, describeConstraintEvent, isConstraintEvent } from '../uml/constraints'
+import type { ConstraintEvent } from '../uml/constraints'
 
 /**
  * A change to a workspace, as the change log keeps it. Every change the editor makes is one of
@@ -252,6 +254,8 @@ export type WorkspaceEvent =
   | InteractionEvent
   /** A change of a UML profile (UML 15/15) that is more than one box's: uml/profileEvents.ts. */
   | ProfileEvent
+  /** An OCL constraint added to a box (UML 10/15): uml/constraints.ts. */
+  | ConstraintEvent
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
@@ -422,6 +426,7 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return Array.isArray(event.sources) ? onView(ws, event.view, (w) => gatherSources(w, event.sources)) : ws
     default:
       if (isProfileEvent(event)) return applyProfileEvent(ws, event)
+      if (isConstraintEvent(event)) return onView(ws, event.view, (w) => applyConstraintEvent(w, event))
       return isInteractionEvent(event) ? applyInteractionEvent(ws, event) : ws
   }
 }
@@ -702,6 +707,7 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     }
     default:
       if (isProfileEvent(event)) return describeProfileEvent(before, event)
+      if (isConstraintEvent(event)) return describeConstraintEvent(before, event)
       return isInteractionEvent(event) ? describeInteractionEvent(before, event) : 'Changed the workspace'
   }
 }

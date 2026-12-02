@@ -1,4 +1,4 @@
-import { CLASSIFIER_KEYWORD, CONNECTION_PARTS, isClassifier, isInstance, isOperationText, parseAttribute, parseOperation, parseSlot, printAttribute, printOperation, printSlot, tidyTaggedValues, tidyUmlConnection } from '@drillgram/model'
+import { CLASSIFIER_KEYWORD, CONNECTION_PARTS, isClassifier, isInstance, isOperationText, oclProblemText, parseAttribute, parseOcl, parseOperation, parseSlot, printAttribute, printOperation, printSlot, tidyTaggedValues, tidyUmlConnection } from '@drillgram/model'
 import type { BoxShape, ConnectorKind, ElementKind, PseudostateKind, UmlAttribute, UmlClassifier, UmlConnection, UmlConnectionMetaclass, UmlElement, UmlEnd, UmlMetaclass, UmlOperation, UmlStateVertex } from '@drillgram/model'
 
 // What a box is in UML as its form holds it (AddObjectForm.vue, UmlMembersField.vue): every
@@ -32,6 +32,8 @@ export interface UmlForm {
   /** The interfaces it provides and requires (J109), by name, with commas between them. */
   provided?: string
   required?: string
+  /** A constraint's OCL (UML 10/15), as typed, over lines if so. Absent for what is no constraint. */
+  specification?: string
 }
 
 /** The names the form and the libraries give each classifier. */
@@ -114,7 +116,15 @@ export function umlFormOf(uml: UmlElement | undefined): UmlForm {
     ...(uml.multiplicity && { multiplicity: uml.multiplicity }),
     ...(uml.provided && { provided: uml.provided.join(', ') }),
     ...(uml.required && { required: uml.required.join(', ') }),
+    ...(uml.metaclass === 'Constraint' && { specification: uml.specification ?? '' }),
   }
+}
+
+/** Where what is typed as a constraint (UML 10/15) does not parse, in a sentence; nothing while it parses or says nothing. */
+export function constraintProblem(text: string): string | undefined {
+  if (text.trim() === '') return undefined
+  const parsed = parseOcl(text)
+  return parsed.ok ? undefined : `Does not parse at ${oclProblemText(parsed.error)}`
 }
 
 /**
@@ -142,6 +152,11 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
     ...(form.multiplicity?.trim() && { multiplicity: form.multiplicity.trim() }),
     ...(names(form.provided).length > 0 && { provided: names(form.provided) }),
     ...(names(form.required).length > 0 && { required: names(form.required) }),
+  }
+  // A constraint (UML 10/15) keeps its OCL as typed, its lines too.
+  if (form.metaclass === 'Constraint') {
+    const specification = form.specification?.trim()
+    return { metaclass: form.metaclass, stereotypes, ...(specification && { specification }) }
   }
   // An object (J110) keeps the class it is an instance of and its slots, each as typed.
   if (isInstance(form.metaclass)) {

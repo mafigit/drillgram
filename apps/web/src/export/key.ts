@@ -4,6 +4,7 @@ import { KIND_LABEL } from '../components/canvas/kinds'
 import { LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
 import { SHAPE_ABOUT } from '../components/canvas/shapes'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
+import type { StructureKeySign } from '../components/canvas/componentNodes'
 
 // The key of a diagram (c4model.com/diagrams/notation): every colour, shape, icon, border and
 // line on it, each once, drawn as it looks (J92). "Every visual variation is a claim": each entry
@@ -47,7 +48,7 @@ export type UmlKeyRelationship =
 export type UmlKeyElement = 'Node' | 'ExecutionEnvironment' | 'Artifact' | 'Package' | 'InstanceSpecification'
 
 /** What the key says each is (J110), with the id of its entry and its sign: a node a 3D box, a package a folder. */
-const STRUCTURE_KEY: Record<UmlKeyElement, { id: string; words: string; sign: KeySign }> = {
+const ELEMENT_KEY: Record<UmlKeyElement, { id: string; words: string; sign: KeySign }> = {
   Node: { id: 'uml:node', words: 'Node: a 3D box', sign: { type: 'shape', shape: 'cube' } },
   ExecutionEnvironment: { id: 'uml:execution-environment', words: 'Execution environment: «executionEnvironment»', sign: { type: 'shape', shape: 'cube' } },
   Artifact: { id: 'uml:artifact', words: 'Artifact: «artifact»', sign: { type: 'umlClass' } },
@@ -146,6 +147,8 @@ export interface DiagramKey {
   }
   /** A UML activity (J106): its kinds of node and of flow, and whether a flow has a guard or interrupts. */
   activity?: { nodes: readonly UmlActivityNode[]; flows: readonly UmlActivityEdge[]; guards: boolean; interrupting: boolean }
+  /** A UML component diagram or composite structure (J109): each of its signs there is, in the order of `STRUCTURE_KEY`. */
+  structure?: readonly StructureKeySign[]
   /** The perspective the reader looks through (J12): its group, its tags on the diagram, and whether a card fades for having none. */
   perspective?: { group: string; tags: readonly { name: string; colour: LineColour }[]; untagged: boolean }
   /** A UML sequence diagram (J107): the kinds of its messages but replies (`replies`), its activations, its combined fragments. */
@@ -190,6 +193,8 @@ export type KeySign =
   | { type: 'umlFlow'; kind: UmlActivityEdge }
   | { type: 'umlGuard' }
   | { type: 'umlInterrupting' }
+  /** A sign of a component diagram or a composite structure (J109), as the canvas draws it (componentNodes.ts). */
+  | { type: 'umlStructure'; sign: StructureKeySign }
   | { type: 'fill'; colour: FillColour }
   | { type: 'icon'; name: string; title: string }
   | { type: 'shape'; shape: BoxShape }
@@ -220,6 +225,18 @@ const styleId = (style: GroupStyleLook) => `${slug(style.cloud)}:${slug(style.la
 
 /** Shapes that are said otherwise: an icon node by its icon, a sticky note as one, a text has no outline. */
 const SAID_OTHERWISE: ReadonlySet<BoxShape> = new Set(['icon', 'stickyNote', 'text'])
+
+/** What the key says each sign of a component diagram and a composite structure is (J109), in its order. */
+export const STRUCTURE_KEY: Readonly<Record<StructureKeySign, string>> = {
+  component: 'Component: «component» and its icon',
+  part: 'Part: name : Type [multiplicity]',
+  port: "Port: a square on its box's border",
+  provided: 'Provided interface',
+  required: 'Required interface',
+  assembly: 'Assembly connector: ball and socket',
+  delegation: 'Delegation connector: «delegate»',
+  connector: 'Connector',
+}
 
 /** What the key says each node of a UML activity is (J106). */
 const ACTIVITY_KEY: Record<UmlActivityNode, string> = {
@@ -279,7 +296,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
     entries.push({ id: `uml:pseudostate:${slug(vertex)}`, words: VERTEX_WORDS[vertex], sign: { type: 'shape', shape } })
   }
   // The deployment, package and object diagrams (J110): each element by its look.
-  for (const element of key.uml?.elements ?? []) entries.push(STRUCTURE_KEY[element])
+  for (const element of key.uml?.elements ?? []) entries.push(ELEMENT_KEY[element])
   for (const kind of key.uml?.relationships ?? []) {
     const words = kind === 'Association' && key.uml?.multiplicities ? 'Association, with a multiplicity at each end' : kind === 'Transition' ? 'Transition: trigger [guard] / effect' : kind
     const own = RELATIONSHIP_KEY[kind]
@@ -299,6 +316,8 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   }
   if (key.activity?.guards) entries.push({ id: 'uml:guard', words: 'Guard, in brackets', sign: { type: 'umlGuard' } })
   if (key.activity?.interrupting) entries.push({ id: 'uml:interrupting', words: 'Interrupting edge', sign: { type: 'umlInterrupting' } })
+  // A component diagram or a composite structure (J109): each sign once.
+  for (const sign of key.structure ?? []) entries.push({ id: `uml:${sign}`, words: STRUCTURE_KEY[sign], sign: { type: 'umlStructure', sign } })
   for (const colour of key.lineColours ?? []) entries.push({ id: `line-colour:${colour}`, words: `Relationship, ${colour}`, sign: { type: 'line', colour } })
   for (const line of key.lineStyles ?? []) entries.push({ id: `line:${line}`, words: LINE_STYLE_LABEL[line], sign: { type: 'line', line } })
   if (key.lifted) entries.push({ id: 'lifted', words: LIFTED_KEY, sign: { type: 'line' } })

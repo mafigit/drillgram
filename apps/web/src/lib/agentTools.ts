@@ -24,6 +24,7 @@ import {
   FLOW_STYLES,
   INTERACTION_OPERATORS,
   MESSAGE_KINDS,
+  CONNECTOR_KINDS,
 } from '@drillgram/model'
 import { z } from 'zod'
 
@@ -90,12 +91,17 @@ const umlBox = z.object({
   taggedValues: z.record(umlText, z.record(umlText, umlText)).optional()
     .describe('The values of the tags of its stereotypes, by stereotype and tag: {"Entity": {"table": "orders"}}. Kept for the stereotypes it has.'),
   applied: z.boolean().optional().describe('A Profile only: applied to the workspace, its stereotypes offered on every box.'),
+  type: umlText.optional().describe('Of a Port or a Property (a part): the classifier it is typed by, by name. An object\'s class is its classifier, not a type.'),
+  multiplicity: multiplicity.optional().describe('Of a Port or a Property: how many, e.g. 2 or 0..*.'),
+  provided: z.array(umlText).max(50).optional().describe('Interfaces a Component, Class or Port provides, by name: drawn as lollipops.'),
+  required: z.array(umlText).max(50).optional().describe('Interfaces a Component, Class or Port requires, by name: drawn as sockets.'),
 }).refine((uml) => (uml.metaclass === 'Pseudostate') === (uml.kind !== undefined), 'A Pseudostate needs its kind, and only a Pseudostate has one.')
   .describe('What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is '
     + 'person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate '
     + 'and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, '
     + 'ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign '
-    + 'alone, small). A deployment diagram\'s Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they '
+    + 'alone, small), or a Component (with UML\'s icon; opens into its composite structure), a Property (a part, drawn name : Type [multiplicity]) '
+    + 'or a Port (add one with add_port). A deployment diagram\'s Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they '
     + 'open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». '
     + 'A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. '
     + 'A profile diagram: a Profile (a package of stereotypes, drawn as a folder, opens onto its profile diagram), a Stereotype in it '
@@ -110,11 +116,14 @@ const umlRelationship = z.object({
   interrupting: z.boolean().optional().describe('A flow that leaves an interruptible region and stops it: drawn with a lightning.'),
   visibility: z.enum(IMPORT_VISIBILITIES).optional().describe('Of a PackageImport: private is an «access», public (the default) an «import».'),
   association: umlText.optional().describe('Of a Link between two objects: the name (label) of the association it is an instance of.'),
+  kind: z.enum(CONNECTOR_KINDS).optional().describe('Of a Connector: assembly (from the part or port that requires an interface to the one that provides it: '
+    + 'a ball and socket) or delegation (from a port of the box outside to the part or port inside that does the work: «delegate»); a plain connector without.'),
 }).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box. '
   + 'Include points from the base use case to the included one, Extend from the extension to the extended use case, '
   + 'optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an '
   + 'effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its '
-  + 'label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Manifestation (from an artifact to '
+  + 'label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Connector joins parts and '
+  + 'ports of a composite structure, with ends and its kind. A Manifestation (from an artifact to '
   + 'what it manifests, e.g. a component) and a Deployment (from an artifact to its node) are dashed with «manifest» and «deploy»; a '
   + 'CommunicationPath between nodes and a Link between objects have ends as an association. A PackageImport («import», «access» when '
   + 'private) and a PackageMerge («merge») point from the importing package. An Extension runs from a Stereotype to a Metaclass it '
@@ -185,6 +194,12 @@ export const agentTools = {
     z.object({ note_id: id, box_id: id })),
   detach_note: tool('Take a sticky note off the box it is stuck on; it moves to the nearest free place if it lies over a card.',
     z.object({ note_id: id })),
+  add_port: tool('Add a UML port to a visible box: a small square box inside it, stuck on its border on this view (it moves '
+    + 'with the box), at the point of the border nearest to at, else at the next step clockwise from the middle of the right side. '
+    + 'uml: its type and multiplicity and the interfaces it provides and requires. Connect ports with add_relationship (uml Connector).',
+    z.object({ box_id: id, name, at: position.optional(), uml: z.object({
+      type: umlText.optional(), multiplicity: multiplicity.optional(), provided: z.array(umlText).max(50).optional(), required: z.array(umlText).max(50).optional(),
+    }).optional() }), 'add'),
   tag_box: tool('Tag a box with a tag of a group, both by name (e.g. group Ownership, tag Team A); a group or tag that '
     + 'does not exist yet is created. A box has at most one tag per group: the tag replaces its tag of that group. '
     + 'Readers can focus on, hide, or look through a group of tags as a perspective in the editor.',
@@ -342,7 +357,8 @@ export const agentTools = {
     z.object({ fragment_id: id })),
   set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: '
     + 'its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), '
-    + 'umlActivity (a UML activity diagram), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their '
+    + 'umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its '
+    + 'parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their '
     + 'imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: '
     + 'stereotypes and the metaclasses they extend) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
     + 'writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.',
@@ -373,7 +389,8 @@ export const agentTools = {
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
     + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, '
     + 'umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity '
-    + 'diagram (Mermaid: a flowchart), umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram. '
+    + 'diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies, '
+    + 'umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram. '
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
     + 'A communication diagram as PlantUML boxes with numbered links. '
     + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.',

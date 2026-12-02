@@ -12,14 +12,17 @@ import type { UmlConnection } from './model'
  * What a relationship says on its line before its label, for the canvas and every export: its
  * keyword (`CONNECTION_KEYWORD`, the one table of them: «include», «manifest», «apply», …), an
  * extend's extension point after it, "«extend» (Discount)"; a private package import is an
- * «access» (J110); a link names its association (J110), without guillemets: it is a name. Nothing
- * for any other relationship. `marks` are the guillemets, or what a format writes for them (`<<`,
- * `>>`).
+ * «access» (J110), a delegation connector says «delegate» (J109); a link names its association
+ * (J110), without guillemets: it is a name. Nothing for any other relationship. `marks` are the
+ * guillemets, or what a format writes for them (`<<`, `>>`).
  */
 export function umlLineKeyword(uml: UmlConnection | undefined, marks: readonly [string, string] = ['«', '»']): string | undefined {
   if (!uml) return undefined
   if (uml.metaclass === 'Link') return uml.association
-  const word = uml.metaclass === 'PackageImport' && uml.visibility === 'private' ? 'access' : CONNECTION_KEYWORD[uml.metaclass]
+  const word =
+    uml.metaclass === 'PackageImport' && uml.visibility === 'private' ? 'access'
+    : uml.metaclass === 'Connector' && uml.kind === 'delegation' ? 'delegate'
+    : CONNECTION_KEYWORD[uml.metaclass]
   if (word === undefined) return undefined
   const keyword = `${marks[0]}${word}${marks[1]}`
   return uml.metaclass === 'Extend' && uml.extensionPoint !== undefined ? `${keyword} (${uml.extensionPoint})` : keyword

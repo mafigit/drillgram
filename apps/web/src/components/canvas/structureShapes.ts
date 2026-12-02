@@ -1,16 +1,18 @@
-import type { UmlDeploymentTarget, UmlInstance, UmlMetaclass, UmlPackage, UmlProfilePackage } from '@drillgram/model'
+import type { UmlDeploymentTarget, UmlInstance, UmlMetaclass, UmlPackage, UmlProfilePackage, UmlStructureElement } from '@drillgram/model'
 
-// The shapes of the deployment, package, object and profile diagrams (J110, J111) that are no
-// classifier, in the libraries, the form and the key: a node and an execution environment (C4's
-// deployment node, drawn as UML's 3D box), a package and a profile (a folder), an object. An
-// artifact, a stereotype and a metaclass are classifiers (`CLASSIFIER_LABEL` in umlForm.ts). Which
-// library offers which is `UML_LIBRARY_METACLASSES` in kinds.ts.
+// The shapes of UML that are no classifier, in the libraries, the form and the key: a port and a
+// part of a composite structure (J109), a node and an execution environment (C4's deployment node,
+// drawn as UML's 3D box), a package and a profile (a folder), an object (J110, J111). A component,
+// an artifact, a stereotype and a metaclass are classifiers (`CLASSIFIER_LABEL` in umlForm.ts).
+// Which library offers which is `UML_LIBRARY_METACLASSES` in kinds.ts.
 
-/** A metaclass of those diagrams that is no classifier. */
-export type UmlStructureElement = UmlDeploymentTarget | UmlPackage | UmlInstance | UmlProfilePackage
+/** A metaclass a library or the form offers that is no classifier, nor a state machine's or an activity's. */
+export type UmlShapeElement = UmlStructureElement | UmlDeploymentTarget | UmlPackage | UmlInstance | UmlProfilePackage
 
 /** The names the libraries and the form give each. */
-export const STRUCTURE_LABEL: Record<UmlStructureElement, string> = {
+export const STRUCTURE_LABEL: Record<UmlShapeElement, string> = {
+  Port: 'Port',
+  Property: 'Part',
   Node: 'Node',
   ExecutionEnvironment: 'Execution Environment',
   Package: 'Package',
@@ -19,7 +21,9 @@ export const STRUCTURE_LABEL: Record<UmlStructureElement, string> = {
 }
 
 /** What each is for, in one line, for the shape picker. */
-export const STRUCTURE_ABOUT: Record<UmlStructureElement, string> = {
+export const STRUCTURE_ABOUT: Record<UmlShapeElement, string> = {
+  Port: "A point of interaction on its box's border: added with \"Add port\" on the box's card",
+  Property: 'A part of the box it stands in: name : Type [multiplicity]',
   Node: 'A device or a server, as a 3D box; opens into what is deployed on it',
   ExecutionEnvironment: 'A runtime in a node, «executionEnvironment»: a JVM, a browser',
   Package: 'A folder of classes and packages; opens into what it holds',

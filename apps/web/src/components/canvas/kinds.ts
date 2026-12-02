@@ -7,7 +7,7 @@ import { BASIC_SHAPES, DEPLOYMENT_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, STATE_SHA
 import { CLASSIFIER_LABEL, VERTEX_LABEL } from './umlForm'
 import { ACTIVITY_NODE_ABOUT, ACTIVITY_NODE_LABEL } from './activityNodes'
 import { STRUCTURE_ABOUT, STRUCTURE_LABEL } from './structureShapes'
-import type { UmlStructureElement } from './structureShapes'
+import type { UmlShapeElement } from './structureShapes'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
   box: 'Box',
@@ -101,13 +101,14 @@ const UML_ABOUT: Record<UmlClassifier, string> = {
   DataType: 'A value without identity, as money or a date: «dataType»',
   Actor: 'Who or what uses the system from outside: a person',
   UseCase: 'A goal the system meets for its users: an oval in its subject',
+  Component: 'A replaceable part of a system behind its interfaces: «component»; opens into its parts and ports',
   Artifact: 'A file that is deployed, «artifact»: a jar, an image, a script',
   Stereotype: 'A kind of element a profile adds: its attributes are its tags',
   Metaclass: 'An element of UML a stereotype extends, named as UML names it: Class',
 }
 
 /** A metaclass a UML library offers by its own name (the state machine's and the activity's have lists of their own). */
-export type UmlLibraryMetaclass = UmlClassifier | UmlStructureElement
+export type UmlLibraryMetaclass = UmlClassifier | UmlShapeElement
 
 /** The name the libraries and the form give each such metaclass. */
 export const UML_SHAPE_LABEL: Record<UmlLibraryMetaclass, string> = { ...CLASSIFIER_LABEL, ...STRUCTURE_LABEL }
@@ -122,6 +123,9 @@ const UML_SHAPE_ABOUT: Record<UmlLibraryMetaclass, string> = { ...UML_ABOUT, ...
 export const UML_LIBRARY_METACLASSES = {
   // The class diagram's classifiers, the use case diagram's (UML 3/15), the package and the object (J110).
   UML: ['Class', 'Interface', 'Enumeration', 'DataType', 'Actor', 'UseCase', 'Package', 'InstanceSpecification'],
+  // A component diagram and a composite structure (J109): the component, the interface it provides
+  // or requires, a part. A port is added on its box's card ("Add port"), not from a library.
+  'UML component': ['Component', 'Interface', 'Property'],
   // A deployment diagram (J110): the nodes, then the artifact deployed on them.
   'UML deployment': ['Node', 'ExecutionEnvironment', 'Artifact'],
   // A profile diagram (UML 15/15): the profile, its stereotypes, the metaclasses they extend.
@@ -164,6 +168,9 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   umlActivity: 'UML activity',
   // A lifeline of a communication diagram (J112) is any box, as on the sequence diagram it shares.
   umlCommunication: 'UML',
+  // UML 8/15 (J109): a composite structure is drawn with the same shapes as a component diagram.
+  umlComponent: 'UML component',
+  umlCompositeStructure: 'UML component',
   umlDeployment: 'UML deployment',
   // A package diagram's packages and an object diagram's objects stand beside the classes they hold or are of (J110).
   umlPackage: 'UML',
@@ -193,11 +200,12 @@ const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[sh
  * The shape libraries. Basic has the plain box and the shapes most drawings use; Flowchart the
  * rest of a flowchart's; C4 has C4's elements (c4model.com); Code has a shape per language, for
  * C4's code level; the UML libraries what `UML_LIBRARY_METACLASSES` lists for each (UML the
- * classifiers of a class diagram and a use case diagram, packages and objects; UML deployment the
- * nodes and artifacts; UML profile a profile, its stereotypes and the metaclasses they extend), UML
- * state the vertices of a state machine, UML activity the nodes of an activity; Network the devices
- * of a network drawing. They are all boxes: any of them stands anywhere, holds any other and can
- * be opened.
+ * classifiers of a class diagram and a use case diagram, packages and objects; UML component the
+ * shapes of a component diagram and a composite structure; UML deployment the nodes and
+ * artifacts; UML profile a profile, its stereotypes and the metaclasses they extend), UML state
+ * the vertices of a state machine, UML activity the nodes of an activity; Network the devices of
+ * a network drawing. They are all boxes: any of them stands anywhere, holds any other and can be
+ * opened.
  */
 export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   {
@@ -249,6 +257,7 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
     about: 'An activity diagram: actions, objects, and the nodes that steer the flow',
     shapes: UML_ACTIVITY_NODES.map((metaclass) => ({ kind: 'box' as const, label: ACTIVITY_NODE_LABEL[metaclass], about: ACTIVITY_NODE_ABOUT[metaclass], uml: metaclass })),
   },
+  umlLibrary('UML component', "A component diagram or composite structure: components, interfaces and parts; a box's ports are added on its card"),
   umlLibrary('UML deployment', 'A deployment diagram: nodes, execution environments and the artifacts deployed on them'),
   umlLibrary('UML profile', 'A profile diagram: a profile, its stereotypes and the metaclasses they extend'),
   {
@@ -266,18 +275,24 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
 const METACLASS_LABEL: Partial<Record<UmlMetaclass, string>> = { ...UML_SHAPE_LABEL, ...VERTEX_LABEL, ...ACTIVITY_NODE_LABEL }
 
 /**
+ * What a box can be that no library offers, but the form does, in the group of a library: a port,
+ * which is added on its box's card ("Add port", J109) so that it is stuck on its border.
+ */
+const FORM_ONLY: Partial<Record<string, readonly UmlMetaclass[]>> = { 'UML component': ['Port'] }
+
+/**
  * What the form of a box offers to make it in UML, grouped as the libraries offer it, in their
- * order: each metaclass once, under the first library that has it. The same lists as "Add shape"
- * (`UML_LIBRARY_METACLASSES`, the state machine's and the activity's), so a new metaclass is offered
- * in both by being put in its library.
+ * order: each metaclass once, under the first library that has it, then what only the form offers
+ * (`FORM_ONLY`). The same lists as "Add shape" (`UML_LIBRARY_METACLASSES`, the state machine's and
+ * the activity's), so a new metaclass is offered in both by being put in its library.
  */
 export const UML_METACLASS_GROUPS: readonly { library: string; metaclasses: readonly { metaclass: UmlMetaclass; label: string }[] }[] = (() => {
   const seen = new Set<UmlMetaclass>()
   return SHAPE_LIBRARIES.flatMap((library) => {
-    const metaclasses = library.shapes.flatMap((shape) => (shape.uml && !seen.has(shape.uml) ? [shape.uml] : []))
+    const offered = [...library.shapes.flatMap((shape) => (shape.uml ? [shape.uml] : [])), ...(FORM_ONLY[library.name] ?? [])]
+    const metaclasses = [...new Set(offered)].filter((metaclass) => !seen.has(metaclass))
     for (const metaclass of metaclasses) seen.add(metaclass)
-    const unique = [...new Set(metaclasses)]
-    return unique.length === 0 ? [] : [{ library: library.name, metaclasses: unique.map((metaclass) => ({ metaclass, label: METACLASS_LABEL[metaclass] ?? metaclass })) }]
+    return metaclasses.length === 0 ? [] : [{ library: library.name, metaclasses: metaclasses.map((metaclass) => ({ metaclass, label: METACLASS_LABEL[metaclass] ?? metaclass })) }]
   })
 })()
 

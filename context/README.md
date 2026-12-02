@@ -320,6 +320,22 @@ Project started 2026-11-03.
   flowchart. Agents do all of it with the same tools (`uml`, `guard`, `interrupting`,
   `group_boxes` styles). Not yet: pins (a later issue); lanes of equal height; D2 writes the
   nodes as plain boxes.
+- UML component and composite structure diagrams (J109, 2026-12-02; UML 8/15, issue #33): the
+  notations "UML component diagram" and "UML composite structure diagram" open "Add shape" on the
+  library "UML component": a component (a classifier with «component» and UML's icon; a C4
+  container can be one too), an interface and a part (`name : Type [multiplicity]`). "Add port"
+  in a card's "More actions" adds a port: a box inside that box, a small square stuck on its
+  border on the view, which goes along when the box moves and back onto the border when it is
+  dragged or the box resized. A box or a port says the interfaces it provides (lollipops) and
+  requires (sockets). A line's form has "Connector", "Assembly connector" (a ball and socket on
+  the line) and "Delegation connector" (an arrow, «delegate»). A component opens onto its
+  composite structure: its parts with their ports, its own ports loose in the frame. The key, the
+  SVG and the PNG show all of it. PlantUML writes a component diagram (ports in their boxes,
+  lollipops, `-0)-`); XMI keeps the new parts in Drillgram's extension. Agents do all of it
+  (`add_port`, `uml` with `type`, `multiplicity`, `provided`, `required`, a connector's `kind`).
+  Not yet: the view inside a component draws its own ports on the frame's border; a component's
+  ports come along when it is placed on another view (place them as any box); hints for ports
+  and connectors; ports in an import.
 - UML deployment, package and object diagrams (J110, 2026-12-02; UML 9/15, issue #34): three
   notations more. A UML node and an execution environment are C4's deployment node with `uml`
   data (J83, J91), drawn as UML's 3D box (the shape `cube`); an artifact is a classifier with
@@ -749,7 +765,7 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102, J104 to J108 and J110 are real tests. J6,
+- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102 and J104 to J110 are real tests. J6,
   J8, J10, J14 and J16 are still `test.fixme`; J103 has no catalogue entry and no test yet.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
-import { BOX_SHAPES, PSEUDOSTATE_KINDS, canHaveShape, extendsMetaclass, isClassifier, isInstance, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
+import { BOX_SHAPES, PSEUDOSTATE_KINDS, canHaveShape, elementHas, extendsMetaclass, isClassifier, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
 import type { BoxShape, ElementKind, UmlStereotype } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -94,7 +94,7 @@ watch(
     // A use case is an oval (UML 3/15); a node a 3D box, a package and a profile a folder (J110, J111).
     details.value.shape = hasShape.value ? ((metaclass === 'UseCase' ? 'circle' : umlShape({ metaclass })) ?? '') : ''
     // A new profile is applied to the workspace: its stereotypes are offered on every box.
-    if (metaclass === 'Profile' && uml.value.applied === undefined) uml.value.applied = true
+    if (elementHas(metaclass, 'applied') && uml.value.applied === undefined) uml.value.applied = true
     if (!compartments.value) return
     if (metaclass === 'Enumeration' && uml.value.literals.length === 0) uml.value.literals.push('')
     if (uml.value.attributes.length === 0) uml.value.attributes.push('')
@@ -105,7 +105,7 @@ watch(
 // An object (J110): the class it is an instance of, typed or picked from the workspace's; its
 // slots, a row each. Once its class is one of the workspace's, each of the class's attributes that
 // has no slot yet gets a row to fill in: `total = `.
-const isObject = computed(() => isInstance(uml.value.metaclass))
+const isObject = computed(() => elementHas(uml.value.metaclass, 'slots'))
 watch(
   () => [uml.value.classifier, isObject.value] as const,
   ([classifier, object]) => {
@@ -232,7 +232,7 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
           />
         </label>
       </fieldset>
-      <label v-if="uml.metaclass === 'Profile'" class="text-muted-foreground flex items-center gap-2 text-sm">
+      <label v-if="elementHas(uml.metaclass, 'applied')" class="text-muted-foreground flex items-center gap-2 text-sm">
         <input v-model="uml.applied" type="checkbox" class="accent-primary size-4" />
         Applied to the workspace
       </label>
@@ -255,6 +255,16 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
       <template v-if="compartments">
         <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="emit('add')" />
         <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="emit('add')" />
+      </template>
+      <!-- A port's or a part's type and multiplicity; the interfaces a component, a class or a port
+           provides and requires, by name (J109). -->
+      <div v-if="elementHas(uml.metaclass, 'type')" class="flex gap-2">
+        <input v-model="uml.type" aria-label="Type" placeholder="Type, e.g. Engine" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <input v-model="uml.multiplicity" aria-label="Multiplicity" placeholder="1..*" autocomplete="off" class="border-input bg-background h-8 w-20 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+      </div>
+      <template v-if="elementHas(uml.metaclass, 'provided')">
+        <input v-model="uml.provided" aria-label="Provided interfaces" placeholder="Provided interfaces, e.g. IOrders" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <input v-model="uml.required" aria-label="Required interfaces" placeholder="Required interfaces, e.g. IPayments" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
       </template>
     </template>
     <select v-if="hasShape && !isNote && !uml.metaclass" v-model="details.shape" aria-label="Shape" class="form-select">

@@ -1598,6 +1598,99 @@
   transform: translateX(-50%);
 }
 
+/* A UML component diagram and composite structure (J109; canvas/ObjectNode.vue,
+   canvas/componentNodes.ts): a component has UML's icon in its top right corner; a port is a small
+   square on its box's border, its name beside it, away from the box; the interfaces provided and
+   required are lollipops and sockets out of a card, in the colour of the text, a ball filled with
+   the canvas. */
+.component-icon path {
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.2;
+}
+
+.object-card.is-port {
+  padding: 0;
+  border-radius: 2px;
+  border-color: var(--foreground);
+  box-shadow: none;
+}
+
+.object-card.is-port .card-body,
+.object-card.is-port .card-type {
+  display: none;
+}
+
+/* A port is too small for its buttons: they stand in a row above it, as a control node's. */
+.object-card.is-port .card-tools {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  max-width: none;
+  flex-wrap: nowrap;
+  transform: translateX(-50%);
+}
+
+.port-name {
+  color: var(--foreground);
+  padding: 0 2px;
+  border-radius: 2px;
+  /* Over its box's text: on a ground of its own. */
+  background: color-mix(in oklch, var(--card) 85%, transparent);
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+/* Its name stands on the inner side, over its box: the outer side is its interfaces'. A loose
+   port (on the view inside its box) has its name above it. */
+.port-name[data-side='right'] {
+  top: 50%;
+  right: calc(100% + 3px);
+  transform: translateY(-50%);
+}
+
+.port-name[data-side='left'] {
+  top: 50%;
+  left: calc(100% + 3px);
+  transform: translateY(-50%);
+}
+
+.port-name[data-side='top'] {
+  top: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.port-name[data-side='bottom'],
+.port-name[data-side='loose'] {
+  bottom: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.uml-interfaces path,
+.uml-interfaces circle {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 1.3;
+}
+
+.uml-interfaces circle.is-hollow {
+  fill: var(--canvas);
+}
+
+.uml-interfaces text {
+  fill: var(--muted-foreground);
+  font-size: 11px;
+}
+
+/* An assembly connector's ball and socket (canvas/ConnectionEdge.vue). */
+.uml-assembly circle {
+  fill: var(--canvas);
+}
+
 /* A frame of a UML activity (J106): a partition is a lane with a solid line and square corners;
    an interruptible region keeps the frame's round corners, dashed (canvas/groupStyles.ts). */
 .card-group[data-style='umlPartition'] {

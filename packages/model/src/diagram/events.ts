@@ -1,7 +1,8 @@
 import { exampleNamed, exampleWorkspace } from './catalogue'
 import type { Diagram, ElementKind, GroupStyle, LineColour, LineStyle, FillColour } from './model'
 import { NOTATION_LABEL } from '../uml/model'
-import type { UmlConnection, ViewNotation } from '../uml/model'
+import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
+import { addPort, keptPorts } from '../uml/ports'
 import {
   addContextView,
   enclosingSwitch,
@@ -133,6 +134,12 @@ export type WorkspaceEvent =
   | { type: 'objectFilled'; object: string; colour?: FillColour }
   /** A sticky note was taken off the card it was stuck on, and put at `to`. */
   | { type: 'noteDetached'; view: string; note: string; to?: Point }
+  /**
+   * A UML port (J109) was added to the box `object` on the view `view`: a box inside it, stuck on its
+   * border there, nearest to `at` (its card's top-left corner). `uml`: its type, multiplicity and
+   * the interfaces it provides and requires.
+   */
+  | { type: 'portAdded'; view: string; object: string; name: string; uml?: Partial<UmlElement>; at?: Point }
   /** A card was made larger or smaller at a corner or side; `to`: its new top-left corner. */
   | { type: 'cardResized'; view: string; object: string; size: Size; to?: Point }
   | { type: 'objectRenamed'; object: string; name: string }
@@ -288,8 +295,10 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
   // Every other change keeps the settings of hints, the key's meanings, the groups of tags and the
   // decisions (J101), which the model's functions do not know; a decision lets go of what is
   // deleted, and a view forgets leaving off a card that is on it after all (J94).
-  // The interactions too, and each view of one keeps to its lifelines (J107, J112).
-  return after === ws ? ws : keptInteractionsAfter(ws, keptLeftOff(keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after))))))
+  // The interactions too, and each view of one keeps to its lifelines (J107, J112); then, last,
+  // ports stay on their boxes' borders (J109), wherever the change before put their cards. One
+  // chain, in this order: what moves a card comes before what sticks a port back on its box.
+  return after === ws ? ws : keptPorts(keptInteractionsAfter(ws, keptLeftOff(keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after)))))))
 }
 
 /** The workspace with what an entry of the key means (J92); a blank meaning takes it off. */
@@ -353,6 +362,8 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return onView(ws, event.view, (w) => attachNote(w, event.view, event.note, event.object, event.to))
     case 'noteDetached':
       return onView(ws, event.view, (w) => detachNote(w, event.view, event.note, event.to))
+    case 'portAdded':
+      return onView(ws, event.view, (w) => addPort(w, event.view, event.object, event.name, event.uml, event.at))
     case 'objectFilled':
       return fillObject(ws, event.object, event.colour)
     case 'cardResized':
@@ -549,6 +560,8 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       return `Resized ${name(event.object)}`
     case 'noteAttached':
       return `Stuck ${name(event.note)} on ${name(event.object)}`
+    case 'portAdded':
+      return `Added the port ${event.name.trim()} to ${name(event.object)}`
     case 'objectFilled': {
       const note = isStickyNote(before.model.objects.find((o) => o.id === event.object))
       if (note && (event.colour === undefined || event.colour === 'yellow')) return `Made ${name(event.object)} yellow again`

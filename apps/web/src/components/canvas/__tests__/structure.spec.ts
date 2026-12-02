@@ -67,8 +67,8 @@ describe('an object in its form (J110)', () => {
 
 describe('the relationships of the three diagrams in the form of a line (J110)', () => {
   it('offers the manifestation, the deployment, the communication path, import, access, merge and the link', () => {
-    // After the activity's flows, before the profile's (UML 15/15).
-    expect(RELATIONSHIP_KINDS.slice(RELATIONSHIP_KINDS.indexOf('ObjectFlow') + 1, RELATIONSHIP_KINDS.indexOf('Extension'))).toEqual(['Manifestation', 'Deployment', 'CommunicationPath', 'Import', 'Access', 'Merge', 'Link'])
+    // Together and in this order, after the component diagram's connectors (J109), before the profile's (UML 15/15).
+    expect(RELATIONSHIP_KINDS.slice(RELATIONSHIP_KINDS.indexOf('DelegationConnector') + 1, RELATIONSHIP_KINDS.indexOf('Extension'))).toEqual(['Manifestation', 'Deployment', 'CommunicationPath', 'Import', 'Access', 'Merge', 'Link'])
     expect(RELATIONSHIP_LABEL.CommunicationPath).toBe('Communication path')
     expect(RELATIONSHIP_LABEL.Import).toBe('Package import')
     expect(RELATIONSHIP_LABEL.Access).toBe('Package access')

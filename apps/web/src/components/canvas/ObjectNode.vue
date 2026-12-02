@@ -3,9 +3,9 @@ import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
+import { ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, SquarePlusIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, instanceTitle, isActivityNode, isControlNode, printAttribute, printOperation, printSlot } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
@@ -17,6 +17,7 @@ import { cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
 import { ARTIFACT_SIGN } from './structureShapes'
 import { RAKE, activitySign } from './activityNodes'
+import { COMPONENT_ICON, interfaceSigns } from './componentNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
 import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
 import type { ObjectNode } from './types'
@@ -149,6 +150,24 @@ const tagged = computed(() => {
   const drawn = uml.value ?? instance.value
   return drawn ? taggedValueRows(drawn) : []
 })
+// UML 8/15 (J109): a component has UML's icon of a component in its top right corner. A port is
+// a small square on its box's border, its name beside it, away from the box; a part, and a port,
+// say their type and multiplicity, `engine : Engine [2]`; an object its title `name : Class`
+// (J110). The interfaces a box or a port provides are lollipops out of it, those it requires
+// sockets (componentNodes.ts).
+const isComponent = computed(() => uml.value?.metaclass === 'Component')
+const isPortCard = computed(() => isPort(props.data))
+const shownName = computed(() => {
+  if (instance.value) return instanceTitle(props.data)
+  return props.data.uml?.metaclass === 'Property' || isPortCard.value ? typedName(props.data.name, props.data.uml) : props.data.name
+})
+const interfaces = computed(() => {
+  const given = props.data.uml
+  if (!given?.provided?.length && !given?.required?.length) return undefined
+  const width = typeof props.width === 'number' ? props.width : CARD.width
+  const height = typeof props.height === 'number' ? props.height : CARD.height
+  return interfaceSigns({ width, height }, given, isPortCard.value ? (props.data.portSide ?? 'right') : undefined)
+})
 const slanted = computed(() => (isCode.value && isAbstractCode(props.data.technology)) || uml.value?.isAbstract === true)
 
 // The description is Markdown (lib/markdown.ts makes it safe HTML). The card is as tall as the
@@ -185,6 +204,8 @@ const moreActions = computed(() => [
   { id: 'used', label: 'Where used', icon: WaypointsIcon, run: () => actions?.whereUsed(props.id) },
   ...(props.data.kind === 'softwareSystem' ? [{ id: 'compose', label: 'Compare with Docker Compose', icon: ContainerIcon, run: () => actions?.compareCompose(props.id) }] : []),
   ...(props.data.context ? [{ id: 'context', label: 'System Context', icon: LocateFixedIcon, run: () => actions?.contextView(props.id) }] : []),
+  // A box's ports (J109): any box but a sticky note and a port.
+  ...(!locked.value && !isNote.value && !isPortCard.value ? [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => actions?.addPort(props.id) }] : []),
 ])
 
 // Renaming: double-click the card and type. Enter or leaving the field saves, Escape does not.
@@ -270,6 +291,7 @@ function commitText() {
       'is-uml-object': activity === 'ObjectNode',
       'is-shaped': outline !== undefined,
       'is-sign': isVertexSign,
+      'is-port': isPortCard,
       'is-note': isNote,
       'has-fill': !isNote && data.fill !== undefined,
       'takes-note': takesNote,
@@ -318,6 +340,21 @@ function commitText() {
     <!-- An artifact (J110): UML's sign, a sheet with a folded corner, in its top right corner. -->
     <svg v-if="uml?.metaclass === 'Artifact'" data-testid="artifact-sign" class="artifact-sign pointer-events-none absolute top-2 right-2.5 h-3.5 w-3" viewBox="0 0 12 14" aria-hidden="true">
       <path :d="ARTIFACT_SIGN" />
+    </svg>
+    <!-- A component (J109): UML's icon of a component in the top right corner. -->
+    <svg v-if="isComponent" data-testid="component-icon" class="component-icon pointer-events-none absolute top-2 right-2 size-3.5" viewBox="0 0 14 14" aria-hidden="true">
+      <path :d="COMPONENT_ICON" />
+    </svg>
+    <!-- A port (J109): its name beside it, away from its box; `data-side` the side of the box it is on. -->
+    <span v-if="isPortCard" data-testid="port-name" aria-hidden="true" class="port-name pointer-events-none absolute" :data-side="data.portSide ?? 'loose'">{{ shownName }}</span>
+    <!-- The interfaces it provides and requires (J109): a lollipop or a socket each, its name beside it. -->
+    <svg v-if="interfaces" class="uml-interfaces pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
+      <g v-for="sign in interfaces" :key="`${sign.way}:${sign.name}`" :data-testid="`uml-${sign.way}`" :data-interface="sign.name">
+        <path :d="sign.stalk" />
+        <circle v-if="sign.ball" :cx="sign.ball.cx" :cy="sign.ball.cy" :r="sign.ball.r" class="is-hollow" />
+        <path v-if="sign.socket" :d="sign.socket" />
+        <text :x="sign.label.x" :y="sign.label.y" :text-anchor="sign.label.anchor" dominant-baseline="middle">{{ sign.name }}</text>
+      </g>
     </svg>
     <!-- A sticky note stuck on a card has a pin; a line runs from it to that card (DiagramEditor.vue). -->
     <button
@@ -383,7 +420,7 @@ function commitText() {
           @keydown.esc="newName = undefined"
           @blur="commitName"
         />
-        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign }">{{ instance ? instanceTitle(data) : data.name }}</strong>
+        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign || isPortCard }">{{ shownName }}</strong>
       </div>
       <!-- Gathered from other workspaces (J99), with their names: the key explains it. -->
       <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>
@@ -596,7 +633,8 @@ function commitText() {
     </div>
 
     <!-- Not while the text is written in place: the handles would lie over the field. -->
-    <template v-if="selected && !locked && newText === undefined">
+    <!-- A port (J109) keeps its small square. -->
+    <template v-if="selected && !locked && newText === undefined && !isPortCard">
       <NodeResizeControl
         v-for="side in SIDES"
         :key="side"

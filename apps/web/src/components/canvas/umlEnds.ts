@@ -31,6 +31,9 @@ export function endMark(uml: UmlConnection, side: 'source' | 'target'): EndMark 
   if (side === 'target' && uml.metaclass === 'Extension') return 'filled-triangle'
   // A flow of an activity (J106) runs into an open arrow; one that interrupts has a lightning where it leaves.
   if (uml.metaclass === 'ControlFlow' || uml.metaclass === 'ObjectFlow') return side === 'target' ? 'arrow' : uml.interrupting ? 'lightning' : 'none'
+  // A delegation connector (J109) runs into an open arrow at the part or port that does the work;
+  // an assembly has its ball and socket in the middle (componentNodes.ts), a plain connector nothing.
+  if (uml.metaclass === 'Connector') return side === 'target' && uml.kind === 'delegation' ? 'arrow' : 'none'
   if (uml.metaclass !== 'Association') return 'none'
   const end: UmlEnd | undefined = uml[side]
   if (end?.aggregation === 'composite') return 'filled-diamond'

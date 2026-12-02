@@ -435,6 +435,19 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       if (noteId === id || box(id).shape === 'stickyNote') throw new Error('A sticky note sticks on a box that is no sticky note.')
       return commit({ type: 'noteAttached', view: viewId, note: noteId, object: id })
     }
+    case 'add_port': {
+      // A UML port (J109): a box inside the box, stuck on its border on this view.
+      const { box_id: id, name, at, uml } = tool.args
+      visible(id)
+      const owner = box(id)
+      if (owner.shape === 'stickyNote' || owner.uml?.metaclass === 'Port') throw new Error('A port goes on a box that is no sticky note and no port.')
+      const before = new Set(Object.keys(view.positions))
+      return commit({ type: 'portAdded', view: viewId, object: id, name, ...(uml && { uml }), ...(at && { at }) }, () => {
+        const made = Object.keys(editor.view().positions).find((placed) => !before.has(placed))
+        const port = editor.workspace().model.objects.find((object) => object.id === made)
+        return { id: made, name, box_id: id, ...(port?.uml && { uml: port.uml }), position: made ? editor.view().positions[made] : undefined }
+      })
+    }
     case 'detach_note': {
       note(tool.args.note_id)
       if (view.attached?.[tool.args.note_id] === undefined) throw new Error('That sticky note is not stuck on a box.')

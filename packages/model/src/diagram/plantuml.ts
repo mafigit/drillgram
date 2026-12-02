@@ -9,6 +9,7 @@ import { plantumlSequenceDiagram } from '../uml/plantumlSequence'
 import { plantumlStateDiagram } from '../uml/plantumlState'
 import { plantumlActivityDiagram } from '../uml/plantumlActivity'
 import { plantumlCommunicationDiagram } from '../uml/plantumlCommunication'
+import { plantumlComponentDiagram } from '../uml/plantumlComponent'
 import { plantumlText } from '../uml/plantumlText'
 import { plantumlDeploymentDiagram } from '../uml/plantumlDeployment'
 import { plantumlPackageDiagram } from '../uml/plantumlPackage'
@@ -34,6 +35,9 @@ export const PLANTUML_WRITERS: Partial<Record<ViewNotation, PlantUmlWriter>> = {
   umlState: plantumlStateDiagram,
   umlActivity: plantumlActivityDiagram,
   umlCommunication: plantumlCommunicationDiagram,
+  // UML 8/15 (J109): one writer for both, a composite structure is drawn in a component diagram.
+  umlComponent: plantumlComponentDiagram,
+  umlCompositeStructure: plantumlComponentDiagram,
   umlDeployment: plantumlDeploymentDiagram,
   umlPackage: plantumlPackageDiagram,
   umlObject: plantumlObjectDiagram,

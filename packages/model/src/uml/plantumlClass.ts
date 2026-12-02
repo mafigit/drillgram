@@ -105,6 +105,9 @@ function arrow(uml: UmlConnection | undefined): string {
     // A profile's extension (UML 15/15): a solid arrow to the metaclass (PlantUML has no filled triangle).
     case 'Extension':
       return '-->'
+    // A connector (J109) on a class diagram: a line, a delegation an arrow.
+    case 'Connector':
+      return uml.kind === 'delegation' ? '-->' : '--'
   }
 }
 

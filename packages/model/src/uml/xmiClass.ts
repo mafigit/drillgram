@@ -95,7 +95,11 @@ export function xmiClassifier(context: XmiContext, element: DiagramElement, meta
       ...(uml?.operations ?? []).map((feature, at) => operation(context, element.id, feature, at)),
       ...(enumeration ? literals.map((name, at) => ({ tag: 'ownedLiteral', attributes: { 'xmi:type': 'uml:EnumerationLiteral', 'xmi:id': `${element.id}.literal.${at + 1}`, name } })) : []),
     ],
-    drillgramParts: enumeration ? [] : literals.map((name) => ({ tag: 'literal', attributes: { name } })),
+    drillgramParts: [
+      ...(enumeration ? [] : literals.map((name) => ({ tag: 'literal', attributes: { name } }))),
+      // The interfaces it provides and requires (J109), by name: what UML derives from realizations and usages.
+      ...(['provided', 'required'] as const).flatMap((way) => (uml?.[way] ?? []).map((name) => ({ tag: 'interface', attributes: { way, name } }))),
+    ],
   }
 }
 

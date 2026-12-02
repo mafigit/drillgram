@@ -7,9 +7,10 @@ import type { XmiMapper, XmiNode } from './xmiWrite'
 //
 // - A box is a `uml:Class` with its features, as the class diagram writes one.
 // - A connection is a `uml:Dependency` from its source to its target, its label its name.
-// - Its metaclass and its parts (a pseudostate's kind, an object's classifier and slots; an
-//   extension point, a trigger, a guard, an effect, interrupting, an import's visibility, a link's
-//   association, the ends) are in Drillgram's extension, so that the import (#37) gets the
+// - Its metaclass and its parts (a pseudostate's kind, a port's or a part's type and multiplicity,
+//   the interfaces provided and required, an object's classifier and slots; an extension point, a
+//   trigger, a guard, an effect, interrupting, an import's visibility, a link's association, a
+//   connector's kind, the ends) are in Drillgram's extension, so that the import (#37) gets the
 //   same diagram back. Its stereotypes are applied as any box's.
 //
 // It comes last in `XMI_MAPPERS`: a slice's own mapping, before it, takes its metaclasses first.
@@ -22,12 +23,14 @@ export const xmiUnmappedMapper: XmiMapper = {
   takesRelationship: (link) => link.uml !== undefined,
   write: ({ elements, relationships }, context) => [
     ...elements.map((element): XmiNode => {
+      const uml = element.uml
       const node = xmiClassifier(context, element, 'Class')
+      // A port's or a part's type and multiplicity (J109; the interfaces are xmiClassifier's), an
+      // object's classifier and its slots (J110), each as it is kept.
       return {
         ...node,
-        drillgram: { metaclass: element.uml?.metaclass, kind: element.uml?.kind, classifier: element.uml?.classifier },
-        // An object's slots (J110), each as it is kept: the attribute it fills and its value as written.
-        drillgramParts: [...(node.drillgramParts ?? []), ...(element.uml?.slots ?? []).map((slot): XmiNode => ({ tag: 'slot', attributes: { feature: slot.feature, value: slot.value } }))],
+        drillgram: { metaclass: uml?.metaclass, kind: uml?.kind, classifier: uml?.classifier, type: uml?.type, multiplicity: uml?.multiplicity },
+        drillgramParts: [...(node.drillgramParts ?? []), ...(uml?.slots ?? []).map((slot): XmiNode => ({ tag: 'slot', attributes: { feature: slot.feature, value: slot.value } }))],
       }
     }),
     ...relationships.map((link): XmiNode => {
@@ -44,6 +47,7 @@ export const xmiUnmappedMapper: XmiMapper = {
           interrupting: uml.interrupting ? 'true' : undefined,
           visibility: uml.visibility,
           association: uml.association,
+          kind: uml.kind,
         },
         drillgramParts: xmiEndsKept(uml),
       }

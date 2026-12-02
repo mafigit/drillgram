@@ -1,5 +1,5 @@
-import { isMessage } from './interaction'
-import type { InteractionFragment, Message, MessageKind } from './interaction'
+import { combinedFragments, isMessage } from './interaction'
+import type { Interaction, InteractionFragment, Message, MessageKind } from './interaction'
 import { xmiBody } from './xmiParts'
 import { UML_TYPE_METACLASSES, xmlName } from './xmiWrite'
 import type { XmiContext, XmiMapper, XmiNode } from './xmiWrite'
@@ -46,6 +46,10 @@ export const lifelineXmiId = (box: string) => `${XMI_INTERACTION_ID}-lifeline-${
 const REFERRED = 'drillgram-referred-'
 export const referredXmiId = (interaction: string) => `${REFERRED}${interaction}`
 export const referredInteraction = (xmiId: string | undefined) => (xmiId?.startsWith(REFERRED) ? xmiId.slice(REFERRED.length) : undefined)
+
+/** The interactions a diagram's own refers to by its refs, by their ids in the workspace: this mapping writes them. */
+export const referredByRefs = (interaction: Interaction | undefined): ReadonlySet<string> =>
+  new Set(interaction ? combinedFragments(interaction).flatMap((fragment) => (fragment.operator === 'ref' && fragment.interaction !== undefined ? [fragment.interaction] : [])) : [])
 
 /** A message's or a fragment's own id made fit for an id of the file: what XML has no place for is `_`. */
 export const xmiIdPart = (id: string) => id.replace(/[^A-Za-z0-9_.-]/g, '_')

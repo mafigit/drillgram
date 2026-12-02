@@ -1,9 +1,10 @@
 import { C4_RULES } from './c4Hints'
+import { UML_RULES } from '../uml/hints'
 import type { HintSettings, ModelObject, Workspace } from './workspace'
 
 // Hints (#24): like MagicDraw's model validation, but light. A rule set belongs to a shape
-// library (C4 now; UML well-formedness and OCL constraints later) and checks only the boxes of
-// that library and the lines between two of them, so a diagram of plain boxes never gets a hint.
+// library (C4; UML's well-formedness, `uml/hints.ts`; OCL constraints later) and checks only the
+// boxes of that library and the lines between two of them, so a plain box never gets a hint.
 // It is on while the workspace uses its shapes, and the workspace can switch it off. A hint never
 // refuses an edit: it says what breaks a rule, and why, and can be ignored where it is.
 
@@ -54,13 +55,14 @@ export function registerRuleSet(set: RuleSet): void {
   registry.set(set.id, set)
 }
 
-/** Every rule set there is, C4's first. */
+/** Every rule set there is, C4's first, then UML's. */
 export function ruleSets(): RuleSet[] {
   return [...registry.values()]
 }
 
 registerRuleSet(C4_RULES)
-export { C4_RULES }
+registerRuleSet(UML_RULES)
+export { C4_RULES, UML_RULES }
 
 const uses = (ws: Workspace, set: RuleSet) => ws.model.objects.some((object) => set.owns(object))
 

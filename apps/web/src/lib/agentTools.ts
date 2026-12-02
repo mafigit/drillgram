@@ -325,9 +325,10 @@ export const agentTools = {
     + 'new decision first with add_decision.', z.object({ number: decisionNumber, by: decisionNumber })),
   delete_decision: tool('Delete a decision. The change can be undone. Usually a decision is deprecated or superseded instead.',
     z.object({ number: decisionNumber })),
-  check_diagram: tool('Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4 '
-    + 'today: labels and technologies, descriptions, where nodes stand, what holds containers and components, what is '
-    + 'directly connected). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
+  check_diagram: tool('Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4: '
+    + 'labels and technologies, descriptions, where nodes stand, what holds containers and components, what is '
+    + 'directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, '
+    + 'abstract operations in concrete classes, interface attributes, features alike, composite ends above 1). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
     + 'relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say '
     + 'with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.',
     z.object({ view_id: id.optional() }), 'read'),

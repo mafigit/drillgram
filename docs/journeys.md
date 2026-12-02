@@ -200,7 +200,10 @@ in the Cloudflare build: the relay is the server, or the Worker.
     "new" (create), "confirmed" and "refused" (replies); try a call of an operation "Shop" does not
     have. Put an `alt` around the replies (`paid`, `else`), change its first guard, move "new" to
     row 1, change its text, delete "refused", read the diagram, export Mermaid and PlantUML, and
-    delete the fragment.
+    delete the fragment. Then make a communication diagram "Checkout links" of its
+    interaction (`create_view` with its `interaction_id`), add the asynchronous message "track()"
+    there, read the diagram, export PlantUML, open the sequence diagram again; try an interaction
+    that is not there.
 25. Through MCP, draw the Overview as a UML state machine diagram; add the initial pseudostate
     "Start", the states "Idle" and "Running" and the final state "Done"; connect them by
     transitions (trigger "start"; trigger "stop" with the effect "save()") and "Idle" to itself
@@ -302,7 +305,13 @@ guard and messages, `edit_fragment` changes the guards, `move_message` answers w
 number, `delete_fragment` leaves the messages where they were. The diagram it reads says `kind:
 interaction`, `notation: umlSequence` and the `interaction`: lifelines, messages (each with the
 fragment and operand it is in) and fragments. Mermaid writes a `sequenceDiagram`, PlantUML a
-sequence diagram.
+sequence diagram. `create_interaction` answers with the `interaction_id`; `create_view` with it makes a
+communication diagram (J112) of the same interaction (`notation: umlCommunication`, the same
+`interaction_id`), its lines numbered by nesting ("2: placeOrder()", "2.1: confirmed"); the message
+added there answers with its row and `nested_number` (4 and "3") and is the sequence diagram's
+fourth message; the diagram read there gives the interaction with its id and each message's
+`nested_number`; PlantUML writes `Customer --> Shop : 2: placeOrder() / 3: track()`. An
+interaction that is not there is an error.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -2897,3 +2906,29 @@ typed by "Customer" and "Order" with `1` and `1..*`, "Order" realizes "Payable" 
 "Order" to "Party". "Invoice" is a `uml:Class` with its attribute, and its C4 kind a stereotype
 `Code` of the profile C4 with its technology ("Go struct"). "XMI" is in the export menu for a view
 in any notation.
+
+## J112 A UML communication diagram
+
+Test: `apps/web/e2e/j112-uml-communication-diagram.spec.ts`
+
+1. Build J107's sequence diagram "Checkout": "Customer", "Shop" and "Order", the call
+   "placeOrder()", the create message "new", the replies "confirmed" and "refused" in an `alt`
+   (`paid`, `else`).
+2. Press "New communication diagram" in the list beside the canvas; call it "Checkout links".
+3. Add there the asynchronous message "track()" from "Customer" to "Shop".
+4. Open the tab "Checkout"; delete message 2 there; open "Checkout links" again.
+5. Reload; export PlantUML.
+
+Expected: the communication diagram is a view of its own beside the sequence diagram, its tab
+marked with its sign (`data-communication`), and shows the same interaction
+(`Workspace.interactions`, named by both views). Its lifelines are its three cards, placed as any
+cards are: no lifeline runs down, no row. One line per pair of lifelines and way round lists the
+messages by their numbers by nesting: "1: placeOrder()" from "Customer" to "Shop", "1.1: new" from
+"Shop" to "Order", "1.2: confirmed / 1.3: refused" back to "Customer" (each operand of the `alt`
+starts inside the call); the list beside the canvas says them so, with the operand they are in,
+and the key says "Link: its messages, numbered by nesting". "track()", sent by "Customer", who
+handles no call, is 2, on the line "1: placeOrder() / 2: track()". The sequence diagram shows it as
+its fifth message, asynchronous. Deleting "new" there leaves the communication diagram too: two
+lines, "1.1: confirmed / 1.2: refused". After the reload both views are as they were. PlantUML
+writes the diagram as boxes and numbered links: `title sd Checkout links`, `actor Customer`,
+`Customer --> Shop : 1: placeOrder() / 2: track()`.

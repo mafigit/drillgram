@@ -1,23 +1,34 @@
 import { validateDiagram } from '../diagram/model'
 import type { Diagram } from '../diagram/model'
-import { addObject, addView, isStickyNote, placeObject, placeableObjects } from '../diagram/workspace'
+import { addObject, addView, isStickyNote, placeObject, placeableObjects, takeCardsOff } from '../diagram/workspace'
 import type { View, Workspace } from '../diagram/workspace'
 import { tidyUmlElement } from './model'
 import { addMessage, combinedFragments, emptyInteraction, interactionMessages, isMessage, keptInteraction } from './interaction'
 import type { Interaction, InteractionFragment, MessageInput, MessagePlace } from './interaction'
+import { nextInteractionId } from './interactions'
 
-// A UML sequence diagram (J107): an added view that holds an interaction (`View.interaction`).
-// Its cards are its lifelines (a box added there is one, a card deleted there takes its messages
-// along: `keptInteractions`, after every change), drawn as heads side by side with the messages
-// under them (`interactionLayout.ts`), not where the cards were put.
+// The views of an interaction: a UML sequence diagram (J107) and a communication diagram (J112),
+// each an added view that names an interaction of the workspace (`View.interaction`,
+// uml/interactions.ts). Their cards are its lifelines: a box added to one of them is one, on every
+// view of it; a card taken off one takes its lifeline and its messages along, off every view of
+// it (`keptInteractions`, after every change). A sequence diagram draws the cards as heads side by
+// side with the messages under them (`interactionLayout.ts`), not where they were put; a
+// communication diagram where they were put, with numbered lines (`communication.ts`).
 
-/** Whether a view is a sequence diagram (J107). */
+/** Whether a view shows an interaction: a sequence diagram (J107) or a communication diagram (J112). */
 export function isInteractionView(view: View | undefined): boolean {
   return view?.interaction !== undefined
 }
 
 const findView = (ws: Workspace, viewId: string) => ws.views.find((v) => v.id === viewId)
 const withView = (ws: Workspace, view: View): Workspace => ({ ...ws, views: ws.views.map((v) => (v.id === view.id ? view : v)) })
+const withInteraction = (ws: Workspace, id: string, interaction: Interaction): Workspace => ({ ...ws, interactions: { ...ws.interactions, [id]: interaction } })
+
+/** The interaction a view shows; none for a view of no interaction. */
+export function interactionOfView(ws: Workspace, viewId: string): Interaction | undefined {
+  const id = findView(ws, viewId)?.interaction
+  return id === undefined ? undefined : ws.interactions?.[id]
+}
 
 /** The cards of a view that are lifelines, in their order there: not its sticky notes, which say something about it. */
 function lifelineCards(ws: Workspace, view: View): string[] {
@@ -25,33 +36,55 @@ function lifelineCards(ws: Workspace, view: View): string[] {
 }
 
 /**
- * One more view of the box a view is about that is a sequence diagram, under a name, drawn in
- * UML's notation; the boxes `lifelines` names come onto it as its lifelines, in that order.
+ * One more view of the box a view is about that is a sequence diagram of a new interaction, under
+ * a name, drawn in UML's notation; the boxes `lifelines` names come onto it as its lifelines, in
+ * that order.
  */
 export function addInteraction(ws: Workspace, likeViewId: string, name: string, lifelines: readonly string[] = []): Workspace {
   const added = addView(ws, likeViewId, name, false)
   if (added === ws) return ws
   const made = added.views.at(-1)!
-  let next = withView(added, { ...made, interaction: emptyInteraction(), notation: 'umlSequence' })
-  for (const id of lifelines) next = placeObject(next, made.id, id)
+  const id = nextInteractionId(added.interactions)
+  let next = withInteraction(withView(added, { ...made, interaction: id, notation: 'umlSequence' }), id, emptyInteraction())
+  for (const object of lifelines) next = placeObject(next, made.id, object)
   return keptInteractions(next)
 }
 
-/** A sequence diagram with its interaction changed; the workspace as it was when that changes nothing. */
+/**
+ * One more view of the box a view is about that shows an interaction that is there, drawn as a
+ * communication diagram (J112): its lifelines come onto it as its cards, each at the next free
+ * place. Refused for an interaction that is not there, and where a lifeline cannot stand.
+ */
+export function showInteraction(ws: Workspace, likeViewId: string, name: string, interactionId: string): Workspace {
+  const interaction = ws.interactions?.[interactionId]
+  if (!interaction || !Object.hasOwn(ws.interactions!, interactionId)) return ws
+  const added = addView(ws, likeViewId, name, false)
+  if (added === ws) return ws
+  const made = added.views.at(-1)!
+  let next = withView(added, { ...made, interaction: interactionId, notation: 'umlCommunication' })
+  for (const lifeline of interaction.lifelines) {
+    const placed = placeObject(next, made.id, lifeline.object)
+    if (placed === next) return ws
+    next = placed
+  }
+  return keptInteractions(next)
+}
+
+/** A view's interaction changed; the workspace as it was when that changes nothing. */
 export function onInteraction(ws: Workspace, viewId: string, edit: (interaction: Interaction) => Interaction): Workspace {
-  const view = findView(ws, viewId)
-  if (!view?.interaction) return ws
-  const changed = edit(view.interaction)
-  return changed === view.interaction ? ws : withView(ws, { ...view, interaction: changed })
+  const id = findView(ws, viewId)?.interaction
+  const interaction = id === undefined ? undefined : ws.interactions?.[id]
+  if (id === undefined || !interaction) return ws
+  const changed = edit(interaction)
+  return changed === interaction ? ws : withInteraction(ws, id, changed)
 }
 
 /**
- * Add a message to a sequence diagram. Its ends come onto it when they are not on it yet, the one
- * it goes from first, as lifelines at the right. Refused as `addMessage` refuses.
+ * Add a message to a view of an interaction. Its ends come onto it when they are not on it yet,
+ * the one it goes from first, as lifelines at the right. Refused as `addMessage` refuses.
  */
 export function addInteractionMessage(ws: Workspace, viewId: string, input: MessageInput, place: MessagePlace = {}): Workspace {
-  const view = findView(ws, viewId)
-  if (!view?.interaction) return ws
+  if (!interactionOfView(ws, viewId)) return ws
   let placed = ws
   for (const end of [input.from, input.to]) if (!Object.hasOwn(findView(placed, viewId)!.positions, end)) placed = placeObject(placed, viewId, end)
   const kept = keptInteractions(placed)
@@ -60,21 +93,47 @@ export function addInteractionMessage(ws: Workspace, viewId: string, input: Mess
 }
 
 /**
- * Every sequence diagram as its cards and the model say now (`keptInteraction`): run after every
- * change, as the steps of flows are kept (J13). The same workspace when nothing changes.
+ * Every interaction as the cards of its views and the model say now, and every view of one with
+ * its lifelines as its cards: run after every change, as the steps of flows are kept (J13). A
+ * lifeline stays while each view of its interaction has its card and its box is there; a card
+ * that is no lifeline on one view is a new lifeline, last; then each view gets the cards it lacks
+ * and loses those of no lifeline. A message forgets a connection that is gone. The same workspace
+ * when nothing changes.
  */
 export function keptInteractions(ws: Workspace): Workspace {
-  if (!ws.views.some((view) => view.interaction)) return ws
+  const all = ws.interactions
+  if (all === undefined) return ws
+  const objects = new Set(ws.model.objects.map((o) => o.id))
   const connections = new Set(ws.model.connections.map((c) => c.id))
-  let changed = false
-  const views = ws.views.map((view) => {
-    if (!view.interaction) return view
-    const kept = keptInteraction(view.interaction, lifelineCards(ws, view), connections)
-    if (kept === view.interaction) return view
-    changed = true
-    return { ...view, interaction: kept }
-  })
-  return changed ? { ...ws, views } : ws
+  let next = ws
+  let interactions = all
+  for (const [id, interaction] of Object.entries(all)) {
+    const showing = next.views.filter((view) => view.interaction === id)
+    const cards = showing.map((view) => lifelineCards(next, view))
+    const had = interaction.lifelines.map((lifeline) => lifeline.object)
+    const stays = had.filter((object) => objects.has(object) && cards.every((on) => on.includes(object)))
+    const fresh = [...new Set(cards.flat())].filter((object) => !had.includes(object))
+    const lifelines = [...stays, ...fresh]
+    const kept = keptInteraction(interaction, lifelines, connections)
+    if (kept !== interaction) interactions = { ...interactions, [id]: kept }
+    for (const view of showing) {
+      const on = lifelineCards(next, view)
+      const off = on.filter((object) => !lifelines.includes(object))
+      if (off.length > 0) next = takeCardsOff(next, view.id, off)
+      for (const object of lifelines) if (!on.includes(object)) next = placeObject(next, view.id, object)
+    }
+  }
+  return next === ws && interactions === all ? ws : { ...next, interactions }
+}
+
+/**
+ * The workspace after a change made by the model's functions keeps its interactions, which those
+ * functions do not know (as the decisions and tags are kept, J101, J12), and every view of one is
+ * kept to it (`keptInteractions`).
+ */
+export function keptInteractionsAfter(before: Workspace, after: Workspace): Workspace {
+  const carried = Object.hasOwn(after, 'interactions') || before.interactions === undefined ? after : { ...after, interactions: before.interactions }
+  return keptInteractions(carried)
 }
 
 /**
@@ -112,7 +171,7 @@ export function importInteraction(ws: Workspace, viewId: string, diagram: Diagra
     if (made) ids.set(element.id, made.id)
   }
   next = keptInteractions(next)
-  const here = findView(next, viewId)!.interaction!
+  const here = interactionOfView(next, viewId)!
   // Fresh ids after those the diagram has; ends by the boxes they are now.
   const highest = (prefix: string) =>
     Math.max(0, ...[...interactionMessages(here), ...combinedFragments(here)].map((f) => (f.id.startsWith(prefix) ? Number(/^.(\d+)$/.exec(f.id)?.[1] ?? 0) : 0)))

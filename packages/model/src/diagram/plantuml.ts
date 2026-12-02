@@ -8,6 +8,7 @@ import { plantumlUseCaseDiagram } from '../uml/plantumlUseCase'
 import { plantumlSequenceDiagram } from '../uml/plantumlSequence'
 import { plantumlStateDiagram } from '../uml/plantumlState'
 import { plantumlActivityDiagram } from '../uml/plantumlActivity'
+import { plantumlCommunicationDiagram } from '../uml/plantumlCommunication'
 import { plantumlText } from '../uml/plantumlText'
 import { plantumlDeploymentDiagram } from '../uml/plantumlDeployment'
 import { plantumlPackageDiagram } from '../uml/plantumlPackage'
@@ -32,6 +33,7 @@ export const PLANTUML_WRITERS: Partial<Record<ViewNotation, PlantUmlWriter>> = {
   umlSequence: plantumlSequenceDiagram,
   umlState: plantumlStateDiagram,
   umlActivity: plantumlActivityDiagram,
+  umlCommunication: plantumlCommunicationDiagram,
   umlDeployment: plantumlDeploymentDiagram,
   umlPackage: plantumlPackageDiagram,
   umlObject: plantumlObjectDiagram,

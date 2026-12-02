@@ -1,0 +1,68 @@
+import { readFile } from 'node:fs/promises'
+import { test, expect } from './fixtures.ts'
+
+// J112 A UML communication diagram: docs/journeys.md#j112-a-uml-communication-diagram
+
+test('J112 The interaction of a sequence diagram drawn as a communication diagram: numbered by nesting, and an edit there shows in the sequence diagram', async ({ page, editor, consoleErrors, browserName }) => {
+  test.slow(browserName === 'webkit', 'A sequence diagram built by hand, then drawn again and reloaded: long in WebKit on a CI runner.')
+  // J107's interaction: a call, a create, two replies in an alt.
+  await editor.open()
+  await editor.newSequenceDiagram('Checkout')
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Shop')
+  await editor.addElement('Container', 'Order')
+  await editor.addMessage('Customer', 'Shop', 'Synchronous call', 'placeOrder()')
+  await editor.addMessage('Shop', 'Order', 'Create', 'new')
+  await editor.addMessage('Shop', 'Customer', 'Reply', 'confirmed')
+  await editor.addMessage('Shop', 'Customer', 'Reply', 'refused')
+  await editor.addFragment('alt', [
+    { guard: 'paid', messages: ['3. confirmed'] },
+    { guard: 'else', messages: ['4. refused'] },
+  ])
+
+  // The same interaction, drawn as boxes and links: a view of its own, beside the sequence diagram.
+  await editor.newCommunicationDiagram('Checkout links')
+  const tab = page.getByRole('tab', { name: 'Checkout links' })
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await expect(tab).toHaveAttribute('data-communication', 'true')
+  // Its lifelines are its cards, where the layout puts them; no lifeline runs down, no row.
+  await expect(editor.cards).toHaveCount(3)
+  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(0)
+  await expect(editor.interactionMessages).toHaveCount(0)
+
+  // One line per pair of lifelines and way round, its messages numbered by their nesting: the
+  // call is 1, what Shop does while it handles it 1.1, 1.2 and 1.3.
+  await expect(editor.relationships).toHaveCount(3)
+  await expect(editor.relationship('1: placeOrder()')).toBeVisible()
+  await expect(editor.relationship('1.1: new')).toBeVisible()
+  await expect(editor.relationship('1.2: confirmed / 1.3: refused')).toBeVisible()
+  await expect(editor.messageList).toHaveText([/1\s+placeOrder\(\)/, /1\.1\s+new/, /1\.2\s+confirmed.*alt \[paid\]/, /1\.3\s+refused.*alt \[else\]/])
+  await expect(editor.key).toContainText('Link: its messages, numbered by nesting')
+
+  // A message added here, after the alt: Customer is in no call, so it is 2.
+  await editor.addMessage('Customer', 'Shop', 'Asynchronous message', 'track()')
+  await expect(editor.relationship('1: placeOrder() / 2: track()')).toBeVisible()
+
+  // It is a message of the one interaction: the sequence diagram shows it in its row.
+  await page.getByRole('tab', { name: 'Checkout', exact: true }).click()
+  await expect(editor.interactionMessages).toHaveText(['placeOrder()', 'new', 'confirmed', 'refused', 'track()'])
+  await expect(editor.interactionMessages.nth(4)).toHaveAttribute('data-kind', 'async')
+  // And back: a message deleted in the sequence diagram leaves the communication diagram too.
+  await page.getByRole('button', { name: 'Delete message 2' }).click()
+  await page.getByRole('tab', { name: 'Checkout links' }).click()
+  await expect(editor.relationships).toHaveCount(2)
+  await expect(editor.relationship('1.1: confirmed / 1.2: refused')).toBeVisible()
+
+  // Kept: both views after a reload, the interaction shared.
+  await page.reload()
+  await expect(editor.relationship('1: placeOrder() / 2: track()')).toBeVisible()
+  await expect(editor.cards).toHaveCount(3)
+
+  // PlantUML writes it as boxes and numbered links.
+  const plantuml = await readFile(await (await editor.exportAs('PlantUML')).path(), 'utf8')
+  expect(plantuml).toContain('@startuml')
+  expect(plantuml).toContain('title sd Checkout links')
+  expect(plantuml).toContain('actor Customer')
+  expect(plantuml).toContain('Customer --> Shop : 1: placeOrder() / 2: track()')
+  expect(consoleErrors).toEqual([])
+})

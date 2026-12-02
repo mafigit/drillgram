@@ -143,7 +143,12 @@ export interface DiagramKey {
   perspective?: { group: string; tags: readonly { name: string; colour: LineColour }[]; untagged: boolean }
   /** A UML sequence diagram (J107): the kinds of its messages but replies (`replies`), its activations, its combined fragments. */
   interaction?: { messages: readonly KeyMessage[]; activations: boolean; fragments: boolean }
+  /** A UML communication diagram (J112): its lines are links, each listing its messages by their numbers by nesting. */
+  communication?: boolean
 }
+
+/** What a line of a communication diagram (J112) is. */
+export const COMMUNICATION_KEY = 'Link: its messages, numbered by nesting (1, 1.1, 2)'
 
 /** The kinds of message the key tells apart (J107), besides a reply. */
 export type KeyMessage = 'sync' | 'async' | 'create' | 'destroy'
@@ -300,6 +305,8 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   }
   if (key.interaction?.activations) entries.push({ id: 'activation', words: 'Activation: from a call to its reply', sign: { type: 'activation' } })
   if (key.interaction?.fragments) entries.push({ id: 'fragment', words: 'Combined fragment: its operator, a guard per operand', sign: { type: 'fragment' } })
+  // A UML communication diagram (J112): a link, its messages numbered by nesting.
+  if (key.communication) entries.push({ id: 'uml:link', words: COMMUNICATION_KEY, sign: { type: 'line' } })
   // A perspective (J12): its name, each tag's badge, and the cards without one, faded.
   const perspective = key.perspective
   if (perspective) {

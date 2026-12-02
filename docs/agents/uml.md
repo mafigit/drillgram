@@ -78,6 +78,8 @@ the third (J104) the use case diagram.
 | Where its heads, rows, activations and fragments stand | `uml/interactionLayout.ts` |
 | Its Mermaid (both ways), PlantUML and D2 | `uml/mermaidSequence.ts`, `uml/plantumlSequence.ts`, `uml/d2Sequence.ts` |
 | On the canvas, beside it, in the picture | `canvas/InteractionLayer.vue`, `InteractionPanel.vue`, `export/interactionSvg.ts` |
+| The interactions of a workspace, by their ids: kept, moved out of an old view, checked | `uml/interactions.ts` |
+| A communication diagram (J112): which view is one, the numbers by nesting, its lines; its PlantUML | `uml/communication.ts`, `uml/plantumlCommunication.ts` |
 | A state machine's vertices, their signs and sizes, a transition's parts and label (J105) | `uml/state.ts` |
 | A view's state machine nested, its regions; the tree the text formats write | `uml/stateView.ts`, `uml/stateTree.ts` |
 | Mermaid `stateDiagram-v2` both ways; PlantUML's state diagram | `uml/mermaidState.ts`, `uml/plantumlState.ts` |
@@ -242,13 +244,16 @@ deployment) writes it in PlantUML so:
 
 ## The sequence diagram (J107)
 
-An interaction (`uml/interaction.ts`) is the view's own, as a flow is (J13): `View.interaction`
-on an added view in the notation `umlSequence`, made by `interactionAdded` (`create_interaction`).
+An interaction (`uml/interaction.ts`) is model data, as a box is: the workspace keeps it by an id of
+its own (`Workspace.interactions`, `uml/interactions.ts`), and a view shows it by naming that id
+(`View.interaction`). A sequence diagram is such an added view in the notation `umlSequence`, made
+with a new interaction by `interactionAdded` (`create_interaction`, which answers with its
+`interaction_id`).
 
-- **Lifelines are cards.** `Interaction.lifelines` lists boxes of the view, left to right; a box
-  added to the view is one, a card deleted there takes its lifeline and the messages to and from
-  it along (`keptInteractions`, run by `applyEvent` after every change, as the steps of a flow are
-  kept). So a lifeline is selected, deleted, dragged (to another column: `lifelineMoved`) and
+- **Lifelines are cards.** `Interaction.lifelines` lists boxes, left to right, and every view of the
+  interaction has them as its cards; a box added to one view is one (on every view of it), a card
+  deleted there takes its lifeline and the messages to and from it along, off every view of it
+  (`keptInteractions`, run by `applyEvent` after every change, as the steps of a flow are kept). So a lifeline is selected, deleted, dragged (to another column: `lifelineMoved`) and
   touched as any card, and a message can name an operation of its box's class.
 - **What happens is a tree, as in UML.** `Interaction.fragments` holds, in order, messages and
   combined fragments; each operand of a fragment holds its own. A message's row is its place when
@@ -268,10 +273,49 @@ on an added view in the notation `umlSequence`, made by `interactionAdded` (`cre
   carries it, by the elements' ids; the import reads it into the sequence diagram that is open,
   its participants the boxes of their names (`importInteraction`).
 
-For the slices that build on it: a communication diagram (UML 7/15) is the same interaction drawn
-another way, as a flow has two styles (J97); a timing diagram (UML 13/15) puts its bands where
-`interactionLayout` puts the columns; an interaction overview (UML 14/15) gives a `ref` the id of
-the view whose interaction it names. An interaction is addressed by the id of its view.
+- **Its changes name a view**, any view of the interaction (`messageAdded`, … with `view`): the
+  change is made to the interaction that view shows. So the tools take the visible view, and a log
+  written while the interaction was the view's own replays as it did.
+- **A workspace saved before** (until 2026-12-02, `View.interaction` an interaction itself) loads
+  with each such interaction moved into the workspace under a new id, which the view names
+  (`interactionsApart`, run by `upgrade` in `parseWorkspace`).
+
+For the slices that build on it, an interaction is addressed by its id: a timing diagram (UML
+13/15) is one more view of an interaction that puts its bands where `interactionLayout` puts the
+columns; an interaction overview (UML 14/15) gives its node the id of the interaction it names
+(`OPENS_AS` then opens it into a view of that interaction). An interaction no view shows stays,
+as a box on no view does: `create_view` with its `interaction_id` shows it again.
+
+## The communication diagram (J112)
+
+UML 7/15: the interaction of a sequence diagram, drawn as boxes and links (UML 2.5.1, 17.9).
+
+- **One interaction, two views.** An added view that names an interaction and has the notation
+  `umlCommunication` (`isCommunicationView`): "New communication diagram" beside a sequence
+  diagram, `create_view` with an `interaction_id` (`viewAdded` with `interaction`,
+  `showInteraction`). Its lifelines come onto it as its cards, at the next free places; they are
+  dragged and arranged as any cards. A message added, changed or deleted on either view is on both.
+- **The notation says the drawing**, as `Flow.style` says a flow's (J97): in `umlCommunication` a
+  view of an interaction is a communication diagram, in any other a sequence diagram. The notation
+  picker offers neither: an interaction is drawn by its views.
+- **Lines are `flowLines`**: one per pair of lifelines and way round, in the order of their first
+  message, listing the messages as `1.1: new`, joined by ` / ` (`communicationLines`). A line
+  is drawn the way its messages go, so a call and its reply are two lines.
+- **Numbered by nesting** (`messageNumbers`, UML's sequence expression): a message its sender
+  sends while it handles a synchronous call is numbered inside that call (1.1, 1.2; 1.1.1 deeper),
+  any other is the next at the top (1, 2). Calls follow from the messages as the activations do: a
+  synchronous call opens one on its receiver, the receiver's reply is the last message inside it
+  and closes it, a destroy closes all of its receiver's. The operands of an `alt` are
+  alternatives: each starts from the calls open before it, the numbers go on (1.2 in one, 1.3 in
+  the other). Guards and the kinds of the messages are not on the links.
+- **Written as boxes and lines.** `diagramOfView` gives its lines as relationships (no
+  `Diagram.interaction`), so Mermaid and D2 write a flowchart; PlantUML writes it in its own
+  writer (`uml/plantumlCommunication.ts`: an `actor` for a person, a `rectangle` for any other box,
+  `-->` with what the line says), checked with PlantUML 1.2025.4. The key says "Link: its
+  messages, numbered by nesting".
+- **Agents** read every message's `nested_number` in `read_diagram` and each view's
+  `interaction_id`; `add_message` and the other tools of messages work on a communication diagram
+  too.
 ## The activity diagram (J106)
 
 UML 5/15. The same layer: nothing new in the box model but metaclasses, two fields on a

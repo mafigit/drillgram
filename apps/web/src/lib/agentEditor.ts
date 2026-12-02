@@ -43,6 +43,9 @@ import {
   interactionMessages,
   isMessage,
   placedMessages,
+  interactionOfView,
+  isCommunicationView,
+  messageNumbers,
   stateDiagramOfView,
 } from '@drillgram/model'
 import type { Decision, Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
@@ -184,7 +187,9 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     const around = enclosingSwitch(ws, id)
     return {
       id, name, scope, title: viewTitle(ws, id),
-      kind: flow ? 'flow' : of.interaction ? 'interaction' : context !== undefined ? 'context' : 'view',
+      kind: flow ? 'flow' : of.interaction !== undefined ? 'interaction' : context !== undefined ? 'context' : 'view',
+      // A sequence diagram (J107) or a communication diagram (J112): the interaction it shows, by its ID.
+      ...(of.interaction !== undefined && { interaction_id: of.interaction }),
       ...(context !== undefined && { context_of: context }),
       ...(notation && { notation }),
       ...(around && { enclosing: around.shown }),
@@ -237,17 +242,21 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
   const stepNow = (id: string) => stepsOf(editor.view()).find((item) => item.id === id) ?? {}
 
   /**
-   * A UML sequence diagram (J107) as an agent reads it: its lifelines by box, its messages in their
-   * rows (numbered, each with the fragment and operand it is in), its fragments outer ones first
-   * (each operand's guard and the messages directly in it).
+   * The interaction of a sequence diagram (J107) or a communication diagram (J112) as an agent
+   * reads it: its ID, its lifelines by box, its messages in their rows (numbered, with their number
+   * by nesting, each with the fragment and operand it is in), its fragments outer ones first (each
+   * operand's guard and the messages directly in it).
    */
   function interactionOf(of: View) {
-    const interaction = of.interaction
+    const interaction = interactionOfView(editor.workspace(), of.id)
     if (!interaction) return undefined
+    // Each message's number by nesting, as a communication diagram (J112) says it.
+    const nested = messageNumbers(interaction)
     return {
+      id: of.interaction,
       lifelines: interaction.lifelines.map((lifeline) => lifeline.object),
       messages: placedMessages(interaction).map(({ message: m, number, fragment, operand }) => ({
-        id: m.id, number, kind: m.kind, from: m.from, to: m.to, text: m.text,
+        id: m.id, number, nested_number: nested.get(m.id), kind: m.kind, from: m.from, to: m.to, text: m.text,
         ...(m.operation && { operation: m.operation }), ...(m.connection && { relationship_id: m.connection }),
         ...(fragment !== undefined && { fragment_id: fragment, operand: operand! + 1 }),
       })),
@@ -260,8 +269,9 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     }
   }
   const interactionOpen = () => {
-    if (!view.interaction) throw new Error('Open a sequence diagram first (create_interaction, or open_view with its ID): messages and fragments belong to sequence diagrams.')
-    return view.interaction
+    const interaction = interactionOfView(workspace, viewId)
+    if (!interaction) throw new Error('Open a sequence diagram first (create_interaction, or open_view with its ID), or a communication diagram of one: messages and fragments belong to interactions.')
+    return interaction
   }
   const message = (id: string) => {
     const found = interactionMessages(interactionOpen()).find((item) => item.id === id)
@@ -299,7 +309,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         connections: model.connections.filter(({ id }) => connections.has(id)),
         ...(view.flow && { flow: { style: flowStyle(view), steps: stepsOf(view, workspace) } }),
         // A UML sequence diagram (J107).
-        ...(view.interaction && { interaction: interactionOf(view) }),
+        // A UML sequence diagram (J107) or communication diagram (J112): the interaction it shows.
+        ...(view.interaction !== undefined && { interaction: interactionOf(view) }),
         key: keyNow(),
         // Not shown for brevity (J94).
         left_off: (view.leftOff ?? []).map((id) => ({ id, name: box(id).name })),
@@ -583,7 +594,21 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       group(tool.args.group_id)
       return commit({ type: 'groupRemoved', view: viewId, group: tool.args.group_id })
     case 'create_view': {
-      const { name, copy, context_of: focus } = tool.args
+      const { name, copy, context_of: focus, interaction_id: shown } = tool.args
+      if (shown !== undefined) {
+        // A communication diagram (J112) of an interaction: beside a view that shows it, where its lifelines stand.
+        const beside = workspace.views.find((item) => item.interaction === shown && !isCommunicationView(item)) ?? workspace.views.find((item) => item.interaction === shown)
+        if (!Object.hasOwn(workspace.interactions ?? {}, shown)) {
+          const known = Object.keys(workspace.interactions ?? {})
+          throw new Error(`Unknown interaction: ${shown}. ${known.length > 0 ? `The interactions are ${known.join(', ')}: read_diagram on a sequence diagram names its interaction_id.` : 'Make one with create_interaction.'}`)
+        }
+        const made = await commit({ type: 'viewAdded', view: beside?.id ?? viewId, name: name!, copy: false, interaction: shown }, () => ({
+          ...viewSummary(editor.workspace().views.at(-1)!),
+        }))
+        if (made.changed === false) throw new Error(`The communication diagram could not be added: a lifeline of ${shown} cannot stand on a view of this box.`)
+        if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)
+        return made
+      }
       if (focus !== undefined) {
         const of = box(focus)
         const known = contextViewOf(workspace, focus)

@@ -62,6 +62,8 @@ describe('keyList', () => {
       // Each diagram of UML has its entries too: an activity's (J106), a sequence diagram's (J107).
       activity: { nodes: ['Action', 'CallBehaviorAction', 'ObjectNode', 'InitialNode', 'DecisionNode', 'ForkNode'], flows: ['ControlFlow', 'ObjectFlow'], guards: true, interrupting: true },
       interaction: { messages: ['sync', 'async', 'create', 'destroy'], activations: true, fragments: true },
+      // A communication diagram (J112): its links, the messages numbered by nesting.
+      communication: true,
     })
     expect(new Set(all.map((entry) => entry.id)).size).toBe(all.length)
   })
@@ -95,5 +97,15 @@ describe('the exported key', () => {
     expect(lines.length).toBeGreaterThan(1)
     expect(Number(parse(wrapped).documentElement.getAttribute('height'))).toBeGreaterThan(Number(parse(short).documentElement.getAttribute('height')))
     expect(Number(parse(wrapped).documentElement.getAttribute('width'))).toBeLessThan(measure(long))
+  })
+})
+
+describe('the key of a communication diagram (J112)', () => {
+  it('says a link carries its messages, numbered by nesting', () => {
+    expect(keyList({ ...KEY, communication: true }).find((entry) => entry.id === 'uml:link')).toEqual({
+      id: 'uml:link',
+      words: 'Link: its messages, numbered by nesting (1, 1.1, 2)',
+      sign: { type: 'line' },
+    })
   })
 })

@@ -262,10 +262,13 @@ export const agentTools = {
   create_view: tool('Add and open a view of the current scope, named name. Copy the current cards and layout when copy is true. '
     + 'For a dynamic diagram use create_flow. With context_of instead of name: open the C4 System Context view of a box that '
     + 'stands on the Overview (made the first time, one per box), an added view of the Overview that fills itself with the box '
-    + 'and every person and box directly connected to it or to its parts, and stays in sync.',
-    z.object({ name: name.optional(), copy: z.boolean().default(false), context_of: id.optional() }).refine(
+    + 'and every person and box directly connected to it or to its parts, and stays in sync. With interaction_id and a name: a UML '
+    + 'communication diagram of that interaction (the interaction_id a sequence diagram reports), beside a view that shows it: its lifelines '
+    + 'as boxes, a line per pair listing their messages numbered by nesting (1, 1.1, 2). The interaction is shared: a message added, changed or '
+    + 'deleted on either view (add_message, ...) is on both.',
+    z.object({ name: name.optional(), copy: z.boolean().default(false), context_of: id.optional(), interaction_id: id.optional() }).refine(
       (args) => (args.name === undefined) !== (args.context_of === undefined), 'Supply either a name or context_of.',
-    ), 'add'),
+    ).refine((args) => args.interaction_id === undefined || args.context_of === undefined, 'Supply interaction_id with a name, not with context_of.'), 'add'),
   create_flow: tool('Add and open a flow: a C4 dynamic diagram, a view that tells a feature or use case as numbered steps '
     + 'along existing relationships. It belongs to the current scope, or to the inside of the box inside_box_id.',
     z.object({ name, inside_box_id: id.optional() }), 'add'),
@@ -293,9 +296,11 @@ export const agentTools = {
     z.object({ style: z.enum(FLOW_STYLES) })),
   create_interaction: tool('Add and open a UML sequence diagram: a view whose boxes are lifelines, side by side, with messages between them '
     + 'top to bottom and combined fragments around them. It belongs to the current scope, or to the inside of the box inside_box_id. '
-    + 'lifeline_box_ids come onto it as its first lifelines, in that order; any box added to it later (add_box, place_box) is one too.',
+    + 'lifeline_box_ids come onto it as its first lifelines, in that order; any box added to it later (add_box, place_box) is one too. '
+    + 'It answers with its interaction_id: create_view draws the same interaction as a communication diagram.',
     z.object({ name, inside_box_id: id.optional(), lifeline_box_ids: ids.optional() }), 'add'),
-  add_message: tool('Add a message to the visible sequence diagram, from the lifeline of one box to another (or to itself). kind: sync '
+  add_message: tool('Add a message to the visible sequence diagram (or communication diagram of one), from the lifeline of one box to another '
+    + '(or to itself). kind: sync '
     + '(a call; its sender waits), async, reply, create (makes its receiver, whose head then stands at this row) or destroy (its receiver '
     + 'ends). Boxes that are no lifeline yet become ones. operation: the name of an operation of the receiver\'s UML class it calls. '
     + 'relationship_id: a relationship of the model it goes along. position: the row it gets, 1 first; or fragment_id and operand '
@@ -364,6 +369,7 @@ export const agentTools = {
     + 'umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity '
     + 'diagram (Mermaid: a flowchart), umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram. '
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
+    + 'A communication diagram as PlantUML boxes with numbered links. '
     + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '

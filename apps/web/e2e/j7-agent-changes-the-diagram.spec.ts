@@ -945,6 +945,25 @@ test('J7 An agent draws a UML sequence diagram: lifelines, messages, an alt frag
     await call('delete_fragment', { fragment_id: alt.id })
     await expect(editor.canvas.getByTestId('interaction-fragment')).toHaveCount(0)
     await expect(messages).toHaveCount(3)
+
+    // The same interaction drawn as a communication diagram (J112): a view made from the
+    // interaction's ID, numbered by nesting; a message added there is one of the sequence diagram.
+    expect(made.interaction_id).toEqual(expect.any(String))
+    const links = await call('create_view', { name: 'Checkout links', interaction_id: made.interaction_id })
+    expect(links).toMatchObject({ name: 'Checkout links', kind: 'interaction', notation: 'umlCommunication', interaction_id: made.interaction_id })
+    await expect(editor.relationship('2: placeOrder()')).toBeVisible()
+    await expect(editor.relationship('2.1: confirmed')).toBeVisible()
+    expect(await call('add_message', { from: customer.id, to: shop.id, kind: 'async', text: 'track()' })).toMatchObject({ number: 4, nested_number: '3' })
+    await expect(editor.relationship('2: placeOrder() / 3: track()')).toBeVisible()
+    expect(await call('read_diagram')).toMatchObject({
+      view: { id: links.id, notation: 'umlCommunication' },
+      interaction: { id: made.interaction_id, messages: [{ nested_number: '1' }, { nested_number: '2' }, { nested_number: '2.1' }, { text: 'track()', nested_number: '3' }] },
+    })
+    expect((await call('export_diagram', { format: 'plantuml' })).text).toContain('Customer --> Shop : 2: placeOrder() / 3: track()')
+    await call('open_view', { view_id: made.id })
+    await expect(messages).toHaveText(['new(customer)', 'placeOrder()', 'confirmed', 'track()'])
+    // An interaction that is not there is refused.
+    expect((await client.callTool({ name: 'create_view', arguments: { name: 'Nothing', interaction_id: 'nothing' } })).isError).toBe(true)
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

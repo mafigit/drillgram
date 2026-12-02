@@ -1248,6 +1248,18 @@ export class DiagramEditor {
     await expect(this.page.getByRole('complementary', { name: 'Sequence' })).toBeVisible()
   }
 
+  /**
+   * Draw the interaction of the open sequence diagram again as a communication diagram (J112): a
+   * view of its own beside it, which opens.
+   */
+  async newCommunicationDiagram(name: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'New communication diagram' }).click()
+    const form = this.page.getByRole('form', { name: 'New communication diagram' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('button', { name: 'Add communication diagram' }).click()
+    await expect(this.page.getByRole('complementary', { name: 'Communication' })).toBeVisible()
+  }
+
   /** The messages of the open sequence diagram on the canvas, top to bottom (J107). */
   get interactionMessages(): Locator {
     return this.canvas.getByTestId('interaction-message')

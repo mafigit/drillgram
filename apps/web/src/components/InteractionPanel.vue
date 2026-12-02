@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowDownIcon, ArrowUpIcon, ChevronUpIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
+import { ArrowDownIcon, ArrowUpIcon, ChevronUpIcon, NetworkIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
 import { INTERACTION_OPERATORS, MESSAGE_KINDS, MESSAGE_KIND_LABEL } from '@drillgram/model'
 import type { InteractionOperator, MessageKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 // their guards or delete them; a form to put a fragment around messages. Every press is one
 // change of the workspace (the editor dispatches it), so undo and the history know it. The
 // canvas does the same by hand: drag a message or a lifeline, select one and press Delete.
+// On a communication diagram (J112) the same list says each message by its number by nesting.
 
 export interface ShownMessage {
   id: string
@@ -25,6 +26,8 @@ export interface ShownMessage {
   ends: string
   /** The operand it is in: "alt [paid]". */
   within?: string
+  /** On a communication diagram (J112): its number by nesting, "1.1", said instead of its row. */
+  label?: string
 }
 
 export interface ShownFragment {
@@ -41,6 +44,8 @@ const props = defineProps<{
   fragments: ShownFragment[]
   /** The operations of each lifeline's class, by its id: what a message to it can call. */
   operations: Record<string, string[]>
+  /** The interaction is drawn as a communication diagram (J112), not as a sequence diagram. */
+  communication?: boolean
   /** Looked at, not changed (J66). */
   locked?: boolean
 }>()
@@ -52,6 +57,8 @@ const emit = defineEmits<{
   addFragment: [operator: InteractionOperator, operands: { guard?: string; messages: string[] }[], text?: string]
   editFragment: [id: string, guards: string[]]
   removeFragment: [id: string]
+  /** Draw the interaction again as a communication diagram (J112), a view of this name. */
+  communicationDiagram: [name: string]
 }>()
 
 const OPERATOR_HELP: Record<InteractionOperator, string> = {
@@ -146,13 +153,23 @@ function saveFragment() {
   editingFragment.value = undefined
 }
 
+// Drawing the interaction again as a communication diagram (J112): a view of its own, by a name.
+const drawing = ref(false)
+const drawingName = ref('')
+function drawAsCommunication() {
+  if (drawingName.value.trim() === '') return
+  emit('communicationDiagram', drawingName.value)
+  drawing.value = false
+  drawingName.value = ''
+}
+
 /** Folded, the list leaves the canvas to the diagram (on a phone above all). */
 const folded = ref(false)
 const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ?? id
 </script>
 
 <template>
-  <aside aria-label="Sequence" class="bg-popover/90 flex w-80 flex-col gap-2 rounded-2xl border p-3 text-sm shadow-lg backdrop-blur">
+  <aside :aria-label="communication ? 'Communication' : 'Sequence'" class="bg-popover/90 flex w-80 flex-col gap-2 rounded-2xl border p-3 text-sm shadow-lg backdrop-blur">
     <h3 class="font-semibold">
       <button
         type="button"
@@ -203,7 +220,7 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
           <div v-else class="flex items-start gap-1.5">
             <div class="min-w-0 flex-1">
               <p class="break-words">
-                <span class="font-medium tabular-nums">{{ message.number }}.</span>
+                <span class="font-medium tabular-nums">{{ message.label ?? `${message.number}.` }}</span>
                 {{ message.text }}
               </p>
               <p class="text-muted-foreground text-xs">
@@ -327,7 +344,7 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
                 :class="{ 'opacity-50': takenElsewhere(at, message.id) }"
               >
                 <input v-model="operand.messages" type="checkbox" class="size-3.5" :value="message.id" :disabled="takenElsewhere(at, message.id)" />
-                {{ message.number }}. {{ message.text }}
+                {{ message.label ?? `${message.number}.` }} {{ message.text }}
               </label>
             </fieldset>
           </div>
@@ -338,6 +355,21 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
         </template>
         <Button type="submit" size="sm" :disabled="!canAddFragment">Add fragment</Button>
       </form>
+
+      <!-- The same interaction as boxes and numbered links (J112): a view of its own beside this one. -->
+      <div v-if="!locked && !communication" class="flex flex-col border-t pt-2">
+        <Button v-if="!drawing" type="button" size="sm" variant="outline" title="Draw this interaction again as boxes and numbered links, in a view of its own" @click="drawing = true">
+          <NetworkIcon aria-hidden="true" />
+          New communication diagram
+        </Button>
+        <form v-else aria-label="New communication diagram" class="flex flex-col gap-1.5" @submit.prevent="drawAsCommunication" @keydown.esc="drawing = false">
+          <Input v-model="drawingName" aria-label="Title" placeholder="Checkout links, …" autocomplete="off" class="h-8" autofocus />
+          <div class="flex gap-1.5">
+            <Button type="submit" size="sm" :disabled="drawingName.trim() === ''">Add communication diagram</Button>
+            <Button type="button" size="sm" variant="ghost" @click="drawing = false">Cancel</Button>
+          </div>
+        </form>
+      </div>
     </div>
   </aside>
 </template>

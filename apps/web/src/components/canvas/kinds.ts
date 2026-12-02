@@ -120,6 +120,8 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   umlSequence: 'UML',
   umlState: 'UML state',
   umlActivity: 'UML activity',
+  // A lifeline of a communication diagram (J112) is any box, as on the sequence diagram it shares.
+  umlCommunication: 'UML',
   umlDeployment: 'UML deployment',
   // A package diagram's packages and an object diagram's objects stand beside the classes they hold or are of (J110).
   umlPackage: 'UML',

@@ -3,7 +3,10 @@ import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KI
 import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
 import { copyUml, isViewNotation, notationInside, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
-import { interactionByIds, interactionProblem } from '../uml/interaction'
+import { interactionByIds } from '../uml/interaction'
+import { communicationLines, isCommunicationView } from '../uml/communication'
+import type { Message } from '../uml/interaction'
+import { interactionsApart, validateInteractionView, validateInteractions } from '../uml/interactions'
 import type { Interaction } from '../uml/interaction'
 import { transitionLabel, vertexSize } from '../uml/state'
 import { controlNodeSize } from '../uml/activity'
@@ -154,11 +157,14 @@ export interface View {
    */
   enclosing?: boolean
   /**
-   * A UML sequence diagram (J107): an added view whose cards are the lifelines of this interaction,
-   * drawn side by side with its messages and combined fragments under them (uml/interaction.ts).
-   * Shows no connection of the model. Absent on any other view.
+   * A view of an interaction of the workspace, by its id (`Workspace.interactions`): an added view
+   * whose cards are the interaction's lifelines. In the notation `umlCommunication` it is a
+   * communication diagram (J112), its messages numbered on lines between the cards
+   * (uml/communication.ts); else a sequence diagram (J107), the cards side by side with the
+   * messages and combined fragments under them (uml/interaction.ts). Shows no connection of the
+   * model. Absent on any other view.
    */
-  interaction?: Interaction
+  interaction?: string
 }
 
 /** What a flow tells: its steps, in their order. */
@@ -224,6 +230,12 @@ export interface Workspace {
    * after its decision is deleted, as Nygard numbers ADRs. Absent in a workspace without one.
    */
   lastDecision?: number
+  /**
+   * The interactions (UML 2.5.1, ch. 17) by their ids: what a sequence diagram (J107) and a
+   * communication diagram (J112) show, model data as the boxes are (uml/interactions.ts). Absent
+   * while there is none.
+   */
+  interactions?: Record<string, Interaction>
 }
 
 /**
@@ -1170,6 +1182,19 @@ export function removeCards(ws: Workspace, viewId: string, objectIds: readonly s
 }
 
 /**
+ * Take cards off a view and nothing else: their places, sizes, frames and connections, a note
+ * stuck on one. The objects stay in the model. For what keeps a view to something else (the
+ * cards of a view of an interaction to its lifelines, J112), not for "Delete" (`removeCards`).
+ */
+export function takeCardsOff(ws: Workspace, viewId: string, objectIds: readonly string[]): Workspace {
+  const view = findView(ws, viewId)
+  const gone = new Set(objectIds.filter((id) => view && isPlaced(view, id)))
+  if (!view || gone.size === 0) return ws
+  const kept = new Set(ws.model.connections.filter((c) => !gone.has(c.from) && !gone.has(c.to)).map((c) => c.id))
+  return keptAttached({ ...ws, views: replaceView(ws, withoutCards(view, gone, kept)) })
+}
+
+/**
  * Whether a card can be left off a view, not shown for brevity (J94): a card the diagram brings by
  * itself. On the Overview's first view a box that stands in no other (but an infrastructure or a
  * deployment node, which nothing brings, J82, J83); on any view inside a box a card from outside
@@ -1660,7 +1685,7 @@ function firstViewName(ws: Workspace, scope: string | undefined): string {
  * The views of the same box as a view (of the Overview, for a view of that), the first one first.
  * A flow (J13) says it is one.
  */
-export function viewsOf(ws: Workspace, viewId: string): { id: string; name: string; flow?: true; context?: true; interaction?: true }[] {
+export function viewsOf(ws: Workspace, viewId: string): { id: string; name: string; flow?: true; context?: true; interaction?: true; communication?: true }[] {
   const view = findView(ws, viewId)
   if (!view) return []
   const same = ws.views.filter((v) => v.scope === view.scope)
@@ -1670,7 +1695,8 @@ export function viewsOf(ws: Workspace, viewId: string): { id: string; name: stri
     name: v.context !== undefined ? viewTitle(ws, v.id) : (v.name ?? firstViewName(ws, v.scope)),
     ...(v.flow && { flow: true as const }),
     ...(v.context !== undefined && { context: true as const }),
-    ...(v.interaction && { interaction: true as const }),
+    // A view of an interaction: a sequence diagram (J107) or a communication diagram (J112).
+    ...(v.interaction !== undefined && (isCommunicationView(v) ? { communication: true as const } : { interaction: true as const })),
   }))
 }
 
@@ -2100,12 +2126,21 @@ export interface FlowLine {
   from: string
   to: string
   steps: NumberedStep[]
+  /** On a communication diagram (J112), which has no steps: the messages along the line, each with its number by nesting. */
+  messages?: { number: string; message: Message }[]
   label: string
 }
 
-/** The lines a flow draws: one per pair of cards and way round, in the order of their first step. */
+/**
+ * The lines a flow draws: one per pair of cards and way round, in the order of their first step.
+ * A communication diagram (J112) draws its interaction's messages so (`communicationLines`).
+ */
 export function flowLines(ws: Workspace, viewId: string): FlowLine[] {
   const view = findView(ws, viewId)
+  if (isCommunicationView(view)) {
+    const interaction = ws.interactions?.[view!.interaction!]
+    return interaction ? communicationLines(interaction, (id) => isPlaced(view!, id)) : []
+  }
   if (!view?.flow) return []
   const lines = new Map<string, Omit<FlowLine, 'label'>>()
   view.flow.steps.forEach((step, i) => {
@@ -2425,7 +2460,7 @@ export function viewType(ws: Workspace, viewId: string): C4ViewType | undefined 
   if (!view) return undefined
   // A flow tells a feature or use case in numbered steps: C4's dynamic diagram.
   if (view.flow) return 'Dynamic'
-  // A UML sequence diagram (J107) is none of C4's: its frame says `sd` and its name.
+  // A UML sequence diagram (J107) or communication diagram (J112) is none of C4's: its frame says `sd` and its name.
   if (view.interaction) return undefined
   // The view of one box on the Overview (J95), whatever it shows.
   if (view.context !== undefined) return 'System Context'
@@ -2632,8 +2667,9 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     elements,
     relationships: relationships.map((r) => ({ ...r, from: idOf(r.from), to: idOf(r.to) })),
     ...(view.notation !== undefined && { notation: view.notation }),
-    // A sequence diagram (J107): its interaction, by the elements' ids.
-    ...(view.interaction && { interaction: interactionByIds(view.interaction, idOf) }),
+    // A sequence diagram (J107): its interaction, by the elements' ids. A communication diagram
+    // (J112) gives its boxes and numbered lines, as a flow does.
+    ...(view.interaction !== undefined && !isCommunicationView(view) && ws.interactions?.[view.interaction] && { interaction: interactionByIds(ws.interactions[view.interaction]!, idOf) }),
     ...(frames.length > 0 && { frames }),
     ...(boundaryKind && {
       boundary: { id: idOf(scope!.id), kind: boundaryKind, name: scope!.name, members: members.map((o) => idOf(o.id)) },
@@ -3122,6 +3158,8 @@ export function parseWorkspace(text: string): Workspace {
  * - until 2026-11-25 a view had a C4 level, and a software system had a System Context view
  *   besides the view inside it. Levels are dropped, and so are those views: an object has one
  *   view, the one that looks inside it.
+ * - until 2026-12-02 a sequence diagram held its interaction itself (J107): it moves into the
+ *   workspace, by an id the view names (`interactionsApart`).
  */
 function upgrade(ws: Workspace): Workspace {
   const views = (ws.views as (View & { level?: string })[])
@@ -3132,7 +3170,7 @@ function upgrade(ws: Workspace): Workspace {
   const objects = ws.model.objects.map((object) =>
     Array.isArray(object.icons) && object.icons.length > MAX_ICONS ? { ...object, icons: object.icons.slice(0, MAX_ICONS) } : object,
   )
-  return {
+  return interactionsApart({
     model: { ...ws.model, objects },
     views,
     ...(ws.hints !== undefined && { hints: ws.hints }),
@@ -3140,7 +3178,8 @@ function upgrade(ws: Workspace): Workspace {
     ...(ws.tags !== undefined && { tags: ws.tags }),
     ...(ws.decisions !== undefined && { decisions: ws.decisions }),
     ...(ws.lastDecision !== undefined && { lastDecision: ws.lastDecision }),
-  }
+    ...(ws.interactions !== undefined && { interactions: ws.interactions }),
+  })
 }
 
 export function validateWorkspace(ws: Workspace): void {
@@ -3412,17 +3451,10 @@ export function validateWorkspace(ws: Workspace): void {
       }
     }
     if (view.flow !== undefined) validateFlow(view, connections)
-    if (view.interaction !== undefined) validateInteraction(view)
+    // A sequence diagram (J107) or a communication diagram (J112).
+    if (view.interaction !== undefined) validateInteractionView(ws, view)
   }
-}
-
-/** A UML sequence diagram (J107) as the editor makes them: an added view whose lifelines are its cards. */
-function validateInteraction(view: View): void {
-  if (view.name === undefined) throw new DiagramFormatError(`View ${view.id} is a sequence diagram without a name`)
-  if (view.flow !== undefined) throw new DiagramFormatError(`View ${view.id} is a flow and a sequence diagram`)
-  if (view.connections.length > 0) throw new DiagramFormatError(`The sequence diagram ${view.id} shows connections`)
-  const problem = interactionProblem(view.interaction, new Set(Object.keys(view.positions)))
-  if (problem) throw new DiagramFormatError(`The sequence diagram ${view.id} ${problem}`)
+  validateInteractions(ws, new Set(objects.keys()))
 }
 
 /** A flow (J13) as the editor makes them: an added view that shows its steps and no connection. */

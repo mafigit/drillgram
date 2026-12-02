@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ChartNoAxesGanttIcon, LocateFixedIcon, PlusIcon, WorkflowIcon, XIcon } from '@lucide/vue'
+import { ChartNoAxesGanttIcon, LocateFixedIcon, NetworkIcon, PlusIcon, WorkflowIcon, XIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -11,10 +11,11 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 // how it is deployed, a flow through it. "+" adds one; a view that was added is renamed with a
 // double-click on its tab and deleted with the button in it. A flow (J13) is such a view that
 // tells numbered steps: its tab has its sign, and "New flow" adds one. A UML sequence diagram
-// (J107) is one whose cards are lifelines with messages between them: "New sequence diagram".
+// (J107) is one whose cards are lifelines with messages between them: "New sequence diagram". A
+// communication diagram (J112) shows the interaction of one as boxes and numbered links.
 const props = defineProps<{
   /** `context`: a System Context view (J95), named after its box: it keeps its name. */
-  views: { id: string; name: string; to: string; flow?: boolean; context?: boolean; interaction?: boolean }[]
+  views: { id: string; name: string; to: string; flow?: boolean; context?: boolean; interaction?: boolean; communication?: boolean }[]
   current: string
   /** Looked at, not changed (J66): the tabs only go from view to view. */
   locked?: boolean
@@ -117,6 +118,7 @@ function commitRenaming() {
             :to="view.to"
             :aria-selected="view.id === current"
             :data-interaction="view.interaction ? 'true' : undefined"
+            :data-communication="view.communication ? 'true' : undefined"
             :title="renamable(view) ? 'Double-click to rename' : undefined"
             class="text-sm leading-7 font-medium whitespace-nowrap"
             :class="changeable(view.id) ? 'pr-1 pl-2.5' : 'px-2.5'"
@@ -124,6 +126,10 @@ function commitRenaming() {
           >
             <WorkflowIcon v-if="view.flow" class="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" /><ChartNoAxesGanttIcon
               v-else-if="view.interaction"
+              class="mr-1 inline size-3.5 align-[-2px]"
+              aria-hidden="true"
+            /><NetworkIcon
+              v-else-if="view.communication"
               class="mr-1 inline size-3.5 align-[-2px]"
               aria-hidden="true"
             /><LocateFixedIcon

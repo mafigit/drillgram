@@ -16,6 +16,7 @@ import {
   emptyInteraction,
   emptyWorkspace,
   interactionMessages,
+  interactionOfView,
   interactionProblem,
   keptInteraction,
   moveLifeline,
@@ -190,10 +191,10 @@ describe('a sequence diagram on a view (J107)', () => {
     const { ws, view } = shopping()
     const shown = ws.views.find((v) => v.id === view)!
     expect(shown).toMatchObject({ name: 'Checkout', notation: 'umlSequence' })
-    expect(shown.interaction!.lifelines.map((l) => l.object)).toEqual(['Customer', 'Order', 'Shop'])
+    expect(interactionOfView(ws, view)!.lifelines.map((l) => l.object)).toEqual(['Customer', 'Order', 'Shop'])
     expect(Object.keys(shown.positions).sort()).toEqual(['Customer', 'Order', 'Shop'])
-    expect(texts(shown.interaction!)).toEqual(['placeOrder()', 'new', 'confirmed', 'refused'])
-    expect(interactionMessages(shown.interaction!)[0]).toMatchObject({ operation: 'placeOrder', connection: 'c1' })
+    expect(texts(interactionOfView(ws, view)!)).toEqual(['placeOrder()', 'new', 'confirmed', 'refused'])
+    expect(interactionMessages(interactionOfView(ws, view)!)[0]).toMatchObject({ operation: 'placeOrder', connection: 'c1' })
     expect(viewsOf(ws, view).at(-1)).toEqual({ id: view, name: 'Checkout', interaction: true })
     expect(viewType(ws, view)).toBeUndefined()
     expect(diagramTitle(ws, view)).toBe('sd Checkout')
@@ -213,12 +214,12 @@ describe('a sequence diagram on a view (J107)', () => {
   it('loses a card\'s lifeline and its messages with the card, and a message\'s connection with the connection', () => {
     const { ws, view } = shopping()
     const without = applyEvent(ws, { type: 'cardsRemoved', view, objects: ['Order'] })
-    const interaction = without.views.find((v) => v.id === view)!.interaction!
+    const interaction = interactionOfView(without, view)!
     expect(interaction.lifelines.map((l) => l.object)).toEqual(['Customer', 'Shop'])
     expect(texts(interaction)).toEqual(['placeOrder()', 'confirmed', 'refused'])
     expect(() => validateWorkspace(without)).not.toThrow()
     const unconnected = applyEvent(ws, { type: 'connectionsRemoved', connections: ['c1'] })
-    expect(interactionMessages(unconnected.views.find((v) => v.id === view)!.interaction!)[0]).not.toHaveProperty('connection')
+    expect(interactionMessages(interactionOfView(unconnected, view)!)[0]).not.toHaveProperty('connection')
   })
 
   it('is no place to draw a connection', () => {

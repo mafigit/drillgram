@@ -320,7 +320,7 @@ found."; Escape closes the search.
 Test: `apps/web/e2e/j12-tags-and-perspectives.spec.ts`
 
 1. Open the app and add the software systems "Online Shop" and "Payment Service", connected.
-2. Tag "Payment Service" with a new tag "PCI" in a new group "Compliance" ("Tags" on its card).
+2. Tag "Payment Service" with a new tag "PCI" in a new group "Compliance" ("Tags" in "More actions" on its card).
 3. Focus on the tag "PCI", then leave the focus.
 4. Hide the tag "PCI"; reload; show it again.
 5. In another workspace, add "Warehouse" too; tag "Online Shop" "Team A" and "Payment Service"
@@ -2106,7 +2106,7 @@ Test: `apps/web/e2e/j88-where-used.spec.ts`
    "Orders" and connect it to "Database" ("Writes to"). Go back to "Online Shop".
 2. Add the view "Runtime" without cards and add the existing "API" there. Add the flow
    "Checkout" with a step along "Reads from". Go to the first view, "Structure".
-3. Select "API" and press "Where used" on its card. Press "Online Shop: Runtime", then
+3. Select "API" and press "Where used" in "More actions" on its card. Press "Online Shop: Runtime", then
    "Online Shop: Checkout", then the connection "Writes to". Close the panel.
 4. Add the container "Cache". Press "Dependency matrix"; press the cell from "API" to
    "Database"; check "Hide empty rows and columns". Close it with Escape. Go to the Overview,
@@ -2114,7 +2114,9 @@ Test: `apps/web/e2e/j88-where-used.spec.ts`
 5. On the first view of "Online Shop", delete "API"; press "Cancel". Delete it again and press
    "Delete"; look at "Runtime"; undo. Add "Cache" and delete it.
 
-Expected: "Where used" (MagicDraw's "Used by / Depends on") is on the card of every box, whatever
+Expected: "Where used" (MagicDraw's "Used by / Depends on") is in the menu "More actions" on the
+card of every box (with tags, leaving a card off, Docker Compose and System Context, so that the
+card's buttons keep one row), whatever
 its kind, also when the workspace is locked. It opens a panel in the top right corner, "Where
 used: API", with four lists. **Views**: every view the box stands on, as itself, as a card around
 another box's frame, deployed in a node, or through the box that holds it where one of its
@@ -2292,7 +2294,7 @@ Test: `apps/web/e2e/j93-title-says-type-and-scope.spec.ts`
 2. Open "Online Shop", add the container "Web App" and open it; add the component "Orders" and
    open it.
 3. Go back to "Online Shop", add the view "Runtime", then the flow "Place an order".
-4. Open "Ideas". On the Overview press "System Context" on "Online Shop".
+4. Open "Ideas". On the Overview press "System Context" in "More actions" on "Online Shop".
 5. On the Overview add the empty view "Live" and the deployment node "Data centre" on it, and
    open it.
 6. Export "Online Shop" as SVG, Mermaid and D2.
@@ -2323,14 +2325,14 @@ Test: `apps/web/e2e/j94-not-shown-for-brevity.spec.ts`
 2. Delete "Logging", which stands around the frame by itself, and press "Leave off". Delete "Web
    App" (a part); undo.
 3. Reload, go to the Overview and open "Online Shop" again.
-4. Press "Leave off this view" on "Auditing". Export the SVG.
+4. Press "Leave off this view" in "More actions" on "Auditing". Export the SVG.
 5. Press "Logging" in the note; undo.
 6. In another workspace, on the Overview, leave "Logging" off, open "Online Shop", go back and show
    "Logging" again.
 
 Expected: as the C4 book asks (ch. 12, "not shown for brevity"), a card a diagram brings by
 itself (what stands around the frame of a box, J40, J81; a box of the Overview's first view) can
-be left off a view: "Leave off this view" on its card, and Delete on a card outside the frame
+be left off a view: "Leave off this view" in "More actions" on its card, and Delete on a card outside the frame
 asks "Leave "Logging" off this view?" instead of the error card it gave before. A part of the
 opened box keeps its delete (J51, J88). The view remembers what it leaves off (`View.leftOff`):
 it never brings it back, draws none of its connections there (not to the frame either, so no "Not
@@ -2353,7 +2355,7 @@ Test: `apps/web/e2e/j95-system-context.spec.ts`
    "ATM" to "Core Banking" ("Makes transactions using").
 2. Open "Internet Banking", add the container "API", place the existing "Email Service" and
    connect "API" to it ("Sends email using"). Go back to the Overview.
-3. Select the card "Internet Banking" and press "System Context" on it.
+3. Select the card "Internet Banking" and press "System Context" in its "More actions".
 4. Go back to the Overview, connect "Internet Banking" to "Fraud Check" ("Checks payments
    with") and open the context view's tab again. Then delete that connection on the Overview and
    open the tab again.
@@ -2521,7 +2523,7 @@ Test: `apps/web/e2e/j100-docker-compose.spec.ts`
    (`docker.io/library/postgres:16`) and "cache" (`redis:latest`); "web" depends on "api", "api"
    on "db". Open "shop", go back, undo and redo.
 2. Import a file whose service depends on one the file does not have.
-3. On the card of "shop" press "Compare with Docker Compose", paste a later file (a newer "api",
+3. On the card of "shop" press "Compare with Docker Compose" in "More actions", paste a later file (a newer "api",
    a new "mailer", no "cache") and press "Compare". Press "cache", "Update api", "Add mailer"; undo;
    close the panel.
 

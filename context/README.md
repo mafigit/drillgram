@@ -52,7 +52,7 @@ Project started 2026-11-03.
   taken off; Delete there offers to leave it off that view instead (J94).
 - Not shown for brevity (J94, 2026-12-01, C4 book ch. 12): a card the diagram brings by itself (a
   neighbour around the frame of a box, on any of its views; a box of the Overview's first view)
-  can be left off a view: "Leave off this view" on the card, or Delete on a card outside the
+  can be left off a view: "Leave off this view" in the card's "More actions", or Delete on a card outside the
   frame, which asks first. The view keeps the list (`View.leftOff`, events `cardsLeftOff` and
   `cardShownAgain`), `syncView` never brings it back, none of its connections is drawn there,
   and no hint is given about it. A note beside the key ("Not shown for brevity: Logging") names
@@ -67,7 +67,7 @@ Project started 2026-11-03.
   tag and the perspective (a badge with the box's tag of the group on every card, the rest
   faded, explained in the key and drawn in the export) are the reader's settings
   (`useTagLens.ts`, in this browser per workspace, on every view), no change of the workspace.
-- System Context views (J95, 2026-12-01): "System Context" on the card of a box that stands on
+- System Context views (J95, 2026-12-01): "System Context" in "More actions" on the card of a box that stands on
   the Overview makes C4's System Context diagram of it the first time and opens it after: an
   added view of the Overview focused on that box (`View.context`, the event `contextViewAdded`),
   one per box, with a sign on its tab, which says "<box>: System Context" and is not renamed;
@@ -368,10 +368,10 @@ Project started 2026-11-03.
   brings renames, new and removed boxes in. Read through the API as ever: nothing new on the
   server, in `browserServer.ts` or the Worker. See [c4](../docs/agents/c4.md).
 - Docker Compose (J100, 2026-12-01): Import reads a Compose file, a container per service with
-  its image as technology and `depends_on` as "Depends on"; "Compare with Docker Compose" on a
+  its image as technology and `depends_on` as "Depends on"; "Compare with Docker Compose" (in "More actions") on a
   software system lists what differs and adds or updates one container at a time. Not yet: a
   deployment view from the file.
-- Where used (J88, 2026-12-01; MagicDraw's "Used by / Depends on"): "Where used" on every card
+- Where used (J88, 2026-12-01; MagicDraw's "Used by / Depends on"): "Where used" in "More actions" on every card (the card's menu of what more there is to do with it: tags J12, leaving it off J94, Compare with Docker Compose J100, System Context J95; as buttons they took a second row over the card's name)
   (also locked) opens a panel in the top right corner (`UsagesPanel.vue`) from `findUsages` in
   `packages/model/src/diagram/usages.ts`: the views the box stands on (itself, around a frame,
   deployed, or through the box that holds it where one of its connections is drawn one level up),

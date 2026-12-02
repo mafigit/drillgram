@@ -708,9 +708,9 @@
 }
 
 /* The buttons of a card (edit, icons): only with the card selected or under the pointer. They
-   keep clear of "Open" and the marker of hints at the top left (3.5rem) and wrap into a second
-   row from the right where the card is too narrow for all of them: tags, leaving a card off
-   (J12, J94), where used (J88) and System Context (J95) made one row cover "Open". */
+   keep clear of "Open" and the marker of hints at the top left (3.5rem); what more there is to do
+   with a card is in its menu "More actions" (ObjectNode.vue), so they fit one row. On a card made
+   too narrow for them they wrap into a second row from the right. */
 .card-tools {
   display: none;
   max-width: calc(100% - 3.5rem);

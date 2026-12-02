@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, inject, ref } from 'vue'
+import { computed, inject, ref, useTemplateRef } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
-import { ContainerIcon, CopyIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
+import { ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, printAttribute, printOperation } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
@@ -121,7 +122,23 @@ const cornerOf = (event: MouseEvent) => {
 }
 const pickIcons = (event: MouseEvent) => actions?.pickIcons(props.id, cornerOf(event))
 const edit = (event: MouseEvent) => actions?.edit(props.id, cornerOf(event))
-const openTags = (event: MouseEvent) => actions?.tags(props.id, cornerOf(event))
+// Where used (J88) and what the C4 book brought (tags, leaving a card off, Compose, System
+// Context) are in "More actions": as buttons they took a second row over the card's name.
+const more = useTemplateRef<{ $el: HTMLElement }>('more')
+/** The tags of the card open at "More actions", as they did at their own button. */
+function openTags() {
+  const corner = more.value?.$el.getBoundingClientRect()
+  actions?.tags(props.id, corner ? { x: corner.right, y: corner.bottom } : { x: 0, y: 0 })
+}
+/** What "More actions" offers this card. */
+const moreActions = computed(() => [
+  ...(!locked.value && !isNote.value ? [{ id: 'tags', label: 'Tags', icon: TagIcon, run: openTags }] : []),
+  ...(!locked.value && props.data.leavable ? [{ id: 'leave', label: 'Leave off this view', icon: EyeOffIcon, run: () => actions?.leaveOff(props.id) }] : []),
+  // Where its box stands, what it is connected to, the flows through it (J88): also locked.
+  { id: 'used', label: 'Where used', icon: WaypointsIcon, run: () => actions?.whereUsed(props.id) },
+  ...(props.data.kind === 'softwareSystem' ? [{ id: 'compose', label: 'Compare with Docker Compose', icon: ContainerIcon, run: () => actions?.compareCompose(props.id) }] : []),
+  ...(props.data.context ? [{ id: 'context', label: 'System Context', icon: LocateFixedIcon, run: () => actions?.contextView(props.id) }] : []),
+])
 
 // Renaming: double-click the card and type. Enter or leaving the field saves, Escape does not.
 const newName = ref<string>()
@@ -439,58 +456,32 @@ function commitText() {
       <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Copy" title="Copy" @click.stop="actions?.copy(id)">
         <CopyIcon aria-hidden="true" />
       </Button>
-      <!-- Tags (J12): a sticky note is no box to tag. -->
-      <Button v-if="!isNote" variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Tags" title="Tags" @click.stop="openTags">
-        <TagIcon aria-hidden="true" />
-      </Button>
-      <!-- A card the diagram brings by itself is left off this view, not shown for brevity (J94). -->
-      <Button
-        v-if="data.leavable"
-        variant="ghost"
-        size="icon-xs"
-        class="text-muted-foreground"
-        aria-label="Leave off this view"
-        title="Leave off this view: not shown for brevity, said in a note"
-        @click.stop="actions?.leaveOff(id)"
-      >
-        <EyeOffIcon aria-hidden="true" />
-      </Button>
       </template>
-      <!-- What differs between a Docker Compose file and its containers (J100). -->
-      <Button
-        v-if="data.kind === 'softwareSystem'"
-        variant="ghost"
-        size="icon-xs"
-        class="text-muted-foreground"
-        aria-label="Compare with Docker Compose"
-        title="Compare with Docker Compose: what differs between a file and its containers"
-        @click.stop="actions?.compareCompose(id)"
-      >
-        <ContainerIcon aria-hidden="true" />
-      </Button>
-      <!-- Where its box stands, what it is connected to, the flows through it (J88). -->
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        class="text-muted-foreground"
-        aria-label="Where used"
-        title="Where used: its views, connections, flows and deployment"
-        @click.stop="actions?.whereUsed(id)"
-      >
-        <WaypointsIcon aria-hidden="true" />
-      </Button>
-      <!-- C4's System Context diagram of a box on the Overview (J95). -->
-      <Button
-        v-if="data.context"
-        variant="ghost"
-        size="icon-xs"
-        class="text-muted-foreground"
-        aria-label="System Context"
-        title="System Context: this box and what is directly connected to it"
-        @click.stop="actions?.contextView(id)"
-      >
-        <LocateFixedIcon aria-hidden="true" />
-      </Button>
+      <!-- Tags (J12), leaving a card off (J94), where used (J88), Compare with Docker Compose (J100), System Context (J95). -->
+      <DropdownMenuRoot :modal="false">
+        <DropdownMenuTrigger as-child>
+          <Button ref="more" variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="More actions" title="More actions" @click.stop>
+            <EllipsisIcon aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuContent
+            align="end"
+            :side-offset="4"
+            class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-48 rounded-lg p-1 text-sm shadow-md ring-1"
+          >
+            <DropdownMenuItem
+              v-for="action in moreActions"
+              :key="action.id"
+              class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+              @select="action.run()"
+            >
+              <component :is="action.icon" class="text-muted-foreground size-4" aria-hidden="true" />
+              {{ action.label }}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenuPortal>
+      </DropdownMenuRoot>
     </div>
 
     <div

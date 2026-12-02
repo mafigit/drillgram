@@ -214,6 +214,11 @@ in the Cloudflare build: the relay is the server, or the Worker.
     and give the flow from "Ship order" to "Refund" the guard "cancelled" and make it
     interrupting; put "Refund" in the partition "Accounting". Read the diagram, export PlantUML
     and Mermaid, and open "Ship order".
+27. Through MCP, define the stereotype "Entity" of the profile "Persistence", extending
+    Class, with the tags `table: String` and `rows: Integer = 0`; read the history and open the
+    profile's diagram. Add the class "Order" and apply "Entity" to it with `table` "orders" and
+    `rows` "many", then `rows` "12"; try it on a box that is no UML element; read the workspace
+    and export XMI.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -293,6 +298,15 @@ number, `delete_fragment` leaves the messages where they were. The diagram it re
 interaction`, `notation: umlSequence` and the `interaction`: lifelines, messages (each with the
 fragment and operand it is in) and fragments. Mermaid writes a `sequenceDiagram`, PlantUML a
 sequence diagram.
+
+An agent's profile (UML 15/15) is a person's: `define_stereotype` makes in one change (one
+entry in the history) the profile on the Overview, drawn as a folder and applied to the
+workspace, and on its profile diagram the stereotype with its tags, the metaclass and the
+extension; it answers with the profile (its `view_id`) and the stereotype. `apply_stereotype`
+answers with the box's stereotypes, tagged values and the profile's hints about it (`rows = many`
+is no Integer); the card shows `table = orders` and `rows = 12`; a box that is no UML element is
+refused. `read_workspace` lists the profiles; the XMI is valid, "Order" an instance of "Entity"
+with both values.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace

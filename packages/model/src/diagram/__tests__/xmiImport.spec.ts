@@ -15,7 +15,8 @@ import {
 } from '../../index'
 import type { Diagram, DiagramElement, ElementKind, InteractionFragment, Relationship, UmlElement, UmlElementPart } from '../../index'
 import { CONTRACT_DIAGRAMS, runDiagramFormatContract } from '../contract'
-import { CHECKOUT, MACHINE, ORDERS, PAYING, PLATFORM, SALES, SHIPPING } from '../../uml/testing/xmiDiagrams'
+import { CHECKOUT, MACHINE, ORDERS, OVERVIEW, PAYING, PLATFORM, RULES, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'
+import { readXmi, xmiProblems } from '../../uml/testing/xmiSchema'
 import { CAMEO_XMI, EA_XMI, PAPYRUS_XMI } from '../../uml/testing/xmiFlavours'
 
 // XMI read back (issue #37): Drillgram's own file without loss, then best effort what other tools
@@ -66,9 +67,33 @@ describe('XMI read back', () => {
   })
 
   it('gives back each diagram it wrote, of every slice, as it was', () => {
-    for (const diagram of [SHOP, CHECKOUT, MACHINE, SHIPPING, PAYING, ORDERS, PLATFORM, SALES, ...CONTRACT_DIAGRAMS]) {
+    for (const diagram of [SHOP, CHECKOUT, MACHINE, SHIPPING, PAYING, ORDERS, PLATFORM, SALES, RULES, OVERVIEW, TIMED, ...CONTRACT_DIAGRAMS]) {
       expect(roundTrip(diagram), diagram.title ?? diagram.level).toEqual(diagram)
     }
+  })
+
+  it('gives back an OCL constraint as a constraint, stuck on its box, its text with its lines (J113)', () => {
+    const read = roundTrip(RULES)
+    expect(read.elements.find((one) => one.id === 'adult')).toEqual(RULES.elements[1])
+    expect(read.elements.find((one) => one.id === 'free')?.uml).toEqual({ metaclass: 'Constraint', specification: 'context Person\n  inv: self.age < 200' })
+  })
+
+  it('writes a ref as an interaction use that refers to the interaction it names, and gives back that id (J116)', () => {
+    const text = xmiFormat.serialize(TIMED)
+    expect(xmiProblems(text)).toEqual([])
+    const file = readXmi(text)
+    const use = [...file.byId.values()].find((one) => one.attributes['xmi:type'] === 'uml:InteractionUse')!
+    const referred = file.byId.get(use.attributes.refersTo ?? '')
+    expect(referred?.attributes).toMatchObject({ 'xmi:type': 'uml:Interaction', name: 'Refund' })
+    expect(roundTrip(TIMED).interaction?.fragments.at(-1)).toEqual({ id: 'f1', operator: 'ref', operands: [], text: 'Refund', interaction: 'i2', covers: ['customer', 'shop'] })
+  })
+
+  it("keeps a timing diagram's state changes, constraints, value lifelines and times of messages (J115)", () => {
+    const read = roundTrip(TIMED).interaction!
+    expect(read.lifelines).toEqual(TIMED.interaction!.lifelines)
+    expect(read.stateChanges).toEqual(TIMED.interaction!.stateChanges)
+    expect(read.timeConstraints).toEqual(TIMED.interaction!.timeConstraints)
+    expect(read.fragments[0]).toMatchObject({ id: 'm1', at: 3 })
   })
 
   it('reads its own file without a report of anything left out, and with no layout', () => {
@@ -109,6 +134,9 @@ describe('XMI of any diagram read back', () => {
       provided: fc.uniqueArray(text, { minLength: 1, maxLength: 2 }),
       required: fc.uniqueArray(text, { minLength: 1, maxLength: 2 }),
       applied: fc.constant(true),
+      // An interaction overview's node names an interaction by its id (J116); a constraint has its OCL, over lines (J113).
+      interaction: fc.stringMatching(/^[A-Za-z0-9_-]{1,8}$/),
+      specification: fc.oneof(fc.constant('inv: self.age >= 0'), fc.constant('context Person\n  inv: self.age < 200'), text),
     }
     // Every metaclass, with the parts each has and, now and then, what UML has no place for on it.
     const uml: fc.Arbitrary<UmlElement> = fc
@@ -187,20 +215,41 @@ describe('XMI of any diagram read back', () => {
       })
       .map((r) => defined(r) as Relationship)
     const message = (n: number, lifelines: string[]) =>
-      fc.record({ kind: fc.constantFrom('sync', 'async', 'reply', 'create', 'destroy' as const), from: fc.constantFrom(...lifelines), to: fc.constantFrom(...lifelines), text, operation: optional(fc.oneof(text, fc.constant('op'))), connection: optional(word) }).map((one) => defined({ id: `m ${n}`, ...one }) as InteractionFragment)
+      fc
+        .record({ kind: fc.constantFrom('sync', 'async', 'reply', 'create', 'destroy' as const), from: fc.constantFrom(...lifelines), to: fc.constantFrom(...lifelines), text, operation: optional(fc.oneof(text, fc.constant('op'))), connection: optional(word), at: optional(fc.nat(20)) })
+        .map((one) => defined({ id: `m ${n}`, ...one }) as InteractionFragment)
+    // What a timing diagram (J115) adds to an interaction: a lifeline's timeline, state changes, constraints.
+    const timing = (lifelines: string[]) =>
+      fc.record({
+        values: fc.subarray(lifelines),
+        stateChanges: fc.array(fc.record({ lifeline: fc.constantFrom(...lifelines), at: fc.nat(20), state: text }), { maxLength: 3 }),
+        timeConstraints: fc.array(fc.record({ lifeline: fc.constantFrom(...lifelines), from: fc.nat(10), length: optional(fc.nat(10)), text }), { maxLength: 2 }),
+      })
     const interaction = fc.uniqueArray(fc.constantFrom(...ids), { minLength: 1, maxLength: 3 }).chain((lifelines) =>
       fc
         .tuple(
           fc.array(message(0, lifelines), { maxLength: 2 }),
           fc.option(fc.record({ operator: fc.constantFrom('alt', 'loop', 'par' as const), guard: optional(text), covers: optional(fc.constant(lifelines)) })),
-          fc.option(fc.record({ text, covers: optional(fc.constant(lifelines)) })),
+          fc.option(fc.record({ text, covers: optional(fc.constant(lifelines)), interaction: optional(fc.stringMatching(/^[A-Za-z0-9_-]{1,8}$/)) })),
+          timing(lifelines),
         )
-        .map(([messages, combined, reference]) => {
+        .map(([messages, combined, reference, timed]) => {
           let n = 0
           const fragments: InteractionFragment[] = messages.map((one) => ({ ...one, id: `m${++n}` }))
           if (combined) fragments.push(defined({ id: 'f1', operator: combined.operator, covers: combined.covers, operands: [defined({ guard: combined.guard, fragments: messages.slice(0, 1).map((one) => ({ ...one, id: `m${++n}` })) })] }) as InteractionFragment)
-          if (reference) fragments.push(defined({ id: 'f 2', operator: 'ref' as const, operands: [], text: reference.text, covers: reference.covers }) as InteractionFragment)
-          return { lifelines: lifelines.map((object) => ({ object })), fragments }
+          if (reference) fragments.push(defined({ id: 'f 2', operator: 'ref' as const, operands: [], text: reference.text, interaction: reference.interaction, covers: reference.covers }) as InteractionFragment)
+          // One state change of a lifeline at a time, in the order of time, as the model keeps them.
+          const changes = timed.stateChanges
+            .filter((one, at, all) => all.findIndex((other) => other.lifeline === one.lifeline && other.at === one.at) === at)
+            .sort((a, b) => a.at - b.at)
+            .map((one, at) => ({ id: `s${at + 1}`, ...one }))
+          const constraints = timed.timeConstraints.map(({ length, ...one }, at) => defined({ id: `c${at + 1}`, ...one, to: length === undefined ? undefined : one.from + length }))
+          return defined({
+            lifelines: lifelines.map((object) => (timed.values.includes(object) ? { object, timeline: 'value' as const } : { object })),
+            fragments,
+            stateChanges: changes.length > 0 ? changes : undefined,
+            timeConstraints: constraints.length > 0 ? constraints : undefined,
+          })
         }),
     )
     return fc
@@ -209,7 +258,7 @@ describe('XMI of any diagram read back', () => {
         relationships: fc.array(relationship, { maxLength: 6 }),
         title: optional(text),
         level: fc.constantFrom('context', 'container', 'component', 'deployment' as const),
-        notation: optional(fc.constantFrom('umlClass', 'umlState', 'umlActivity', 'umlSequence' as const)),
+        notation: optional(fc.constantFrom('umlClass', 'umlState', 'umlActivity', 'umlSequence', 'umlTiming', 'umlInteractionOverview' as const)),
         frame: optional(fc.record({ kind: fc.constantFrom('softwareSystem', 'container' as const), name: text, uml: optional(uml), members: fc.subarray(ids) })),
         frames: fc.array(fc.record({ name: text, style: optional(fc.constantFrom(...GROUP_STYLES)), members: fc.subarray(ids) }), { maxLength: 2 }),
         interaction: optional(interaction),
@@ -270,11 +319,12 @@ describe('XMI of other tools', () => {
     expect(xmiReportText(report)).toBe('6 elements and 3 relationships read, laid out as in the file. 1 diagram skipped: timing not supported. 1 InformationFlow skipped: not supported.')
   })
 
-  it('reads Papyrus: the model at the root, a state machine with its parts, a composite state, a junction as a choice, a constraint as a note', () => {
+  it('reads Papyrus: the model at the root, a state machine with its parts, a composite state, a junction as a choice, an OCL constraint as one', () => {
     const { diagram, report } = readXmiDiagram(PAPYRUS_XMI)
     expect(diagram.elements).toEqual([
       { id: '_lamp', kind: 'box', name: 'Lamp', uml: { metaclass: 'Class', attributes: [{ name: 'watts', type: 'Integer' }] } },
-      { id: '_positive', kind: 'box', name: 'positive: {watts > 0}', shape: 'stickyNote', attachedTo: '_lamp' },
+      // An OCL invariant of the class (J113): a constraint stuck on it, its body an invariant of its name.
+      { id: '_positive', kind: 'box', name: 'positive', shape: 'stickyNote', attachedTo: '_lamp', uml: { metaclass: 'Constraint', specification: 'inv positive: watts > 0' } },
       { id: '_initial', kind: 'box', name: 'Initial', uml: { metaclass: 'Pseudostate', kind: 'initial' } },
       { id: '_off', kind: 'box', name: 'Off', uml: { metaclass: 'State' } },
       { id: '_on_1', kind: 'box', name: 'On', uml: { metaclass: 'State' } },
@@ -286,10 +336,7 @@ describe('XMI of other tools', () => {
       { from: '_off', to: '_on_1', uml: { metaclass: 'Transition', trigger: 'switchOn', guard: 'powered', effect: 'light()' } },
     ])
     expect(report.flavour).toBe('Eclipse UML2 (Papyrus)')
-    expect(report.notes.map((note) => [note.count, note.what, note.how])).toEqual([
-      [1, 'constraint', 'read as a note'],
-      [1, 'junction', 'read as a choice'],
-    ])
+    expect(report.notes.map((note) => [note.count, note.what, note.how])).toEqual([[1, 'junction', 'read as a choice']])
   })
 
   it('reads MagicDraw: a component with its port, part and connector, an activity with its lanes, the layout of UMLDI', () => {

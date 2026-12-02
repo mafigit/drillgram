@@ -159,3 +159,64 @@ export const SALES: Diagram = {
   ],
   boundary: { id: 'Sales', kind: 'container', name: 'Sales', members: ['Order', 'Billing', 'Invoice'], uml: { metaclass: 'Package' } },
 }
+
+/** A class with an OCL invariant stuck on it, an object, and a constraint that names its context itself (J113). */
+export const RULES: Diagram = {
+  level: 'context',
+  title: 'Rules',
+  notation: 'umlClass',
+  elements: [
+    { id: 'Person', kind: 'box', name: 'Person', uml: { metaclass: 'Class', attributes: [{ name: 'age', type: 'Integer' }] } },
+    { id: 'adult', kind: 'box', name: 'adult', shape: 'stickyNote', attachedTo: 'Person', uml: { metaclass: 'Constraint', specification: 'inv adult: self.age >= 0' } },
+    { id: 'p1', kind: 'box', name: 'p1', uml: { metaclass: 'InstanceSpecification', classifier: 'Person', slots: [{ feature: 'age', value: '30' }] } },
+    { id: 'free', kind: 'box', name: 'context Person inv: self.age < 200', shape: 'stickyNote', uml: { metaclass: 'Constraint', specification: 'context Person\n  inv: self.age < 200' } },
+  ],
+  relationships: [],
+}
+
+/** An interaction overview (J116): an interaction use and an inline interaction, each naming its interaction by its id. */
+export const OVERVIEW: Diagram = {
+  level: 'context',
+  title: 'Order process',
+  notation: 'umlInteractionOverview',
+  elements: [
+    { id: 'Start', kind: 'box', name: 'Start', uml: { metaclass: 'InitialNode' } },
+    { id: 'Checkout', kind: 'box', name: 'Checkout', uml: { metaclass: 'InteractionUse', interaction: 'i1' } },
+    { id: 'Refund', kind: 'box', name: 'Refund', uml: { metaclass: 'Interaction', interaction: 'i2' } },
+    { id: 'Done', kind: 'box', name: 'Done', uml: { metaclass: 'ActivityFinalNode' } },
+  ],
+  relationships: [
+    { from: 'Start', to: 'Checkout', uml: { metaclass: 'ControlFlow' } },
+    { from: 'Checkout', to: 'Refund', uml: { metaclass: 'ControlFlow', guard: 'returned' } },
+    { from: 'Refund', to: 'Done', uml: { metaclass: 'ControlFlow' } },
+  ],
+}
+
+/** A sequence diagram drawn as a timing diagram too (J115), whose ref names its interaction by its id (J116). */
+export const TIMED: Diagram = {
+  level: 'context',
+  title: 'sd Order',
+  notation: 'umlTiming',
+  elements: [
+    { id: 'customer', kind: 'person', name: 'Customer' },
+    { id: 'shop', kind: 'softwareSystem', name: 'Shop' },
+  ],
+  relationships: [],
+  interaction: {
+    lifelines: [{ object: 'customer' }, { object: 'shop', timeline: 'value' }],
+    fragments: [
+      { id: 'm1', kind: 'async', from: 'customer', to: 'shop', text: 'order()', at: 3 },
+      { id: 'm2', kind: 'reply', from: 'shop', to: 'customer', text: 'ok' },
+      { id: 'f1', operator: 'ref', operands: [], text: 'Refund', interaction: 'i2', covers: ['customer', 'shop'] },
+    ],
+    stateChanges: [
+      { id: 's1', lifeline: 'customer', at: 0, state: 'Idle' },
+      { id: 's2', lifeline: 'shop', at: 0, state: 'Closed' },
+      { id: 's3', lifeline: 'customer', at: 3, state: 'Waiting' },
+    ],
+    timeConstraints: [
+      { id: 'c1', lifeline: 'customer', from: 0, to: 3, text: '{t..t+3}' },
+      { id: 'c2', lifeline: 'shop', from: 4, text: '{t = 4}' },
+    ],
+  },
+}

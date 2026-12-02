@@ -109,7 +109,12 @@ const UML_LOOK: Partial<Record<UmlClassifier, { kind?: ElementKind; shape?: BoxS
 }
 
 /** The library "Add shape" opens on for a view drawn in a notation (J89). */
-export const NOTATION_LIBRARY: Record<ViewNotation, string> = { umlClass: 'UML', umlUseCase: 'UML' }
+export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
+  umlClass: 'UML',
+  umlUseCase: 'UML',
+  // A lifeline of a sequence diagram (J107) is any box: the UML library's classes are the usual ones.
+  umlSequence: 'UML',
+}
 
 const shapeOf = (kind: ElementKind): Shape => ({ kind, label: KIND_LABEL[kind], about: KIND_ABOUT[kind] })
 const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[shape].label, about: SHAPE_ABOUT[shape].about, shape })

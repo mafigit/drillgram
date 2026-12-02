@@ -1581,3 +1581,39 @@
 .sequence-lifeline.faded {
   opacity: 0.2;
 }
+
+/* A UML sequence diagram (J107): its combined fragments, their operators and operands, activations, a selected message. */
+.interaction-fragment {
+  border: 1.5px solid color-mix(in oklch, var(--muted-foreground) 80%, transparent);
+  border-radius: 2px;
+}
+
+.interaction-fragment[data-selected='true'] {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+
+.interaction-operator {
+  background: var(--canvas);
+  border-right: 1.5px solid color-mix(in oklch, var(--muted-foreground) 80%, transparent);
+  border-bottom: 1.5px solid color-mix(in oklch, var(--muted-foreground) 80%, transparent);
+  padding: 2px 12px 2px 6px;
+  clip-path: polygon(0 0, 100% 0, 100% 60%, calc(100% - 8px) 100%, 0 100%);
+}
+
+.interaction-operand {
+  border-top: 1.5px dashed color-mix(in oklch, var(--muted-foreground) 80%, transparent);
+}
+
+.interaction-activation {
+  background: var(--card);
+  border: 1.5px solid var(--muted-foreground);
+}
+
+.interaction-message[aria-pressed='true'] {
+  color: var(--foreground);
+}
+
+.interaction-message[aria-pressed='true'] .sequence-label {
+  outline: 2px solid var(--ring);
+}

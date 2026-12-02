@@ -37,23 +37,22 @@ export function flowSequence(ws: Workspace, viewId: string): FlowSequence | unde
 }
 
 /** The words of Mermaid's sequence diagrams, which cannot be the name of a participant. */
-const MERMAID_WORDS = new Set([
+export const MERMAID_WORDS = new Set([
   'participant', 'actor', 'as', 'end', 'loop', 'alt', 'else', 'opt', 'par', 'and', 'critical', 'break', 'rect', 'note',
   'over', 'left', 'right', 'of', 'activate', 'deactivate', 'autonumber', 'title', 'box', 'create', 'destroy', 'link', 'links',
-  'properties', 'details',
+  'properties', 'details', 'option',
 ])
 
 /** Text on one line, with what would end a statement of Mermaid as its entity codes. */
-function mermaidText(text: string): string {
+export function mermaidText(text: string): string {
   return text.replace(/\s*[\r\n]+\s*/g, ' ').replace(/[#;]/g, (c) => (c === '#' ? '#35;' : '#59;'))
 }
 
-/** A flow as Mermaid's sequence diagram: people as actors, a reply as a dashed message. */
-export function sequenceAsMermaid(sequence: FlowSequence): string {
-  // An id that is a word of Mermaid gets an underscore, and more while it is another's.
-  const taken = new Set(sequence.participants.map((p) => p.id).filter((id) => !MERMAID_WORDS.has(id.toLowerCase())))
+/** The id each participant has in Mermaid: its own, but a word of Mermaid gets an underscore, and more while it is another's. */
+export function mermaidParticipantIds(participants: readonly string[]): (id: string) => string {
+  const taken = new Set(participants.filter((id) => !MERMAID_WORDS.has(id.toLowerCase())))
   const ids = new Map<string, string>()
-  for (const { id } of sequence.participants) {
+  for (const id of participants) {
     if (!MERMAID_WORDS.has(id.toLowerCase())) {
       ids.set(id, id)
       continue
@@ -63,7 +62,17 @@ export function sequenceAsMermaid(sequence: FlowSequence): string {
     taken.add(safe)
     ids.set(id, safe)
   }
-  const idOf = (id: string) => ids.get(id) ?? id
+  return (id) => ids.get(id) ?? id
+}
+
+/** A title as Mermaid's front matter writes it, in double quotes. */
+export function mermaidTitle(title: string): string {
+  return `title: "${title.replace(/\s*[\r\n]+\s*/g, ' ').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+}
+
+/** A flow as Mermaid's sequence diagram: people as actors, a reply as a dashed message. */
+export function sequenceAsMermaid(sequence: FlowSequence): string {
+  const idOf = mermaidParticipantIds(sequence.participants.map((p) => p.id))
   const title = sequence.title.replace(/\s*[\r\n]+\s*/g, ' ').replace(/\\/g, '\\\\').replace(/"/g, '\\"')
   return [
     '---',

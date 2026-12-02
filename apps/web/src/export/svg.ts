@@ -9,6 +9,8 @@ import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
 import { drawnAsClassifier, umlKeywords } from '../components/canvas/umlForm'
 import { COLOURS } from './palette'
+import { interactionBoxes, interactionSvg } from './interactionSvg'
+import type { SceneInteraction } from './interactionSvg'
 import { keyList } from './key'
 import type { DiagramKey, KeySign, UmlKeyRelationship } from './key'
 
@@ -106,6 +108,8 @@ export interface Scene {
   leftOff?: readonly string[]
   /** A flow drawn as a sequence diagram (J97): the dashed line down from each participant. */
   lifelines?: readonly { x: number; top: number; bottom: number }[]
+  /** A UML sequence diagram (J107): its fragments, activations and destroyed lifelines; its lifelines and messages as a flow's sequence has them. */
+  interaction?: SceneInteraction
   /** What the key lists: only what is on the diagram (export/key.ts). */
   key: DiagramKey
   /** What the entries of the key mean, by their IDs (J92): the workspace's words. */
@@ -820,6 +824,15 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
     // A sequence diagram's lifeline (J97).
     case 'lifeline':
       return `<path d="M${n(x + 10)} ${n(y + 1)}V${n(y + 19)}" stroke="${muted}" stroke-width="1.5" stroke-dasharray="${LIFELINE_DASHES}"/>`
+    // A UML sequence diagram (J107): a message as it is drawn, an activation, a fragment.
+    case 'message':
+      return sign.kind === 'destroy'
+        ? `<path d="M${n(x)} ${n(y + 10)}h12M${n(x + 13)} ${n(y + 6)}l6 8M${n(x + 19)} ${n(y + 6)}l-6 8" stroke="${muted}" stroke-width="1.4" fill="none"/>`
+        : `<path d="M${n(x)} ${n(y + 10)}h18" stroke="${muted}" stroke-width="1.3"${sign.kind === 'create' ? ' stroke-dasharray="3 2"' : ''}/><path d="M${n(x + 14)} ${n(y + 6.5)}l5 3.5-5 3.5" stroke="${muted}" stroke-width="1.2" fill="none"/>`
+    case 'activation':
+      return `<rect x="${n(x + 7)}" y="${n(y + 2)}" width="6" height="16" fill="${COLOURS.card}" stroke="${muted}" stroke-width="1.2"/>`
+    case 'fragment':
+      return `<rect x="${n(x + 1)}" y="${n(y + 3)}" width="18" height="14" fill="none" stroke="${muted}" stroke-width="1.2"/><path d="M${n(x + 1)} ${n(y + 8)}h6l2-2v-3" fill="none" stroke="${muted}" stroke-width="1"/>`
   }
 }
 
@@ -946,6 +959,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
   if (scene.boundary) grow(bounds, scene.boundary.x, scene.boundary.y, scene.boundary.width, scene.boundary.height)
   if (scene.enclosing) grow(bounds, scene.enclosing.x, scene.enclosing.y, scene.enclosing.width, scene.enclosing.height)
   for (const l of scene.lifelines ?? []) grow(bounds, l.x, l.top, 0, l.bottom - l.top)
+  for (const b of scene.interaction ? interactionBoxes(scene.interaction) : []) grow(bounds, b.x, b.y, b.width, b.height)
   for (const g of scene.groups ?? []) grow(bounds, g.x, g.y, g.width, g.height)
   if (bounds.left === Infinity) Object.assign(bounds, { left: 0, top: 0, right: 0, bottom: 0 })
 
@@ -966,6 +980,8 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     ? `<style>@font-face{font-family:'Geist Variable';font-style:normal;font-weight:100 900;src:url(${options.font}) format('woff2')}</style>`
     : ''
   const shift = `translate(${n(MARGIN - bounds.left)} ${n(diagramTop - bounds.top)})`
+  // A UML sequence diagram (J107): its fragments under its lifelines, its activations over them.
+  const interaction = scene.interaction ? interactionSvg(scene.interaction, measure) : { under: [], over: [] }
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img">`,
     `<title>${escapeXml(scene.title)}</title>`,
@@ -977,10 +993,12 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     scene.boundary ? boundary(scene.boundary, measure) : '',
     // The frames of groups under the connectors and the cards, as on the canvas.
     ...(scene.groups ?? []).map((g) => groupFrame(g, options)),
+    ...interaction.under,
     // A sequence diagram's lifelines under its arrows (J97).
     ...(scene.lifelines ?? []).map(
       (l) => `<path data-lifeline="" d="M${n(l.x)} ${n(l.top)}V${n(l.bottom)}" fill="none" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.7" stroke-width="1.5" stroke-dasharray="${LIFELINE_DASHES}"/>`,
     ),
+    ...interaction.over,
     // Connectors under the cards, their labels over the lines, as on the canvas.
     ...scene.connectors.map((c) => connector(c, measure)),
     ...(scene.tethers ?? []).map(

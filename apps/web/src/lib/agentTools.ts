@@ -20,6 +20,8 @@ import {
   UML_VISIBILITIES,
   VIEW_NOTATIONS,
   FLOW_STYLES,
+  INTERACTION_OPERATORS,
+  MESSAGE_KINDS,
 } from '@drillgram/model'
 import { z } from 'zod'
 
@@ -263,6 +265,45 @@ export const agentTools = {
     + 'collaboration (numbered lines between the boxes) or sequence (the boxes side by side with a lifeline each, the steps '
     + 'top to bottom, replies dashed).',
     z.object({ style: z.enum(FLOW_STYLES) })),
+  create_interaction: tool('Add and open a UML sequence diagram: a view whose boxes are lifelines, side by side, with messages between them '
+    + 'top to bottom and combined fragments around them. It belongs to the current scope, or to the inside of the box inside_box_id. '
+    + 'lifeline_box_ids come onto it as its first lifelines, in that order; any box added to it later (add_box, place_box) is one too.',
+    z.object({ name, inside_box_id: id.optional(), lifeline_box_ids: ids.optional() }), 'add'),
+  add_message: tool('Add a message to the visible sequence diagram, from the lifeline of one box to another (or to itself). kind: sync '
+    + '(a call; its sender waits), async, reply, create (makes its receiver, whose head then stands at this row) or destroy (its receiver '
+    + 'ends). Boxes that are no lifeline yet become ones. operation: the name of an operation of the receiver\'s UML class it calls. '
+    + 'relationship_id: a relationship of the model it goes along. position: the row it gets, 1 first; or fragment_id and operand '
+    + '(1 first) to add it at the end of that operand; the last row when omitted. Activations follow from the messages.',
+    z.object({
+      from: id, to: id, kind: z.enum(MESSAGE_KINDS), text: stepText, operation: umlText.optional(), relationship_id: id.optional(),
+      position: stepNumber.optional(), fragment_id: id.optional(), operand: stepNumber.optional(),
+    }).refine((args) => args.operand === undefined || args.fragment_id !== undefined, 'Supply operand with fragment_id.'), 'add'),
+  edit_message: tool('Change a message of the visible sequence diagram by its ID: its kind, ends, text, operation or relationship. Omit a '
+    + 'field to keep it; an empty operation or relationship_id takes it away.',
+    z.object({
+      message_id: id, kind: z.enum(MESSAGE_KINDS).optional(), from: id.optional(), to: id.optional(), text: stepText.optional(),
+      operation: z.string().trim().max(200).optional(), relationship_id: z.string().trim().max(500).optional(),
+    })),
+  move_message: tool('Put a message of the visible sequence diagram at another row, 1 first. It takes the place of the message there '
+    + 'and joins the operand that one is in.',
+    z.object({ message_id: id, position: stepNumber })),
+  delete_message: tool('Delete a message of the visible sequence diagram. A fragment it was in stays. The change can be undone.',
+    z.object({ message_id: id })),
+  add_fragment: tool('Put a combined fragment around messages of the visible sequence diagram: alt (one operand happens, by its guard), '
+    + 'opt, loop, par, break, critical; each operand its guard and its message_ids, which leave where they were. The fragment stands '
+    + 'where the first of them stood. ref: an interaction use naming another interaction in text, without operands, over the '
+    + 'lifelines in covers (all when omitted), added last.',
+    z.object({
+      operator: z.enum(INTERACTION_OPERATORS),
+      operands: z.array(z.object({ guard: short.optional(), message_ids: z.array(id).max(1_000) })).max(50).default([]),
+      text: short.optional(), covers: ids.optional(),
+    }).refine((args) => (args.operator === 'ref') === (args.operands.length === 0), 'A ref has text and no operands; every other operator has operands.')
+      .refine((args) => args.operator !== 'ref' || Boolean(args.text), 'A ref names the interaction it refers to in text.'), 'add'),
+  edit_fragment: tool('Change a combined fragment of the visible sequence diagram by its ID: its operator (not to or from ref), the guard '
+    + 'of each operand in order (an empty one takes it away), the text of a ref, the lifelines it covers. Omit a field to keep it.',
+    z.object({ fragment_id: id, operator: z.enum(INTERACTION_OPERATORS).optional(), guards: z.array(z.string().trim().max(200)).max(50).optional(), text: short.optional(), covers: ids.optional() })),
+  delete_fragment: tool('Delete a combined fragment of the visible sequence diagram: its messages stay where they were. The change can be undone.',
+    z.object({ fragment_id: id })),
   set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: '
     + 'its subject is the box the view is inside, the use cases its parts, the actors outside) or none. A hint only: it picks the shapes '
     + 'offered first and the dialect export_diagram writes (Mermaid: a class diagram; PlantUML: that diagram), and never limits what the view holds.',
@@ -291,8 +332,9 @@ export const agentTools = {
     + 'Fix them with add_box (kind container) or edit_box.',
     z.object({ box_id: id, text: z.string().min(1).max(200_000) }), 'read'),
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
-    + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram; '
-    + 'as XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.',
+    + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram. '
+    + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
+    + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
     + 'thread on a box names it (box_id); a resolved one says who resolved it.', z.object({}), 'read'),

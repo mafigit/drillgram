@@ -38,6 +38,11 @@ import {
   viewType,
   composeDrift,
   workspaceSources,
+  combinedFragments,
+  fragmentAround,
+  interactionMessages,
+  isMessage,
+  placedMessages,
 } from '@drillgram/model'
 import type { Decision, Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
@@ -178,7 +183,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     const around = enclosingSwitch(ws, id)
     return {
       id, name, scope, title: viewTitle(ws, id),
-      kind: flow ? 'flow' : context !== undefined ? 'context' : 'view',
+      kind: flow ? 'flow' : of.interaction ? 'interaction' : context !== undefined ? 'context' : 'view',
       ...(context !== undefined && { context_of: context }),
       ...(notation && { notation }),
       ...(around && { enclosing: around.shown }),
@@ -230,6 +235,54 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
   /** A step as it is after a change, by its ID. */
   const stepNow = (id: string) => stepsOf(editor.view()).find((item) => item.id === id) ?? {}
 
+  /**
+   * A UML sequence diagram (J107) as an agent reads it: its lifelines by box, its messages in their
+   * rows (numbered, each with the fragment and operand it is in), its fragments outer ones first
+   * (each operand's guard and the messages directly in it).
+   */
+  function interactionOf(of: View) {
+    const interaction = of.interaction
+    if (!interaction) return undefined
+    return {
+      lifelines: interaction.lifelines.map((lifeline) => lifeline.object),
+      messages: placedMessages(interaction).map(({ message: m, number, fragment, operand }) => ({
+        id: m.id, number, kind: m.kind, from: m.from, to: m.to, text: m.text,
+        ...(m.operation && { operation: m.operation }), ...(m.connection && { relationship_id: m.connection }),
+        ...(fragment !== undefined && { fragment_id: fragment, operand: operand! + 1 }),
+      })),
+      fragments: combinedFragments(interaction).map((f) => ({
+        id: f.id, operator: f.operator,
+        operands: f.operands.map((operand) => ({ ...(operand.guard && { guard: operand.guard }), message_ids: operand.fragments.filter(isMessage).map((m) => m.id) })),
+        ...(f.text && { text: f.text }), ...(f.covers && { covers: f.covers }),
+        ...(fragmentAround(interaction, f.id) && { fragment_id: fragmentAround(interaction, f.id)!.id }),
+      })),
+    }
+  }
+  const interactionOpen = () => {
+    if (!view.interaction) throw new Error('Open a sequence diagram first (create_interaction, or open_view with its ID): messages and fragments belong to sequence diagrams.')
+    return view.interaction
+  }
+  const message = (id: string) => {
+    const found = interactionMessages(interactionOpen()).find((item) => item.id === id)
+    if (!found) throw new Error(`Unknown message on this sequence diagram: ${id}.`)
+    return found
+  }
+  const fragment = (id: string) => {
+    const found = combinedFragments(interactionOpen()).find((item) => item.id === id)
+    if (!found) throw new Error(`Unknown fragment on this sequence diagram: ${id}.`)
+    return found
+  }
+  const messageNow = (id: string) => interactionOf(editor.view())?.messages.find((item) => item.id === id) ?? {}
+  const fragmentNow = (id: string) => interactionOf(editor.view())?.fragments.find((item) => item.id === id) ?? {}
+  /** An operation a message names: one of its receiver's class, said with the ones there are when it is none. */
+  const operationOf = (receiver: string, operation: string | undefined) => {
+    if (!operation) return
+    const known = (box(receiver).uml?.operations ?? []).map((op) => op.name)
+    if (!known.includes(operation)) {
+      throw new Error(`Box ${receiver} has no operation ${operation}${known.length > 0 ? `: its operations are ${known.join(', ')}` : ': give it a UML class with operations first (edit_box uml)'}.`)
+    }
+  }
+
   switch (tool.name) {
     case 'read_diagram': {
       const placed = new Set(Object.keys(view.positions))
@@ -244,6 +297,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         attached: view.attached ?? {},
         connections: model.connections.filter(({ id }) => connections.has(id)),
         ...(view.flow && { flow: { style: flowStyle(view), steps: stepsOf(view, workspace) } }),
+        // A UML sequence diagram (J107).
+        ...(view.interaction && { interaction: interactionOf(view) }),
         key: keyNow(),
         // Not shown for brevity (J94).
         left_off: (view.leftOff ?? []).map((id) => ({ id, name: box(id).name })),
@@ -579,6 +634,81 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'delete_flow_step':
       step(tool.args.step_id)
       return commit({ type: 'flowStepRemoved', view: viewId, step: tool.args.step_id })
+    case 'create_interaction': {
+      const { name, inside_box_id: inside, lifeline_box_ids: lifelines } = tool.args
+      if (inside !== undefined) box(inside)
+      lifelines?.forEach(box)
+      const from = inside === undefined ? viewId : (findViewInside(workspace, inside)?.id ?? `inside-${inside}`)
+      const made = await commit({ type: 'interactionAdded', view: from, name, ...(lifelines && { lifelines }) }, () => ({
+        ...viewSummary(editor.workspace().views.at(-1)!),
+      }))
+      if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)
+      return made
+    }
+    case 'add_message': {
+      const { from, to, kind, text, operation, relationship_id: along, position, fragment_id: into, operand } = tool.args
+      const before = new Set(interactionMessages(interactionOpen()).map((item) => item.id))
+      box(from)
+      box(to)
+      operationOf(to, operation)
+      if (along !== undefined) relationship(along)
+      if (into !== undefined) {
+        const found = fragment(into)
+        if (!found.operands[(operand ?? 1) - 1]) throw new Error(`Fragment ${into} has ${found.operands.length} operands.`)
+      }
+      const result = await commit({
+        type: 'messageAdded', view: viewId, kind, from, to, text,
+        ...(operation && { operation }), ...(along && { connection: along }),
+        ...(position !== undefined && { position: position - 1 }),
+        ...(into !== undefined && { fragment: into, operand: (operand ?? 1) - 1 }),
+      }, () => interactionOf(editor.view())?.messages.find((item) => !before.has(item.id)) ?? {})
+      if (result.changed === false) throw new Error('That message cannot stand here: both its boxes must be able to stand on this sequence diagram.')
+      return result
+    }
+    case 'edit_message': {
+      const { message_id: id, kind, from, to, text, operation, relationship_id: along } = tool.args
+      const old = message(id)
+      if (from) box(from)
+      if (to) box(to)
+      operationOf(to ?? old.to, operation)
+      if (along) relationship(along)
+      for (const end of [from, to]) if (end !== undefined && !interactionOpen().lifelines.some((l) => l.object === end)) throw new Error(`Box ${end} is no lifeline here: add_message with it, or place_box, makes it one.`)
+      return commit({ type: 'messageEdited', view: viewId, message: id, kind, from, to, text, operation, connection: along }, () => messageNow(id))
+    }
+    case 'move_message':
+      message(tool.args.message_id)
+      return commit({ type: 'messageMoved', view: viewId, message: tool.args.message_id, position: tool.args.position - 1 }, () => messageNow(tool.args.message_id))
+    case 'delete_message':
+      message(tool.args.message_id)
+      return commit({ type: 'messageRemoved', view: viewId, message: tool.args.message_id })
+    case 'add_fragment': {
+      const { operator, operands, text, covers } = tool.args
+      const interaction = interactionOpen()
+      const before = new Set(combinedFragments(interaction).map((item) => item.id))
+      operands.forEach((operand) => operand.message_ids.forEach(message))
+      covers?.forEach((object) => {
+        if (!interaction.lifelines.some((l) => l.object === object)) throw new Error(`Box ${object} is no lifeline here.`)
+      })
+      const named = operands.flatMap((operand) => operand.message_ids)
+      if (new Set(named).size !== named.length) throw new Error('Name each message in one operand only.')
+      const result = await commit({
+        type: 'fragmentAdded', view: viewId, operator,
+        operands: operands.map((operand) => ({ ...(operand.guard && { guard: operand.guard }), messages: operand.message_ids })),
+        ...(text && { text }), ...(covers && { covers }),
+      }, () => interactionOf(editor.view())?.fragments.find((item) => !before.has(item.id)) ?? {})
+      if (result.changed === false) throw new Error('That fragment cannot be added: an operator other than ref needs operands, a ref a text.')
+      return result
+    }
+    case 'edit_fragment': {
+      const { fragment_id: id, operator, guards, text, covers } = tool.args
+      const old = fragment(id)
+      if (operator !== undefined && (operator === 'ref') !== (old.operator === 'ref')) throw new Error('A ref stays a ref, and nothing else becomes one: delete_fragment and add_fragment instead.')
+      if (guards && guards.length !== old.operands.length) throw new Error(`Give a guard for each of its ${old.operands.length} operands, in order.`)
+      return commit({ type: 'fragmentEdited', view: viewId, fragment: id, operator, guards, text, covers }, () => fragmentNow(id))
+    }
+    case 'delete_fragment':
+      fragment(tool.args.fragment_id)
+      return commit({ type: 'fragmentRemoved', view: viewId, fragment: tool.args.fragment_id })
     case 'set_flow_style':
       flowOpen()
       await commit({ type: 'flowStyleSet', view: viewId, style: tool.args.style })

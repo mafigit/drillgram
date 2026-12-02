@@ -1134,6 +1134,63 @@ export class DiagramEditor {
     await expect(form.getByRole('textbox', { name: 'Step text' })).toHaveValue('')
   }
 
+  /** Add a UML sequence diagram (J107) to the box that is open, beside its views; it opens. */
+  async newSequenceDiagram(name: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'New sequence diagram' }).click()
+    const form = this.page.getByRole('form', { name: 'New sequence diagram' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('button', { name: 'Add sequence diagram' }).click()
+    await expect(this.page.getByRole('complementary', { name: 'Sequence' })).toBeVisible()
+  }
+
+  /** The messages of the open sequence diagram on the canvas, top to bottom (J107). */
+  get interactionMessages(): Locator {
+    return this.canvas.getByTestId('interaction-message')
+  }
+
+  /** The messages of the open sequence diagram in the list beside the canvas, in their order. */
+  get messageList(): Locator {
+    return this.page.getByRole('list', { name: 'Messages' }).getByRole('listitem')
+  }
+
+  /** Add a message to the open sequence diagram, from lifeline to lifeline, of a kind ("Reply"). */
+  async addMessage(from: string, to: string, kind: string, text: string): Promise<void> {
+    const form = this.page.getByRole('form', { name: 'Add message' })
+    await form.getByRole('combobox', { name: 'From' }).selectOption({ label: from })
+    await form.getByRole('combobox', { name: 'To' }).selectOption({ label: to })
+    await form.getByRole('combobox', { name: 'Kind' }).selectOption({ label: kind })
+    await form.getByRole('textbox', { name: 'Message text' }).fill(text)
+    await form.getByRole('button', { name: 'Add message' }).click()
+    await expect(form.getByRole('textbox', { name: 'Message text' })).toHaveValue('')
+  }
+
+  /**
+   * Add a combined fragment (`alt`, `loop`, …) around messages of the open sequence diagram: an
+   * operand each, its guard and its messages as the list names them ("3. confirmed").
+   */
+  async addFragment(operator: string, operands: { guard?: string; messages: string[] }[]): Promise<void> {
+    const form = this.page.getByRole('form', { name: 'Add fragment' })
+    await form.getByRole('combobox', { name: 'Operator' }).selectOption(operator)
+    for (const [i, operand] of operands.entries()) {
+      if (i > 0) await form.getByRole('button', { name: 'Add operand' }).click()
+      if (operand.guard !== undefined) await form.getByRole('textbox', { name: `Guard ${i + 1}` }).fill(operand.guard)
+      const group = form.getByRole('group', { name: `Messages of operand ${i + 1}` })
+      for (const message of operand.messages) await group.getByRole('checkbox', { name: message }).check()
+    }
+    await form.getByRole('button', { name: 'Add fragment' }).click()
+  }
+
+  /** Drag a message of the open sequence diagram onto the row of another, by their texts. */
+  async dragMessage(text: string, ontoText: string): Promise<void> {
+    const from = await centre(this.interactionMessages.filter({ hasText: text }).getByTestId('message-label'))
+    const to = await centre(this.interactionMessages.filter({ hasText: ontoText }).getByTestId('message-label'))
+    await this.page.mouse.move(from.x, from.y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(from.x, (from.y + to.y) / 2, { steps: 4 })
+    await this.page.mouse.move(from.x, to.y + (to.y > from.y ? 4 : -4), { steps: 4 })
+    await this.page.mouse.up()
+  }
+
   /** Add a shape from a shape library to a free-form diagram. */
   async addShape(library: string, shape: string, text: string): Promise<Locator> {
     await this.page.getByRole('button', { name: 'Add shape' }).click()
@@ -1423,6 +1480,15 @@ export class DiagramEditor {
     const steps = 12
     const at = (step: number) => [{ x: start.x + (by.x * step) / steps, y: start.y + (by.y * step) / steps }]
     // A frame between two moves, as a hand makes them: the page answers a move before the next.
+    await this.touchGesture(Array.from({ length: steps + 1 }, (_, step) => at(step)), 20)
+  }
+
+  /** Drag something that is no card with one finger, from its middle to the middle of another, in small steps. */
+  async fingerDragTo(thing: Locator, onto: Locator): Promise<void> {
+    const start = await centre(thing)
+    const end = await centre(onto)
+    const steps = 12
+    const at = (step: number) => [{ x: start.x + ((end.x - start.x) * step) / steps, y: start.y + ((end.y - start.y) * step) / steps + (step === steps ? 4 : 0) }]
     await this.touchGesture(Array.from({ length: steps + 1 }, (_, step) => at(step)), 20)
   }
 

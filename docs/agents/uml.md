@@ -60,6 +60,13 @@ the third (J104) the use case diagram.
 | The ends of a relationship: triangles, diamonds, arrows, multiplicities | `canvas/umlEnds.ts`, `canvas/ConnectionEdge.vue` |
 | The use case diagram: an include's and an extend's keyword; its PlantUML | `uml/useCase.ts` (`umlLineKeyword`), `uml/plantumlUseCase.ts` |
 | Which card is drawn as a classifier, which in its own look (an actor that is a person, a use case) | `canvas/umlForm.ts` (`drawnAsClassifier`) |
+| A sequence diagram: the interaction, its changes and events, its view | `uml/interaction.ts`, `uml/interactionEvents.ts`, `uml/sequenceDiagram.ts` |
+| Where its heads, rows, activations and fragments stand | `uml/interactionLayout.ts` |
+| Its Mermaid (both ways), PlantUML and D2 | `uml/mermaidSequence.ts`, `uml/plantumlSequence.ts`, `uml/d2Sequence.ts` |
+| On the canvas, beside it, in the picture | `canvas/InteractionLayer.vue`, `InteractionPanel.vue`, `export/interactionSvg.ts` |
+
+An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
+drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.
 
 ## The use case diagram (J104)
 
@@ -83,9 +90,6 @@ the third (J104) the use case diagram.
   with no association to a use case; an association between two actors or two use cases; an
   include or an extend that does not join two use cases; an extension point on what is no
   extend.
-
-An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
-drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.
 
 ## XMI
 
@@ -176,3 +180,36 @@ deployment) writes it in PlantUML so:
 4. Its tests: the writer's exact text for a small diagram in `diagram/__tests__/plantuml.spec.ts`
    (or a spec of its own beside it), checked once with PlantUML itself, and its journey exports it.
 
+
+## The sequence diagram (J107)
+
+An interaction (`uml/interaction.ts`) is the view's own, as a flow is (J13): `View.interaction`
+on an added view in the notation `umlSequence`, made by `interactionAdded` (`create_interaction`).
+
+- **Lifelines are cards.** `Interaction.lifelines` lists boxes of the view, left to right; a box
+  added to the view is one, a card deleted there takes its lifeline and the messages to and from
+  it along (`keptInteractions`, run by `applyEvent` after every change, as the steps of a flow are
+  kept). So a lifeline is selected, deleted, dragged (to another column: `lifelineMoved`) and
+  touched as any card, and a message can name an operation of its box's class.
+- **What happens is a tree, as in UML.** `Interaction.fragments` holds, in order, messages and
+  combined fragments; each operand of a fragment holds its own. A message's row is its place when
+  the tree is read top down (`placedMessages`, `interactionMessages`); `moveMessage` puts it at a
+  row, where it joins the operand of the message it lands on. A `ref` is a fragment without
+  operands that names another interaction in `text`.
+- **Activations are derived** (`interactionLayout`): a synchronous call opens one on its receiver,
+  the receiver's reply closes it, a destroy closes all of its lifeline.
+- **A message's `connection` is optional** (a C4 flow's step must have one). `operation` is a name
+  only: the MCP tools refuse one the receiver's class lacks, the model keeps whatever it is given.
+- **Its own layout, not TALA's**: `uml/interactionLayout.ts`, pure, for the canvas
+  (`canvas/InteractionLayer.vue`, the heads are Vue Flow's cards) and the export (`Scene.lifelines`,
+  the messages as connectors, `Scene.interaction` drawn by `export/interactionSvg.ts`).
+- **Formats**: Mermaid's `sequenceDiagram` both ways (`uml/mermaidSequence.ts`, using what
+  `diagram/sequence.ts` writes for a flow); D2's `sequence_diagram` and PlantUML's sequence
+  diagram, written only (`uml/d2Sequence.ts`, `uml/plantumlSequence.ts`). `Diagram.interaction`
+  carries it, by the elements' ids; the import reads it into the sequence diagram that is open,
+  its participants the boxes of their names (`importInteraction`).
+
+For the slices that build on it: a communication diagram (UML 7/15) is the same interaction drawn
+another way, as a flow has two styles (J97); a timing diagram (UML 13/15) puts its bands where
+`interactionLayout` puts the columns; an interaction overview (UML 14/15) gives a `ref` the id of
+the view whose interaction it names. An interaction is addressed by the id of its view.

@@ -880,6 +880,77 @@ test('J7 An agent draws a UML use case diagram: an actor, use cases in their sub
   }
 })
 
+test('J7 An agent draws a UML sequence diagram: lifelines, messages, an alt fragment, and moves and deletes them', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const customer = await call('add_box', { name: 'Customer', kind: 'person' })
+    const shop = await call('add_box', { name: 'Shop', uml: { metaclass: 'Class', operations: [{ name: 'placeOrder' }] } })
+    // A message needs a sequence diagram open.
+    const early = await client.callTool({ name: 'add_message', arguments: { from: customer.id, to: shop.id, kind: 'sync', text: 'placeOrder()' } })
+    expect(early.isError).toBe(true)
+    expect(JSON.stringify(early.content)).toContain('create_interaction')
+
+    const made = await call('create_interaction', { name: 'Checkout', lifeline_box_ids: [customer.id, shop.id] })
+    expect(made).toMatchObject({ name: 'Checkout', kind: 'interaction', notation: 'umlSequence' })
+    await expect(page.getByRole('complementary', { name: 'Sequence' })).toBeVisible()
+    // A box added to a sequence diagram is a lifeline of it.
+    const order = await call('add_box', { name: 'Order', kind: 'container' })
+    const placed = await call('add_message', { from: customer.id, to: shop.id, kind: 'sync', text: 'placeOrder()', operation: 'placeOrder' })
+    expect(placed).toMatchObject({ number: 1, kind: 'sync', from: customer.id, to: shop.id, operation: 'placeOrder' })
+    // An operation the receiver has not got is refused, with the ones it has.
+    const unknown = await client.callTool({ name: 'add_message', arguments: { from: customer.id, to: shop.id, kind: 'sync', text: 'pay()', operation: 'pay' } })
+    expect(unknown.isError).toBe(true)
+    expect(JSON.stringify(unknown.content)).toContain('placeOrder')
+    const created = await call('add_message', { from: shop.id, to: order.id, kind: 'create', text: 'new' })
+    const yes = await call('add_message', { from: shop.id, to: customer.id, kind: 'reply', text: 'confirmed' })
+    const no = await call('add_message', { from: shop.id, to: customer.id, kind: 'reply', text: 'refused' })
+    const alt = await call('add_fragment', { operator: 'alt', operands: [{ guard: 'paid', message_ids: [yes.id] }, { guard: 'else', message_ids: [no.id] }] })
+    expect(alt).toMatchObject({ operator: 'alt', operands: [{ guard: 'paid', message_ids: [yes.id] }, { guard: 'else', message_ids: [no.id] }] })
+    const messages = editor.interactionMessages
+    await expect(messages).toHaveText(['placeOrder()', 'new', 'confirmed', 'refused'])
+    await expect(editor.canvas.getByTestId('fragment-guard')).toHaveText(['[paid]', '[else]'])
+    await call('edit_fragment', { fragment_id: alt.id, guards: ['paid in full', 'else'] })
+    await expect(editor.canvas.getByTestId('fragment-guard')).toHaveText(['[paid in full]', '[else]'])
+
+    expect(await call('move_message', { message_id: created.id, position: 1 })).toMatchObject({ number: 1 })
+    await call('edit_message', { message_id: created.id, text: 'new(customer)' })
+    await call('delete_message', { message_id: no.id })
+    await expect(messages).toHaveText(['new(customer)', 'placeOrder()', 'confirmed'])
+    expect(await call('read_diagram')).toMatchObject({
+      view: { id: made.id, kind: 'interaction', notation: 'umlSequence' },
+      interaction: {
+        lifelines: [customer.id, shop.id, order.id],
+        messages: [
+          { id: created.id, number: 1, kind: 'create', text: 'new(customer)' },
+          { id: placed.id, number: 2, operation: 'placeOrder' },
+          { id: yes.id, number: 3, fragment_id: alt.id, operand: 1 },
+        ],
+        fragments: [{ id: alt.id, operator: 'alt', operands: [{ guard: 'paid in full', message_ids: [yes.id] }, { guard: 'else', message_ids: [] }] }],
+      },
+    })
+    const mermaid = await call('export_diagram', { format: 'mermaid' })
+    expect(mermaid.text).toContain('sequenceDiagram')
+    expect(mermaid.text).toContain('alt paid in full')
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml.text).toContain('Customer -> Shop : placeOrder()')
+
+    // The fragment goes, its messages stay where they were.
+    await call('delete_fragment', { fragment_id: alt.id })
+    await expect(editor.canvas.getByTestId('interaction-fragment')).toHaveCount(0)
+    await expect(messages).toHaveCount(3)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent reads a diagram\'s type, title and key, and says what an entry of the key means', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

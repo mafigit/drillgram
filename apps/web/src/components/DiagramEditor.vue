@@ -113,6 +113,11 @@ import {
   driftView,
   linkedFrom,
   workspaceSources,
+  combinedFragments,
+  fragmentName,
+  interactionLayout,
+  placedMessages,
+  SELF_MESSAGE,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, Size, UmlClassifier, UmlConnection, ViewGroup, WorkspaceEvent } from '@drillgram/model'
@@ -163,6 +168,10 @@ import ModelTree from './ModelTree.vue'
 import { sequenceLayout } from './canvas/sequenceLayout'
 import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
+import InteractionPanel from './InteractionPanel.vue'
+import type { ShownFragment, ShownMessage } from './InteractionPanel.vue'
+import InteractionLayer from './canvas/InteractionLayer.vue'
+import type { InteractionItem } from './canvas/InteractionLayer.vue'
 import type { ShownStep } from './FlowSteps.vue'
 import GroupForm from './GroupForm.vue'
 import type { Found } from './ObjectSearch.vue'
@@ -418,6 +427,103 @@ const sequence = computed(() => {
     labelSize,
   )
 })
+
+// A UML sequence diagram (J107): a view whose cards are lifelines, drawn side by side as their
+// heads with the messages and combined fragments under them (`interactionLayout`). The list
+// beside the canvas adds and changes messages and fragments; on the canvas a lifeline is dragged
+// to another column, a message to another row, and a message or a fragment is selected and
+// deleted. Every change is an event, so undo, the history and a shared session know it.
+/** Whether the open view is a sequence diagram. */
+const interactionView = computed(() => view.value.interaction !== undefined)
+/** The open sequence diagram laid out: worked out from the workspace, never kept. */
+const interactionLaid = computed(() => {
+  const interaction = view.value.interaction
+  if (!interaction) return undefined
+  const lifelines = interaction.lifelines.filter((l) => Object.hasOwn(view.value.positions, l.object))
+  return interactionLayout({ lifelines: lifelines.map((l) => ({ id: l.object, size: cardSize(view.value, l.object) })), interaction }, labelSize)
+})
+/** The message or fragment selected on the canvas, which Delete deletes. */
+const interactionSelected = ref<InteractionItem>()
+watch(viewId, () => (interactionSelected.value = undefined))
+watch(interactionLaid, (laid) => {
+  const item = interactionSelected.value
+  if (!item || !laid) return
+  const there = item.type === 'message' ? laid.messages.some((m) => m.id === item.id) : laid.fragments.some((f) => f.id === item.id)
+  if (!there) interactionSelected.value = undefined
+})
+function selectInteractionItem(item: InteractionItem | undefined) {
+  interactionSelected.value = item
+  // One selection at a time: a selected card would else be deleted with it.
+  if (item && nodes.value.some((node) => node.selected)) nodes.value = nodes.value.map((node) => (node.selected ? { ...node, selected: false } : node))
+}
+function removeInteractionItem() {
+  const item = interactionSelected.value
+  if (!item || locked.value) return
+  interactionSelected.value = undefined
+  dispatch(item.type === 'message' ? { type: 'messageRemoved', view: viewId.value, message: item.id } : { type: 'fragmentRemoved', view: viewId.value, fragment: item.id })
+}
+const interactionPanel = ref<InstanceType<typeof InteractionPanel>>()
+const lifelineNames = computed(() => Object.fromEntries(workspace.value.model.objects.map((o) => [o.id, o.name])))
+const shownLifelines = computed(() => (view.value.interaction?.lifelines ?? []).map((l) => ({ id: l.object, name: objectName(l.object) })))
+const shownMessages = computed<ShownMessage[]>(() => {
+  const interaction = view.value.interaction
+  if (!interaction) return []
+  const fragments = new Map(combinedFragments(interaction).map((f) => [f.id, f]))
+  return placedMessages(interaction).map(({ message, number, fragment, operand }) => {
+    const around = fragment === undefined ? undefined : fragments.get(fragment)
+    const guard = around && operand !== undefined ? around.operands[operand]?.guard : undefined
+    return {
+      id: message.id,
+      number,
+      kind: message.kind,
+      from: message.from,
+      to: message.to,
+      text: message.text,
+      ...(message.operation && { operation: message.operation }),
+      ends: `${objectName(message.from)} to ${objectName(message.to)}`,
+      ...(around && { within: `${fragmentName(around)}${guard ? ` [${guard}]` : ''}` }),
+    }
+  })
+})
+const shownFragments = computed<ShownFragment[]>(() =>
+  combinedFragments(view.value.interaction ?? { lifelines: [], fragments: [] }).map((f) => ({
+    id: f.id,
+    name: fragmentName(f),
+    operator: f.operator,
+    guards: f.operands.map((operand) => operand.guard),
+  })),
+)
+/** What a message to each lifeline can call: the operations of its box's class. */
+const lifelineOperations = computed(() =>
+  Object.fromEntries(shownLifelines.value.map((l) => [l.id, (workspace.value.model.objects.find((o) => o.id === l.id)?.uml?.operations ?? []).map((op) => op.name)])),
+)
+function addInteraction(name: string) {
+  const before = new Set(workspace.value.views.map((v) => v.id))
+  dispatch({ type: 'interactionAdded', view: viewId.value, name })
+  const made = workspace.value.views.find((v) => !before.has(v.id))
+  if (made) router.push(viewPath(made.id, ROOT_VIEW_ID))
+}
+/** A lifeline let go after a drag: it takes the column nearest to where it was let go. */
+function dropLifeline(id: string, x: number) {
+  const laid = interactionLaid.value
+  if (!laid) return
+  const middle = x + cardSize(view.value, id).width / 2
+  const others = laid.lifelines.filter((line) => line.id !== id)
+  const position = others.filter((line) => line.x < middle).length
+  if (position !== laid.order.indexOf(id)) dispatch({ type: 'lifelineMoved', view: viewId.value, object: id, position })
+}
+/** A sequence diagram read from a file (J107): into the one that is open, else said why not. */
+async function bringInteraction(diagram: Diagram, signal?: AbortSignal) {
+  if (!interactionView.value) {
+    throw new Error('This is a sequence diagram: open a sequence diagram ("New sequence diagram" beside the tabs) and import it there.')
+  }
+  const was = store.workspace.value
+  signal?.throwIfAborted()
+  const event: WorkspaceEvent = { type: 'diagramImported', view: viewId.value, diagram }
+  const saved = signal ? store.dispatchSaved(event) : dispatch(event)
+  if (store.workspace.value === was) throw new Error('Nothing of this sequence diagram could be brought here.')
+  if (saved && !(await saved)) throw new Error('Drillgram could not save the imported diagram.')
+}
 
 function addFlow(name: string) {
   const before = new Set(workspace.value.views.map((v) => v.id))
@@ -1037,6 +1143,11 @@ function onConnect(connection: Connection) {
     if (connection.source !== connection.target) pickStep(connection.source, connection.target)
     return
   }
+  // On a sequence diagram (J107) a drawn line picks the lifelines of the next message.
+  if (interactionView.value) {
+    void interactionPanel.value?.pick(connection.source, connection.target)
+    return
+  }
   // Refused: say why at once, a drag that ends in nothing looks like a fault.
   if (!connectable(workspace.value, viewId.value, connection.source, connection.target)) {
     if (framed.value && connection.source !== connection.target) {
@@ -1290,8 +1401,9 @@ function rebuildNodes() {
     .map((object) => ({
       id: object.id,
       type: 'object',
-      // As a sequence diagram (J97) the cards stand where the sequence puts them, and stay there.
-      position: { ...(sequence.value?.cards[object.id] ?? view.value.positions[object.id]!) },
+      // As a sequence diagram (J97) the cards stand where the sequence puts them, and stay there;
+      // a lifeline's head (J107) where its column is, dragged only to another column.
+      position: { ...(sequence.value?.cards[object.id] ?? interactionLaid.value?.cards[object.id] ?? view.value.positions[object.id]!) },
       ...(sequence.value?.cards[object.id] && { draggable: false }),
       // A known size: Vue Flow need not measure the card before it shows it. Most cards are
       // CARD; one that "Arrange" made larger for its connections has its own.
@@ -1328,7 +1440,7 @@ function rebuildNodes() {
       },
     }))
 }
-watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup, locked, sequence], rebuildNodes, { immediate: true })
+watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup, locked, sequence, interactionLaid], rebuildNodes, { immediate: true })
 
 // The boundary: inside an object (a system's Container diagram, a container's Component diagram)
 // the object itself is not a card but a frame around its parts, with its name on it, as C4 draws
@@ -1952,6 +2064,8 @@ function notesAlong(moved: readonly { id: string; position: Point }[]) {
 }
 
 function onNodeDrag({ node, nodes: moved }: NodeDragEvent) {
+  // A lifeline's head (J107) goes to a column when it is let go: no place on the grid to show.
+  if (interactionView.value && !isNoteCard(node.id)) return
   notesAlong(moved)
   noteOver.value = moved.length === 1 && isNoteCard(node.id) ? cardUnderNote(node.id, node.position) : undefined
   // The preview is for one card; several dragged together each land on their own, and only
@@ -1976,9 +2090,15 @@ function onNodeDragStop({ nodes: moved }: NodeDragEvent) {
   drag.value = undefined
   groupDrag.value = undefined
   noteOver.value = undefined
+  const [only] = moved
+  // A lifeline's head (J107): its column changes, or it goes back.
+  if (interactionView.value && only && !isNoteCard(only.id)) {
+    if (moved.length === 1) dropLifeline(only.id, only.position.x)
+    rebuildNodes()
+    return
+  }
   // A sticky note let go over a card sticks on it, right there (J69). One that is stuck stays
   // stuck wherever it is moved: its pin takes it off.
-  const [only] = moved
   if (moved.length === 1 && only && isNoteCard(only.id)) {
     const on = cardUnderNote(only.id, only.position)
     if (on !== undefined && on !== view.value.attached?.[only.id]) {
@@ -2066,7 +2186,7 @@ function resizeCardTo(objectId: string, box: Point & Size) {
 // stay where they are as a group, and move aside as one when a card that stays is in the way.
 const arrangeSome = computed(() => selected.value.length > 1)
 // A sequence diagram lays itself out (J97).
-const canArrange = computed(() => engine.value !== undefined && Object.keys(view.value.positions).length > 1 && !sequenceStyle.value)
+const canArrange = computed(() => engine.value !== undefined && Object.keys(view.value.positions).length > 1 && !sequenceStyle.value && !interactionView.value)
 const arranging = ref<'thinking' | 'gliding'>()
 // Why a press changed nothing ("Arrange" found no layout, a connection is not drawn here) is said
 // on an error card (composables/useErrors.ts). The cards are about the diagram as it was: they
@@ -2287,6 +2407,7 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
   if (boxIds && boxIds.length < 2) throw new Error('Choose at least two boxes to arrange a selection.')
   if (!canArrange.value || arranging.value) {
     if (signal && sequenceStyle.value) throw new Error('A flow drawn as a sequence lays itself out: set_flow_style collaboration to arrange its cards.')
+    if (signal && interactionView.value) throw new Error('A sequence diagram lays itself out: its lifelines stand in their order, its messages in theirs.')
     if (signal) throw new Error('Arrange needs a diagram with cards and an idle layout engine.')
     return
   }
@@ -2380,6 +2501,8 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
 // it out on its own first (in the background, as "Arrange"), and the block goes right of the cards
 // that are there, on the first free place.
 async function bringDiagram(diagram: Diagram, signal?: AbortSignal) {
+  // A sequence diagram (J107) goes into the one that is open: its participants are boxes, its messages its own.
+  if (diagram.interaction) return bringInteraction(diagram, signal)
   const asked = { workspace: workspace.value, view: viewId.value }
   // What comes onto this diagram: the elements that stand inside no other of the file (a
   // flowchart's subgraphs hold the rest, each on the diagram inside its box).
@@ -2645,6 +2768,10 @@ function frameLines(frame: Box): Box[] {
 
 /** Where the labels of the lines are drawn, the lines to the frame's too: a fit shows them whole (J13). */
 const labelBoxes = computed<Box[]>(() => [
+  // A UML sequence diagram (J107): its labels, its lifelines and its fragments.
+  ...(interactionLaid.value?.messages.map((m) => m.labelBox) ?? []),
+  ...(interactionLaid.value?.lifelines.map((line) => ({ x: line.x, y: line.top, width: 1, height: line.bottom - line.top })) ?? []),
+  ...(interactionLaid.value?.fragments.map((fragment) => fragment.box) ?? []),
   // A sequence diagram (J97): its labels, and its lifelines, which reach below the cards.
   ...(sequence.value?.messages.map((m) => m.labelBox) ?? []),
   ...(sequence.value?.lifelines.map((line) => ({ x: line.x, y: line.top, width: 1, height: line.bottom - line.top })) ?? []),
@@ -2853,7 +2980,7 @@ const cornerTaken = computed(
 // into a newly opened diagram under it counts as out of sight: the view then fits itself.
 // On a flow (J13) the list of its steps takes that corner.
 const minimapShown = computed(
-  () => nodes.value.length > 0 && !cornerTaken.value && !flowView.value,
+  () => nodes.value.length > 0 && !cornerTaken.value && !flowView.value && !interactionView.value,
 )
 // The history, the comments and the hints take the corner of "Where used" (J88); a box that is gone takes its panel along.
 watch([showHistory, showComments, showHints, usagesShown], ([history, comments, hints, usages]) => {
@@ -2883,9 +3010,9 @@ watch([showHistory, showComments, showHints, usagesOf, showTags, driftOf], (now)
   if (now.some(Boolean)) showDecisions.value = false
 })
 /** The list of a flow's steps with the space around it, in px of the screen, as it is now: as the minimap's room. */
-const flowStepsSize = useElementSize(() => flowSteps.value?.$el as HTMLElement | undefined, undefined, { box: 'border-box' })
+const flowStepsSize = useElementSize(() => (flowSteps.value ?? interactionPanel.value)?.$el as HTMLElement | undefined, undefined, { box: 'border-box' })
 const flowStepsRoom = computed(() => {
-  const element = flowSteps.value?.$el as HTMLElement | undefined
+  const element = (flowSteps.value ?? interactionPanel.value)?.$el as HTMLElement | undefined
   if (!element || flowStepsSize.width.value === 0) return undefined
   // It stands at the right, 12 px in, and as far down as its top.
   return { width: flowStepsSize.width.value + 24, height: element.offsetTop + flowStepsSize.height.value + 12 }
@@ -3074,7 +3201,9 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   } else if (event.altKey) {
     return
   } else if (key === 'delete' || key === 'backspace') {
-    removeSelected()
+    // A message or fragment of a sequence diagram (J107), else the selected cards.
+    if (interactionSelected.value) removeInteractionItem()
+    else removeSelected()
   } else if (key === 'a') {
     // The same as the button: canvas/shortcuts.ts lists the keys for the legend.
     void arrange()
@@ -3095,8 +3224,9 @@ function viewerFile(): DiagramFile {
 
 function exportScene(): Scene {
   // As the canvas draws it: a sequence diagram's cards where the sequence puts them (J97).
-  const box = (id: string): Box => ({ ...(sequence.value?.cards[id] ?? view.value.positions[id]!), ...cardSize(view.value, id) })
+  const box = (id: string): Box => ({ ...(sequence.value?.cards[id] ?? interactionLaid.value?.cards[id] ?? view.value.positions[id]!), ...cardSize(view.value, id) })
   const told = sequence.value
+  const laid = interactionLaid.value
   const connectors = links.value.flatMap((link): SceneConnector[] => {
     if (!Object.hasOwn(view.value.positions, link.from) || !Object.hasOwn(view.value.positions, link.to)) return []
     const [from, to] = [box(link.from), box(link.to)]
@@ -3125,6 +3255,28 @@ function exportScene(): Scene {
       ...(message.reply && { line: 'dashed' as const }),
     })
   }
+  // A UML sequence diagram's messages (J107): a reply and a create dashed; one to itself a loop.
+  for (const message of laid?.messages ?? []) {
+    const points =
+      message.direction === 'self'
+        ? [
+            { x: message.x1, y: message.y },
+            { x: message.x1 + SELF_MESSAGE.width, y: message.y },
+            { x: message.x1 + SELF_MESSAGE.width, y: message.y + SELF_MESSAGE.height },
+            { x: message.x1, y: message.y + SELF_MESSAGE.height },
+          ]
+        : [
+            { x: message.x1, y: message.y },
+            { x: message.x2, y: message.y },
+          ]
+    connectors.push({
+      path: `M ${points.map((p) => `${p.x} ${p.y}`).join(' L ')}`,
+      points,
+      label: message.text,
+      labelAt: { x: message.labelBox.x + message.labelBox.width / 2, y: message.labelBox.y + message.labelBox.height / 2 },
+      ...((message.kind === 'reply' || message.kind === 'create') && { line: 'dashed' as const }),
+    })
+  }
   for (const link of boundaryLinks.value) {
     connectors.push({ path: link.path, points: [], label: link.label || undefined, labelAt: { x: link.labelX, y: link.labelY }, toFrame: true })
   }
@@ -3137,6 +3289,10 @@ function exportScene(): Scene {
     connectors,
     tethers: tethers.value.map(({ from, to }) => ({ from, to })),
     ...(told && { lifelines: told.lifelines.map(({ x, top, bottom }) => ({ x, top, bottom })) }),
+    ...(laid && {
+      lifelines: laid.lifelines.map(({ x, top, bottom }) => ({ x, top, bottom })),
+      interaction: { fragments: laid.fragments, activations: laid.activations, destroyed: laid.lifelines.filter((l) => l.destroyed).map((l) => ({ x: l.x, y: l.bottom })) },
+    }),
     boundary: boundary.value,
     ...(enclosure.value && {
       enclosing: { name: enclosure.value.name, kind: enclosure.value.kind, x: enclosure.value.x, y: enclosure.value.y, width: enclosure.value.width, height: enclosure.value.height },
@@ -3186,9 +3342,17 @@ const diagramKey = computed((): DiagramKey => {
     external: cards.some((card) => card.external),
     relationships: lines.some((link) => !link.uml),
     steps: flowView.value && (links.value.length > 0 || (sequence.value?.messages.length ?? 0) > 0),
-    // A flow drawn as a sequence (J97): replies dashed, a lifeline from each card.
-    replies: sequence.value?.messages.some((m) => m.reply) ?? false,
-    lifelines: (sequence.value?.lifelines.length ?? 0) > 0,
+    // A flow drawn as a sequence (J97): replies dashed, a lifeline from each card; and a UML
+    // sequence diagram (J107), whose messages, activations and fragments say more.
+    replies: (sequence.value?.messages.some((m) => m.reply) ?? false) || (interactionLaid.value?.messages.some((m) => m.kind === 'reply') ?? false),
+    lifelines: (sequence.value?.lifelines.length ?? 0) > 0 || (interactionLaid.value?.lifelines.length ?? 0) > 0,
+    ...(interactionLaid.value && {
+      interaction: {
+        messages: (['sync', 'async', 'create', 'destroy'] as const).filter((kind) => interactionLaid.value!.messages.some((m) => m.kind === kind)),
+        activations: interactionLaid.value.activations.length > 0,
+        fragments: interactionLaid.value.fragments.length > 0,
+      },
+    }),
     // Gathered from other workspaces (J99): a card says where from.
     linked: cards.some((card) => card.linkedFrom !== undefined),
     // The badge of decisions on a card (J101).
@@ -3474,10 +3638,10 @@ const umlKey = computed(() => {
               >{{ heading.type }}<span class="sr-only">: </span></span>
               <span data-testid="view-scope">{{ heading.box }}<span v-if="heading.view" class="sr-only">{{ heading.view }}</span></span>
             </h2>
-            <ViewTabs :views="views" :current="viewId" :locked="locked" @add="addView" @add-flow="addFlow" @rename="renameView" @remove="removeView" />
+            <ViewTabs :views="views" :current="viewId" :locked="locked" @add="addView" @add-flow="addFlow" @add-interaction="addInteraction" @rename="renameView" @remove="removeView" />
             <!-- A flow tells steps, in no notation of its own. A button no wider than its icon
                  until a notation is picked: the row stays short and covers no more of the canvas. -->
-            <Popover v-if="!flowView" v-model:open="notationOpen">
+            <Popover v-if="!flowView && !interactionView" v-model:open="notationOpen">
               <PopoverTrigger as-child>
                 <Button
                   variant="ghost"
@@ -3499,7 +3663,7 @@ const umlKey = computed(() => {
                   @change="setNotation(($event.target as HTMLSelectElement).value)"
                 >
                   <option value="">Any shapes</option>
-                  <option v-for="one in VIEW_NOTATIONS" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
+                  <option v-for="one in VIEW_NOTATIONS.filter((n) => n !== 'umlSequence')" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
                 </select>
                 <p class="text-muted-foreground text-xs">
                   A hint: it picks the shapes "Add shape" offers first and how the export writes the view. Any shape still goes anywhere.
@@ -3552,7 +3716,7 @@ const umlKey = computed(() => {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !cornerTaken ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :open-whole="openWhole">
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : (flowView || interactionView) && !cornerTaken ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :open-whole="openWhole">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->
@@ -3749,6 +3913,16 @@ const umlKey = computed(() => {
                   <span v-if="boundary.instances" class="text-muted-foreground font-mono text-xs font-semibold">x{{ boundary.instances }}</span>
                 </p>
               </div>
+              <!-- A UML sequence diagram (J107): its fragments, lifelines, activations and messages. -->
+              <InteractionLayer
+                v-if="interactionLaid"
+                :layout="interactionLaid"
+                :names="lifelineNames"
+                :selected="interactionSelected"
+                :locked="locked"
+                @select="selectInteractionItem"
+                @move-message="(message: string, position: number) => dispatch({ type: 'messageMoved', view: viewId, message, position })"
+              />
               <!-- A flow as a sequence diagram (J97): a dashed lifeline down from each card, and
                    each step a horizontal arrow from lifeline to lifeline, its label over it. -->
               <template v-if="sequence">
@@ -3955,6 +4129,24 @@ const umlKey = computed(() => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <!-- The messages and fragments of a sequence diagram (J107), where a flow's steps stand. -->
+      <InteractionPanel
+        v-if="interactionView && !cornerTaken"
+        ref="interactionPanel"
+        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        :lifelines="shownLifelines"
+        :messages="shownMessages"
+        :fragments="shownFragments"
+        :operations="lifelineOperations"
+        :locked="locked"
+        @add="(message) => dispatch({ type: 'messageAdded', view: viewId, ...message })"
+        @edit="(message: string, changes) => dispatch({ type: 'messageEdited', view: viewId, message, ...changes })"
+        @move="(message: string, position: number) => dispatch({ type: 'messageMoved', view: viewId, message, position })"
+        @remove="(message: string) => dispatch({ type: 'messageRemoved', view: viewId, message })"
+        @add-fragment="(operator, operands, text) => dispatch({ type: 'fragmentAdded', view: viewId, operator, operands, ...(text && { text }) })"
+        @edit-fragment="(fragment: string, guards: string[]) => dispatch({ type: 'fragmentEdited', view: viewId, fragment, guards })"
+        @remove-fragment="(fragment: string) => dispatch({ type: 'fragmentRemoved', view: viewId, fragment })"
+      />
       <!-- The steps of a flow (J13), in the corner the history and the comments take when they are open. -->
       <FlowSteps
         v-if="flowView && !cornerTaken"

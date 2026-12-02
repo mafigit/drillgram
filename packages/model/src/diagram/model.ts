@@ -1,6 +1,8 @@
 import type { C4Level } from '../index'
 import { isViewNotation, umlConnectionProblem, umlElementProblem } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
+import { interactionProblem } from '../uml/interaction'
+import type { Interaction } from '../uml/interaction'
 
 /**
  * The shape of an object. `box` is the plain shape of the Basic library; `person` to `component`
@@ -382,6 +384,8 @@ export interface Diagram {
   enclosing?: Boundary
   /** The notation of the view it was written from (a UML class diagram): the dialect a format writes it in. */
   notation?: ViewNotation
+  /** A sequence diagram's interaction (J107): its lifelines and messages by the ids of the elements. */
+  interaction?: Interaction
 }
 
 export class DiagramFormatError extends Error {
@@ -460,6 +464,10 @@ export function validateDiagram(diagram: Diagram): void {
   }
   if (diagram.notation !== undefined && !isViewNotation(diagram.notation)) {
     throw new DiagramFormatError(`Unknown notation: ${String(diagram.notation)}`)
+  }
+  if (diagram.interaction !== undefined) {
+    const problem = interactionProblem(diagram.interaction, ids)
+    if (problem) throw new DiagramFormatError(`The interaction ${problem}`)
   }
   const boundary = diagram.boundary
   if (boundary) {

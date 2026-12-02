@@ -2118,7 +2118,8 @@ Test: `apps/web/e2e/j88-where-used.spec.ts`
 Expected: "Where used" (MagicDraw's "Used by / Depends on") is in the menu "More actions" on the
 card of every box (with tags, leaving a card off, Docker Compose and System Context, so that the
 card's buttons keep one row), whatever
-its kind, also when the workspace is locked. It opens a panel in the top right corner, "Where
+its kind, also when the workspace is locked. Opened on a card under the pointer, not selected, the
+menu stays where it opened while the pointer leaves the card for it. It opens a panel in the top right corner, "Where
 used: API", with four lists. **Views**: every view the box stands on, as itself, as a card around
 another box's frame, deployed in a node, or through the box that holds it where one of its
 connections is drawn one level up; flows are not among them: "Online Shop" and "Online Shop:

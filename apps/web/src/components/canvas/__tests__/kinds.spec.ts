@@ -15,7 +15,7 @@ describe('the search for shapes', () => {
 
   it('finds a shape by what it is for, and every shape of a library by the library', () => {
     expect(found('role')).toEqual(['C4: Person'])
-    expect(found('actor')).toEqual(['Code: Swift actor', 'C4: Person'])
+    expect(found('actor')).toEqual(['Code: Swift actor', 'UML: Actor', 'C4: Person'])
     expect(found('c4')).toEqual(['C4: Person', 'C4: Software System', 'C4: Container', 'C4: Component', 'C4: Infrastructure Node', 'C4: Deployment Node'])
   })
 

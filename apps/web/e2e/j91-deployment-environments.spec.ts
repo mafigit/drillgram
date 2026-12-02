@@ -110,6 +110,8 @@ test('J91 The same containers are deployed in Development and in Live, each draw
   await tab('Live').click()
   const mermaid = await readFile(await (await editor.exportAs('Mermaid')).path(), 'utf8')
   expect(mermaid).toMatch(/^C4Deployment\n/)
+  // Titled as every diagram is (J93): its type and scope.
+  expect(mermaid).toContain('title Deployment View: Overview - Live')
   expect(mermaid).toContain('  Deployment_Node(AmazonWebServices, "Amazon Web Services", "AWS") {\n    Deployment_Node(Fargate, "Fargate", "AWS Fargate") {\n      Container(Backend, "Backend", "Java")\n    }')
   expect(mermaid).toContain('    System_Ext(CoreBankingSystem, "Core Banking System")')
   expect(mermaid).toContain('  Rel(Backend, Database, "Reads from and writes to", "SQL")')

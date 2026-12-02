@@ -225,7 +225,8 @@ describe('a deployment diagram written as Mermaid', () => {
     const diagram = deploymentDiagramOfView(ws, 'view-2')!
     expect(diagram).toEqual({
       level: 'deployment',
-      title: 'Overview: Live',
+      // The C4 title, as every other diagram writes it (J93).
+      title: 'Deployment View: Overview - Live',
       elements: [
         { id: 'AmazonWebServices', kind: 'deploymentNode', name: 'Amazon Web Services', technology: 'AWS' },
         { id: 'Fargate', kind: 'deploymentNode', name: 'Fargate', technology: 'AWS Fargate', inside: 'AmazonWebServices' },

@@ -1143,13 +1143,15 @@ export function removeCards(ws: Workspace, viewId: string, objectIds: readonly s
  * Whether a card can be left off a view, not shown for brevity (J94): a card the diagram brings by
  * itself. On the Overview's first view a box that stands in no other (but an infrastructure or a
  * deployment node, which nothing brings, J82, J83); on any view inside a box a card from outside
- * its frame. Not a part of the opened box, which keeps its delete, and nothing on a flow, where
- * Delete takes any card off.
+ * its frame; on a System Context view (J95) any card but its own box. Not a part of the opened box,
+ * which keeps its delete, and nothing on a flow, where Delete takes any card off.
  */
 export function canLeaveOff(ws: Workspace, viewId: string, objectId: string): boolean {
   const view = findView(ws, viewId)
   const object = ws.model.objects.find((o) => o.id === objectId)
   if (!view || !object || view.flow || !isPlaced(view, objectId)) return false
+  // A System Context view (J95): any card but its own box, which the view is about.
+  if (view.context !== undefined) return objectId !== view.context
   if (view.scope === undefined) {
     return view.name === undefined && object.parent === undefined && !isInfrastructureNode(object) && !isDeploymentNode(object)
   }
@@ -1744,6 +1746,8 @@ function withContext(ws: Workspace, view: View): Workspace {
     if (chain.length === 0 || chain.some((o) => isInfrastructureNode(o) || isDeploymentNode(o))) continue
     const standing = chain.find((o) => isPlaced(view, o.id))
     const top = chain.at(-1)!.id
+    // A card the view leaves off, not shown for brevity, it never brings again (J94).
+    if (!standing && view.leftOff?.includes(top)) continue
     wanted.add(standing?.id ?? top)
     if (!standing && !above.includes(top) && !below.includes(top)) row.push(top)
   }

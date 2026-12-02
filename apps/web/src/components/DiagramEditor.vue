@@ -2760,13 +2760,14 @@ const selectedGrouped = computed(() => selected.value.some((id) => view.value.gr
 const deleting = ref<{ cards: string[]; title: string; text: string }>()
 
 // Inside a box a card from outside its frame is not deleted there: Delete offers to leave it off
-// this view, not shown for brevity (J94). Parts selected with it are deleted after.
+// this view, not shown for brevity (J94); so does a neighbour on a System Context view (J95), which
+// would come back by itself. Parts selected with it are deleted after.
 const leaving = ref<{ cards: string[]; rest: string[]; title: string }>()
 
 function removeSelected() {
   const cards = selected.value
   if (cards.length === 0 || locked.value) return
-  const off = view.value.scope === undefined ? [] : cards.filter((id) => canLeaveOff(workspace.value, viewId.value, id))
+  const off = view.value.scope === undefined && view.value.context === undefined ? [] : cards.filter((id) => canLeaveOff(workspace.value, viewId.value, id))
   if (off.length > 0) {
     const title = off.length === 1 ? `Leave "${objectName(off[0]!)}" off this view?` : `Leave ${off.length} cards off this view?`
     leaving.value = { cards: off, rest: cards.filter((id) => !off.includes(id)), title }

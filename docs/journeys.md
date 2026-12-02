@@ -2358,7 +2358,9 @@ Test: `apps/web/e2e/j95-system-context.spec.ts`
    with") and open the context view's tab again. Then delete that connection on the Overview and
    open the tab again.
 5. On the Overview press "System Context" on "Internet Banking" a second time.
-6. Export the context view as SVG, Mermaid and D2; reload the page.
+6. Delete "Core Banking" there and press "Leave off"; go to the Overview and back; press "Core
+   Banking" in the note.
+7. Export the context view as SVG, Mermaid and D2; reload the page.
 
 Expected: the System Context view is an added view of the Overview, focused on one box (any box
 that stands on the Overview), and fills itself: the box, and every person and box at the other
@@ -2369,6 +2371,9 @@ cards that hold its ends ("Internet Banking to Email Service: Sends email using"
 its name cannot be changed. A new connection
 elsewhere brings its new neighbour ("Fraud Check"); once deleted, the card that nothing brings
 any more goes again. A box has one context view: a second press opens it, no new tab comes.
+A neighbour can be left off it, not shown for brevity (J94): Delete asks first, the card and its
+line go, the note says "Not shown for brevity: Core Banking", and it does not come back while the
+connection still brings it, until its name in the note is pressed. The box itself is not left off.
 The export writes it as C4's context diagram of that system (Mermaid `C4Context` with its
 typed title, D2 with it too), without "ATM"; all is kept over a reload.
 

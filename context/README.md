@@ -74,7 +74,8 @@ Project started 2026-11-03.
   its title is "System Context View: <box>" (J93). It fills
   itself and stays in sync (`syncView`): the box, and the box on the Overview for every other end
   of a connection of it or its parts; a card it brought goes when nothing brings it any more.
-  Exported as a context diagram. An agent: `create_view` with `context_of`.
+  A neighbour can be left off it, not shown for brevity (J94): Delete offers it, `withContext`
+  skips what `View.leftOff` lists. Exported as a context diagram. An agent: `create_view` with `context_of`.
 - The box around (J96, 2026-12-01): on the view inside a box that stands in another (a
   container in a software system), that box is a dashed boundary around the frame and the cards
   of its other parts (`enclosingOf`), by default for C4's shapes, switched per view under

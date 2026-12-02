@@ -215,7 +215,8 @@ box, answers them, comments on a box itself, resolves, reopens and deletes a thr
 C4's rule set, on, and the hint that "API" has no technology, with its rule, its severity and the
 box it is about, for the workspace and for the view it stands on, none for the Overview; a view
 that is not there is an error. With the technology the hint is gone, in its answer and on the
-canvas. It finds where a box is used (J88) as the panel says it: the views it stands on, its
+canvas. UML's rules answer too: a composite end of `1..*` on an association between two classes
+is UML's hint about that relationship, gone when the end is shared. It finds where a box is used (J88) as the panel says it: the views it stands on, its
 relationships in and out with the box at each end, the flows with the numbers of their steps,
 the nodes it is deployed in; reading leaves the view open as it was. It reads the dependency
 matrix of a box, or of the Overview, as rows: per box a count for each column and the
@@ -2077,12 +2078,16 @@ Test: `apps/web/e2e/j87-notation-hints.spec.ts`
    type "Calls". Press "Ignore here" on the hint about the technology, reload, then undo.
 5. In another: the plain boxes "Web" and "API", connected without a label; then the container
    "Queue", with nothing said. Open the hints, switch "C4 rules" off, reload, and on again.
+6. In another: the UML classes "Party" and "Customer", "Customer" a generalization of "Party".
+   Then "Party" a generalization of "Customer" too, labelled "loops back"; open the hints, then
+   delete "loops back".
 
 Expected: soft, like MagicDraw's model validation but light. A rule set belongs to a shape
-library (C4 today; UML and OCL constraints register into the same engine later), checks only the
+library (C4, UML; OCL constraints register into the same engine later), checks only the
 boxes of its own library and the lines between two of them, and is on only while the workspace
-uses its shapes: plain boxes and flowchart shapes never get a hint, and without a C4 shape the
-header has no count. A hint never refuses an edit and never shows an error card: it is a small
+uses its shapes: plain boxes and flowchart shapes never get a hint, and without a C4 shape or a
+box with UML data the header has no count. A hint never refuses an edit and never shows an error
+card: it is a small
 marker on the card (top left, beside "Open": a double-click anywhere on the card still reaches
 the card) or the line ("Hint: …", one marker for several, "2 hints: …"), listed in the key, and
 the count in the header ("1 hint", "3 hints", "No hints", "Hints off"; on a tablet or a phone
@@ -2094,7 +2099,14 @@ marker, the count and the list. C4's rules (docs/agents/c4.md): a relationship w
 one between containers without a technology; a container or component without a technology;
 an element without a description; an infrastructure or deployment node on a view that is no
 deployment view; a container in no software system, a component in no container; a person or
-software system on a Container or Component diagram connected to nothing on it. "Ignore here"
+software system on a Container or Component diagram connected to nothing on it. UML's rules
+(UML 2/15, docs/agents/uml.md) check the boxes with UML data only, so a workspace of C4's shapes
+alone has no "UML rules" in its panel, and one of classes alone no "C4 rules": a cycle of
+generalizations ("Class 'Party' is its own ancestor, through 'Customer': UML allows no cycle of
+generalizations", on each class in it), a multiplicity that does not parse or makes no sense
+(`5..2`), an abstract operation in a class that is not abstract, an attribute of an interface
+neither static nor read-only, two attributes of one name or two operations of one name and the
+same parameters, a composite end of more than 1. Deleting a line of the cycle clears its hints. "Ignore here"
 takes a hint away for that element (and that view, for a hint about a place); the panel's switch
 turns a rule set off and on for the workspace. Both are changes of the workspace: in the history,
 undone like any, kept over a reload and seen by whoever shares it. Hints are worked out after an

@@ -1673,6 +1673,10 @@ test('J7 An agent draws a UML timing diagram: state changes, a duration constrai
     // The message is one of the interaction: the sequence diagram shows it.
     await call('open_view', { view_id: made.id })
     await expect(editor.interactionMessages).toHaveText(['order()'])
+    // An example goes onto no drawing of an interaction (J90): its cards are lifelines.
+    const example = await client.callTool({ name: 'load_example', arguments: { example: 'aws-data-lake' } })
+    expect(example.isError).toBe(true)
+    expect(JSON.stringify(example.content)).toContain('its cards are its lifelines')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

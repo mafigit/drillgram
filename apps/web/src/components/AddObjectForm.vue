@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { BOX_SHAPES, UML_CLASSIFIERS, canHaveShape } from '@drillgram/model'
+import { BOX_SHAPES, UML_ACTIVITY_NODES, UML_CLASSIFIERS, canHaveShape, isClassifier } from '@drillgram/model'
 import type { BoxShape, ElementKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,6 +9,7 @@ import MarkdownField from './MarkdownField.vue'
 import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
 import { CLASSIFIER_LABEL } from './canvas/umlForm'
+import { ACTIVITY_NODE_LABEL } from './canvas/activityNodes'
 import type { UmlForm } from './canvas/umlForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON, KIND_LABEL } from './canvas/kinds'
@@ -81,6 +82,8 @@ watch(
   (metaclass) => {
     if (metaclass === '') return
     details.value.shape = ''
+    // A node of an activity (J106) has no compartments.
+    if (!isClassifier(metaclass)) return
     if (metaclass === 'Enumeration' && uml.value.literals.length === 0) uml.value.literals.push('')
     if (uml.value.attributes.length === 0) uml.value.attributes.push('')
     if (uml.value.operations.length === 0) uml.value.operations.push('')
@@ -121,9 +124,14 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
     <div v-if="!isNote" class="flex items-center gap-2">
       <select v-model="uml.metaclass" aria-label="UML" title="What it is in UML" class="form-select min-w-0 flex-1">
         <option value="">Not UML</option>
-        <option v-for="metaclass in UML_CLASSIFIERS" :key="metaclass" :value="metaclass">{{ CLASSIFIER_LABEL[metaclass] }}</option>
+        <optgroup label="Class diagram">
+          <option v-for="metaclass in UML_CLASSIFIERS" :key="metaclass" :value="metaclass">{{ CLASSIFIER_LABEL[metaclass] }}</option>
+        </optgroup>
+        <optgroup label="Activity">
+          <option v-for="metaclass in UML_ACTIVITY_NODES" :key="metaclass" :value="metaclass">{{ ACTIVITY_NODE_LABEL[metaclass] }}</option>
+        </optgroup>
       </select>
-      <label v-if="uml.metaclass" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
+      <label v-if="isClassifier(uml.metaclass)" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
         <input v-model="uml.isAbstract" type="checkbox" class="accent-primary size-4" />
         Abstract
       </label>
@@ -136,9 +144,11 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
         autocomplete="off"
         class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
       />
-      <UmlRowsField v-if="uml.metaclass === 'Enumeration'" v-model="uml.literals" label="Literals" row="Literal" placeholder="RED" @save="emit('add')" />
-      <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="emit('add')" />
-      <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="emit('add')" />
+      <template v-if="isClassifier(uml.metaclass)">
+        <UmlRowsField v-if="uml.metaclass === 'Enumeration'" v-model="uml.literals" label="Literals" row="Literal" placeholder="RED" @save="emit('add')" />
+        <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="emit('add')" />
+        <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="emit('add')" />
+      </template>
     </template>
     <select v-if="hasShape && !isNote && !uml.metaclass" v-model="details.shape" aria-label="Shape" class="form-select">
       <option value="">Rectangle</option>

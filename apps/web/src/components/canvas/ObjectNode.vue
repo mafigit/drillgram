@@ -5,7 +5,7 @@ import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, printAttribute, printOperation } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, isActivityNode, isClassifier, isControlNode, printAttribute, printOperation } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
@@ -15,6 +15,7 @@ import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
 import { cardType } from './kinds'
 import { umlKeywords } from './umlForm'
+import { RAKE, activitySign } from './activityNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
 import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
 import type { ObjectNode } from './types'
@@ -100,7 +101,18 @@ const badge = computed(() => (isCode.value ? codeBadge(props.data.technology) : 
 // over its name, then its compartments, each under a line: literals, attributes, operations. A
 // static feature is underlined, an abstract one and an abstract classifier's name slanted. A box
 // drawn as another outline (a table, a cylinder) keeps that outline.
-const uml = computed(() => (!outline.value && !isTable.value && !isNote.value ? props.data.uml : undefined))
+const uml = computed(() => (!outline.value && !isTable.value && !isNote.value && isClassifier(props.data.uml?.metaclass) ? props.data.uml : undefined))
+// A node of a UML activity (J106): an action is the card, rounded, with its name; a call behavior
+// action has UML's rake in its corner, an object node square corners. A control node is its sign
+// alone (activityNodes.ts), its name only for those who cannot see it.
+const activity = computed(() => (!outline.value && !isTable.value && !isNote.value && isActivityNode(props.data.uml?.metaclass) ? props.data.uml!.metaclass : undefined))
+const control = computed(() => (isControlNode(activity.value) ? activity.value : undefined))
+const sign = computed(() => {
+  if (!control.value) return undefined
+  const width = typeof props.width === 'number' ? props.width : CARD.width
+  const height = typeof props.height === 'number' ? props.height : CARD.height
+  return { width, height, parts: activitySign(control.value, width, height) }
+})
 const keywords = computed(() => (uml.value ? umlKeywords(uml.value).map((keyword) => `«${keyword}»`).join(' ') : ''))
 const slanted = computed(() => (isCode.value && isAbstractCode(props.data.technology)) || uml.value?.isAbstract === true)
 
@@ -175,7 +187,7 @@ function onDoubleClick(event: MouseEvent) {
   if (props.data.linkedFrom !== undefined) edit(event)
   else if (target.closest('[data-card-name]')) newName.value = props.data.name
   // A table's columns are written in its form, and so are a UML classifier's compartments.
-  else if (isTable.value || uml.value) edit(event)
+  else if (isTable.value || uml.value || control.value) edit(event)
   else newText.value = props.data.description ?? (isNote.value ? props.data.name : '')
 }
 
@@ -219,10 +231,13 @@ function commitText() {
       'is-code': isCode,
       'is-table': isTable,
       'is-uml': uml !== undefined,
+      'is-uml-control': control !== undefined,
+      'is-uml-object': activity === 'ObjectNode',
       'is-shaped': outline !== undefined,
       'is-note': isNote,
       'has-fill': !isNote && data.fill !== undefined,
       'takes-note': takesNote,
+      'takes-drop': takesDrop,
     }"
     :data-takes-note="takesNote || undefined"
     :data-fill="fill"
@@ -246,6 +261,23 @@ function commitText() {
         <path v-for="line in outline.lines" :key="line" :d="line" class="card-shape-line" :class="outline.strong && 'is-strong'" />
       </g>
     </svg>
+    <!-- A node of a UML activity (J106): a control node's sign fills its card; a call behavior
+         action has UML's rake in its bottom right corner. `data-node` says its metaclass. -->
+    <svg
+      v-if="sign"
+      data-testid="activity-node"
+      :data-node="activity"
+      class="activity-sign pointer-events-none absolute inset-0 size-full overflow-visible"
+      :viewBox="`0 0 ${sign.width} ${sign.height}`"
+      aria-hidden="true"
+    >
+      <path v-for="part in sign.parts" :key="part.d" :d="part.d" :class="`is-${part.fill}`" />
+    </svg>
+    <span v-else-if="activity" data-testid="activity-node" :data-node="activity" class="activity-mark pointer-events-none absolute right-2 bottom-1.5">
+      <svg v-if="activity === 'CallBehaviorAction'" data-testid="activity-rake" class="size-3" viewBox="0 0 12 12" aria-hidden="true">
+        <path :d="RAKE" />
+      </svg>
+    </span>
     <!-- A sticky note stuck on a card has a pin; a line runs from it to that card (DiagramEditor.vue). -->
     <button
       v-if="data.stuckOn !== undefined"
@@ -553,7 +585,7 @@ function commitText() {
       type="source"
       :position="Position.Right"
       class="connect-handle"
-      :class="{ invisible: locked || newText !== undefined }"
+      :class="{ invisible: locked || newText !== undefined, 'is-drop-card': takesDrop }"
       data-testid="connection-handle"
       title="Drag to connect"
     />
@@ -595,6 +627,12 @@ function commitText() {
     inset: calc(-1 * min(12px / var(--zoom, 1), 40px));
     border-radius: 9999px;
   }
+}
+
+/* While a line is drawn onto this card, the whole card takes it, not its own handle: on a touch
+   screen the handle's wider ring covers much of a small card (J106). */
+.connect-handle.is-drop-card {
+  pointer-events: none !important;
 }
 
 /* The handles to resize a card: as large on the screen however far the diagram is zoomed out

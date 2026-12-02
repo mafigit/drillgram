@@ -103,7 +103,13 @@ import {
   findViewInside,
   impactText,
   NOTATION_LABEL,
+  UML_ACTIVITY_EDGES,
+  UML_ACTIVITY_NODES,
   VIEW_NOTATIONS,
+  isActivityEdge,
+  isActivityNode,
+  isClassifier,
+  isControlNode,
   isViewNotation,
   plantumlWrites,
   sameUml,
@@ -114,10 +120,11 @@ import {
   workspaceSources,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, Size, UmlClassifier, UmlConnection, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
+import { packLanes } from './canvas/lanes'
 import { iconUrl } from '../composables/useTechIcons'
 import {
   Breadcrumb,
@@ -210,7 +217,7 @@ import type { ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import type { Scene, SceneConnector } from '../export/svg'
 import { keyList } from '../export/key'
-import type { DiagramKey, KeyEntry } from '../export/key'
+import type { DiagramKey, KeyEntry, UmlKeyRelationship } from '../export/key'
 import { useTechIcons } from '../composables/useTechIcons'
 import { save } from '../export/download'
 import { useWorkspaceStore } from '../composables/useWorkspaceStore'
@@ -520,7 +527,7 @@ const addingIcon = ref<string>()
 /** The point of the diagram a button of the toolbar was dragged to: the new card's middle. */
 const droppedAt = ref<Point>()
 
-function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlClassifier) {
+function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlMetaclass) {
   if (!at) floatAt.value = undefined
   addingKind.value = kind
   addingAt.value = at
@@ -1310,7 +1317,8 @@ function rebuildNodes() {
         columns: object.columns,
         ...(object.uml && { uml: object.uml }),
         // A sticky note is a note, not a box with an inside (J69).
-        opens: !isStickyNote(object),
+        // A control node of a UML activity (J106) has nothing inside it to open.
+        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass),
         // A box on the Overview has a System Context view (J95); locked, only one there is opens.
         context: contextable(object) && (!locked.value || contextViewOf(workspace.value, object.id) !== undefined),
         hasParts: parents.has(object.id),
@@ -2234,15 +2242,23 @@ async function arrangeWithGroups(
   if (whole.length === 0) return (await arrangeInBackground({ cards, connections })).cards
   const isWhole = new Set(whole.map((group) => group.id))
   const blockId = (group: ViewGroup) => `\u0000group ${group.id}`
+  // The block the lanes of an activity stand in, side by side (J106).
+  const LANES_ID = '\u0000lanes'
 
   /**
    * Cards and frames laid out side by side, each frame a block that brings its cards along: the
    * cards where they land, and what was laid out (the cards and the frames' blocks).
    */
   async function lay(own: (Box & { id: string })[], frames: ViewGroup[]): Promise<{ cards: (Box & { id: string })[]; items: Box[] }> {
-    const blocks = await Promise.all(frames.map(block))
+    const framed = await Promise.all(frames.map(block))
+    // The partitions of a UML activity (J106): each lane was laid out on its own, as any frame;
+    // the lanes then stand side by side in their order, as one block (lanes.ts).
+    const isLane = frames.map((frame) => frame.style === 'umlPartition')
+    const lanes = framed.filter((_, at) => isLane[at])
+    const packing = lanes.length > 1
+    const blocks = packing ? [...framed.filter((_, at) => !isLane[at]), laneBlock(lanes)] : framed
     const holder = new Map<string, string>()
-    frames.forEach((frame) => cardsWithin(groups, frame.id).forEach((id) => holder.set(id, blockId(frame))))
+    frames.forEach((frame, at) => cardsWithin(groups, frame.id).forEach((id) => holder.set(id, packing && isLane[at] ? LANES_ID : blockId(frame))))
     const here = new Set([...own.map((card) => card.id), ...holder.keys()])
     const end = (id: string) => holder.get(id) ?? id
     const between = connections
@@ -2272,6 +2288,15 @@ async function arrangeWithGroups(
       box: { id: blockId(group), x, y, width: right - x, height: bottom - y },
       // Where each card stands in its block.
       inside: laid.map((card) => ({ ...card, x: card.x - x, y: card.y - y })),
+    }
+  }
+
+  /** Lanes laid out each on its own, next to each other: one block, its cards where their lanes put them. */
+  function laneBlock(lanes: { box: Box & { id: string }; inside: (Box & { id: string })[] }[]): { box: Box & { id: string }; inside: (Box & { id: string })[] } {
+    const packed = packLanes(lanes.map((lane) => lane.box), 0)
+    return {
+      box: { id: LANES_ID, x: 0, y: 0, width: Math.max(...packed.map((lane) => lane.x + lane.width)), height: Math.max(...packed.map((lane) => lane.height)) },
+      inside: lanes.flatMap((lane, at) => lane.inside.map((card) => ({ ...card, x: card.x + packed[at]!.x, y: card.y + packed[at]!.y }))),
     }
   }
 
@@ -3200,6 +3225,7 @@ const diagramKey = computed((): DiagramKey => {
     lifted: lines.some((link) => link.lifted),
     ...(count && { instances: count }),
     uml: umlKey.value,
+    ...(activityKey.value && { activity: activityKey.value }),
     ...(perspectiveKey.value && { perspective: perspectiveKey.value }),
   }
 })
@@ -3215,12 +3241,24 @@ function mean(entry: KeyEntry, meaning: string) {
 
 /** The UML notation on the diagram, for the key (J89): classifiers, each kind of relationship, multiplicities. */
 const umlKey = computed(() => {
-  const relationships = links.value.flatMap((link) => (link.uml ? [{ kind: relationshipKindOf(link.uml) as RelationshipKind, uml: link.uml }] : []))
+  const relationships = links.value.flatMap((link) => (link.uml && !isActivityEdge(link.uml.metaclass) ? [{ kind: relationshipKindOf(link.uml) as UmlKeyRelationship, uml: link.uml }] : []))
   return {
-    classifiers: nodes.value.some((n) => n.data.uml),
+    classifiers: nodes.value.some((n) => isClassifier(n.data.uml?.metaclass)),
     abstract: nodes.value.some((n) => n.data.uml?.isAbstract),
     relationships: [...new Set(relationships.map((r) => r.kind))],
     multiplicities: relationships.some(({ uml }) => uml.source?.multiplicity !== undefined || uml.target?.multiplicity !== undefined),
+  }
+})
+/** What the key says of a UML activity (J106): its nodes in the library's order, its flows, guards and lightnings. */
+const activityKey = computed(() => {
+  const nodes_ = new Set(nodes.value.flatMap((n) => (isActivityNode(n.data.uml?.metaclass) && !n.data.shape ? [n.data.uml!.metaclass] : [])))
+  const flows = links.value.flatMap((link) => (link.uml && isActivityEdge(link.uml.metaclass) ? [link.uml] : []))
+  if (nodes_.size === 0 && flows.length === 0) return undefined
+  return {
+    nodes: UML_ACTIVITY_NODES.filter((node) => nodes_.has(node)),
+    flows: UML_ACTIVITY_EDGES.filter((kind) => flows.some((uml) => uml.metaclass === kind)),
+    guards: flows.some((uml) => uml.guard !== undefined),
+    interrupting: flows.some((uml) => uml.interrupting),
   }
 })
 </script>
@@ -4170,7 +4208,7 @@ const umlKey = computed(() => {
         />
 
         <template v-else>
-          <ShapePicker :kinds="kinds" :notation="notation" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlClassifier) => startAdding(kind, undefined, technology, shape, icon, uml)" />
+          <ShapePicker :kinds="kinds" :notation="notation" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass) => startAdding(kind, undefined, technology, shape, icon, uml)" />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
           <Button
             variant="ghost"

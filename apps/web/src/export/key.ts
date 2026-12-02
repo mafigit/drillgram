@@ -1,4 +1,4 @@
-import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle } from '@drillgram/model'
+import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle, UmlActivityEdge, UmlActivityNode } from '@drillgram/model'
 import { KIND_LABEL } from '../components/canvas/kinds'
 import { LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
 import { SHAPE_ABOUT } from '../components/canvas/shapes'
@@ -64,6 +64,8 @@ export interface DiagramKey {
   instances?: string
   /** UML's notation (J89), on the canvas: classifiers, the kinds of relationship, multiplicities. */
   uml?: { classifiers: boolean; abstract: boolean; relationships: readonly UmlKeyRelationship[]; multiplicities: boolean }
+  /** A UML activity (J106): its kinds of node and of flow, and whether a flow has a guard or interrupts. */
+  activity?: { nodes: readonly UmlActivityNode[]; flows: readonly UmlActivityEdge[]; guards: boolean; interrupting: boolean }
   /** The perspective the reader looks through (J12): its group, its tags on the diagram, and whether a card fades for having none. */
   perspective?: { group: string; tags: readonly { name: string; colour: LineColour }[]; untagged: boolean }
 }
@@ -86,6 +88,11 @@ export type KeySign =
   | { type: 'umlClass' }
   | { type: 'umlAbstract' }
   | { type: 'umlRelationship'; kind: UmlKeyRelationship }
+  /** A node of a UML activity (J106), as the canvas draws it; a flow; a guard; a lightning. */
+  | { type: 'umlActivityNode'; node: UmlActivityNode }
+  | { type: 'umlFlow'; kind: UmlActivityEdge }
+  | { type: 'umlGuard' }
+  | { type: 'umlInterrupting' }
   | { type: 'fill'; colour: FillColour }
   | { type: 'icon'; name: string; title: string }
   | { type: 'shape'; shape: BoxShape }
@@ -112,6 +119,22 @@ const styleId = (style: GroupStyleLook) => `${slug(style.cloud)}:${slug(style.la
 
 /** Shapes that are said otherwise: an icon node by its icon, a sticky note as one, a text has no outline. */
 const SAID_OTHERWISE: ReadonlySet<BoxShape> = new Set(['icon', 'stickyNote', 'text'])
+
+/** What the key says each node of a UML activity is (J106). */
+const ACTIVITY_KEY: Record<UmlActivityNode, string> = {
+  Action: 'Action',
+  CallBehaviorAction: 'Call behavior action: opens into its activity',
+  ObjectNode: 'Object node',
+  InitialNode: 'Initial node',
+  ActivityFinalNode: 'Activity final node',
+  FlowFinalNode: 'Flow final node',
+  DecisionNode: 'Decision or merge node',
+  MergeNode: 'Decision or merge node',
+  ForkNode: 'Fork or join node',
+  JoinNode: 'Fork or join node',
+}
+/** The ID of the entry two nodes share: the first one's. */
+const ACTIVITY_KEY_ID: Partial<Record<UmlActivityNode, string>> = { MergeNode: 'Decision-Node', JoinNode: 'Fork-Node' }
 
 /** The entries of a diagram's key, in the order they are listed. */
 export function keyList(key: DiagramKey): KeyEntry[] {
@@ -147,6 +170,20 @@ export function keyList(key: DiagramKey): KeyEntry[] {
     const words = kind === 'Association' && key.uml?.multiplicities ? 'Association, with a multiplicity at each end' : kind
     entries.push({ id: `uml:${slug(kind)}`, words, sign: { type: 'umlRelationship', kind } })
   }
+  // A UML activity (J106): each node once (a decision and a merge share their diamond, a fork and
+  // a join their bar), each kind of flow, its guards and the lightning of one that interrupts.
+  const said = new Set<string>()
+  for (const node of key.activity?.nodes ?? []) {
+    const words = ACTIVITY_KEY[node]
+    if (said.has(words)) continue
+    said.add(words)
+    entries.push({ id: `uml:${slug(ACTIVITY_KEY_ID[node] ?? node.replace(/([a-z])([A-Z])/g, '$1-$2'))}`, words, sign: { type: 'umlActivityNode', node } })
+  }
+  for (const kind of key.activity?.flows ?? []) {
+    entries.push({ id: `uml:${slug(kind.replace(/([a-z])([A-Z])/g, '$1-$2'))}`, words: kind === 'ObjectFlow' ? 'Object flow, dashed' : 'Control flow', sign: { type: 'umlFlow', kind } })
+  }
+  if (key.activity?.guards) entries.push({ id: 'uml:guard', words: 'Guard, in brackets', sign: { type: 'umlGuard' } })
+  if (key.activity?.interrupting) entries.push({ id: 'uml:interrupting', words: 'Interrupting edge', sign: { type: 'umlInterrupting' } })
   for (const colour of key.lineColours ?? []) entries.push({ id: `line-colour:${colour}`, words: `Relationship, ${colour}`, sign: { type: 'line', colour } })
   for (const line of key.lineStyles ?? []) entries.push({ id: `line:${line}`, words: LINE_STYLE_LABEL[line], sign: { type: 'line', line } })
   if (key.lifted) entries.push({ id: 'lifted', words: LIFTED_KEY, sign: { type: 'line' } })

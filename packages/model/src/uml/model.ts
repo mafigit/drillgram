@@ -4,6 +4,9 @@
 // rules of UML become hints. `kind` and `uml.metaclass` are independent: a C4 container can be a
 // UML component, a piece of code (J46) a UML class.
 
+import { UML_ACTIVITY_EDGES, UML_ACTIVITY_NODES } from './activity'
+import type { UmlActivityEdge, UmlActivityNode } from './activity'
+
 /** Who may see a feature or a classifier: `+`, `-`, `#`, `~`. */
 export const UML_VISIBILITIES = ['public', 'private', 'protected', 'package'] as const
 export type UmlVisibility = (typeof UML_VISIBILITIES)[number]
@@ -18,8 +21,20 @@ export const VISIBILITY_SIGN: Record<UmlVisibility, string> = { public: '+', pri
 export const UML_CLASSIFIERS = ['Class', 'Interface', 'Enumeration', 'DataType'] as const
 export type UmlClassifier = (typeof UML_CLASSIFIERS)[number]
 
+/**
+ * Every metaclass a box can have: the classifiers of a class diagram, then the nodes of an
+ * activity (activity.ts). The later diagrams add theirs.
+ */
+export const UML_METACLASSES = [...UML_CLASSIFIERS, ...UML_ACTIVITY_NODES] as const
+export type UmlMetaclass = UmlClassifier | UmlActivityNode
+
+/** Whether a metaclass is a classifier: drawn with its compartments, written in a class diagram. */
+export function isClassifier(metaclass: unknown): metaclass is UmlClassifier {
+  return typeof metaclass === 'string' && (UML_CLASSIFIERS as readonly string[]).includes(metaclass)
+}
+
 /** The keyword UML writes over the name of a classifier that is no plain class: «interface». */
-export const CLASSIFIER_KEYWORD: Record<UmlClassifier, string | undefined> = {
+export const CLASSIFIER_KEYWORD: Readonly<Partial<Record<UmlMetaclass, string>>> = {
   Class: undefined,
   Interface: 'interface',
   Enumeration: 'enumeration',
@@ -68,7 +83,7 @@ export interface UmlOperation {
 
 /** What a box is in UML: its metaclass, and what a class diagram shows of it. */
 export interface UmlElement {
-  metaclass: UmlClassifier
+  metaclass: UmlMetaclass
   visibility?: UmlVisibility
   /** No instance of its own: its name is drawn slanted. `true` only when set. */
   isAbstract?: true
@@ -83,6 +98,10 @@ export interface UmlElement {
 /** What a connection can be in UML. */
 export const UML_RELATIONSHIPS = ['Association', 'Generalization', 'Realization', 'Dependency'] as const
 export type UmlRelationship = (typeof UML_RELATIONSHIPS)[number]
+
+/** Every metaclass a connection can have: the relationships, then the edges of an activity (activity.ts). */
+export const UML_CONNECTION_METACLASSES = [...UML_RELATIONSHIPS, ...UML_ACTIVITY_EDGES] as const
+export type UmlConnectionMetaclass = UmlRelationship | UmlActivityEdge
 
 /** A diamond at an end of an association: hollow (shared) or filled (composite). */
 export const UML_AGGREGATIONS = ['shared', 'composite'] as const
@@ -107,18 +126,23 @@ export interface UmlEnd {
 export interface UmlConnection {
   /**
    * Association: a line; Generalization: a hollow triangle at the target, the general one;
-   * Realization: the same, dashed; Dependency: dashed, an open arrow at the target.
+   * Realization: the same, dashed; Dependency: dashed, an open arrow at the target. An activity's
+   * ControlFlow: an open arrow at the target; ObjectFlow: the same, dashed (activity.ts).
    */
-  metaclass: UmlRelationship
+  metaclass: UmlConnectionMetaclass
   source?: UmlEnd
   target?: UmlEnd
+  /** The guard of a flow, as written without its brackets: `paid`, `else`. Drawn `[paid]`. */
+  guard?: string
+  /** A flow that leaves an interruptible region and stops what runs in it: drawn with a lightning. `true` only when set. */
+  interrupting?: true
 }
 
 /** The view notations: a hint that picks the palette, the rules and the export dialect, and never limits what a view holds. */
-export const VIEW_NOTATIONS = ['umlClass'] as const
+export const VIEW_NOTATIONS = ['umlClass', 'umlActivity'] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
-export const NOTATION_LABEL: Record<ViewNotation, string> = { umlClass: 'UML class diagram' }
+export const NOTATION_LABEL: Record<ViewNotation, string> = { umlClass: 'UML class diagram', umlActivity: 'UML activity diagram' }
 
 export function isViewNotation(value: unknown): value is ViewNotation {
   return typeof value === 'string' && (VIEW_NOTATIONS as readonly string[]).includes(value)
@@ -164,7 +188,7 @@ function listProblem(list: unknown, what: string, each: (item: unknown) => strin
  */
 export function umlElementProblem(uml: unknown): string | undefined {
   if (!isObject(uml)) return 'its UML data is no object'
-  if (!among(UML_CLASSIFIERS, uml.metaclass)) return `it has an unknown UML metaclass: ${String(uml.metaclass)}`
+  if (!among(UML_METACLASSES, uml.metaclass)) return `it has an unknown UML metaclass: ${String(uml.metaclass)}`
   if (uml.visibility !== undefined && !among(UML_VISIBILITIES, uml.visibility)) return `it has an unknown visibility: ${String(uml.visibility)}`
   if (!flag(uml.isAbstract)) return 'its isAbstract is not true'
   return (
@@ -203,7 +227,9 @@ function endProblem(end: unknown, which: string): string | undefined {
 /** What is wrong with the `uml` data of a connection, in words; nothing when it is well formed. */
 export function umlConnectionProblem(uml: unknown): string | undefined {
   if (!isObject(uml)) return 'its UML data is no object'
-  if (!among(UML_RELATIONSHIPS, uml.metaclass)) return `it has an unknown UML metaclass: ${String(uml.metaclass)}`
+  if (!among(UML_CONNECTION_METACLASSES, uml.metaclass)) return `it has an unknown UML metaclass: ${String(uml.metaclass)}`
+  if (!optional(uml.guard)) return 'its guard is empty'
+  if (!flag(uml.interrupting)) return 'its interrupting is not true'
   return endProblem(uml.source, 'source') ?? endProblem(uml.target, 'target')
 }
 
@@ -284,7 +310,7 @@ export function tidyOperation(value: unknown): UmlOperation | undefined {
 
 /** The `uml` data of a box as the model keeps it; `undefined` for what has no metaclass of ours. */
 export function tidyUmlElement(value: unknown): UmlElement | undefined {
-  if (!isObject(value) || !among(UML_CLASSIFIERS, value.metaclass)) return undefined
+  if (!isObject(value) || !among(UML_METACLASSES, value.metaclass)) return undefined
   const stereotypes = [...new Set(list(value.stereotypes, (s) => text(typeof s === 'string' ? s.trim().replace(/^(«|<<)\s*(.*?)\s*(»|>>)$/, '$2') : s)))]
   return compact({
     metaclass: value.metaclass,
@@ -310,8 +336,21 @@ function tidyEnd(value: unknown): UmlEnd | undefined {
 
 /** The `uml` data of a connection as the model keeps it; `undefined` for what has no metaclass of ours. */
 export function tidyUmlConnection(value: unknown): UmlConnection | undefined {
-  if (!isObject(value) || !among(UML_RELATIONSHIPS, value.metaclass)) return undefined
-  return compact({ metaclass: value.metaclass, source: tidyEnd(value.source), target: tidyEnd(value.target) })
+  if (!isObject(value) || !among(UML_CONNECTION_METACLASSES, value.metaclass)) return undefined
+  return compact({
+    metaclass: value.metaclass,
+    source: tidyEnd(value.source),
+    target: tidyEnd(value.target),
+    guard: tidyGuard(value.guard),
+    interrupting: yes(value.interrupting),
+  })
+}
+
+/** A guard as kept: trimmed, without the brackets UML draws around it (`[paid]` is `paid`). */
+export function tidyGuard(value: unknown): string | undefined {
+  const trimmed = text(value)
+  if (trimmed === undefined) return undefined
+  return text(/^\[(.*)\]$/.exec(trimmed)?.[1] ?? trimmed)
 }
 
 /** Whether two pieces of UML data say the same. Both are tidy (or absent). */

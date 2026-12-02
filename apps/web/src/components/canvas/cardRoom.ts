@@ -1,4 +1,4 @@
-import { CARD, STICKY_NOTE, printAttribute, printOperation } from '@drillgram/model'
+import { CARD, STICKY_NOTE, controlNodeSize, isClassifier, printAttribute, printOperation } from '@drillgram/model'
 import type { BoxShape, ElementKind, Size, TableColumn, UmlElement } from '@drillgram/model'
 import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
@@ -36,6 +36,9 @@ export interface CardText {
 export function cardRoom(card: CardText): Size {
   // A sticky note keeps its size; longer text scrolls in it (J69).
   if (card.shape === 'stickyNote') return STICKY_NOTE
+  // A control node of a UML activity is its sign alone, in a card of its size (J106).
+  const sign = card.shape ? undefined : controlNodeSize(card.uml)
+  if (sign) return sign
   if (typeof document === 'undefined') return CARD
   if (card.shape !== 'table' && !isUml(card) && !card.description) return CARD
   const probe = probeFor(card, CARD)
@@ -51,7 +54,7 @@ export function cardRoom(card: CardText): Size {
  * at most: longer text scrolls). A sticky note's text scrolls in it, so a note fits any size.
  */
 export function cardFits(card: CardText, size: Size): boolean {
-  if (card.shape === 'stickyNote' || typeof document === 'undefined') return true
+  if (card.shape === 'stickyNote' || (!card.shape && controlNodeSize(card.uml)) || typeof document === 'undefined') return true
   const probe = probeFor(card, size)
   document.body.append(probe.box)
   const cut = (part: HTMLElement | undefined) =>
@@ -76,7 +79,7 @@ interface Probe {
 }
 
 /** Whether a card is drawn as a UML classifier: it has UML data and no outline of its own. */
-const isUml = (card: CardText): card is CardText & { uml: UmlElement } => card.uml !== undefined && !card.shape
+const isUml = (card: CardText): card is CardText & { uml: UmlElement } => card.uml !== undefined && isClassifier(card.uml.metaclass) && !card.shape
 
 function probeFor(card: CardText, size: Size): Probe {
   if (card.shape === 'table') return tableProbe(card, size)

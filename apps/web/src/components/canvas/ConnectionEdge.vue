@@ -16,7 +16,7 @@ import { toOutlines } from './outlineEnds'
 import { joins, routePath } from './routePath'
 import { CANVAS_ACTIONS, CANVAS_DRAG, hintsLabel } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
-import { NAVIGABILITY, RELATIONSHIP_KINDS } from './umlForm'
+import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, isFlowKind } from './umlForm'
 import { umlEnds } from './umlEnds'
 
 // A connector runs along the route the layout engine laid for it, around the cards. While one of
@@ -77,8 +77,8 @@ const line = computed(() => {
 
 /** The ends of a UML relationship (J89), as UML draws them: a mark at each, its multiplicity and role beside it. */
 const ends = computed(() => (props.data?.uml && course.value ? umlEnds(props.data.uml, course.value.points) : []))
-/** A realization and a dependency are dashed, whatever style the line has besides (J85). */
-const dashes = computed(() => (props.data?.line ? LINE_DASHES[props.data.line] : props.data?.uml?.metaclass === 'Realization' || props.data?.uml?.metaclass === 'Dependency' ? LINE_DASHES.dashed : undefined))
+/** A realization, a dependency and an object flow (J106) are dashed, whatever style the line has besides (J85). */
+const dashes = computed(() => (props.data?.line ? LINE_DASHES[props.data.line] : props.data?.uml?.metaclass === 'Realization' || props.data?.uml?.metaclass === 'Dependency' || props.data?.uml?.metaclass === 'ObjectFlow' ? LINE_DASHES.dashed : undefined))
 
 /** Where the marker of its hints stands (J87): left of the label, or where a label would be. */
 const hintAt = computed(() => {
@@ -220,7 +220,7 @@ const formStyle = computed(() => {
             @change="actions.setKind(($event.target as HTMLSelectElement).value as never)"
           >
             <option value="">Not UML</option>
-            <option v-for="kind in RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ kind }}</option>
+            <option v-for="kind in RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ RELATIONSHIP_LABEL[kind] }}</option>
           </select>
           <template v-if="actions.labelKind.value === 'Association' || actions.labelKind.value === 'Aggregation' || actions.labelKind.value === 'Composition'">
             <Input v-model="actions.newEnds.value.sourceMultiplicity" aria-label="Source multiplicity" placeholder="1" title="Multiplicity at the source" class="h-7 w-14 px-1.5 text-xs" />
@@ -235,6 +235,15 @@ const formStyle = computed(() => {
             <select v-model="actions.newEnds.value.targetNavigable" aria-label="Target navigability" title="Can the source reach the target?" class="form-select h-7 w-auto py-0 text-xs">
               <option v-for="choice in NAVIGABILITY" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
             </select>
+          </template>
+          <!-- A flow of an activity (J106): its guard, drawn in brackets where it leaves, and
+               whether it interrupts the region it leaves; saved with the label. -->
+          <template v-if="isFlowKind(actions.labelKind.value)">
+            <Input v-model="actions.newEnds.value.guard" aria-label="Guard" placeholder="[guard]" title="The guard: when the flow is taken" class="h-7 w-24 px-1.5 text-xs" />
+            <label class="text-muted-foreground flex items-center gap-1 text-xs" title="It stops what runs in the region it leaves">
+              <input v-model="actions.newEnds.value.interrupting" type="checkbox" class="accent-primary size-3.5" />
+              Interrupting
+            </label>
           </template>
         </div>
         <!-- The style of the line (J85): solid, dashed or dotted; a press draws it so at once. -->

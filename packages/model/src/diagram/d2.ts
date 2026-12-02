@@ -3,7 +3,7 @@ import type { DiagramFormat } from './format'
 import { DiagramFormatError, ELEMENT_ID, LINE_COLOUR_HEX, canHaveShape, nearestLineColour, validateDiagram } from './model'
 import type { Boundary, BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, LineColour, LineStyle, Relationship } from './model'
 import { isOperationText, parseAttribute, parseOperation, printAttribute, printOperation } from '../uml/members'
-import { CLASSIFIER_KEYWORD, NOTATION_LABEL, isViewNotation, tidyAttribute, tidyUmlConnection, tidyUmlElement } from '../uml/model'
+import { CLASSIFIER_KEYWORD, NOTATION_LABEL, isClassifier, isViewNotation, tidyAttribute, tidyUmlConnection, tidyUmlElement } from '../uml/model'
 import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlOperation, UmlRelationship, ViewNotation } from '../uml/model'
 
 // D2 (d2lang.com), in the C4 notation: every element is a box whose label says its name, its
@@ -143,7 +143,7 @@ const CLASS_KEYWORD = new Map<string, UmlClassifier>(
 )
 
 /** Whether a box is written as a D2 class. */
-const isClass = (element: DiagramElement): element is DiagramElement & { uml: UmlElement } => element.uml !== undefined && element.shape === undefined
+const isClass = (element: DiagramElement): element is DiagramElement & { uml: UmlElement } => element.uml !== undefined && isClassifier(element.uml.metaclass) && element.shape === undefined
 
 /** The bracket a C4 element has under its name: `[Container: Go]`; none for a box. */
 function kindBracket(element: DiagramElement): string[] {
@@ -183,6 +183,8 @@ function classFields(uml: UmlElement, indent: string): string[] {
 function arrowhead(uml: UmlConnection, side: 'source' | 'target'): string | undefined {
   if (side === 'target' && (uml.metaclass === 'Generalization' || uml.metaclass === 'Realization')) return '{shape: triangle; style.filled: false}'
   if (side === 'target' && uml.metaclass === 'Dependency') return '{shape: arrow}'
+  // An activity's flow (J106) runs into an open arrow; an object flow is dashed too.
+  if (side === 'target' && (uml.metaclass === 'ControlFlow' || uml.metaclass === 'ObjectFlow')) return '{shape: arrow}'
   if (uml.metaclass !== 'Association') return undefined
   const end = uml[side]
   if (end?.aggregation) return `{shape: diamond; style.filled: ${end.aggregation === 'composite'}}`
@@ -195,7 +197,7 @@ function endLabel(end: UmlEnd | undefined): string | undefined {
   return end?.multiplicity
 }
 
-const DASHED = new Set(['Realization', 'Dependency'])
+const DASHED = new Set(['Realization', 'Dependency', 'ObjectFlow'])
 /** The dash D2 draws a realization and a dependency with; a line's own style (J85) goes over it. */
 const UML_DASH = STROKE_DASH.dashed
 

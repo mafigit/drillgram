@@ -1,12 +1,12 @@
-import { CLASSIFIER_KEYWORD, isOperationText, parseAttribute, parseOperation, printAttribute, printOperation } from '@drillgram/model'
-import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlOperation } from '@drillgram/model'
+import { CLASSIFIER_KEYWORD, isClassifier, isOperationText, parseAttribute, parseOperation, printAttribute, printOperation, tidyGuard } from '@drillgram/model'
+import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlMetaclass, UmlOperation } from '@drillgram/model'
 
 // What a box is in UML as its form holds it (AddObjectForm.vue, UmlMembersField.vue): every
 // feature a line of text as UML writes it, a row each, as the columns of a table are (J56).
 
 export interface UmlForm {
   /** `''`: the box is nothing in UML. */
-  metaclass: UmlClassifier | ''
+  metaclass: UmlMetaclass | ''
   isAbstract: boolean
   /** The stereotypes, by name, with commas between them. */
   stereotypes: string
@@ -23,7 +23,7 @@ export const CLASSIFIER_LABEL: Record<UmlClassifier, string> = {
   DataType: 'Data Type',
 }
 
-export function emptyUmlForm(metaclass: UmlClassifier | '' = ''): UmlForm {
+export function emptyUmlForm(metaclass: UmlMetaclass | '' = ''): UmlForm {
   return { metaclass, isAbstract: false, stereotypes: '', attributes: [], operations: [], literals: [] }
 }
 
@@ -51,6 +51,9 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
   const attributes = kept(before?.attributes, (a: UmlAttribute) => printAttribute(a))
   const operations = kept(before?.operations, (o: UmlOperation) => printOperation(o))
   const rows = (lines: string[]) => lines.map((line) => line.trim()).filter((line) => line !== '')
+  const stereotypes = form.stereotypes.split(',').map((stereotype) => stereotype.trim()).filter(Boolean)
+  // A node of an activity (J106) has no compartments, and is not abstract.
+  if (!isClassifier(form.metaclass)) return { metaclass: form.metaclass, stereotypes }
   return {
     metaclass: form.metaclass,
     ...(form.isAbstract && { isAbstract: true as const }),
@@ -68,9 +71,27 @@ export function umlKeywords(uml: UmlElement): string[] {
   return [...(keyword ? [keyword] : []), ...(uml.stereotypes ?? [])]
 }
 
-/** The kinds of UML relationship the form of a connection offers: aggregation and composition are associations with a diamond. */
-export const RELATIONSHIP_KINDS = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency'] as const
+/**
+ * The kinds of UML relationship the form of a connection offers: aggregation and composition are
+ * associations with a diamond. Then the flows of an activity (J106).
+ */
+export const RELATIONSHIP_KINDS = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency', 'ControlFlow', 'ObjectFlow'] as const
 export type RelationshipKind = (typeof RELATIONSHIP_KINDS)[number]
+
+/** The words the form and the key give each kind. */
+export const RELATIONSHIP_LABEL: Record<RelationshipKind, string> = {
+  Association: 'Association',
+  Aggregation: 'Aggregation',
+  Composition: 'Composition',
+  Generalization: 'Generalization',
+  Realization: 'Realization',
+  Dependency: 'Dependency',
+  ControlFlow: 'Control flow',
+  ObjectFlow: 'Object flow',
+}
+
+/** Whether a kind is a flow of an activity: it has a guard, and no multiplicities or roles. */
+export const isFlowKind = (kind: RelationshipKind | ''): kind is 'ControlFlow' | 'ObjectFlow' => kind === 'ControlFlow' || kind === 'ObjectFlow'
 
 /** What kind of UML relationship a connection is, as its form offers it; `''` none. */
 export function relationshipKindOf(uml: UmlConnection | undefined): RelationshipKind | '' {
@@ -92,6 +113,10 @@ export interface EndsForm {
   /** Not given: the end keeps what it said. */
   sourceNavigable?: Navigability
   targetNavigable?: Navigability
+  /** The guard of a flow (J106), as typed; brackets are taken off. Not given: none. */
+  guard?: string
+  /** Whether a flow interrupts the region it leaves (J106). */
+  interrupting?: boolean
 }
 
 const navigabilityOf = (end: UmlEnd | undefined): Navigability => (end?.navigable === true ? 'yes' : end?.navigable === false ? 'no' : '')
@@ -104,6 +129,8 @@ export function endsFormOf(uml: UmlConnection | undefined): EndsForm {
     targetRole: uml?.target?.role ?? '',
     sourceNavigable: navigabilityOf(uml?.source),
     targetNavigable: navigabilityOf(uml?.target),
+    guard: uml?.guard ?? '',
+    interrupting: uml?.interrupting === true,
   }
 }
 
@@ -114,6 +141,11 @@ export function endsFormOf(uml: UmlConnection | undefined): EndsForm {
  */
 export function umlOfKind(kind: RelationshipKind | '', ends: EndsForm, before?: UmlConnection): UmlConnection | undefined {
   if (kind === '') return undefined
+  // A flow of an activity (J106): its guard and whether it interrupts, no ends of its own.
+  if (isFlowKind(kind)) {
+    const guard = tidyGuard(ends.guard)
+    return { metaclass: kind, ...(guard !== undefined && { guard }), ...(ends.interrupting && { interrupting: true as const }) }
+  }
   const same = relationshipKindOf(before) === kind
   const end = (multiplicity: string, role: string, navigable: Navigability | undefined, was: UmlEnd | undefined): UmlEnd => {
     const { aggregation, multiplicity: _m, role: _r, navigable: _n, ...rest } = was ?? {}

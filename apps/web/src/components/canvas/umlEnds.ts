@@ -7,7 +7,7 @@ import type { Point, UmlConnection, UmlEnd } from '@drillgram/model'
 // other. Drawn over the connector's last piece at that end, in the line's colour.
 
 /** What stands at an end. */
-export type EndMark = 'none' | 'triangle' | 'arrow' | 'hollow-diamond' | 'filled-diamond' | 'cross'
+export type EndMark = 'none' | 'triangle' | 'arrow' | 'hollow-diamond' | 'filled-diamond' | 'cross' | 'lightning'
 
 export interface DrawnEnd {
   side: 'source' | 'target'
@@ -24,6 +24,8 @@ export interface DrawnEnd {
 export function endMark(uml: UmlConnection, side: 'source' | 'target'): EndMark {
   if (side === 'target' && (uml.metaclass === 'Generalization' || uml.metaclass === 'Realization')) return 'triangle'
   if (side === 'target' && uml.metaclass === 'Dependency') return 'arrow'
+  // A flow of an activity (J106) runs into an open arrow; one that interrupts has a lightning where it leaves.
+  if (uml.metaclass === 'ControlFlow' || uml.metaclass === 'ObjectFlow') return side === 'target' ? 'arrow' : uml.interrupting ? 'lightning' : 'none'
   if (uml.metaclass !== 'Association') return 'none'
   const end: UmlEnd | undefined = uml[side]
   if (end?.aggregation === 'composite') return 'filled-diamond'
@@ -58,6 +60,8 @@ export function umlEnds(uml: UmlConnection, points: readonly Point[]): DrawnEnd[
     }
     if (mark === 'arrow') drawn.path = path([at(tip, d, 11, 6), tip, at(tip, d, 11, -6)], false)
     if (mark === 'cross') drawn.path = `${path([at(tip, d, 8, 4), at(tip, d, 16, -4)], false)} ${path([at(tip, d, 8, -4), at(tip, d, 16, 4)], false)}`
+    // A zigzag across the line, a little way from the card: UML's lightning of an interrupting edge.
+    if (mark === 'lightning') drawn.path = path([at(tip, d, 10, 0), at(tip, d, 16, 6), at(tip, d, 20, -6), at(tip, d, 26, 0)], false)
     // Beside the end, clear of its mark: the multiplicity on one side of the line, the role on the other.
     const end = uml[side]
     const room = mark === 'none' ? 12 : 26
@@ -71,6 +75,8 @@ export function umlEnds(uml: UmlConnection, points: readonly Point[]): DrawnEnd[
     }
     beside(end?.multiplicity, 1)
     beside(end?.role, -1)
+    // A flow's guard, in brackets, beside where it leaves (J106).
+    if (side === 'source' && uml.guard) beside(`[${uml.guard}]`, 1)
     return drawn
   })
 }

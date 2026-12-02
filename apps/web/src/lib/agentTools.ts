@@ -15,8 +15,8 @@ import {
   MAX_KEY_MEANING,
   PARAMETER_DIRECTIONS,
   UML_AGGREGATIONS,
-  UML_CLASSIFIERS,
-  UML_RELATIONSHIPS,
+  UML_CONNECTION_METACLASSES,
+  UML_METACLASSES,
   UML_VISIBILITIES,
   VIEW_NOTATIONS,
   FLOW_STYLES,
@@ -70,20 +70,25 @@ const umlOperation = z.object({
   isStatic: z.boolean().optional(), isAbstract: z.boolean().optional(), isQuery: z.boolean().optional(),
 })
 const umlBox = z.object({
-  metaclass: z.enum(UML_CLASSIFIERS),
+  metaclass: z.enum(UML_METACLASSES),
   visibility: visibility.optional(),
   isAbstract: z.boolean().optional(),
   stereotypes: z.array(umlText).max(20).optional(),
   attributes: z.array(umlAttribute).max(100).optional(),
   operations: z.array(umlOperation).max(100).optional(),
   literals: z.array(umlText).max(200).optional(),
-}).describe('What the box is in UML: a classifier of a class diagram with its compartments. Independent of kind.')
+}).describe('What the box is in UML: a classifier of a class diagram with its compartments, or a node of an activity (Action, '
+  + 'CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, '
+  + 'MergeNode, ForkNode, JoinNode: their sign alone, small). Independent of kind.')
 const umlEnd = z.object({
   multiplicity: multiplicity.optional(), role: umlText.optional(), navigable: z.boolean().optional(), aggregation: z.enum(UML_AGGREGATIONS).optional(),
 }).describe('An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole).')
 const umlRelationship = z.object({
-  metaclass: z.enum(UML_RELATIONSHIPS), source: umlEnd.optional(), target: umlEnd.optional(),
-}).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box.')
+  metaclass: z.enum(UML_CONNECTION_METACLASSES), source: umlEnd.optional(), target: umlEnd.optional(),
+  guard: umlText.optional().describe('The guard of a flow, without brackets: drawn [paid].'),
+  interrupting: z.boolean().optional().describe('A flow that leaves an interruptible region and stops it: drawn with a lightning.'),
+}).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box. '
+  + 'The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes.')
 /** An example of the catalogue (J90), by its id. */
 const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
 const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
@@ -200,7 +205,8 @@ export const agentTools = {
   delete_relationships: tool('Delete relationships by ID from all views. The change can be undone.',
     z.object({ relationship_ids: ids })),
   group_boxes: tool('Put boxes in a frame on the visible view. A matching name adds the boxes to that frame. A style draws '
-    + 'the frame as AWS, Google Cloud, Azure or Kubernetes draw it; without a name the frame takes its style\'s. Boxes that '
+    + 'the frame as AWS, Google Cloud, Azure or Kubernetes draw it, or as a partition of a UML activity (umlPartition, a swimlane: "Arrange" puts '
+    + 'the lanes side by side) or interruptible region (umlInterruptibleRegion); without a name the frame takes its style\'s. Boxes that '
     + 'make up whole frames put those frames, with the frames in them, inside the new one. A color goes over the style\'s '
     + 'on its line, name and fill; opacity is how strongly it fills the frame, 0 to 100 (10 when only a color is given).',
     z.object({
@@ -260,8 +266,8 @@ export const agentTools = {
     + 'collaboration (numbered lines between the boxes) or sequence (the boxes side by side with a lifeline each, the steps '
     + 'top to bottom, replies dashed).',
     z.object({ style: z.enum(FLOW_STYLES) })),
-  set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes '
-    + 'offered first and the dialect export_diagram writes (Mermaid and PlantUML: a class diagram), and never limits what the view holds.',
+  set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlActivity (a UML activity diagram) or none. A hint only: it picks the shapes '
+    + 'offered first and the dialect export_diagram writes (Mermaid: a class diagram or a flowchart; PlantUML: a class or an activity diagram), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
     z.object({ view_id: id, name })),
@@ -287,7 +293,7 @@ export const agentTools = {
     + 'Fix them with add_box (kind container) or edit_box.',
     z.object({ box_id: id, text: z.string().min(1).max(200_000) }), 'read'),
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
-    + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram.',
+    + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlActivity an activity diagram.',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
     + 'thread on a box names it (box_id); a resolved one says who resolved it.', z.object({}), 'read'),

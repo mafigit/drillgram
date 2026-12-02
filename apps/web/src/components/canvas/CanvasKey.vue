@@ -7,6 +7,7 @@ import { FILL_COLOUR_HEX } from '@drillgram/model'
 import { KIND_ICON } from './kinds'
 import { LINE_DASHES } from './lineStyles'
 import { boxShape } from './shapes'
+import { activityKeyParts } from './activityNodes'
 import { iconUrl } from '../../composables/useTechIcons'
 import type { KeyEntry, KeySign, UmlKeyRelationship } from '../../export/key'
 import { LIFELINE_DASHES } from '../../export/svg'
@@ -147,7 +148,7 @@ function cancel() {
               'is-tinted': entry.sign.type === 'groupStyle' && entry.sign.style.tinted,
               'rounded-md border': entry.sign.type === 'fill' || entry.sign.type === 'note',
               'bg-card rounded-md border opacity-25': entry.sign.type === 'untagged',
-              'text-muted-foreground': ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
+              'text-muted-foreground': ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'umlFlow', 'umlGuard', 'umlInterrupting', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
               'text-destructive': entry.sign.type === 'line' && entry.sign.colour === 'destructive',
             }"
             :style="
@@ -191,6 +192,23 @@ function cancel() {
               <path v-if="UML_LOOK[entry.sign.kind].end === 'triangle'" d="M19 5l-6-4v8z" stroke="currentColor" stroke-width="1" fill="none" />
               <path v-if="UML_LOOK[entry.sign.kind].end === 'arrow'" d="M14 1.5l5 3.5-5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" />
             </svg>
+            <!-- A UML activity (J106): a node as the canvas draws it, a flow, a guard, a lightning. -->
+            <svg v-else-if="entry.sign.type === 'umlActivityNode'" class="h-3.5 w-5" viewBox="0 0 20 14" aria-hidden="true">
+              <path
+                v-for="part in activityKeyParts(entry.sign.node)"
+                :key="part.d"
+                :d="part.d"
+                stroke="currentColor"
+                stroke-width="1.2"
+                :fill="part.fill === 'line' ? 'currentColor' : 'none'"
+              />
+            </svg>
+            <svg v-else-if="entry.sign.type === 'umlFlow' || entry.sign.type === 'umlInterrupting'" class="h-2.5 w-5" viewBox="0 0 20 10" aria-hidden="true">
+              <path d="M0 5H19" stroke="currentColor" stroke-width="1.3" :stroke-dasharray="entry.sign.type === 'umlFlow' && entry.sign.kind === 'ObjectFlow' ? '3 2' : undefined" />
+              <path d="M14 1.5l5 3.5-5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" />
+              <path v-if="entry.sign.type === 'umlInterrupting'" d="M3 5l3-4 3 8 3-4" stroke="currentColor" stroke-width="1.2" fill="none" />
+            </svg>
+            <span v-else-if="entry.sign.type === 'umlGuard'" class="font-mono text-[10px]">[ ]</span>
             <svg v-else-if="entry.sign.type === 'shape'" class="h-4 w-5" viewBox="-1 -1 22 18" aria-hidden="true">
               <path
                 v-if="outline(entry.sign).look !== 'none'"

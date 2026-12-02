@@ -7,7 +7,7 @@ import type { GroupStyle } from '@drillgram/model'
 // nothing of theirs is copied but the icons, which are shown as they are (docs/icon-licences.md).
 
 /** The clouds, in the order the form lists them. */
-export const GROUP_STYLE_CLOUDS = ['AWS', 'Google Cloud', 'Azure', 'Kubernetes'] as const
+export const GROUP_STYLE_CLOUDS = ['AWS', 'Google Cloud', 'Azure', 'Kubernetes', 'UML'] as const
 export type GroupStyleCloud = (typeof GROUP_STYLE_CLOUDS)[number]
 
 export interface GroupStyleLook {
@@ -47,4 +47,8 @@ export const GROUP_STYLE: Record<GroupStyle, GroupStyleLook> = {
   k8sCluster: { label: 'Cluster', cloud: 'Kubernetes', colour: '#326ce5', dashed: false, icon: 'kubernetes' },
   k8sNamespace: { label: 'Namespace', cloud: 'Kubernetes', colour: '#326ce5', dashed: true, icon: 'k8s-namespace' },
   k8sNode: { label: 'Node', cloud: 'Kubernetes', colour: '#326ce5', dashed: false, tinted: true, icon: 'k8s-worker-node' },
+  // UML's frames of an activity (J106), in the grey of the text: a partition (swimlane), an
+  // interruptible region (dashed, round corners).
+  umlPartition: { label: 'Partition', cloud: 'UML', colour: '#52525b', dashed: false },
+  umlInterruptibleRegion: { label: 'Interruptible region', cloud: 'UML', colour: '#52525b', dashed: true },
 }

@@ -50,6 +50,7 @@ import {
   isTimingView,
   timelineStyle,
   INTERACTION_DIAGRAM,
+  interactionNotation,
   messageNumbers,
   stateDiagramOfView,
   profilesOf,
@@ -924,6 +925,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       }
       // A workspace that has something: the example comes onto this view, beside what is there.
       if (view.flow || view.context !== undefined) throw new Error('An example goes onto a diagram of boxes, not a flow or a System Context view. Open another view.')
+      const drawn = interactionNotation(view)
+      if (drawn !== undefined) throw new Error(`An example goes onto a diagram of boxes: a ${INTERACTION_DIAGRAM[drawn]} draws an interaction, its cards are its lifelines. Open another view.`)
       const before = new Set(Object.keys(view.positions))
       return commit({ type: 'exampleAdded', view: viewId, example: example.id, edition: example.edition }, () => {
         editor.showAdded(before)

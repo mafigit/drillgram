@@ -1184,10 +1184,15 @@ async function addExample(id: string) {
     loadExample(id)
     return
   }
-  if (view.value.flow || view.value.context !== undefined) {
+  if (view.value.flow || view.value.context !== undefined || drawing.value !== undefined) {
     // Said over the canvas: the catalogue would hide the card.
     showCatalogue.value = false
-    showError(`An example goes onto a diagram of boxes: ${view.value.flow ? 'a flow shows its steps' : 'a System Context view fills itself'}. Open another view and add it there.`)
+    const why = view.value.flow
+      ? 'a flow shows its steps'
+      : drawing.value !== undefined
+        ? `a ${INTERACTION_DIAGRAM[drawing.value]} draws an interaction, its cards are its lifelines`
+        : 'a System Context view fills itself'
+    showError(`An example goes onto a diagram of boxes: ${why}. Open another view and add it there.`)
     return
   }
   const before = new Set(Object.keys(view.value.positions))

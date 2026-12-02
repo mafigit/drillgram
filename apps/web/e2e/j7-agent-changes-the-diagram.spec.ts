@@ -794,12 +794,24 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
     expect(exported.text).toContain('classDiagram')
     expect(exported.text).toContain('Customer --|> Party')
     expect(exported.text).toContain('Customer "1" o-- "1..*" Order : places')
+    // PlantUML (issue #41): the class diagram with the roles Mermaid has no place for.
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml).toMatchObject({ format: 'plantuml', file_name: expect.stringMatching(/\.puml$/) })
+    expect(plantuml.text).toContain('@startuml')
+    expect(plantuml.text).toContain('abstract class Party {\n  +name: String\n}')
+    expect(plantuml.text).toContain('Customer --|> Party')
+    expect(plantuml.text).toContain('Customer "1" o-- "orders\\n1..*" Order : places')
 
     // Nothing in UML any more: a plain container again, the line a plain relationship.
     await call('edit_box', { box_id: order.id, uml: null })
     await call('edit_relationship', { relationship_id: general.id, uml: null })
     await expect(editor.element('Order').getByRole('list', { name: 'Operations' })).toHaveCount(0)
     await expect(editor.umlRelationship('Generalization')).toHaveCount(0)
+    // A view in no UML notation has no PlantUML: the agent is told why.
+    await call('set_view_notation', { notation: 'none' })
+    const refused = await client.callTool({ name: 'export_diagram', arguments: { format: 'plantuml' } })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain('UML')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

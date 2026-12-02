@@ -54,3 +54,28 @@ describe('textOf a flow (J13)', () => {
     expect(textOf(diagram, 'd2', sequence)).toContain('shape: sequence_diagram')
   })
 })
+
+describe('textOf a UML class diagram (issue #41)', () => {
+  const diagram: Diagram = {
+    level: 'context',
+    notation: 'umlClass',
+    elements: [
+      { id: 'Customer', kind: 'box', name: 'Customer', uml: { metaclass: 'Class' } },
+      { id: 'Party', kind: 'box', name: 'Party', uml: { metaclass: 'Class', isAbstract: true } },
+    ],
+    relationships: [{ from: 'Customer', to: 'Party', uml: { metaclass: 'Generalization' } }],
+  }
+
+  it('writes PlantUML in the dialect of the notation, and names the file .puml', () => {
+    expect(textOf(diagram, 'plantuml')).toContain('@startuml\nhide circle\nskinparam classAttributeIconSize 0\nclass Customer\nabstract class Party\nCustomer --|> Party\n@enduml\n')
+    expect(fileName('Classes', 'plantuml')).toBe('classes.puml')
+  })
+
+  it('writes the classes as classes in D2', () => {
+    expect(textOf(diagram, 'd2')).toContain('"Party": "Party\\n{abstract}" {\n  shape: class\n')
+  })
+
+  it('refuses PlantUML for a view in no UML notation, and a flow', () => {
+    expect(() => textOf({ ...diagram, notation: undefined }, 'plantuml')).toThrow(/UML/)
+  })
+})

@@ -75,6 +75,17 @@ describe('the UML kind of a connection in its form (J89)', () => {
     expect(umlOfKind('Generalization', ends)?.metaclass).toBe('Generalization')
     expect(umlOfKind('', ends)).toBeUndefined()
   })
+
+  it('holds whether each end is navigable, and saves it with the ends (issue #41)', () => {
+    const before: UmlConnection = { metaclass: 'Association', source: { multiplicity: '1', navigable: true }, target: { role: 'orders' } }
+    const form = endsFormOf(before)
+    expect([form.sourceNavigable, form.targetNavigable]).toEqual(['yes', ''])
+    form.sourceNavigable = 'no'
+    form.targetNavigable = 'yes'
+    expect(umlOfKind('Association', form, before)).toEqual({ metaclass: 'Association', source: { multiplicity: '1', navigable: false }, target: { role: 'orders', navigable: true } })
+    form.sourceNavigable = ''
+    expect(umlOfKind('Association', form, before)?.source).toEqual({ multiplicity: '1' })
+  })
 })
 
 describe('the ends of a UML relationship on the canvas (J89)', () => {

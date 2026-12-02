@@ -1537,3 +1537,76 @@ test('J7 An agent defines a stereotype in a profile, applies it to a class with 
     await client.close()
   }
 })
+
+test('J7 An agent draws a UML timing diagram: state changes, a duration constraint and a message on the bands of an interaction', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const customer = await call('add_box', { name: 'Customer', kind: 'person' })
+    const shop = await call('add_box', { name: 'Shop' })
+    // A state change needs a view of an interaction open.
+    const early = await client.callTool({ name: 'add_state_change', arguments: { lifeline_id: customer.id, at: 0, state: 'Idle' } })
+    expect(early.isError).toBe(true)
+    expect(JSON.stringify(early.content)).toContain('create_interaction')
+
+    // One more view of an interaction: its lifelines as bands along a time axis.
+    const made = await call('create_interaction', { name: 'Order', lifeline_box_ids: [customer.id, shop.id] })
+    const timing = await call('create_view', { name: 'Order timing', interaction_id: made.interaction_id, notation: 'umlTiming' })
+    expect(timing).toMatchObject({ name: 'Order timing', kind: 'interaction', notation: 'umlTiming', interaction_id: made.interaction_id })
+    await expect(page.getByRole('tab', { name: 'Order timing' })).toHaveAttribute('aria-selected', 'true')
+    await expect(editor.canvas.getByTestId('timeline')).toHaveCount(2)
+
+    const idle = await call('add_state_change', { lifeline_id: customer.id, at: 0, state: 'Idle' })
+    expect(idle).toMatchObject({ id: expect.any(String), lifeline_id: customer.id, at: 0, state: 'Idle' })
+    const waiting = await call('add_state_change', { lifeline_id: customer.id, at: 3, state: 'Waiting' })
+    await call('add_state_change', { lifeline_id: shop.id, at: 0, state: 'Closed' })
+    expect(await call('set_timeline', { lifeline_id: shop.id, style: 'value' })).toMatchObject({ lifeline_id: shop.id, style: 'value' })
+    const window = await call('add_time_constraint', { lifeline_id: customer.id, from: 0, to: 3, text: '{t..t+3}' })
+    expect(window).toMatchObject({ id: expect.any(String), lifeline_id: customer.id, from: 0, to: 3, text: '{t..t+3}' })
+    expect(await call('add_message', { from: customer.id, to: shop.id, kind: 'async', text: 'order()', at: 3 })).toMatchObject({ number: 1, at: 3 })
+    await expect(editor.canvas.getByTestId('state-change')).toHaveCount(3)
+    await expect(editor.canvas.getByTestId('timeline').nth(1)).toHaveAttribute('data-style', 'value')
+    await expect(editor.canvas.getByTestId('time-constraint')).toHaveText('{t..t+3}')
+    await expect(editor.canvas.getByTestId('timing-message')).toHaveCount(1)
+
+    expect(await call('read_diagram')).toMatchObject({
+      view: { id: timing.id, notation: 'umlTiming' },
+      interaction: {
+        id: made.interaction_id,
+        timelines: [{ lifeline_id: customer.id, style: 'state' }, { lifeline_id: shop.id, style: 'value' }],
+        state_changes: [{ id: idle.id, state: 'Idle', at: 0 }, { lifeline_id: shop.id, state: 'Closed', at: 0 }, { id: waiting.id, state: 'Waiting', at: 3 }],
+        time_constraints: [{ id: window.id, from: 0, to: 3, text: '{t..t+3}' }],
+        messages: [{ text: 'order()', at: 3 }],
+      },
+      key: expect.arrayContaining([expect.objectContaining({ id: 'uml:timing-state' }), expect.objectContaining({ id: 'uml:timing-value' }), expect.objectContaining({ id: 'uml:timing-constraint' })]),
+    })
+
+    // Moved, refused where it cannot be, deleted.
+    expect(await call('edit_state_change', { state_change_id: waiting.id, at: 4 })).toMatchObject({ id: waiting.id, at: 4, state: 'Waiting' })
+    expect((await client.callTool({ name: 'edit_state_change', arguments: { state_change_id: waiting.id, at: 0 } })).isError).toBe(true)
+    expect((await client.callTool({ name: 'add_time_constraint', arguments: { lifeline_id: shop.id, from: 3, to: 1, text: '{d}' } })).isError).toBe(true)
+    const plantuml = (await call('export_diagram', { format: 'plantuml' })).text
+    expect(plantuml).toContain('robust "Customer" as Customer')
+    expect(plantuml).toContain('concise "Shop" as Shop')
+    expect(plantuml).toContain('@4\nCustomer is Waiting')
+    expect(plantuml).toContain('Customer -> Shop : order()')
+    expect(plantuml).toContain('@0 <-> @3 : {t..t+3}')
+    await call('delete_state_change', { state_change_id: idle.id })
+    await call('delete_time_constraint', { constraint_id: window.id })
+    await expect(editor.canvas.getByTestId('state-change')).toHaveCount(2)
+    await expect(editor.canvas.getByTestId('time-constraint')).toHaveCount(0)
+
+    // The message is one of the interaction: the sequence diagram shows it.
+    await call('open_view', { view_id: made.id })
+    await expect(editor.interactionMessages).toHaveText(['order()'])
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})

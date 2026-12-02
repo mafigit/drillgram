@@ -1340,6 +1340,17 @@ export class DiagramEditor {
     await this.importDiagram('Mermaid', text)
   }
 
+  /** Import XMI (J114), pasted into the import dialog: what was read and left out then stands in a dialog of its own, given back. */
+  async importXmi(text: string): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Import', exact: true }).click()
+    await this.page.getByRole('menuitem', { name: 'XMI' }).click()
+    await this.page.getByRole('textbox', { name: 'XMI', exact: true }).fill(text)
+    await this.page.getByRole('button', { name: 'Import diagram' }).click()
+    const report = this.page.getByRole('dialog', { name: 'Imported from XMI' })
+    await expect(report).toBeVisible()
+    return report
+  }
+
   /** Make a workspace in the workspace menu (J58); it opens at once. */
   async newWorkspace(name: string): Promise<void> {
     await this.workspace.click()

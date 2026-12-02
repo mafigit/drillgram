@@ -89,12 +89,13 @@ const typeOf = (file: XmiFile, feature: XmlElement) => {
 const bounds = (feature: XmlElement) => [parts(feature, 'lowerValue')[0]?.attributes.value, parts(feature, 'upperValue')[0]?.attributes.value]
 
 describe('the XMI format', () => {
-  it('is a writer of the registry, and no format that reads', () => {
+  // Read too since #37 (xmiImport.spec.ts): a format of the registry, no longer a writer only.
+  it('is a format of the registry, written and read', () => {
     expect(getDiagramWriter('xmi')).toBe(xmiFormat)
     expect(xmiFormat).toMatchObject({ id: 'xmi', name: 'XMI', fileExtension: 'xmi' })
     expect(diagramWriters).toContain(xmiFormat)
-    expect(diagramFormats).not.toContain(xmiFormat)
-    expect(() => getDiagramFormat('xmi')).toThrow('Unknown diagram format: xmi')
+    expect(diagramFormats).toContain(xmiFormat)
+    expect(getDiagramFormat('xmi')).toBe(xmiFormat)
   })
 
   it('writes a small class diagram exactly so', () => {

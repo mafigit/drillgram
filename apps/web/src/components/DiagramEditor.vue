@@ -105,6 +105,7 @@ import {
   NOTATION_LABEL,
   VIEW_NOTATIONS,
   isViewNotation,
+  plantumlWrites,
   sameUml,
   tidyUmlElement,
   composeDrift,
@@ -3106,7 +3107,7 @@ function exportScene(): Scene {
       corner && link.label
         ? { x: corner.x + labelSize(link.label).width / 2, y: corner.y + labelSize(link.label).height / 2 }
         : { x: line.labelX, y: line.labelY }
-    return [{ path: line.path, points, label: link.label, labelAt, ...(link.colour && { colour: link.colour }), ...(link.line && { line: link.line }) }]
+    return [{ path: line.path, points, label: link.label, labelAt, ...(link.colour && { colour: link.colour }), ...(link.line && { line: link.line }), ...(link.uml && { uml: link.uml }) }]
   })
   for (const message of told?.messages ?? []) {
     const points = [
@@ -3149,8 +3150,8 @@ function exportScene(): Scene {
       width,
       height,
     })),
-    // The picture draws a classifier as a plain card (J89): its key has no UML.
-    key: { ...diagramKey.value, uml: undefined, decisions: undefined, relationships: links.value.length > 0 && !flowView.value },
+    // The picture draws classifiers and the ends of UML relationships as the canvas does (issue #41).
+    key: { ...diagramKey.value, decisions: undefined, relationships: links.value.some((link) => !link.uml) && !flowView.value },
     meanings: keyMeanings.value,
   }
 }
@@ -3362,6 +3363,7 @@ const umlKey = computed(() => {
           :sequence="() => flowSequence(workspace, viewId)"
           :deployment="() => deploymentDiagramOfView(workspace, viewId)"
           :flow="flowView"
+          :plantuml="!flowView && plantumlWrites(notation)"
           :disabled="nodes.length === 0"
         />
         <ShareMenu v-if="sharing" :sharing="sharing" />

@@ -2378,7 +2378,7 @@
   },
   {
     "name": "set_view_notation",
-    "description": "Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (Mermaid: a classDiagram), and never limits what the view holds.",
+    "description": "Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (Mermaid and PlantUML: a class diagram), and never limits what the view holds.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2637,7 +2637,7 @@
   },
   {
     "name": "export_diagram",
-    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image.",
+    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2647,6 +2647,7 @@
           "enum": [
             "mermaid",
             "d2",
+            "plantuml",
             "svg",
             "png"
           ]

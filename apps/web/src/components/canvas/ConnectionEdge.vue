@@ -16,7 +16,7 @@ import { toOutlines } from './outlineEnds'
 import { joins, routePath } from './routePath'
 import { CANVAS_ACTIONS, CANVAS_DRAG, hintsLabel } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
-import { RELATIONSHIP_KINDS } from './umlForm'
+import { NAVIGABILITY, RELATIONSHIP_KINDS } from './umlForm'
 import { umlEnds } from './umlEnds'
 
 // A connector runs along the route the layout engine laid for it, around the cards. While one of
@@ -225,9 +225,16 @@ const formStyle = computed(() => {
           <template v-if="actions.labelKind.value === 'Association' || actions.labelKind.value === 'Aggregation' || actions.labelKind.value === 'Composition'">
             <Input v-model="actions.newEnds.value.sourceMultiplicity" aria-label="Source multiplicity" placeholder="1" title="Multiplicity at the source" class="h-7 w-14 px-1.5 text-xs" />
             <Input v-model="actions.newEnds.value.sourceRole" aria-label="Source role" placeholder="role" title="Role at the source" class="h-7 w-16 px-1.5 text-xs" />
+            <!-- Navigable (an open arrow), not (a cross) or unsaid, per end (issue #41): saved with the label. -->
+            <select v-model="actions.newEnds.value.sourceNavigable" aria-label="Source navigability" title="Can the target reach the source?" class="form-select h-7 w-auto py-0 text-xs">
+              <option v-for="choice in NAVIGABILITY" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+            </select>
             <span class="text-muted-foreground text-xs" aria-hidden="true">→</span>
             <Input v-model="actions.newEnds.value.targetMultiplicity" aria-label="Target multiplicity" placeholder="*" title="Multiplicity at the target" class="h-7 w-14 px-1.5 text-xs" />
             <Input v-model="actions.newEnds.value.targetRole" aria-label="Target role" placeholder="role" title="Role at the target" class="h-7 w-16 px-1.5 text-xs" />
+            <select v-model="actions.newEnds.value.targetNavigable" aria-label="Target navigability" title="Can the source reach the target?" class="form-select h-7 w-auto py-0 text-xs">
+              <option v-for="choice in NAVIGABILITY" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+            </select>
           </template>
         </div>
         <!-- The style of the line (J85): solid, dashed or dotted; a press draws it so at once. -->

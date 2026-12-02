@@ -261,7 +261,7 @@ export const agentTools = {
     + 'top to bottom, replies dashed).',
     z.object({ style: z.enum(FLOW_STYLES) })),
   set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes '
-    + 'offered first and the dialect export_diagram writes (Mermaid: a classDiagram), and never limits what the view holds.',
+    + 'offered first and the dialect export_diagram writes (Mermaid and PlantUML: a class diagram), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
     z.object({ view_id: id, name })),
@@ -286,8 +286,9 @@ export const agentTools = {
     + 'containers with an image-like technology that the file lacks (extra), and containers whose technology differs from the file (differing). '
     + 'Fix them with add_box (kind container) or edit_box.',
     z.object({ box_id: id, text: z.string().min(1).max(200_000) }), 'read'),
-  export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image.',
-    z.object({ format: z.enum(['mermaid', 'd2', 'svg', 'png']) }), 'read'),
+  export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
+    + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram.',
+    z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
     + 'thread on a box names it (box_id); a resolved one says who resolved it.', z.object({}), 'read'),
   add_comment: tool('Comment on the visible view, as Agent: on a box (box_id; the pin goes where the box goes) or at a point '

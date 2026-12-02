@@ -42,7 +42,7 @@ import {
 import type { Decision, Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
-import { fileName, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
+import { fileName, isTextFormat, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
 import type { Scene } from '../export/svg'
 import { keyList } from '../export/key'
 import type { DiagramKey } from '../export/key'
@@ -647,8 +647,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'export_diagram': {
       const { format } = tool.args
       const file_name = fileName(viewTitle(workspace, viewId), format)
-      if (format === 'mermaid' || format === 'd2') {
-        // A flow (J13) as a sequence diagram.
+      if (isTextFormat(format)) {
+        // A flow (J13) as a sequence diagram; PlantUML for a view in a UML notation (issue #41).
         return { file_name, format, text: textOf(diagramOfView(workspace, viewId), format, flowSequence(workspace, viewId), deploymentDiagramOfView(workspace, viewId)) }
       }
       const svg = await svgOf(editor.exportScene())

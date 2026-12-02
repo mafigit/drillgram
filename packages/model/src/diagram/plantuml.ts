@@ -1,0 +1,52 @@
+import type { DiagramWriter } from './format'
+import { DiagramFormatError, validateDiagram } from './model'
+import type { Diagram } from './model'
+import { NOTATION_LABEL } from '../uml/model'
+import type { ViewNotation } from '../uml/model'
+import { plantumlClassDiagram } from '../uml/plantumlClass'
+import { plantumlText } from '../uml/plantumlText'
+
+// PlantUML (plantuml.com), written only: a view drawn in a UML notation is written in that
+// notation's PlantUML. Each notation has its writer, which gives the lines between `@startuml`
+// (with the diagram's title) and `@enduml`; the class diagram is the first.
+//
+// A new UML diagram (UML 3/15 and on) adds its notation to `VIEW_NOTATIONS` (uml/model.ts) and its
+// writer here: a function in `uml/plantuml<Diagram>.ts` from the `Diagram` to its lines, using
+// the helpers of `uml/plantumlText.ts`, and one line in `PLANTUML_WRITERS`. The export menu, the
+// MCP tool `export_diagram` and the file's name follow by themselves.
+
+/** The lines of one notation's diagram, between `@startuml` (and its title) and `@enduml`. */
+export type PlantUmlWriter = (diagram: Diagram) => string[]
+
+/** The writer of each notation that PlantUML is written for. */
+export const PLANTUML_WRITERS: Partial<Record<ViewNotation, PlantUmlWriter>> = {
+  umlClass: plantumlClassDiagram,
+}
+
+/** Whether a view drawn in this notation is written in PlantUML. */
+export function plantumlWrites(notation: ViewNotation | undefined): boolean {
+  return notation !== undefined && PLANTUML_WRITERS[notation] !== undefined
+}
+
+function serialize(diagram: Diagram): string {
+  validateDiagram(diagram)
+  const { notation } = diagram
+  const writer = notation === undefined ? undefined : PLANTUML_WRITERS[notation]
+  if (!writer) {
+    throw new DiagramFormatError(
+      notation === undefined
+        ? 'PlantUML is written for a view drawn in a UML notation, such as a UML class diagram: this view has none'
+        : `PlantUML is not written for a ${NOTATION_LABEL[notation]} yet`,
+    )
+  }
+  const title = diagram.title === undefined ? '' : plantumlText(diagram.title)
+  return ['@startuml', ...(title ? [`title ${title}`] : []), ...writer(diagram), '@enduml'].join('\n') + '\n'
+}
+
+/** PlantUML, written for a view drawn in a UML notation; not read. */
+export const plantumlFormat: DiagramWriter = {
+  id: 'plantuml',
+  name: 'PlantUML',
+  fileExtension: 'puml',
+  serialize,
+}

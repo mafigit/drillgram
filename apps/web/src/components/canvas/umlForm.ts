@@ -80,13 +80,21 @@ export function relationshipKindOf(uml: UmlConnection | undefined): Relationship
   return diamond === 'composite' ? 'Composition' : diamond === 'shared' ? 'Aggregation' : 'Association'
 }
 
-/** The multiplicities and roles at the ends, as the form of a connection holds them. */
+/** Whether an end is navigable, as the form holds it: `yes` an open arrow, `no` a cross, `''` unsaid. */
+export type Navigability = 'yes' | 'no' | ''
+
+/** The multiplicities, roles and navigability (issue #41) at the ends, as the form of a connection holds them. */
 export interface EndsForm {
   sourceMultiplicity: string
   sourceRole: string
   targetMultiplicity: string
   targetRole: string
+  /** Not given: the end keeps what it said. */
+  sourceNavigable?: Navigability
+  targetNavigable?: Navigability
 }
+
+const navigabilityOf = (end: UmlEnd | undefined): Navigability => (end?.navigable === true ? 'yes' : end?.navigable === false ? 'no' : '')
 
 export function endsFormOf(uml: UmlConnection | undefined): EndsForm {
   return {
@@ -94,30 +102,41 @@ export function endsFormOf(uml: UmlConnection | undefined): EndsForm {
     sourceRole: uml?.source?.role ?? '',
     targetMultiplicity: uml?.target?.multiplicity ?? '',
     targetRole: uml?.target?.role ?? '',
+    sourceNavigable: navigabilityOf(uml?.source),
+    targetNavigable: navigabilityOf(uml?.target),
   }
 }
 
 /**
  * A connection as a kind of UML relationship, with the ends of the form: drawn from the whole to
- * its part, a new aggregation or composition has its diamond at the source. What else its ends
- * said (navigable, and a diamond while the kind stays) is kept. `undefined` for none.
+ * its part, a new aggregation or composition has its diamond at the source. Each end is navigable
+ * as the form says; a diamond is kept while the kind stays. `undefined` for none.
  */
 export function umlOfKind(kind: RelationshipKind | '', ends: EndsForm, before?: UmlConnection): UmlConnection | undefined {
   if (kind === '') return undefined
   const same = relationshipKindOf(before) === kind
-  const end = (multiplicity: string, role: string, was: UmlEnd | undefined): UmlEnd => {
-    const { aggregation, multiplicity: _m, role: _r, ...rest } = was ?? {}
+  const end = (multiplicity: string, role: string, navigable: Navigability | undefined, was: UmlEnd | undefined): UmlEnd => {
+    const { aggregation, multiplicity: _m, role: _r, navigable: _n, ...rest } = was ?? {}
+    const said = navigable === undefined ? navigabilityOf(was) : navigable
     return {
       ...rest,
       ...(same && aggregation && { aggregation }),
       ...(multiplicity.trim() && { multiplicity: multiplicity.trim() }),
       ...(role.trim() && { role: role.trim() }),
+      ...(said !== '' && { navigable: said === 'yes' }),
     }
   }
-  const source = end(ends.sourceMultiplicity, ends.sourceRole, before?.source)
-  const target = end(ends.targetMultiplicity, ends.targetRole, before?.target)
+  const source = end(ends.sourceMultiplicity, ends.sourceRole, ends.sourceNavigable, before?.source)
+  const target = end(ends.targetMultiplicity, ends.targetRole, ends.targetNavigable, before?.target)
   if ((kind === 'Aggregation' || kind === 'Composition') && !same) {
     return { metaclass: 'Association', source: { ...source, aggregation: kind === 'Composition' ? 'composite' : 'shared' }, target }
   }
   return { metaclass: kind === 'Aggregation' || kind === 'Composition' ? 'Association' : kind, source, target }
 }
+
+/** What the form of a connection offers for each end's navigability (issue #41). */
+export const NAVIGABILITY: readonly { value: Navigability; label: string }[] = [
+  { value: '', label: 'Unsaid' },
+  { value: 'yes', label: 'Navigable' },
+  { value: 'no', label: 'Not navigable' },
+]

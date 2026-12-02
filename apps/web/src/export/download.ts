@@ -1,15 +1,19 @@
 import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
-import { d2Format, mermaidClassFormat, mermaidFormat, sequenceAsD2, sequenceAsMermaid, writableAsMermaid, writeDiagramFile } from '@drillgram/model'
+import { DiagramFormatError, d2Format, mermaidClassFormat, mermaidFormat, plantumlFormat, sequenceAsD2, sequenceAsMermaid, writableAsMermaid, writeDiagramFile } from '@drillgram/model'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import { iconUrl } from '../composables/useTechIcons'
 import { diagramSvg } from './svg'
 import type { Scene } from './svg'
 
 /** `viewer`: the diagrams as they are now, for the viewer (J80). */
-export type ExportFormat = 'svg' | 'png' | 'mermaid' | 'd2' | 'viewer'
+export type ExportFormat = 'svg' | 'png' | 'mermaid' | 'd2' | 'plantuml' | 'viewer'
+
+/** The formats a diagram is written in as text. */
+export type TextFormat = 'mermaid' | 'd2' | 'plantuml'
+export const isTextFormat = (format: ExportFormat): format is TextFormat => format === 'mermaid' || format === 'd2' || format === 'plantuml'
 
 /** The file extension of each format. */
-const EXTENSION: Record<ExportFormat, string> = { svg: 'svg', png: 'png', mermaid: 'mmd', d2: 'd2', viewer: 'json' }
+const EXTENSION: Record<ExportFormat, string> = { svg: 'svg', png: 'png', mermaid: 'mmd', d2: 'd2', plantuml: plantumlFormat.fileExtension, viewer: 'json' }
 
 /** A file name from a diagram's title: "Online Shop" gives "online-shop". */
 export function fileName(title: string, format: ExportFormat): string {
@@ -114,8 +118,13 @@ export function save(blob: Blob, name: string): void {
 /**
  * The open diagram as text: Mermaid's C4 diagram or D2. A flow (J13) as a sequence diagram, in
  * either. A deployment diagram (J91) as Mermaid's C4Deployment, its nodes nested; D2 writes its cards.
+ * PlantUML (issue #41) writes a view drawn in a UML notation, in that notation's dialect.
  */
-export function textOf(diagram: Diagram, format: 'mermaid' | 'd2', sequence?: FlowSequence, deployment?: Diagram): string {
+export function textOf(diagram: Diagram, format: TextFormat, sequence?: FlowSequence, deployment?: Diagram): string {
+  if (format === 'plantuml') {
+    if (sequence) throw new DiagramFormatError('PlantUML is not written for a flow yet')
+    return plantumlFormat.serialize(diagram)
+  }
   if (sequence) return format === 'mermaid' ? sequenceAsMermaid(sequence) : sequenceAsD2(sequence)
   if (format === 'mermaid' && deployment) return mermaidFormat.serialize(writableAsMermaid(deployment))
   // A view drawn as a UML class diagram is written as one in Mermaid (J89).
@@ -133,7 +142,7 @@ export async function exportDiagram(open: { scene: Scene; diagram: Diagram; sequ
     save(new Blob([writeDiagramFile(open.viewer, new Date().toISOString())], { type: 'application/json' }), name)
     return
   }
-  if (format === 'mermaid' || format === 'd2') {
+  if (isTextFormat(format)) {
     save(new Blob([textOf(open.diagram, format, open.sequence, open.deployment)], { type: 'text/plain;charset=utf-8' }), name)
     return
   }

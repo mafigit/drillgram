@@ -1,11 +1,13 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX } from '@drillgram/model'
-import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, printAttribute, printOperation } from '@drillgram/model'
+import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
 import { LINE_DASHES } from '../components/canvas/lineStyles'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shapes'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
+import { umlEnds } from '../components/canvas/umlEnds'
+import { umlKeywords } from '../components/canvas/umlForm'
 import { COLOURS } from './palette'
 import { keyList } from './key'
 import type { DiagramKey, KeySign, UmlKeyRelationship } from './key'
@@ -42,6 +44,8 @@ export interface SceneCard {
   perspective?: { group: string; tag: string; colour: LineColour }
   /** Faded: under a perspective it has no tag of its group. */
   faded?: boolean
+  /** What it is in UML (issue #41): a classifier is drawn with its compartments, unless it has an outline. */
+  uml?: UmlElement
 }
 
 /** A connector, as the canvas draws it. */
@@ -59,6 +63,8 @@ export interface SceneConnector {
   colour?: LineColour
   /** Dashed or dotted; solid without (J85). */
   line?: LineStyle
+  /** What it is in UML (issue #41): its ends drawn as UML draws them, instead of the arrow. */
+  uml?: UmlConnection
 }
 
 /** A frame around some cards of the view (a group): its name and what it is stand on it. */
@@ -125,6 +131,9 @@ const FONT = {
   description: `400 11px ${SANS}`,
   type: `400 10px ${MONO}`,
   member: `400 10.5px ${MONO}`,
+  keywords: `400 10.5px ${SANS}`,
+  feature: `400 11px ${SANS}`,
+  end: `400 11px ${SANS}`,
   badge: `600 10px ${MONO}`,
   label: `500 12px ${SANS}`,
   boundaryName: `600 14px ${SANS}`,
@@ -335,6 +344,80 @@ function codeCard(card: SceneCard, options: SvgOptions): string {
   return `<g>${parts.join('')}</g>`
 }
 
+/** A UML classifier's layout: `.object-card.is-uml` and `.card-compartment` in assets/main.css, in pixels. */
+const UML = { radius: 4, padX: 12, keywordsTop: 7, keywordsLine: 12.6, nameTop: 8, nameAfterKeywords: 1, nameLine: 18.75, nameBottom: 6, rowX: 10, rowPad: 3, row: 16, least: 9, textPad: 6, textLine: 15.125, typeLine: 12.5, typeBottom: 4 }
+
+/**
+ * A UML classifier (issue #41), drawn as the canvas draws it: square corners, its keywords in
+ * guillemets over its name (slanted when it is abstract), then a compartment each under a line:
+ * its literals (an enumeration), attributes and operations, a static feature underlined and an
+ * abstract one slanted; its text under them, its type at the bottom. Rows the card has no room
+ * for are left out, as on the canvas.
+ */
+function umlCard(card: SceneCard & { uml: UmlElement }, options: SvgOptions): string {
+  const { measure } = options
+  const { uml } = card
+  const inner = card.width - 2 * UML.padX
+  const middle = card.x + card.width / 2
+  const type = cardType(card)
+  const bottom = card.y + card.height - (type ? UML.typeLine + UML.typeBottom + 2 : 0)
+  const rule = (y: number) => `<line x1="${n(card.x)}" y1="${n(y)}" x2="${n(card.x + card.width)}" y2="${n(y)}" stroke="${COLOURS.border}"/>`
+  const parts: string[] = [
+    `<rect x="${n(card.x + 0.5)}" y="${n(card.y + 0.5)}" width="${n(card.width - 1)}" height="${n(card.height - 1)}" rx="${UML.radius}" fill="${card.fill ? FILL_COLOUR_HEX[card.fill] : card.external ? COLOURS.muted : COLOURS.card}" stroke="${COLOURS.border}"/>`,
+  ]
+  let y = card.y
+  const keywords = umlKeywords(uml)
+  if (keywords.length > 0) {
+    y += UML.keywordsTop
+    const said = truncate(keywords.map((keyword) => `«${keyword}»`).join(' '), inner, FONT.keywords, measure)
+    parts.push(text({ x: middle, y: y + UML.keywordsLine / 2, text: said, font: FONT.keywords, size: 10.5, weight: 400, fill: COLOURS['muted-foreground'] }))
+    y += UML.keywordsLine + UML.nameAfterKeywords
+  } else y += UML.nameTop
+  const slanted = uml.isAbstract || (card.kind === 'code' && isAbstractCode(card.technology)) ? ' font-style="italic"' : ''
+  const name = wrap(card.name, inner, 2, FONT.name, measure)
+  name.forEach((line, i) =>
+    parts.push(text({ x: middle, y: y + UML.nameLine * (i + 0.5), text: line, font: FONT.name, size: 15, weight: 600, fill: COLOURS['card-foreground'], extra: slanted })),
+  )
+  y += Math.max(name.length, 1) * UML.nameLine + UML.nameBottom
+
+  type Row = { text: string; isStatic?: true; isAbstract?: true }
+  const compartments: [string, Row[]][] = [
+    ...(uml.metaclass === 'Enumeration' || uml.literals?.length ? [['literals', (uml.literals ?? []).map((literal) => ({ text: literal }))] as [string, Row[]]] : []),
+    ['attributes', (uml.attributes ?? []).map((a) => ({ text: printAttribute(a, { marks: false }), isStatic: a.isStatic }))],
+    ['operations', (uml.operations ?? []).map((o) => ({ text: printOperation(o, { marks: false }), isStatic: o.isStatic, isAbstract: o.isAbstract }))],
+  ]
+  for (const [what, rows] of compartments) {
+    if (y >= bottom) break
+    const drawn = [rule(y)]
+    const top = y
+    let at = y + 1 + UML.rowPad
+    for (const row of rows) {
+      if (at + UML.row > bottom) break
+      const look = `${row.isStatic ? ' text-decoration="underline"' : ''}${row.isAbstract ? ' font-style="italic"' : ''}`
+      drawn.push(text({ x: card.x + UML.rowX, y: at + UML.row / 2, text: truncate(row.text, card.width - 2 * UML.rowX, FONT.feature, measure), font: FONT.feature, size: 11, weight: 400, fill: COLOURS['card-foreground'], anchor: 'start', extra: look }))
+      at += UML.row
+    }
+    parts.push(`<g data-compartment="${what}">${drawn.join('')}</g>`)
+    y = top + Math.max(UML.least, 1 + 2 * UML.rowPad + rows.length * UML.row)
+  }
+  // Its text under the compartments, as plain lines, as many as there is room for.
+  if (card.description && y < bottom) {
+    parts.push(rule(y))
+    y += 1 + UML.textPad
+    for (const line of plainLines(card.description).flatMap((said) => wrap(said, inner, Infinity, FONT.description, measure))) {
+      if (y + UML.textLine > bottom) break
+      parts.push(text({ x: card.x + UML.padX, y: y + UML.textLine / 2, text: line, font: FONT.description, size: 11, weight: 400, fill: COLOURS['muted-foreground'], anchor: 'start' }))
+      y += UML.textLine
+    }
+  }
+  if (type) {
+    parts.push(
+      text({ x: middle, y: card.y + card.height - UML.typeBottom - UML.typeLine / 2, text: truncate(type, inner, FONT.type, measure), font: FONT.type, size: 10, weight: 400, family: MONO, fill: COLOURS['muted-foreground'] }),
+    )
+  }
+  return `<g data-uml-card="${escapeXml(card.name)}">${parts.join('')}</g>`
+}
+
 const TABLE = { radius: 6, head: 36, row: 20, key: 16, padLeft: 6, padRight: 10, gap: 5, type: 96 }
 
 /**
@@ -381,6 +464,8 @@ function tableCard(card: SceneCard, options: SvgOptions): string {
 }
 
 function card(card: SceneCard, options: SvgOptions): string {
+  // A classifier (issue #41), as the canvas draws it: unless it has an outline of its own.
+  if (card.uml && !card.shape) return umlCard(card as SceneCard & { uml: UmlElement }, options)
   if (card.kind === 'code') return codeCard(card, options)
   if (card.shape === 'table') return tableCard(card, options)
   const { measure } = options
@@ -507,11 +592,33 @@ function labelBox(connector: SceneConnector, measure: SvgOptions['measure']) {
   return { x: connector.labelAt.x - width / 2, y: connector.labelAt.y - LABEL.height / 2, width, height: LABEL.height }
 }
 
+/**
+ * The ends of a UML relationship (issue #41), as the canvas draws them (canvas/umlEnds.ts): a
+ * hollow triangle or diamond filled with the canvas, a filled diamond with the line's colour, an
+ * open arrow, a cross; its multiplicity and role beside each end, edged with the canvas.
+ */
+function umlEndMarks(uml: UmlConnection, points: readonly Point[], colour: string): string {
+  return umlEnds(uml, points)
+    .flatMap((end) => [
+      ...(end.path
+        ? [`<path data-uml-end="${end.mark}" d="${end.path}" fill="${end.fill === 'filled' ? colour : end.fill === 'hollow' ? COLOURS.canvas : 'none'}" stroke="${colour}" stroke-width="1.5" stroke-linejoin="round"/>`]
+        : []),
+      ...end.texts.map((said) =>
+        text({ x: said.x, y: said.y, text: said.text, font: FONT.end, size: 11, weight: 400, fill: COLOURS.foreground, anchor: said.anchor, extra: ` data-uml-end-text="" paint-order="stroke" stroke="${COLOURS.canvas}" stroke-width="3" stroke-linejoin="round"` }),
+      ),
+    ])
+    .join('')
+}
+
 function connector(connector: SceneConnector, measure: SvgOptions['measure']): string {
   const colour = connector.toFrame ? COLOURS.destructive : connector.colour ? LINE_COLOUR_HEX[connector.colour] : COLOURS['muted-foreground']
   const marker = connector.toFrame ? 'arrow-to-frame' : connector.colour ? `arrow-${connector.colour}` : 'arrow'
-  const dashes = connector.line ? ` stroke-dasharray="${LINE_DASHES[connector.line]}"` : ''
-  const line = `<path d="${connector.path}" fill="none" stroke="${colour}" stroke-width="1.5"${dashes} marker-end="url(#${marker})"/>`
+  const { uml } = connector
+  // A realization and a dependency are dashed, as on the canvas (ConnectionEdge.vue).
+  const style = connector.line ?? (uml?.metaclass === 'Realization' || uml?.metaclass === 'Dependency' ? 'dashed' : undefined)
+  const dashes = style ? ` stroke-dasharray="${LINE_DASHES[style]}"` : ''
+  // A UML relationship has its ends instead of the arrow.
+  const line = `<path d="${connector.path}" fill="none" stroke="${colour}" stroke-width="1.5"${dashes}${uml ? '' : ` marker-end="url(#${marker})"`}/>${uml ? umlEndMarks(uml, connector.points, colour) : ''}`
   const box = labelBox(connector, measure)
   if (!box) return line
   return `${line}<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${box.height}" rx="${LABEL.radius}" fill="${COLOURS.canvas}"/>${text({
@@ -825,6 +932,12 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
   }
   for (const c of scene.connectors) {
     for (const point of c.points) grow(bounds, point.x, point.y)
+    // The multiplicities and roles beside the ends of a UML relationship.
+    for (const said of c.uml ? umlEnds(c.uml, c.points).flatMap((end) => end.texts) : []) {
+      const width = measure(said.text, FONT.end)
+      const left = said.anchor === 'start' ? said.x : said.anchor === 'end' ? said.x - width : said.x - width / 2
+      grow(bounds, left, said.y - 8, width, 16)
+    }
     const box = labelBox(c, measure)
     if (box) grow(bounds, box.x, box.y, box.width, box.height)
   }

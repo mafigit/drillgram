@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { DownloadIcon, FileCodeIcon, FileTextIcon, ImageIcon, LoaderCircleIcon, PanelsTopLeftIcon } from '@lucide/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { Button } from '@/components/ui/button'
@@ -9,8 +9,8 @@ import type { ExportFormat } from '../export/download'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import type { Scene } from '../export/svg'
 
-// Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2), or the diagrams
-// for the viewer (J80). The press shows at once
+// Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2, and PlantUML for a
+// view in a UML notation), or the diagrams for the viewer (J80). The press shows at once
 // (docs/agents/design.md): the button spins and takes no second press until the file is saved.
 const props = defineProps<{
   /** The diagram as it is drawn now; asked for when a format is picked. */
@@ -25,6 +25,8 @@ const props = defineProps<{
   deployment?: () => Diagram | undefined
   /** The open diagram is a flow: the menu says that its text is a sequence diagram. */
   flow?: boolean
+  /** The open view is drawn in a UML notation PlantUML is written for (issue #41): the menu offers it. */
+  plantuml?: boolean
   disabled?: boolean
 }>()
 
@@ -49,9 +51,12 @@ const FORMATS: { format: ExportFormat; label: string; hint: string; flowHint?: s
   { format: 'svg', label: 'SVG', hint: 'Drawing, sharp at any size', icon: ImageIcon },
   { format: 'mermaid', label: 'Mermaid', hint: 'C4 as text, for Markdown', flowHint: 'Sequence, for Markdown', icon: FileCodeIcon },
   { format: 'd2', label: 'D2', hint: 'Diagram as code', flowHint: 'Sequence as code', icon: FileTextIcon },
+  { format: 'plantuml', label: 'PlantUML', hint: 'UML as text', icon: FileCodeIcon },
   { format: 'viewer', label: 'Viewer', hint: 'Read-only, in a page of your own', icon: PanelsTopLeftIcon },
 ]
 const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label])) as Record<ExportFormat, string>
+/** What the menu offers: PlantUML only for a view in a UML notation it is written for. */
+const offered = computed(() => FORMATS.filter((item) => item.format !== 'plantuml' || props.plantuml))
 </script>
 
 <template>
@@ -77,7 +82,7 @@ const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label]
         class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-56 rounded-lg p-1 text-sm shadow-md ring-1"
       >
         <DropdownMenuItem
-          v-for="item in FORMATS"
+          v-for="item in offered"
           :key="item.format"
           class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
           @select="run(item.format)"

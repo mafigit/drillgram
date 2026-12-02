@@ -72,6 +72,17 @@ describe('XMI read back', () => {
     }
   })
 
+  it('gives back an extension of a stereotype that holds what an extension has no place for', () => {
+    // Found by the property below (fast-check, 2026-12-02): the profile wrote it and dropped its association.
+    const odd: Diagram = {
+      level: 'context',
+      elements: [{ id: 'e0', kind: 'box', name: 'Entity', uml: { metaclass: 'Stereotype' } }],
+      relationships: [{ from: 'e0', to: 'frame', uml: { metaclass: 'Extension', association: 'assoc' } }],
+      boundary: { id: 'frame', kind: 'softwareSystem', name: 'Class', members: [], uml: { metaclass: 'Metaclass' } },
+    }
+    expect(roundTrip(odd)).toEqual(odd)
+  })
+
   it('gives back an OCL constraint as a constraint, stuck on its box, its text with its lines (J113)', () => {
     const read = roundTrip(RULES)
     expect(read.elements.find((one) => one.id === 'adult')).toEqual(RULES.elements[1])

@@ -2345,7 +2345,8 @@ Test: `apps/web/e2e/j90-example-catalogue.spec.ts`. Also on the project `browser
    Cloud Run" (Google Cloud). Reload.
 5. Add "Web app on Cloud Run" once more from "Import", then undo twice.
 6. Add "Serverless API" to an empty workspace, open its flow "Place an order" and add "Data lake"
-   there.
+   there. In another workspace with a software system, add the sequence diagram "Checkout" and add
+   "Data lake" there.
 7. Add every example of the catalogue to an empty workspace, one after the other, undoing each.
 
 Expected: the catalogue ("Examples") has a section for each kind of drawing, "C4", "AWS" and
@@ -2363,8 +2364,9 @@ the right of what is there, which stays as it was, all of it on the screen; its 
 come along (its flow, the diagrams inside its boxes; opened inside a box, its boxes are that
 box's parts and its views that box's). The same example once more stands beside the first,
 its frames and views named apart ("shop-vpc 2", "Page request 2"); undo takes each back. On a
-flow or a System Context view an error card says that an example goes onto a diagram of boxes,
-and nothing changes. Every example opens with every card and frame on the screen, no
+flow, a System Context view or a drawing of an interaction (a sequence, communication or timing
+diagram, whose cards are its lifelines) an error card says that an example goes onto a diagram of
+boxes, and nothing changes. Every example opens with every card and frame on the screen, no
 connection left to a frame, and nothing said wrong. An agent loads any of them by its id
 (`load_example`, J7): into the visible diagram when the workspace has something.
 

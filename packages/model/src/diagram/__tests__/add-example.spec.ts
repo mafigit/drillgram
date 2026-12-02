@@ -103,6 +103,18 @@ describe('adding an example to the open view', () => {
     expect(addExample(base, ROOT_VIEW_ID, 'nothing', 1)).toBe(base)
   })
 
+  it('goes on no drawing of an interaction: its cards are lifelines (J107, J112, J115)', () => {
+    const base = shop()
+    const customer = byName(base, 'Customer')[0]!.id
+    const sequence = applyEvent(base, { type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Checkout', lifelines: [customer] })
+    const sequenceView = sequence.views.at(-1)!
+    expect(applyEvent(sequence, { type: 'exampleAdded', view: sequenceView.id, example: 'bookshop', edition: 2 })).toBe(sequence)
+    for (const notation of ['umlCommunication', 'umlTiming'] as const) {
+      const drawn = applyEvent(sequence, { type: 'viewAdded', view: ROOT_VIEW_ID, name: notation, copy: false, interaction: sequenceView.interaction!, notation })
+      expect(applyEvent(drawn, { type: 'exampleAdded', view: drawn.views.at(-1)!.id, example: 'bookshop', edition: 2 })).toBe(drawn)
+    }
+  })
+
   it('is a change of the log, said in its history', () => {
     const base = shop()
     const after = applyEvent(base, { type: 'exampleAdded', view: ROOT_VIEW_ID, example: 'aws-data-lake', edition: 1 })

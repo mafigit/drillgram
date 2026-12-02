@@ -696,6 +696,27 @@ export class DiagramEditor {
     return this.element(name)
   }
 
+  /**
+   * Add a node of a UML interaction overview (J116) from its library: an "Interaction Use" or an
+   * "Inline Interaction", naming the interaction of a sequence diagram by that diagram's name, or
+   * none (a new one is made when it is opened).
+   */
+  async addInteractionNode(label: 'Interaction Use' | 'Inline Interaction', name: string, interaction?: string): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Add shape' }).click()
+    await this.page.getByRole('tab', { name: 'UML interaction overview', exact: true }).click()
+    await this.page.getByRole('button', { name: `Add ${label}`, exact: true }).click()
+    const form = this.page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    if (interaction !== undefined) await form.getByRole('combobox', { name: 'Interaction' }).selectOption({ label: interaction })
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return this.element(name)
+  }
+
+  /** The frame of an interaction use or an inline interaction (J116) on its card: `data-node` says its metaclass. */
+  interactionNode(name: string): Locator {
+    return this.element(name).getByTestId('interaction-node')
+  }
+
   /** The sign of a node of a UML activity (J106) on its card: `data-node` says its metaclass. */
   activityNode(name: string): Locator {
     return this.element(name).getByTestId('activity-node')
@@ -1311,6 +1332,18 @@ export class DiagramEditor {
       const group = form.getByRole('group', { name: `Messages of operand ${i + 1}` })
       for (const message of operand.messages) await group.getByRole('checkbox', { name: message }).check()
     }
+    await form.getByRole('button', { name: 'Add fragment' }).click()
+  }
+
+  /**
+   * Add a `ref` fragment to the open sequence diagram that names another interaction (J116), picked
+   * by the name of its sequence diagram: what it refers to is said in its name.
+   */
+  async addRefFragment(interaction: string): Promise<void> {
+    const form = this.page.getByRole('form', { name: 'Add fragment' })
+    await form.getByRole('combobox', { name: 'Operator' }).selectOption('ref')
+    await form.getByRole('combobox', { name: 'Interaction' }).selectOption({ label: interaction })
+    await expect(form.getByRole('textbox', { name: 'Refers to' })).toHaveValue(interaction)
     await form.getByRole('button', { name: 'Add fragment' }).click()
   }
 

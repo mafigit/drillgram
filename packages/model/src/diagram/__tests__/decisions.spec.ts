@@ -89,14 +89,22 @@ describe('decisions', () => {
     expect(decisionCounts(apply(linked, decide('Cache', { boxes: ['API'] }))).get('API')).toBe(2)
   })
 
-  it('deletes a decision; one it superseded stays superseded, by none; the next number follows the highest left', () => {
+  it('deletes a decision; one it superseded stays superseded, by none; its number is never given again', () => {
     const ws = apply(shop(), decide('Use PostgreSQL'), decide('Use a managed database'), { type: 'decisionStatusSet', number: 1, status: 'superseded', by: 2 })
+    expect(ws.lastDecision).toBe(2)
     const gone = applyEvent(ws, { type: 'decisionRemoved', number: 2 })
     expect(gone.decisions).toEqual([{ number: 1, title: 'Use PostgreSQL', status: 'superseded', date: DAY }])
     expect(statusText(gone.decisions![0]!)).toBe('Superseded')
-    expect(applyEvent(gone, decide('Again')).decisions?.map((d) => d.number)).toEqual([1, 2])
-    expect(applyEvent(applyEvent(gone, { type: 'decisionRemoved', number: 1 }), decide('First')).decisions).toEqual([{ number: 1, title: 'First', status: 'proposed', date: DAY }])
-    expect(Object.hasOwn(applyEvent(gone, { type: 'decisionRemoved', number: 1 }), 'decisions')).toBe(false)
+    // Nygard's ADRs never use a number twice: the next is after the highest ever given.
+    expect(applyEvent(gone, decide('Again')).decisions?.map((d) => d.number)).toEqual([1, 3])
+    const none = applyEvent(gone, { type: 'decisionRemoved', number: 1 })
+    expect(Object.hasOwn(none, 'decisions')).toBe(false)
+    expect(none.lastDecision).toBe(2)
+    expect(applyEvent(none, decide('First')).decisions).toEqual([{ number: 3, title: 'First', status: 'proposed', date: DAY }])
+    // Kept over any other change, and over a reload.
+    const later = applyEvent(none, add('Cache'))
+    expect(later.lastDecision).toBe(2)
+    expect(parseWorkspace(serializeWorkspace(later)).lastDecision).toBe(2)
   })
 
   it('keeps its decisions over any other change, and lets go of a box or connection that is deleted; undo brings them back', () => {
@@ -155,6 +163,12 @@ describe('decisions', () => {
     expect(broken([{ ...fine, supersededBy: 2 }])).toThrow(DiagramFormatError)
     expect(broken([{ ...fine, status: 'superseded', supersededBy: 2 }])).toThrow(DiagramFormatError)
     expect(broken([{ ...fine, context: 4 }])).toThrow(DiagramFormatError)
+    // The highest number given is no lower than any decision's.
+    const given = (lastDecision: unknown) => () => validateWorkspace({ ...ws, decisions: [{ ...fine, number: 3 }], lastDecision } as Workspace)
+    expect(given(3)).not.toThrow()
+    expect(given(7)).not.toThrow()
+    expect(given(2)).toThrow(DiagramFormatError)
+    expect(given('x')).toThrow(DiagramFormatError)
   })
 
   it('gives a workspace that is valid after any sequence of changes to decisions and boxes', () => {
@@ -168,11 +182,21 @@ describe('decisions', () => {
       fc.record({ type: fc.constant('decisionLinked' as const), number: numbers, boxes: names }),
       fc.record({ type: fc.constant('decisionUnlinked' as const), number: numbers, boxes: names }),
       fc.record({ type: fc.constant('decisionRemoved' as const), number: numbers }),
+      // A decision that is surely added, so that adding after deleting the highest comes up often.
+      fc.constantFrom<WorkspaceEvent>(decide('Next'), { type: 'decisionRemoved', number: 2 }),
       fc.constantFrom<WorkspaceEvent>(add('Cache'), { type: 'objectsRemoved', objects: ['DB'] }, { type: 'cardsRemoved', view: ROOT_VIEW_ID, objects: ['Cache'] }, { type: 'connectionsRemoved', connections: ['c1'] }),
     )
     fc.assert(
-      fc.property(fc.array(event, { maxLength: 25 }), (events) => {
-        const ws = events.reduce(applyEvent, shop())
+      fc.property(fc.array(event, { minLength: 4, maxLength: 25, size: 'medium' }), (events) => {
+        // A number is never given twice, whatever is deleted in between.
+        const given: number[] = []
+        const ws = events.reduce((before, e) => {
+          const after = applyEvent(before, e)
+          const had = new Set(before.decisions?.map((d) => d.number))
+          given.push(...(after.decisions ?? []).filter((d) => !had.has(d.number) && e.type === 'decisionAdded').map((d) => d.number))
+          return after
+        }, shop())
+        expect(new Set(given).size).toBe(given.length)
         validateWorkspace(ws)
         expect(parseWorkspace(serializeWorkspace(ws))).toEqual(ws)
         // The same change twice is the change once (all but adding, which adds one more).

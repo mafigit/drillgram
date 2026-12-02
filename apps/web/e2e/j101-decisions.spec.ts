@@ -117,6 +117,11 @@ test('J101 A decision says why, next to the boxes it is about, and is kept like 
   await editor.decision.getByRole('button', { name: 'Delete' }).click()
   await expect(editor.decisions).toHaveCount(2)
   await expect(editor.decisionBadge('API')).toHaveText('1 decision')
+  // Its number is never given again, as Nygard numbers ADRs: the next one is ADR-004.
+  await editor.newDecision('Try a queue')
+  await expect(editor.decision.getByRole('heading', { name: 'ADR-004: Try a queue' })).toBeVisible()
+  await editor.decision.getByRole('button', { name: 'Delete' }).click()
+  await expect(editor.decisions).toHaveCount(2)
 
   // All is there after a reload.
   await page.reload()

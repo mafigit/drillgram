@@ -108,6 +108,7 @@ import {
   plantumlWrites,
   sameUml,
   tidyUmlElement,
+  umlLineKeyword,
   composeDrift,
   driftView,
   linkedFrom,
@@ -115,7 +116,7 @@ import {
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, Size, UmlClassifier, UmlConnection, ViewGroup, WorkspaceEvent } from '@drillgram/model'
-import { emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
+import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
 import { iconUrl } from '../composables/useTechIcons'
@@ -2526,8 +2527,10 @@ async function showHint(hint: Hint) {
 
 const links = computed(() => {
   const shown = new Set(view.value.connections)
-  // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]".
-  const says = (c: { label?: string; technology?: string }) => [c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
+  // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]". An
+  // include or an extend says its keyword first (UML 3/15): "«extend» (Discount)".
+  const says = (c: { label?: string; technology?: string; uml?: UmlConnection }) =>
+    [umlLineKeyword(c.uml), c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
     .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, lifted: false }))
@@ -3157,9 +3160,11 @@ function exportScene(): Scene {
 }
 
 // The key lists only what is on the diagram. A box that is a UML classifier is listed as one (J89),
-// a sticky note as a note (J92).
+// a person that is an actor as an actor (UML 3/15), a sticky note as a note (J92).
 const keyKinds = computed(() =>
-  KINDS.filter((kind) => nodes.value.some((n) => n.data.kind === kind && !(kind === 'box' && (n.data.uml || isStickyNote(n.data))))),
+  KINDS.filter((kind) =>
+    nodes.value.some((n) => n.data.kind === kind && !(kind === 'box' && (n.data.uml || isStickyNote(n.data))) && !(kind === 'person' && n.data.uml?.metaclass === 'Actor')),
+  ),
 )
 
 /** The icon library, for the names of the icons in the key; asked for only when a card has icons. */
@@ -3213,12 +3218,19 @@ function mean(entry: KeyEntry, meaning: string) {
   dispatch({ type: 'keyMeaningSet', entry: entry.id, label: entry.words, ...(meaning && { meaning }) })
 }
 
-/** The UML notation on the diagram, for the key (J89): classifiers, each kind of relationship, multiplicities. */
+/**
+ * The UML notation on the diagram, for the key (J89): classifiers, each kind of relationship,
+ * multiplicities; actors and use cases in their own look (UML 3/15).
+ */
 const umlKey = computed(() => {
   const relationships = links.value.flatMap((link) => (link.uml ? [{ kind: relationshipKindOf(link.uml) as RelationshipKind, uml: link.uml }] : []))
+  const classifiers = nodes.value.filter((n) => drawnAsClassifier(n.data))
+  const ownLook = nodes.value.filter((n) => n.data.uml && !drawnAsClassifier(n.data)).map((n) => n.data.uml?.metaclass)
   return {
-    classifiers: nodes.value.some((n) => n.data.uml),
-    abstract: nodes.value.some((n) => n.data.uml?.isAbstract),
+    classifiers: classifiers.length > 0,
+    abstract: classifiers.some((n) => n.data.uml?.isAbstract),
+    actors: ownLook.includes('Actor'),
+    useCases: ownLook.includes('UseCase'),
     relationships: [...new Set(relationships.map((r) => r.kind))],
     multiplicities: relationships.some(({ uml }) => uml.source?.multiplicity !== undefined || uml.target?.multiplicity !== undefined),
   }

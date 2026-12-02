@@ -12,10 +12,10 @@ export type UmlVisibility = (typeof UML_VISIBILITIES)[number]
 export const VISIBILITY_SIGN: Record<UmlVisibility, string> = { public: '+', private: '-', protected: '#', package: '~' }
 
 /**
- * What a box can be in UML: the classifiers of a class diagram. The later diagrams add theirs
- * (use cases, components, nodes, states).
+ * What a box can be in UML: the classifiers of a class diagram, then those of a use case diagram
+ * (UML 3/15: an actor, a use case). The later diagrams add theirs (components, nodes, states).
  */
-export const UML_CLASSIFIERS = ['Class', 'Interface', 'Enumeration', 'DataType'] as const
+export const UML_CLASSIFIERS = ['Class', 'Interface', 'Enumeration', 'DataType', 'Actor', 'UseCase'] as const
 export type UmlClassifier = (typeof UML_CLASSIFIERS)[number]
 
 /** The keyword UML writes over the name of a classifier that is no plain class: «interface». */
@@ -24,6 +24,9 @@ export const CLASSIFIER_KEYWORD: Record<UmlClassifier, string | undefined> = {
   Interface: 'interface',
   Enumeration: 'enumeration',
   DataType: 'dataType',
+  // Drawn as a classifier's rectangle, as UML allows besides the stick figure and the oval.
+  Actor: 'actor',
+  UseCase: 'useCase',
 }
 
 /** An attribute of a classifier: `+ name: Type [0..1] = default {readOnly}`. */
@@ -81,7 +84,7 @@ export interface UmlElement {
 }
 
 /** What a connection can be in UML. */
-export const UML_RELATIONSHIPS = ['Association', 'Generalization', 'Realization', 'Dependency'] as const
+export const UML_RELATIONSHIPS = ['Association', 'Generalization', 'Realization', 'Dependency', 'Include', 'Extend'] as const
 export type UmlRelationship = (typeof UML_RELATIONSHIPS)[number]
 
 /** A diamond at an end of an association: hollow (shared) or filled (composite). */
@@ -107,18 +110,22 @@ export interface UmlEnd {
 export interface UmlConnection {
   /**
    * Association: a line; Generalization: a hollow triangle at the target, the general one;
-   * Realization: the same, dashed; Dependency: dashed, an open arrow at the target.
+   * Realization: the same, dashed; Dependency: dashed, an open arrow at the target. Include (from
+   * the base use case to the one it includes) and Extend (from the extension to the use case it
+   * extends): dashed, an open arrow at the target, «include» or «extend» as the label (UML 3/15).
    */
   metaclass: UmlRelationship
   source?: UmlEnd
   target?: UmlEnd
+  /** Of an extend: where in the extended use case it extends it, by the extension point's name. */
+  extensionPoint?: string
 }
 
 /** The view notations: a hint that picks the palette, the rules and the export dialect, and never limits what a view holds. */
-export const VIEW_NOTATIONS = ['umlClass'] as const
+export const VIEW_NOTATIONS = ['umlClass', 'umlUseCase'] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
-export const NOTATION_LABEL: Record<ViewNotation, string> = { umlClass: 'UML class diagram' }
+export const NOTATION_LABEL: Record<ViewNotation, string> = { umlClass: 'UML class diagram', umlUseCase: 'UML use case diagram' }
 
 export function isViewNotation(value: unknown): value is ViewNotation {
   return typeof value === 'string' && (VIEW_NOTATIONS as readonly string[]).includes(value)
@@ -204,6 +211,7 @@ function endProblem(end: unknown, which: string): string | undefined {
 export function umlConnectionProblem(uml: unknown): string | undefined {
   if (!isObject(uml)) return 'its UML data is no object'
   if (!among(UML_RELATIONSHIPS, uml.metaclass)) return `it has an unknown UML metaclass: ${String(uml.metaclass)}`
+  if (!optional(uml.extensionPoint)) return 'it has an empty extension point'
   return endProblem(uml.source, 'source') ?? endProblem(uml.target, 'target')
 }
 
@@ -311,7 +319,13 @@ function tidyEnd(value: unknown): UmlEnd | undefined {
 /** The `uml` data of a connection as the model keeps it; `undefined` for what has no metaclass of ours. */
 export function tidyUmlConnection(value: unknown): UmlConnection | undefined {
   if (!isObject(value) || !among(UML_RELATIONSHIPS, value.metaclass)) return undefined
-  return compact({ metaclass: value.metaclass, source: tidyEnd(value.source), target: tidyEnd(value.target) })
+  return compact({
+    metaclass: value.metaclass,
+    source: tidyEnd(value.source),
+    target: tidyEnd(value.target),
+    // An extension point belongs to an extend: on any other relationship it says nothing.
+    extensionPoint: value.metaclass === 'Extend' ? text(value.extensionPoint) : undefined,
+  })
 }
 
 /** Whether two pieces of UML data say the same. Both are tidy (or absent). */

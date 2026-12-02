@@ -188,6 +188,12 @@ in the Cloudflare build: the relay is the server, or the Worker.
     Add the decision "Use a managed database" about "DB" and supersede the first by it. List the
     decisions, the superseded ones alone, read the first and read the diagram; read a decision
     that is not there and link a box that is not there.
+23. Through MCP, add the person "Customer" as a UML actor and the software system "Shop"; open
+    "Shop" and draw it as a UML use case diagram; add the use cases "Place order", "Pay" and
+    "Apply voucher" (shape `circle`) and place "Customer" there. Connect "Customer" to "Place
+    order" as an association, "Place order" to "Pay" as an include, "Apply voucher" to "Pay" as
+    an extend, and give the extend the extension point "Discount". Read the diagram and export
+    PlantUML.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -226,7 +232,9 @@ takes it off), `set_view_notation` for the view's notation; an unknown metaclass
 cards and lines are drawn as UML draws them, the diagram it reads has the `uml` data and the
 notation, and its Mermaid is a class diagram; `export_diagram` writes PlantUML (`plantuml`, issue #41)
 for a view in a UML notation, the roles Mermaid has no place for too, and refuses it, in words, for
-a view in none. An agent's tags (J12) are a person's: `tag_box`
+a view in none. Its use case diagram (J104) is a person's too: `Actor` and `UseCase` metaclasses,
+`Include` and `Extend` relationships with an `extensionPoint`, the notation `umlUseCase`; the lines
+say «include» and «extend» (Discount), and PlantUML writes the use case diagram. An agent's tags (J12) are a person's: `tag_box`
 makes the group and the tag by their names and answers with the box's tags, `read_workspace`
 lists `tag_groups` with their tags' IDs and each box its `tags`, `untag_box`, `rename_tag`,
 `delete_tag`, `rename_tag_group` and `delete_tag_group` change them, and the badges of a
@@ -2606,6 +2614,34 @@ deleted the next is ADR-004. After the reload all is as it was. "Export" saves
 date, the boxes it is about, then its sections). Locked, and in the viewer, the panel and the
 badges show and open everything, but nothing changes: no "New decision", no "Edit", no status,
 no linking, no "Delete".
+
+## J104 A UML use case diagram
+
+Test: `apps/web/e2e/j104-uml-use-case-diagram.spec.ts`
+
+1. Open the app, add the software system "Shop", and from the library "UML" the actor
+   "Customer".
+2. Open "Shop", pick "UML use case diagram" under "Notation" and open "Add shape"; close it.
+   From the library "UML" add the use cases "Place order", "Pay" and "Apply voucher"; put
+   "Customer" there with "Add existing object".
+3. Connect "Customer" to "Place order" as an association, "Place order" to "Pay" as an
+   include, and "Apply voucher" to "Pay" as an extend with the extension point "Discount".
+4. Reload, open the form of the extend; close it. Export the diagram as PlantUML.
+
+Expected: the notation opens "Add shape" on the UML library, which has an Actor and a Use Case
+after the classifiers of a class diagram. An actor is a box with the metaclass `Actor` and the
+person's look (UML's stick figure, or the person look); a use case one with the metaclass
+`UseCase` and the shape `circle`, an oval as wide as its card, with no compartments in its form
+or on its card. The subject is the box the view is inside: the use cases are its parts, in its
+frame; the actor stands outside it. An include and an extend are dashed, with an open arrow at
+the target, and say their keyword as their label, the extend its extension point after it
+("«extend» (Discount)"); the extension point is typed in the form of the line ("Extension
+point", shown for an extend only) and saved with the label. The key lists "Actor", "Use case",
+"Include" and "Extend". All is kept over a reload, and the form of the extend shows its
+extension point again. PlantUML writes a use case diagram (UML 3/15): `left to right
+direction`, each actor an `actor`, the subject a `rectangle` with its use cases (`usecase`) in
+it, each relationship with its keyword (`Placeorder ..> Pay : <<include>>`,
+`Applyvoucher ..> Pay : <<extend>> (Discount)`).
 
 ## J102 A UML class diagram exported
 

@@ -839,6 +839,47 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
   }
 })
 
+test('J7 An agent draws a UML use case diagram: an actor, use cases in their subject, an include and an extend', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // The actor outside the subject, the use cases inside it: a box opened, its frame the subject's.
+    const customer = await call('add_box', { name: 'Customer', kind: 'person', uml: { metaclass: 'Actor' } })
+    const shop = await call('add_box', { name: 'Shop', kind: 'softwareSystem' })
+    await call('open_view', { inside_box_id: shop.id })
+    expect(await call('set_view_notation', { notation: 'umlUseCase' })).toMatchObject({ view: { notation: 'umlUseCase' } })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML use case diagram')
+    const order = await call('add_box', { name: 'Place order', shape: 'circle', uml: { metaclass: 'UseCase' } })
+    const pay = await call('add_box', { name: 'Pay', shape: 'circle', uml: { metaclass: 'UseCase' } })
+    const voucher = await call('add_box', { name: 'Apply voucher', shape: 'circle', uml: { metaclass: 'UseCase' } })
+    await call('place_box', { box_id: customer.id })
+    await call('add_relationship', { from: customer.id, to: order.id, uml: { metaclass: 'Association' } })
+    await call('add_relationship', { from: order.id, to: pay.id, uml: { metaclass: 'Include' } })
+    const extend = await call('add_relationship', { from: voucher.id, to: pay.id, uml: { metaclass: 'Extend' } })
+    await call('edit_relationship', { relationship_id: extend.id, uml: { metaclass: 'Extend', extensionPoint: 'Discount' } })
+    await expect(editor.umlRelationship('Include')).toContainText('«include»')
+    await expect(editor.umlRelationship('Extend')).toContainText('«extend» (Discount)')
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlUseCase',
+      boxes: expect.arrayContaining([expect.objectContaining({ id: customer.id, kind: 'person', uml: { metaclass: 'Actor' } })]),
+      connections: expect.arrayContaining([expect.objectContaining({ id: extend.id, uml: { metaclass: 'Extend', extensionPoint: 'Discount' } })]),
+    })
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml.text).toContain('\nactor Customer\n')
+    expect(plantuml.text).toContain('\nrectangle Shop {\n  usecase "Place order" as Placeorder\n')
+    expect(plantuml.text).toContain('\nApplyvoucher ..> Pay : <<extend>> (Discount)\n')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent reads a diagram\'s type, title and key, and says what an entry of the key means', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

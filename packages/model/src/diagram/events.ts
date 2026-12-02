@@ -373,7 +373,7 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'connectionTyped':
       return setConnectionUml(ws, event.connection, event.uml)
     case 'viewNotationSet':
-      return setViewNotation(ws, event.view, event.notation)
+      return onView(ws, event.view, (w) => setViewNotation(w, event.view, event.notation))
     case 'contextViewAdded':
       return addContextView(ws, event.object)
     case 'viewEnclosingSet':

@@ -142,8 +142,9 @@ const CLASS_KEYWORD = new Map<string, UmlClassifier>(
   (Object.entries(CLASSIFIER_KEYWORD) as [UmlClassifier, string | undefined][]).flatMap(([metaclass, keyword]) => (keyword ? [[keyword, metaclass]] : [])),
 )
 
-/** Whether a box is written as a D2 class. */
-const isClass = (element: DiagramElement): element is DiagramElement & { uml: UmlElement } => element.uml !== undefined && element.shape === undefined
+/** Whether a box is written as a D2 class: not an actor that is a person, drawn as one (UML 3/15). */
+const isClass = (element: DiagramElement): element is DiagramElement & { uml: UmlElement } =>
+  element.uml !== undefined && element.shape === undefined && !(element.uml.metaclass === 'Actor' && element.kind === 'person')
 
 /** The bracket a C4 element has under its name: `[Container: Go]`; none for a box. */
 function kindBracket(element: DiagramElement): string[] {
@@ -182,7 +183,7 @@ function classFields(uml: UmlElement, indent: string): string[] {
 /** What D2 draws at an end of a UML relationship; nothing for an end without a mark. */
 function arrowhead(uml: UmlConnection, side: 'source' | 'target'): string | undefined {
   if (side === 'target' && (uml.metaclass === 'Generalization' || uml.metaclass === 'Realization')) return '{shape: triangle; style.filled: false}'
-  if (side === 'target' && uml.metaclass === 'Dependency') return '{shape: arrow}'
+  if (side === 'target' && (uml.metaclass === 'Dependency' || uml.metaclass === 'Include' || uml.metaclass === 'Extend')) return '{shape: arrow}'
   if (uml.metaclass !== 'Association') return undefined
   const end = uml[side]
   if (end?.aggregation) return `{shape: diamond; style.filled: ${end.aggregation === 'composite'}}`
@@ -195,8 +196,8 @@ function endLabel(end: UmlEnd | undefined): string | undefined {
   return end?.multiplicity
 }
 
-const DASHED = new Set(['Realization', 'Dependency'])
-/** The dash D2 draws a realization and a dependency with; a line's own style (J85) goes over it. */
+const DASHED = new Set(['Realization', 'Dependency', 'Include', 'Extend'])
+/** The dash D2 draws a realization, a dependency, an include and an extend with; a line's own style (J85) goes over it. */
 const UML_DASH = STROKE_DASH.dashed
 
 /** A UML relationship as a block: its line with its arrowheads, what it is in UML, its labels and style. */
@@ -213,7 +214,7 @@ function umlRelationshipBlock(relationship: Relationship & { uml: UmlConnection 
   const dash = relationship.line ? STROKE_DASH[relationship.line] : DASHED.has(uml.metaclass) ? UML_DASH : undefined
   return [
     `${from} ${heads.source ? (heads.target ? '<->' : '<-') : heads.target ? '->' : '--'} ${to}: ${label !== undefined ? `${quote(label)} ` : ''}{`,
-    `  # UML ${uml.metaclass}${deaf.length > 0 ? `, ${deaf.join(' and ')} not navigable` : ''}`,
+    `  # UML ${uml.metaclass}${deaf.length > 0 ? `, ${deaf.join(' and ')} not navigable` : ''}${uml.extensionPoint !== undefined ? `, extension point ${uml.extensionPoint}` : ''}`,
     ...end('source'),
     ...end('target'),
     ...(relationship.colour ? [`  style.stroke: "${LINE_COLOUR_HEX[relationship.colour]}"`] : []),
@@ -669,12 +670,14 @@ interface EdgeRead {
   metaclass?: UmlRelationship
   /** The ends said not to be navigable. */
   deaf: ('source' | 'target')[]
+  /** An extend's extension point (UML 3/15). */
+  extensionPoint?: string
   heads: Partial<Record<'source' | 'target', { label?: string; shape?: string; filled?: boolean }>>
   colour?: LineColour
   dash?: number
 }
 
-const UML_RELATIONSHIP = /^# UML (Association|Generalization|Realization|Dependency)(?:, (source|target|source and target) not navigable)?$/
+const UML_RELATIONSHIP = /^# UML (Association|Generalization|Realization|Dependency|Include|Extend)(?:, (source|target|source and target) not navigable)?(?:, extension point (.+))?$/
 
 /** A line of a UML relationship's block. */
 function readEdgeLine(edge: EdgeRead, content: string, line: number): void {
@@ -683,6 +686,7 @@ function readEdgeLine(edge: EdgeRead, content: string, line: number): void {
   if (said) {
     edge.metaclass = said[1] as UmlRelationship
     edge.deaf = said[2] === undefined ? [] : (said[2].split(' and ') as ('source' | 'target')[])
+    edge.extensionPoint = said[3]
     return
   }
   if (content.startsWith('#')) return
@@ -728,8 +732,8 @@ function relationshipOfEdge(edge: EdgeRead): Relationship {
       ...(association && edge.deaf.includes(side) && { navigable: false }),
     }
   }
-  const uml = metaclass === undefined ? undefined : tidyUmlConnection({ metaclass, source: end('source'), target: end('target') })
-  // A realization and a dependency are dashed of themselves: the usual dash says nothing more.
+  const uml = metaclass === undefined ? undefined : tidyUmlConnection({ metaclass, source: end('source'), target: end('target'), extensionPoint: edge.extensionPoint })
+  // A realization, a dependency, an include and an extend are dashed of themselves: the usual dash says nothing more.
   const implied = metaclass !== undefined && DASHED.has(metaclass) && edge.dash === UML_DASH
   const dash = implied || edge.dash === undefined || edge.dash === 0 ? undefined : edge.dash <= DOTTED_UP_TO ? ('dotted' as const) : ('dashed' as const)
   return {

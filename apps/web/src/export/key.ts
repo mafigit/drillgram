@@ -20,7 +20,7 @@ export const LIFELINE_KEY = 'Lifeline'
 export const LIFTED_KEY = 'Relationship of their parts, one level down'
 
 /** The kinds of UML relationship the key tells apart (J89). */
-export type UmlKeyRelationship = 'Association' | 'Aggregation' | 'Composition' | 'Generalization' | 'Realization' | 'Dependency'
+export type UmlKeyRelationship = 'Association' | 'Aggregation' | 'Composition' | 'Generalization' | 'Realization' | 'Dependency' | 'Include' | 'Extend'
 
 /** What is on the diagram, for its key. Only what is there is listed. */
 export interface DiagramKey {
@@ -62,8 +62,11 @@ export interface DiagramKey {
   lifted?: boolean
   /** A deployment node says its instance count (J84): the first one's, as it is drawn without the "x". */
   instances?: string
-  /** UML's notation (J89), on the canvas: classifiers, the kinds of relationship, multiplicities. */
-  uml?: { classifiers: boolean; abstract: boolean; relationships: readonly UmlKeyRelationship[]; multiplicities: boolean }
+  /**
+   * UML's notation (J89), on the canvas: classifiers, the kinds of relationship, multiplicities;
+   * actors drawn as persons and use cases as ovals (UML 3/15).
+   */
+  uml?: { classifiers: boolean; abstract: boolean; relationships: readonly UmlKeyRelationship[]; multiplicities: boolean; actors?: boolean; useCases?: boolean }
   /** The perspective the reader looks through (J12): its group, its tags on the diagram, and whether a card fades for having none. */
   perspective?: { group: string; tags: readonly { name: string; colour: LineColour }[]; untagged: boolean }
 }
@@ -143,6 +146,9 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   // UML (J89): a classifier with its compartments, and each kind of relationship as it is drawn.
   if (key.uml?.classifiers) entries.push({ id: 'uml:class', words: 'Class: attributes, then operations', sign: { type: 'umlClass' } })
   if (key.uml?.abstract) entries.push({ id: 'uml:abstract', words: 'Abstract: its name slanted', sign: { type: 'umlAbstract' } })
+  // A use case diagram (UML 3/15): an actor has the person's look, a use case is an oval.
+  if (key.uml?.actors) entries.push({ id: 'uml:actor', words: 'Actor', sign: { type: 'kind', kind: 'person' } })
+  if (key.uml?.useCases) entries.push({ id: 'uml:use-case', words: 'Use case', sign: { type: 'shape', shape: 'circle' } })
   for (const kind of key.uml?.relationships ?? []) {
     const words = kind === 'Association' && key.uml?.multiplicities ? 'Association, with a multiplicity at each end' : kind
     entries.push({ id: `uml:${slug(kind)}`, words, sign: { type: 'umlRelationship', kind } })

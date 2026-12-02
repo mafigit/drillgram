@@ -54,6 +54,9 @@ describe('the UML rows of a box\'s form (J89)', () => {
       ['Interface', 'box', 'Interface'],
       ['Enumeration', 'box', 'Enumeration'],
       ['Data Type', 'box', 'DataType'],
+      // A use case diagram's (UML 3/15).
+      ['Actor', 'person', 'Actor'],
+      ['Use Case', 'box', 'UseCase'],
     ])
   })
 })

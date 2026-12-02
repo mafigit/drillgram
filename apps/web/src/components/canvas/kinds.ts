@@ -94,10 +94,22 @@ const UML_ABOUT: Record<UmlClassifier, string> = {
   Interface: 'What others promise to do: «interface»',
   Enumeration: 'A type with a list of literals: «enumeration»',
   DataType: 'A value without identity, as money or a date: «dataType»',
+  Actor: 'Who or what uses the system from outside: a person',
+  UseCase: 'A goal the system meets for its users: an oval in its subject',
+}
+
+/**
+ * How a classifier of the UML library looks when it is made: an actor is a person (UML 3/15: the
+ * stick figure, or the person look), a use case an oval (`circle`, as wide as its card). The rest
+ * are plain boxes, drawn as classifiers.
+ */
+const UML_LOOK: Partial<Record<UmlClassifier, { kind?: ElementKind; shape?: BoxShape }>> = {
+  Actor: { kind: 'person' },
+  UseCase: { shape: 'circle' },
 }
 
 /** The library "Add shape" opens on for a view drawn in a notation (J89). */
-export const NOTATION_LIBRARY: Record<ViewNotation, string> = { umlClass: 'UML' }
+export const NOTATION_LIBRARY: Record<ViewNotation, string> = { umlClass: 'UML', umlUseCase: 'UML' }
 
 const shapeOf = (kind: ElementKind): Shape => ({ kind, label: KIND_LABEL[kind], about: KIND_ABOUT[kind] })
 const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[shape].label, about: SHAPE_ABOUT[shape].about, shape })
@@ -105,7 +117,7 @@ const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[sh
 /**
  * The shape libraries. Basic has the plain box and the shapes most drawings use; Flowchart the
  * rest of a flowchart's; C4 has C4's elements (c4model.com); Code has a
- * shape per language, for C4's code level; UML the classifiers of a class diagram; Network the devices of a network drawing. They are all boxes: any of them stands anywhere, holds
+ * shape per language, for C4's code level; UML the classifiers of a class diagram and a use case diagram; Network the devices of a network drawing. They are all boxes: any of them stands anywhere, holds
  * any other and can be opened.
  */
 export const SHAPE_LIBRARIES: ShapeLibrary[] = [
@@ -145,8 +157,8 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   },
   {
     name: 'UML',
-    about: 'A class diagram: classes with their attributes and operations',
-    shapes: UML_CLASSIFIERS.map((metaclass) => ({ kind: 'box' as const, label: CLASSIFIER_LABEL[metaclass], about: UML_ABOUT[metaclass], uml: metaclass })),
+    about: 'UML: classes with their attributes and operations, actors and use cases',
+    shapes: UML_CLASSIFIERS.map((metaclass) => ({ kind: 'box' as const, label: CLASSIFIER_LABEL[metaclass], about: UML_ABOUT[metaclass], uml: metaclass, ...UML_LOOK[metaclass] })),
   },
   {
     name: 'Network',

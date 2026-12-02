@@ -141,6 +141,13 @@ export interface XmiContext {
    * package "Types" (one per name).
    */
   typeOf(name: string | undefined): XmiTypeRef
+  /** The box with this id: an element of the diagram or one of its frames. */
+  boxOf(id: string | undefined): DiagramElement | undefined
+  /**
+   * The box a box stands in: the one it says it is `inside`, else the frame it is a member of (the
+   * boundary, which stands in the boundary around it). What the mappings nest a box in.
+   */
+  ownerOf(id: string): string | undefined
 }
 
 /**

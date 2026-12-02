@@ -2693,7 +2693,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     // The profiles it shows or whose stereotypes its boxes have (UML 15/15), for XMI.
     ...withProfiles(profilesShown(ws, [...(scope ? [scope.id] : []), ...placed.map((o) => o.id)], idOf)),
     ...(boundaryKind && {
-      boundary: { id: idOf(scope!.id), kind: boundaryKind, name: scope!.name, members: members.map((o) => idOf(o.id)) },
+      boundary: { id: idOf(scope!.id), kind: boundaryKind, name: scope!.name, members: members.map((o) => idOf(o.id)), ...(scope!.uml && { uml: scope!.uml }) },
     }),
     ...(around && {
       enclosing: {
@@ -2701,6 +2701,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
         kind: around.box.kind === 'softwareSystem' ? ('softwareSystem' as const) : ('container' as const),
         name: around.box.name,
         members: aroundMembers.map((o) => idOf(o.id)),
+        ...(around.box.uml && { uml: around.box.uml }),
       },
     }),
   }
@@ -2944,7 +2945,7 @@ export function importDiagram(
     else {
       frame = fresh(boundary.name)
       ownFrame = true
-      objects.push({ id: frame, kind: boundary.kind, name: boundary.name, ...(scope && { parent: scope.id }) })
+      objects.push({ id: frame, kind: boundary.kind, name: boundary.name, ...(scope && { parent: scope.id }), ...(tidyUmlElement(boundary.uml) && { uml: tidyUmlElement(boundary.uml) }) })
     }
     ids.set(boundary.id, frame)
   }

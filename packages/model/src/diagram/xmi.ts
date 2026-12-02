@@ -4,6 +4,14 @@ import type { Boundary, Diagram, DiagramElement, ElementKind, Relationship } fro
 import { xmiClassMapper } from '../uml/xmiClass'
 import { xmiUnmappedMapper } from '../uml/xmiUnmapped'
 import { xmiPackageMapper } from '../uml/xmiPackage'
+import { nestInPackages, xmiPackageImportMapper } from '../uml/xmiPackageImport'
+import { xmiUseCaseMapper } from '../uml/xmiUseCase'
+import { xmiStateMapper } from '../uml/xmiState'
+import { xmiActivityMapper } from '../uml/xmiActivity'
+import { xmiInteractionMapper } from '../uml/xmiInteraction'
+import { xmiStructureMapper } from '../uml/xmiStructure'
+import { xmiDeploymentMapper } from '../uml/xmiDeployment'
+import { xmiObjectMapper } from '../uml/xmiObject'
 import { LOOSE_PROFILE_URI, planProfiles } from '../uml/xmiProfile'
 import type { ProfilePlan } from '../uml/xmiProfile'
 import {
@@ -55,7 +63,19 @@ import type { XmiContext, XmiMapper, XmiNode, XmiTypeRef } from '../uml/xmiWrite
  * The mappings, each of a part of UML; the first that takes a box or a relationship writes it. The
  * last writes what no slice maps yet (an actor, a state, a flow), keeping its metaclass.
  */
-export const XMI_MAPPERS: readonly XmiMapper[] = [xmiPackageMapper, xmiClassMapper, xmiUnmappedMapper]
+export const XMI_MAPPERS: readonly XmiMapper[] = [
+  xmiPackageMapper,
+  xmiPackageImportMapper,
+  xmiUseCaseMapper,
+  xmiStateMapper,
+  xmiActivityMapper,
+  xmiStructureMapper,
+  xmiDeploymentMapper,
+  xmiObjectMapper,
+  xmiInteractionMapper,
+  xmiClassMapper,
+  xmiUnmappedMapper,
+]
 
 /** The version of what Drillgram keeps in its extensions, for the import to read. */
 export const XMI_DRILLGRAM_VERSION = '1'
@@ -138,7 +158,7 @@ const C4_PROFILE = profile(
 )
 
 /** A frame of the diagram, written as a box of its kind. */
-const frame = (boundary: Boundary): DiagramElement => ({ id: boundary.id, kind: boundary.kind, name: boundary.name })
+const frame = (boundary: Boundary): DiagramElement => ({ id: boundary.id, kind: boundary.kind, name: boundary.name, ...(boundary.uml && { uml: boundary.uml }) })
 
 function walk(node: XmiNode, each: (node: XmiNode) => void): void {
   each(node)
@@ -165,9 +185,16 @@ function serialize(diagram: Diagram): string {
   const madeTypes = new Map<string, string>()
   const mapperOf = new Map<string, XmiMapper>()
   let plan: ProfilePlan | undefined
+  // The box each box stands in: its own word (`inside`), else the frame it is a member of.
+  const owners = new Map<string, string>()
+  if (diagram.enclosing && diagram.boundary) owners.set(diagram.boundary.id, diagram.enclosing.id)
+  for (const one of frames) for (const member of one.members) owners.set(member, one.id)
+  for (const box of diagram.elements) if (box.inside !== undefined) owners.set(box.id, box.inside)
   const context: XmiContext = {
     diagram,
     relationshipId: (link) => linkIds.get(link) ?? `${link.from}.to.${link.to}`,
+    boxOf: (id) => boxes.find((one) => one.id === id),
+    ownerOf: (id) => owners.get(id),
     metaclassOf: (id) => {
       const box = boxes.find((one) => one.id === id)
       return plan?.metaclassOf(id) ?? (box ? mapperOf.get(id)?.metaclass(box) : undefined)
@@ -205,6 +232,8 @@ function serialize(diagram: Diagram): string {
       context,
     ),
   )
+  // What stands in a package is one of its packaged elements (#37).
+  nestInPackages(written, context)
 
   // Stereotypes: C4's kinds and a relationship's technology, and those a box has, of a profile or
   // free (UML 1/15), with their tagged values.
@@ -240,11 +269,12 @@ function serialize(diagram: Diagram): string {
     const role = roles.get(box.id)
     keep(
       node,
-      role ?? {
+      role ? { ...role, uml: box.uml ? undefined : 'none' } : {
         uml: box.uml ? undefined : 'none',
         shape: box.shape,
         fill: box.fill,
         inside: box.inside,
+        region: box.region,
         attachedTo: box.attachedTo,
         external: box.kind === 'box' && box.external ? 'true' : undefined,
       },
@@ -293,6 +323,8 @@ function serialize(diagram: Diagram): string {
       version: XMI_DRILLGRAM_VERSION,
       level: diagram.level,
       notation: diagram.notation,
+      // The boxes and the relationships of the diagram in their order, for the import (#37).
+      elements: diagram.elements.length > 0 ? diagram.elements.map((box) => box.id).join(' ') : undefined,
       relationships: diagram.relationships.length > 0 ? diagram.relationships.map(context.relationshipId).join(' ') : undefined,
     },
     children: [

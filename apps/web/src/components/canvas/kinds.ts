@@ -1,12 +1,13 @@
 import type { Component } from 'vue'
 import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, NetworkIcon, ServerIcon, SquareIcon, UserIcon } from '@lucide/vue'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeTechnology } from './codeLanguages'
-import { BOX_SHAPES, UML_ACTIVITY_NODES, UML_CLASSIFIERS, UML_DEPLOYMENT_ELEMENTS, umlShape, vertexShape } from '@drillgram/model'
+import { BOX_SHAPES, UML_ACTIVITY_NODES, umlShape, vertexShape } from '@drillgram/model'
 import type { BoxShape, ElementKind, PseudostateKind, UmlClassifier, UmlMetaclass, ViewNotation } from '@drillgram/model'
 import { BASIC_SHAPES, DEPLOYMENT_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, STATE_SHAPES } from './shapes'
-import { CLASSIFIER_LABEL } from './umlForm'
+import { CLASSIFIER_LABEL, VERTEX_LABEL } from './umlForm'
 import { ACTIVITY_NODE_ABOUT, ACTIVITY_NODE_LABEL } from './activityNodes'
-import { DEPLOYMENT_KIND, STRUCTURE_ABOUT, STRUCTURE_LABEL, UML_LIBRARY_EXTRAS } from './structureShapes'
+import { STRUCTURE_ABOUT, STRUCTURE_LABEL } from './structureShapes'
+import type { UmlStructureElement } from './structureShapes'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
   box: 'Box',
@@ -100,17 +101,58 @@ const UML_ABOUT: Record<UmlClassifier, string> = {
   DataType: 'A value without identity, as money or a date: «dataType»',
   Actor: 'Who or what uses the system from outside: a person',
   UseCase: 'A goal the system meets for its users: an oval in its subject',
+  Artifact: 'A file that is deployed, «artifact»: a jar, an image, a script',
+  Stereotype: 'A kind of element a profile adds: its attributes are its tags',
+  Metaclass: 'An element of UML a stereotype extends, named as UML names it: Class',
 }
 
+/** A metaclass a UML library offers by its own name (the state machine's and the activity's have lists of their own). */
+export type UmlLibraryMetaclass = UmlClassifier | UmlStructureElement
+
+/** The name the libraries and the form give each such metaclass. */
+export const UML_SHAPE_LABEL: Record<UmlLibraryMetaclass, string> = { ...CLASSIFIER_LABEL, ...STRUCTURE_LABEL }
+const UML_SHAPE_ABOUT: Record<UmlLibraryMetaclass, string> = { ...UML_ABOUT, ...STRUCTURE_ABOUT }
+
 /**
- * How a classifier of the UML library looks when it is made: an actor is a person (UML 3/15: the
- * stick figure, or the person look), a use case an oval (`circle`, as wide as its card). The rest
- * are plain boxes, drawn as classifiers.
+ * What each UML library offers, in its order: which tab shows which shape is said here and only
+ * here, a list per library, never a slice of `UML_CLASSIFIERS` (the model's lists say what a box
+ * can be, not where it is offered). A metaclass may be in more than one (an interface is a class
+ * diagram's and a component diagram's). A view's notation opens its library (`NOTATION_LIBRARY`).
  */
-const UML_LOOK: Partial<Record<UmlClassifier, { kind?: ElementKind; shape?: BoxShape }>> = {
+export const UML_LIBRARY_METACLASSES = {
+  // The class diagram's classifiers, the use case diagram's (UML 3/15), the package and the object (J110).
+  UML: ['Class', 'Interface', 'Enumeration', 'DataType', 'Actor', 'UseCase', 'Package', 'InstanceSpecification'],
+  // A deployment diagram (J110): the nodes, then the artifact deployed on them.
+  'UML deployment': ['Node', 'ExecutionEnvironment', 'Artifact'],
+  // A profile diagram (UML 15/15): the profile, its stereotypes, the metaclasses they extend.
+  'UML profile': ['Profile', 'Stereotype', 'Metaclass'],
+} as const satisfies Record<string, readonly UmlLibraryMetaclass[]>
+
+/**
+ * How a box of a UML library looks when it is made, beyond the outline its metaclass gives it
+ * (`umlShape`: a node's 3D box, a package's folder): an actor is a person (UML 3/15: the stick
+ * figure, or the person look), a use case an oval (`circle`, as wide as its card), a UML node C4's
+ * deployment node (J83, J110). The rest are plain boxes, drawn as classifiers.
+ */
+const UML_LOOK: Partial<Record<UmlLibraryMetaclass, { kind?: ElementKind; shape?: BoxShape }>> = {
   Actor: { kind: 'person' },
   UseCase: { shape: 'circle' },
+  Node: { kind: 'deploymentNode' },
+  ExecutionEnvironment: { kind: 'deploymentNode' },
 }
+
+/** The shape a UML library offers for a metaclass: its name, what it is for, its look. */
+function umlLibraryShape(metaclass: UmlLibraryMetaclass): Shape {
+  const shape = UML_LOOK[metaclass]?.shape ?? umlShape({ metaclass })
+  return { kind: UML_LOOK[metaclass]?.kind ?? 'box', label: UML_SHAPE_LABEL[metaclass], about: UML_SHAPE_ABOUT[metaclass], uml: metaclass, ...(shape && { shape }) }
+}
+
+/** A UML library of `UML_LIBRARY_METACLASSES`. */
+const umlLibrary = (name: keyof typeof UML_LIBRARY_METACLASSES, about: string): ShapeLibrary => ({
+  name,
+  about,
+  shapes: UML_LIBRARY_METACLASSES[name].map(umlLibraryShape),
+})
 
 /** The library "Add shape" opens on for a view drawn in a notation (J89). */
 export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
@@ -126,6 +168,7 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   // A package diagram's packages and an object diagram's objects stand beside the classes they hold or are of (J110).
   umlPackage: 'UML',
   umlObject: 'UML',
+  umlProfile: 'UML profile',
 }
 
 /** What each vertex of a state machine is for, in one line, for the shape picker (J105). */
@@ -144,22 +187,17 @@ const STATE_SHAPES_OF_LIBRARY: { label: string; about: string; uml: UmlMetaclass
 ]
 
 const shapeOf = (kind: ElementKind): Shape => ({ kind, label: KIND_LABEL[kind], about: KIND_ABOUT[kind] })
-/**
- * A shape of a deployment, package or object diagram (J110): a UML node is C4's deployment node
- * (`DEPLOYMENT_KIND`), the rest boxes; each in the outline its metaclass gives it (`umlShape`).
- */
-const structureShape = (metaclass: keyof typeof STRUCTURE_LABEL): Shape => {
-  const shape = umlShape({ metaclass })
-  return { kind: DEPLOYMENT_KIND[metaclass] ?? 'box', label: STRUCTURE_LABEL[metaclass], about: STRUCTURE_ABOUT[metaclass], uml: metaclass, ...(shape && { shape }) }
-}
 const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[shape].label, about: SHAPE_ABOUT[shape].about, shape })
 
 /**
  * The shape libraries. Basic has the plain box and the shapes most drawings use; Flowchart the
- * rest of a flowchart's; C4 has C4's elements (c4model.com); Code has a
- * shape per language, for C4's code level; UML the classifiers of a class diagram and a use case diagram, UML state the
- * vertices of a state machine, UML activity the nodes of an activity; Network the devices of a network drawing. They are all boxes: any of them stands anywhere, holds
- * any other and can be opened.
+ * rest of a flowchart's; C4 has C4's elements (c4model.com); Code has a shape per language, for
+ * C4's code level; the UML libraries what `UML_LIBRARY_METACLASSES` lists for each (UML the
+ * classifiers of a class diagram and a use case diagram, packages and objects; UML deployment the
+ * nodes and artifacts; UML profile a profile, its stereotypes and the metaclasses they extend), UML
+ * state the vertices of a state machine, UML activity the nodes of an activity; Network the devices
+ * of a network drawing. They are all boxes: any of them stands anywhere, holds any other and can
+ * be opened.
  */
 export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   {
@@ -196,15 +234,7 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
       { kind: 'code', label: OTHER_LANGUAGE, about: 'Any other language: say what it is in your own words' },
     ],
   },
-  {
-    name: 'UML',
-    about: 'UML: classes with their attributes and operations, actors and use cases, packages and objects',
-    shapes: [
-      ...UML_CLASSIFIERS.map((metaclass) => ({ kind: 'box' as const, label: CLASSIFIER_LABEL[metaclass], about: UML_ABOUT[metaclass], uml: metaclass, ...UML_LOOK[metaclass] })),
-      // The package and the object (J110), each in the look its metaclass gives it (a folder).
-      ...UML_LIBRARY_EXTRAS.map((metaclass) => structureShape(metaclass)),
-    ],
-  },
+  umlLibrary('UML', 'UML: classes with their attributes and operations, actors and use cases, packages and objects'),
   {
     name: 'UML state',
     about: 'A state machine: states, the pseudostates, and transitions between them',
@@ -219,11 +249,8 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
     about: 'An activity diagram: actions, objects, and the nodes that steer the flow',
     shapes: UML_ACTIVITY_NODES.map((metaclass) => ({ kind: 'box' as const, label: ACTIVITY_NODE_LABEL[metaclass], about: ACTIVITY_NODE_ABOUT[metaclass], uml: metaclass })),
   },
-  {
-    name: 'UML deployment',
-    about: 'A deployment diagram: nodes, execution environments and the artifacts deployed on them',
-    shapes: UML_DEPLOYMENT_ELEMENTS.map((metaclass) => structureShape(metaclass)),
-  },
+  umlLibrary('UML deployment', 'A deployment diagram: nodes, execution environments and the artifacts deployed on them'),
+  umlLibrary('UML profile', 'A profile diagram: a profile, its stereotypes and the metaclasses they extend'),
   {
     name: 'Network',
     about: 'The devices of a network: routers, switches, firewalls, servers',
@@ -234,6 +261,25 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
     ],
   },
 ]
+
+/** The name the form gives any metaclass a library offers. */
+const METACLASS_LABEL: Partial<Record<UmlMetaclass, string>> = { ...UML_SHAPE_LABEL, ...VERTEX_LABEL, ...ACTIVITY_NODE_LABEL }
+
+/**
+ * What the form of a box offers to make it in UML, grouped as the libraries offer it, in their
+ * order: each metaclass once, under the first library that has it. The same lists as "Add shape"
+ * (`UML_LIBRARY_METACLASSES`, the state machine's and the activity's), so a new metaclass is offered
+ * in both by being put in its library.
+ */
+export const UML_METACLASS_GROUPS: readonly { library: string; metaclasses: readonly { metaclass: UmlMetaclass; label: string }[] }[] = (() => {
+  const seen = new Set<UmlMetaclass>()
+  return SHAPE_LIBRARIES.flatMap((library) => {
+    const metaclasses = library.shapes.flatMap((shape) => (shape.uml && !seen.has(shape.uml) ? [shape.uml] : []))
+    for (const metaclass of metaclasses) seen.add(metaclass)
+    const unique = [...new Set(metaclasses)]
+    return unique.length === 0 ? [] : [{ library: library.name, metaclasses: unique.map((metaclass) => ({ metaclass, label: METACLASS_LABEL[metaclass] ?? metaclass })) }]
+  })
+})()
 
 /** The sets of the icon library (J36) that are a cloud's: each a shape library, in this order. */
 const CLOUDS: [set: string, name: string][] = [

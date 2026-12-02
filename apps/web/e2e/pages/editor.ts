@@ -582,12 +582,14 @@ export class DiagramEditor {
 
   /**
    * Add a UML class from the UML library (J89): its attributes and operations a row each, as UML
-   * writes them; `abstract` ticks it.
+   * writes them; `abstract` ticks it. `from` another classifier of another library: a stereotype
+   * of the library "UML profile", its tags its attributes (J111).
    */
-  async addClass(name: string, members: { attributes?: string[]; operations?: string[]; abstract?: boolean } = {}): Promise<Locator> {
+  async addClass(name: string, members: { attributes?: string[]; operations?: string[]; abstract?: boolean; from?: [library: string, shape: string] } = {}): Promise<Locator> {
+    const [library, shape] = members.from ?? ['UML', 'Class']
     await this.page.getByRole('button', { name: 'Add shape' }).click()
-    await this.page.getByRole('tab', { name: 'UML', exact: true }).click()
-    await this.page.getByRole('button', { name: 'Add Class', exact: true }).click()
+    await this.page.getByRole('tab', { name: library, exact: true }).click()
+    await this.page.getByRole('button', { name: `Add ${shape}`, exact: true }).click()
     const form = this.page.getByRole('form', { name: 'New box' })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
     for (const [group, row, lines] of [['Attributes', 'Attribute', members.attributes], ['Operations', 'Operation', members.operations]] as const) {

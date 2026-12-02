@@ -130,6 +130,8 @@ import {
   messageNumbers,
   placedMessages,
   SELF_MESSAGE,
+  profilesOf,
+  stereotypesAvailable,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
@@ -228,7 +230,7 @@ import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES } from './canvas/kinds'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
 import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
-import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET } from './canvas/types'
+import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { clearOfCards, noteTarget, tether } from './canvas/notes'
 import type { ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
@@ -889,6 +891,16 @@ function openDecisions(about?: string) {
 }
 const decisionsCounted = computed(() => decisionCounts(workspace.value))
 provide(CANVAS_DECISIONS, decisionsCounted)
+// The stereotypes of the workspace's profiles (UML 15/15) for the form of the box being edited, or
+// added on this view: those of a profile applied there are offered, the tags of all are shown.
+provide(
+  CANVAS_STEREOTYPES,
+  computed(() => {
+    const ws = workspace.value
+    const available = new Set(stereotypesAvailable(ws, editing.value ? editing.value.id : { inside: view.value.scope }).map((one) => one.id))
+    return profilesOf(ws).flatMap((profile) => profile.stereotypes).map((stereotype) => ({ stereotype, available: available.has(stereotype.id) }))
+  }),
+)
 const connectionSaid = (id: string) => {
   const connection = workspace.value.model.connections.find((c) => c.id === id)
   return connection ? saysConnection(connection).says : id
@@ -3467,6 +3479,8 @@ const umlKey = computed(() => {
     // The deployment, package and object diagrams (J110): each of their elements there is.
     elements: UML_STRUCTURE_KEY.filter((metaclass) => nodes.value.some((n) => n.data.uml?.metaclass === metaclass)),
     pseudostates: [...new Set(nodes.value.flatMap((n) => (n.data.uml?.metaclass === 'FinalState' ? ['final' as const] : n.data.uml?.kind ? [n.data.uml.kind] : [])))],
+    // Tagged values of a stereotype (UML 15/15), in a compartment of a classifier.
+    taggedValues: classifiers.some((n) => Object.keys(n.data.uml?.taggedValues ?? {}).length > 0),
   }
 })
 /**

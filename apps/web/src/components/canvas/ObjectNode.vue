@@ -14,7 +14,7 @@ import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
 import { cardType } from './kinds'
-import { drawnAsClassifier, drawnAsObject, umlKeywords } from './umlForm'
+import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
 import { ARTIFACT_SIGN } from './structureShapes'
 import { RAKE, activitySign } from './activityNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
@@ -144,6 +144,11 @@ const instance = computed(() => (!outline.value && !isTable.value && !isNote.val
 // the outline its metaclass gives it (J110: «executionEnvironment» in its 3D box).
 const keywordsOf = computed(() => uml.value ?? instance.value ?? (outline.value && props.data.uml && METACLASS_SHAPE[props.data.uml.metaclass] === props.data.shape ? props.data.uml : undefined))
 const keywords = computed(() => (keywordsOf.value ? umlKeywords(keywordsOf.value).map((keyword) => `«${keyword}»`).join(' ') : ''))
+// The tagged values of its stereotypes (UML 15/15), in a compartment of a classifier or an object.
+const tagged = computed(() => {
+  const drawn = uml.value ?? instance.value
+  return drawn ? taggedValueRows(drawn) : []
+})
 const slanted = computed(() => (isCode.value && isAbstractCode(props.data.technology)) || uml.value?.isAbstract === true)
 
 // The description is Markdown (lib/markdown.ts makes it safe HTML). The card is as tall as the
@@ -399,6 +404,10 @@ function commitText() {
       <!-- An object's slots (J110): a row each, as UML writes them. -->
       <ul v-if="instance" aria-label="Slots" class="card-compartment" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
         <li v-for="(slot, at) in instance.slots ?? []" :key="at">{{ printSlot(slot) }}</li>
+      </ul>
+      <!-- The tagged values of its stereotypes (UML 15/15), of a classifier or an object: tag = value, a row each. -->
+      <ul v-if="tagged.length > 0" aria-label="Tagged values" class="card-compartment" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
+        <li v-for="(row, at) in tagged" :key="at">{{ row }}</li>
       </ul>
       <!-- A table's columns, a row each: its key, its name, its type. -->
       <ul v-if="isTable && data.columns?.length" aria-label="Columns" class="card-columns" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">

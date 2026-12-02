@@ -6,11 +6,11 @@ import type { Point, UmlConnection, UmlEnd } from '@drillgram/model'
 // an aggregation a hollow diamond, of a composition a filled one, at a navigable end an open arrow
 // and at one that is not a cross; an include and an extend (UML 3/15) have an open arrow at the target,
 // as a dependency, and so is every relationship UML writes with a keyword (`CONNECTION_KEYWORD`:
-// a manifestation, a deployment, a package import and merge, J110). Beside each end its multiplicity on one side and its role on the other. Drawn
+// a manifestation, a deployment, a package import and merge, J110; an «apply», J111). Beside each end its multiplicity on one side and its role on the other. Drawn
 // over the connector's last piece at that end, in the line's colour.
 
 /** What stands at an end. */
-export type EndMark = 'none' | 'triangle' | 'arrow' | 'hollow-diamond' | 'filled-diamond' | 'cross' | 'lightning'
+export type EndMark = 'none' | 'triangle' | 'filled-triangle' | 'arrow' | 'hollow-diamond' | 'filled-diamond' | 'cross' | 'lightning'
 
 export interface DrawnEnd {
   side: 'source' | 'target'
@@ -27,6 +27,8 @@ export interface DrawnEnd {
 export function endMark(uml: UmlConnection, side: 'source' | 'target'): EndMark {
   if (side === 'target' && (uml.metaclass === 'Generalization' || uml.metaclass === 'Realization')) return 'triangle'
   if (side === 'target' && (uml.metaclass === 'Dependency' || uml.metaclass === 'Transition' || CONNECTION_KEYWORD[uml.metaclass] !== undefined)) return 'arrow'
+  // A stereotype's extension of a metaclass (UML 15/15): a filled triangle at the metaclass.
+  if (side === 'target' && uml.metaclass === 'Extension') return 'filled-triangle'
   // A flow of an activity (J106) runs into an open arrow; one that interrupts has a lightning where it leaves.
   if (uml.metaclass === 'ControlFlow' || uml.metaclass === 'ObjectFlow') return side === 'target' ? 'arrow' : uml.interrupting ? 'lightning' : 'none'
   if (uml.metaclass !== 'Association') return 'none'
@@ -41,7 +43,7 @@ export function endMark(uml: UmlConnection, side: 'source' | 'target'): EndMark 
 /**
  * Whether a relationship is drawn dashed for what it is in UML: a realization, a dependency, what
  * is written with a keyword as a dependency is (an include, an extend, a manifestation, a
- * deployment, a package import and merge), an object flow (J106).
+ * deployment, a package import and merge, a profile's «apply»), an object flow (J106).
  */
 export function umlDashed(uml: UmlConnection | undefined): boolean {
   if (!uml) return false
@@ -67,7 +69,7 @@ export function umlEnds(uml: UmlConnection, points: readonly Point[]): DrawnEnd[
     const d = { x: (tip.x - before.x) / length, y: (tip.y - before.y) / length }
     const mark = endMark(uml, side)
     const drawn: DrawnEnd = { side, mark, texts: [] }
-    if (mark === 'triangle') Object.assign(drawn, { path: path([tip, at(tip, d, 14, 8), at(tip, d, 14, -8)], true), fill: 'hollow' })
+    if (mark === 'triangle' || mark === 'filled-triangle') Object.assign(drawn, { path: path([tip, at(tip, d, 14, 8), at(tip, d, 14, -8)], true), fill: mark === 'triangle' ? 'hollow' : 'filled' })
     if (mark === 'hollow-diamond' || mark === 'filled-diamond') {
       Object.assign(drawn, { path: path([tip, at(tip, d, 9, 5.5), at(tip, d, 18, 0), at(tip, d, 9, -5.5)], true), fill: mark === 'filled-diamond' ? 'filled' : 'hollow' })
     }

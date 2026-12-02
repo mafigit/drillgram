@@ -1,4 +1,4 @@
-import { CLASSIFIER_KEYWORD, CONNECTION_PARTS, isClassifier, isInstance, isOperationText, parseAttribute, parseOperation, parseSlot, printAttribute, printOperation, printSlot, tidyUmlConnection } from '@drillgram/model'
+import { CLASSIFIER_KEYWORD, CONNECTION_PARTS, isClassifier, isInstance, isOperationText, parseAttribute, parseOperation, parseSlot, printAttribute, printOperation, printSlot, tidyTaggedValues, tidyUmlConnection } from '@drillgram/model'
 import type { BoxShape, ElementKind, PseudostateKind, UmlAttribute, UmlClassifier, UmlConnection, UmlConnectionMetaclass, UmlElement, UmlEnd, UmlMetaclass, UmlOperation, UmlStateVertex } from '@drillgram/model'
 
 // What a box is in UML as its form holds it (AddObjectForm.vue, UmlMembersField.vue): every
@@ -19,10 +19,17 @@ export interface UmlForm {
   classifier: string
   /** Of an object (J110): its slots, a row each as UML writes them, `total = 42`. */
   slots: string[]
+  /**
+   * The values of the tags of its stereotypes (UML 15/15), by stereotype and tag, as typed: saved
+   * for the stereotypes it still has. Absent until there is one.
+   */
+  taggedValues?: Record<string, Record<string, string>>
+  /** A profile's (UML 15/15): applied to the workspace. Absent for what is no profile. */
+  applied?: boolean
 }
 
-/** The names the form and the library give each metaclass. */
-export const CLASSIFIER_LABEL: Record<UmlClassifier | 'Artifact', string> = {
+/** The names the form and the libraries give each classifier. */
+export const CLASSIFIER_LABEL: Record<UmlClassifier, string> = {
   Class: 'Class',
   Interface: 'Interface',
   Enumeration: 'Enumeration',
@@ -31,6 +38,9 @@ export const CLASSIFIER_LABEL: Record<UmlClassifier | 'Artifact', string> = {
   UseCase: 'Use Case',
   // A deployment diagram's (J110).
   Artifact: 'Artifact',
+  // A profile diagram's (UML 15/15).
+  Stereotype: 'Stereotype',
+  Metaclass: 'Metaclass',
 }
 
 /**
@@ -90,6 +100,8 @@ export function umlFormOf(uml: UmlElement | undefined): UmlForm {
     literals: [...(uml.literals ?? [])],
     classifier: uml.classifier ?? '',
     slots: (uml.slots ?? []).map(printSlot),
+    ...(uml.taggedValues && { taggedValues: structuredClone(uml.taggedValues) }),
+    ...(uml.metaclass === 'Profile' && { applied: uml.applied === true }),
   }
 }
 
@@ -107,14 +119,17 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
   // A pseudostate keeps its kind (J105): the form's, else the one it had, else an initial one.
   const kind = form.metaclass === 'Pseudostate' ? form.kind || before?.kind || 'initial' : undefined
   const stereotypes = form.stereotypes.split(',').map((stereotype) => stereotype.trim()).filter(Boolean)
+  // The values of the tags of the stereotypes it has (UML 15/15), as the model keeps them; a profile whether it is applied.
+  const taggedValues = tidyTaggedValues(form.taggedValues, stereotypes)
+  const profile = { ...(taggedValues && { taggedValues }), ...(form.metaclass === 'Profile' && form.applied && { applied: true as const }) }
   // What is no classifier (a vertex of a state machine, J105; a node of an activity, J106) has no
   // compartments, and is not abstract.
   // An object (J110) keeps the class it is an instance of and its slots, each as typed.
   if (isInstance(form.metaclass)) {
     const slots = rows(form.slots).flatMap((line) => parseSlot(line) ?? [])
-    return { metaclass: form.metaclass, stereotypes, ...(form.classifier.trim() && { classifier: form.classifier.trim() }), ...(slots.length > 0 && { slots }) }
+    return { metaclass: form.metaclass, stereotypes, ...(form.classifier.trim() && { classifier: form.classifier.trim() }), ...(slots.length > 0 && { slots }), ...profile }
   }
-  if (!isClassifier(form.metaclass)) return { metaclass: form.metaclass, ...(kind && { kind }), stereotypes }
+  if (!isClassifier(form.metaclass)) return { metaclass: form.metaclass, ...(kind && { kind }), stereotypes, ...profile }
   return {
     metaclass: form.metaclass,
     ...(form.isAbstract && { isAbstract: true as const }),
@@ -123,6 +138,7 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
     operations: rows(form.operations).map((line) => operations.get(line) ?? parseOperation(line) ?? parseOperation(`${line}()`) ?? { name: line }),
     literals: rows(form.literals),
     ...(before?.visibility && { visibility: before.visibility }),
+    ...profile,
   }
 }
 
@@ -158,6 +174,9 @@ export const RELATIONSHIP_KINDS = [
   'Access',
   'Merge',
   'Link',
+  // A profile diagram's (UML 15/15): a stereotype's extension of a metaclass, a profile's «apply».
+  'Extension',
+  'ProfileApplication',
 ] as const
 export type RelationshipKind = (typeof RELATIONSHIP_KINDS)[number]
 
@@ -181,6 +200,8 @@ export const RELATIONSHIP_LABEL: Record<RelationshipKind, string> = {
   Access: 'Package access',
   Merge: 'Package merge',
   Link: 'Link',
+  Extension: 'Extension',
+  ProfileApplication: 'Profile application',
 }
 
 /** The kinds that are a package import or merge (J110), as their metaclass and visibility keep them. */
@@ -296,3 +317,12 @@ export const NAVIGABILITY: readonly { value: Navigability; label: string }[] = [
   { value: 'yes', label: 'Navigable' },
   { value: 'no', label: 'Not navigable' },
 ]
+
+/**
+ * The rows of a box's compartment of tagged values (UML 15/15): `table = orders`, each said with
+ * its stereotype («Entity» table = orders) when the box has values of more than one.
+ */
+export function taggedValueRows(uml: UmlElement): string[] {
+  const of = Object.entries(uml.taggedValues ?? {})
+  return of.flatMap(([stereotype, values]) => Object.entries(values).map(([tag, value]) => `${of.length > 1 ? `«${stereotype}» ` : ''}${tag} = ${value}`))
+}

@@ -90,16 +90,21 @@ function arrow(uml: UmlConnection | undefined): string {
       return '-->'
     case 'ObjectFlow':
       return '..>'
-    // A deployment and a package diagram's (J110): dependencies with their keyword, dashed with an
-    // open arrow; a communication path and a link plain lines, as an association without its marks.
+    // A deployment, a package and a profile diagram's (J110, J111): dependencies with their keyword
+    // (`CONNECTION_KEYWORD`), dashed with an open arrow; a communication path and a link plain
+    // lines, as an association without its marks.
     case 'Manifestation':
     case 'Deployment':
     case 'PackageImport':
     case 'PackageMerge':
+    case 'ProfileApplication':
       return '..>'
     case 'CommunicationPath':
     case 'Link':
       return '--'
+    // A profile's extension (UML 15/15): a solid arrow to the metaclass (PlantUML has no filled triangle).
+    case 'Extension':
+      return '-->'
   }
 }
 

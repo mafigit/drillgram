@@ -3,6 +3,7 @@ import { isViewNotation, umlConnectionProblem, umlElementProblem } from '../uml/
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { interactionProblem } from '../uml/interaction'
 import type { Interaction } from '../uml/interaction'
+import type { UmlProfile } from '../uml/profile'
 
 /**
  * The shape of an object. `box` is the plain shape of the Basic library; `person` to `component`
@@ -412,6 +413,11 @@ export interface Diagram {
    * written; no format reads them back. Absent when the view has none.
    */
   frames?: DiagramFrame[]
+  /**
+   * The profiles (UML 15/15) the diagram shows or whose stereotypes its boxes have, read from the
+   * workspace (`profilesShown`): what XMI writes of them. Only written; no format reads them back.
+   */
+  profiles?: UmlProfile[]
 }
 
 /** A frame of a view around elements of its diagram (a group of the view). */

@@ -3,6 +3,8 @@ import { DiagramFormatError, validateDiagram } from './model'
 import type { Boundary, Diagram, DiagramElement, ElementKind, Relationship } from './model'
 import { xmiClassMapper } from '../uml/xmiClass'
 import { xmiUnmappedMapper } from '../uml/xmiUnmapped'
+import { LOOSE_PROFILE_URI, planProfiles } from '../uml/xmiProfile'
+import type { ProfilePlan } from '../uml/xmiProfile'
 import {
   UML_METAMODEL,
   UML_NAMESPACE,
@@ -57,7 +59,7 @@ export const XMI_DRILLGRAM_VERSION = '1'
 
 /** The namespaces of the two profiles the file defines, their `URI`. */
 export const C4_PROFILE_URI = 'https://github.com/mafigit/drillgram/xmi/C4'
-export const STEREOTYPES_PROFILE_URI = 'https://github.com/mafigit/drillgram/xmi/stereotypes'
+export const STEREOTYPES_PROFILE_URI = LOOSE_PROFILE_URI
 
 /** The stereotype of each kind of C4 (a plain box has none), and of a relationship. */
 export const C4_STEREOTYPES: Record<Exclude<ElementKind, 'box'>, string> & { relationship: 'Relationship' } = {
@@ -146,19 +148,6 @@ function serialize(diagram: Diagram): string {
   const roles = new Map(frames.map((one, at) => [one.id, { role: at === 0 ? 'boundary' : 'enclosing', members: one.members.join(' ') }]))
   const boxes = [...diagram.elements, ...frames.map(frame)]
 
-  // Who writes what.
-  const mapperOf = new Map<string, XmiMapper>()
-  for (const box of boxes) {
-    const mapper = XMI_MAPPERS.find((candidate) => candidate.takesElement(box))
-    if (!mapper) throw new DiagramFormatError(`XMI is not written for the box ${box.id} yet`)
-    mapperOf.set(box.id, mapper)
-  }
-  const linkMapper = diagram.relationships.map((link) => {
-    const mapper = XMI_MAPPERS.find((candidate) => candidate.takesRelationship(link))
-    if (!mapper) throw new DiagramFormatError(`XMI is not written for the relationship ${link.from} -> ${link.to} yet`)
-    return mapper
-  })
-
   // Ids of relationships: their ends, and a number from the second between the same two on.
   const linkIds = new Map<Relationship, string>()
   const seen = new Map<string, number>()
@@ -171,12 +160,14 @@ function serialize(diagram: Diagram): string {
 
   // Types named by features that are no box of the diagram and no primitive of UML: one each.
   const madeTypes = new Map<string, string>()
+  const mapperOf = new Map<string, XmiMapper>()
+  let plan: ProfilePlan | undefined
   const context: XmiContext = {
     diagram,
     relationshipId: (link) => linkIds.get(link) ?? `${link.from}.to.${link.to}`,
     metaclassOf: (id) => {
       const box = boxes.find((one) => one.id === id)
-      return box ? mapperOf.get(id)?.metaclass(box) : undefined
+      return plan?.metaclassOf(id) ?? (box ? mapperOf.get(id)?.metaclass(box) : undefined)
     },
     typeOf: (name): XmiTypeRef => {
       if (name === undefined) return { children: [] }
@@ -187,6 +178,23 @@ function serialize(diagram: Diagram): string {
       return { attribute: madeTypes.get(name), children: [] }
     },
   }
+  // The profiles (UML 15/15, uml/xmiProfile.ts): the boxes and extensions of a profile are theirs.
+  plan = planProfiles(diagram, boxes, context)
+  const profiling = plan
+
+  // Who writes what.
+  for (const box of boxes) {
+    if (profiling.boxes.has(box.id)) continue
+    const mapper = XMI_MAPPERS.find((candidate) => candidate.takesElement(box))
+    if (!mapper) throw new DiagramFormatError(`XMI is not written for the box ${box.id} yet`)
+    mapperOf.set(box.id, mapper)
+  }
+  const linkMapper = diagram.relationships.map((link) => {
+    if (profiling.relationships.has(link)) return undefined
+    const mapper = XMI_MAPPERS.find((candidate) => candidate.takesRelationship(link))
+    if (!mapper) throw new DiagramFormatError(`XMI is not written for the relationship ${link.from} -> ${link.to} yet`)
+    return mapper
+  })
 
   const written = XMI_MAPPERS.flatMap((mapper) =>
     mapper.write(
@@ -194,8 +202,29 @@ function serialize(diagram: Diagram): string {
       context,
     ),
   )
+
+  // Stereotypes: C4's kinds and a relationship's technology, and those a box has, of a profile or
+  // free (UML 1/15), with their tagged values.
+  const applications: XmiNode[] = []
+  for (const box of boxes) {
+    if (box.kind !== 'box') {
+      applications.push({
+        tag: `C4:${C4_STEREOTYPES[box.kind]}`,
+        attributes: { 'xmi:id': `${box.id}.C4`, base_Element: box.id, technology: box.technology, external: box.external ? 'true' : undefined, instances: box.instances },
+      })
+    }
+    applications.push(...profiling.applicationsOf(box, context.metaclassOf(box.id) ?? 'Class'))
+  }
+  for (const link of diagram.relationships) {
+    if (link.uml && link.technology === undefined) continue
+    const id = context.relationshipId(link)
+    applications.push({ tag: `C4:${C4_STEREOTYPES.relationship}`, attributes: { 'xmi:id': `${id}.C4`, base_Element: id, technology: link.technology } })
+  }
+  const usesC4 = applications.some((node) => node.tag.startsWith('C4:'))
+  const profiles = profiling.written()
+
   const byId = new Map<string, XmiNode>()
-  for (const node of written) walk(node, (one) => one.attributes?.['xmi:id'] !== undefined && byId.set(one.attributes['xmi:id'], one))
+  for (const node of [...written, ...profiles.profiles]) walk(node, (one) => one.attributes?.['xmi:id'] !== undefined && byId.set(one.attributes['xmi:id'], one))
 
   // The boxes: their description, and what Drillgram keeps of them.
   const keep = (node: XmiNode, kept: Record<string, string | undefined>, parts: XmiNode[] = []) => {
@@ -243,37 +272,6 @@ function serialize(diagram: Diagram): string {
     keep(node, { uml: link.uml ? undefined : 'none', colour: link.colour, line: link.line })
   }
 
-  // Stereotypes: C4's kinds and a relationship's technology, and those given to boxes.
-  const applications: XmiNode[] = []
-  const given: Stereotype[] = []
-  const stereotypeNamed = (name: string): Stereotype => {
-    const found = given.find((one) => (one.given ?? one.name) === name)
-    if (found) return found
-    let tagName = xmlName(name)
-    for (let n = 2; given.some((one) => one.name === tagName); n++) tagName = `${xmlName(name)}_${n}`
-    const made: Stereotype = { id: `drillgram-stereotype-${given.length + 1}`, name: tagName, tags: [], ...(tagName !== name && { given: name }) }
-    given.push(made)
-    return made
-  }
-  for (const box of boxes) {
-    if (box.kind !== 'box') {
-      applications.push({
-        tag: `C4:${C4_STEREOTYPES[box.kind]}`,
-        attributes: { 'xmi:id': `${box.id}.C4`, base_Element: box.id, technology: box.technology, external: box.external ? 'true' : undefined, instances: box.instances },
-      })
-    }
-    const stereotypes = (box.uml as { stereotypes?: string[] } | undefined)?.stereotypes ?? []
-    stereotypes.forEach((name, at) => {
-      applications.push({ tag: `stereotypes:${stereotypeNamed(name).name}`, attributes: { 'xmi:id': `${box.id}.stereotype.${at + 1}`, base_Element: box.id } })
-    })
-  }
-  for (const link of diagram.relationships) {
-    if (link.uml && link.technology === undefined) continue
-    const id = context.relationshipId(link)
-    applications.push({ tag: `C4:${C4_STEREOTYPES.relationship}`, attributes: { 'xmi:id': `${id}.C4`, base_Element: id, technology: link.technology } })
-  }
-  const usesC4 = applications.some((node) => node.tag.startsWith('C4:'))
-
   if (madeTypes.size > 0) {
     packaged.push({
       tag: 'packagedElement',
@@ -283,6 +281,8 @@ function serialize(diagram: Diagram): string {
     })
   }
   const applied = (id: string, profileId: string): XmiNode => ({ tag: 'profileApplication', attributes: { 'xmi:type': 'uml:ProfileApplication', 'xmi:id': id, appliedProfile: profileId } })
+  // Each profile is applied to the model: C4's, the file's own ("Stereotypes"), and those of the workspace.
+  const applicationId = (profileId: string) => (profileId === 'drillgram-stereotypes' ? 'drillgram-model-stereotypes' : `drillgram-model-profile-${profileId}`)
   const model: XmiNode = {
     tag: 'uml:Model',
     attributes: { 'xmi:id': 'drillgram-model', name: diagram.title },
@@ -294,7 +294,7 @@ function serialize(diagram: Diagram): string {
     },
     children: [
       ...(usesC4 ? [applied('drillgram-model-C4', 'drillgram-C4')] : []),
-      ...(given.length > 0 ? [applied('drillgram-model-stereotypes', 'drillgram-stereotypes')] : []),
+      ...profiles.applied.map((id) => applied(applicationId(id), id)),
       ...packaged,
     ],
   }
@@ -304,14 +304,9 @@ function serialize(diagram: Diagram): string {
       'xmlns:xmi': XMI_NAMESPACE,
       'xmlns:uml': UML_NAMESPACE,
       'xmlns:C4': usesC4 ? C4_PROFILE_URI : undefined,
-      'xmlns:stereotypes': given.length > 0 ? STEREOTYPES_PROFILE_URI : undefined,
+      ...Object.fromEntries(Object.entries(profiles.namespaces).map(([prefix, uri]) => [`xmlns:${prefix}`, uri])),
     },
-    children: [
-      model,
-      ...(usesC4 ? [C4_PROFILE] : []),
-      ...(given.length > 0 ? [profile('drillgram-stereotypes', 'Stereotypes', STEREOTYPES_PROFILE_URI, given)] : []),
-      ...applications,
-    ],
+    children: [model, ...(usesC4 ? [C4_PROFILE] : []), ...profiles.profiles, ...applications],
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n${writeXmiNode(root).join('\n')}\n`
 }

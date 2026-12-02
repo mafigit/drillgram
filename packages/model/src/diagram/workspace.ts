@@ -11,6 +11,7 @@ import type { Interaction } from '../uml/interaction'
 import { transitionLabel, vertexSize } from '../uml/state'
 import { controlNodeSize } from '../uml/activity'
 import { isArtifact } from '../uml/deployment'
+import { profilesShown } from '../uml/profile'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
 import { validateDecisions } from './decisions'
@@ -2671,6 +2672,8 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     // (J112) gives its boxes and numbered lines, as a flow does.
     ...(view.interaction !== undefined && !isCommunicationView(view) && ws.interactions?.[view.interaction] && { interaction: interactionByIds(ws.interactions[view.interaction]!, idOf) }),
     ...(frames.length > 0 && { frames }),
+    // The profiles it shows or whose stereotypes its boxes have (UML 15/15), for XMI.
+    ...withProfiles(profilesShown(ws, [...(scope ? [scope.id] : []), ...placed.map((o) => o.id)], idOf)),
     ...(boundaryKind && {
       boundary: { id: idOf(scope!.id), kind: boundaryKind, name: scope!.name, members: members.map((o) => idOf(o.id)) },
     }),
@@ -3616,3 +3619,6 @@ function withLabel(connection: Connection, label: string | undefined): Connectio
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
+
+/** A diagram's profiles (UML 15/15), when it has any. */
+const withProfiles = (profiles: Diagram['profiles'] & object) => (profiles.length > 0 ? { profiles } : {})

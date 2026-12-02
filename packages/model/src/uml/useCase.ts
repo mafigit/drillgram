@@ -9,7 +9,8 @@ import type { UmlConnection } from './model'
 // keyword is their label; an extend may name the extension point it extends its use case at.
 
 /**
- * What a relationship says on its line before its label: its keyword (`CONNECTION_KEYWORD`), an
+ * What a relationship says on its line before its label, for the canvas and every export: its
+ * keyword (`CONNECTION_KEYWORD`, the one table of them: «include», «manifest», «apply», …), an
  * extend's extension point after it, "«extend» (Discount)"; a private package import is an
  * «access» (J110); a link names its association (J110), without guillemets: it is a name. Nothing
  * for any other relationship. `marks` are the guillemets, or what a format writes for them (`<<`,

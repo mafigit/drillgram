@@ -227,6 +227,11 @@ in the Cloudflare build: the relay is the server, or the Worker.
     "Customer" (name: String) with the association "places", the objects "order1 : Order" (total
     42, paid true) and "ann : Customer", a link "places" from "ann" to "order1"; set "order1"'s
     total to -1, read the diagram and export PlantUML.
+28. Through MCP, define the stereotype "Entity" of the profile "Persistence", extending
+    Class, with the tags `table: String` and `rows: Integer = 0`; read the history and open the
+    profile's diagram. Add the class "Order" and apply "Entity" to it with `table` "orders" and
+    `rows` "many", then `rows` "12"; try it on a box that is no UML element; read the workspace
+    and export XMI.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -312,6 +317,15 @@ added there answers with its row and `nested_number` (4 and "3") and is the sequ
 fourth message; the diagram read there gives the interaction with its id and each message's
 `nested_number`; PlantUML writes `Customer --> Shop : 2: placeOrder() / 3: track()`. An
 interaction that is not there is an error.
+
+An agent's profile (UML 15/15) is a person's: `define_stereotype` makes in one change (one
+entry in the history) the profile on the Overview, drawn as a folder and applied to the
+workspace, and on its profile diagram the stereotype with its tags, the metaclass and the
+extension; it answers with the profile (its `view_id`) and the stereotype. `apply_stereotype`
+answers with the box's stereotypes, tagged values and the profile's hints about it (`rows = many`
+is no Integer); the card shows `table = orders` and `rows = 12`; a box that is no UML element is
+refused. `read_workspace` lists the profiles; the XMI is valid, "Order" an instance of "Entity"
+with both values.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -2906,6 +2920,31 @@ typed by "Customer" and "Order" with `1` and `1..*`, "Order" realizes "Payable" 
 "Order" to "Party". "Invoice" is a `uml:Class` with its attribute, and its C4 kind a stereotype
 `Code` of the profile C4 with its technology ("Go struct"). "XMI" is in the export menu for a view
 in any notation.
+
+## J111 A UML profile
+
+Test: `apps/web/e2e/j111-uml-profile.spec.ts`
+
+1. Open the app and add a "Profile" from the library "UML profile" named "Persistence". Open its
+   form, then cancel it.
+2. Open "Persistence" and open "Add shape".
+3. Add a "Stereotype" named "Entity" with the attribute `table: String`, a "Metaclass" named
+   "Class", and connect "Entity" to "Class" as an "Extension".
+4. Go back to the Overview, add a class "Order" with the attribute `-id: UUID` and open its form.
+   Press "Apply «Entity»", fill in "table" under its tagged values with `orders` and save.
+5. Reload the page.
+6. Export the diagram as XMI.
+
+Expected: the profile is drawn as a folder; its form says it is applied to the workspace, as a
+new profile is. Its view is a UML profile diagram, and "Add shape" opens on the library "UML
+profile": Profile, Stereotype, Metaclass. "Entity" says «stereotype» over its name and its tag
+in its attributes, "Class" says «metaclass», the extension has a filled triangle at "Class" and
+is in the key. The form of "Order" offers «Entity», which extends Class; applied, it shows the
+tag "table" to fill in, with its type as a hint. "Order" then says «Entity» over its name and
+`table = orders` in a compartment of tagged values, which the key names, also after the reload.
+The XMI file is valid (as J108's): "Persistence" is a `uml:Profile` with the stereotype "Entity",
+whose properties are `base_Class` and `table`, and "Order" is an instance of "Entity" in the
+profile's namespace, with `base_Class` and `table="orders"`.
 
 ## J112 A UML communication diagram
 

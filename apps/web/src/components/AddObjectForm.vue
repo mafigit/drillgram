@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { BOX_SHAPES, PSEUDOSTATE_KINDS, UML_ACTIVITY_NODES, UML_CLASSIFIERS, UML_DEPLOYMENT_ELEMENTS, UML_STATE_VERTICES, canHaveShape, isClassifier, isInstance, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
-import type { BoxShape, ElementKind } from '@drillgram/model'
+import { computed, inject, ref, watch } from 'vue'
+import { BOX_SHAPES, PSEUDOSTATE_KINDS, canHaveShape, extendsMetaclass, isClassifier, isInstance, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
+import type { BoxShape, ElementKind, UmlStereotype } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import ColumnsField from './ColumnsField.vue'
 import MarkdownField from './MarkdownField.vue'
 import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
-import { CLASSIFIER_LABEL, PSEUDOSTATE_LABEL, VERTEX_LABEL } from './canvas/umlForm'
-import { ACTIVITY_NODE_LABEL } from './canvas/activityNodes'
-import { STRUCTURE_LABEL, UML_LIBRARY_EXTRAS } from './canvas/structureShapes'
+import { PSEUDOSTATE_LABEL } from './canvas/umlForm'
+import { CANVAS_STEREOTYPES } from './canvas/types'
 import type { UmlForm } from './canvas/umlForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
-import { KIND_ICON, KIND_LABEL } from './canvas/kinds'
+import { KIND_ICON, KIND_LABEL, UML_METACLASS_GROUPS } from './canvas/kinds'
 import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT } from './canvas/shapes'
 
 // What a new object says: its name and what it does; a C4 container or component also its
@@ -86,13 +85,16 @@ const isNote = computed(() => details.value.shape === 'stickyNote')
 // classifier has none either: a vertex of a state machine (J105) keeps the outline that says what
 // it is, a node of an activity (J106) has none of its own.
 const uml = computed(() => details.value.uml)
-const compartments = computed(() => isClassifier(uml.value.metaclass) && uml.value.metaclass !== 'Actor' && uml.value.metaclass !== 'UseCase')
+// A metaclass a stereotype extends (UML 15/15) is its name alone.
+const compartments = computed(() => isClassifier(uml.value.metaclass) && uml.value.metaclass !== 'Actor' && uml.value.metaclass !== 'UseCase' && uml.value.metaclass !== 'Metaclass')
 watch(
   () => uml.value.metaclass,
   (metaclass) => {
     if (metaclass === '' || isStateVertex(metaclass)) return
-    // A use case is an oval (UML 3/15); a node a 3D box, a package a folder (J110).
+    // A use case is an oval (UML 3/15); a node a 3D box, a package and a profile a folder (J110, J111).
     details.value.shape = hasShape.value ? ((metaclass === 'UseCase' ? 'circle' : umlShape({ metaclass })) ?? '') : ''
+    // A new profile is applied to the workspace: its stereotypes are offered on every box.
+    if (metaclass === 'Profile' && uml.value.applied === undefined) uml.value.applied = true
     if (!compartments.value) return
     if (metaclass === 'Enumeration' && uml.value.literals.length === 0) uml.value.literals.push('')
     if (uml.value.attributes.length === 0) uml.value.attributes.push('')
@@ -117,6 +119,35 @@ watch(
   },
   { immediate: true },
 )
+
+// Stereotypes of the workspace's profiles (UML 15/15): those of a profile applied where the box
+// is, that extend its metaclass, offered to apply with a press; the tags of each stereotype it
+// has, a field each, its value as typed.
+const stereotypes = inject(CANVAS_STEREOTYPES, computed(() => []))
+const appliedNames = computed(() => uml.value.stereotypes.split(',').map((name) => name.trim()).filter(Boolean))
+const fitting = (stereotype: UmlStereotype) => uml.value.metaclass !== '' && extendsMetaclass(stereotype, uml.value.metaclass)
+const offered = computed(() =>
+  stereotypes.value
+    .filter(({ stereotype, available }) => available && fitting(stereotype) && !appliedNames.value.includes(stereotype.name))
+    .map(({ stereotype }) => stereotype.name)
+    .filter((name, at, all) => all.indexOf(name) === at),
+)
+const tagged = computed(() =>
+  appliedNames.value.flatMap((name) => {
+    const named = stereotypes.value.map(({ stereotype }) => stereotype).filter((stereotype) => stereotype.name === name)
+    const stereotype = named.find(fitting) ?? named[0]
+    return stereotype && stereotype.tags.length > 0 ? [stereotype] : []
+  }),
+)
+function applyStereotype(name: string) {
+  uml.value.stereotypes = [...appliedNames.value, name].join(', ')
+}
+const tagValue = (stereotype: string, tag: string) => uml.value.taggedValues?.[stereotype]?.[tag] ?? ''
+function setTagValue(stereotype: string, tag: string, value: string) {
+  const values = (uml.value.taggedValues ??= {})
+  values[stereotype] = { ...values[stereotype], [tag]: value }
+}
+
 const title = computed(() => `${props.edit ? 'Edit' : 'New'} ${isNote.value ? 'sticky note' : KIND_LABEL[props.kind].toLowerCase()}`)
 const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
 </script>
@@ -151,20 +182,8 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
     <div v-if="!isNote" class="flex items-center gap-2">
       <select v-model="uml.metaclass" aria-label="UML" title="What it is in UML" class="form-select min-w-0 flex-1">
         <option value="">Not UML</option>
-        <optgroup label="Class diagram">
-          <option v-for="metaclass in UML_CLASSIFIERS" :key="metaclass" :value="metaclass">{{ CLASSIFIER_LABEL[metaclass] }}</option>
-        </optgroup>
-        <optgroup label="State machine">
-          <option v-for="metaclass in UML_STATE_VERTICES" :key="metaclass" :value="metaclass">{{ VERTEX_LABEL[metaclass] }}</option>
-        </optgroup>
-        <optgroup label="Activity">
-          <option v-for="metaclass in UML_ACTIVITY_NODES" :key="metaclass" :value="metaclass">{{ ACTIVITY_NODE_LABEL[metaclass] }}</option>
-        </optgroup>
-        <optgroup label="Deployment">
-          <option v-for="metaclass in UML_DEPLOYMENT_ELEMENTS" :key="metaclass" :value="metaclass">{{ STRUCTURE_LABEL[metaclass] }}</option>
-        </optgroup>
-        <optgroup label="Package and object">
-          <option v-for="metaclass in UML_LIBRARY_EXTRAS" :key="metaclass" :value="metaclass">{{ STRUCTURE_LABEL[metaclass] }}</option>
+        <optgroup v-for="group in UML_METACLASS_GROUPS" :key="group.library" :label="group.library">
+          <option v-for="one in group.metaclasses" :key="one.metaclass" :value="one.metaclass">{{ one.label }}</option>
         </optgroup>
       </select>
       <select v-if="uml.metaclass === 'Pseudostate'" v-model="uml.kind" aria-label="Pseudostate kind" class="form-select min-w-0 flex-1">
@@ -184,6 +203,39 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
         autocomplete="off"
         class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
       />
+      <!-- The stereotypes of the profiles applied here that extend its metaclass (UML 15/15). -->
+      <div v-if="offered.length > 0" class="flex flex-wrap gap-1">
+        <button
+          v-for="name in offered"
+          :key="name"
+          type="button"
+          :aria-label="`Apply «${name}»`"
+          :title="`Give it the stereotype «${name}»`"
+          class="bg-muted hover:bg-accent rounded-md px-2 py-0.5 text-xs"
+          @click="applyStereotype(name)"
+        >
+          «{{ name }}»
+        </button>
+      </div>
+      <fieldset v-for="stereotype in tagged" :key="stereotype.id" :aria-label="`Tagged values of «${stereotype.name}»`" class="flex flex-col gap-1 rounded-md border px-2 py-1.5">
+        <legend class="text-muted-foreground px-1 text-xs">«{{ stereotype.name }}»</legend>
+        <label v-for="tag in stereotype.tags" :key="tag.name" class="flex items-center gap-2 text-xs">
+          <span class="text-muted-foreground w-20 shrink-0 truncate" :title="tag.name">{{ tag.name }}</span>
+          <input
+            :value="tagValue(stereotype.name, tag.name)"
+            :aria-label="tag.name"
+            :placeholder="tag.defaultValue ?? tag.type ?? ''"
+            :title="[tag.type, tag.defaultValue !== undefined && `default ${tag.defaultValue}`].filter(Boolean).join(', ')"
+            autocomplete="off"
+            class="border-input bg-background h-7 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
+            @input="setTagValue(stereotype.name, tag.name, ($event.target as HTMLInputElement).value)"
+          />
+        </label>
+      </fieldset>
+      <label v-if="uml.metaclass === 'Profile'" class="text-muted-foreground flex items-center gap-2 text-sm">
+        <input v-model="uml.applied" type="checkbox" class="accent-primary size-4" />
+        Applied to the workspace
+      </label>
       <UmlRowsField v-if="uml.metaclass === 'Enumeration'" v-model="uml.literals" label="Literals" row="Literal" placeholder="RED" @save="emit('add')" />
       <!-- An object (J110): its class, then its slots, a row each. -->
       <template v-if="isObject">

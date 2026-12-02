@@ -1,6 +1,6 @@
 import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { Edge, Node } from '@xyflow/vue'
-import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
+import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, TableColumn, UmlConnection, UmlElement, UmlStereotype } from '@drillgram/model'
 import type { EndsForm, RelationshipKind } from './umlForm'
 
 /** A model object as Vue Flow draws it. */
@@ -143,3 +143,10 @@ export const CANVAS_DECISIONS: InjectionKey<ComputedRef<ReadonlyMap<string, numb
 export function hintsLabel(messages: readonly string[]): string {
   return messages.length === 1 ? `Hint: ${messages[0]}` : `${messages.length} hints: ${messages.join(' ')}`
 }
+
+/**
+ * The stereotypes of the workspace's profiles (UML 15/15), for the form of the box being added or
+ * edited: each with whether its profile is applied where that box is (offered to apply), or not
+ * (its tags still shown for a box that has it).
+ */
+export const CANVAS_STEREOTYPES: InjectionKey<ComputedRef<readonly { stereotype: UmlStereotype; available: boolean }[]>> = Symbol('canvas stereotypes')

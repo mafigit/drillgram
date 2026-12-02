@@ -39,6 +39,9 @@ export type UmlKeyRelationship =
   | 'Access'
   | 'Merge'
   | 'Link'
+  // The profile diagram's (UML 15/15).
+  | 'Extension'
+  | 'ProfileApplication'
 
 /** The elements of the deployment, package and object diagrams the key tells apart (J110). */
 export type UmlKeyElement = 'Node' | 'ExecutionEnvironment' | 'Artifact' | 'Package' | 'InstanceSpecification'
@@ -52,7 +55,7 @@ const STRUCTURE_KEY: Record<UmlKeyElement, { id: string; words: string; sign: Ke
   InstanceSpecification: { id: 'uml:object', words: 'Object: name : Class, its slots', sign: { type: 'umlClass' } },
 }
 
-/** What the key says of the relationships of the three diagrams (J110), and the ids of their entries. */
+/** What the key says of a kind of relationship where its name alone does not say it, and the id of its entry. */
 const RELATIONSHIP_KEY: Partial<Record<UmlKeyRelationship, { id: string; words: string }>> = {
   Manifestation: { id: 'uml:manifestation', words: 'Manifestation: «manifest»' },
   Deployment: { id: 'uml:deployment', words: 'Deployment: «deploy»' },
@@ -61,6 +64,8 @@ const RELATIONSHIP_KEY: Partial<Record<UmlKeyRelationship, { id: string; words: 
   Access: { id: 'uml:access', words: 'Package access: «access»' },
   Merge: { id: 'uml:merge', words: 'Package merge: «merge»' },
   Link: { id: 'uml:link', words: 'Link: of an association' },
+  Extension: { id: 'uml:extension', words: 'Extension: a stereotype extends a metaclass' },
+  ProfileApplication: { id: 'uml:profileapplication', words: 'Profile application «apply»' },
 }
 
 /** The pseudostates the key tells apart (J105), and a final state. */
@@ -136,6 +141,8 @@ export interface DiagramKey {
     pseudostates?: readonly UmlKeyVertex[]
     /** The deployment, package and object diagrams (J110): their elements there are. */
     elements?: readonly UmlKeyElement[]
+    /** A classifier shows the tagged values of its stereotypes (UML 15/15). */
+    taggedValues?: boolean
   }
   /** A UML activity (J106): its kinds of node and of flow, and whether a flow has a guard or interrupts. */
   activity?: { nodes: readonly UmlActivityNode[]; flows: readonly UmlActivityEdge[]; guards: boolean; interrupting: boolean }
@@ -260,6 +267,8 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   // UML (J89): a classifier with its compartments, and each kind of relationship as it is drawn.
   if (key.uml?.classifiers) entries.push({ id: 'uml:class', words: 'Class: attributes, then operations', sign: { type: 'umlClass' } })
   if (key.uml?.abstract) entries.push({ id: 'uml:abstract', words: 'Abstract: its name slanted', sign: { type: 'umlAbstract' } })
+  // A profile (UML 15/15): the tagged values of a stereotype, in a compartment of their own.
+  if (key.uml?.taggedValues) entries.push({ id: 'uml:tagged-values', words: 'Tagged values of its stereotypes: tag = value', sign: { type: 'umlClass' } })
   // A use case diagram (UML 3/15): an actor has the person's look, a use case is an oval.
   if (key.uml?.actors) entries.push({ id: 'uml:actor', words: 'Actor', sign: { type: 'kind', kind: 'person' } })
   if (key.uml?.useCases) entries.push({ id: 'uml:use-case', words: 'Use case', sign: { type: 'shape', shape: 'circle' } })

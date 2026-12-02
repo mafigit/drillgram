@@ -7,7 +7,7 @@ import { LINE_DASHES } from '../components/canvas/lineStyles'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shapes'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
-import { drawnAsClassifier, drawnAsObject, umlKeywords } from '../components/canvas/umlForm'
+import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from '../components/canvas/umlForm'
 import { ARTIFACT_SIGN } from '../components/canvas/structureShapes'
 import { RAKE, activityKeyParts, activitySign } from '../components/canvas/activityNodes'
 import { COLOURS } from './palette'
@@ -389,10 +389,16 @@ function umlCard(card: SceneCard & { uml: UmlElement }, options: SvgOptions): st
   y += Math.max(name.length, 1) * UML.nameLine + UML.nameBottom
 
   type Row = { text: string; isStatic?: true; isAbstract?: true }
-  const compartments: [string, Row[]][] = object ? [['slots', (uml.slots ?? []).map((slot) => ({ text: printSlot(slot) }))]] : [
-    ...(uml.metaclass === 'Enumeration' || uml.literals?.length ? [['literals', (uml.literals ?? []).map((literal) => ({ text: literal }))] as [string, Row[]]] : []),
-    ['attributes', (uml.attributes ?? []).map((a) => ({ text: printAttribute(a, { marks: false }), isStatic: a.isStatic }))],
-    ['operations', (uml.operations ?? []).map((o) => ({ text: printOperation(o, { marks: false }), isStatic: o.isStatic, isAbstract: o.isAbstract }))],
+  const compartments: [string, Row[]][] = [
+    ...(object
+      ? [['slots', (uml.slots ?? []).map((slot) => ({ text: printSlot(slot) }))] as [string, Row[]]]
+      : [
+          ...(uml.metaclass === 'Enumeration' || uml.literals?.length ? [['literals', (uml.literals ?? []).map((literal) => ({ text: literal }))] as [string, Row[]]] : []),
+          ['attributes', (uml.attributes ?? []).map((a) => ({ text: printAttribute(a, { marks: false }), isStatic: a.isStatic }))] as [string, Row[]],
+          ['operations', (uml.operations ?? []).map((o) => ({ text: printOperation(o, { marks: false }), isStatic: o.isStatic, isAbstract: o.isAbstract }))] as [string, Row[]],
+        ]),
+    // The tagged values of its stereotypes (UML 15/15), when it has any: of an object too.
+    ...(taggedValueRows(uml).length > 0 ? [['tagged-values', taggedValueRows(uml).map((row) => ({ text: row }))] as [string, Row[]]] : []),
   ]
   for (const [what, rows] of compartments) {
     if (y >= bottom) break
@@ -769,7 +775,7 @@ function enclosingFrame(frame: NonNullable<Scene['enclosing']>, measure: SvgOpti
 }
 
 /** How the key draws each kind of UML relationship (J89): dashed or not, and what stands at its ends. */
-const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-diamond' | 'filled-diamond'; end?: 'triangle' | 'arrow' }> = {
+const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-diamond' | 'filled-diamond'; end?: 'triangle' | 'filled-triangle' | 'arrow' }> = {
   Association: {},
   Aggregation: { start: 'hollow-diamond' },
   Composition: { start: 'filled-diamond' },
@@ -787,6 +793,9 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
   Access: { dashed: true, end: 'arrow' },
   Merge: { dashed: true, end: 'arrow' },
   Link: {},
+  // A profile's (UML 15/15): an extension with a filled triangle, an «apply» dashed.
+  Extension: { end: 'filled-triangle' },
+  ProfileApplication: { dashed: true, end: 'arrow' },
 }
 
 /** An entry's sign, 20 px wide, its top-left corner at x, y: drawn as the canvas key draws it. */
@@ -828,9 +837,10 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
       const look = UML_LOOK[sign.kind]
       return [
         `<g transform="translate(${n(x)} ${n(y + 5)})" stroke="${muted}">`,
-        `<path d="M${look.start ? 9 : 0} 5H${look.end === 'triangle' ? 13 : 19}" stroke-width="1.3"${look.dashed ? ' stroke-dasharray="3 2"' : ''}/>`,
+        `<path d="M${look.start ? 9 : 0} 5H${look.end === 'triangle' || look.end === 'filled-triangle' ? 13 : 19}" stroke-width="1.3"${look.dashed ? ' stroke-dasharray="3 2"' : ''}/>`,
         look.start ? `<path d="M1 5l4-3 4 3-4 3z" stroke-width="1" fill="${look.start === 'filled-diamond' ? muted : 'none'}"/>` : '',
         look.end === 'triangle' ? '<path d="M19 5l-6-4v8z" stroke-width="1" fill="none"/>' : '',
+        look.end === 'filled-triangle' ? `<path d="M19 5l-6-4v8z" stroke-width="1" fill="${muted}"/>` : '',
         look.end === 'arrow' ? '<path d="M14 1.5l5 3.5-5 3.5" stroke-width="1.2" fill="none"/>' : '',
         '</g>',
       ].join('')

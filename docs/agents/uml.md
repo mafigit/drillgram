@@ -25,7 +25,15 @@ the third (J104) the use case diagram.
   interrupting): `tidyUmlConnection`
   keeps those and drops the rest, `umlConnectionProblem` checks the form of whatever is there. A
   slice adds its metaclasses there and its parts to the table; nothing else asks which metaclass
-  a connection is to know what it keeps.
+  a connection is to know what it keeps. The keyword a line says («include», «deploy», «apply»)
+  is `CONNECTION_KEYWORD`'s, the outline a box gets by its metaclass (a 3D box, a folder)
+  `METACLASS_SHAPE`'s: one table each.
+- **Which tab offers what is the library's to say.** The model's lists say what a box can be, not
+  where it is offered: each UML library lists its metaclasses in its order
+  (`UML_LIBRARY_METACLASSES` in `canvas/kinds.ts`; the state machine's and the activity's have
+  lists of their own), and the form of a box offers the same, grouped by library
+  (`UML_METACLASS_GROUPS`). A slice puts its metaclasses in its library's list, never a slice of
+  `UML_CLASSIFIERS` or a filter of it.
 - **A notation is a hint.** `View.notation` (`VIEW_NOTATIONS`) picks the library "Add shape"
   opens on (`NOTATION_LIBRARY`) and the export's dialect (Mermaid writes a `classDiagram` for
   `umlClass`, PlantUML its class diagram). It never limits what a view holds. UML's hints follow
@@ -88,6 +96,9 @@ the third (J104) the use case diagram.
 | Their PlantUML | `uml/plantumlDeployment.ts`, `uml/plantumlPackage.ts`, `uml/plantumlObject.ts` |
 | The keyword on a line, the outline a metaclass gives a box | `uml/model.ts` (`CONNECTION_KEYWORD`, `METACLASS_SHAPE`, `umlShape`) |
 | On the canvas: the library "UML deployment", the 3D box, an artifact's sign, an object's card and form | `canvas/structureShapes.ts`, `canvas/shapes.ts` (`DEPLOYMENT_SHAPES`), `ObjectNode.vue`, `AddObjectForm.vue` |
+| A profile: its metaclasses, what a workspace's profiles are (`profilesOf`), which are offered where (`stereotypesAvailable`), which stereotype a name means (`stereotypeFor`), a tag's type (`tagValueProblem`) | `uml/profile.ts` |
+| An agent's `define_stereotype` as one event (`stereotypeDefined`); a profile's hints | `uml/profileEvents.ts`, `uml/profileHints.ts` |
+| The library "UML profile", the form's stereotypes and tags, the compartment of tagged values | `canvas/kinds.ts`, `AddObjectForm.vue` (`CANVAS_STEREOTYPES`), `canvas/umlForm.ts` (`taggedValueRows`) |
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
 drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.
@@ -147,6 +158,7 @@ drawn; the metamodel keeps it on the other member end, so the XMI export moves i
 | The class diagram's mapping: classifiers, features, relationships, and what is no UML element | `uml/xmiClass.ts` |
 | What no slice maps yet, as a class or a dependency with its metaclass kept | `uml/xmiUnmapped.ts` |
 | The structural check of a file, for the tests (`xmiProblems`, `readXmi`) | `uml/testing/xmiSchema.ts` |
+| The profiles: `uml:Profile`s, their stereotypes and extensions, the instances of a stereotype with their tagged values (`planProfiles`) | `uml/xmiProfile.ts` |
 
 How the file is made, so that #37 reads it back:
 
@@ -160,6 +172,7 @@ How the file is made, so that #37 reads it back:
   `instances`; a relationship's technology is the tag of the stereotype `Relationship`, which is
   applied to every relationship that is no UML one too. A box's own stereotypes are those of a
   profile `Stereotypes` of the file; a name that is no XML name is made one, the name as given kept.
+  A stereotype a profile of the workspace defines is that profile's (UML 15/15, below).
 - **Types.** A feature's type is the box of that name, else UML's primitive type, else a
   `uml:PrimitiveType` of its own in the package `Types` (`role="types"`).
 - **Drillgram's extension** (`<xmi:Extension extender="Drillgram"><drillgram …/>`, version 1),
@@ -214,6 +227,10 @@ them, and never refuses anything. Each rule names the constraint of UML 2.5.1 it
 | `uml.composite-multiplicity` | a composite end, where the diamond is, has an upper bound above 1 (`multiplicity_of_composite`) | the connection |
 | `uml.use-case-subject` | a use case stands in no box, so has no subject (info); or it is drawn on a use case diagram (`umlUseCase`) of another box than its subject (a warning on that view) | the use case |
 | `uml.actor-association` | an actor has no association with a use case, neither its own nor one of an actor it specializes (info) | the actor |
+| `uml.stereotype-metaclass` | a stereotype of a profile is applied to a box of a metaclass it does not extend, nor one that specializes it (12.3.3) | the box |
+| `uml.tagged-value` | a tagged value does not fit the type of its tag (Integer, Boolean, Real, UnlimitedNatural), or names no tag of the stereotype | the box |
+| `uml.profile-applied` | a stereotype's profile is applied neither to the workspace nor to the box or one it stands in (info) | the box |
+| `uml.profile-metaclass` | a metaclass box names no metaclass of UML 2.5.1 (`UML_METACLASS_GENERALS`) | the metaclass |
 
 A box is named by its metaclass in words, as the palette names it ("Use Case 'Pay'"). A person
 with no `uml` data is C4's: UML's rules say nothing of it, as of any box the rule set does not own.
@@ -376,7 +393,7 @@ layer: metaclasses in the tables, nothing new in the box model.
 - **A package is a folder that opens.** `Package` is drawn as `folder` (`METACLASS_SHAPE`) and
   opens onto a package diagram (`OPENS_AS`): what is added there is its part.
 - **Relationships with a keyword are drawn as dependencies.** `CONNECTION_KEYWORD` lists the
-  keyword of each (include, extend, manifest, deploy, import, merge); `umlLineKeyword` writes it
+  keyword of each (include, extend, manifest, deploy, import, merge, apply: the one table of them); `umlLineKeyword` writes it
   before the label, `umlEnds.ts` draws every one of them dashed with an open arrow at the target.
   A `PackageImport` keeps `visibility` (`CONNECTION_PARTS`): `private` is an «access», public
   is kept as nothing. Merges and imports are shown only. A `CommunicationPath` and a `Link`
@@ -410,3 +427,57 @@ layer: metaclasses in the tables, nothing new in the box model.
   Order" as order1 { total = 42 }`). Checked with PlantUML 1.2025.4.
 - **Not yet**: hints (an object of no class, a slot of no attribute, a link of no association);
   XMI mappings of their own (`uml:Node`, `uml:InstanceSpecification` with `uml:Slot`); `«device»`.
+## The profile diagram (J111)
+
+UML 15/15. A profile is drawn as any diagram is: no repository of its own, no new event for a
+person's drawing. `uml/profile.ts` reads the profiles off the boxes (`profilesOf`).
+
+- **A profile is a box** with the metaclass `Profile` (`UML_PROFILE_PACKAGES` in
+  `UML_METACLASSES`, no classifier), drawn as a folder (`METACLASS_SHAPE`, as a package is). It
+  opens onto its profile diagram, the notation `umlProfile` (`OPENS_AS`), whose library is "UML
+  profile".
+- **A stereotype is a classifier** (`Stereotype`, in `UML_CLASSIFIERS`, «stereotype») that stands
+  in a profile, its parent or a box above that. Its attributes are its tags: a name, a type, a
+  default, as a class's attributes are written. A stereotype that stands in no profile belongs to
+  the workspace's own profile "Stereotypes" (`LOOSE_PROFILE_ID`), applied everywhere.
+- **A metaclass it extends is a box** (`Metaclass`, a classifier without compartments,
+  «metaclass») named as UML 2.5.1 names it: `Class`. `UML_METACLASS_GENERALS` lists the metaclasses
+  a stereotype may extend with their generals (`specializes`): a stereotype of `Classifier` fits an
+  interface. A name not listed is a hint (`uml.profile-metaclass`).
+- **An extension is a connection** `Extension` from the stereotype to the metaclass: solid, a
+  filled triangle at the metaclass. Its parts: none (`CONNECTION_PARTS`).
+- **Applying a profile**: to the workspace (`uml.applied`, a profile's only; a new profile is
+  applied, its form says "Applied to the workspace"), or to a box and what stands in it by a
+  `ProfileApplication` from that box to the profile, dashed with «apply» (`CONNECTION_KEYWORD`,
+  `umlLineKeyword`). Its stereotypes are then offered there (`stereotypesAvailable`): the form of a
+  box offers those that extend its metaclass ("Apply «Entity»"). Any stereotype may still be typed
+  as free text (UML 1/15).
+- **Applying a stereotype** stays a name in `uml.stereotypes`; the values of its tags are
+  `uml.taggedValues` (`{ Entity: { table: 'orders' } }`), as written, kept for the stereotypes the
+  box has (`tidyTaggedValues`). The name means the stereotype `stereotypeFor` finds: one that
+  extends the box's metaclass and is applied there first. The form shows a field per tag of each
+  stereotype it has (its type, or its default, as the placeholder); the card, the SVG and the key
+  show the values in a compartment under the operations (`taggedValueRows`).
+- **The icon of a stereotype** (optional in UML) is not drawn yet.
+- **MCP**: `define_stereotype` is one event, `stereotypeDefined` (`uml/profileEvents.ts`): the
+  profile, the stereotype, its tags, the metaclasses and the extensions, taking what is there.
+  `apply_stereotype` is an `objectEdited`, and answers with the profile's hints about the box.
+  `read_workspace` lists the profiles.
+- **OCL (UML 10/15)**: a stereotype's constraints are `UmlStereotype.constraints`, read from the
+  stereotype's box when that slice says where a constraint lives, and checked in
+  `uml/profileHints.ts` on each box the stereotype is applied to. Empty until then.
+
+In XMI (`uml/xmiProfile.ts`, `planProfiles`): `diagramOfView` gives a diagram the profiles it shows
+or whose stereotypes its boxes have (`Diagram.profiles`, written only, `profilesShown`). Each is a
+`uml:Profile` beside the model, applied to it, its URI `PROFILE_URI` and its id; a stereotype a
+`uml:Stereotype` with a property `base_<Metaclass>` and a `uml:Extension` for each metaclass it
+extends, which the profile imports (`metaclassReference`), its tags as attributes. The ids are the
+boxes' and the connection's, so on the profile's own diagram its boxes are those elements. A box
+with the stereotype is an instance of it at the root, `base_<Metaclass>` the box, a tag a value. A
+value XMI cannot carry (of no tag, not of its type) is in Drillgram's extension; a stereotype
+applied where it does not extend what the box is written as is written as a free one. A metaclass
+UML does not have is an import of `Element` under its name (`alias`). A metaclass box or a profile
+box that a relationship UML has no place for touches is written as any box, and the profile gets
+the import, or itself, an id of the file: every view gives a valid file. An «apply» is written as
+what no slice maps yet (a dependency, its metaclass kept): UML keeps a profile application in a
+package, which comes with UML 9/15.

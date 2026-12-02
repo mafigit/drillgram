@@ -99,13 +99,15 @@ describe('PlantUML of a UML component diagram', () => {
 })
 
 describe('XMI of a component diagram', () => {
-  it('is valid, and keeps a port\'s type, the interfaces and a connector\'s kind in Drillgram\'s extension', () => {
+  // A port is a uml:Port since #37 (part A), typed as UML types it; the interfaces and the kind stay Drillgram's.
+  it('is valid: a port of its type, the interfaces and a connector\'s kind in Drillgram\'s extension', () => {
     const written = xmiFormat.serialize(diagramOfView(shop(), ROOT_VIEW_ID))
     expect(xmiProblems(written)).toEqual([])
     const file = readXmi(written)
     const api = file.byId.get('api')!
     const kept = (element: typeof api) => element.children.find((child) => child.local === 'Extension')?.children[0]
-    expect(kept(api)?.attributes).toMatchObject({ metaclass: 'Port', type: 'OrdersApi' })
+    expect(api.attributes['xmi:type']).toBe('uml:Port')
+    expect(file.byId.get(api.attributes.type!)?.attributes.name).toBe('OrdersApi')
     expect(kept(api)?.children.map((child) => child.attributes)).toEqual([{ way: 'provided', name: 'IOrders' }])
     expect(written).toContain('kind="assembly"')
   })

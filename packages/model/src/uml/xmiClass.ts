@@ -1,5 +1,4 @@
 import type { DiagramElement, Relationship } from '../diagram/model'
-import { UML_CLASSIFIERS, UML_RELATIONSHIPS } from './model'
 import type { UmlAttribute, UmlConnection, UmlEnd, UmlOperation, UmlParameter } from './model'
 import { xmiFlag, xmiMultiplicity, xmiOpaque } from './xmiWrite'
 import type { XmiContext, XmiMapper, XmiNode } from './xmiWrite'
@@ -83,9 +82,9 @@ function operation(context: XmiContext, owner: string, feature: UmlOperation, at
   }
 }
 
-function classifier(context: XmiContext, element: DiagramElement): XmiNode {
+/** A box as a packaged element of a metaclass, its own (a classifier's) or `Class`, with its features. */
+export function xmiClassifier(context: XmiContext, element: DiagramElement, metaclass: string = element.uml?.metaclass ?? 'Class'): XmiNode {
   const { uml } = element
-  const metaclass = uml?.metaclass ?? 'Class'
   const literals = uml?.literals ?? []
   const enumeration = metaclass === 'Enumeration'
   return {
@@ -112,7 +111,7 @@ function associationEnd(id: string, association: string, type: string, end: UmlE
 }
 
 /** The ends of a relationship that is no association, kept as they were said. */
-function endsKept(uml: UmlConnection): XmiNode[] {
+export function xmiEndsKept(uml: UmlConnection): XmiNode[] {
   return (['source', 'target'] as const).flatMap((at) => {
     const end = uml[at]
     if (!end) return []
@@ -125,8 +124,8 @@ function relationship(context: XmiContext, relationship: Relationship): XmiNode 
   const { from, to, label, uml } = relationship
   const ends = { client: from, supplier: to }
   if (!uml) return { tag: 'packagedElement', attributes: { 'xmi:type': 'uml:Usage', 'xmi:id': id, name: label, ...ends } }
-  const kept = endsKept(uml)
-  switch (uml.metaclass) {
+  const kept = xmiEndsKept(uml)
+  switch (uml.metaclass as ClassRelationship) {
     case 'Association': {
       const [source, target] = [`${id}.source`, `${id}.target`]
       const navigable = [uml.source?.navigable && source, uml.target?.navigable && target].filter(Boolean).join(' ')
@@ -153,14 +152,20 @@ function relationship(context: XmiContext, relationship: Relationship): XmiNode 
   }
 }
 
+/** The classifiers this mapping writes as themselves: a class diagram's. */
+const CLASSIFIERS = ['Class', 'Interface', 'Enumeration', 'DataType'] as const
+/** The relationships this mapping writes as themselves: a class diagram's. */
+const RELATIONSHIPS = ['Association', 'Generalization', 'Realization', 'Dependency'] as const
+type ClassRelationship = (typeof RELATIONSHIPS)[number]
+
 /** The classifiers of a class diagram and their relationships; and every box and relationship that is no UML element. */
 export const xmiClassMapper: XmiMapper = {
   name: 'classifiers and their relationships',
-  takesElement: (element) => element.uml === undefined || (UML_CLASSIFIERS as readonly string[]).includes(element.uml.metaclass),
+  takesElement: (element) => element.uml === undefined || (CLASSIFIERS as readonly string[]).includes(element.uml.metaclass),
   metaclass: (element) => element.uml?.metaclass ?? 'Class',
-  takesRelationship: (link) => link.uml === undefined || (UML_RELATIONSHIPS as readonly string[]).includes(link.uml.metaclass),
+  takesRelationship: (link) => link.uml === undefined || (RELATIONSHIPS as readonly string[]).includes(link.uml.metaclass),
   write: ({ elements, relationships }, context) => [
-    ...elements.map((element) => classifier(context, element)),
+    ...elements.map((element) => xmiClassifier(context, element)),
     ...relationships.map((link) => relationship(context, link)),
   ],
 }

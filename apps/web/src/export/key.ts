@@ -251,7 +251,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   if (key.lifelines) entries.push({ id: 'lifeline', words: LIFELINE_KEY, sign: { type: 'lifeline' } })
   // A UML sequence diagram (J107): each kind of message, the activations, the combined fragments.
   for (const kind of key.interaction?.messages ?? []) {
-    entries.push({ id: `message:`, words: MESSAGE_KEY[kind], sign: kind === 'sync' ? { type: 'line' } : { type: 'message', kind } })
+    entries.push({ id: `message:${kind}`, words: MESSAGE_KEY[kind], sign: kind === 'sync' ? { type: 'line' } : { type: 'message', kind } })
   }
   if (key.interaction?.activations) entries.push({ id: 'activation', words: 'Activation: from a call to its reply', sign: { type: 'activation' } })
   if (key.interaction?.fragments) entries.push({ id: 'fragment', words: 'Combined fragment: its operator, a guard per operand', sign: { type: 'fragment' } })

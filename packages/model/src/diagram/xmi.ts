@@ -2,6 +2,7 @@ import type { DiagramWriter } from './format'
 import { DiagramFormatError, validateDiagram } from './model'
 import type { Boundary, Diagram, DiagramElement, ElementKind, Relationship } from './model'
 import { xmiClassMapper } from '../uml/xmiClass'
+import { xmiUnmappedMapper } from '../uml/xmiUnmapped'
 import {
   UML_METAMODEL,
   UML_NAMESPACE,
@@ -21,7 +22,10 @@ import type { XmiContext, XmiMapper, XmiNode, XmiTypeRef } from '../uml/xmiWrite
 // - What a box or a relationship is in UML is written by a mapping (`XmiMapper`, uml/xmiWrite.ts):
 //   the first of `XMI_MAPPERS` that takes it. `xmiClassMapper` (uml/xmiClass.ts) takes the
 //   classifiers of a class diagram, their relationships, and any box or relationship that is no UML
-//   element at all, as a `uml:Class` and a `uml:Usage`.
+//   element at all, as a `uml:Class` and a `uml:Usage`. `xmiUnmappedMapper` (uml/xmiUnmapped.ts),
+//   last, takes what no slice maps yet (an actor, a use case, a state, a node of an activity; an
+//   include, an extend, a transition, a flow) as a `uml:Class` and a `uml:Dependency`, its metaclass
+//   and parts in Drillgram's extension. A sequence diagram's interaction is not written yet.
 // - Everything else is written here, alike for every mapping:
 //   - C4's kinds are stereotypes of a profile `C4` in the file (`C4_STEREOTYPES`), applied to the
 //     box, with its technology, `external` and instances as tags; a relationship's technology is a
@@ -39,11 +43,14 @@ import type { XmiContext, XmiMapper, XmiNode, XmiTypeRef } from '../uml/xmiWrite
 //
 // A later UML slice adds its mapping: a file `uml/xmi<Diagram>.ts` with an `XmiMapper` that takes the
 // boxes and relationships of its metaclasses, and one line in `XMI_MAPPERS`, before the class
-// diagram's (which takes what has no UML data). Its metaclasses go into the structural check
+// diagram's (which takes what has no UML data) and so before the one of what no slice maps yet. Its metaclasses go into the structural check
 // (uml/testing/xmiSchema.ts) with its tests.
 
-/** The mappings, each of a part of UML; the first that takes a box or a relationship writes it. */
-export const XMI_MAPPERS: readonly XmiMapper[] = [xmiClassMapper]
+/**
+ * The mappings, each of a part of UML; the first that takes a box or a relationship writes it. The
+ * last writes what no slice maps yet (an actor, a state, a flow), keeping its metaclass.
+ */
+export const XMI_MAPPERS: readonly XmiMapper[] = [xmiClassMapper, xmiUnmappedMapper]
 
 /** The version of what Drillgram keeps in its extensions, for the import to read. */
 export const XMI_DRILLGRAM_VERSION = '1'

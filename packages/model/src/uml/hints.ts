@@ -1,6 +1,6 @@
 import type { HintElement, RuleHint, RuleSet } from '../diagram/hints'
 import type { Connection, ModelObject, Workspace } from '../diagram/workspace'
-import type { UmlClassifier, UmlEnd, UmlOperation } from './model'
+import type { UmlEnd, UmlOperation } from './model'
 import { parseMultiplicity } from './multiplicity'
 
 // UML's rules as hints (UML 2/15, on the engine of #24): the well-formedness rules of UML 2.5.1
@@ -8,14 +8,14 @@ import { parseMultiplicity } from './multiplicity'
 // refused for UML's rules"). They look at the boxes that carry `uml` data only, and at the
 // connections between two of them that carry it too.
 
-/** Each metaclass as the palette names it. */
-const NAME: Record<UmlClassifier, string> = { Class: 'Class', Interface: 'Interface', Enumeration: 'Enumeration', DataType: 'Data Type' }
+/** A metaclass as the palette names it, its words apart: `Data Type`, `Use Case`, `Call Behavior Action`. */
+const metaclassName = (metaclass: string) => metaclass.replace(/([a-z])([A-Z])/g, '$1 $2')
 
 type UmlObject = ModelObject & { uml: NonNullable<ModelObject['uml']> }
 type UmlLine = Connection & { uml: NonNullable<Connection['uml']> }
 
 const isUml = (object: ModelObject | undefined): object is UmlObject => object?.uml !== undefined
-const called = (object: UmlObject) => `${NAME[object.uml.metaclass]} '${object.name}'`
+const called = (object: UmlObject) => `${metaclassName(object.uml.metaclass)} '${object.name}'`
 const box = (id: string): HintElement => ({ kind: 'object', id })
 const line = (id: string): HintElement => ({ kind: 'connection', id })
 /** `'A'`, `'A' and 'B'`, `'A', 'B' and 'C'`. */

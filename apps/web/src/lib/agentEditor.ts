@@ -21,6 +21,8 @@ import {
   findUsages,
   diagramOfView,
   drillDown,
+  interactionViewOf,
+  opensOntoInteraction,
   findViewInside,
   flowSequence,
   flowStyle,
@@ -282,7 +284,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       fragments: combinedFragments(interaction).map((f) => ({
         id: f.id, operator: f.operator,
         operands: f.operands.map((operand) => ({ ...(operand.guard && { guard: operand.guard }), message_ids: operand.fragments.filter(isMessage).map((m) => m.id) })),
-        ...(f.text && { text: f.text }), ...(f.covers && { covers: f.covers }),
+        ...(f.text && { text: f.text }), ...(f.interaction && { interaction_id: f.interaction }), ...(f.covers && { covers: f.covers }),
         ...(fragmentAround(interaction, f.id) && { fragment_id: fragmentAround(interaction, f.id)!.id }),
       })),
     }
@@ -303,6 +305,16 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     return found
   }
   const messageNow = (id: string) => interactionOf(editor.view())?.messages.find((item) => item.id === id) ?? {}
+  /** An interaction a node or a ref names (J116): one of the workspace, said with the ones there are when it is none. */
+  const knownInteraction = (id: string) => {
+    if (Object.hasOwn(workspace.interactions ?? {}, id)) return
+    const known = Object.keys(workspace.interactions ?? {})
+    throw new Error(`Unknown interaction: ${id}. ${known.length > 0 ? `The interactions are ${known.join(', ')}: read_diagram on a sequence diagram names its interaction_id.` : 'Make one with create_interaction.'}`)
+  }
+  /** What a box's UML data names that must be there: an interaction overview's node its interaction (J116). */
+  const umlNamesKnown = (uml: { interaction?: string } | null | undefined) => {
+    if (uml?.interaction !== undefined) knownInteraction(uml.interaction)
+  }
   const fragmentNow = (id: string) => interactionOf(editor.view())?.fragments.find((item) => item.id === id) ?? {}
   /** An operation a message names: one of its receiver's class, said with the ones there are when it is none. */
   const operationOf = (receiver: string, operation: string | undefined) => {
@@ -386,6 +398,16 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       }
     }
     case 'open_view': {
+      // A node of an interaction overview (J116) opens onto its interaction's sequence diagram,
+      // made the first time, as the view inside a box is: one change, which can be undone.
+      const inside = tool.args.inside_box_id
+      if (inside !== undefined && opensOntoInteraction(box(inside).uml) && interactionViewOf(workspace, inside) === undefined) {
+        await commit({ type: 'interactionOpened', view: viewId, object: inside, name: box(inside).name })
+        const made = interactionViewOf(editor.workspace(), inside)
+        if (made === undefined) throw new Error(`${box(inside).name} could not be opened onto a sequence diagram.`)
+        await editor.navigate(made)
+        return { view: viewSummary(editor.view()) }
+      }
       const id = tool.args.view_id ?? drillDown(workspace, viewId, tool.args.inside_box_id!)?.viewId
       if (id === undefined || !openView(workspace, id).views.some((item) => item.id === id)) {
         throw new Error('That view or box is not in this workspace.')
@@ -395,6 +417,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     }
     case 'add_box': {
       const { kind, name, at, uml, ...rest } = tool.args
+      umlNamesKnown(uml)
       const before = new Set(Object.keys(view.positions))
       // What it is in UML is tidied as the model keeps it (false flags, empty lists left out).
       const details: ObjectDetails = { ...rest, ...(uml && { uml: uml as UmlElement }) }
@@ -405,6 +428,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'edit_box': {
       const { box_id: id, name, uml, ...rest } = tool.args
       const old = box(id)
+      umlNamesKnown(uml)
       const details: ObjectDetails = { ...rest, ...(uml !== undefined && { uml: uml as UmlElement | null }) }
       return commit(editor.editBox(id, name ?? old.name, details))
     }
@@ -632,10 +656,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       if (shown !== undefined) {
         // A communication diagram (J112) of an interaction: beside a view that shows it, where its lifelines stand.
         const beside = workspace.views.find((item) => item.interaction === shown && !isCommunicationView(item)) ?? workspace.views.find((item) => item.interaction === shown)
-        if (!Object.hasOwn(workspace.interactions ?? {}, shown)) {
-          const known = Object.keys(workspace.interactions ?? {})
-          throw new Error(`Unknown interaction: ${shown}. ${known.length > 0 ? `The interactions are ${known.join(', ')}: read_diagram on a sequence diagram names its interaction_id.` : 'Make one with create_interaction.'}`)
-        }
+        knownInteraction(shown)
         const made = await commit({ type: 'viewAdded', view: beside?.id ?? viewId, name: name!, copy: false, interaction: shown }, () => ({
           ...viewSummary(editor.workspace().views.at(-1)!),
         }))
@@ -742,8 +763,9 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       message(tool.args.message_id)
       return commit({ type: 'messageRemoved', view: viewId, message: tool.args.message_id })
     case 'add_fragment': {
-      const { operator, operands, text, covers } = tool.args
+      const { operator, operands, text, covers, interaction_id: refersTo } = tool.args
       const interaction = interactionOpen()
+      if (refersTo !== undefined) knownInteraction(refersTo)
       const before = new Set(combinedFragments(interaction).map((item) => item.id))
       operands.forEach((operand) => operand.message_ids.forEach(message))
       covers?.forEach((object) => {
@@ -754,17 +776,19 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       const result = await commit({
         type: 'fragmentAdded', view: viewId, operator,
         operands: operands.map((operand) => ({ ...(operand.guard && { guard: operand.guard }), messages: operand.message_ids })),
-        ...(text && { text }), ...(covers && { covers }),
+        ...(text && { text }), ...(covers && { covers }), ...(refersTo && { interaction: refersTo }),
       }, () => interactionOf(editor.view())?.fragments.find((item) => !before.has(item.id)) ?? {})
       if (result.changed === false) throw new Error('That fragment cannot be added: an operator other than ref needs operands, a ref a text.')
       return result
     }
     case 'edit_fragment': {
-      const { fragment_id: id, operator, guards, text, covers } = tool.args
+      const { fragment_id: id, operator, guards, text, covers, interaction_id: refersTo } = tool.args
       const old = fragment(id)
+      if (refersTo) knownInteraction(refersTo)
+      if (refersTo !== undefined && old.operator !== 'ref') throw new Error('Only a ref names an interaction.')
       if (operator !== undefined && (operator === 'ref') !== (old.operator === 'ref')) throw new Error('A ref stays a ref, and nothing else becomes one: delete_fragment and add_fragment instead.')
       if (guards && guards.length !== old.operands.length) throw new Error(`Give a guard for each of its ${old.operands.length} operands, in order.`)
-      return commit({ type: 'fragmentEdited', view: viewId, fragment: id, operator, guards, text, covers }, () => fragmentNow(id))
+      return commit({ type: 'fragmentEdited', view: viewId, fragment: id, operator, guards, text, covers, ...(refersTo !== undefined && { interaction: refersTo }) }, () => fragmentNow(id))
     }
     case 'delete_fragment':
       fragment(tool.args.fragment_id)

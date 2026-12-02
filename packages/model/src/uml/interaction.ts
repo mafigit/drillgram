@@ -70,6 +70,11 @@ export interface CombinedFragment {
   /** For `ref`: the name of the interaction it refers to. */
   text?: string
   /**
+   * For `ref`: the interaction of the workspace it refers to, by its id (J116), when it names one.
+   * It opens onto that interaction's sequence diagram, as an interaction use of an overview does.
+   */
+  interaction?: string
+  /**
    * The lifelines it covers, by their boxes' ids. Absent: those its messages go from and to, and
    * every lifeline for a `ref` or a fragment without messages.
    */
@@ -289,6 +294,17 @@ export interface OperandInput {
 export interface FragmentDetails {
   text?: string
   covers?: readonly string[]
+  /** A `ref`'s interaction, by its id (J116); left out on any other operator. */
+  interaction?: string
+}
+
+/** How an interaction's id looks: `interaction-1`. A ref fragment and a node of an interaction overview name one by it (J116). */
+export const INTERACTION_ID = /^[A-Za-z0-9_-]+$/
+
+/** An interaction's id as kept: trimmed; none for what is no id. */
+const interactionIdOf = (value: unknown): string | undefined => {
+  const id = typeof value === 'string' ? value.trim() : ''
+  return INTERACTION_ID.test(id) ? id : undefined
 }
 
 /**
@@ -316,6 +332,7 @@ export function addFragment(interaction: Interaction, operator: InteractionOpera
       return { ...(guard && { guard }), fragments: ordered(operand.messages) }
     }),
     ...(text && { text }),
+    ...(operator === 'ref' && interactionIdOf(details.interaction) && { interaction: interactionIdOf(details.interaction) }),
     ...(covers && covers.length > 0 && { covers }),
   }
   const first = rows.find((message) => named.includes(message.id))
@@ -338,6 +355,8 @@ export interface FragmentChanges {
   guards?: readonly string[]
   text?: string
   covers?: readonly string[]
+  /** A `ref`'s interaction, by its id (J116); `''` takes it away. */
+  interaction?: string
 }
 
 /** Change a combined fragment. Refused for a `ref` without a text, and for an operator that does not fit its operands. */
@@ -349,6 +368,8 @@ export function editFragment(interaction: Interaction, id: string, changes: Frag
   const text = (changes.text ?? old.text)?.trim()
   if (operator === 'ref' && !text) return interaction
   const covers = changes.covers === undefined ? old.covers : changes.covers.filter((object) => hasLifeline(interaction, object))
+  const refersTo = changes.interaction === undefined ? old.interaction : changes.interaction.trim() === '' ? undefined : interactionIdOf(changes.interaction)
+  if (changes.interaction !== undefined && changes.interaction.trim() !== '' && refersTo === undefined) return interaction
   const changed: CombinedFragment = {
     id,
     operator,
@@ -359,6 +380,7 @@ export function editFragment(interaction: Interaction, id: string, changes: Frag
       return said.trim() === '' ? rest : { ...rest, guard: said.trim() }
     }),
     ...(text && { text }),
+    ...(operator === 'ref' && refersTo !== undefined && { interaction: refersTo }),
     ...(covers && covers.length > 0 && { covers: [...covers] }),
   }
   if (JSON.stringify(changed) === JSON.stringify(old)) return interaction
@@ -441,6 +463,8 @@ export function interactionProblem(value: unknown, lifelines: ReadonlySet<string
       if (!Array.isArray(f.operands)) return `has a fragment without operands: ${f.id}`
       if (f.operator === 'ref' ? f.operands.length > 0 || !isText(f.text) : f.operands.length === 0) return `has an invalid ${String(f.operator)} fragment: ${f.id}`
       if (f.text !== undefined && !isText(f.text)) return `has a fragment with an invalid text: ${f.id}`
+      if (f.interaction !== undefined && f.operator !== 'ref') return `has a fragment that names an interaction and is no ref: ${f.id}`
+      if (f.interaction !== undefined && (typeof f.interaction !== 'string' || !INTERACTION_ID.test(f.interaction))) return `has a fragment that names an interaction by an invalid id: ${f.id}`
       if (f.covers !== undefined && (!Array.isArray(f.covers) || f.covers.length === 0 || f.covers.some((id) => typeof id !== 'string' || !objects.has(id)))) {
         return `has a fragment that covers what are no lifelines of it: ${f.id}`
       }

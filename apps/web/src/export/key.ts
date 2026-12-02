@@ -1,5 +1,5 @@
 import { vertexShape } from '@drillgram/model'
-import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle, PseudostateKind, UmlActivityEdge, UmlActivityNode } from '@drillgram/model'
+import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle, PseudostateKind, UmlActivityEdge, UmlActivityNode, UmlInteractionNode } from '@drillgram/model'
 import { KIND_LABEL } from '../components/canvas/kinds'
 import { LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
 import { SHAPE_ABOUT } from '../components/canvas/shapes'
@@ -155,6 +155,8 @@ export interface DiagramKey {
   interaction?: { messages: readonly KeyMessage[]; activations: boolean; fragments: boolean }
   /** A UML communication diagram (J112): its lines are links, each listing its messages by their numbers by nesting. */
   communication?: boolean
+  /** A UML interaction overview (J116): the nodes that stand for an interaction there are, an interaction use first. */
+  interactionNodes?: readonly UmlInteractionNode[]
 }
 
 /** What a line of a communication diagram (J112) is. */
@@ -193,6 +195,8 @@ export type KeySign =
   | { type: 'umlFlow'; kind: UmlActivityEdge }
   | { type: 'umlGuard' }
   | { type: 'umlInterrupting' }
+  /** A node of an interaction overview (J116): its frame with "ref" or "sd" in the corner. */
+  | { type: 'umlInteractionNode'; node: UmlInteractionNode }
   /** A sign of a component diagram or a composite structure (J109), as the canvas draws it (componentNodes.ts). */
   | { type: 'umlStructure'; sign: StructureKeySign }
   | { type: 'fill'; colour: FillColour }
@@ -250,6 +254,11 @@ const ACTIVITY_KEY: Record<UmlActivityNode, string> = {
   MergeNode: 'Decision or merge node',
   ForkNode: 'Fork or join node',
   JoinNode: 'Fork or join node',
+}
+/** What the key says each node of an interaction overview is (J116), under which ID. */
+const INTERACTION_NODE_KEY: Record<UmlInteractionNode, { id: string; words: string }> = {
+  InteractionUse: { id: 'uml:interaction-use', words: 'Interaction use: ref, opens into its sequence diagram' },
+  Interaction: { id: 'uml:inline-interaction', words: 'Inline interaction: sd, its messages in its frame' },
 }
 /** The ID of the entry two nodes share: the first one's. */
 const ACTIVITY_KEY_ID: Partial<Record<UmlActivityNode, string>> = { MergeNode: 'Decision-Node', JoinNode: 'Fork-Node' }
@@ -316,6 +325,8 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   }
   if (key.activity?.guards) entries.push({ id: 'uml:guard', words: 'Guard, in brackets', sign: { type: 'umlGuard' } })
   if (key.activity?.interrupting) entries.push({ id: 'uml:interrupting', words: 'Interrupting edge', sign: { type: 'umlInterrupting' } })
+  // An interaction overview (J116): an interaction use and an inline interaction, each by its frame.
+  for (const node of key.interactionNodes ?? []) entries.push({ id: INTERACTION_NODE_KEY[node].id, words: INTERACTION_NODE_KEY[node].words, sign: { type: 'umlInteractionNode', node } })
   // A component diagram or a composite structure (J109): each sign once.
   for (const sign of key.structure ?? []) entries.push({ id: `uml:${sign}`, words: STRUCTURE_KEY[sign], sign: { type: 'umlStructure', sign } })
   for (const colour of key.lineColours ?? []) entries.push({ id: `line-colour:${colour}`, words: `Relationship, ${colour}`, sign: { type: 'line', colour } })

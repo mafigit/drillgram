@@ -19,6 +19,9 @@ import { UML_PROFILE_CLASSIFIERS, UML_PROFILE_PACKAGES, UML_PROFILE_RELATIONSHIP
 import type { TaggedValues, UmlProfileClassifier, UmlProfilePackage, UmlProfileRelationship } from './profile'
 import { CONNECTOR_KINDS, UML_COMPONENT_CLASSIFIERS, UML_CONNECTORS, UML_STRUCTURE_ELEMENTS } from './component'
 import type { ConnectorKind, UmlComponentClassifier, UmlConnector, UmlStructureElement } from './component'
+import { UML_INTERACTION_NODES } from './interactionOverview'
+import type { UmlInteractionNode } from './interactionOverview'
+import { INTERACTION_ID } from './interaction'
 
 /** Who may see a feature or a classifier: `+`, `-`, `#`, `~`. */
 export const UML_VISIBILITIES = ['public', 'private', 'protected', 'package'] as const
@@ -53,8 +56,9 @@ export const UML_METACLASSES = [
   ...UML_PACKAGES,
   ...UML_INSTANCES,
   ...UML_PROFILE_PACKAGES,
+  ...UML_INTERACTION_NODES,
 ] as const
-export type UmlMetaclass = UmlClassifier | UmlStateVertex | UmlActivityNode | UmlStructureElement | UmlDeploymentTarget | UmlPackage | UmlInstance | UmlProfilePackage
+export type UmlMetaclass = UmlClassifier | UmlStateVertex | UmlActivityNode | UmlStructureElement | UmlDeploymentTarget | UmlPackage | UmlInstance | UmlProfilePackage | UmlInteractionNode
 
 /** Whether a metaclass is a classifier: drawn with its compartments, written in a class diagram. */
 export function isClassifier(metaclass: unknown): metaclass is UmlClassifier {
@@ -176,6 +180,11 @@ export interface UmlElement {
   provided?: string[]
   /** The interfaces a component, a class or a port requires, by name: a socket each (J109). */
   required?: string[]
+  /**
+   * Of an interaction use or an inline interaction (J116): the interaction of the workspace it stands
+   * for, by its id (`Workspace.interactions`). It opens onto a sequence diagram of it.
+   */
+  interaction?: string
 }
 
 /** The relationships of UML: of a class diagram, then a use case diagram's include and extend (UML 3/15). */
@@ -310,7 +319,7 @@ export const CONNECTION_KEYWORD: Readonly<Partial<Record<UmlConnectionMetaclass,
 }
 
 /** A part of a box's `uml` data that only some metaclasses have. */
-export type UmlElementPart = 'kind' | 'classifier' | 'slots' | 'applied' | 'type' | 'multiplicity' | 'provided' | 'required'
+export type UmlElementPart = 'kind' | 'classifier' | 'slots' | 'applied' | 'type' | 'multiplicity' | 'provided' | 'required' | 'interaction'
 
 /**
  * The parts of a box's `uml` data each metaclass has besides its metaclass, stereotypes and
@@ -331,6 +340,9 @@ export const ELEMENT_PARTS: Readonly<Partial<Record<UmlMetaclass, readonly UmlEl
   Property: ['type', 'multiplicity'],
   InstanceSpecification: ['classifier', 'slots'],
   Profile: ['applied'],
+  // An interaction overview's nodes (J116): the interaction each stands for, by its id.
+  InteractionUse: ['interaction'],
+  Interaction: ['interaction'],
 }
 
 /** Whether a box of this metaclass has that part of `uml` data (`ELEMENT_PARTS`). */
@@ -348,6 +360,7 @@ const PART_SAID: Record<UmlElementPart, string> = {
   multiplicity: 'has a multiplicity',
   provided: 'provides interfaces',
   required: 'requires interfaces',
+  interaction: 'names an interaction',
 }
 
 /** A metaclass in words, with its article: "an instance specification". */
@@ -378,6 +391,7 @@ export const VIEW_NOTATIONS = [
   'umlPackage',
   'umlObject',
   'umlProfile',
+  'umlInteractionOverview',
 ] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
@@ -394,6 +408,7 @@ export const NOTATION_LABEL: Record<ViewNotation, string> = {
   umlPackage: 'UML package diagram',
   umlObject: 'UML object diagram',
   umlProfile: 'UML profile diagram',
+  umlInteractionOverview: 'UML interaction overview diagram',
 }
 
 /**
@@ -412,11 +427,23 @@ export const OPENS_AS: Readonly<Partial<Record<UmlMetaclass, ViewNotation>>> = {
   Package: 'umlPackage',
   // A profile opens onto its profile diagram: its stereotypes and the metaclasses they extend (UML 15/15).
   Profile: 'umlProfile',
+  // An interaction overview's nodes (J116) open onto a sequence diagram of the interaction they name.
+  InteractionUse: 'umlSequence',
+  Interaction: 'umlSequence',
 }
 
 /** The notation the view inside a box starts with, by what the box is in UML; none for most. */
 export function notationInside(uml: { metaclass: string } | undefined): ViewNotation | undefined {
   return uml ? OPENS_AS[uml.metaclass as UmlMetaclass] : undefined
+}
+
+/**
+ * Whether a box opens onto a view of the interaction it names, not onto the view inside it: a node
+ * of an interaction overview (J116), whose metaclass has the part `interaction` (`ELEMENT_PARTS`).
+ * Where it opens is `OPENS_AS`'s notation, a sequence diagram.
+ */
+export function opensOntoInteraction(uml: { metaclass: string } | undefined): boolean {
+  return uml !== undefined && elementHas(uml.metaclass, 'interaction')
 }
 
 export function isViewNotation(value: unknown): value is ViewNotation {
@@ -513,7 +540,8 @@ export function umlElementProblem(uml: unknown): string | undefined {
     (optional(uml.type) ? undefined : 'it has an empty type') ??
     (optional(uml.multiplicity) ? undefined : 'it has an empty multiplicity') ??
     listProblem(uml.provided, 'provided interfaces', (name) => (said(name) ? undefined : 'a provided interface has no name')) ??
-    listProblem(uml.required, 'required interfaces', (name) => (said(name) ? undefined : 'a required interface has no name'))
+    listProblem(uml.required, 'required interfaces', (name) => (said(name) ? undefined : 'a required interface has no name')) ??
+    (uml.interaction === undefined || (typeof uml.interaction === 'string' && INTERACTION_ID.test(uml.interaction)) ? undefined : `it names an interaction by an invalid id: ${String(uml.interaction)}`)
   )
 }
 
@@ -672,6 +700,8 @@ export function tidyUmlElement(value: unknown): UmlElement | undefined {
     multiplicity: has('multiplicity') ? tidyMultiplicity(value.multiplicity) : undefined,
     provided: has('provided') ? names(value.provided) : undefined,
     required: has('required') ? names(value.required) : undefined,
+    // An interaction overview's node names its interaction by its id (J116); what is no id is none.
+    interaction: has('interaction') && typeof value.interaction === 'string' && INTERACTION_ID.test(value.interaction.trim()) ? value.interaction.trim() : undefined,
   })
 }
 

@@ -1,7 +1,8 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
 import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
-import { copyUml, isViewNotation, notationInside, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
+import { copyUml, isViewNotation, notationInside, opensOntoInteraction, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
+import { interactionViewOf } from '../uml/interactionOverviewEvents'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { interactionByIds } from '../uml/interaction'
 import { communicationLines, isCommunicationView } from '../uml/communication'
@@ -2190,6 +2191,12 @@ export function drillDown(
 ): { workspace: Workspace; viewId: string } | undefined {
   const from = findView(ws, fromViewId)
   if (!from) return undefined
+  // A node of an interaction overview (J116) opens onto a view of the interaction it names; until
+  // there is one (`interactionOpened` makes it), onto nothing.
+  if (opensOntoInteraction(ws.model.objects.find((o) => o.id === objectId)?.uml)) {
+    const shown = interactionViewOf(ws, objectId)
+    return shown === undefined ? undefined : { workspace: ws, viewId: shown }
+  }
   const withView = ensureViewInside(ws, objectId)
   const first = findViewInside(withView, objectId)
   if (!first) return undefined

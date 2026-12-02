@@ -292,6 +292,11 @@ export const METACLASSES: Record<string, Metaclass> = {
   PackageImport: { general: ['DirectedRelationship'] },
   PackageMerge: { general: ['DirectedRelationship'] },
   InstanceSpecification: { general: ['DeploymentTarget', 'PackageableElement', 'DeployedArtifact'] },
+  // The interaction overview (J116): the metaclasses a stereotype of its nodes may extend.
+  InteractionFragment: { general: ['NamedElement'], abstract: true },
+  InteractionUse: { general: ['InteractionFragment'] },
+  Behavior: { general: ['Class'], abstract: true },
+  Interaction: { general: ['Behavior', 'InteractionFragment'] },
 }
 
 /** Whether `metaclass` is `type` or one of its kinds. */

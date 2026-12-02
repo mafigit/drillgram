@@ -23,6 +23,7 @@ import {
   VIEW_NOTATIONS,
   FLOW_STYLES,
   INTERACTION_OPERATORS,
+  INTERACTION_ID,
   MESSAGE_KINDS,
   CONNECTOR_KINDS,
 } from '@drillgram/model'
@@ -61,6 +62,8 @@ const stepNumber = z.number().int().min(1).max(10_000)
 /** UML (J89): what a box or a relationship is in UML, as the workspace keeps it (read_diagram returns the same). */
 const umlText = z.string().trim().min(1).max(200)
 const multiplicity = z.string().trim().min(1).max(40)
+/** An interaction of the workspace by its id (J116), as create_interaction gives it. */
+const interactionId = z.string().trim().regex(INTERACTION_ID).max(200)
 const visibility = z.enum(UML_VISIBILITIES)
 const umlAttribute = z.object({
   name: umlText, type: umlText.optional(), visibility: visibility.optional(), multiplicity: multiplicity.optional(),
@@ -95,6 +98,8 @@ const umlBox = z.object({
   multiplicity: multiplicity.optional().describe('Of a Port or a Property: how many, e.g. 2 or 0..*.'),
   provided: z.array(umlText).max(50).optional().describe('Interfaces a Component, Class or Port provides, by name: drawn as lollipops.'),
   required: z.array(umlText).max(50).optional().describe('Interfaces a Component, Class or Port requires, by name: drawn as sockets.'),
+  interaction: interactionId.optional().describe('Of an InteractionUse or an Interaction (a node of an interaction overview): the interaction it stands for, by the '
+    + 'interaction_id read_diagram gives a sequence diagram. Omitted: a new one is made the first time open_view opens the node.'),
 }).refine((uml) => (uml.metaclass === 'Pseudostate') === (uml.kind !== undefined), 'A Pseudostate needs its kind, and only a Pseudostate has one.')
   .describe('What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is '
     + 'person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate '
@@ -105,7 +110,9 @@ const umlBox = z.object({
     + 'open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». '
     + 'A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. '
     + 'A profile diagram: a Profile (a package of stereotypes, drawn as a folder, opens onto its profile diagram), a Stereotype in it '
-    + '(its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. Independent of kind.')
+    + '(its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. An interaction overview '
+    + '(umlInteractionOverview): an InteractionUse (a frame with ref) or an Interaction (inline: a frame with sd and its messages) '
+    + 'names an interaction and opens (open_view inside_box_id) onto its sequence diagram, joined by the control nodes and flows of an activity. Independent of kind.')
 const umlEnd = z.object({
   multiplicity: multiplicity.optional(), role: umlText.optional(), navigable: z.boolean().optional(), aggregation: z.enum(UML_AGGREGATIONS).optional(),
 }).describe('An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole).')
@@ -171,7 +178,8 @@ export const agentTools = {
     + 'is omitted: one row per box with the number of relationships from it to each column box (same order as columns), '
     + 'parts\' relationships included, and the relationship IDs behind each count by column box ID.',
     z.object({ inside_box_id: id.optional() }), 'read'),
-  open_view: tool('Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID.',
+  open_view: tool('Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID. A node of an '
+    + 'interaction overview (InteractionUse, Interaction) opens onto the sequence diagram of its interaction, made the first time.',
     z.object({ view_id: id.optional(), inside_box_id: id.optional() }).refine(
       (args) => Boolean(args.view_id) !== Boolean(args.inside_box_id), 'Supply either a view ID or a box ID.',
     ), 'navigate'),
@@ -343,16 +351,21 @@ export const agentTools = {
   add_fragment: tool('Put a combined fragment around messages of the visible sequence diagram: alt (one operand happens, by its guard), '
     + 'opt, loop, par, break, critical; each operand its guard and its message_ids, which leave where they were. The fragment stands '
     + 'where the first of them stood. ref: an interaction use naming another interaction in text, without operands, over the '
-    + 'lifelines in covers (all when omitted), added last.',
+    + 'lifelines in covers (all when omitted), added last; with interaction_id it names that interaction of the workspace, and '
+    + 'opens onto its sequence diagram in the editor.',
     z.object({
       operator: z.enum(INTERACTION_OPERATORS),
       operands: z.array(z.object({ guard: short.optional(), message_ids: z.array(id).max(1_000) })).max(50).default([]),
-      text: short.optional(), covers: ids.optional(),
+      text: short.optional(), covers: ids.optional(), interaction_id: interactionId.optional(),
     }).refine((args) => (args.operator === 'ref') === (args.operands.length === 0), 'A ref has text and no operands; every other operator has operands.')
       .refine((args) => args.operator !== 'ref' || Boolean(args.text), 'A ref names the interaction it refers to in text.'), 'add'),
   edit_fragment: tool('Change a combined fragment of the visible sequence diagram by its ID: its operator (not to or from ref), the guard '
-    + 'of each operand in order (an empty one takes it away), the text of a ref, the lifelines it covers. Omit a field to keep it.',
-    z.object({ fragment_id: id, operator: z.enum(INTERACTION_OPERATORS).optional(), guards: z.array(z.string().trim().max(200)).max(50).optional(), text: short.optional(), covers: ids.optional() })),
+    + 'of each operand in order (an empty one takes it away), the text of a ref, the lifelines it covers, the interaction_id a ref '
+    + 'names (empty takes it away). Omit a field to keep it.',
+    z.object({
+      fragment_id: id, operator: z.enum(INTERACTION_OPERATORS).optional(), guards: z.array(z.string().trim().max(200)).max(50).optional(), text: short.optional(), covers: ids.optional(),
+      interaction_id: z.union([interactionId, z.literal('')]).optional(),
+    })),
   delete_fragment: tool('Delete a combined fragment of the visible sequence diagram: its messages stay where they were. The change can be undone.',
     z.object({ fragment_id: id })),
   set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: '
@@ -360,7 +373,8 @@ export const agentTools = {
     + 'umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its '
     + 'parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their '
     + 'imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: '
-    + 'stereotypes and the metaclasses they extend) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
+    + 'stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes '
+    + 'are interaction uses and inline interactions) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
     + 'writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
@@ -390,7 +404,8 @@ export const agentTools = {
     + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, '
     + 'umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity '
     + 'diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies, '
-    + 'umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram. '
+    + 'umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, '
+    + 'umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). '
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
     + 'A communication diagram as PlantUML boxes with numbered links. '
     + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.',

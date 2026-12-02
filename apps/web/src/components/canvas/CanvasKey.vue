@@ -8,6 +8,7 @@ import { KIND_ICON } from './kinds'
 import { LINE_DASHES } from './lineStyles'
 import { boxShape } from './shapes'
 import { activityKeyParts } from './activityNodes'
+import { interactionNodeKeyParts } from './interactionNodes'
 import { structureKeyParts } from './componentNodes'
 import { iconUrl } from '../../composables/useTechIcons'
 import type { KeyEntry, KeySign, UmlKeyRelationship } from '../../export/key'
@@ -218,6 +219,10 @@ function cancel() {
                 stroke-width="1.2"
                 :fill="part.fill === 'line' ? 'currentColor' : 'none'"
               />
+            </svg>
+            <!-- An interaction overview (J116): a node's frame with its pentagon. -->
+            <svg v-else-if="entry.sign.type === 'umlInteractionNode'" class="h-3.5 w-5" viewBox="0 0 20 14" aria-hidden="true">
+              <path v-for="d in interactionNodeKeyParts(entry.sign.node)" :key="d" :d="d" stroke="currentColor" stroke-width="1.2" fill="none" />
             </svg>
             <svg v-else-if="entry.sign.type === 'umlFlow' || entry.sign.type === 'umlInterrupting'" class="h-2.5 w-5" viewBox="0 0 20 10" aria-hidden="true">
               <path d="M0 5H19" stroke="currentColor" stroke-width="1.3" :stroke-dasharray="entry.sign.type === 'umlFlow' && entry.sign.kind === 'ObjectFlow' ? '3 2' : undefined" />

@@ -1,4 +1,4 @@
-import { CLASSIFIER_KEYWORD, CONNECTION_PARTS, isClassifier, isInstance, isOperationText, parseAttribute, parseOperation, parseSlot, printAttribute, printOperation, printSlot, tidyTaggedValues, tidyUmlConnection } from '@drillgram/model'
+import { CLASSIFIER_KEYWORD, CONNECTION_PARTS, elementHas, isClassifier, isInstance, isOperationText, parseAttribute, parseOperation, parseSlot, printAttribute, printOperation, printSlot, tidyTaggedValues, tidyUmlConnection } from '@drillgram/model'
 import type { BoxShape, ConnectorKind, ElementKind, PseudostateKind, UmlAttribute, UmlClassifier, UmlConnection, UmlConnectionMetaclass, UmlElement, UmlEnd, UmlMetaclass, UmlOperation, UmlStateVertex } from '@drillgram/model'
 
 // What a box is in UML as its form holds it (AddObjectForm.vue, UmlMembersField.vue): every
@@ -32,6 +32,8 @@ export interface UmlForm {
   /** The interfaces it provides and requires (J109), by name, with commas between them. */
   provided?: string
   required?: string
+  /** Of an interaction overview's node (J116): the interaction it names, by its id; none, or `''`, for a new one made when it is opened. */
+  interaction?: string
 }
 
 /** The names the form and the libraries give each classifier. */
@@ -114,6 +116,7 @@ export function umlFormOf(uml: UmlElement | undefined): UmlForm {
     ...(uml.multiplicity && { multiplicity: uml.multiplicity }),
     ...(uml.provided && { provided: uml.provided.join(', ') }),
     ...(uml.required && { required: uml.required.join(', ') }),
+    ...(uml.interaction && { interaction: uml.interaction }),
   }
 }
 
@@ -142,6 +145,8 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
     ...(form.multiplicity?.trim() && { multiplicity: form.multiplicity.trim() }),
     ...(names(form.provided).length > 0 && { provided: names(form.provided) }),
     ...(names(form.required).length > 0 && { required: names(form.required) }),
+    // The interaction an interaction overview's node names (J116), on such a node only.
+    ...(elementHas(form.metaclass, 'interaction') && form.interaction?.trim() && { interaction: form.interaction.trim() }),
   }
   // An object (J110) keeps the class it is an instance of and its slots, each as typed.
   if (isInstance(form.metaclass)) {

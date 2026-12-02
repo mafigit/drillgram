@@ -101,7 +101,7 @@
   },
   {
     "name": "open_view",
-    "description": "Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID.",
+    "description": "Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID. A node of an interaction overview (InteractionUse, Interaction) opens onto the sequence diagram of its interaction, made the first time.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -334,7 +334,9 @@
                     "ExecutionEnvironment",
                     "Package",
                     "InstanceSpecification",
-                    "Profile"
+                    "Profile",
+                    "InteractionUse",
+                    "Interaction"
                   ]
                 },
                 "kind": {
@@ -600,12 +602,18 @@
                     "minLength": 1,
                     "maxLength": 200
                   }
+                },
+                "interaction": {
+                  "description": "Of an InteractionUse or an Interaction (a node of an interaction overview): the interaction it stands for, by the interaction_id read_diagram gives a sequence diagram. Omitted: a new one is made the first time open_view opens the node.",
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^[A-Za-z0-9_-]+$"
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small), or a Component (with UML's icon; opens into its composite structure), a Property (a part, drawn name : Type [multiplicity]) or a Port (add one with add_port). A deployment diagram's Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. A profile diagram: a Profile (a package of stereotypes, drawn as a folder, opens onto its profile diagram), a Stereotype in it (its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. Independent of kind."
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small), or a Component (with UML's icon; opens into its composite structure), a Property (a part, drawn name : Type [multiplicity]) or a Port (add one with add_port). A deployment diagram's Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. A profile diagram: a Profile (a package of stereotypes, drawn as a folder, opens onto its profile diagram), a Stereotype in it (its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. An interaction overview (umlInteractionOverview): an InteractionUse (a frame with ref) or an Interaction (inline: a frame with sd and its messages) names an interaction and opens (open_view inside_box_id) onto its sequence diagram, joined by the control nodes and flows of an activity. Independent of kind."
             },
             {
               "type": "null"
@@ -843,7 +851,9 @@
                     "ExecutionEnvironment",
                     "Package",
                     "InstanceSpecification",
-                    "Profile"
+                    "Profile",
+                    "InteractionUse",
+                    "Interaction"
                   ]
                 },
                 "kind": {
@@ -1109,12 +1119,18 @@
                     "minLength": 1,
                     "maxLength": 200
                   }
+                },
+                "interaction": {
+                  "description": "Of an InteractionUse or an Interaction (a node of an interaction overview): the interaction it stands for, by the interaction_id read_diagram gives a sequence diagram. Omitted: a new one is made the first time open_view opens the node.",
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^[A-Za-z0-9_-]+$"
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small), or a Component (with UML's icon; opens into its composite structure), a Property (a part, drawn name : Type [multiplicity]) or a Port (add one with add_port). A deployment diagram's Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. A profile diagram: a Profile (a package of stereotypes, drawn as a folder, opens onto its profile diagram), a Stereotype in it (its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. Independent of kind."
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small), or a Component (with UML's icon; opens into its composite structure), a Property (a part, drawn name : Type [multiplicity]) or a Port (add one with add_port). A deployment diagram's Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. A profile diagram: a Profile (a package of stereotypes, drawn as a folder, opens onto its profile diagram), a Stereotype in it (its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. An interaction overview (umlInteractionOverview): an InteractionUse (a frame with ref) or an Interaction (inline: a frame with sd and its messages) names an interaction and opens (open_view inside_box_id) onto its sequence diagram, joined by the control nodes and flows of an activity. Independent of kind."
             },
             {
               "type": "null"
@@ -3101,7 +3117,7 @@
   },
   {
     "name": "add_fragment",
-    "description": "Put a combined fragment around messages of the visible sequence diagram: alt (one operand happens, by its guard), opt, loop, par, break, critical; each operand its guard and its message_ids, which leave where they were. The fragment stands where the first of them stood. ref: an interaction use naming another interaction in text, without operands, over the lifelines in covers (all when omitted), added last.",
+    "description": "Put a combined fragment around messages of the visible sequence diagram: alt (one operand happens, by its guard), opt, loop, par, break, critical; each operand its guard and its message_ids, which leave where they were. The fragment stands where the first of them stood. ref: an interaction use naming another interaction in text, without operands, over the lifelines in covers (all when omitted), added last; with interaction_id it names that interaction of the workspace, and opens onto its sequence diagram in the editor.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3157,6 +3173,11 @@
             "minLength": 1,
             "maxLength": 500
           }
+        },
+        "interaction_id": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_-]+$"
         }
       },
       "required": [
@@ -3174,7 +3195,7 @@
   },
   {
     "name": "edit_fragment",
-    "description": "Change a combined fragment of the visible sequence diagram by its ID: its operator (not to or from ref), the guard of each operand in order (an empty one takes it away), the text of a ref, the lifelines it covers. Omit a field to keep it.",
+    "description": "Change a combined fragment of the visible sequence diagram by its ID: its operator (not to or from ref), the guard of each operand in order (an empty one takes it away), the text of a ref, the lifelines it covers, the interaction_id a ref names (empty takes it away). Omit a field to keep it.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3217,6 +3238,19 @@
             "minLength": 1,
             "maxLength": 500
           }
+        },
+        "interaction_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            {
+              "type": "string",
+              "const": ""
+            }
+          ]
         }
       },
       "required": [
@@ -3260,7 +3294,7 @@
   },
   {
     "name": "set_view_notation",
-    "description": "Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
+    "description": "Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3280,6 +3314,7 @@
             "umlPackage",
             "umlObject",
             "umlProfile",
+            "umlInteractionOverview",
             "none"
           ]
         }
@@ -3530,7 +3565,7 @@
   },
   {
     "name": "export_diagram",
-    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies, umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram. A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. A communication diagram as PlantUML boxes with numbered links. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.",
+    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies, umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. A communication diagram as PlantUML boxes with numbered links. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",

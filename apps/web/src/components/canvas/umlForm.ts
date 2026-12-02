@@ -1,4 +1,4 @@
-import { CLASSIFIER_KEYWORD, CONNECTION_PARTS, isClassifier, isOperationText, parseAttribute, parseOperation, printAttribute, printOperation, tidyUmlConnection } from '@drillgram/model'
+import { CLASSIFIER_KEYWORD, CONNECTION_PARTS, isClassifier, tidyTaggedValues, isOperationText, parseAttribute, parseOperation, printAttribute, printOperation, tidyUmlConnection } from '@drillgram/model'
 import type { BoxShape, ElementKind, PseudostateKind, UmlAttribute, UmlClassifier, UmlConnection, UmlConnectionMetaclass, UmlElement, UmlEnd, UmlMetaclass, UmlOperation, UmlStateVertex } from '@drillgram/model'
 
 // What a box is in UML as its form holds it (AddObjectForm.vue, UmlMembersField.vue): every
@@ -15,6 +15,13 @@ export interface UmlForm {
   attributes: string[]
   operations: string[]
   literals: string[]
+  /**
+   * The values of the tags of its stereotypes (UML 15/15), by stereotype and tag, as typed: saved
+   * for the stereotypes it still has. Absent until there is one.
+   */
+  taggedValues?: Record<string, Record<string, string>>
+  /** A profile's (UML 15/15): applied to the workspace. Absent for what is no profile. */
+  applied?: boolean
 }
 
 /** The names the form and the library give each metaclass. */
@@ -25,6 +32,17 @@ export const CLASSIFIER_LABEL: Record<UmlClassifier, string> = {
   DataType: 'Data Type',
   Actor: 'Actor',
   UseCase: 'Use Case',
+  Stereotype: 'Stereotype',
+  Metaclass: 'Metaclass',
+}
+
+/**
+ * The outline a box of a metaclass is drawn with, when the form makes it that metaclass: a use case
+ * an oval (UML 3/15), a profile a folder, as UML draws a package (UML 15/15). Nothing for the rest.
+ */
+export const METACLASS_OUTLINE: Readonly<Partial<Record<UmlMetaclass, BoxShape>>> = {
+  UseCase: 'circle',
+  Profile: 'folder',
 }
 
 /**
@@ -74,6 +92,8 @@ export function umlFormOf(uml: UmlElement | undefined): UmlForm {
     attributes: (uml.attributes ?? []).map((attribute) => printAttribute(attribute)),
     operations: (uml.operations ?? []).map((operation) => printOperation(operation)),
     literals: [...(uml.literals ?? [])],
+    ...(uml.taggedValues && { taggedValues: structuredClone(uml.taggedValues) }),
+    ...(uml.metaclass === 'Profile' && { applied: uml.applied === true }),
   }
 }
 
@@ -91,9 +111,12 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
   // A pseudostate keeps its kind (J105): the form's, else the one it had, else an initial one.
   const kind = form.metaclass === 'Pseudostate' ? form.kind || before?.kind || 'initial' : undefined
   const stereotypes = form.stereotypes.split(',').map((stereotype) => stereotype.trim()).filter(Boolean)
+  // The values of the tags of the stereotypes it has (UML 15/15), as the model keeps them; a profile whether it is applied.
+  const taggedValues = tidyTaggedValues(form.taggedValues, stereotypes)
+  const profile = { ...(taggedValues && { taggedValues }), ...(form.metaclass === 'Profile' && form.applied && { applied: true as const }) }
   // What is no classifier (a vertex of a state machine, J105; a node of an activity, J106) has no
   // compartments, and is not abstract.
-  if (!isClassifier(form.metaclass)) return { metaclass: form.metaclass, ...(kind && { kind }), stereotypes }
+  if (!isClassifier(form.metaclass)) return { metaclass: form.metaclass, ...(kind && { kind }), stereotypes, ...profile }
   return {
     metaclass: form.metaclass,
     ...(form.isAbstract && { isAbstract: true as const }),
@@ -102,6 +125,7 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
     operations: rows(form.operations).map((line) => operations.get(line) ?? parseOperation(line) ?? parseOperation(`${line}()`) ?? { name: line }),
     literals: rows(form.literals),
     ...(before?.visibility && { visibility: before.visibility }),
+    ...profile,
   }
 }
 
@@ -116,7 +140,7 @@ export function umlKeywords(uml: UmlElement): string[] {
  * associations with a diamond. Then the kinds of the later diagrams: include and extend (UML
  * 3/15), the transition (J105), the flows of an activity (J106).
  */
-export const RELATIONSHIP_KINDS = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency', 'Include', 'Extend', 'Transition', 'ControlFlow', 'ObjectFlow'] as const
+export const RELATIONSHIP_KINDS = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency', 'Include', 'Extend', 'Transition', 'ControlFlow', 'ObjectFlow', 'Extension', 'ProfileApplication'] as const
 export type RelationshipKind = (typeof RELATIONSHIP_KINDS)[number]
 
 /** The words the form and the key give each kind. */
@@ -132,6 +156,8 @@ export const RELATIONSHIP_LABEL: Record<RelationshipKind, string> = {
   Transition: 'Transition',
   ControlFlow: 'Control flow',
   ObjectFlow: 'Object flow',
+  Extension: 'Extension',
+  ProfileApplication: 'Profile application',
 }
 
 /** Whether a kind is a flow of an activity: it has a guard, and no multiplicities or roles. */
@@ -226,3 +252,12 @@ export const NAVIGABILITY: readonly { value: Navigability; label: string }[] = [
   { value: 'yes', label: 'Navigable' },
   { value: 'no', label: 'Not navigable' },
 ]
+
+/**
+ * The rows of a box's compartment of tagged values (UML 15/15): `table = orders`, each said with
+ * its stereotype («Entity» table = orders) when the box has values of more than one.
+ */
+export function taggedValueRows(uml: UmlElement): string[] {
+  const of = Object.entries(uml.taggedValues ?? {})
+  return of.flatMap(([stereotype, values]) => Object.entries(values).map(([tag, value]) => `${of.length > 1 ? `«${stereotype}» ` : ''}${tag} = ${value}`))
+}

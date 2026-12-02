@@ -44,8 +44,12 @@ import {
   isMessage,
   placedMessages,
   stateDiagramOfView,
+  profilesOf,
 } from '@drillgram/model'
-import type { Decision, Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlAttribute, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+
+/** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
+const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
 import { fileName, isTextFormat, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
@@ -212,6 +216,21 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
   /** A box's tags, by group and tag name, as they are after a change. */
   const tagsNow = (id: string) => tagsOf(editor.workspace(), id).map(({ group, tag: one }) => ({ group: group.name, group_id: group.id, tag: one.name, tag_id: one.id }))
 
+  /**
+   * The profiles of the workspace (UML 15/15) as an agent reads them: whether each is applied to
+   * the workspace and to which boxes, the view of its profile diagram, its stereotypes with the
+   * metaclasses they extend and their tags.
+   */
+  const profilesNow = (ws = editor.workspace()) =>
+    profilesOf(ws).map((profile) => ({
+      id: profile.id,
+      name: profile.name,
+      applied: profile.applied,
+      ...(profile.appliedTo.length > 0 && { applied_to: profile.appliedTo }),
+      ...(findViewInside(ws, profile.id) && { view_id: findViewInside(ws, profile.id)!.id }),
+      stereotypes: profile.stereotypes.map((one) => ({ id: one.id, name: one.name, extends: one.extends.map((e) => e.metaclass), tags: one.tags })),
+    }))
+
   /** The steps of a flow, numbered, each with its relationship and its ends in its direction. */
   function stepsOf(of: View, ws = editor.workspace()) {
     return (of.flow?.steps ?? []).map((step, i) => ({
@@ -313,6 +332,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         boxes: model.objects.map((object) => withDecisions(deployedIn(object))),
         relationships: model.connections,
         tag_groups: workspace.tags ?? [],
+        // The profiles (UML 15/15), read from their boxes: each with its stereotypes.
+        profiles: profilesNow(workspace),
         views: workspace.views.map((item) => ({
           ...viewSummary(item),
           ...(item.flow && { steps: stepsOf(item, workspace) }),
@@ -911,6 +932,35 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return commit({ type: 'cardsGrouped', view: inside.id, objects, name }, () => ({
         ...findViewInside(editor.workspace(), id)?.groups?.find((item) => item.name === name),
       }))
+    }
+    case 'define_stereotype': {
+      // One change (UML 15/15): the profile, the stereotype with its tags, the metaclasses and the extensions.
+      const { profile, name, extends: extended, tags } = tool.args
+      const result = await commit({ type: 'stereotypeDefined', profile, stereotype: name, extends: extended, ...(tags && { tags: tags as UmlAttribute[] }) })
+      const defined = profilesNow().find((one) => one.name === profile.trim())
+      return { ...result, ...(defined && { profile: { ...defined, stereotypes: undefined }, stereotype: defined.stereotypes.find((one) => one.name === name.trim()) }) }
+    }
+    case 'apply_stereotype': {
+      const { box_id: id, tagged_values: values } = tool.args
+      const old = box(id)
+      if (!old.uml) throw new Error(`Box ${id} is no UML element: give it a metaclass first (edit_box with uml).`)
+      const stereotype = tool.args.stereotype.replace(/^(«|<<)\s*(.*?)\s*(»|>>)$/, '$2')
+      const had = old.uml.stereotypes ?? []
+      const uml: UmlElement = {
+        ...old.uml,
+        stereotypes: had.includes(stereotype) ? had : [...had, stereotype],
+        taggedValues: { ...old.uml.taggedValues, [stereotype]: { ...old.uml.taggedValues?.[stereotype], ...values } },
+      }
+      const result = await commit(editor.editBox(id, old.name, { uml }))
+      const now = editor.workspace()
+      const kept = now.model.objects.find((object) => object.id === id)?.uml
+      return {
+        ...result,
+        box_id: id,
+        stereotypes: kept?.stereotypes ?? [],
+        tagged_values: kept?.taggedValues ?? {},
+        hints: checkWorkspace(now).filter((hint) => PROFILE_HINTS.includes(hint.rule) && hint.element.id === id).map((hint) => hint.message),
+      }
     }
     default:
       throw new Error('This tab does not support that tool. Reload Drillgram and start sharing again.')

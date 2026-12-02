@@ -60,6 +60,8 @@ import type { DecisionStatus } from './decisions'
 import { applyInteractionEvent, describeInteractionEvent, isInteractionEvent } from '../uml/interactionEvents'
 import type { InteractionEvent } from '../uml/interactionEvents'
 import { importInteraction, keptInteractions } from '../uml/sequenceDiagram'
+import { applyProfileEvent, describeProfileEvent, isProfileEvent } from '../uml/profileEvents'
+import type { ProfileEvent } from '../uml/profileEvents'
 
 /**
  * A change to a workspace, as the change log keeps it. Every change the editor makes is one of
@@ -237,7 +239,9 @@ export type WorkspaceEvent =
   | { type: 'decisionUnlinked'; number: number; boxes?: string[]; connections?: string[] }
   | { type: 'decisionRemoved'; number: number }
   /** A change of a UML sequence diagram (J107): uml/interactionEvents.ts. */
-  | InteractionEvent
+    /** A change of a UML profile (UML 15/15) that is more than one box's: uml/profileEvents.ts. */
+  | ProfileEvent
+| InteractionEvent
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
@@ -401,6 +405,7 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'workspacesGathered':
       return Array.isArray(event.sources) ? onView(ws, event.view, (w) => gatherSources(w, event.sources)) : ws
     default:
+      if (isProfileEvent(event)) return applyProfileEvent(ws, event)
       return isInteractionEvent(event) ? applyInteractionEvent(ws, event) : ws
   }
 }
@@ -678,6 +683,7 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       return `Deleted ${adrName(event.number)}${title === undefined ? '' : ` "${title}"`}`
     }
     default:
+      if (isProfileEvent(event)) return describeProfileEvent(before, event)
       return isInteractionEvent(event) ? describeInteractionEvent(before, event) : 'Changed the workspace'
   }
 }

@@ -81,12 +81,16 @@ const umlBox = z.object({
   attributes: z.array(umlAttribute).max(100).optional(),
   operations: z.array(umlOperation).max(100).optional(),
   literals: z.array(umlText).max(200).optional(),
+  taggedValues: z.record(umlText, z.record(umlText, umlText)).optional()
+    .describe('The values of the tags of its stereotypes, by stereotype and tag: {"Entity": {"table": "orders"}}. Kept for the stereotypes it has.'),
+  applied: z.boolean().optional().describe('A Profile only: applied to the workspace, its stereotypes offered on every box.'),
 }).refine((uml) => (uml.metaclass === 'Pseudostate') === (uml.kind !== undefined), 'A Pseudostate needs its kind, and only a Pseudostate has one.')
   .describe('What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is '
     + 'person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate '
     + 'and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, '
     + 'ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign '
-    + 'alone, small). Independent of kind.')
+    + 'alone, small). A profile diagram: a Profile (a package of stereotypes, shape folder, opens onto its profile diagram), a Stereotype in it '
+    + '(its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. Independent of kind.')
 const umlEnd = z.object({
   multiplicity: multiplicity.optional(), role: umlText.optional(), navigable: z.boolean().optional(), aggregation: z.enum(UML_AGGREGATIONS).optional(),
 }).describe('An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole).')
@@ -99,7 +103,8 @@ const umlRelationship = z.object({
   + 'Include points from the base use case to the included one, Extend from the extension to the extended use case, '
   + 'optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an '
   + 'effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its '
-  + 'label is the object), run the way the activity goes, with a guard and interrupting and no ends. Each keeps only what its metaclass has.')
+  + 'label is the object), run the way the activity goes, with a guard and interrupting and no ends. An Extension runs from a Stereotype to a '
+  + 'Metaclass it extends; a ProfileApplication («apply») from a box to a Profile applies it there. Each keeps only what its metaclass has.')
 /** An example of the catalogue (J90), by its id. */
 const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
 const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
@@ -318,7 +323,7 @@ export const agentTools = {
     z.object({ fragment_id: id })),
   set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: '
     + 'its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), '
-    + 'umlActivity (a UML activity diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
+    + 'umlActivity (a UML activity diagram), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
     + 'writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
@@ -349,7 +354,7 @@ export const agentTools = {
     + 'umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity '
     + 'diagram (Mermaid: a flowchart). '
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
-    + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.',
+    + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
     + 'thread on a box names it (box_id); a resolved one says who resolved it.', z.object({}), 'read'),
@@ -391,7 +396,7 @@ export const agentTools = {
     + 'labels and technologies, descriptions, where nodes stand, what holds containers and components, what is '
     + 'directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, '
     + 'abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their '
-    + 'subject, actors with no association with a use case). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
+    + 'subject, actors with no association with a use case, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
     + 'relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say '
     + 'with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.',
     z.object({ view_id: id.optional() }), 'read'),
@@ -408,6 +413,16 @@ export const agentTools = {
   add_region: tool('Add a region to a composite state of a UML state machine: a frame, named name, on the view inside the box box_id '
     + 'around states inside that box (box_ids; add them there first, open_view with inside_box_id). The regions of a state run at the same time.',
     z.object({ box_id: id, name: name.optional(), box_ids: ids })),
+  define_stereotype: tool('Define a stereotype of a UML profile, both by name, as one undoable edit: the profile is made on the Overview when there is '
+    + 'none of that name (shape folder, applied to the workspace), the stereotype on its profile diagram with its tags (a tag of the same '
+    + 'name is changed, others added), a Metaclass box for each metaclass it extends (UML 2.5.1 names: Class, Interface, Association, '
+    + 'Classifier, Element...) and an Extension to it. What is there already is taken. Returns the profile, its view_id and the stereotype.',
+    z.object({ profile: name, name, extends: z.array(umlText).min(1).max(20), tags: z.array(umlAttribute).max(100).optional() }), 'add'),
+  apply_stereotype: tool('Apply a stereotype to a box that is a UML element (edit_box uml first), by name, with values of its tags: '
+    + 'tagged_values {"table": "orders"}, an empty value takes one away; others stay. A stereotype no profile defines is kept as '
+    + 'free text. Returns its stereotypes, tagged values and the hints about it (a stereotype applied to a metaclass it does not '
+    + 'extend, a value that does not fit its tag, a profile not applied).',
+    z.object({ box_id: id, stereotype: umlText, tagged_values: z.record(umlText, z.string().trim().max(200)).optional() })),
 } as const
 
 export type AgentToolName = keyof typeof agentTools

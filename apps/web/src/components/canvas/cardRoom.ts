@@ -4,7 +4,7 @@ import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
 import { cardType } from './kinds'
 import { boxShape } from './shapes'
-import { drawnAsClassifier, umlKeywords } from './umlForm'
+import { drawnAsClassifier, taggedValueRows, umlKeywords } from './umlForm'
 
 /** A card grows with its text up to this height, in canvas pixels; longer text scrolls inside it. */
 export const MAX_CARD_HEIGHT = 480
@@ -232,6 +232,8 @@ function umlProbe(card: CardText & { uml: UmlElement }, size: Size): Probe {
   if (uml.metaclass === 'Enumeration' || uml.literals?.length) compartment(uml.literals ?? [])
   compartment((uml.attributes ?? []).map((attribute) => printAttribute(attribute, { marks: false })))
   compartment((uml.operations ?? []).map((operation) => printOperation(operation, { marks: false })))
+  // The tagged values of its stereotypes (UML 15/15), when it has any.
+  if (taggedValueRows(uml).length > 0) compartment(taggedValueRows(uml))
   if (card.description?.trim()) {
     const text = el('div', `card-text w-full text-[11px] leading-snug${code ? ' is-code' : ''}`)
     text.innerHTML = renderMarkdown(card.description)

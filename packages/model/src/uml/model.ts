@@ -8,6 +8,8 @@ import { PSEUDOSTATE_KINDS, UML_STATE_VERTICES, UML_TRANSITIONS, isPseudostateKi
 import type { PseudostateKind, TransitionParts, UmlStateVertex, UmlTransition } from './state'
 import { UML_ACTIVITY_EDGES, UML_ACTIVITY_NODES } from './activity'
 import type { UmlActivityEdge, UmlActivityNode } from './activity'
+import { UML_PROFILE_CLASSIFIERS, UML_PROFILE_PACKAGES, UML_PROFILE_RELATIONSHIPS } from './profile'
+import type { TaggedValues, UmlProfileClassifier, UmlProfilePackage, UmlProfileRelationship } from './profile'
 
 /** Who may see a feature or a classifier: `+`, `-`, `#`, `~`. */
 export const UML_VISIBILITIES = ['public', 'private', 'protected', 'package'] as const
@@ -20,16 +22,16 @@ export const VISIBILITY_SIGN: Record<UmlVisibility, string> = { public: '+', pri
  * What a box can be in UML: the classifiers of a class diagram, then those of a use case diagram
  * (UML 3/15: an actor, a use case). The later diagrams add theirs (components, nodes, states).
  */
-export const UML_CLASSIFIERS = ['Class', 'Interface', 'Enumeration', 'DataType', 'Actor', 'UseCase'] as const
-export type UmlClassifier = (typeof UML_CLASSIFIERS)[number]
+export const UML_CLASSIFIERS = ['Class', 'Interface', 'Enumeration', 'DataType', 'Actor', 'UseCase', ...UML_PROFILE_CLASSIFIERS] as const
+export type UmlClassifier = 'Class' | 'Interface' | 'Enumeration' | 'DataType' | 'Actor' | 'UseCase' | UmlProfileClassifier
 
 /**
  * Every metaclass a box can have: the classifiers, then the vertices of a state machine (J105,
  * `state.ts`) and the nodes of an activity (J106, `activity.ts`). Each later diagram adds its list
  * here, from a file of its own.
  */
-export const UML_METACLASSES = [...UML_CLASSIFIERS, ...UML_STATE_VERTICES, ...UML_ACTIVITY_NODES] as const
-export type UmlMetaclass = UmlClassifier | UmlStateVertex | UmlActivityNode
+export const UML_METACLASSES = [...UML_CLASSIFIERS, ...UML_STATE_VERTICES, ...UML_ACTIVITY_NODES, ...UML_PROFILE_PACKAGES] as const
+export type UmlMetaclass = UmlClassifier | UmlStateVertex | UmlActivityNode | UmlProfilePackage
 
 /** Whether a metaclass is a classifier: drawn with its compartments, written in a class diagram. */
 export function isClassifier(metaclass: unknown): metaclass is UmlClassifier {
@@ -47,6 +49,10 @@ export const CLASSIFIER_KEYWORD: Readonly<Partial<Record<UmlMetaclass, string>>>
   // Drawn as a classifier's rectangle, as UML allows besides the stick figure and the oval.
   Actor: 'actor',
   UseCase: 'useCase',
+  // A profile's (UML 15/15): its stereotypes, the metaclasses they extend, the profile itself.
+  Stereotype: 'stereotype',
+  Metaclass: 'metaclass',
+  Profile: 'profile',
 }
 
 /** An attribute of a classifier: `+ name: Type [0..1] = default {readOnly}`. */
@@ -103,6 +109,13 @@ export interface UmlElement {
   operations?: UmlOperation[]
   /** The literals of an enumeration, in their order. */
   literals?: string[]
+  /**
+   * The values of the tags of its stereotypes (UML 15/15), by the stereotype's name, then the
+   * tag's: `{ Entity: { table: 'orders' } }`. As written; whether a value fits its tag is for the hints.
+   */
+  taggedValues?: TaggedValues
+  /** Of a profile (UML 15/15): applied to the workspace, its stereotypes offered on every box. `true` only when set. */
+  applied?: true
 }
 
 /** The relationships of UML: of a class diagram, then a use case diagram's include and extend (UML 3/15). */
@@ -114,8 +127,8 @@ export type UmlRelationship = (typeof UML_RELATIONSHIPS)[number]
  * machine (J105, `state.ts`) and the edges of an activity (J106, `activity.ts`). Each later
  * diagram adds its list here, from a file of its own.
  */
-export const UML_CONNECTION_METACLASSES = [...UML_RELATIONSHIPS, ...UML_TRANSITIONS, ...UML_ACTIVITY_EDGES] as const
-export type UmlConnectionMetaclass = UmlRelationship | UmlTransition | UmlActivityEdge
+export const UML_CONNECTION_METACLASSES = [...UML_RELATIONSHIPS, ...UML_TRANSITIONS, ...UML_ACTIVITY_EDGES, ...UML_PROFILE_RELATIONSHIPS] as const
+export type UmlConnectionMetaclass = UmlRelationship | UmlTransition | UmlActivityEdge | UmlProfileRelationship
 
 /** A diamond at an end of an association: hollow (shared) or filled (composite). */
 export const UML_AGGREGATIONS = ['shared', 'composite'] as const
@@ -178,10 +191,13 @@ export const CONNECTION_PARTS: Readonly<Record<UmlConnectionMetaclass, readonly 
   // A flow's guard is drawn where it leaves; it has no ends of its own (J106).
   ControlFlow: ['guard', 'interrupting'],
   ObjectFlow: ['guard', 'interrupting'],
+  // A stereotype's extension of a metaclass, a profile's application («apply»): a line, nothing more (UML 15/15).
+  Extension: [],
+  ProfileApplication: [],
 }
 
 /** The view notations: a hint that picks the palette, the rules and the export dialect, and never limits what a view holds. */
-export const VIEW_NOTATIONS = ['umlClass', 'umlUseCase', 'umlSequence', 'umlState', 'umlActivity'] as const
+export const VIEW_NOTATIONS = ['umlClass', 'umlUseCase', 'umlSequence', 'umlState', 'umlActivity', 'umlProfile'] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
 export const NOTATION_LABEL: Record<ViewNotation, string> = {
@@ -190,6 +206,7 @@ export const NOTATION_LABEL: Record<ViewNotation, string> = {
   umlSequence: 'UML sequence diagram',
   umlState: 'UML state machine diagram',
   umlActivity: 'UML activity diagram',
+  umlProfile: 'UML profile diagram',
 }
 
 /**
@@ -201,6 +218,8 @@ export const NOTATION_LABEL: Record<ViewNotation, string> = {
 export const OPENS_AS: Readonly<Partial<Record<UmlMetaclass, ViewNotation>>> = {
   State: 'umlState',
   CallBehaviorAction: 'umlActivity',
+  // A profile opens onto its profile diagram: its stereotypes and the metaclasses they extend (UML 15/15).
+  Profile: 'umlProfile',
 }
 
 /** The notation the view inside a box starts with, by what the box is in UML; none for most. */
@@ -245,6 +264,20 @@ function listProblem(list: unknown, what: string, each: (item: unknown) => strin
   return undefined
 }
 
+/** What is wrong with the form of a box's tagged values (UML 15/15): a value each, said, by stereotype and tag. */
+function taggedValuesProblem(tagged: unknown): string | undefined {
+  if (tagged === undefined) return undefined
+  if (!isObject(tagged)) return 'its tagged values are no object'
+  for (const [stereotype, values] of Object.entries(tagged)) {
+    if (!said(stereotype) || !isObject(values)) return `its tagged values of ${stereotype} are no object of a stereotype`
+    for (const [tag, value] of Object.entries(values)) {
+      if (!said(tag)) return `a tagged value of ${stereotype} has no tag`
+      if (!said(value)) return `its tagged value ${tag} of ${stereotype} is empty`
+    }
+  }
+  return undefined
+}
+
 /**
  * What is wrong with the `uml` data of a box, in words; nothing when it is well formed. Only its
  * form: whether it follows UML's rules (a cycle of generalizations, an abstract operation in a
@@ -258,6 +291,10 @@ export function umlElementProblem(uml: unknown): string | undefined {
   if (uml.metaclass !== 'Pseudostate' && uml.kind !== undefined) return 'only a pseudostate has a kind'
   if (uml.visibility !== undefined && !among(UML_VISIBILITIES, uml.visibility)) return `it has an unknown visibility: ${String(uml.visibility)}`
   if (!flag(uml.isAbstract)) return 'its isAbstract is not true'
+  if (uml.applied !== undefined && uml.metaclass !== 'Profile') return 'only a profile is applied'
+  if (!flag(uml.applied)) return 'its applied is not true'
+  const tagged = taggedValuesProblem(uml.taggedValues)
+  if (tagged) return tagged
   return (
     listProblem(uml.stereotypes, 'stereotypes', (stereotype) => (said(stereotype) ? undefined : 'a stereotype has no name')) ??
     listProblem(uml.attributes, 'attributes', (attribute) => {
@@ -377,12 +414,39 @@ export function tidyOperation(value: unknown): UmlOperation | undefined {
   })
 }
 
+/** A stereotype's name as kept: trimmed, without the guillemets (or `<<`, `>>`) around it. */
+function stereotypeName(value: unknown): string | undefined {
+  return text(typeof value === 'string' ? value.trim().replace(/^(«|<<)\s*(.*?)\s*(»|>>)$/, '$2') : value)
+}
+
+/**
+ * Tagged values as kept (UML 15/15): of the stereotypes a box has only, in their order, each value
+ * trimmed, an empty one none; `undefined` when none is left.
+ */
+export function tidyTaggedValues(value: unknown, stereotypes: readonly string[]): TaggedValues | undefined {
+  if (!isObject(value)) return undefined
+  const given = new Map<string, Record<string, unknown>>()
+  for (const [stereotype, values] of Object.entries(value)) {
+    const name = stereotypeName(stereotype)
+    if (name !== undefined && isObject(values)) given.set(name, { ...given.get(name), ...values })
+  }
+  const kept: TaggedValues = {}
+  for (const stereotype of stereotypes) {
+    const values = Object.entries(given.get(stereotype) ?? {}).flatMap(([tag, said]) => {
+      const [name, written] = [text(tag), text(said)]
+      return name !== undefined && written !== undefined ? [[name, written] as const] : []
+    })
+    if (values.length > 0) kept[stereotype] = Object.fromEntries(values)
+  }
+  return Object.keys(kept).length > 0 ? kept : undefined
+}
+
 /** The `uml` data of a box as the model keeps it; `undefined` for what has no metaclass of ours. */
 export function tidyUmlElement(value: unknown): UmlElement | undefined {
   if (!isObject(value) || !among(UML_METACLASSES, value.metaclass)) return undefined
   // A pseudostate is nothing without its kind; nothing else has one.
   if (value.metaclass === 'Pseudostate' && !isPseudostateKind(value.kind)) return undefined
-  const stereotypes = [...new Set(list(value.stereotypes, (s) => text(typeof s === 'string' ? s.trim().replace(/^(«|<<)\s*(.*?)\s*(»|>>)$/, '$2') : s)))]
+  const stereotypes = [...new Set(list(value.stereotypes, stereotypeName))]
   return compact({
     metaclass: value.metaclass,
     kind: value.metaclass === 'Pseudostate' && isPseudostateKind(value.kind) ? value.kind : undefined,
@@ -392,6 +456,9 @@ export function tidyUmlElement(value: unknown): UmlElement | undefined {
     attributes: list(value.attributes, tidyAttribute),
     operations: list(value.operations, tidyOperation),
     literals: list(value.literals, text),
+    // The values of the tags of the stereotypes it has (UML 15/15); those of one it no longer has go.
+    taggedValues: tidyTaggedValues(value.taggedValues, stereotypes),
+    applied: value.metaclass === 'Profile' ? yes(value.applied) : undefined,
   })
 }
 

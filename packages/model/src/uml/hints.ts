@@ -3,6 +3,7 @@ import { viewTitle } from '../diagram/workspace'
 import type { Connection, ModelObject, Workspace } from '../diagram/workspace'
 import type { UmlEnd, UmlOperation } from './model'
 import { parseMultiplicity } from './multiplicity'
+import { PROFILE_RULES } from './profileHints'
 
 // UML's rules as hints (UML 2/15, on the engine of #24): the well-formedness rules of UML 2.5.1
 // that a class diagram breaks most, said and never refused (docs/agents/uml.md: "Nothing is
@@ -260,5 +261,5 @@ export const UML_RULES: RuleSet = {
   id: 'uml',
   name: 'UML',
   owns: (object) => object.uml !== undefined,
-  rules: [generalizationCycle, multiplicity, abstractOperation, interfaceAttribute, duplicateFeature, compositeMultiplicity, useCaseSubject, actorAssociation],
+  rules: [generalizationCycle, multiplicity, abstractOperation, interfaceAttribute, duplicateFeature, compositeMultiplicity, useCaseSubject, actorAssociation, ...PROFILE_RULES],
 }

@@ -310,6 +310,8 @@
                     "DataType",
                     "Actor",
                     "UseCase",
+                    "Stereotype",
+                    "Metaclass",
                     "State",
                     "FinalState",
                     "Pseudostate",
@@ -322,7 +324,8 @@
                     "DecisionNode",
                     "MergeNode",
                     "ForkNode",
-                    "JoinNode"
+                    "JoinNode",
+                    "Profile"
                   ]
                 },
                 "kind": {
@@ -499,12 +502,38 @@
                     "minLength": 1,
                     "maxLength": 200
                   }
+                },
+                "taggedValues": {
+                  "description": "The values of the tags of its stereotypes, by stereotype and tag: {\"Entity\": {\"table\": \"orders\"}}. Kept for the stereotypes it has.",
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                },
+                "applied": {
+                  "description": "A Profile only: applied to the workspace, its stereotypes offered on every box.",
+                  "type": "boolean"
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small). Independent of kind."
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small). A profile diagram: a Profile (a package of stereotypes, shape folder, opens onto its profile diagram), a Stereotype in it (its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. Independent of kind."
             },
             {
               "type": "null"
@@ -718,6 +747,8 @@
                     "DataType",
                     "Actor",
                     "UseCase",
+                    "Stereotype",
+                    "Metaclass",
                     "State",
                     "FinalState",
                     "Pseudostate",
@@ -730,7 +761,8 @@
                     "DecisionNode",
                     "MergeNode",
                     "ForkNode",
-                    "JoinNode"
+                    "JoinNode",
+                    "Profile"
                   ]
                 },
                 "kind": {
@@ -907,12 +939,38 @@
                     "minLength": 1,
                     "maxLength": 200
                   }
+                },
+                "taggedValues": {
+                  "description": "The values of the tags of its stereotypes, by stereotype and tag: {\"Entity\": {\"table\": \"orders\"}}. Kept for the stereotypes it has.",
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                },
+                "applied": {
+                  "description": "A Profile only: applied to the workspace, its stereotypes offered on every box.",
+                  "type": "boolean"
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small). Independent of kind."
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small). A profile diagram: a Profile (a package of stereotypes, shape folder, opens onto its profile diagram), a Stereotype in it (its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. Independent of kind."
             },
             {
               "type": "null"
@@ -1616,7 +1674,9 @@
                 "Extend",
                 "Transition",
                 "ControlFlow",
-                "ObjectFlow"
+                "ObjectFlow",
+                "Extension",
+                "ProfileApplication"
               ]
             },
             "source": {
@@ -1700,7 +1760,7 @@
           "required": [
             "metaclass"
           ],
-          "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. Each keeps only what its metaclass has."
+          "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. An Extension runs from a Stereotype to a Metaclass it extends; a ProfileApplication («apply») from a box to a Profile applies it there. Each keeps only what its metaclass has."
         }
       },
       "required": [
@@ -1753,7 +1813,9 @@
                     "Extend",
                     "Transition",
                     "ControlFlow",
-                    "ObjectFlow"
+                    "ObjectFlow",
+                    "Extension",
+                    "ProfileApplication"
                   ]
                 },
                 "source": {
@@ -1837,7 +1899,7 @@
               "required": [
                 "metaclass"
               ],
-              "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. Each keeps only what its metaclass has."
+              "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. An Extension runs from a Stereotype to a Metaclass it extends; a ProfileApplication («apply») from a box to a Profile applies it there. Each keeps only what its metaclass has."
             },
             {
               "type": "null"
@@ -2907,7 +2969,7 @@
   },
   {
     "name": "set_view_notation",
-    "description": "Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
+    "description": "Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2920,6 +2982,7 @@
             "umlSequence",
             "umlState",
             "umlActivity",
+            "umlProfile",
             "none"
           ]
         }
@@ -3170,7 +3233,7 @@
   },
   {
     "name": "export_diagram",
-    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart). A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.",
+    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart). A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3694,7 +3757,7 @@
   },
   {
     "name": "check_diagram",
-    "description": "Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4: labels and technologies, descriptions, where nodes stand, what holds containers and components, what is directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their subject, actors with no association with a use case). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.",
+    "description": "Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4: labels and technologies, descriptions, where nodes stand, what holds containers and components, what is directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their subject, actors with no association with a use case, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3810,6 +3873,143 @@
       "required": [
         "box_id",
         "box_ids"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "define_stereotype",
+    "description": "Define a stereotype of a UML profile, both by name, as one undoable edit: the profile is made on the Overview when there is none of that name (shape folder, applied to the workspace), the stereotype on its profile diagram with its tags (a tag of the same name is changed, others added), a Metaclass box for each metaclass it extends (UML 2.5.1 names: Class, Interface, Association, Classifier, Element...) and an Extension to it. What is there already is taken. Returns the profile, its view_id and the stereotype.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "extends": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "tags": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "private",
+                  "protected",
+                  "package"
+                ]
+              },
+              "multiplicity": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "defaultValue": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "isStatic": {
+                "type": "boolean"
+              },
+              "isReadOnly": {
+                "type": "boolean"
+              },
+              "isDerived": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        }
+      },
+      "required": [
+        "profile",
+        "name",
+        "extends"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "apply_stereotype",
+    "description": "Apply a stereotype to a box that is a UML element (edit_box uml first), by name, with values of its tags: tagged_values {\"table\": \"orders\"}, an empty value takes one away; others stay. A stereotype no profile defines is kept as free text. Returns its stereotypes, tagged values and the hints about it (a stereotype applied to a metaclass it does not extend, a value that does not fit its tag, a profile not applied).",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "stereotype": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "tagged_values": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "required": [
+        "box_id",
+        "stereotype"
       ]
     },
     "annotations": {

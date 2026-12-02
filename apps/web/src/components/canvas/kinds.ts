@@ -1,10 +1,10 @@
 import type { Component } from 'vue'
 import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, NetworkIcon, ServerIcon, SquareIcon, UserIcon } from '@lucide/vue'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeTechnology } from './codeLanguages'
-import { BOX_SHAPES, UML_ACTIVITY_NODES, UML_CLASSIFIERS, vertexShape } from '@drillgram/model'
+import { BOX_SHAPES, UML_ACTIVITY_NODES, UML_CLASSIFIERS, isProfileMetaclass, vertexShape } from '@drillgram/model'
 import type { BoxShape, ElementKind, PseudostateKind, UmlClassifier, UmlMetaclass, ViewNotation } from '@drillgram/model'
 import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, STATE_SHAPES } from './shapes'
-import { CLASSIFIER_LABEL } from './umlForm'
+import { CLASSIFIER_LABEL, METACLASS_OUTLINE } from './umlForm'
 import { ACTIVITY_NODE_ABOUT, ACTIVITY_NODE_LABEL } from './activityNodes'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
@@ -99,7 +99,16 @@ const UML_ABOUT: Record<UmlClassifier, string> = {
   DataType: 'A value without identity, as money or a date: «dataType»',
   Actor: 'Who or what uses the system from outside: a person',
   UseCase: 'A goal the system meets for its users: an oval in its subject',
+  Stereotype: 'A kind of element a profile adds: its attributes are its tags',
+  Metaclass: 'An element of UML a stereotype extends, named as UML names it: Class',
 }
+
+/** The shapes of a profile diagram (UML 15/15): the profile, its stereotypes, the metaclasses they extend. */
+const PROFILE_SHAPES: Shape[] = [
+  { kind: 'box', label: 'Profile', about: 'A package of stereotypes: opens onto its profile diagram', uml: 'Profile', shape: METACLASS_OUTLINE.Profile },
+  { kind: 'box', label: CLASSIFIER_LABEL.Stereotype, about: UML_ABOUT.Stereotype, uml: 'Stereotype' },
+  { kind: 'box', label: CLASSIFIER_LABEL.Metaclass, about: UML_ABOUT.Metaclass, uml: 'Metaclass' },
+]
 
 /**
  * How a classifier of the UML library looks when it is made: an actor is a person (UML 3/15: the
@@ -119,6 +128,7 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   umlSequence: 'UML',
   umlState: 'UML state',
   umlActivity: 'UML activity',
+  umlProfile: 'UML profile',
 }
 
 /** What each vertex of a state machine is for, in one line, for the shape picker (J105). */
@@ -143,7 +153,7 @@ const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[sh
  * The shape libraries. Basic has the plain box and the shapes most drawings use; Flowchart the
  * rest of a flowchart's; C4 has C4's elements (c4model.com); Code has a
  * shape per language, for C4's code level; UML the classifiers of a class diagram and a use case diagram, UML state the
- * vertices of a state machine, UML activity the nodes of an activity; Network the devices of a network drawing. They are all boxes: any of them stands anywhere, holds
+ * vertices of a state machine, UML activity the nodes of an activity, UML profile a profile, its stereotypes and the metaclasses they extend; Network the devices of a network drawing. They are all boxes: any of them stands anywhere, holds
  * any other and can be opened.
  */
 export const SHAPE_LIBRARIES: ShapeLibrary[] = [
@@ -184,7 +194,8 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   {
     name: 'UML',
     about: 'UML: classes with their attributes and operations, actors and use cases',
-    shapes: UML_CLASSIFIERS.map((metaclass) => ({ kind: 'box' as const, label: CLASSIFIER_LABEL[metaclass], about: UML_ABOUT[metaclass], uml: metaclass, ...UML_LOOK[metaclass] })),
+    // A profile's classifiers are in a library of their own (UML 15/15).
+    shapes: UML_CLASSIFIERS.filter((metaclass) => !isProfileMetaclass(metaclass)).map((metaclass) => ({ kind: 'box' as const, label: CLASSIFIER_LABEL[metaclass], about: UML_ABOUT[metaclass], uml: metaclass, ...UML_LOOK[metaclass] })),
   },
   {
     name: 'UML state',
@@ -199,6 +210,11 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
     name: 'UML activity',
     about: 'An activity diagram: actions, objects, and the nodes that steer the flow',
     shapes: UML_ACTIVITY_NODES.map((metaclass) => ({ kind: 'box' as const, label: ACTIVITY_NODE_LABEL[metaclass], about: ACTIVITY_NODE_ABOUT[metaclass], uml: metaclass })),
+  },
+  {
+    name: 'UML profile',
+    about: 'A profile diagram: a profile, its stereotypes and the metaclasses they extend',
+    shapes: PROFILE_SHAPES,
   },
   {
     name: 'Network',

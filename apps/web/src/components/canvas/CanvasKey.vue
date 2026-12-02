@@ -38,7 +38,7 @@ const emit = defineEmits<{
 }>()
 
 /** How the key draws each kind of UML relationship: dashed or not, and what stands at its ends. */
-const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-diamond' | 'filled-diamond'; end?: 'triangle' | 'arrow' }> = {
+const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-diamond' | 'filled-diamond'; end?: 'triangle' | 'filled-triangle' | 'arrow' }> = {
   Association: {},
   Aggregation: { start: 'hollow-diamond' },
   Composition: { start: 'filled-diamond' },
@@ -48,6 +48,9 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
   Include: { dashed: true, end: 'arrow' },
   Extend: { dashed: true, end: 'arrow' },
   Transition: { end: 'arrow' },
+  // A profile's (UML 15/15): an extension with a filled triangle, an «apply» dashed.
+  Extension: { end: 'filled-triangle' },
+  ProfileApplication: { dashed: true, end: 'arrow' },
 }
 
 /** A shape's outline, small, as the card draws it. */
@@ -180,7 +183,7 @@ function cancel() {
             <span v-else-if="entry.sign.type === 'umlAbstract'" class="font-semibold italic">A</span>
             <svg v-else-if="entry.sign.type === 'umlRelationship'" class="h-2.5 w-5" viewBox="0 0 20 10" aria-hidden="true">
               <path
-                :d="`M${UML_LOOK[entry.sign.kind].start ? 9 : 0} 5H${UML_LOOK[entry.sign.kind].end === 'triangle' ? 13 : 19}`"
+                :d="`M${UML_LOOK[entry.sign.kind].start ? 9 : 0} 5H${UML_LOOK[entry.sign.kind].end === 'triangle' || UML_LOOK[entry.sign.kind].end === 'filled-triangle' ? 13 : 19}`"
                 stroke="currentColor"
                 stroke-width="1.3"
                 :stroke-dasharray="UML_LOOK[entry.sign.kind].dashed ? '3 2' : undefined"
@@ -193,6 +196,7 @@ function cancel() {
                 :fill="UML_LOOK[entry.sign.kind].start === 'filled-diamond' ? 'currentColor' : 'none'"
               />
               <path v-if="UML_LOOK[entry.sign.kind].end === 'triangle'" d="M19 5l-6-4v8z" stroke="currentColor" stroke-width="1" fill="none" />
+              <path v-if="UML_LOOK[entry.sign.kind].end === 'filled-triangle'" d="M19 5l-6-4v8z" stroke="currentColor" stroke-width="1" fill="currentColor" />
               <path v-if="UML_LOOK[entry.sign.kind].end === 'arrow'" d="M14 1.5l5 3.5-5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" />
             </svg>
             <!-- A UML activity (J106): a node as the canvas draws it, a flow, a guard, a lightning. -->

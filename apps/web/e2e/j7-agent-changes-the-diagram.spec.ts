@@ -1354,7 +1354,7 @@ test('J7 An agent defines a stereotype in a profile, applies it to a class with 
     expect(applied).toMatchObject({ box_id: order.id, stereotypes: ['Entity'], tagged_values: { Entity: { table: 'orders', rows: 'many' } } })
     expect(applied.hints).toEqual([expect.stringContaining('rows = many for «Entity», which is no Integer')])
     await call('apply_stereotype', { box_id: order.id, stereotype: 'Entity', tagged_values: { rows: '12' } })
-    await expect(editor.element('Order').getByRole('list', { name: 'Tagged values' })).toHaveText(['table = orders', 'rows = 12'])
+    await expect(editor.element('Order').getByRole('list', { name: 'Tagged values' }).getByRole('listitem')).toHaveText(['table = orders', 'rows = 12'])
     const plain = await call('add_box', { name: 'Note', kind: 'box' })
     const notUml = await client.callTool({ name: 'apply_stereotype', arguments: { box_id: plain.id, stereotype: 'Entity' } })
     expect(notUml.isError).toBe(true)

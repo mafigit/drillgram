@@ -89,6 +89,11 @@ function arrow(uml: UmlConnection | undefined): string {
       return '-->'
     case 'ObjectFlow':
       return '..>'
+    // A profile's (UML 15/15): an extension a solid arrow to the metaclass (PlantUML has no filled triangle), an «apply» dashed.
+    case 'Extension':
+      return '-->'
+    case 'ProfileApplication':
+      return '..>'
   }
 }
 

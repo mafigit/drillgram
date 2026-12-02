@@ -14,7 +14,7 @@ import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
 import { cardType } from './kinds'
-import { drawnAsClassifier, umlKeywords } from './umlForm'
+import { drawnAsClassifier, taggedValueRows, umlKeywords } from './umlForm'
 import { RAKE, activitySign } from './activityNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
 import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
@@ -384,6 +384,10 @@ function commitText() {
           <li v-for="(operation, at) in uml.operations ?? []" :key="at" :class="{ 'is-static': operation.isStatic, 'is-abstract': operation.isAbstract }">
             {{ printOperation(operation, { marks: false }) }}
           </li>
+        </ul>
+        <!-- The tagged values of its stereotypes (UML 15/15): tag = value, a row each. -->
+        <ul v-if="taggedValueRows(uml).length > 0" aria-label="Tagged values" class="card-compartment" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
+          <li v-for="(row, at) in taggedValueRows(uml)" :key="at">{{ row }}</li>
         </ul>
       </template>
       <!-- A table's columns, a row each: its key, its name, its type. -->

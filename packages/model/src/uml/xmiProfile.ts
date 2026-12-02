@@ -2,7 +2,7 @@ import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
 import { LOOSE_PROFILE_ID, LOOSE_PROFILE_NAME, isUmlMetaclassName, specializes } from './profile'
 import type { UmlProfile } from './profile'
 import { xmiClassifier } from './xmiClass'
-import { hasOnly } from './xmiParts'
+import { connectionHasOnly, hasOnly } from './xmiParts'
 import { UML_METAMODEL, xmlName } from './xmiWrite'
 import type { XmiContext, XmiNode } from './xmiWrite'
 
@@ -128,7 +128,8 @@ export function planProfiles(diagram: Diagram, boxes: readonly DiagramElement[],
   for (const profile of given) {
     for (const stereotype of profile.stereotypes) {
       for (const one of stereotype.extends) {
-        const link = diagram.relationships.find((r) => r.from === stereotype.id && r.to === one.reference && r.uml?.metaclass === 'Extension' && !claimedLinks.has(r))
+        // Only an extension it writes whole (`connectionHasOnly`); one with more is the mappings' (#37).
+        const link = diagram.relationships.find((r) => r.from === stereotype.id && r.to === one.reference && r.uml?.metaclass === 'Extension' && connectionHasOnly(r) && !claimedLinks.has(r))
         if (link) {
           claimedLinks.add(link)
           linkFor.set(`${stereotype.id} ${one.reference}`, link)

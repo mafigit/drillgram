@@ -57,6 +57,20 @@ test('J95 A System Context view shows one system and what is directly connected 
   await expect(editor.views).toHaveCount(2)
   await check()
 
+  // A neighbour is left off it, not shown for brevity (J94): Delete offers it, the view never
+  // brings it back, and its note shows it again.
+  await editor.delete('Core Banking')
+  await editor.page.getByRole('dialog', { name: 'Leave "Core Banking" off this view?' }).getByRole('button', { name: 'Leave off' }).click()
+  await expect(editor.element('Core Banking')).toHaveCount(0)
+  await expect(editor.brevityNote).toHaveText(/Not shown for brevity:\s*Core Banking/)
+  await editor.backTo('Overview')
+  await expect(editor.element('Core Banking')).toBeVisible()
+  await editor.views.filter({ hasText: context }).click()
+  await expect(editor.element('Core Banking')).toHaveCount(0)
+  await editor.brevityNote.getByRole('button', { name: 'Show Core Banking again' }).click()
+  await expect(editor.element('Core Banking')).toBeVisible()
+  await expect(editor.brevityNote).toHaveCount(0)
+
   // Its name says what it is and is not changed.
   await editor.views.filter({ hasText: context }).dblclick()
   await expect(editor.page.getByRole('textbox', { name: 'View title' })).toHaveCount(0)

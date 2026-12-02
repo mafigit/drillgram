@@ -7,6 +7,7 @@ import type { WorkspaceEvent } from '../events'
 import { checkWorkspace } from '../hints'
 import {
   ROOT_VIEW_ID,
+  addContextView,
   addFlow,
   addObject,
   addView,
@@ -23,6 +24,7 @@ import {
   removeObjects,
   serializeWorkspace,
   showAgain,
+  syncView,
   validateWorkspace,
 } from '../workspace'
 import type { Connection, Workspace } from '../workspace'
@@ -152,6 +154,29 @@ describe('leaving a card off a view, not shown for brevity', () => {
     expect(applyEvent(ws, { ...left, objects: ['API'] })).toBe(ws)
   })
 
+  it('leaves a neighbour off a System Context view (J95), which then never brings it back', () => {
+    let ws = addContextView(shop(), 'OnlineShop')
+    const context = ws.views.at(-1)!.id
+    expect(placed(ws, context, 'Logging')).toBe(true)
+    // Its own box stays: the view is about it.
+    expect(canLeaveOff(ws, context, 'OnlineShop')).toBe(false)
+    expect(canLeaveOff(ws, context, 'Logging')).toBe(true)
+    ws = applyEvent(ws, { type: 'cardsLeftOff', view: context, objects: ['Logging'] })
+    expect(placed(ws, context, 'Logging')).toBe(false)
+    expect(view(ws, context).leftOff).toEqual(['Logging'])
+    expect(view(ws, context).connections.some((id) => ws.model.connections.find((c) => c.id === id)?.to === 'Logging')).toBe(false)
+    // Neither a sync nor a new connection to it brings it back.
+    ws = syncView(openView(ws, context), context)
+    ws = connect(ws, SHOP, 'API', 'Logging', 'Audits to')
+    ws = openView(ws, context)
+    expect(placed(ws, context, 'Logging')).toBe(false)
+    validateWorkspace(ws)
+    // Shown again, it stands where the view puts it.
+    ws = applyEvent(ws, { type: 'cardShownAgain', view: context, object: 'Logging' })
+    expect(placed(ws, context, 'Logging')).toBe(true)
+    expect(view(ws, context).leftOff).toBeUndefined()
+  })
+
   it('gives a valid workspace whatever is left off and shown again', () => {
     const model = fc.record({
       parents: fc.array(fc.nat(), { minLength: 1, maxLength: 6 }),
@@ -175,6 +200,8 @@ describe('leaving a card off a view, not shown for brevity', () => {
         ws = { ...ws, model: { ...ws.model, connections } }
         for (const id of ids) ws = openView(ws, `inside-${id}`)
         ws = openView(ws, ROOT_VIEW_ID)
+        // The System Context views of the boxes on the Overview (J95) leave cards off too.
+        for (const id of ids) ws = addContextView(ws, id)
         const viewIds = ws.views.map((v) => v.id)
         for (const [what, v, o] of steps) {
           const viewId = viewIds[v % viewIds.length]!

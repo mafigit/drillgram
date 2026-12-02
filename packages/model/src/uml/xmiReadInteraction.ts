@@ -1,9 +1,10 @@
 import type { DiagramElement } from '../diagram/model'
-import type { CombinedFragment, Interaction, InteractionFragment, InteractionOperator, Message, MessageKind } from './interaction'
+import type { CombinedFragment, Interaction, InteractionFragment, InteractionOperator, Lifeline, Message, MessageKind } from './interaction'
 import { INTERACTION_OPERATORS } from './interaction'
+import type { StateChange, TimeConstraint } from './timing'
 import { xmiChildren, xmiRef, xmiRefs, xmiTypeOf } from './xmiDom'
 import type { XmiElement } from './xmiDom'
-import { MESSAGE_SORT, XMI_INTERACTION_ID } from './xmiInteraction'
+import { MESSAGE_SORT, XMI_INTERACTION_ID, referredInteraction } from './xmiInteraction'
 import { defined, valueText } from './xmiRead'
 import type { XmiTree } from './xmiRead'
 
@@ -18,8 +19,10 @@ import type { XmiTree } from './xmiRead'
 
 const KINDS: Record<string, MessageKind> = Object.fromEntries(Object.entries(MESSAGE_SORT).map(([kind, sort]) => [sort, kind as MessageKind]))
 
-const kept = (element: XmiElement) =>
-  element.children.find((child) => child.local === 'Extension' && child.attributes.extender === 'Drillgram')?.children.find((child) => child.local === 'drillgram')?.attributes ?? {}
+/** The `drillgram` element of Drillgram's extension of an element; what it says, `{}` when none. */
+const extension = (element: XmiElement) =>
+  element.children.find((child) => child.local === 'Extension' && child.attributes.extender === 'Drillgram')?.children.find((child) => child.local === 'drillgram')
+const kept = (element: XmiElement) => extension(element)?.attributes ?? {}
 
 export function readXmiInteraction(
   node: XmiElement,
@@ -61,6 +64,7 @@ export function readXmiInteraction(
       text: element.attributes.name ?? sort,
       operation: keep.operation ?? signature?.attributes.name,
       connection: keep.connection,
+      at: timeOf(keep.at),
     }) as Message
   }
 
@@ -79,8 +83,11 @@ export function readXmiInteraction(
       const keep = options.own ? kept(fragment) : {}
       const id = options.own ? ownId(fragment) : `f${++fragmentCount}`
       if (type === 'InteractionUse') {
-        const refers = tree.byId.get(xmiRef(fragment, 'refersTo') ?? '')
-        return [defined({ id, operator: 'ref' as const, operands: [], text: fragment.attributes.name ?? refers?.attributes.name ?? 'ref', covers: covers.length > 0 ? covers : undefined }) as CombinedFragment]
+        const refersTo = xmiRef(fragment, 'refersTo')
+        const refers = tree.byId.get(refersTo ?? '')
+        // In Drillgram's own file, the interaction of the workspace it names (J116), by its id.
+        const interaction = options.own ? referredInteraction(refersTo) : undefined
+        return [defined({ id, operator: 'ref' as const, operands: [], text: fragment.attributes.name ?? refers?.attributes.name ?? 'ref', interaction, covers: covers.length > 0 ? covers : undefined }) as CombinedFragment]
       }
       if (type !== 'CombinedFragment') return []
       const operator = fragment.attributes.interactionOperator ?? 'seq'
@@ -98,5 +105,32 @@ export function readXmiInteraction(
       ]
     })
 
-  return { interaction: { lifelines: lifelineIds.map((one) => ({ object: boxOf.get(one.id ?? '')! })), fragments: fragments(node) }, elements }
+  // What a timing diagram adds (J115), as Drillgram keeps it in its own file.
+  const parts = options.own ? (extension(node)?.children ?? []) : []
+  const stateChanges = parts
+    .filter((part) => part.local === 'stateChange')
+    .map((part): StateChange => ({ id: part.attributes.id ?? '', lifeline: part.attributes.lifeline ?? '', at: timeOf(part.attributes.at) ?? 0, state: part.attributes.state ?? '' }))
+  const timeConstraints = parts
+    .filter((part) => part.local === 'timeConstraint')
+    .map((part): TimeConstraint => defined({ id: part.attributes.id ?? '', lifeline: part.attributes.lifeline ?? '', from: timeOf(part.attributes.from) ?? 0, to: timeOf(part.attributes.to), text: part.attributes.text ?? '' }))
+  const lifelines = lifelineIds.map((one): Lifeline => {
+    const timeline = options.own && kept(one).timeline === 'value' ? ('value' as const) : undefined
+    return defined({ object: boxOf.get(one.id ?? '')!, timeline })
+  })
+  return {
+    interaction: defined({
+      lifelines,
+      fragments: fragments(node),
+      stateChanges: stateChanges.length > 0 ? stateChanges : undefined,
+      timeConstraints: timeConstraints.length > 0 ? timeConstraints : undefined,
+    }),
+    elements,
+  }
+}
+
+/** A time as Drillgram writes it (J115); none for what is no number. */
+function timeOf(said: string | undefined): number | undefined {
+  if (said === undefined || said.trim() === '') return undefined
+  const time = Number(said)
+  return Number.isFinite(time) ? time : undefined
 }

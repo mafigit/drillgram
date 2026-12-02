@@ -10,6 +10,8 @@ import { isUmlNamespace, isXmiNamespace, parseXml, xmiChildren, xmiHref, xmiRef,
 import type { XmiElement } from './xmiDom'
 import { readXmiLayout } from './xmiReadLayout'
 import { readXmiInteraction } from './xmiReadInteraction'
+import { parseOcl } from './ocl'
+import { constraintName } from './constraint'
 
 // XMI read back (issue #37), the other way of diagram/xmi.ts:
 //
@@ -22,7 +24,8 @@ import { readXmiInteraction } from './xmiReadInteraction'
 //   it has is a box, standing in the box around it (a package, a component, a state's region);
 //   every relationship between two boxes a relationship. What it skips or reads otherwise is
 //   counted in the report (`XmiReport.notes`): an element of a metaclass it has not, a diagram of a
-//   kind it has not (a timing diagram), a junction read as a choice, a constraint read as a note.
+//   kind it has not (a timing diagram), a junction read as a choice, a constraint in another
+//   language than OCL read as a note (one in OCL is a constraint, J113).
 //   The layout is UMLDI's when the file has it, else Enterprise Architect's; else the editor
 //   arranges what comes in (xmiReadLayout.ts).
 // - An interaction (a sequence diagram) is read only when asked (`interaction: true`): into an
@@ -213,6 +216,11 @@ function umlOf(element: XmiElement, metaclass: string, tree: XmiTree, boxes: Rea
     multiplicity: keep.multiplicity ?? (typed ? boundsOf(element) : undefined),
     provided: interfaces('provided'),
     required: interfaces('required'),
+    // An interaction overview's node names its interaction (J116); a constraint has its OCL (J113),
+    // the body of its specification (an empty one is none: UML asks for one), or what Drillgram kept
+    // when it was written as a class.
+    interaction: keep.interaction,
+    specification: keep.specification ?? (metaclass === 'Constraint' ? valueText(element.children.find((child) => child.local === 'specification'), tree) || undefined : undefined),
   }) as UmlElement
 }
 
@@ -584,12 +592,21 @@ function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
       metaclassOf.set(node, metaclass)
       elements.push(box)
     } else if (type === 'Constraint' && node.local === 'ownedRule' && around && !RELATIONSHIP_METACLASSES[xmiTypeOf(node.parent!) ?? '']) {
-      // A constraint of a box (OCL, UML 10/15): a note stuck on it, until Drillgram keeps constraints.
+      // A constraint of a box: in OCL (UML 10/15, J113) a constraint stuck on it, its body an
+      // invariant of its name unless it says its clauses itself; in any other language a note.
       const on = boxOf.get(around)!
-      const body = valueText(node.children.find((child) => child.local === 'specification'), tree) ?? ''
+      const said = node.children.find((child) => child.local === 'specification')
+      const body = valueText(said, tree) ?? ''
       const name = node.attributes.name
-      elements.push(defined({ id: idOf(node.id ?? `constraint${elements.length + 1}`), kind: 'box' as const, name: name ? `${name}: {${body}}` : `{${body}}`, shape: 'stickyNote' as const, attachedTo: on.id, inside: on.inside }))
-      notes.add('constraint', 'read as a note')
+      const language = said && (said.children.find((child) => child.local === 'language')?.text ?? said.attributes.language)
+      const id = idOf(node.id ?? `constraint${elements.length + 1}`)
+      if (language === undefined || /^ocl$/i.test(language.trim())) {
+        const specification = parseOcl(body).ok ? body : `inv${name ? ` ${name}` : ''}: ${body}`
+        elements.push(defined({ id, kind: 'box' as const, name: name ?? constraintName(specification), shape: 'stickyNote' as const, attachedTo: on.id, inside: on.inside, uml: { metaclass: 'Constraint' as const, specification } }))
+        return
+      }
+      elements.push(defined({ id, kind: 'box' as const, name: name ? `${name}: {${body}}` : `{${body}}`, shape: 'stickyNote' as const, attachedTo: on.id, inside: on.inside }))
+      notes.add('constraint', `read as a note: not OCL but ${language}`)
       return
     } else if (type === 'Interaction' && MODEL_PROPERTIES.includes(node.local)) {
       notes.add('interaction', 'skipped: open a sequence diagram to import it')

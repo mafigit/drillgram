@@ -16,10 +16,17 @@ import type { XmiContext, XmiMapper, XmiNode } from './xmiWrite'
 //   names the operation of its receiver's class it calls (`signature`), when the class has it.
 // - A combined fragment is a `uml:CombinedFragment` of its operator, its operands with their guards
 //   (`uml:InteractionConstraint`); a `ref` a `uml:InteractionUse` named as the interaction it refers
-//   to, which the file does not have. What a fragment covers is `covered`, when it says.
+//   to. One that names an interaction of the workspace by its id (J116) refers to it (`refersTo`): a
+//   `uml:Interaction` of that name beside the diagram's, whose id says the workspace's
+//   (`drillgram-referred-<id>`), and no more of it, since the diagram holds only its own. What a
+//   fragment covers is `covered`, when it says.
 // - The ids are the file's (`drillgram-interaction-…`); the message's and the fragment's own are in
 //   them, or in Drillgram's extension when they are no XML names. So is the connection a message
 //   goes along, and an operation its receiver's class does not have.
+// - What a timing diagram adds (J115) is Drillgram's extension: a value lifeline's `timeline`, a
+//   message's time (`at`), and the interaction's state changes and duration and time constraints
+//   as its `stateChange` and `timeConstraint` parts. UML has them as state invariants and
+//   constraints on observations, which no slice writes yet.
 
 export const XMI_INTERACTION_ID = 'drillgram-interaction'
 
@@ -34,6 +41,11 @@ export const MESSAGE_SORT: Readonly<Record<MessageKind, string>> = {
 
 /** The id of a lifeline, by its box. */
 export const lifelineXmiId = (box: string) => `${XMI_INTERACTION_ID}-lifeline-${box}`
+
+/** The id of the interaction a `ref` refers to, by its id in the workspace (J116); and that id back from it. */
+const REFERRED = 'drillgram-referred-'
+export const referredXmiId = (interaction: string) => `${REFERRED}${interaction}`
+export const referredInteraction = (xmiId: string | undefined) => (xmiId?.startsWith(REFERRED) ? xmiId.slice(REFERRED.length) : undefined)
 
 /** A message's or a fragment's own id made fit for an id of the file: what XML has no place for is `_`. */
 export const xmiIdPart = (id: string) => id.replace(/[^A-Za-z0-9_.-]/g, '_')
@@ -54,8 +66,11 @@ function written(context: XmiContext): XmiNode[] {
   const lifelines = interaction.lifelines.map((lifeline): XmiNode => ({
     tag: 'lifeline',
     attributes: { 'xmi:type': 'uml:Lifeline', 'xmi:id': lifelineXmiId(lifeline.object), name: name(lifeline.object), represents: `${XMI_INTERACTION_ID}-part-${lifeline.object}` },
+    drillgram: { timeline: lifeline.timeline },
   }))
   const messages: XmiNode[] = []
+  // The interactions the refs name (J116), once each, by the name the first gives it.
+  const referred = new Map<string, XmiNode>()
   // A message's and a fragment's ids, one each, their own in them; kept aside when changed to fit.
   const taken = new Set<string>()
   const idOf = (own: string) => {
@@ -87,6 +102,7 @@ function written(context: XmiContext): XmiNode[] {
             id: own,
             operation: operation === undefined ? fragment.operation : undefined,
             connection: fragment.connection,
+            at: fragment.at === undefined ? undefined : String(fragment.at),
           },
         })
         const occurrence = (occurrenceId: string, lifeline: string, type: string): XmiNode => ({
@@ -100,10 +116,14 @@ function written(context: XmiContext): XmiNode[] {
       }
       const covered = fragment.covers?.map(lifelineXmiId).join(' ') || undefined
       if (fragment.operator === 'ref') {
+        const refersTo = fragment.interaction === undefined ? undefined : referredXmiId(fragment.interaction)
+        if (refersTo !== undefined && !referred.has(refersTo)) {
+          referred.set(refersTo, { tag: 'packagedElement', attributes: { 'xmi:type': 'uml:Interaction', 'xmi:id': refersTo, name: fragment.text } })
+        }
         return [
           {
             tag: 'fragment',
-            attributes: { 'xmi:type': 'uml:InteractionUse', 'xmi:id': id, name: fragment.text, covered },
+            attributes: { 'xmi:type': 'uml:InteractionUse', 'xmi:id': id, name: fragment.text, covered, refersTo },
             drillgram: { id: own },
           },
         ]
@@ -137,12 +157,22 @@ function written(context: XmiContext): XmiNode[] {
     })
 
   const all = fragments(interaction.fragments)
+  // A timing diagram's (J115): kept by Drillgram, in the order the interaction has them.
+  const timing: XmiNode[] = [
+    ...(interaction.stateChanges ?? []).map((change): XmiNode => ({ tag: 'stateChange', attributes: { id: change.id, lifeline: change.lifeline, at: String(change.at), state: change.state } })),
+    ...(interaction.timeConstraints ?? []).map((constraint): XmiNode => ({
+      tag: 'timeConstraint',
+      attributes: { id: constraint.id, lifeline: constraint.lifeline, from: String(constraint.from), to: constraint.to === undefined ? undefined : String(constraint.to), text: constraint.text },
+    })),
+  ]
   return [
     {
       tag: 'packagedElement',
       attributes: { 'xmi:type': 'uml:Interaction', 'xmi:id': XMI_INTERACTION_ID, name: context.diagram.title },
       children: [...properties, ...lifelines, ...all, ...messages],
+      drillgramParts: timing.length > 0 ? timing : undefined,
     },
+    ...referred.values(),
   ]
 }
 

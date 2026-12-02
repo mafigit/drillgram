@@ -24,15 +24,15 @@ const DEPLOYMENT: Diagram = {
     { from: 'Appserver', to: 'DBserver', label: 'JDBC', uml: { metaclass: 'CommunicationPath', source: { multiplicity: '1' }, target: { multiplicity: '1..*' } } },
     { from: 'Customer', to: 'Edge', label: 'Visits', technology: 'HTTPS' },
   ],
-  boundary: { id: 'Appserver', kind: 'deploymentNode', name: 'App server', members: ['JVM', 'shopjar'] },
+  boundary: { id: 'Appserver', kind: 'container', name: 'App server', members: ['JVM', 'shopjar'] },
 }
 
 const DEPLOYMENT_TEXT = `@startuml
 title Deployment: App server
-actor Customer
 node "DB server" as DBserver
 component Orders
 node Edge
+actor Customer
 rectangle Notes
 node "App server" as Appserver {
   node JVM <<executionEnvironment>>
@@ -60,7 +60,7 @@ const PACKAGES: Diagram = {
     { from: 'Billing', to: 'Sharedkernel', uml: { metaclass: 'PackageMerge' } },
     { from: 'Order', to: 'Billing', uml: { metaclass: 'Dependency' } },
   ],
-  boundary: { id: 'Sales', kind: 'box', name: 'Sales', members: ['Order'] },
+  boundary: { id: 'Sales', kind: 'container', name: 'Sales', members: ['Order'] },
 }
 
 const PACKAGES_TEXT = `@startuml

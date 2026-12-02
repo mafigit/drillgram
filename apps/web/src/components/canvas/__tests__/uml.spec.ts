@@ -23,6 +23,9 @@ describe('the UML rows of a box\'s form (J89)', () => {
       attributes: ['{static} -id: UUID'],
       operations: ['{abstract} +place(): Boolean'],
       literals: [],
+      // An object's class and slots (J110): none for a class.
+      classifier: '',
+      slots: [],
     })
     expect(umlOfForm(form, ORDER)).toEqual({ ...ORDER, literals: [] })
   })
@@ -58,6 +61,9 @@ describe('the UML rows of a box\'s form (J89)', () => {
       // A use case diagram's (UML 3/15).
       ['Actor', 'person', 'Actor'],
       ['Use Case', 'box', 'UseCase'],
+      // The package and the object of the package and object diagrams (J110).
+      ['Package', 'box', 'Package'],
+      ['Object', 'box', 'InstanceSpecification'],
     ])
   })
 })

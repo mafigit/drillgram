@@ -9,7 +9,8 @@ import { endMark, umlEnds } from '../umlEnds'
 describe('the shapes of a use case diagram', () => {
   it('are in the UML library after the classifiers of a class diagram: an actor a person, a use case an oval', () => {
     const shapes = SHAPE_LIBRARIES.find((library) => library.name === 'UML')!.shapes
-    expect(shapes.slice(4).map((shape) => [shape.label, shape.kind, shape.shape, shape.uml])).toEqual([
+    // Before the package and the object (J110).
+    expect(shapes.slice(4, 6).map((shape) => [shape.label, shape.kind, shape.shape, shape.uml])).toEqual([
       ['Actor', 'person', undefined, 'Actor'],
       ['Use Case', 'box', 'circle', 'UseCase'],
     ])

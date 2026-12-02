@@ -1,7 +1,8 @@
 # UML
 
 UML 2.5.1 comes in slices (the issues "UML 1/15" to "UML 15/15"): the notation of its 14
-diagrams and XMI 2.5.1. No MOF reflection, no fUML. The first slice (J89) is the class diagram.
+diagrams and XMI 2.5.1. No MOF reflection, no fUML. The first slice (J89) is the class diagram,
+the third (J104) the use case diagram.
 
 ## Rules
 
@@ -46,6 +47,31 @@ diagrams and XMI 2.5.1. No MOF reflection, no fUML. The first slice (J89) is the
 | The form's rows, the kinds a connection's form offers, each end's navigability | `apps/web/src/components/canvas/umlForm.ts`, `UmlRowsField.vue` |
 | A classifier's card, its measure | `canvas/ObjectNode.vue`, `canvas/cardRoom.ts` (`.object-card.is-uml` in `main.css`) |
 | The ends of a relationship: triangles, diamonds, arrows, multiplicities | `canvas/umlEnds.ts`, `canvas/ConnectionEdge.vue` |
+| The use case diagram: an include's and an extend's keyword; its PlantUML | `uml/useCase.ts` (`umlLineKeyword`), `uml/plantumlUseCase.ts` |
+| Which card is drawn as a classifier, which in its own look (an actor that is a person, a use case) | `canvas/umlForm.ts` (`drawnAsClassifier`) |
+
+## The use case diagram (J104)
+
+- **An actor and a use case are classifiers** (`UML_CLASSIFIERS`): a box with the metaclass
+  `Actor` or `UseCase`. The UML library makes an actor a C4 person (UML allows the person look
+  beside the stick figure) and a use case a box with the shape `circle`, which is drawn as an
+  oval as wide as its card: a second outline that draws the same would be no new shape. Any other
+  box that is an actor or a use case is drawn as a classifier with «actor» or «useCase», as UML
+  allows too (`drawnAsClassifier`). Neither has compartments in its form.
+- **The subject is the box the view is inside.** Its frame is the subject's frame, its parts the
+  use cases; an actor stands outside it (put there with "Add existing object", or brought by a
+  connection). There is no `subject` field: the box model's parent says it.
+- **Include and extend are relationships** (`UML_RELATIONSHIPS`): dashed, an open arrow at the
+  target, their keyword as the label (`umlLineKeyword`, put before the connection's own label
+  where the canvas and the export say what a line says). An extend may name its extension point
+  (`UmlConnection.extensionPoint`, kept on an extend only by `tidyUmlConnection`); it is a
+  name, not checked against the use case. Generalization between actors and between use cases
+  is the class diagram's.
+- **What a hint rule may check** (UML 2/15, later): a use case that stands in no box (no parent,
+  so no subject) or in a box the view is not inside; an actor (or a person on a use case view)
+  with no association to a use case; an association between two actors or two use cases; an
+  include or an extend that does not join two use cases; an extension point on what is no
+  extend.
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
 drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.

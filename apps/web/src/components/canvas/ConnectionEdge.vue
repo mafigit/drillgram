@@ -16,7 +16,7 @@ import { toOutlines } from './outlineEnds'
 import { joins, routePath } from './routePath'
 import { CANVAS_ACTIONS, CANVAS_DRAG, hintsLabel } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
-import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, isFlowKind } from './umlForm'
+import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, hasEnds, isFlowKind } from './umlForm'
 import { umlDashed, umlEnds } from './umlEnds'
 
 // A connector runs along the route the layout engine laid for it, around the cards. While one of
@@ -238,7 +238,8 @@ const formStyle = computed(() => {
             <option value="">Not UML</option>
             <option v-for="kind in RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ RELATIONSHIP_LABEL[kind] }}</option>
           </select>
-          <template v-if="actions.labelKind.value === 'Association' || actions.labelKind.value === 'Aggregation' || actions.labelKind.value === 'Composition'">
+          <!-- An association, and a communication path and a link (J110), which have ends as it has. -->
+          <template v-if="hasEnds(actions.labelKind.value)">
             <Input v-model="actions.newEnds.value.sourceMultiplicity" aria-label="Source multiplicity" placeholder="1" title="Multiplicity at the source" class="h-7 w-14 px-1.5 text-xs" />
             <Input v-model="actions.newEnds.value.sourceRole" aria-label="Source role" placeholder="role" title="Role at the source" class="h-7 w-16 px-1.5 text-xs" />
             <!-- Navigable (an open arrow), not (a cross) or unsaid, per end (issue #41): saved with the label. -->
@@ -252,6 +253,15 @@ const formStyle = computed(() => {
               <option v-for="choice in NAVIGABILITY" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
             </select>
           </template>
+          <!-- The association a link is an instance of (J110), by its name: saved with the label, shown on the line. -->
+          <Input
+            v-if="actions.labelKind.value === 'Link'"
+            v-model="actions.newEnds.value.association"
+            aria-label="Association"
+            placeholder="Association"
+            title="The association it is an instance of, e.g. places"
+            class="h-7 w-32 px-1.5 text-xs"
+          />
           <!-- Where an extend extends its use case (UML 3/15): saved with the label, shown after «extend». -->
           <Input
             v-if="actions.labelKind.value === 'Extend'"

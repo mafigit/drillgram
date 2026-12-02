@@ -1,5 +1,5 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, isControlNode, printAttribute, printOperation, vertexSize } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, instanceTitle, isControlNode, isInstance, printAttribute, printOperation, printSlot, vertexSize } from '@drillgram/model'
 import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
@@ -7,7 +7,8 @@ import { LINE_DASHES } from '../components/canvas/lineStyles'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shapes'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
-import { drawnAsClassifier, umlKeywords } from '../components/canvas/umlForm'
+import { drawnAsClassifier, drawnAsObject, umlKeywords } from '../components/canvas/umlForm'
+import { ARTIFACT_SIGN } from '../components/canvas/structureShapes'
 import { RAKE, activityKeyParts, activitySign } from '../components/canvas/activityNodes'
 import { COLOURS } from './palette'
 import { interactionBoxes, interactionSvg } from './interactionSvg'
@@ -378,15 +379,17 @@ function umlCard(card: SceneCard & { uml: UmlElement }, options: SvgOptions): st
     parts.push(text({ x: middle, y: y + UML.keywordsLine / 2, text: said, font: FONT.keywords, size: 10.5, weight: 400, fill: COLOURS['muted-foreground'] }))
     y += UML.keywordsLine + UML.nameAfterKeywords
   } else y += UML.nameTop
-  const slanted = uml.isAbstract || (card.kind === 'code' && isAbstractCode(card.technology)) ? ' font-style="italic"' : ''
-  const name = wrap(card.name, inner, 2, FONT.name, measure)
+  // An object (J110): titled `name : Class`, underlined, its slots its one compartment.
+  const object = isInstance(uml.metaclass)
+  const slanted = `${uml.isAbstract || (card.kind === 'code' && isAbstractCode(card.technology)) ? ' font-style="italic"' : ''}${object ? ' text-decoration="underline"' : ''}`
+  const name = wrap(object ? instanceTitle(card) : card.name, inner, 2, FONT.name, measure)
   name.forEach((line, i) =>
     parts.push(text({ x: middle, y: y + UML.nameLine * (i + 0.5), text: line, font: FONT.name, size: 15, weight: 600, fill: COLOURS['card-foreground'], extra: slanted })),
   )
   y += Math.max(name.length, 1) * UML.nameLine + UML.nameBottom
 
   type Row = { text: string; isStatic?: true; isAbstract?: true }
-  const compartments: [string, Row[]][] = [
+  const compartments: [string, Row[]][] = object ? [['slots', (uml.slots ?? []).map((slot) => ({ text: printSlot(slot) }))]] : [
     ...(uml.metaclass === 'Enumeration' || uml.literals?.length ? [['literals', (uml.literals ?? []).map((literal) => ({ text: literal }))] as [string, Row[]]] : []),
     ['attributes', (uml.attributes ?? []).map((a) => ({ text: printAttribute(a, { marks: false }), isStatic: a.isStatic }))],
     ['operations', (uml.operations ?? []).map((o) => ({ text: printOperation(o, { marks: false }), isStatic: o.isStatic, isAbstract: o.isAbstract }))],
@@ -419,6 +422,10 @@ function umlCard(card: SceneCard & { uml: UmlElement }, options: SvgOptions): st
     parts.push(
       text({ x: middle, y: card.y + card.height - UML.typeBottom - UML.typeLine / 2, text: truncate(type, inner, FONT.type, measure), font: FONT.type, size: 10, weight: 400, family: MONO, fill: COLOURS['muted-foreground'] }),
     )
+  }
+  // An artifact (J110): UML's sign in its top right corner, as on the canvas.
+  if (uml.metaclass === 'Artifact') {
+    parts.push(`<path d="${ARTIFACT_SIGN}" transform="translate(${n(card.x + card.width - 22)} ${n(card.y + 8)})" fill="none" stroke="${COLOURS['muted-foreground']}" stroke-width="1.2" stroke-linejoin="round"/>`)
   }
   return `<g data-uml-card="${escapeXml(card.name)}">${parts.join('')}</g>`
 }
@@ -486,7 +493,7 @@ function activityCard(shown: SceneCard, node: 'ObjectNode' | 'CallBehaviorAction
 
 function card(card: SceneCard, options: SvgOptions): string {
   // A classifier (issue #41), as the canvas draws it: unless it has an outline of its own or is a person that is an actor.
-  if (drawnAsClassifier(card)) return umlCard(card as SceneCard & { uml: UmlElement }, options)
+  if (drawnAsClassifier(card) || drawnAsObject(card)) return umlCard(card as SceneCard & { uml: UmlElement }, options)
   // A control node of a UML activity (J106) is its sign alone; another node a card, as any.
   if (card.uml && !card.shape && isControlNode(card.uml.metaclass)) return controlNode(card, card.uml.metaclass)
   if (card.uml?.metaclass === 'ObjectNode' || card.uml?.metaclass === 'CallBehaviorAction') return activityCard(card, card.uml.metaclass, options)
@@ -552,6 +559,12 @@ function card(card: SceneCard, options: SvgOptions): string {
       text({ x: middle, y: start + CARD.nameLine * (i + 0.5), text: line, font: FONT.name, size: 15, weight: 600, fill: COLOURS['card-foreground'] }),
     ),
   )
+  // A box in the outline its metaclass gives it says its keywords over its name (J110: «executionEnvironment»).
+  const keywords = card.uml && card.shape && METACLASS_SHAPE[card.uml.metaclass] === card.shape ? umlKeywords(card.uml) : []
+  if (keywords.length > 0) {
+    const said = truncate(keywords.map((keyword) => `«${keyword}»`).join(' '), inner, FONT.keywords, measure)
+    parts.push(text({ x: middle, y: start - 7, text: said, font: FONT.keywords, size: 10.5, weight: 400, fill: COLOURS['muted-foreground'] }))
+  }
   if (iconNode) {
     const size = iconNodeSize(card.width - 1, card.height - 1)
     const [x, y] = [card.x + card.width / 2 - size / 2, card.y + ICON_NODE_TOP]
@@ -766,6 +779,14 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
   Include: { dashed: true, end: 'arrow' },
   Extend: { dashed: true, end: 'arrow' },
   Transition: { end: 'arrow' },
+  // The deployment, package and object diagrams' (J110): dependencies with a keyword, plain lines.
+  Manifestation: { dashed: true, end: 'arrow' },
+  Deployment: { dashed: true, end: 'arrow' },
+  CommunicationPath: {},
+  Import: { dashed: true, end: 'arrow' },
+  Access: { dashed: true, end: 'arrow' },
+  Merge: { dashed: true, end: 'arrow' },
+  Link: {},
 }
 
 /** An entry's sign, 20 px wide, its top-left corner at x, y: drawn as the canvas key draws it. */

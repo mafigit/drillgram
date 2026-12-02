@@ -48,6 +48,14 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
   Include: { dashed: true, end: 'arrow' },
   Extend: { dashed: true, end: 'arrow' },
   Transition: { end: 'arrow' },
+  // The deployment, package and object diagrams' (J110): dependencies with a keyword, plain lines.
+  Manifestation: { dashed: true, end: 'arrow' },
+  Deployment: { dashed: true, end: 'arrow' },
+  CommunicationPath: {},
+  Import: { dashed: true, end: 'arrow' },
+  Access: { dashed: true, end: 'arrow' },
+  Merge: { dashed: true, end: 'arrow' },
+  Link: {},
 }
 
 /** A shape's outline, small, as the card draws it. */

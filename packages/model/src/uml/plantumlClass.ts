@@ -52,7 +52,8 @@ function body(uml: UmlElement | undefined): string[] {
   return [literals, attributes, operations].filter((part) => part.length > 0).flatMap((part, at) => (at === 0 ? part : ['--', ...part]))
 }
 
-function classifier(element: DiagramElement): string[] {
+/** A classifier as the class diagram writes it, with its body and its note; the package and object diagrams (J110) write theirs so too. */
+export function plantumlClassifier(element: DiagramElement): string[] {
   const head = `${declaration(element.uml)} ${plantumlName(element)}${stereotypes(element.uml)}`
   const inside = body(element.uml)
   return [...(inside.length > 0 ? [`${head} {`, ...inside.map((line) => `  ${line}`), '}'] : [head]), ...plantumlNote(element)]
@@ -89,6 +90,16 @@ function arrow(uml: UmlConnection | undefined): string {
       return '-->'
     case 'ObjectFlow':
       return '..>'
+    // A deployment and a package diagram's (J110): dependencies with their keyword, dashed with an
+    // open arrow; a communication path and a link plain lines, as an association without its marks.
+    case 'Manifestation':
+    case 'Deployment':
+    case 'PackageImport':
+    case 'PackageMerge':
+      return '..>'
+    case 'CommunicationPath':
+    case 'Link':
+      return '--'
   }
 }
 
@@ -116,7 +127,7 @@ export function plantumlClassDiagram(diagram: Diagram): string[] {
   return [
     'hide circle',
     'skinparam classAttributeIconSize 0',
-    ...diagram.elements.flatMap(classifier),
+    ...diagram.elements.flatMap(plantumlClassifier),
     ...diagram.relationships.filter((r) => r.from !== boundary && r.to !== boundary).map(plantumlRelationship),
   ]
 }

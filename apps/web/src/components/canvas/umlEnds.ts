@@ -1,10 +1,12 @@
+import { CONNECTION_KEYWORD } from '@drillgram/model'
 import type { Point, UmlConnection, UmlEnd } from '@drillgram/model'
 
 // The ends of a UML relationship as UML draws them (J89): at the general end of a generalization
 // or realization a hollow triangle, at what a dependency depends on an open arrow, at the whole of
 // an aggregation a hollow diamond, of a composition a filled one, at a navigable end an open arrow
 // and at one that is not a cross; an include and an extend (UML 3/15) have an open arrow at the target,
-// as a dependency. Beside each end its multiplicity on one side and its role on the other. Drawn
+// as a dependency, and so is every relationship UML writes with a keyword (`CONNECTION_KEYWORD`:
+// a manifestation, a deployment, a package import and merge, J110). Beside each end its multiplicity on one side and its role on the other. Drawn
 // over the connector's last piece at that end, in the line's colour.
 
 /** What stands at an end. */
@@ -24,7 +26,7 @@ export interface DrawnEnd {
 /** The mark at one end of a relationship. */
 export function endMark(uml: UmlConnection, side: 'source' | 'target'): EndMark {
   if (side === 'target' && (uml.metaclass === 'Generalization' || uml.metaclass === 'Realization')) return 'triangle'
-  if (side === 'target' && (uml.metaclass === 'Dependency' || uml.metaclass === 'Include' || uml.metaclass === 'Extend' || uml.metaclass === 'Transition')) return 'arrow'
+  if (side === 'target' && (uml.metaclass === 'Dependency' || uml.metaclass === 'Transition' || CONNECTION_KEYWORD[uml.metaclass] !== undefined)) return 'arrow'
   // A flow of an activity (J106) runs into an open arrow; one that interrupts has a lightning where it leaves.
   if (uml.metaclass === 'ControlFlow' || uml.metaclass === 'ObjectFlow') return side === 'target' ? 'arrow' : uml.interrupting ? 'lightning' : 'none'
   if (uml.metaclass !== 'Association') return 'none'
@@ -36,9 +38,14 @@ export function endMark(uml: UmlConnection, side: 'source' | 'target'): EndMark 
   return 'none'
 }
 
-/** Whether a relationship is drawn dashed for what it is in UML: a realization, a dependency, an include, an extend, an object flow (J106). */
+/**
+ * Whether a relationship is drawn dashed for what it is in UML: a realization, a dependency, what
+ * is written with a keyword as a dependency is (an include, an extend, a manifestation, a
+ * deployment, a package import and merge), an object flow (J106).
+ */
 export function umlDashed(uml: UmlConnection | undefined): boolean {
-  return uml?.metaclass === 'Realization' || uml?.metaclass === 'Dependency' || uml?.metaclass === 'Include' || uml?.metaclass === 'Extend' || uml?.metaclass === 'ObjectFlow'
+  if (!uml) return false
+  return uml.metaclass === 'Realization' || uml.metaclass === 'Dependency' || CONNECTION_KEYWORD[uml.metaclass] !== undefined || uml.metaclass === 'ObjectFlow'
 }
 
 const r = (n: number) => Math.round(n * 10) / 10

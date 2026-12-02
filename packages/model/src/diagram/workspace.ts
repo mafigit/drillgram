@@ -1,12 +1,13 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
 import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
-import { copyUml, isViewNotation, notationInside, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem } from '../uml/model'
+import { copyUml, isViewNotation, notationInside, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { interactionByIds, interactionProblem } from '../uml/interaction'
 import type { Interaction } from '../uml/interaction'
-import { transitionLabel, vertexShape, vertexSize } from '../uml/state'
+import { transitionLabel, vertexSize } from '../uml/state'
 import { controlNodeSize } from '../uml/activity'
+import { isArtifact } from '../uml/deployment'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
 import { validateDecisions } from './decisions'
@@ -310,8 +311,11 @@ export function isDeploymentNode(object: { kind: ElementKind } | undefined): boo
   return object?.kind === 'deploymentNode'
 }
 
-/** The kinds that are deployed (c4model.com: container instances and software system instances). */
-const isDeployable = (object: ModelObject | undefined) => object?.kind === 'container' || object?.kind === 'softwareSystem'
+/**
+ * What is deployed in a deployment node: c4model.com's container instances and software system
+ * instances, and a UML artifact (J110), deployed in a UML node as a container is.
+ */
+const isDeployable = (object: ModelObject | undefined) => object?.kind === 'container' || object?.kind === 'softwareSystem' || isArtifact(object?.uml?.metaclass)
 
 /**
  * Whether an object is deployed in a deployment node: a container or software system of the
@@ -647,8 +651,8 @@ export function addObject(
   const technology = hasTechnology(kind) ? details.technology?.trim() : undefined
   const instances = kind === 'deploymentNode' ? tidyInstances(details.instances) : undefined
   const uml = tidyUmlElement(details.uml)
-  // A pseudostate or a final state (J105) is drawn as UML draws it, unless another outline was asked for.
-  const asked = isBoxShape(details.shape) ? details.shape : vertexShape(uml)
+  // A pseudostate or a final state (J105), a node or a package (J110) is drawn as UML draws it, unless another outline was asked for.
+  const asked = isBoxShape(details.shape) ? details.shape : umlShape(uml)
   const shape = canHaveShape(kind) ? asked : undefined
   const room = isSize(size) ? size : ownSize({ shape, uml })
   const columns = shape === 'table' ? tidyColumns(details.columns) : []

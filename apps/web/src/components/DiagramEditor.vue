@@ -108,6 +108,8 @@ import {
   VIEW_NOTATIONS,
   isActivityEdge,
   isActivityNode,
+  classifierAttributes,
+  isClassifier,
   isControlNode,
   isViewNotation,
   parseTransitionLabel,
@@ -128,6 +130,7 @@ import {
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
 import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
@@ -3425,7 +3428,8 @@ function mean(entry: KeyEntry, meaning: string) {
 const umlKey = computed(() => {
   // The flows of an activity are the activity's key's (J106).
   const relationships = links.value.flatMap((link) => (link.uml && !isActivityEdge(link.uml.metaclass) ? [{ kind: relationshipKindOf(link.uml) as UmlKeyRelationship, uml: link.uml }] : []))
-  const classifiers = nodes.value.filter((n) => drawnAsClassifier(n.data))
+  // An artifact (J110) is drawn as a classifier, and said by an entry of its own.
+  const classifiers = nodes.value.filter((n) => drawnAsClassifier(n.data) && !(UML_STRUCTURE_KEY as readonly string[]).includes(n.data.uml!.metaclass))
   const ownLook = nodes.value.filter((n) => n.data.uml && !drawnAsClassifier(n.data)).map((n) => n.data.uml?.metaclass)
   return {
     classifiers: classifiers.length > 0,
@@ -3436,9 +3440,20 @@ const umlKey = computed(() => {
     multiplicities: relationships.some(({ uml }) => uml.source?.multiplicity !== undefined || uml.target?.multiplicity !== undefined),
     // A state machine (J105): its states, and each kind of pseudostate there is, a final state too.
     states: nodes.value.some((n) => n.data.uml?.metaclass === 'State'),
+    // The deployment, package and object diagrams (J110): each of their elements there is.
+    elements: UML_STRUCTURE_KEY.filter((metaclass) => nodes.value.some((n) => n.data.uml?.metaclass === metaclass)),
     pseudostates: [...new Set(nodes.value.flatMap((n) => (n.data.uml?.metaclass === 'FinalState' ? ['final' as const] : n.data.uml?.kind ? [n.data.uml.kind] : [])))],
   }
 })
+/**
+ * The classes of the workspace for the form of an object (J110): each classifier that has
+ * attributes, with them and those it inherits, so that its objects get a slot for each.
+ */
+const umlClasses = computed(() =>
+  workspace.value.model.objects
+    .filter((o) => isClassifier(o.uml?.metaclass) && o.uml?.metaclass !== 'Actor' && o.uml?.metaclass !== 'UseCase')
+    .map((o) => ({ name: o.name, attributes: classifierAttributes(workspace.value.model, o.id).map((attribute) => attribute.name) })),
+)
 /** What the key says of a UML activity (J106): its nodes in the library's order, its flows, guards and lightnings. */
 const activityKey = computed(() => {
   const nodes_ = new Set(nodes.value.flatMap((n) => (isActivityNode(n.data.uml?.metaclass) && !n.data.shape ? [n.data.uml!.metaclass] : [])))
@@ -4312,6 +4327,7 @@ const activityKey = computed(() => {
               v-model:name="newName"
               v-model:details="newDetails"
               :kind="addingKind"
+              :classes="umlClasses"
               @add="commitAdding"
               @cancel="stopAdding"
             />
@@ -4335,6 +4351,7 @@ const activityKey = computed(() => {
               v-model:name="editName"
               v-model:details="editDetails"
               :kind="editing.kind"
+              :classes="umlClasses"
               :linked="linkedFrom(workspace.model.objects.find((o) => o.id === editing!.id))"
               edit
               @add="commitEditing"
@@ -4422,6 +4439,7 @@ const activityKey = computed(() => {
           v-model:name="newName"
           v-model:details="newDetails"
           :kind="addingKind"
+          :classes="umlClasses"
           @add="commitAdding"
           @cancel="stopAdding"
         />

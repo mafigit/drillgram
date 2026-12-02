@@ -49,7 +49,19 @@ describe('keyList', () => {
       groupColours: [{ colour: 'blue' }, { style: { label: 'Region', cloud: 'AWS', colour: '#00a4a6', dashed: true }, colour: 'blue' }],
       toFrame: true,
       steps: true,
-      uml: { classifiers: true, abstract: true, relationships: ['Association', 'Generalization'], multiplicities: true },
+      uml: {
+        classifiers: true,
+        abstract: true,
+        relationships: ['Association', 'Generalization', 'Realization', 'Dependency', 'Include', 'Extend', 'Transition'],
+        multiplicities: true,
+        actors: true,
+        useCases: true,
+        states: true,
+        pseudostates: ['initial', 'final', 'choice', 'fork', 'join'],
+      },
+      // Each diagram of UML has its entries too: an activity's (J106), a sequence diagram's (J107).
+      activity: { nodes: ['Action', 'CallBehaviorAction', 'ObjectNode', 'InitialNode', 'DecisionNode', 'ForkNode'], flows: ['ControlFlow', 'ObjectFlow'], guards: true, interrupting: true },
+      interaction: { messages: ['sync', 'async', 'create', 'destroy'], activations: true, fragments: true },
     })
     expect(new Set(all.map((entry) => entry.id)).size).toBe(all.length)
   })

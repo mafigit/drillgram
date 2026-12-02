@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { DiagramFormatError, ELEMENT_KINDS, UML_CLASSIFIERS, UML_RELATIONSHIPS, diagramFormats, diagramWriters, getDiagramFormat, getDiagramWriter, xmiFormat } from '../../index'
+import { DiagramFormatError, ELEMENT_KINDS, UML_CONNECTION_METACLASSES, UML_METACLASSES, diagramFormats, diagramWriters, getDiagramFormat, getDiagramWriter, xmiFormat } from '../../index'
 import type { Diagram, DiagramElement, ElementKind, Relationship, UmlElement } from '../../index'
 import { CONTRACT_DIAGRAMS } from '../contract'
 import { readXmi, xmiProblems } from '../../uml/testing/xmiSchema'
@@ -286,6 +286,43 @@ describe('XMI of C4 and what UML has no place for', () => {
     expect(node(file, 'note').attributes.name).toBe('Check <this> "first"')
   })
 
+  // The slices after the class diagram (use case, state machine, activity) have no mapping of their
+  // own yet: their boxes and lines are written as a class and a dependency, valid, with what they are
+  // in UML kept for the import (#37).
+  it('writes what no mapping takes yet as a class or a dependency, and keeps its metaclass and parts', () => {
+    const diagram: Diagram = {
+      level: 'context',
+      elements: [
+        { id: 'Clerk', kind: 'person', name: 'Clerk', uml: { metaclass: 'Actor' } },
+        { id: 'Pay', kind: 'box', name: 'Pay', shape: 'circle', uml: { metaclass: 'UseCase', stereotypes: ['core'] } },
+        { id: 'Voucher', kind: 'box', name: 'Apply voucher', shape: 'circle', uml: { metaclass: 'UseCase' } },
+        { id: 'Start', kind: 'box', name: 'Start', shape: 'filledCircle', uml: { metaclass: 'Pseudostate', kind: 'initial' } },
+        { id: 'Idle', kind: 'box', name: 'Idle', uml: { metaclass: 'State', attributes: [{ name: 'count', type: 'Integer' }] } },
+        { id: 'Ship', kind: 'box', name: 'Ship', uml: { metaclass: 'CallBehaviorAction' } },
+      ],
+      relationships: [
+        { from: 'Clerk', to: 'Pay', uml: { metaclass: 'Association' } },
+        { from: 'Voucher', to: 'Pay', uml: { metaclass: 'Extend', extensionPoint: 'Discount' } },
+        { from: 'Start', to: 'Idle', label: 'tick [ready] / count()', uml: { metaclass: 'Transition', trigger: 'tick', guard: 'ready', effect: 'count()' } },
+        { from: 'Idle', to: 'Ship', uml: { metaclass: 'ControlFlow', guard: 'paid', interrupting: true } },
+      ],
+    }
+    expect(xmiProblems(write(diagram))).toEqual([])
+    const file = read(diagram)
+    expect(node(file, 'Start').attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Start' })
+    expect(kept(node(file, 'Start'))).toEqual({ metaclass: 'Pseudostate', kind: 'initial', shape: 'filledCircle' })
+    expect(kept(node(file, 'Clerk'))).toEqual({ metaclass: 'Actor' })
+    expect(parts(node(file, 'Idle'), 'ownedAttribute').map((one) => one.attributes.name)).toEqual(['count'])
+    expect(applied(file, 'Pay')).toEqual([{ stereotype: 'stereotypes:core' }])
+    // An association between them is the class diagram's, as ever.
+    expect(node(file, 'Clerk.to.Pay').attributes).toMatchObject({ 'xmi:type': 'uml:Association' })
+    expect(node(file, 'Voucher.to.Pay').attributes).toMatchObject({ 'xmi:type': 'uml:Dependency', client: 'Voucher', supplier: 'Pay' })
+    expect(kept(node(file, 'Voucher.to.Pay'))).toEqual({ metaclass: 'Extend', extensionPoint: 'Discount' })
+    expect(node(file, 'Start.to.Idle').attributes).toMatchObject({ 'xmi:type': 'uml:Dependency', name: 'tick [ready] / count()' })
+    expect(kept(node(file, 'Start.to.Idle'))).toEqual({ metaclass: 'Transition', trigger: 'tick', guard: 'ready', effect: 'count()' })
+    expect(kept(node(file, 'Idle.to.Ship'))).toEqual({ metaclass: 'ControlFlow', guard: 'paid', interrupting: 'true' })
+  })
+
   it('writes a relationship that is no UML one as a Usage, and says so', () => {
     const file = read(SHOP_C4)
     expect(node(file, 'customer.to.api').attributes).toMatchObject({ 'xmi:type': 'uml:Usage', name: 'Uses', client: 'customer', supplier: 'api' })
@@ -386,15 +423,16 @@ describe('XMI of any diagram', () => {
     const attribute = fc.record({ name: text, type: optional(type), visibility: optional(visibility), multiplicity: optional(multiplicity), defaultValue: optional(text), isStatic: flag, isReadOnly: flag, isDerived: flag }, { requiredKeys: ['name'] })
     const parameter = fc.record({ name: text, type: optional(type), direction: optional(fc.constantFrom('in', 'out', 'inout' as const)), multiplicity: optional(multiplicity), defaultValue: optional(text) }, { requiredKeys: ['name'] })
     const operation = fc.record({ name: text, parameters: optional(fc.array(parameter, { maxLength: 2 })), returnType: optional(type), visibility: optional(visibility), isStatic: flag, isAbstract: flag, isQuery: flag }, { requiredKeys: ['name'] })
+    // Every metaclass of a box, those of the later slices too (a pseudostate has its kind).
     const uml: fc.Arbitrary<UmlElement> = fc.record({
-      metaclass: fc.constantFrom(...UML_CLASSIFIERS),
+      metaclass: fc.constantFrom(...UML_METACLASSES),
       visibility: optional(visibility),
       isAbstract: flag,
       stereotypes: optional(fc.uniqueArray(text, { maxLength: 2 })),
       attributes: optional(fc.array(attribute, { maxLength: 2 })),
       operations: optional(fc.array(operation, { maxLength: 2 })),
       literals: optional(fc.array(text, { maxLength: 2 })),
-    }, { requiredKeys: ['metaclass'] })
+    }, { requiredKeys: ['metaclass'] }).map((one) => (one.metaclass === 'Pseudostate' ? { ...one, kind: 'choice' as const } : one))
     const kind = fc.constantFrom(...ELEMENT_KINDS)
     const element = (id: string): fc.Arbitrary<DiagramElement> =>
       fc.record({ kind, name: fc.string({ maxLength: 8 }), description: optional(fc.string({ minLength: 1, maxLength: 20 })), uml: optional(uml), technology: optional(word), external: optional(fc.constant(true)) }).map(({ kind, technology, ...rest }) => {
@@ -407,7 +445,11 @@ describe('XMI of any diagram', () => {
       to: fc.constantFrom(...ids),
       label: optional(text),
       technology: optional(text),
-      uml: optional(fc.record({ metaclass: fc.constantFrom(...UML_RELATIONSHIPS), source: optional(end), target: optional(end) }, { requiredKeys: ['metaclass'] })),
+      // Every metaclass of a connection, with any of the parts a connection can have.
+      uml: optional(fc.record({
+        metaclass: fc.constantFrom(...UML_CONNECTION_METACLASSES), source: optional(end), target: optional(end),
+        extensionPoint: optional(text), trigger: optional(text), guard: optional(text), effect: optional(text), interrupting: flag,
+      }, { requiredKeys: ['metaclass'] })),
     }).map((r) => Object.fromEntries(Object.entries(r).filter(([, value]) => value !== undefined)) as unknown as Relationship)
     return fc.record({
       elements: fc.tuple(...ids.map(element)),

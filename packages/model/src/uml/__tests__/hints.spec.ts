@@ -99,6 +99,17 @@ describe('the rule set of UML', () => {
     expect(said(loop)).toEqual(["Class 'Party' is its own ancestor: UML allows no cycle of generalizations"])
   })
 
+  it('names any box with UML data by its metaclass, as the palette does: an actor, a use case, a state, a node of an activity', () => {
+    const named = (element: UmlElement) => {
+      const ws = uml(emptyWorkspace(), 'Loop', element)
+      return said({ ...ws, model: { ...ws.model, connections: [{ id: 'c1', from: 'Loop', to: 'Loop', uml: GENERALIZATION }] } })
+    }
+    expect(named({ metaclass: 'Actor' })).toEqual(["Actor 'Loop' is its own ancestor: UML allows no cycle of generalizations"])
+    expect(named({ metaclass: 'UseCase' })).toEqual(["Use Case 'Loop' is its own ancestor: UML allows no cycle of generalizations"])
+    expect(named({ metaclass: 'State' })).toEqual(["State 'Loop' is its own ancestor: UML allows no cycle of generalizations"])
+    expect(named({ metaclass: 'CallBehaviorAction' })).toEqual(["Call Behavior Action 'Loop' is its own ancestor: UML allows no cycle of generalizations"])
+  })
+
   it('finds a multiplicity that does not parse or makes no sense, on an attribute, a parameter or an end', () => {
     let ws = uml(emptyWorkspace(), 'Order', {
       metaclass: 'Class',

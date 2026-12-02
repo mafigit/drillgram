@@ -339,6 +339,15 @@ is no Integer); the card shows `table = orders` and `rows = 12`; a box that is n
 refused. `read_workspace` lists the profiles; the XMI is valid, "Order" an instance of "Entity"
 with both values.
 
+An agent's OCL constraints (UML 10/15) are a person's: `add_constraint` puts `inv: self.age >= 0`
+on the class "Person" as a note stuck on it and answers with its id, its name and that it parses; a
+box that is not there is an error. `check_constraints` answers per constraint with its context and
+level (`instances` for a class) and what each object says: "p1" with `age = -1` breaks it, "p2" with
+`age = 5` holds it; `check_diagram` has the hint of the rule set `ocl` on "p1". `edit_constraint` to
+`inv: self.age >=` answers with where it does not parse (line 1, column 17), which
+`check_constraints` says too, and "p1" has no hint then; edited back, the hint is there again.
+`delete_constraint` takes the note away, and with it the hint.
+
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
 from the menu, a new one) a dialog asks first: leaving ends the agent's connection. "Stay"
@@ -3013,3 +3022,29 @@ its fifth message, asynchronous. Deleting "new" there leaves the communication d
 lines, "1.1: confirmed / 1.2: refused". After the reload both views are as they were. PlantUML
 writes the diagram as boxes and numbered links: `title sd Checkout links`, `actor Customer`,
 `Customer --> Shop : 1: placeOrder() / 2: track()`.
+
+## J113 OCL constraints
+
+Test: `apps/web/e2e/j113-uml-ocl-constraints.spec.ts`
+
+1. Open the app and add a class "Person" with the attribute `+age: Integer` from the library "UML".
+2. In the menu "More actions" of "Person" press "Add constraint". Type `inv: self.age >=` under
+   "Constraint", then `inv: self.age >= 0`, and add it.
+3. Add from "UML" the object "p1", an instance of "Person", with `age = -1`. Open the hints.
+4. Open the form of "p1", change its slot to `age = 30` and save.
+5. Reload. Export XMI.
+6. Open the form of the constraint, change it to `inv: self.age >=`, save, and open the hints.
+
+Expected: while `inv: self.age >=` is typed, the field is marked wrong and says under it "Does not
+parse at line 1, column 17:" and that the text ended too soon; that goes when the text parses. The
+constraint is a sticky note with the UML metaclass `Constraint`, its OCL in `uml.specification`,
+named by its text: it says `{inv: self.age >= 0}` and is stuck on "Person", its context. The key
+says "Constraint: {OCL} in a note". "p1" breaks it: the hint "Object 'p1' breaks an invariant of
+Class 'Person': self.age >= 0" is on its card and in the hints, of the rule set "OCL", which is on;
+nothing is refused and no error card shows. With `age = 30` there are no hints. All is kept over a
+reload. The XMI is valid (J108's check): "Person" has an `ownedRule`, a `uml:Constraint` whose
+specification is a `uml:OpaqueExpression` with the body `inv: self.age >= 0` and the language
+`OCL`. A constraint that does not parse is kept as it was typed and says `{inv: self.age >=}`; its
+hint, on its note, says "Constraint 'inv: self.age >=' does not parse at line 1, column 17:" and what
+was expected. An agent does it all through MCP (J7): `add_constraint`, `edit_constraint`,
+`delete_constraint` and `check_constraints`.

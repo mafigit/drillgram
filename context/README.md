@@ -360,7 +360,7 @@ Project started 2026-11-03.
   reads up to 3 as dotted. Not on the line one level up, nor in the Mermaid exports. Agents use
   `set_relationship_line`.
 - A landscape gathered from the workspaces of its teams (J99, 2026-12-01; C4's maturity level 5):
-  "Gather from workspaces" on the Overview brings the people and software systems of other
+  "Gather from workspaces" in the Import menu on the Overview brings the people and software systems of other
   workspaces the user can open, and what connects them, in as linked boxes ("from Payments team"
   on the card), as one change. The same box of two teams (same kind and name, or already linked)
   is one; its name and description are its owner's and read-only here. "Update from sources"

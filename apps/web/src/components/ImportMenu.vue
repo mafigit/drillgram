@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ContainerIcon, ExternalLinkIcon, FileCodeIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon, UploadIcon } from '@lucide/vue'
+import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon, UploadIcon } from '@lucide/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { composeFormat, d2Format, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard } from '@drillgram/model'
 import { parseDiagramText } from '../lib/pastedKind'
@@ -17,9 +17,11 @@ const props = defineProps<{
   /** Put the diagram on the open one; throws with a reason in words when it does not fit. */
   bring: (diagram: Diagram) => Promise<void>
   disabled?: boolean
+  /** "Gather from workspaces" (J99) is offered: on the Overview, with workspaces to read. */
+  gather?: boolean
 }>()
-/** The catalogue of examples (J90) was asked for: the editor opens it. */
-const emit = defineEmits<{ examples: [] }>()
+/** The catalogue of examples (J90), or the dialog that gathers a landscape (J99), was asked for: the editor opens it. */
+const emit = defineEmits<{ examples: []; gather: [] }>()
 
 const FORMATS: { format: { id: string; name: string }; hint: string; accept: string; icon: typeof FileCodeIcon; example: string }[] = [
   {
@@ -199,6 +201,16 @@ async function bring() {
           <LibraryBigIcon class="text-muted-foreground size-4" aria-hidden="true" />
           <span class="font-medium">Examples</span>
           <span class="text-muted-foreground ml-auto text-xs">C4, AWS, Google Cloud</span>
+        </DropdownMenuItem>
+        <!-- Here, not in the header: there it pushed "Share" off the screen of a phone (J65). -->
+        <DropdownMenuItem
+          v-if="gather"
+          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+          @select="emit('gather')"
+        >
+          <CombineIcon class="text-muted-foreground size-4" aria-hidden="true" />
+          <span class="font-medium">Gather from workspaces</span>
+          <span class="text-muted-foreground ml-auto text-xs">A landscape</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenuPortal>

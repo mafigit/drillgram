@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { CombineIcon, LoaderCircleIcon, RefreshCwIcon } from '@lucide/vue'
+import { LoaderCircleIcon, RefreshCwIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useWorkspaces } from '../composables/useWorkspaces'
@@ -8,6 +8,7 @@ import { useWorkspaces } from '../composables/useWorkspaces'
 // Gather a landscape from the workspaces of the teams (J99), on the Overview: the people and
 // software systems on their Overviews come in as linked boxes. The sources gathered before can be
 // read again ("Update from sources"). Reading the workspaces takes a moment: the button spins.
+// "Gather from workspaces" in the Import menu opens it (`start`).
 const props = defineProps<{
   /** The open workspace: it is no source of its own. */
   current: string
@@ -15,7 +16,6 @@ const props = defineProps<{
   sources: { workspace: string; name: string }[]
   /** Reads the workspaces and brings what they say in, as one change; throws with a reason in words. */
   gather: (chosen: { workspace: string; name: string }[], update: boolean) => Promise<void>
-  disabled?: boolean
 }>()
 
 const { workspaces, load } = useWorkspaces()
@@ -54,19 +54,11 @@ async function run(update: boolean) {
     working.value = undefined
   }
 }
+
+defineExpose({ start })
 </script>
 
 <template>
-  <Button
-    variant="ghost"
-    size="icon"
-    aria-label="Gather from workspaces"
-    title="Gather from workspaces: the people and software systems of other workspaces, as a landscape"
-    :disabled="disabled"
-    @click="start"
-  >
-    <CombineIcon aria-hidden="true" />
-  </Button>
   <Dialog :open="open" @update:open="(now: boolean) => !now && !working && (open = false)">
     <DialogContent class="sm:max-w-md" :aria-busy="working !== undefined">
       <DialogHeader>

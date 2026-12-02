@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, markRaw, nextTick, provide, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, markRaw, nextTick, provide, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { until, useElementSize, useEventListener } from '@vueuse/core'
 import {
@@ -721,6 +721,7 @@ function updateFromCompose(entry: DriftEntry & { kind: 'differing' }) {
 
 // Gather from workspaces (J99): the landscape of other workspaces, read through the API, comes
 // onto the Overview as one change. A workspace that cannot be read is said on a card.
+const gatherDialog = useTemplateRef<InstanceType<typeof GatherDialog>>('gatherDialog')
 const gatheredSources = computed(() => workspaceSources(store.workspace.value))
 async function gatherWorkspaces(chosen: { workspace: string; name: string }[], update: boolean) {
   const { sources, unread } = await readLandscapes(chosen)
@@ -3341,14 +3342,14 @@ const umlKey = computed(() => {
             >{{ comments.pins.value.length }}</span
           >
         </Button>
-        <ImportMenu :bring="bringDiagram" :disabled="locked" @examples="showCatalogue = true" />
-        <GatherDialog
-          v-if="viewId === ROOT_VIEW_ID && !guest"
-          :current="workspaceKey"
-          :sources="gatheredSources"
-          :gather="gatherWorkspaces"
+        <ImportMenu
+          :bring="bringDiagram"
           :disabled="locked"
+          :gather="viewId === ROOT_VIEW_ID && !guest"
+          @examples="showCatalogue = true"
+          @gather="gatherDialog?.start()"
         />
+        <GatherDialog v-if="viewId === ROOT_VIEW_ID && !guest" ref="gatherDialog" :current="workspaceKey" :sources="gatheredSources" :gather="gatherWorkspaces" />
         <!-- To empty a shared workspace is for the one who shares it. -->
         <ClearWorkspace :disabled="locked || !canClear || guest" @clear="clearWorkspace" />
         </template>

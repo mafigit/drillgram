@@ -232,6 +232,12 @@ in the Cloudflare build: the relay is the server, or the Worker.
     profile's diagram. Add the class "Order" and apply "Entity" to it with `table` "orders" and
     `rows` "many", then `rows` "12"; try it on a box that is no UML element; read the workspace
     and export XMI.
+29. Through MCP, draw the Overview as a UML component diagram: the components "Checkout" and
+    "Order Service" (a container providing "IHealth"); add the port "orders" to "Checkout",
+    requiring "IOrders", and the port "api" of the type "OrdersApi" to "Order Service", providing
+    it; try a port on a port; join "orders" to "api" by an assembly connector "IOrders"; read the
+    diagram, move "Checkout" and export PlantUML. Open "Checkout": add the part "engine : Engine
+    [1]" with the port "shaft", place "orders" there and delegate it to "shaft"; export PlantUML.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -2822,50 +2828,6 @@ lane (`|Warehouse|`), `stop` for the activity final and `end` for the flow final
 a flowchart: each node in its shape (`f-circ`, `diam`, `fork`, `fr-circ`), each partition a
 subgraph, the guards as the labels of the arrows (`Paid -->|"[paid]"| Split`).
 
-## J110 UML deployment, package and object diagrams
-
-Test: `apps/web/e2e/j110-uml-deployment-package-object.spec.ts`
-
-1. Open the app, press "Notation" beside the tabs and pick "UML deployment diagram". Open "Add
-   shape"; close it.
-2. From the library "UML deployment" add the nodes "App server" and "DB server" and the artifact
-   "shop.jar"; from "C4" the component "Orders".
-3. Connect "shop.jar" to "Orders" as a manifestation, "shop.jar" to "App server" as a deployment
-   and "App server" to "DB server" as a communication path labelled "JDBC".
-4. Open "App server", add the execution environment "JVM" from "UML deployment" and put
-   "shop.jar" there with "Add existing object". Go back to the Overview.
-5. Add the empty view "Packages", pick "UML package diagram", open "Add shape" and close it. From
-   "UML" add the packages "Sales" and "Billing" and connect "Sales" to "Billing" as a package
-   import.
-6. Open "Sales"; add the class "Order" with `+total: Integer` and `+paid: Boolean`. Add the empty
-   view "Objects", pick "UML object diagram" and add from "UML" the object "order1": type "Order"
-   under "Instance of" and fill its slots "total" with 42 and "paid" with true.
-7. Reload. Export PlantUML there, on "Packages" and on the Overview's first view.
-
-Expected: the library "UML deployment" has Node, Execution Environment and Artifact. A UML node
-is C4's deployment node (J83) with `uml` data, not a concept of its own: its card says
-"Deployment node", it is drawn as UML's 3D box (the shape `cube`) and opens like a deployment
-node, one level at a time; an execution environment is a node too, with «executionEnvironment»
-in its box. An artifact is a classifier with «artifact» over its name and its sign, a sheet
-with a folded corner; put on the view inside a node it is deployed there, as a container is,
-one instance per node (J91), and stands in the node's frame. A manifestation and a deployment
-are dashed with an open arrow at the target and say «manifest» and «deploy»; a communication
-path is a plain line with no marks. The library "UML" has Package and Object after Use Case. A
-package is a folder; a package import is dashed with an open arrow and says «import» (a private
-one «access», a merge «merge», J7); a package opens onto a package diagram of what it holds. An
-object is titled "order1 : Order", underlined, and lists its slots under a line, `total = 42`,
-`paid = true`: typed the class's name, its form gives a slot for each of the class's attributes,
-inherited ones too. The key says "Node: a 3D box", "Execution environment", "Artifact:
-«artifact»", "Manifestation: «manifest»", "Deployment: «deploy»", "Communication path",
-"Package: a folder", "Package import: «import»" and "Object: name : Class, its slots". All is
-kept over a reload. PlantUML writes an object diagram (`object "order1 : Order" as order1 {`,
-its slots in its body), a class diagram with packages (`package Sales {` … `}`,
-`Sales ..> Billing : <<import>>`) and a deployment diagram (`node "App server" as Appserver`,
-`artifact "shop.jar" as shopjar`, `component Orders`, `shopjar ..> Orders : <<manifest>>`,
-`shopjar ..> Appserver : <<deploy>>`, `Appserver -- DBserver : JDBC`). An agent does all of it
-through MCP (J7): `uml` on `add_box`, `edit_box` and `add_relationship`, an object's
-`classifier` and `slots`, an import's `visibility`, a link's `association`.
-
 ## J107 A UML sequence diagram
 
 Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
@@ -2956,6 +2918,50 @@ PlantUML writes a component diagram: `component Checkout {` with `port orders` i
 component opens onto its composite structure (the notation "UML composite structure diagram"):
 its parts, `engine : Engine [1]`, with their ports on their borders, its own ports loose in the
 frame (J7).
+
+## J110 UML deployment, package and object diagrams
+
+Test: `apps/web/e2e/j110-uml-deployment-package-object.spec.ts`
+
+1. Open the app, press "Notation" beside the tabs and pick "UML deployment diagram". Open "Add
+   shape"; close it.
+2. From the library "UML deployment" add the nodes "App server" and "DB server" and the artifact
+   "shop.jar"; from "C4" the component "Orders".
+3. Connect "shop.jar" to "Orders" as a manifestation, "shop.jar" to "App server" as a deployment
+   and "App server" to "DB server" as a communication path labelled "JDBC".
+4. Open "App server", add the execution environment "JVM" from "UML deployment" and put
+   "shop.jar" there with "Add existing object". Go back to the Overview.
+5. Add the empty view "Packages", pick "UML package diagram", open "Add shape" and close it. From
+   "UML" add the packages "Sales" and "Billing" and connect "Sales" to "Billing" as a package
+   import.
+6. Open "Sales"; add the class "Order" with `+total: Integer` and `+paid: Boolean`. Add the empty
+   view "Objects", pick "UML object diagram" and add from "UML" the object "order1": type "Order"
+   under "Instance of" and fill its slots "total" with 42 and "paid" with true.
+7. Reload. Export PlantUML there, on "Packages" and on the Overview's first view.
+
+Expected: the library "UML deployment" has Node, Execution Environment and Artifact. A UML node
+is C4's deployment node (J83) with `uml` data, not a concept of its own: its card says
+"Deployment node", it is drawn as UML's 3D box (the shape `cube`) and opens like a deployment
+node, one level at a time; an execution environment is a node too, with «executionEnvironment»
+in its box. An artifact is a classifier with «artifact» over its name and its sign, a sheet
+with a folded corner; put on the view inside a node it is deployed there, as a container is,
+one instance per node (J91), and stands in the node's frame. A manifestation and a deployment
+are dashed with an open arrow at the target and say «manifest» and «deploy»; a communication
+path is a plain line with no marks. The library "UML" has Package and Object after Use Case. A
+package is a folder; a package import is dashed with an open arrow and says «import» (a private
+one «access», a merge «merge», J7); a package opens onto a package diagram of what it holds. An
+object is titled "order1 : Order", underlined, and lists its slots under a line, `total = 42`,
+`paid = true`: typed the class's name, its form gives a slot for each of the class's attributes,
+inherited ones too. The key says "Node: a 3D box", "Execution environment", "Artifact:
+«artifact»", "Manifestation: «manifest»", "Deployment: «deploy»", "Communication path",
+"Package: a folder", "Package import: «import»" and "Object: name : Class, its slots". All is
+kept over a reload. PlantUML writes an object diagram (`object "order1 : Order" as order1 {`,
+its slots in its body), a class diagram with packages (`package Sales {` … `}`,
+`Sales ..> Billing : <<import>>`) and a deployment diagram (`node "App server" as Appserver`,
+`artifact "shop.jar" as shopjar`, `component Orders`, `shopjar ..> Orders : <<manifest>>`,
+`shopjar ..> Appserver : <<deploy>>`, `Appserver -- DBserver : JDBC`). An agent does all of it
+through MCP (J7): `uml` on `add_box`, `edit_box` and `add_relationship`, an object's
+`classifier` and `slots`, an import's `visibility`, a link's `association`.
 
 ## J111 A UML profile
 

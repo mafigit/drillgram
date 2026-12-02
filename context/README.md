@@ -348,7 +348,28 @@ Project started 2026-11-03.
   the name of its association). PlantUML writes each. Agents do all of it (`uml` with
   `classifier`, `slots`, `visibility`, `association`). Not yet: hints for an object whose class
   or attribute is not there, a node's technology and `«device»` in PlantUML, a mapping of its
-  own in XMI (the objects, imports and links are kept in Drillgram's extension).
+  own in XMI for a node, an artifact, an object and an import (kept in Drillgram's extension); a
+  package is a `uml:Package` in XMI, with the profile applications of its «apply» lines.
+- UML profile diagram (J111, 2026-12-02; UML 15/15, issue #40): the library "UML profile" has a
+  profile (a folder; it opens onto its profile diagram), a stereotype (a classifier whose
+  attributes are its tags) and a metaclass (a box named as UML names it); an "Extension" line
+  joins a stereotype to a metaclass, a filled triangle at the metaclass. A new profile is applied
+  to the workspace; a "Profile application" line («apply») applies it to a box and what stands
+  in it. The form of a box offers the stereotypes that extend its metaclass ("Apply «Entity»") and
+  a field for each tag; the card shows the tagged values in a compartment. Hints say when a
+  stereotype is applied to a metaclass it does not extend (the metaclasses of every UML slice are
+  known, with their generals), a value does not fit its tag, a profile is not applied there. XMI
+  writes each profile as a `uml:Profile` with its stereotypes and extensions, and a box with a
+  stereotype as an instance of it with its tagged values. Agents: `define_stereotype`,
+  `apply_stereotype`, the profiles in `read_workspace`. Not yet: a stereotype's icon; OCL
+  constraints (UML 10/15).
+- UML communication diagram (J112, 2026-12-02; UML 7/15, issue #32): an interaction is the
+  workspace's (`Workspace.interactions`), and a view names it; "New communication diagram" beside
+  a sequence diagram draws the same interaction again: its lifelines are cards, placed as any,
+  one line per pair and way round lists the messages numbered by nesting (1, 1.1, 1.2). A message
+  added, changed or deleted in either view is in both. A workspace saved before loads with the
+  interaction moved off its view. PlantUML writes boxes and numbered links. Agents: `create_view`
+  with an `interaction_id`; `read_diagram` gives each message's `nested_number`.
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that
@@ -765,7 +786,7 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102 and J104 to J110 are real tests. J6,
+- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102 and J104 to J112 are real tests. J6,
   J8, J10, J14 and J16 are still `test.fixme`; J103 has no catalogue entry and no test yet.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace

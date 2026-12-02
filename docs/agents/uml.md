@@ -163,6 +163,7 @@ drawn; the metamodel keeps it on the other member end, so the XMI export moves i
 | The file: the model, the profiles, stereotypes applied, descriptions, Drillgram's extension, the mappings (`XMI_MAPPERS`) | `diagram/xmi.ts` |
 | What a mapping is given and gives (`XmiMapper`, `XmiContext`, `XmiNode`), the XML, multiplicities, ids | `uml/xmiWrite.ts` |
 | The class diagram's mapping: classifiers, features, relationships, and what is no UML element | `uml/xmiClass.ts` |
+| A package as a `uml:Package`, with the profile applications of its «apply» lines | `uml/xmiPackage.ts` |
 | What no slice maps yet, as a class or a dependency with its metaclass kept | `uml/xmiUnmapped.ts` |
 | The structural check of a file, for the tests (`xmiProblems`, `readXmi`) | `uml/testing/xmiSchema.ts` |
 | The profiles: `uml:Profile`s, their stereotypes and extensions, the instances of a stereotype with their tagged values (`planProfiles`) | `uml/xmiProfile.ts` |
@@ -189,8 +190,13 @@ How the file is made, so that #37 reads it back:
   a generalization (it has no name), the ends of what is no association; of a feature or an end, a
   multiplicity whose bounds print otherwise (`1..1`) or that has none (`many`), an end said not
   navigable; the frame and the box around it, `role` and `members`. The title is the model's name.
+- **A package** is a `uml:Package` (`xmiPackageMapper`, `uml/xmiPackage.ts`, first in
+  `XMI_MAPPERS`), and its «apply» to a profile its `profileApplication`; what it holds is not
+  nested in it yet. One with features, or one an association, a generalization or a realization
+  touches (they join classifiers), is what no slice maps yet. A mapping is given the context when
+  asked whether it takes a box or a line (`takesElement`, `takesRelationship`).
 - **What no slice maps yet** (an actor, a use case, a state, a node of an activity, a component, a
-  port, a part, a node, an artifact, a package, an object; an include, an extend, a transition, a
+  port, a part, a node, an artifact, an object; an include, an extend, a transition, a
   flow, a connector, a manifestation, a deployment, an import, a merge, a link) is written by
   `xmiUnmappedMapper` (`uml/xmiUnmapped.ts`), last in `XMI_MAPPERS`: a box as a `uml:Class` with
   its features, a connection as a `uml:Dependency`, the metaclass and its parts (`kind`, `type`,
@@ -341,6 +347,7 @@ UML 7/15: the interaction of a sequence diagram, drawn as boxes and links (UML 2
 - **Agents** read every message's `nested_number` in `read_diagram` and each view's
   `interaction_id`; `add_message` and the other tools of messages work on a communication diagram
   too.
+
 ## The activity diagram (J106)
 
 UML 5/15. The same layer: nothing new in the box model but metaclasses, two fields on a
@@ -483,7 +490,9 @@ layer: metaclasses in the tables, nothing new in the box model.
   `package` for a component diagram, and then no class), an object diagram (`object "order1 :
   Order" as order1 { total = 42 }`). Checked with PlantUML 1.2025.4.
 - **Not yet**: hints (an object of no class, a slot of no attribute, a link of no association);
-  XMI mappings of their own (`uml:Node`, `uml:InstanceSpecification` with `uml:Slot`); `«device»`.
+  XMI mappings of their own (`uml:Node`, `uml:InstanceSpecification` with `uml:Slot`; a package is
+  a `uml:Package`, above, but what it holds is not nested in it); `«device»`.
+
 ## The profile diagram (J111)
 
 UML 15/15. A profile is drawn as any diagram is: no repository of its own, no new event for a
@@ -535,6 +544,10 @@ value XMI cannot carry (of no tag, not of its type) is in Drillgram's extension;
 applied where it does not extend what the box is written as is written as a free one. A metaclass
 UML does not have is an import of `Element` under its name (`alias`). A metaclass box or a profile
 box that a relationship UML has no place for touches is written as any box, and the profile gets
-the import, or itself, an id of the file: every view gives a valid file. An «apply» is written as
-what no slice maps yet (a dependency, its metaclass kept): UML keeps a profile application in a
-package, which comes with UML 9/15.
+the import, or itself, an id of the file: every view gives a valid file. An «apply» from a package
+to a profile is the package's `profileApplication`, where UML keeps it (`uml/xmiPackage.ts`: the
+package a `uml:Package`), and a stereotype of Package applies to a package by `base_Package`; an
+«apply» from any other box is written as what no slice maps yet (a dependency, its metaclass
+kept). A stereotype that extends a metaclass a slice has not mapped yet (a component, a port, a
+node: written as a `uml:Class`) is written as a free one there, its values in Drillgram's
+extension: valid, and nothing lost, until that slice's mapping writes the box as what it is.

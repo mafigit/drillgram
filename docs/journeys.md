@@ -2628,3 +2628,25 @@ when abstract), a compartment each under a line, a static feature underlined and
 slanted, the triangles, diamonds, arrows and crosses at the ends with the multiplicities and
 roles beside them, a realization and a dependency dashed, and the UML entries of the key.
 
+
+## J108 A UML class diagram as XMI
+
+Test: `apps/web/e2e/j108-uml-xmi-export.spec.ts`
+
+1. Open the app and import as Mermaid the class diagram of J102.
+2. Add a "Go" from the library "Code" named "Invoice", make it a UML class in its form and give it
+   the attribute `+number: String`.
+3. Export the diagram as XMI.
+4. Pick "Any shapes" under "Notation" and open "Export".
+
+Expected: the file (`.xmi`) is XMI 2.5.1 of a UML 2.5.1 model, valid as the structural check of
+the tests says (`packages/model/src/uml/testing/xmiSchema.ts`, issue #36: OMG's schema files may
+not be passed on with the repository). Each classifier is a packaged element of its metaclass
+(`uml:Class`, abstract for "Party", `uml:Interface`, `uml:Enumeration` with its literals), with
+its attributes and operations, their visibility, `isStatic` and multiplicities as bounds
+(`0..1`). The generalization is kept by "Customer", the association "places" has its two ends
+typed by "Customer" and "Order" with `1` and `1..*`, "Order" realizes "Payable" as an
+`interfaceRealization`, the composition's part end is `composite`, the dependency runs from
+"Order" to "Party". "Invoice" is a `uml:Class` with its attribute, and its C4 kind a stereotype
+`Code` of the profile C4 with its technology ("Go struct"). "XMI" is in the export menu for a view
+in any notation.

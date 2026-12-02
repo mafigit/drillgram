@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { test, expect } from './fixtures.ts'
+import { readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
 
 // J7 Agent changes the diagram: docs/journeys.md#j7-agent-changes-the-diagram
 // The relay is the server, or without one the Cloudflare Worker (wrangler's local runtime).
@@ -801,6 +802,15 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
     expect(plantuml.text).toContain('abstract class Party {\n  +name: String\n}')
     expect(plantuml.text).toContain('Customer --|> Party')
     expect(plantuml.text).toContain('Customer "1" o-- "orders\\n1..*" Order : places')
+    // XMI (issue #36): the model in UML 2.5.1; the container that is a class keeps its kind as a stereotype.
+    const xmi = await call('export_diagram', { format: 'xmi' })
+    expect(xmi).toMatchObject({ format: 'xmi', file_name: expect.stringMatching(/\.xmi$/) })
+    expect(xmiProblems(String(xmi.text))).toEqual([])
+    const model = readXmi(String(xmi.text))
+    const named = (name: string) => [...model.byId.values()].find((element) => element.local === 'packagedElement' && element.attributes.name === name)
+    expect(named('Party')?.attributes).toMatchObject({ 'xmi:type': 'uml:Class', isAbstract: 'true' })
+    expect(named('Order')?.attributes['xmi:type']).toBe('uml:Class')
+    expect(model.root.children.find((element) => element.attributes.base_Element === named('Order')?.attributes['xmi:id'])).toMatchObject({ local: 'Container', attributes: { technology: 'Go' } })
 
     // Nothing in UML any more: a plain container again, the line a plain relationship.
     await call('edit_box', { box_id: order.id, uml: null })

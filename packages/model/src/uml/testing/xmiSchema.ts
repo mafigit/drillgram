@@ -1,0 +1,503 @@
+import { XMLParser, XMLValidator } from 'fast-xml-parser'
+
+// What an XMI 2.5.1 file of a UML 2.5.1 model must be, checked by its structure: the tests' stand-in
+// for a schema (issue #36). OMG publishes no XML schema of UML 2.5.1's instances that may be passed
+// on with this repository: its machine-readable files (UML.xmi, XMI.xsd) are under OMG's own terms,
+// which are on no licence list of ours (docs/agents/licences.md). So the rules are written here, from
+// the specifications: XMI 2.5.1 (formal/15-06-07), chapter 9, how a model is written as XML, and
+// UML 2.5.1 (formal/17-12-05), the metaclasses, their properties and types, of what the export writes.
+//
+// - The root is `xmi:XMI` in XMI 2.5.1's namespace; UML's elements are in UML 2.5.1's.
+// - Every element of the model has an `xmi:id`, an XML name, once in the file; one nested in a
+//   property says its metaclass in `xmi:type`, which must be concrete and fit the property's type.
+// - A property is a known property of the metaclass or one it inherits: a primitive one as an
+//   attribute, with a value of its type; a reference as an attribute of ids, or a child with an `href`
+//   into OMG's UML or primitive types; a part as a child; at most once when it is single-valued.
+// - Every id referred to is in the file, of a fitting metaclass. An association has two ends or
+//   more, each of which says it is its end; the ends it owns are among them, those navigable among those.
+// - A stereotype is applied by an element named as it is, in its profile's namespace (`URI`), with
+//   `base_` the element it is applied to, and its tags of their types; the profile is applied.
+// - `xmi:Extension` holds what a tool keeps for itself and says which tool (`extender`); not checked.
+//
+// Only the metaclasses the export writes are known; anything else is a problem, so a new mapping
+// (UML 3/15 and on) adds its metaclasses here with its tests.
+
+export const XMI_NS = 'http://www.omg.org/spec/XMI/20131001'
+export const UML_NS = 'http://www.omg.org/spec/UML/20161101'
+export const UML_HREF = `${UML_NS}/UML.xmi#`
+export const PRIMITIVES_HREF = `${UML_NS}/PrimitiveTypes.xmi#`
+const PRIMITIVE_TYPES = ['Boolean', 'Integer', 'Real', 'String', 'UnlimitedNatural']
+
+/** An element of the file, its names and those of its attributes resolved to their namespaces. */
+export interface XmlElement {
+  /** The namespace of its name; '' for none. */
+  ns: string
+  local: string
+  /** Its attributes by their name as written (`xmi:id`, `name`). */
+  attributes: Record<string, string>
+  /** The namespace of each attribute that has one, by the name as written. */
+  attributeNs: Record<string, string>
+  children: XmlElement[]
+  text: string
+  parent?: XmlElement
+}
+
+/** The file read: its root, and its elements of the model by their `xmi:id`. */
+export interface XmiFile {
+  root: XmlElement
+  byId: Map<string, XmlElement>
+}
+
+type Raw = Record<string, unknown>
+
+function build(raw: Raw, scope: Record<string, string>, parent?: XmlElement): XmlElement | undefined {
+  const tag = Object.keys(raw).find((key) => key !== ':@')
+  if (tag === undefined || tag === '#text') return undefined
+  const attributes = Object.fromEntries(Object.entries((raw[':@'] as Record<string, string> | undefined) ?? {}).map(([k, v]) => [k, String(v)]))
+  const names = { ...scope }
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name === 'xmlns') names[''] = value
+    else if (name.startsWith('xmlns:')) names[name.slice(6)] = value
+  }
+  const [prefix, local] = tag.includes(':') ? (tag.split(':', 2) as [string, string]) : ['', tag]
+  const attributeNs: Record<string, string> = {}
+  for (const name of Object.keys(attributes)) {
+    if (name.includes(':') && !name.startsWith('xmlns:')) attributeNs[name] = names[name.split(':', 1)[0]!] ?? `unbound prefix ${name.split(':', 1)[0]}`
+  }
+  const element: XmlElement = { ns: names[prefix] ?? (prefix === '' ? '' : `unbound prefix ${prefix}`), local, attributes, attributeNs, children: [], text: '', parent }
+  for (const child of (raw[tag] as Raw[]) ?? []) {
+    if ('#text' in child) element.text += String(child['#text'])
+    else {
+      const built = build(child, names, element)
+      if (built) element.children.push(built)
+    }
+  }
+  return element
+}
+
+/** Reads an XMI file; throws when it is no well-formed XML. */
+export function readXmi(text: string): XmiFile {
+  const wellFormed = XMLValidator.validate(text)
+  if (wellFormed !== true) throw new Error(`not well-formed XML: ${wellFormed.err.msg} (line ${wellFormed.err.line})`)
+  const parser = new XMLParser({
+    preserveOrder: true,
+    ignoreAttributes: false,
+    attributeNamePrefix: '',
+    parseTagValue: false,
+    parseAttributeValue: false,
+    trimValues: false,
+    ignoreDeclaration: true,
+    ignorePiTags: true,
+    htmlEntities: false,
+    processEntities: true,
+  })
+  const parsed = parser.parse(text) as Raw[]
+  const roots = parsed.map((raw) => build(raw, {})).filter((element): element is XmlElement => element !== undefined)
+  if (roots.length !== 1) throw new Error(`not one root element but ${roots.length}`)
+  const byId = new Map<string, XmlElement>()
+  const walk = (element: XmlElement) => {
+    const id = element.attributes['xmi:id']
+    if (id !== undefined && element.attributeNs['xmi:id'] === XMI_NS && !byId.has(id)) byId.set(id, element)
+    element.children.forEach(walk)
+  }
+  walk(roots[0]!)
+  return { root: roots[0]!, byId }
+}
+
+// The metamodel, as far as the export writes it (UML 2.5.1, its abstract syntax).
+
+type Property =
+  | { kind: 'string' | 'boolean' | 'integer' | 'unlimited' }
+  | { kind: 'enum'; values: readonly string[] }
+  | { kind: 'ref'; type: string; many?: true }
+  | { kind: 'part'; type: string; many?: true }
+  | { kind: 'text'; many?: true }
+
+interface Metaclass {
+  general: string[]
+  abstract?: true
+  properties?: Record<string, Property>
+}
+
+const VISIBILITIES = ['public', 'private', 'protected', 'package'] as const
+
+export const METACLASSES: Record<string, Metaclass> = {
+  Element: { general: [], abstract: true, properties: { ownedComment: { kind: 'part', type: 'Comment', many: true } } },
+  NamedElement: { general: ['Element'], abstract: true, properties: { name: { kind: 'string' }, visibility: { kind: 'enum', values: VISIBILITIES } } },
+  PackageableElement: { general: ['NamedElement'], abstract: true },
+  Namespace: { general: ['NamedElement'], abstract: true },
+  RedefinableElement: { general: ['NamedElement'], abstract: true, properties: { isLeaf: { kind: 'boolean' } } },
+  Type: { general: ['PackageableElement'], abstract: true },
+  TypedElement: { general: ['NamedElement'], abstract: true, properties: { type: { kind: 'ref', type: 'Type' } } },
+  MultiplicityElement: {
+    general: ['Element'],
+    abstract: true,
+    properties: {
+      isOrdered: { kind: 'boolean' },
+      isUnique: { kind: 'boolean' },
+      lowerValue: { kind: 'part', type: 'ValueSpecification' },
+      upperValue: { kind: 'part', type: 'ValueSpecification' },
+    },
+  },
+  Package: {
+    general: ['Namespace', 'PackageableElement'],
+    properties: {
+      URI: { kind: 'string' },
+      packagedElement: { kind: 'part', type: 'PackageableElement', many: true },
+      profileApplication: { kind: 'part', type: 'ProfileApplication', many: true },
+    },
+  },
+  Model: { general: ['Package'], properties: { viewpoint: { kind: 'string' } } },
+  Profile: { general: ['Package'], properties: { metaclassReference: { kind: 'part', type: 'ElementImport', many: true } } },
+  ElementImport: { general: ['Element'], properties: { importedElement: { kind: 'ref', type: 'PackageableElement' }, alias: { kind: 'string' }, visibility: { kind: 'enum', values: VISIBILITIES } } },
+  ProfileApplication: { general: ['Element'], properties: { appliedProfile: { kind: 'ref', type: 'Profile' }, isStrict: { kind: 'boolean' } } },
+  Classifier: {
+    general: ['Namespace', 'RedefinableElement', 'Type'],
+    abstract: true,
+    properties: { isAbstract: { kind: 'boolean' }, isFinalSpecialization: { kind: 'boolean' }, generalization: { kind: 'part', type: 'Generalization', many: true } },
+  },
+  BehavioredClassifier: {
+    general: ['Classifier'],
+    abstract: true,
+    properties: { interfaceRealization: { kind: 'part', type: 'InterfaceRealization', many: true } },
+  },
+  StructuredClassifier: { general: ['Classifier'], abstract: true, properties: { ownedAttribute: { kind: 'part', type: 'Property', many: true } } },
+  Class: {
+    general: ['BehavioredClassifier', 'StructuredClassifier'],
+    properties: {
+      isActive: { kind: 'boolean' },
+      ownedOperation: { kind: 'part', type: 'Operation', many: true },
+      nestedClassifier: { kind: 'part', type: 'Classifier', many: true },
+    },
+  },
+  Stereotype: { general: ['Class'] },
+  Interface: {
+    general: ['Classifier'],
+    properties: {
+      ownedAttribute: { kind: 'part', type: 'Property', many: true },
+      ownedOperation: { kind: 'part', type: 'Operation', many: true },
+      nestedClassifier: { kind: 'part', type: 'Classifier', many: true },
+    },
+  },
+  DataType: {
+    general: ['Classifier'],
+    properties: { ownedAttribute: { kind: 'part', type: 'Property', many: true }, ownedOperation: { kind: 'part', type: 'Operation', many: true } },
+  },
+  PrimitiveType: { general: ['DataType'] },
+  Enumeration: { general: ['DataType'], properties: { ownedLiteral: { kind: 'part', type: 'EnumerationLiteral', many: true } } },
+  EnumerationLiteral: { general: ['PackageableElement'] },
+  Feature: { general: ['RedefinableElement'], abstract: true, properties: { isStatic: { kind: 'boolean' } } },
+  StructuralFeature: { general: ['Feature', 'TypedElement', 'MultiplicityElement'], abstract: true, properties: { isReadOnly: { kind: 'boolean' } } },
+  Property: {
+    general: ['StructuralFeature'],
+    properties: {
+      aggregation: { kind: 'enum', values: ['none', 'shared', 'composite'] },
+      association: { kind: 'ref', type: 'Association' },
+      isDerived: { kind: 'boolean' },
+      isDerivedUnion: { kind: 'boolean' },
+      isID: { kind: 'boolean' },
+      defaultValue: { kind: 'part', type: 'ValueSpecification' },
+    },
+  },
+  ExtensionEnd: { general: ['Property'] },
+  BehavioralFeature: {
+    general: ['Feature', 'Namespace'],
+    abstract: true,
+    properties: { isAbstract: { kind: 'boolean' }, ownedParameter: { kind: 'part', type: 'Parameter', many: true } },
+  },
+  Operation: { general: ['BehavioralFeature'], properties: { isQuery: { kind: 'boolean' } } },
+  Parameter: {
+    general: ['TypedElement', 'MultiplicityElement'],
+    properties: {
+      direction: { kind: 'enum', values: ['in', 'inout', 'out', 'return'] },
+      defaultValue: { kind: 'part', type: 'ValueSpecification' },
+      isException: { kind: 'boolean' },
+      isStream: { kind: 'boolean' },
+    },
+  },
+  Relationship: { general: ['Element'], abstract: true },
+  DirectedRelationship: { general: ['Relationship'], abstract: true },
+  Association: {
+    general: ['Relationship', 'Classifier'],
+    properties: {
+      isDerived: { kind: 'boolean' },
+      memberEnd: { kind: 'ref', type: 'Property', many: true },
+      ownedEnd: { kind: 'part', type: 'Property', many: true },
+      navigableOwnedEnd: { kind: 'ref', type: 'Property', many: true },
+    },
+  },
+  Extension: { general: ['Association'] },
+  Generalization: { general: ['DirectedRelationship'], properties: { general: { kind: 'ref', type: 'Classifier' }, isSubstitutable: { kind: 'boolean' } } },
+  Dependency: {
+    general: ['DirectedRelationship', 'PackageableElement'],
+    properties: { client: { kind: 'ref', type: 'NamedElement', many: true }, supplier: { kind: 'ref', type: 'NamedElement', many: true } },
+  },
+  Usage: { general: ['Dependency'] },
+  Abstraction: { general: ['Dependency'] },
+  Realization: { general: ['Abstraction'] },
+  InterfaceRealization: {
+    general: ['Realization'],
+    properties: { contract: { kind: 'ref', type: 'Interface' }, implementingClassifier: { kind: 'ref', type: 'BehavioredClassifier' } },
+  },
+  Comment: { general: ['Element'], properties: { body: { kind: 'text' }, annotatedElement: { kind: 'ref', type: 'Element', many: true } } },
+  ValueSpecification: { general: ['TypedElement', 'PackageableElement'], abstract: true },
+  LiteralSpecification: { general: ['ValueSpecification'], abstract: true },
+  LiteralInteger: { general: ['LiteralSpecification'], properties: { value: { kind: 'integer' } } },
+  LiteralUnlimitedNatural: { general: ['LiteralSpecification'], properties: { value: { kind: 'unlimited' } } },
+  LiteralString: { general: ['LiteralSpecification'], properties: { value: { kind: 'string' } } },
+  LiteralBoolean: { general: ['LiteralSpecification'], properties: { value: { kind: 'boolean' } } },
+  OpaqueExpression: { general: ['ValueSpecification'], properties: { body: { kind: 'text', many: true }, language: { kind: 'text', many: true } } },
+}
+
+/** Whether `metaclass` is `type` or one of its kinds. */
+export function conforms(metaclass: string, type: string): boolean {
+  if (metaclass === type) return true
+  return (METACLASSES[metaclass]?.general ?? []).some((general) => conforms(general, type))
+}
+
+/** The properties of a metaclass, its own and those it inherits. */
+function propertiesOf(metaclass: string): Record<string, Property> {
+  const own = METACLASSES[metaclass]
+  if (!own) return {}
+  return Object.assign({}, ...own.general.map(propertiesOf), own.properties ?? {})
+}
+
+const NCNAME = /^[A-Za-z_][A-Za-z0-9_.-]*$/
+
+/** The metaclass of an element of the model: its `xmi:type`, or its tag when it stands at the root. */
+function metaclassOf(element: XmlElement): string | undefined {
+  const type = element.attributes['xmi:type']
+  if (type !== undefined) return type.startsWith('uml:') ? type.slice(4) : undefined
+  return element.ns === UML_NS ? element.local : undefined
+}
+
+/**
+ * What is wrong with an XMI file of a UML 2.5.1 model, in words; nothing when it is valid. See the
+ * top of this file for what is checked.
+ */
+export function xmiProblems(text: string): string[] {
+  let file: XmiFile
+  try {
+    file = readXmi(text)
+  } catch (error) {
+    return [(error as Error).message]
+  }
+  const problems: string[] = []
+  const { root } = file
+  if (root.ns !== XMI_NS || root.local !== 'XMI') return [`the root is not xmi:XMI of XMI 2.5.1 (${XMI_NS}) but ${root.local} of ${root.ns}`]
+  for (const name of Object.keys(root.attributes)) {
+    if (name !== 'xmlns' && !name.startsWith('xmlns:')) problems.push(`xmi:XMI has an attribute it may not have: ${name}`)
+  }
+
+  const ids = new Map<string, XmlElement>()
+  const said = (element: XmlElement) => `${element.local}${element.attributes['xmi:id'] ? ` ${element.attributes['xmi:id']}` : ''}`
+
+  // The metaclass of each element of the model, the ids it refers to and the stereotypes applied.
+  const typed = new Map<XmlElement, string>()
+  const references: { from: XmlElement; property: string; id: string; type: string }[] = []
+  const applications: XmlElement[] = []
+
+  const identify = (element: XmlElement) => {
+    const id = element.attributes['xmi:id']
+    if (id === undefined) return problems.push(`${said(element)} has no xmi:id`)
+    if (!NCNAME.test(id)) problems.push(`the xmi:id ${JSON.stringify(id)} is no XML name`)
+    if (ids.has(id)) problems.push(`the xmi:id ${id} is given twice`)
+    ids.set(id, element)
+  }
+
+  const value = (element: XmlElement, name: string, property: Property, written: string) => {
+    const where = `${said(element)}: ${name}`
+    switch (property.kind) {
+      case 'string':
+        return
+      case 'boolean':
+        if (written !== 'true' && written !== 'false') problems.push(`${where} is no Boolean: ${written}`)
+        return
+      case 'integer':
+        if (!/^-?\d+$/.test(written)) problems.push(`${where} is no Integer: ${written}`)
+        return
+      case 'unlimited':
+        if (!/^(\d+|\*)$/.test(written)) problems.push(`${where} is no UnlimitedNatural: ${written}`)
+        return
+      case 'enum':
+        if (!property.values.includes(written)) problems.push(`${where} is none of ${property.values.join(', ')}: ${written}`)
+        return
+      case 'ref': {
+        const list = written.split(/\s+/).filter(Boolean)
+        if (!property.many && list.length !== 1) problems.push(`${where} refers to ${list.length} elements, not one`)
+        for (const id of list) references.push({ from: element, property: name, id, type: property.type })
+        return
+      }
+      default:
+        problems.push(`${where} is written as an attribute but is a ${property.kind}`)
+    }
+  }
+
+  const href = (element: XmlElement, owner: XmlElement, name: string, type: string) => {
+    const target = element.attributes.href!
+    const at = `${said(owner)}: ${name}`
+    if (target.startsWith(PRIMITIVES_HREF)) {
+      const primitive = target.slice(PRIMITIVES_HREF.length)
+      if (!PRIMITIVE_TYPES.includes(primitive)) problems.push(`${at} refers to no primitive type of UML: ${primitive}`)
+      else if (!conforms('PrimitiveType', type)) problems.push(`${at} must be a ${type}, not a PrimitiveType`)
+    } else if (target.startsWith(UML_HREF)) {
+      const metaclass = target.slice(UML_HREF.length)
+      if (!METACLASSES[metaclass]) problems.push(`${at} refers to no metaclass of UML: ${metaclass}`)
+      else if (!conforms('Class', type)) problems.push(`${at} must be a ${type}, not a metaclass`)
+    } else problems.push(`${at} refers to a file outside UML 2.5.1: ${target}`)
+  }
+
+  const check = (element: XmlElement, metaclass: string) => {
+    typed.set(element, metaclass)
+    identify(element)
+    const meta = METACLASSES[metaclass]
+    if (!meta) return problems.push(`${said(element)} is of no metaclass UML 2.5.1 has here: ${metaclass}`)
+    if (meta.abstract) problems.push(`${said(element)} is of an abstract metaclass: ${metaclass}`)
+    const properties = propertiesOf(metaclass)
+    const count = new Map<string, number>()
+    const once = (name: string) => count.set(name, (count.get(name) ?? 0) + 1)
+    for (const [name, written] of Object.entries(element.attributes)) {
+      if (name.startsWith('xmlns')) continue
+      if (name.includes(':')) {
+        if (element.attributeNs[name] !== XMI_NS || !['xmi:id', 'xmi:type', 'xmi:uuid'].includes(name)) problems.push(`${said(element)} has an attribute it may not have: ${name}`)
+        continue
+      }
+      const property = properties[name]
+      if (!property) {
+        problems.push(`a ${metaclass} has no property ${name} (${said(element)})`)
+        continue
+      }
+      once(name)
+      value(element, name, property, written)
+    }
+    for (const child of element.children) {
+      if (child.ns === XMI_NS && child.local === 'Extension') {
+        extension(child)
+        continue
+      }
+      const name = child.local
+      const property = child.ns === '' ? properties[name] : undefined
+      if (!property) {
+        problems.push(`a ${metaclass} has no property ${name} (${said(element)})`)
+        continue
+      }
+      once(name)
+      if (property.kind === 'text') {
+        if (child.children.length > 0 || Object.keys(child.attributes).length > 0) problems.push(`${said(element)}: ${name} holds more than text`)
+        continue
+      }
+      if (property.kind === 'ref') {
+        if (child.attributes.href !== undefined) href(child, element, name, property.type)
+        else if (child.attributes['xmi:idref'] !== undefined) value(element, name, property, child.attributes['xmi:idref'])
+        else problems.push(`${said(element)}: ${name} refers to nothing (no href, no xmi:idref)`)
+        continue
+      }
+      if (property.kind !== 'part') {
+        problems.push(`${said(element)}: ${name} is a ${property.kind}, written as an attribute`)
+        continue
+      }
+      const type = child.attributes['xmi:type']
+      if (type === undefined) {
+        problems.push(`${said(element)}: ${name} says no xmi:type`)
+        continue
+      }
+      const nested = type.startsWith('uml:') ? type.slice(4) : type
+      if (!type.startsWith('uml:')) problems.push(`${said(element)}: ${name} is of a type outside UML: ${type}`)
+      else if (METACLASSES[nested] && !conforms(nested, property.type)) problems.push(`${said(element)}: ${name} must be a ${property.type}, not a ${nested}`)
+      check(child, nested)
+    }
+    for (const [name, times] of count) {
+      const property = properties[name]!
+      if (times > 1 && !('many' in property && property.many)) problems.push(`${said(element)}: ${name} is given ${times} times but holds one`)
+    }
+  }
+
+  const extension = (element: XmlElement) => {
+    if (!element.attributes.extender) problems.push('an xmi:Extension says no extender')
+  }
+
+  // The root: the model and the profiles in UML's namespace, stereotypes applied, extensions.
+  for (const child of root.children) {
+    if (child.ns === XMI_NS) {
+      if (child.local === 'Extension') extension(child)
+      else if (child.local !== 'Documentation') problems.push(`xmi:XMI holds an unknown element of XMI: ${child.local}`)
+      continue
+    }
+    if (child.ns === UML_NS) {
+      if (child.attributes['xmi:type'] !== undefined && child.attributes['xmi:type'] !== `uml:${child.local}`) {
+        problems.push(`${said(child)} says another type than its tag: ${child.attributes['xmi:type']}`)
+      }
+      check(child, child.local)
+      continue
+    }
+    applications.push(child)
+  }
+
+  // References: to an element of the file, of a fitting metaclass.
+  for (const { from, property, id, type } of references) {
+    const target = ids.get(id)
+    if (!target) problems.push(`${said(from)}: ${property} refers to an unknown id: ${id}`)
+    else if (!conforms(typed.get(target) ?? '', type)) problems.push(`${said(from)}: ${property} must be a ${type}, not a ${typed.get(target)} (${id})`)
+  }
+
+  const refs = (element: XmlElement, name: string) => (element.attributes[name] ?? '').split(/\s+/).filter(Boolean)
+
+  // Associations: two ends or more, each its own end; the owned ones among them, the navigable among those.
+  for (const [element, metaclass] of typed) {
+    if (!conforms(metaclass, 'Association')) continue
+    const ends = refs(element, 'memberEnd')
+    const id = element.attributes['xmi:id']
+    if (ends.length < 2) problems.push(`the association ${id} has ${ends.length} member ends, not two or more`)
+    for (const end of ends) {
+      const property = ids.get(end)
+      if (property && property.attributes.association !== id) problems.push(`the end ${end} of the association ${id} does not say it is its end`)
+    }
+    const owned = element.children.filter((child) => child.local === 'ownedEnd').map((child) => child.attributes['xmi:id'])
+    for (const end of owned) if (end !== undefined && !ends.includes(end)) problems.push(`the association ${id} owns an end that is no member end: ${end}`)
+    for (const end of refs(element, 'navigableOwnedEnd')) if (!owned.includes(end)) problems.push(`the association ${id} has a navigable owned end it does not own: ${end}`)
+  }
+
+  // Stereotypes applied: in the namespace of an applied profile, named as a stereotype of it.
+  const profiles = [...typed].filter(([, metaclass]) => metaclass === 'Profile').map(([element]) => element)
+  const applied = new Set([...typed].filter(([, metaclass]) => metaclass === 'ProfileApplication').map(([element]) => element.attributes.appliedProfile ?? element.children.find((c) => c.local === 'appliedProfile')?.attributes['xmi:idref']))
+  for (const application of applications) {
+    const profile = profiles.find((candidate) => candidate.attributes.URI === application.ns)
+    if (!profile) {
+      problems.push(`${application.local} is in the namespace of no profile in the file: ${application.ns}`)
+      continue
+    }
+    if (!applied.has(profile.attributes['xmi:id'])) problems.push(`the profile ${profile.attributes.name} is not applied to a package`)
+    const stereotype = profile.children.find((child) => child.local === 'packagedElement' && child.attributes['xmi:type'] === 'uml:Stereotype' && child.attributes.name === application.local)
+    if (!stereotype) {
+      problems.push(`the profile ${profile.attributes.name} has no stereotype ${application.local}`)
+      continue
+    }
+    identify(application)
+    const tags = new Map(stereotype.children.filter((child) => child.local === 'ownedAttribute').map((tag) => [tag.attributes.name ?? '', tag]))
+    const bases = [...tags.keys()].filter((name) => name.startsWith('base_'))
+    if (bases.length === 0) problems.push(`the stereotype ${application.local} extends no metaclass`)
+    let based = false
+    for (const [name, written] of Object.entries(application.attributes)) {
+      if (name.includes(':')) {
+        if (name !== 'xmi:id' && !name.startsWith('xmlns')) problems.push(`${application.local}: an attribute it may not have: ${name}`)
+        continue
+      }
+      const tag = tags.get(name)
+      if (!tag) {
+        problems.push(`the stereotype ${application.local} has no tag ${name}`)
+        continue
+      }
+      const type = tag.children.find((child) => child.local === 'type')?.attributes.href ?? ''
+      if (name.startsWith('base_')) {
+        based = true
+        const target = ids.get(written)
+        const metaclass = type.slice(UML_HREF.length)
+        if (!target) problems.push(`${application.local}: ${name} refers to an unknown id: ${written}`)
+        else if (!conforms(typed.get(target) ?? '', metaclass)) problems.push(`${application.local}: ${name} must be a ${metaclass}, not a ${typed.get(target)}`)
+      } else if (type === `${PRIMITIVES_HREF}Boolean` && written !== 'true' && written !== 'false') problems.push(`${application.local}: ${name} is no Boolean: ${written}`)
+      else if (type === `${PRIMITIVES_HREF}Integer` && !/^-?\d+$/.test(written)) problems.push(`${application.local}: ${name} is no Integer: ${written}`)
+    }
+    if (!based) problems.push(`${application.local} ${application.attributes['xmi:id'] ?? ''} is applied to nothing (no base_)`)
+  }
+  return problems
+}

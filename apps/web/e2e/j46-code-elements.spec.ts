@@ -6,7 +6,7 @@ test('J46 A shape for code says its language and what it is, and reads like a cl
 
   // The Code library: one shape per language.
   await page.getByRole('button', { name: 'Add shape' }).click()
-  await expect(page.getByRole('tablist', { name: 'Shape libraries' }).getByRole('tab')).toHaveText(['Basic', 'Flowchart', 'C4', 'Code', 'UML', 'Network', 'AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare'])
+  await expect(page.getByRole('tablist', { name: 'Shape libraries' }).getByRole('tab')).toHaveText(['Basic', 'Flowchart', 'C4', 'Code', 'UML', 'UML state', 'Network', 'AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare'])
   await page.getByRole('tab', { name: 'Code' }).click()
   const offered = () => page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
   await expect.poll(offered).toEqual(expect.arrayContaining(['Add Go', 'Add Python', 'Add Rust', 'Add C++', 'Add TypeScript', 'Add Java', 'Add SQL', 'Add Other']))

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { BOX_SHAPES, UML_CLASSIFIERS, canHaveShape } from '@drillgram/model'
+import { BOX_SHAPES, PSEUDOSTATE_KINDS, UML_CLASSIFIERS, UML_STATE_VERTICES, canHaveShape, isClassifier } from '@drillgram/model'
 import type { BoxShape, ElementKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,7 +8,7 @@ import ColumnsField from './ColumnsField.vue'
 import MarkdownField from './MarkdownField.vue'
 import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
-import { CLASSIFIER_LABEL } from './canvas/umlForm'
+import { CLASSIFIER_LABEL, PSEUDOSTATE_LABEL, VERTEX_LABEL } from './canvas/umlForm'
 import type { UmlForm } from './canvas/umlForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON, KIND_LABEL } from './canvas/kinds'
@@ -75,13 +75,14 @@ const isNote = computed(() => details.value.shape === 'stickyNote')
 // What it is in UML (J89): any box can be a class, an interface, whatever its kind (a piece of
 // code too, J46). Its compartments are written row by row; there is a row to type into. A UML
 // classifier is drawn as UML draws it: no outline of its own; a use case is an oval (UML 3/15).
-// An actor and a use case show no compartments: a use case diagram has none.
+// An actor and a use case show no compartments: a use case diagram has none. What is no
+// classifier (a vertex of a state machine, J105) is drawn by its outline and has none either.
 const uml = computed(() => details.value.uml)
-const compartments = computed(() => uml.value.metaclass !== '' && uml.value.metaclass !== 'Actor' && uml.value.metaclass !== 'UseCase')
+const compartments = computed(() => isClassifier(uml.value.metaclass) && uml.value.metaclass !== 'Actor' && uml.value.metaclass !== 'UseCase')
 watch(
   () => uml.value.metaclass,
   (metaclass) => {
-    if (metaclass === '') return
+    if (!isClassifier(metaclass)) return
     details.value.shape = metaclass === 'UseCase' && hasShape.value ? 'circle' : ''
     if (!compartments.value) return
     if (metaclass === 'Enumeration' && uml.value.literals.length === 0) uml.value.literals.push('')
@@ -125,13 +126,17 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
       <select v-model="uml.metaclass" aria-label="UML" title="What it is in UML" class="form-select min-w-0 flex-1">
         <option value="">Not UML</option>
         <option v-for="metaclass in UML_CLASSIFIERS" :key="metaclass" :value="metaclass">{{ CLASSIFIER_LABEL[metaclass] }}</option>
+        <option v-for="metaclass in UML_STATE_VERTICES" :key="metaclass" :value="metaclass">{{ VERTEX_LABEL[metaclass] }}</option>
       </select>
-      <label v-if="uml.metaclass" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
+      <select v-if="uml.metaclass === 'Pseudostate'" v-model="uml.kind" aria-label="Pseudostate kind" class="form-select min-w-0 flex-1">
+        <option v-for="kind in PSEUDOSTATE_KINDS" :key="kind" :value="kind">{{ PSEUDOSTATE_LABEL[kind] }}</option>
+      </select>
+      <label v-if="isClassifier(uml.metaclass)" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
         <input v-model="uml.isAbstract" type="checkbox" class="accent-primary size-4" />
         Abstract
       </label>
     </div>
-    <template v-if="uml.metaclass">
+    <template v-if="isClassifier(uml.metaclass)">
       <input
         v-model="uml.stereotypes"
         aria-label="Stereotypes"

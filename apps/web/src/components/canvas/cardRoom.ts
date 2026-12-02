@@ -1,4 +1,4 @@
-import { CARD, STICKY_NOTE, printAttribute, printOperation } from '@drillgram/model'
+import { CARD, STICKY_NOTE, printAttribute, printOperation, vertexSize } from '@drillgram/model'
 import type { BoxShape, ElementKind, Size, TableColumn, UmlElement } from '@drillgram/model'
 import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
@@ -36,6 +36,9 @@ export interface CardText {
 export function cardRoom(card: CardText): Size {
   // A sticky note keeps its size; longer text scrolls in it (J69).
   if (card.shape === 'stickyNote') return STICKY_NOTE
+  // A pseudostate or a final state (J105) is its sign, small, its name not shown.
+  const sign = vertexSize(card.uml)
+  if (sign) return sign
   if (typeof document === 'undefined') return CARD
   if (card.shape !== 'table' && !isUml(card) && !card.description) return CARD
   const probe = probeFor(card, CARD)
@@ -51,7 +54,7 @@ export function cardRoom(card: CardText): Size {
  * at most: longer text scrolls). A sticky note's text scrolls in it, so a note fits any size.
  */
 export function cardFits(card: CardText, size: Size): boolean {
-  if (card.shape === 'stickyNote' || typeof document === 'undefined') return true
+  if (card.shape === 'stickyNote' || vertexSize(card.uml) || typeof document === 'undefined') return true
   const probe = probeFor(card, size)
   document.body.append(probe.box)
   const cut = (part: HTMLElement | undefined) =>
@@ -75,7 +78,7 @@ interface Probe {
   type?: HTMLElement
 }
 
-/** Whether a card is drawn as a UML classifier: it has UML data and no outline of its own, and is no person that is an actor. */
+/** Whether a card is drawn as a UML classifier: a classifier with no outline of its own, and no person that is an actor. */
 const isUml = (card: CardText): card is CardText & { uml: UmlElement } => drawnAsClassifier(card)
 
 function probeFor(card: CardText, size: Size): Probe {

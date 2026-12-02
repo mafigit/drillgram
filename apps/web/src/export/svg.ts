@@ -1,5 +1,5 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, printAttribute, printOperation } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, printAttribute, printOperation, vertexSize } from '@drillgram/model'
 import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
@@ -495,7 +495,7 @@ function card(card: SceneCard, options: SvgOptions): string {
   const iconsRoom = icons.length > 0 && !iconNode ? icons.length * CARD.iconStep + 14 : 0
   const parts: string[] = [
     outline
-      ? `<g transform="translate(${n(card.x + 0.5)} ${n(card.y + 0.5)})">${outline.look === 'none' ? '' : `<path d="${outline.outline}" fill="${outline.look === 'solid' ? COLOURS.border : fill}" stroke="${outline.look === 'ground' || isNote ? 'none' : stroke}"/>`}${outline.lines.map((line) => `<path d="${line}" fill="none" stroke="${stroke}"/>`).join('')}</g>`
+      ? `<g transform="translate(${n(card.x + 0.5)} ${n(card.y + 0.5)})">${outline.look === 'none' ? '' : `<path d="${outline.outline}" fill="${outline.look === 'solid' ? COLOURS.border : fill}" stroke="${outline.look === 'ground' || isNote ? 'none' : stroke}"/>`}${outline.lines.map((line) => `<path d="${line}" fill="none" stroke="${stroke}"/>`).join('')}${(outline.filled ?? []).map((dot) => `<path d="${dot}" fill="${COLOURS['muted-foreground']}" stroke="none"/>`).join('')}</g>`
       : `<rect x="${n(card.x + 0.5)}" y="${n(card.y + 0.5)}" width="${n(card.width - 1)}" height="${n(card.height - 1)}" rx="${CARD.radius}" fill="${fill}" stroke="${COLOURS.border}"/>`,
   ]
   if (card.stuckOn !== undefined) parts.push(`<circle data-pin="" cx="${n(card.x + card.width / 2)}" cy="${n(card.y + 2)}" r="8" fill="${COLOURS['note-pin']}"/>`)
@@ -508,6 +508,8 @@ function card(card: SceneCard, options: SvgOptions): string {
     )
   }
 
+  // A pseudostate or a final state (J105) is its sign alone, as on the canvas.
+  if (vertexSize(card.uml)) return `<g>${parts.join('')}</g>`
   const name = wrap(card.name, Math.max(inner - 2 * iconsRoom, 20), 2, FONT.name, measure)
   const nameHeight = Math.max(name.length, 1) * CARD.nameLine
   // The description is Markdown; a picture has nothing but text for it, so it is drawn as plain
@@ -743,6 +745,7 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
   Dependency: { dashed: true, end: 'arrow' },
   Include: { dashed: true, end: 'arrow' },
   Extend: { dashed: true, end: 'arrow' },
+  Transition: { end: 'arrow' },
 }
 
 /** An entry's sign, 20 px wide, its top-left corner at x, y: drawn as the canvas key draws it. */
@@ -809,6 +812,7 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
         `<g transform="translate(${n(x)} ${n(y + 2)})" stroke="${ink}" stroke-width="1.2" stroke-linejoin="round">`,
         look === 'none' ? '' : `<path d="${drawing.outline}" fill="${look === 'solid' ? ink : 'none'}"${look === 'ground' ? ' stroke="none"' : ''}/>`,
         ...drawing.lines.map((line) => `<path d="${line}" fill="none"/>`),
+        ...(drawing.filled ?? []).map((dot) => `<path d="${dot}" fill="${ink}" stroke="none"/>`),
         '</g>',
       ].join('')
     }

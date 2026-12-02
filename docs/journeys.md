@@ -2693,6 +2693,45 @@ slanted, the triangles, diamonds, arrows and crosses at the ends with the multip
 roles beside them, a realization and a dependency dashed, and the UML entries of the key.
 
 
+## J105 A UML state machine diagram
+
+Test: `apps/web/e2e/j105-uml-state-machine.spec.ts`
+
+1. Open the app, press "Notation" beside the tabs and pick "UML state machine diagram". Open
+   "Add shape".
+2. From the library "UML state" add the initial pseudostate "Start", the states "Idle" and
+   "Running" and the final state "Done".
+3. Connect "Start" to "Idle" and pick "Transition" under "UML relationship". Connect "Idle" to
+   "Running" as a transition with the trigger "start", and "Running" to "Done" with the trigger
+   "stop" and the effect "save()".
+4. Drag the handle of "Idle" out of the card and back onto it: a transition with the trigger
+   "tick" and the guard "ready". Double-click its label and change the guard to "ready && armed".
+5. Open "Running", add the states "Fetching" and "Playing", and put each in a frame of its own:
+   "Network" and "Sound". Go back to the Overview.
+6. Reload, export the diagram as Mermaid and as PlantUML, add the empty view "Read back", import
+   the Mermaid file and open the new "Running".
+
+Expected: the notation opens "Add shape" on the library "UML state": State, Initial, Final
+state, Choice, Fork, Join, Shallow history, Deep history, Entry point, Exit point and Terminate,
+each a box with `uml` data (UML 4/15). A pseudostate is drawn as UML draws it, on a small card:
+the initial one a filled circle, a choice a diamond, fork and join a bar, a final state a bull's
+eye, a history an H (H\* when deep) in a circle, an entry point a small circle, an exit point one
+with a cross, a terminate a cross. A transition's form has a field each for its trigger, its
+guard and its effect, and its line says them as UML writes them (`tick [ready] / count()`), with
+an open arrow at the state it leads to; one part changes without the others. A card connected
+with itself (a self-transition) has a line that loops out of a free corner of the card and back
+(the layout engine's `route`). The key lists "Initial state", "Final state" and "Transition:
+trigger [guard] / effect". A composite state opens like any box onto a view drawn as a state
+machine; its regions are the frames on that view. All is kept over a reload. Mermaid writes a
+`stateDiagram-v2`: the initial and final states as `[*]` of their region, a composite state as
+a block around its regions split by `--`, each transition with its label after a colon
+(`Idle --> Idle : tick [ready && armed]`); PlantUML writes the same as its state diagram, the
+pseudostates Mermaid has no words for with PlantUML's stereotypes. Imported, the Mermaid text
+gives the same states, transitions and the self-transition, and two frames inside "Running"
+(named "Region 1" and "Region 2": Mermaid has no names for regions). An agent does the same
+through MCP (J7): `uml` on `add_box` and `add_relationship` with the vertices and the parts of
+a transition, and `add_region`.
+
 ## J107 A UML sequence diagram
 
 Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`

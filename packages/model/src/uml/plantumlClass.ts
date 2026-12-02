@@ -80,6 +80,8 @@ function arrow(uml: UmlConnection | undefined): string {
     case 'Include':
     case 'Extend':
       return '..>'
+    case 'Transition':
+      return '-->'
     case 'Association':
       return `${associationEnd(uml.source, 'source')}--${associationEnd(uml.target, 'target')}`
   }

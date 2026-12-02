@@ -15,6 +15,15 @@ the third (J104) the use case diagram.
   well formed (`umlElementProblem`, `umlConnectionProblem`), as it does for a table's columns. A
   multiplicity is kept as written; one that does not parse or makes no sense (`5..2`), a cycle of
   generalizations, an abstract operation in a concrete class: those are hints (UML 2/15, below).
+- **One list of metaclasses for each side.** A box's metaclass is one of `UML_METACLASSES`: the
+  classifiers (`UML_CLASSIFIERS`, `isClassifier`: drawn with compartments, written as classes),
+  then what each diagram brings from a file of its own (a state machine's vertices, `state.ts`).
+  A connection's is one of `UML_CONNECTION_METACLASSES`: the relationships (`UML_RELATIONSHIPS`),
+  then each diagram's own (a transition). `CONNECTION_PARTS` says which parts each connection
+  metaclass has (ends, an extension point, a trigger, a guard, an effect): `tidyUmlConnection`
+  keeps those and drops the rest, `umlConnectionProblem` checks the form of whatever is there. A
+  slice adds its metaclasses there and its parts to the table; nothing else asks which metaclass
+  a connection is to know what it keeps.
 - **A notation is a hint.** `View.notation` (`VIEW_NOTATIONS`) picks the library "Add shape"
   opens on (`NOTATION_LIBRARY`) and the export's dialect (Mermaid writes a `classDiagram` for
   `umlClass`, PlantUML its class diagram). It never limits what a view holds. UML's hints follow
@@ -64,6 +73,10 @@ the third (J104) the use case diagram.
 | Where its heads, rows, activations and fragments stand | `uml/interactionLayout.ts` |
 | Its Mermaid (both ways), PlantUML and D2 | `uml/mermaidSequence.ts`, `uml/plantumlSequence.ts`, `uml/d2Sequence.ts` |
 | On the canvas, beside it, in the picture | `canvas/InteractionLayer.vue`, `InteractionPanel.vue`, `export/interactionSvg.ts` |
+| A state machine's vertices, their signs and sizes, a transition's parts and label (J105) | `uml/state.ts` |
+| A view's state machine nested, its regions; the tree the text formats write | `uml/stateView.ts`, `uml/stateTree.ts` |
+| Mermaid `stateDiagram-v2` both ways; PlantUML's state diagram | `uml/mermaidState.ts`, `uml/plantumlState.ts` |
+| The library "UML state", the new outlines, the fields of a transition | `canvas/kinds.ts`, `canvas/shapes.ts` (`STATE_SHAPES`), `canvas/ConnectionEdge.vue` |
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
 drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.
@@ -90,6 +103,30 @@ drawn; the metamodel keeps it on the other member end, so the XMI export moves i
   with no association to a use case; an association between two actors or two use cases; an
   include or an extend that does not join two use cases; an extension point on what is no
   extend.
+
+## The state machine diagram (J105)
+
+- **Vertices are boxes.** `State`, `FinalState` and `Pseudostate` (with its `kind`: initial,
+  choice, fork, join, shallow and deep history, entry and exit point, terminate) are metaclasses
+  of `uml` beside the classifiers (`UML_METACLASSES`), but no classifiers (`isClassifier`): no
+  compartments. A pseudostate and a final state
+  are drawn by their outline (`vertexShape`; the initial one reuses `filledCircle`, a choice
+  `diamond`) on a small card (`vertexSize`), their name read out, not shown.
+- **A transition** is a connection metaclass beside the relationships (`UML_TRANSITIONS` in
+  `UML_CONNECTION_METACLASSES`) whose parts are `trigger`, `guard` and `effect`, no ends
+  (`CONNECTION_PARTS`). Its
+  label is what they say, `trigger [guard] / effect` (`transitionLabel`): the model writes it
+  when the parts change, and reads the parts from a label (`parseTransitionLabel`).
+- **A self-transition** is a connection from a card to itself: `connectable` allows it on any
+  view but a flow and a sequence diagram; the line is drawn by leaving the card and coming back onto it (the card takes
+  the drop only then), and the layout engine loops it out of a free corner (`route` in
+  `api.rs`).
+- **A composite state** is a state with states inside it: it opens like any box, onto a view
+  with the notation `umlState`. Its **regions** are the frames on that view (`add_region` for
+  an agent); a frame in a frame belongs to its top one's region.
+- **Written nested.** Mermaid and PlantUML write the states inside each composite state from the
+  view inside it (`stateDiagramOfView`; `DiagramElement.region`), `[*]` for the initial and
+  final states of a region; D2 and the pictures write the view as it is drawn.
 
 ## XMI
 

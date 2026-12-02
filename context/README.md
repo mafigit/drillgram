@@ -293,6 +293,20 @@ Project started 2026-11-03.
   writes any view but a flow as a UML model, C4's kinds as stereotypes (J108, issue #36). Not yet:
   the SVG and PNG draw a classifier as a plain card and the line with no ends; D2 and PlantUML
   write no class diagram; Mermaid has no role names.
+- UML state machine diagram (J105, 2026-12-02; UML 4/15, [uml](../docs/agents/uml.md)): the
+  notation "UML state machine diagram" opens "Add shape" on the library "UML state": State,
+  the pseudostates (Initial, Choice, Fork, Join, Shallow and Deep history, Entry and Exit
+  point, Terminate) and Final state. A pseudostate and a final state are their sign alone, on a
+  small card (40 by 40, a fork or join bar 120 by 20) with the name read out but not shown; the
+  initial one is the filled circle and a choice the diamond of other libraries. A transition is
+  a UML relationship with a trigger, a guard and an effect, each a field of the line's form; its
+  label is what they say (`trigger [guard] / effect`). A card can be connected with itself (a
+  self-transition): drag its handle out of the card and back onto it; the engine loops the line
+  out of a free corner. A state opens onto a view drawn as a state machine; its frames are its
+  regions (`add_region` for agents). Mermaid writes and reads a `stateDiagram-v2` with the
+  states inside their composite states; PlantUML writes the state diagram. Not yet: hints of
+  the state machine's rules; Mermaid has no words for regions' names and for the history,
+  entry, exit and terminate pseudostates (they come back as states).
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that

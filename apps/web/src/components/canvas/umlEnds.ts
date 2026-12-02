@@ -24,7 +24,7 @@ export interface DrawnEnd {
 /** The mark at one end of a relationship. */
 export function endMark(uml: UmlConnection, side: 'source' | 'target'): EndMark {
   if (side === 'target' && (uml.metaclass === 'Generalization' || uml.metaclass === 'Realization')) return 'triangle'
-  if (side === 'target' && (uml.metaclass === 'Dependency' || uml.metaclass === 'Include' || uml.metaclass === 'Extend')) return 'arrow'
+  if (side === 'target' && (uml.metaclass === 'Dependency' || uml.metaclass === 'Include' || uml.metaclass === 'Extend' || uml.metaclass === 'Transition')) return 'arrow'
   if (uml.metaclass !== 'Association') return 'none'
   const end: UmlEnd | undefined = uml[side]
   if (end?.aggregation === 'composite') return 'filled-diamond'

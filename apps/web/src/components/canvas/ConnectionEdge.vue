@@ -57,6 +57,13 @@ const course = computed<{ points: Point[]; labelAt?: Point } | undefined>(() => 
   const [fromShape, toShape] = [shapeOf(source.value), shapeOf(target.value)]
   const route = props.data?.route
   const cards = [placed(source.value), placed(target.value)] as const
+  // A card connected with itself (J105) loops out of its bottom right corner and back, as the
+  // engine lays it where that is free, until the engine has laid it.
+  if (props.source === props.target && !(route && joins(route, ...cards))) {
+    const { x, y, width, height } = from
+    const [right, bottom] = [x + width, y + height]
+    return { points: [{ x: right, y: bottom - 20 }, { x: right + 24, y: bottom - 20 }, { x: right + 24, y: bottom + 24 }, { x: right - 20, y: bottom + 24 }, { x: right - 20, y: bottom }] }
+  }
   if (route && joins(route, ...cards)) {
     const points = toOutlines(route, { ...cards[0], shape: fromShape }, { ...cards[1], shape: toShape })
     const corner = props.data?.labelAt
@@ -169,6 +176,14 @@ const formStyle = computed(() => {
       >
         <!-- On a narrow screen the technology goes to a line of its own. -->
         <div class="flex flex-wrap gap-1">
+        <!-- A transition of a state machine (J105) says its trigger, guard and effect, each in a
+             field of its own: its line says them as UML writes them. -->
+        <template v-if="actions.labelKind.value === 'Transition'">
+          <Input v-model="actions.newEnds.value.trigger" v-focus aria-label="Trigger" placeholder="Trigger, e.g. tick" title="The event that fires it" class="h-8 w-28 grow" />
+          <Input v-model="actions.newEnds.value.guard" aria-label="Guard" placeholder="[Guard]" title="What must hold for it to fire" class="h-8 w-28 grow" />
+          <Input v-model="actions.newEnds.value.effect" aria-label="Effect" placeholder="/ Effect" title="What it does when it fires" class="h-8 w-28 grow" />
+        </template>
+        <template v-else>
         <Input
           v-model="actions.newLabel.value"
           v-focus
@@ -182,6 +197,7 @@ const formStyle = computed(() => {
           placeholder="How? e.g. HTTPS"
           class="h-8 w-32 grow"
         />
+        </template>
         <Button
           type="button"
           variant="ghost"

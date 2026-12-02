@@ -106,3 +106,26 @@ describe('textOf as XMI (issue #36)', () => {
     expect(() => textOf(diagram, 'xmi', sequence)).toThrow('XMI is not written for a flow yet')
   })
 })
+
+describe('textOf a UML state machine (J105)', () => {
+  const flat: Diagram = {
+    level: 'context',
+    notation: 'umlState',
+    elements: [
+      { id: 'Idle', kind: 'box', name: 'Idle', uml: { metaclass: 'State' } },
+      { id: 'Running', kind: 'box', name: 'Running', uml: { metaclass: 'State' } },
+    ],
+    relationships: [{ from: 'Idle', to: 'Idle', label: 'tick', uml: { metaclass: 'Transition', trigger: 'tick' } }],
+  }
+  /** The same with the states inside the composite one, as Mermaid and PlantUML write it. */
+  const states: Diagram = { ...flat, elements: [...flat.elements, { id: 'Fetching', kind: 'box', name: 'Fetching', inside: 'Running', uml: { metaclass: 'State' } }] }
+
+  it('writes the state machine with its composite states in Mermaid and PlantUML', () => {
+    expect(textOf(flat, 'mermaid', undefined, undefined, states)).toBe('stateDiagram-v2\n  Idle\n  state Running {\n    Fetching\n  }\n  Idle --> Idle : tick\n')
+    expect(textOf(flat, 'plantuml', undefined, undefined, states)).toContain('state Running {\n  state Fetching\n}\n')
+  })
+
+  it('writes the cards of the view in D2', () => {
+    expect(textOf(flat, 'd2', undefined, undefined, states)).not.toContain('Fetching')
+  })
+})

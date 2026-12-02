@@ -23,6 +23,8 @@ const props = defineProps<{
   sequence?: () => FlowSequence | undefined
   /** The open diagram as C4's deployment diagram (J91), when it is one: Mermaid writes that. */
   deployment?: () => Diagram | undefined
+  /** The open diagram as a UML state machine (J105), its composite states with their states: Mermaid and PlantUML write that. */
+  states?: () => Diagram | undefined
   /** The open diagram is a flow: the menu says that its text is a sequence diagram. */
   flow?: boolean
   /** The open view is drawn in a UML notation PlantUML is written for (issue #41): the menu offers it. */
@@ -36,7 +38,7 @@ async function run(format: ExportFormat) {
   if (working.value) return
   working.value = true
   try {
-    await exportDiagram({ scene: props.scene(), diagram: props.diagram(), sequence: props.sequence?.(), deployment: props.deployment?.(), viewer: props.viewer() }, format)
+    await exportDiagram({ scene: props.scene(), diagram: props.diagram(), sequence: props.sequence?.(), deployment: props.deployment?.(), states: props.states?.(), viewer: props.viewer() }, format)
   } catch (error) {
     console.warn('The diagram could not be exported:', error)
     const reason = error instanceof Error && error.name === 'DiagramFormatError' ? ` ${error.message}.` : ' Try again.'

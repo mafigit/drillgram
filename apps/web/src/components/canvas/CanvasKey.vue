@@ -46,6 +46,7 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
   Dependency: { dashed: true, end: 'arrow' },
   Include: { dashed: true, end: 'arrow' },
   Extend: { dashed: true, end: 'arrow' },
+  Transition: { end: 'arrow' },
 }
 
 /** A shape's outline, small, as the card draws it. */
@@ -203,6 +204,7 @@ function cancel() {
                 stroke-linejoin="round"
               />
               <path v-for="(line, i) in outline(entry.sign).lines" :key="i" :d="line" fill="none" stroke="currentColor" stroke-width="1.2" />
+              <path v-for="(dot, i) in outline(entry.sign).filled ?? []" :key="`dot-${i}`" :d="dot" fill="currentColor" stroke="none" />
             </svg>
             <img v-else-if="entry.sign.type === 'icon'" :src="iconUrl(entry.sign.name)" :alt="entry.sign.title" class="size-4.5 object-contain" />
             <span v-else-if="entry.sign.type === 'instances'" class="font-mono text-[10px] font-semibold">x{{ entry.sign.count }}</span>

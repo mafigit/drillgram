@@ -30,7 +30,9 @@ describe('the shapes of a use case diagram', () => {
 
 describe('an include and an extend in the form of a connection', () => {
   it('are offered after the kinds of a class diagram', () => {
-    expect(RELATIONSHIP_KINDS.slice(-2)).toEqual(['Include', 'Extend'])
+    // Right after the class diagram's kinds; the kinds of the later diagrams (a transition) follow.
+    const afterClass = RELATIONSHIP_KINDS.indexOf('Dependency') + 1
+    expect(RELATIONSHIP_KINDS.slice(afterClass, afterClass + 2)).toEqual(['Include', 'Extend'])
     expect(relationshipKindOf({ metaclass: 'Include' })).toBe('Include')
   })
 

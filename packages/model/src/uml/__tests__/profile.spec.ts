@@ -163,6 +163,24 @@ describe('the profiles of a workspace', () => {
     expect(specializes('Nothing', 'Element')).toBe(false)
   })
 
+  it('knows the metaclasses of the later diagrams as UML 2.5.1 has them: a component and a node are classes, a port a property', () => {
+    expect(specializes('Component', 'Class')).toBe(true)
+    expect(specializes('ExecutionEnvironment', 'Node')).toBe(true)
+    expect(specializes('Node', 'Class')).toBe(true)
+    expect(specializes('Port', 'Property')).toBe(true)
+    expect(specializes('Artifact', 'Classifier')).toBe(true)
+    expect(specializes('Artifact', 'Class')).toBe(false)
+    expect(specializes('InstanceSpecification', 'PackageableElement')).toBe(true)
+    expect(specializes('Manifestation', 'Dependency')).toBe(true)
+    expect(specializes('CommunicationPath', 'Association')).toBe(true)
+    expect(specializes('Connector', 'Feature')).toBe(true)
+  })
+
+  it('knows every metaclass a box or a line can have as one a stereotype may extend: all but the box that stands for a metaclass, and a link (an instance of an association, no metaclass)', () => {
+    const own = [...UML_METACLASSES, ...UML_CONNECTION_METACLASSES].filter((metaclass) => metaclass !== 'Metaclass' && metaclass !== 'Link')
+    expect(own.filter((metaclass) => !specializes(metaclass, 'Element'))).toEqual([])
+  })
+
   it('says whether a tagged value fits the type of its tag', () => {
     expect(tagValueProblem({ name: 'rows', type: 'Integer' }, '12')).toBeUndefined()
     expect(tagValueProblem({ name: 'rows', type: 'Integer' }, 'many')).toContain('Integer')

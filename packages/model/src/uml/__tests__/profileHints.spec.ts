@@ -48,6 +48,36 @@ describe('the hints of a profile', () => {
     expect(spoken(withBox(ws, 'Payable', { metaclass: 'Interface', stereotypes: ['Entity'] }))).toEqual([])
   })
 
+  it('have nothing to say about a stereotype on a box of the later diagrams whose metaclass it extends, or a general of it', () => {
+    let ws = persistence()
+    const define = (stereotype: string, metaclass: string) => {
+      ws = applyEvent(ws, { type: 'stereotypeDefined', profile: 'Persistence', stereotype, extends: [metaclass] })
+    }
+    define('Service', 'Component')
+    define('Server', 'Node')
+    define('Endpoint', 'Property')
+    define('Bundle', 'Artifact')
+    define('Sample', 'InstanceSpecification')
+    define('Layer', 'Package')
+    // «Entity» extends Class: a component is a class too.
+    ws = withBox(ws, 'Orders', { metaclass: 'Component', stereotypes: ['Entity', 'Service'] })
+    ws = withBox(ws, 'JVM', { metaclass: 'ExecutionEnvironment', stereotypes: ['Server'] })
+    ws = withBox(ws, 'api', { metaclass: 'Port', stereotypes: ['Endpoint'] })
+    ws = withBox(ws, 'engine', { metaclass: 'Property', stereotypes: ['Endpoint'] })
+    ws = withBox(ws, 'shop.jar', { metaclass: 'Artifact', stereotypes: ['Bundle'] })
+    ws = withBox(ws, 'order1', { metaclass: 'InstanceSpecification', stereotypes: ['Sample'] })
+    ws = withBox(ws, 'Sales', { metaclass: 'Package', stereotypes: ['Layer'] })
+    expect(spoken(ws)).toEqual([])
+  })
+
+  it('still say when a stereotype of a later diagram is applied where it does not fit: a node is no component', () => {
+    const ws = applyEvent(persistence(), { type: 'stereotypeDefined', profile: 'Persistence', stereotype: 'Service', extends: ['Component'] })
+    const box = withBox(ws, 'Server', { metaclass: 'Node', stereotypes: ['Service'] })
+    expect(spoken(box)).toEqual([
+      "uml.stereotype-metaclass Server: Node 'Server' has the stereotype «Service», which extends Component only: UML applies a stereotype to an instance of a metaclass it extends",
+    ])
+  })
+
   it('say when a tagged value does not fit the type of its tag, or names no tag of the stereotype', () => {
     const ws = withBox(persistence(), 'Order', { metaclass: 'Class', stereotypes: ['Entity'], taggedValues: { Entity: { rows: 'many', colour: 'red' } } })
     expect(spoken(ws)).toEqual([

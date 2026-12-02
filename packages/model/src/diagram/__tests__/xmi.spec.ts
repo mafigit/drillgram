@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { DiagramFormatError, ELEMENT_KINDS, UML_CONNECTION_METACLASSES, UML_METACLASSES, diagramFormats, diagramWriters, getDiagramFormat, getDiagramWriter, xmiFormat } from '../../index'
-import type { Diagram, DiagramElement, ElementKind, Relationship, UmlElement } from '../../index'
+import { DiagramFormatError, ELEMENT_KINDS, UML_CONNECTION_METACLASSES, UML_METACLASSES, diagramFormats, diagramWriters, getDiagramFormat, getDiagramWriter, elementHas, xmiFormat } from '../../index'
+import type { Diagram, DiagramElement, ElementKind, Relationship, UmlElement, UmlElementPart } from '../../index'
 import { CONTRACT_DIAGRAMS } from '../contract'
 import { readXmi, xmiProblems } from '../../uml/testing/xmiSchema'
 import type { XmiFile, XmlElement } from '../../uml/testing/xmiSchema'
@@ -423,7 +423,18 @@ describe('XMI of any diagram', () => {
     const attribute = fc.record({ name: text, type: optional(type), visibility: optional(visibility), multiplicity: optional(multiplicity), defaultValue: optional(text), isStatic: flag, isReadOnly: flag, isDerived: flag }, { requiredKeys: ['name'] })
     const parameter = fc.record({ name: text, type: optional(type), direction: optional(fc.constantFrom('in', 'out', 'inout' as const)), multiplicity: optional(multiplicity), defaultValue: optional(text) }, { requiredKeys: ['name'] })
     const operation = fc.record({ name: text, parameters: optional(fc.array(parameter, { maxLength: 2 })), returnType: optional(type), visibility: optional(visibility), isStatic: flag, isAbstract: flag, isQuery: flag }, { requiredKeys: ['name'] })
-    // Every metaclass of a box, those of the later slices too (a pseudostate has its kind).
+    // Every metaclass of a box, those of the later slices too (a pseudostate has its kind), with the
+    // parts each slice gives it where its metaclass has them (`ELEMENT_PARTS`): a port's type and
+    // multiplicity, interfaces, an object's class and slots, a profile's application, tagged values.
+    const parts: Partial<Record<UmlElementPart, fc.Arbitrary<unknown>>> = {
+      classifier: text,
+      slots: fc.array(fc.record({ feature: text, value: optional(text) }, { requiredKeys: ['feature'] }), { maxLength: 2 }),
+      type: optional(type),
+      multiplicity,
+      provided: fc.uniqueArray(text, { maxLength: 2 }),
+      required: fc.uniqueArray(text, { maxLength: 2 }),
+      applied: fc.constant(true),
+    }
     const uml: fc.Arbitrary<UmlElement> = fc.record({
       metaclass: fc.constantFrom(...UML_METACLASSES),
       visibility: optional(visibility),
@@ -432,7 +443,14 @@ describe('XMI of any diagram', () => {
       attributes: optional(fc.array(attribute, { maxLength: 2 })),
       operations: optional(fc.array(operation, { maxLength: 2 })),
       literals: optional(fc.array(text, { maxLength: 2 })),
-    }, { requiredKeys: ['metaclass'] }).map((one) => (one.metaclass === 'Pseudostate' ? { ...one, kind: 'choice' as const } : one))
+      ...Object.fromEntries(Object.entries(parts).map(([part, arbitrary]) => [part, optional(arbitrary!)])),
+    }, { requiredKeys: ['metaclass'] }).map((one) => {
+      const kept = Object.fromEntries(Object.entries(one).filter(([part, value]) => value !== undefined && (!(part in parts) || elementHas(one.metaclass, part as UmlElementPart)))) as unknown as UmlElement
+      // The values of the tags of its first stereotype, as a profile gives them.
+      const first = kept.stereotypes?.[0]
+      const tagged = first === undefined ? kept : { ...kept, taggedValues: { [first]: { tag: 'value' } } }
+      return tagged.metaclass === 'Pseudostate' ? { ...tagged, kind: 'choice' as const } : tagged
+    })
     const kind = fc.constantFrom(...ELEMENT_KINDS)
     const element = (id: string): fc.Arbitrary<DiagramElement> =>
       fc.record({ kind, name: fc.string({ maxLength: 8 }), description: optional(fc.string({ minLength: 1, maxLength: 20 })), uml: optional(uml), technology: optional(word), external: optional(fc.constant(true)) }).map(({ kind, technology, ...rest }) => {
@@ -449,6 +467,7 @@ describe('XMI of any diagram', () => {
       uml: optional(fc.record({
         metaclass: fc.constantFrom(...UML_CONNECTION_METACLASSES), source: optional(end), target: optional(end),
         extensionPoint: optional(text), trigger: optional(text), guard: optional(text), effect: optional(text), interrupting: flag,
+        visibility: optional(fc.constantFrom('public', 'private' as const)), association: optional(text), kind: optional(fc.constantFrom('assembly', 'delegation' as const)),
       }, { requiredKeys: ['metaclass'] })),
     }).map((r) => Object.fromEntries(Object.entries(r).filter(([, value]) => value !== undefined)) as unknown as Relationship)
     return fc.record({

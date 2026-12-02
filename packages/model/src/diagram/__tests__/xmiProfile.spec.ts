@@ -129,6 +129,67 @@ describe('a profile in XMI', () => {
   })
 })
 
+describe('a profile applied to a package, in XMI (UML 9/15 with 15/15)', () => {
+  /** shop() with the package Sales, which applies Persistence by an «apply». */
+  function sales(): Workspace {
+    let ws = addObject(shop(), L, 'box', 'Sales', { uml: { metaclass: 'Package' } })
+    ws = applyEvent(ws, { type: 'connected', view: L, from: 'Sales', to: profileOf(ws).id, uml: { metaclass: 'ProfileApplication' } })
+    return ws
+  }
+
+  it('writes the package as a uml:Package that keeps the profile application of its «apply», as UML does', () => {
+    const ws = sales()
+    const text = write(ws)
+    expect(xmiProblems(text)).toEqual([])
+    const file = readXmi(text)
+    const pkg = node(file, 'Sales')
+    expect(pkg.attributes).toMatchObject({ 'xmi:type': 'uml:Package', name: 'Sales' })
+    expect(parts(pkg, 'profileApplication').map((one) => one.attributes)).toEqual([
+      { 'xmi:type': 'uml:ProfileApplication', 'xmi:id': `Sales.to.${profileOf(ws).id}`, appliedProfile: profileOf(ws).id },
+    ])
+  })
+
+  it('applies a stereotype that extends Package to a package by its base_Package', () => {
+    let ws = applyEvent(sales(), { type: 'stereotypeDefined', profile: 'Persistence', stereotype: 'Layer', extends: ['Package'], tags: [{ name: 'tier', type: 'Integer' }] })
+    ws = applyEvent(ws, { type: 'objectEdited', object: 'Sales', name: 'Sales', details: { uml: { metaclass: 'Package', stereotypes: ['Layer'], taggedValues: { Layer: { tier: '2' } } } } })
+    const text = write(ws)
+    expect(xmiProblems(text)).toEqual([])
+    expect(applied(readXmi(text), 'Sales')).toEqual([{ stereotype: 'Persistence:Layer', base_Package: 'Sales', tier: '2' }])
+  })
+
+  it('keeps an «apply» from what is no package a dependency, and a package with features a class', () => {
+    let ws = sales()
+    ws = applyEvent(ws, { type: 'objectEdited', object: 'Sales', name: 'Sales', details: { uml: { metaclass: 'Package', attributes: [{ name: 'region' }] } } })
+    const text = write(ws)
+    expect(xmiProblems(text)).toEqual([])
+    const file = readXmi(text)
+    expect(node(file, 'Sales').attributes['xmi:type']).toBe('uml:Class')
+    expect(node(file, `Sales.to.${profileOf(ws).id}`).attributes['xmi:type']).toBe('uml:Dependency')
+  })
+})
+
+describe('a stereotype on a box of the later diagrams, in XMI', () => {
+  it('stays valid on a component, a port, a part, a node, an artifact and an object, and keeps their tagged values', () => {
+    let ws = applyEvent(emptyWorkspace(), {
+      type: 'stereotypeDefined',
+      profile: 'Ops',
+      stereotype: 'Owned',
+      extends: ['Component', 'Port', 'Property', 'Node', 'Artifact', 'InstanceSpecification'],
+      tags: [{ name: 'team', type: 'String' }],
+    })
+    const owned = (team: string) => ({ stereotypes: ['Owned'], taggedValues: { Owned: { team } } })
+    ws = addObject(ws, L, 'box', 'Orders', { uml: { metaclass: 'Component', ...owned('checkout') } })
+    ws = addObject(ws, L, 'box', 'api', { uml: { metaclass: 'Port', ...owned('edge') } })
+    ws = addObject(ws, L, 'box', 'engine', { uml: { metaclass: 'Property', ...owned('core') } })
+    ws = addObject(ws, L, 'deploymentNode', 'Server', { uml: { metaclass: 'Node', ...owned('platform') } })
+    ws = addObject(ws, L, 'box', 'shop.jar', { uml: { metaclass: 'Artifact', ...owned('build') } })
+    ws = addObject(ws, L, 'box', 'order1', { uml: { metaclass: 'InstanceSpecification', classifier: 'Order', ...owned('sales') } })
+    const text = write(ws)
+    expect(xmiProblems(text)).toEqual([])
+    for (const team of ['checkout', 'edge', 'core', 'platform', 'build', 'sales']) expect(text).toContain(`"${team}"`)
+  })
+})
+
 describe('the metaclasses a stereotype extends, in XMI', () => {
   it('writes an extension of each metaclass of UML the profile knows valid, and one UML lacks as an import of Element under its name', () => {
     const metaclasses = [...Object.keys(UML_METACLASS_GENERALS), 'Klass']

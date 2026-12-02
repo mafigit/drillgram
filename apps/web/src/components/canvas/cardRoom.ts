@@ -4,7 +4,7 @@ import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
 import { cardType } from './kinds'
 import { boxShape } from './shapes'
-import { umlKeywords } from './umlForm'
+import { drawnAsClassifier, umlKeywords } from './umlForm'
 
 /** A card grows with its text up to this height, in canvas pixels; longer text scrolls inside it. */
 export const MAX_CARD_HEIGHT = 480
@@ -75,8 +75,8 @@ interface Probe {
   type?: HTMLElement
 }
 
-/** Whether a card is drawn as a UML classifier: it has UML data and no outline of its own. */
-const isUml = (card: CardText): card is CardText & { uml: UmlElement } => card.uml !== undefined && !card.shape
+/** Whether a card is drawn as a UML classifier: it has UML data and no outline of its own, and is no person that is an actor. */
+const isUml = (card: CardText): card is CardText & { uml: UmlElement } => drawnAsClassifier(card)
 
 function probeFor(card: CardText, size: Size): Probe {
   if (card.shape === 'table') return tableProbe(card, size)

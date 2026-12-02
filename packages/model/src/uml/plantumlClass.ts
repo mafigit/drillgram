@@ -3,6 +3,7 @@ import { printAttribute, printOperation } from './members'
 import { CLASSIFIER_KEYWORD } from './model'
 import type { UmlConnection, UmlElement, UmlEnd } from './model'
 import { plantumlName, plantumlNote, plantumlText } from './plantumlText'
+import { umlLineKeyword } from './useCase'
 
 // A UML class diagram in PlantUML (plantuml.com/class-diagram), written only (diagram/plantuml.ts):
 // what a view with the notation "UML class diagram" is written as.
@@ -76,6 +77,8 @@ function arrow(uml: UmlConnection | undefined): string {
     case 'Realization':
       return '..|>'
     case 'Dependency':
+    case 'Include':
+    case 'Extend':
       return '..>'
     case 'Association':
       return `${associationEnd(uml.source, 'source')}--${associationEnd(uml.target, 'target')}`
@@ -88,10 +91,15 @@ function endText(end: UmlEnd | undefined): string {
   return said.length > 0 ? `"${said.join('\\n')}"` : ''
 }
 
-function relationship(relationship: Relationship): string {
+/**
+ * A relationship as every PlantUML writer writes it: the ends, the arrow and the label, an
+ * include's or an extend's keyword first (UML 3/15).
+ */
+export function plantumlRelationship(relationship: Relationship): string {
   const { from, to, uml } = relationship
   const [left, right] = [endText(uml?.source), endText(uml?.target)]
-  const label = plantumlText([relationship.label ?? '', relationship.technology !== undefined ? `[${relationship.technology}]` : ''].filter(Boolean).join(' '))
+  const said = [umlLineKeyword(uml, ['<<', '>>']), relationship.label, relationship.technology !== undefined ? `[${relationship.technology}]` : undefined]
+  const label = plantumlText(said.filter(Boolean).join(' '))
   return `${from}${left ? ` ${left}` : ''} ${arrow(uml)} ${right ? `${right} ` : ''}${to}${label ? ` : ${label}` : ''}`
 }
 
@@ -102,6 +110,6 @@ export function plantumlClassDiagram(diagram: Diagram): string[] {
     'hide circle',
     'skinparam classAttributeIconSize 0',
     ...diagram.elements.flatMap(classifier),
-    ...diagram.relationships.filter((r) => r.from !== boundary && r.to !== boundary).map(relationship),
+    ...diagram.relationships.filter((r) => r.from !== boundary && r.to !== boundary).map(plantumlRelationship),
   ]
 }

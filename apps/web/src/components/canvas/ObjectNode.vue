@@ -14,7 +14,7 @@ import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
 import { cardType } from './kinds'
-import { umlKeywords } from './umlForm'
+import { drawnAsClassifier, umlKeywords } from './umlForm'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
 import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
 import type { ObjectNode } from './types'
@@ -99,8 +99,9 @@ const badge = computed(() => (isCode.value ? codeBadge(props.data.technology) : 
 // A UML classifier (J89), whatever its kind (a piece of code too): its keywords in guillemets
 // over its name, then its compartments, each under a line: literals, attributes, operations. A
 // static feature is underlined, an abstract one and an abstract classifier's name slanted. A box
-// drawn as another outline (a table, a cylinder) keeps that outline.
-const uml = computed(() => (!outline.value && !isTable.value && !isNote.value ? props.data.uml : undefined))
+// drawn as another outline (a table, a cylinder) keeps that outline, an actor that is a person
+// the person's look (UML 3/15).
+const uml = computed(() => (!outline.value && !isTable.value && !isNote.value && drawnAsClassifier(props.data) ? props.data.uml : undefined))
 const keywords = computed(() => (uml.value ? umlKeywords(uml.value).map((keyword) => `«${keyword}»`).join(' ') : ''))
 const slanted = computed(() => (isCode.value && isAbstractCode(props.data.technology)) || uml.value?.isAbstract === true)
 

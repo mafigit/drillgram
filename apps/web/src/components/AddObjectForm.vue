@@ -74,13 +74,16 @@ const isNote = computed(() => details.value.shape === 'stickyNote')
 
 // What it is in UML (J89): any box can be a class, an interface, whatever its kind (a piece of
 // code too, J46). Its compartments are written row by row; there is a row to type into. A UML
-// classifier is drawn as UML draws it: no outline of its own.
+// classifier is drawn as UML draws it: no outline of its own; a use case is an oval (UML 3/15).
+// An actor and a use case show no compartments: a use case diagram has none.
 const uml = computed(() => details.value.uml)
+const compartments = computed(() => uml.value.metaclass !== '' && uml.value.metaclass !== 'Actor' && uml.value.metaclass !== 'UseCase')
 watch(
   () => uml.value.metaclass,
   (metaclass) => {
     if (metaclass === '') return
-    details.value.shape = ''
+    details.value.shape = metaclass === 'UseCase' && hasShape.value ? 'circle' : ''
+    if (!compartments.value) return
     if (metaclass === 'Enumeration' && uml.value.literals.length === 0) uml.value.literals.push('')
     if (uml.value.attributes.length === 0) uml.value.attributes.push('')
     if (uml.value.operations.length === 0) uml.value.operations.push('')
@@ -137,8 +140,10 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
         class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
       />
       <UmlRowsField v-if="uml.metaclass === 'Enumeration'" v-model="uml.literals" label="Literals" row="Literal" placeholder="RED" @save="emit('add')" />
-      <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="emit('add')" />
-      <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="emit('add')" />
+      <template v-if="compartments">
+        <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="emit('add')" />
+        <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="emit('add')" />
+      </template>
     </template>
     <select v-if="hasShape && !isNote && !uml.metaclass" v-model="details.shape" aria-label="Shape" class="form-select">
       <option value="">Rectangle</option>

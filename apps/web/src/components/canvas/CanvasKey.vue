@@ -44,6 +44,8 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
   Generalization: { end: 'triangle' },
   Realization: { dashed: true, end: 'triangle' },
   Dependency: { dashed: true, end: 'arrow' },
+  Include: { dashed: true, end: 'arrow' },
+  Extend: { dashed: true, end: 'arrow' },
 }
 
 /** A shape's outline, small, as the card draws it. */

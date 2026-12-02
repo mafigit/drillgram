@@ -77,13 +77,16 @@ const umlBox = z.object({
   attributes: z.array(umlAttribute).max(100).optional(),
   operations: z.array(umlOperation).max(100).optional(),
   literals: z.array(umlText).max(200).optional(),
-}).describe('What the box is in UML: a classifier of a class diagram with its compartments. Independent of kind.')
+}).describe('What the box is in UML: a classifier of a class diagram with its compartments, or an Actor (drawn as a person when kind is person) '
+  + 'or a UseCase (give it shape circle: an oval). Independent of kind.')
 const umlEnd = z.object({
   multiplicity: multiplicity.optional(), role: umlText.optional(), navigable: z.boolean().optional(), aggregation: z.enum(UML_AGGREGATIONS).optional(),
 }).describe('An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole).')
 const umlRelationship = z.object({
-  metaclass: z.enum(UML_RELATIONSHIPS), source: umlEnd.optional(), target: umlEnd.optional(),
-}).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box.')
+  metaclass: z.enum(UML_RELATIONSHIPS), source: umlEnd.optional(), target: umlEnd.optional(), extensionPoint: umlText.optional(),
+}).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box. '
+  + 'Include points from the base use case to the included one, Extend from the extension to the extended use case, '
+  + 'optionally at its extensionPoint.')
 /** An example of the catalogue (J90), by its id. */
 const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
 const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
@@ -260,8 +263,9 @@ export const agentTools = {
     + 'collaboration (numbered lines between the boxes) or sequence (the boxes side by side with a lifeline each, the steps '
     + 'top to bottom, replies dashed).',
     z.object({ style: z.enum(FLOW_STYLES) })),
-  set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes '
-    + 'offered first and the dialect export_diagram writes (Mermaid and PlantUML: a class diagram), and never limits what the view holds.',
+  set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: '
+    + 'its subject is the box the view is inside, the use cases its parts, the actors outside) or none. A hint only: it picks the shapes '
+    + 'offered first and the dialect export_diagram writes (Mermaid: a class diagram; PlantUML: that diagram), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
     z.object({ view_id: id, name })),
@@ -287,7 +291,7 @@ export const agentTools = {
     + 'Fix them with add_box (kind container) or edit_box.',
     z.object({ box_id: id, text: z.string().min(1).max(200_000) }), 'read'),
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
-    + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram.',
+    + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram.',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
     + 'thread on a box names it (box_id); a resolved one says who resolved it.', z.object({}), 'read'),

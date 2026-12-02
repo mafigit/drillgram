@@ -3,8 +3,9 @@ import type { Point, UmlConnection, UmlEnd } from '@drillgram/model'
 // The ends of a UML relationship as UML draws them (J89): at the general end of a generalization
 // or realization a hollow triangle, at what a dependency depends on an open arrow, at the whole of
 // an aggregation a hollow diamond, of a composition a filled one, at a navigable end an open arrow
-// and at one that is not a cross. Beside each end its multiplicity on one side and its role on the
-// other. Drawn over the connector's last piece at that end, in the line's colour.
+// and at one that is not a cross; an include and an extend (UML 3/15) have an open arrow at the target,
+// as a dependency. Beside each end its multiplicity on one side and its role on the other. Drawn
+// over the connector's last piece at that end, in the line's colour.
 
 /** What stands at an end. */
 export type EndMark = 'none' | 'triangle' | 'arrow' | 'hollow-diamond' | 'filled-diamond' | 'cross'
@@ -23,7 +24,7 @@ export interface DrawnEnd {
 /** The mark at one end of a relationship. */
 export function endMark(uml: UmlConnection, side: 'source' | 'target'): EndMark {
   if (side === 'target' && (uml.metaclass === 'Generalization' || uml.metaclass === 'Realization')) return 'triangle'
-  if (side === 'target' && uml.metaclass === 'Dependency') return 'arrow'
+  if (side === 'target' && (uml.metaclass === 'Dependency' || uml.metaclass === 'Include' || uml.metaclass === 'Extend')) return 'arrow'
   if (uml.metaclass !== 'Association') return 'none'
   const end: UmlEnd | undefined = uml[side]
   if (end?.aggregation === 'composite') return 'filled-diamond'
@@ -31,6 +32,11 @@ export function endMark(uml: UmlConnection, side: 'source' | 'target'): EndMark 
   if (end?.navigable === true) return 'arrow'
   if (end?.navigable === false) return 'cross'
   return 'none'
+}
+
+/** Whether a relationship is drawn dashed for what it is in UML: a realization, a dependency, an include, an extend. */
+export function umlDashed(uml: UmlConnection | undefined): boolean {
+  return uml?.metaclass === 'Realization' || uml?.metaclass === 'Dependency' || uml?.metaclass === 'Include' || uml?.metaclass === 'Extend'
 }
 
 const r = (n: number) => Math.round(n * 10) / 10

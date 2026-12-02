@@ -1,5 +1,5 @@
 import { CLASSIFIER_KEYWORD, isOperationText, parseAttribute, parseOperation, printAttribute, printOperation } from '@drillgram/model'
-import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlOperation } from '@drillgram/model'
+import type { BoxShape, ElementKind, UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlOperation } from '@drillgram/model'
 
 // What a box is in UML as its form holds it (AddObjectForm.vue, UmlMembersField.vue): every
 // feature a line of text as UML writes it, a row each, as the columns of a table are (J56).
@@ -21,6 +21,19 @@ export const CLASSIFIER_LABEL: Record<UmlClassifier, string> = {
   Interface: 'Interface',
   Enumeration: 'Enumeration',
   DataType: 'Data Type',
+  Actor: 'Actor',
+  UseCase: 'Use Case',
+}
+
+/**
+ * Whether a card is drawn as a classifier, with its compartments: a box that is something in UML
+ * and has no outline of its own. An actor that is a person keeps the person's look, a use case
+ * its oval (the shape `circle`, UML 3/15); an actor on any other box is a classifier with the
+ * keyword «actor», as UML draws it too.
+ */
+export function drawnAsClassifier(card: { kind: ElementKind; shape?: BoxShape | ''; uml?: UmlElement }): boolean {
+  if (!card.uml || card.shape) return false
+  return !(card.uml.metaclass === 'Actor' && card.kind === 'person')
 }
 
 export function emptyUmlForm(metaclass: UmlClassifier | '' = ''): UmlForm {
@@ -69,7 +82,7 @@ export function umlKeywords(uml: UmlElement): string[] {
 }
 
 /** The kinds of UML relationship the form of a connection offers: aggregation and composition are associations with a diamond. */
-export const RELATIONSHIP_KINDS = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency'] as const
+export const RELATIONSHIP_KINDS = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency', 'Include', 'Extend'] as const
 export type RelationshipKind = (typeof RELATIONSHIP_KINDS)[number]
 
 /** What kind of UML relationship a connection is, as its form offers it; `''` none. */
@@ -92,6 +105,8 @@ export interface EndsForm {
   /** Not given: the end keeps what it said. */
   sourceNavigable?: Navigability
   targetNavigable?: Navigability
+  /** An extend's extension point (UML 3/15); not given: an extend keeps the one it had. */
+  extensionPoint?: string
 }
 
 const navigabilityOf = (end: UmlEnd | undefined): Navigability => (end?.navigable === true ? 'yes' : end?.navigable === false ? 'no' : '')
@@ -104,6 +119,7 @@ export function endsFormOf(uml: UmlConnection | undefined): EndsForm {
     targetRole: uml?.target?.role ?? '',
     sourceNavigable: navigabilityOf(uml?.source),
     targetNavigable: navigabilityOf(uml?.target),
+    extensionPoint: uml?.extensionPoint ?? '',
   }
 }
 
@@ -131,7 +147,8 @@ export function umlOfKind(kind: RelationshipKind | '', ends: EndsForm, before?: 
   if ((kind === 'Aggregation' || kind === 'Composition') && !same) {
     return { metaclass: 'Association', source: { ...source, aggregation: kind === 'Composition' ? 'composite' : 'shared' }, target }
   }
-  return { metaclass: kind === 'Aggregation' || kind === 'Composition' ? 'Association' : kind, source, target }
+  const point = kind === 'Extend' ? (ends.extensionPoint ?? before?.extensionPoint ?? '').trim() : ''
+  return { metaclass: kind === 'Aggregation' || kind === 'Composition' ? 'Association' : kind, source, target, ...(point && { extensionPoint: point }) }
 }
 
 /** What the form of a connection offers for each end's navigability (issue #41). */

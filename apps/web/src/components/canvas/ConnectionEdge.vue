@@ -17,7 +17,7 @@ import { joins, routePath } from './routePath'
 import { CANVAS_ACTIONS, CANVAS_DRAG, hintsLabel } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
 import { NAVIGABILITY, RELATIONSHIP_KINDS } from './umlForm'
-import { umlEnds } from './umlEnds'
+import { umlDashed, umlEnds } from './umlEnds'
 
 // A connector runs along the route the layout engine laid for it, around the cards. While one of
 // its cards is dragged, that is the route to the place the card would land on: the connector
@@ -77,8 +77,8 @@ const line = computed(() => {
 
 /** The ends of a UML relationship (J89), as UML draws them: a mark at each, its multiplicity and role beside it. */
 const ends = computed(() => (props.data?.uml && course.value ? umlEnds(props.data.uml, course.value.points) : []))
-/** A realization and a dependency are dashed, whatever style the line has besides (J85). */
-const dashes = computed(() => (props.data?.line ? LINE_DASHES[props.data.line] : props.data?.uml?.metaclass === 'Realization' || props.data?.uml?.metaclass === 'Dependency' ? LINE_DASHES.dashed : undefined))
+/** A realization, a dependency, an include and an extend are dashed, unless the line has a style of its own (J85). */
+const dashes = computed(() => (props.data?.line ? LINE_DASHES[props.data.line] : umlDashed(props.data?.uml) ? LINE_DASHES.dashed : undefined))
 
 /** Where the marker of its hints stands (J87): left of the label, or where a label would be. */
 const hintAt = computed(() => {
@@ -236,6 +236,15 @@ const formStyle = computed(() => {
               <option v-for="choice in NAVIGABILITY" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
             </select>
           </template>
+          <!-- Where an extend extends its use case (UML 3/15): saved with the label, shown after «extend». -->
+          <Input
+            v-if="actions.labelKind.value === 'Extend'"
+            v-model="actions.newEnds.value.extensionPoint"
+            aria-label="Extension point"
+            placeholder="Extension point"
+            title="Where it extends the use case, e.g. Discount"
+            class="h-7 w-32 px-1.5 text-xs"
+          />
         </div>
         <!-- The style of the line (J85): solid, dashed or dotted; a press draws it so at once. -->
         <div role="radiogroup" aria-label="Line" class="flex items-center gap-1 px-1 pb-0.5">

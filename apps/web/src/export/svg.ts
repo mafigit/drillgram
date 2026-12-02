@@ -6,8 +6,8 @@ import { KIND_LABEL, cardType } from '../components/canvas/kinds'
 import { LINE_DASHES } from '../components/canvas/lineStyles'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shapes'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
-import { umlEnds } from '../components/canvas/umlEnds'
-import { umlKeywords } from '../components/canvas/umlForm'
+import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
+import { drawnAsClassifier, umlKeywords } from '../components/canvas/umlForm'
 import { COLOURS } from './palette'
 import { keyList } from './key'
 import type { DiagramKey, KeySign, UmlKeyRelationship } from './key'
@@ -464,8 +464,8 @@ function tableCard(card: SceneCard, options: SvgOptions): string {
 }
 
 function card(card: SceneCard, options: SvgOptions): string {
-  // A classifier (issue #41), as the canvas draws it: unless it has an outline of its own.
-  if (card.uml && !card.shape) return umlCard(card as SceneCard & { uml: UmlElement }, options)
+  // A classifier (issue #41), as the canvas draws it: unless it has an outline of its own or is a person that is an actor.
+  if (drawnAsClassifier(card)) return umlCard(card as SceneCard & { uml: UmlElement }, options)
   if (card.kind === 'code') return codeCard(card, options)
   if (card.shape === 'table') return tableCard(card, options)
   const { measure } = options
@@ -614,8 +614,8 @@ function connector(connector: SceneConnector, measure: SvgOptions['measure']): s
   const colour = connector.toFrame ? COLOURS.destructive : connector.colour ? LINE_COLOUR_HEX[connector.colour] : COLOURS['muted-foreground']
   const marker = connector.toFrame ? 'arrow-to-frame' : connector.colour ? `arrow-${connector.colour}` : 'arrow'
   const { uml } = connector
-  // A realization and a dependency are dashed, as on the canvas (ConnectionEdge.vue).
-  const style = connector.line ?? (uml?.metaclass === 'Realization' || uml?.metaclass === 'Dependency' ? 'dashed' : undefined)
+  // A realization, a dependency, an include and an extend are dashed, as on the canvas (ConnectionEdge.vue).
+  const style = connector.line ?? (umlDashed(uml) ? 'dashed' : undefined)
   const dashes = style ? ` stroke-dasharray="${LINE_DASHES[style]}"` : ''
   // A UML relationship has its ends instead of the arrow.
   const line = `<path d="${connector.path}" fill="none" stroke="${colour}" stroke-width="1.5"${dashes}${uml ? '' : ` marker-end="url(#${marker})"`}/>${uml ? umlEndMarks(uml, connector.points, colour) : ''}`
@@ -737,6 +737,8 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
   Generalization: { end: 'triangle' },
   Realization: { dashed: true, end: 'triangle' },
   Dependency: { dashed: true, end: 'arrow' },
+  Include: { dashed: true, end: 'arrow' },
+  Extend: { dashed: true, end: 'arrow' },
 }
 
 /** An entry's sign, 20 px wide, its top-left corner at x, y: drawn as the canvas key draws it. */

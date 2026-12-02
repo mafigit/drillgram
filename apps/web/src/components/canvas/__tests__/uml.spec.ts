@@ -17,6 +17,7 @@ describe('the UML rows of a box\'s form (J89)', () => {
     const form = umlFormOf(ORDER)
     expect(form).toEqual({
       metaclass: 'Class',
+      kind: '',
       isAbstract: true,
       stereotypes: 'entity',
       attributes: ['{static} -id: UUID'],

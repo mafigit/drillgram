@@ -911,6 +911,66 @@ test('J7 An agent tags boxes and leaves a card off a view, not shown for brevity
   }
 })
 
+test('J7 An agent draws a UML state machine: pseudostates, transitions, a self-transition and the regions of a composite state', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('set_view_notation', { notation: 'umlState' })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML state machine diagram')
+    // A pseudostate takes its shape from its kind: the initial one a filled circle.
+    const start = await call('add_box', { name: 'Start', uml: { metaclass: 'Pseudostate', kind: 'initial' } })
+    const idle = await call('add_box', { name: 'Idle', uml: { metaclass: 'State' } })
+    const running = await call('add_box', { name: 'Running', uml: { metaclass: 'State' } })
+    const done = await call('add_box', { name: 'Done', uml: { metaclass: 'FinalState' } })
+    await expect(editor.element('Start').getByTestId('card-shape')).toHaveAttribute('data-shape', 'filledCircle')
+    await expect(editor.element('Done').getByTestId('card-shape')).toHaveAttribute('data-shape', 'finalState')
+    const nameless = await client.callTool({ name: 'add_box', arguments: { name: 'Somewhere', uml: { metaclass: 'Pseudostate', kind: 'nowhere' } } })
+    expect(nameless.isError).toBe(true)
+
+    // Transitions: trigger, guard and effect, said on the line; one from Idle back to itself.
+    await call('add_relationship', { from: start.id, to: idle.id, uml: { metaclass: 'Transition' } })
+    await call('add_relationship', { from: idle.id, to: running.id, uml: { metaclass: 'Transition', trigger: 'start' } })
+    await call('add_relationship', { from: running.id, to: done.id, uml: { metaclass: 'Transition', trigger: 'stop', effect: 'save()' } })
+    const tick = await call('add_relationship', { from: idle.id, to: idle.id, uml: { metaclass: 'Transition', trigger: 'tick', guard: 'ready' } })
+    expect(tick).toMatchObject({ from: idle.id, to: idle.id, label: 'tick [ready]', uml: { metaclass: 'Transition', trigger: 'tick', guard: 'ready' } })
+    await expect(editor.relationship('tick [ready]')).toHaveCount(1)
+    await call('edit_relationship', { relationship_id: tick.id, uml: { metaclass: 'Transition', trigger: 'tick', guard: 'ready', effect: 'count()' } })
+    await expect(editor.relationship('tick [ready] / count()')).toHaveCount(1)
+
+    // A composite state: its regions are frames on its inside view, added by the box's ID.
+    await call('open_view', { inside_box_id: running.id })
+    const fetching = await call('add_box', { name: 'Fetching', uml: { metaclass: 'State' } })
+    const playing = await call('add_box', { name: 'Playing', uml: { metaclass: 'State' } })
+    await call('open_view', { view_id: 'landscape' })
+    expect(await call('add_region', { box_id: running.id, name: 'Network', box_ids: [fetching.id] })).toMatchObject({ name: 'Network', members: [fetching.id] })
+    await call('add_region', { box_id: running.id, name: 'Sound', box_ids: [playing.id] })
+    const notInside = await client.callTool({ name: 'add_region', arguments: { box_id: running.id, name: 'Wrong', box_ids: [idle.id] } })
+    expect(notInside.isError).toBe(true)
+    await call('open_view', { inside_box_id: running.id })
+    await expect(editor.groups).toHaveCount(2)
+    expect(await call('read_diagram')).toMatchObject({ notation: 'umlState' })
+    await call('open_view', { view_id: 'landscape' })
+
+    const mermaid = await call('export_diagram', { format: 'mermaid' })
+    expect(mermaid.text).toContain('stateDiagram-v2')
+    expect(mermaid.text).toContain('[*] --> Idle')
+    expect(mermaid.text).toContain('Idle --> Idle : tick [ready] / count()')
+    expect(mermaid.text).toMatch(/state Running \{\n\s+Fetching\n\s+--\n\s+Playing\n\s+\}/)
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml.text).toContain('@startuml')
+    expect(plantuml.text).toContain('Running --> [*] : stop / save()')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 function toolCaller(client: Client) {
   return async (name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
     const response = await client.callTool({ name, arguments: args })

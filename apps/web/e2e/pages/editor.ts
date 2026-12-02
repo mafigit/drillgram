@@ -14,6 +14,8 @@ type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type ElementDetails = { description?: string; technology?: string; external?: boolean }
 export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'PlantUML' | 'Viewer'
 export type DiagramKind = 'System Landscape' | 'Free-form'
+/** The parts of a transition of a state machine (J105), each in a field of its own. */
+export type TransitionParts = { trigger?: string; guard?: string; effect?: string }
 /** What a marker of hints on a card or a line is called: "Hint: …", or "2 hints: …" (J87). */
 const HINT_MARK = /^(Hint|\d+ hints): /
 
@@ -582,7 +584,7 @@ export class DiagramEditor {
    */
   async addClass(name: string, members: { attributes?: string[]; operations?: string[]; abstract?: boolean } = {}): Promise<Locator> {
     await this.page.getByRole('button', { name: 'Add shape' }).click()
-    await this.page.getByRole('tab', { name: 'UML' }).click()
+    await this.page.getByRole('tab', { name: 'UML', exact: true }).click()
     await this.page.getByRole('button', { name: 'Add Class', exact: true }).click()
     const form = this.page.getByRole('form', { name: 'New box' })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
@@ -614,6 +616,40 @@ export class DiagramEditor {
   /** The relationships on the canvas that are UML relationships of a metaclass (J89). */
   umlRelationship(metaclass: string): Locator {
     return this.relationships.and(this.page.locator(`[data-uml="${metaclass}"]`))
+  }
+
+  /**
+   * Draw a transition of a state machine (J105), from a card to another or back to itself: the
+   * trigger, the guard and the effect each in a field of its own. A loop is drawn by leaving the
+   * card and coming back onto it.
+   */
+  async connectTransition(from: string, to: string, parts: TransitionParts = {}): Promise<void> {
+    const handle = this.element(from).getByTestId('connection-handle')
+    if (from !== to) await handle.dragTo(this.element(to))
+    else {
+      const grip = (await handle.boundingBox())!
+      const card = (await this.element(from).boundingBox())!
+      await this.page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+      await this.page.mouse.down()
+      await this.page.mouse.move(card.x + card.width + 60, card.y + card.height / 2, { steps: 5 })
+      await this.page.mouse.move(card.x + card.width / 2, card.y + card.height / 2, { steps: 5 })
+      await this.page.mouse.up()
+    }
+    await this.page.getByRole('combobox', { name: 'UML relationship' }).selectOption('Transition')
+    await this.fillTransition(parts)
+  }
+
+  /** Open the form of a transition by its label and change some of its parts (J105). */
+  async editTransition(label: string, parts: TransitionParts): Promise<void> {
+    await this.dblclickLabel(label)
+    await this.fillTransition(parts)
+  }
+
+  private async fillTransition(parts: TransitionParts): Promise<void> {
+    for (const [field, value] of [['Trigger', parts.trigger], ['Guard', parts.guard], ['Effect', parts.effect]] as const) {
+      if (value !== undefined) await this.page.getByRole('textbox', { name: field, exact: true }).fill(value)
+    }
+    await this.page.getByRole('textbox', { name: 'Trigger', exact: true }).press('Enter')
   }
 
   /** An entry of the key (J92) by the words that name it, with what it means beside them. */

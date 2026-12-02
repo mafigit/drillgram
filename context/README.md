@@ -690,7 +690,7 @@ Project started 2026-11-03.
   them. "Decisions" with the zoom (`CanvasControls` slot, beside the dependency matrix) opens
   `components/decisions/DecisionsPanel.vue` in the top right corner: the list (filter by status),
   one opened (sections through `lib/markdown.ts`, its boxes open where they stand, selected), the
-  form. A card whose box has decisions has a badge on its top edge ("2 decisions",
+  form. A card whose box has decisions has a badge above its top edge ("2 decisions",
   `CANVAS_DECISIONS`), explained in the key, that opens the panel with that box's decisions.
   "Export as Markdown" in the panel saves `decisions.md` (`decisionsMarkdown`): one document, no
   zip, so no new dependency. Locked and in the viewer it only reads. Not yet: a decision's

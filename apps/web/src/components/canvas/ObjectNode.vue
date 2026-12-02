@@ -382,12 +382,14 @@ function commitText() {
       <ZoomInIcon aria-hidden="true" />
     </Button>
 
-    <!-- Decisions (J101): why the box is so. A badge on the top edge, beside the Open button and
-         clear of the figure of a person and the pin of a note in the middle; explained in the key. -->
+    <!-- Decisions (J101): why the box is so. A badge standing on the top edge, above the Open
+         button, clear of the figure of a person and the pin of a note in the middle; explained in
+         the key. Above the edge, not across it: inside, the marker of hints (J87) and the card's
+         buttons hold the top strip, and a badge across the edge lay over both. -->
     <button
       v-if="decisions > 0"
       type="button"
-      class="decision-badge nodrag nopan absolute -top-2.5 left-8 z-10 flex h-5 items-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-medium shadow-xs"
+      class="decision-badge nodrag nopan absolute -top-5.5 left-1 z-10 flex h-5 items-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-medium shadow-xs"
       :aria-label="`${decisions} ${decisions === 1 ? 'decision' : 'decisions'}`"
       :title="`Decisions about ${data.name}: why it is so`"
       @click.stop="actions?.showDecisions(id)"

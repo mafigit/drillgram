@@ -2576,7 +2576,7 @@ Database"), proposed, and dated today (2026-01-01 in the test). Opened, a decisi
 number and title, status and date, its Context, Decision and Consequences as Markdown (HTML
 off), then the boxes and connections it is about ("About"), each a button. A status is Proposed,
 Accepted, Deprecated or "Superseded by ADR-n"; "Superseded by ADR-002" opens ADR-002, which says
-"Supersedes ADR-001". A card whose box has decisions shows a small badge at its top edge with
+"Supersedes ADR-001". A card whose box has decisions shows a small badge above its top edge with
 their number ("1 decision", "2 decisions"), explained in the key ("Decisions about the box");
 pressed, it opens the panel with that box's decisions alone ("About Database", which can be
 cleared). A box of a decision opens the view where it stands, with it selected (from the

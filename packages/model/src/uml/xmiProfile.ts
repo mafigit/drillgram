@@ -28,8 +28,8 @@ import type { XmiContext, XmiNode } from './xmiWrite'
 //   or itself an id of the file. So every view gives a valid file.
 // - A metaclass UML does not have (`UML_METACLASS_GENERALS`) is imported as `Element`, its name the
 //   import's `alias`.
-// - An «apply» (`ProfileApplication`) is written by the mappings, as what no slice maps yet: UML keeps
-//   a profile application in a package, which Drillgram has not yet (UML 9/15).
+// - An «apply» (`ProfileApplication`) is written by the mappings: from a package, the package's
+//   `profileApplication` (uml/xmiPackage.ts), as UML keeps it; from any other box, a dependency.
 
 export const PROFILE_URI = 'https://github.com/mafigit/drillgram/xmi/profile/'
 export const LOOSE_PROFILE_URI = 'https://github.com/mafigit/drillgram/xmi/stereotypes'

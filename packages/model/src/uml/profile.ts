@@ -40,9 +40,12 @@ export type TaggedValues = Record<string, Record<string, string>>
 
 /**
  * The metaclasses of UML 2.5.1 a stereotype may extend, each with those it specializes directly:
- * what the class diagram, the use case diagram, the state machine and the activity are built of,
- * and what is above them. A metaclass not listed is no metaclass of UML for the hints, and is
- * written to XMI as the import of `Element` under its name (`alias`).
+ * what the class diagram, the use case diagram, the state machine, the activity, the component, the
+ * deployment, the package and the object diagram are built of, and what is above them. Every
+ * metaclass a box or a line can have is here, but `Metaclass` (the box that stands for one) and
+ * `Link` (an instance of an association, no metaclass of UML). A metaclass not listed is no
+ * metaclass of UML for the hints, and is written to XMI as the import of `Element` under its name
+ * (`alias`).
  */
 export const UML_METACLASS_GENERALS: Readonly<Record<string, readonly string[]>> = {
   Element: [],
@@ -104,6 +107,25 @@ export const UML_METACLASS_GENERALS: Readonly<Record<string, readonly string[]>>
   ActivityEdge: ['RedefinableElement'],
   ControlFlow: ['ActivityEdge'],
   ObjectFlow: ['ActivityEdge'],
+  // The component diagram and the composite structure (J109).
+  Component: ['Class'],
+  Port: ['Property'],
+  Connector: ['Feature'],
+  // The deployment diagram (J110).
+  DeploymentTarget: ['NamedElement'],
+  DeployedArtifact: ['NamedElement'],
+  Node: ['Class', 'DeploymentTarget'],
+  Device: ['Node'],
+  ExecutionEnvironment: ['Node'],
+  Artifact: ['Classifier', 'DeployedArtifact'],
+  Manifestation: ['Abstraction'],
+  Deployment: ['Dependency'],
+  CommunicationPath: ['Association'],
+  // The package and the object diagram (J110), and a profile's application (UML 15/15).
+  PackageImport: ['DirectedRelationship'],
+  PackageMerge: ['DirectedRelationship'],
+  InstanceSpecification: ['DeploymentTarget', 'PackageableElement', 'DeployedArtifact'],
+  ProfileApplication: ['DirectedRelationship'],
 }
 
 /** Whether a name is a metaclass of UML a stereotype may extend. */

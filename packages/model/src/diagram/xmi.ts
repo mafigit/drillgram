@@ -3,6 +3,7 @@ import { DiagramFormatError, validateDiagram } from './model'
 import type { Boundary, Diagram, DiagramElement, ElementKind, Relationship } from './model'
 import { xmiClassMapper } from '../uml/xmiClass'
 import { xmiUnmappedMapper } from '../uml/xmiUnmapped'
+import { xmiPackageMapper } from '../uml/xmiPackage'
 import { LOOSE_PROFILE_URI, planProfiles } from '../uml/xmiProfile'
 import type { ProfilePlan } from '../uml/xmiProfile'
 import {
@@ -22,7 +23,9 @@ import type { XmiContext, XmiMapper, XmiNode, XmiTypeRef } from '../uml/xmiWrite
 // packaged element, each relationship one too or kept by one of its ends.
 //
 // - What a box or a relationship is in UML is written by a mapping (`XmiMapper`, uml/xmiWrite.ts):
-//   the first of `XMI_MAPPERS` that takes it. `xmiClassMapper` (uml/xmiClass.ts) takes the
+//   the first of `XMI_MAPPERS` that takes it. `xmiPackageMapper` (uml/xmiPackage.ts) takes a
+//   package, a `uml:Package`, and its «apply» to a profile, the package's `profileApplication`
+//   (J110 with J111). `xmiClassMapper` (uml/xmiClass.ts) takes the
 //   classifiers of a class diagram, their relationships, and any box or relationship that is no UML
 //   element at all, as a `uml:Class` and a `uml:Usage`. `xmiUnmappedMapper` (uml/xmiUnmapped.ts),
 //   last, takes what no slice maps yet (an actor, a use case, a state, a node of an activity; an
@@ -52,7 +55,7 @@ import type { XmiContext, XmiMapper, XmiNode, XmiTypeRef } from '../uml/xmiWrite
  * The mappings, each of a part of UML; the first that takes a box or a relationship writes it. The
  * last writes what no slice maps yet (an actor, a state, a flow), keeping its metaclass.
  */
-export const XMI_MAPPERS: readonly XmiMapper[] = [xmiClassMapper, xmiUnmappedMapper]
+export const XMI_MAPPERS: readonly XmiMapper[] = [xmiPackageMapper, xmiClassMapper, xmiUnmappedMapper]
 
 /** The version of what Drillgram keeps in its extensions, for the import to read. */
 export const XMI_DRILLGRAM_VERSION = '1'
@@ -185,13 +188,13 @@ function serialize(diagram: Diagram): string {
   // Who writes what.
   for (const box of boxes) {
     if (profiling.boxes.has(box.id)) continue
-    const mapper = XMI_MAPPERS.find((candidate) => candidate.takesElement(box))
+    const mapper = XMI_MAPPERS.find((candidate) => candidate.takesElement(box, context))
     if (!mapper) throw new DiagramFormatError(`XMI is not written for the box ${box.id} yet`)
     mapperOf.set(box.id, mapper)
   }
   const linkMapper = diagram.relationships.map((link) => {
     if (profiling.relationships.has(link)) return undefined
-    const mapper = XMI_MAPPERS.find((candidate) => candidate.takesRelationship(link))
+    const mapper = XMI_MAPPERS.find((candidate) => candidate.takesRelationship(link, context))
     if (!mapper) throw new DiagramFormatError(`XMI is not written for the relationship ${link.from} -> ${link.to} yet`)
     return mapper
   })

@@ -152,9 +152,14 @@ export interface XmiContext {
 export interface XmiMapper {
   /** What it writes, in words: "classifiers and their relationships". */
   name: string
-  takesElement(element: DiagramElement): boolean
+  /** Whether it writes a box; `context` gives the diagram (a package is one only where no association touches it). */
+  takesElement(element: DiagramElement, context?: XmiContext): boolean
   /** The metaclass it writes a box it takes as: `Class`, `Interface`. */
   metaclass(element: DiagramElement): string
-  takesRelationship(relationship: Relationship): boolean
+  /**
+   * Whether it writes a relationship; `context` says what its ends are written as (a package's
+   * «apply» is a profile application only between a package and a profile).
+   */
+  takesRelationship(relationship: Relationship, context?: XmiContext): boolean
   write(part: { elements: DiagramElement[]; relationships: Relationship[] }, context: XmiContext): XmiNode[]
 }

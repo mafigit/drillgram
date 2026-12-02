@@ -150,7 +150,7 @@ export const METACLASSES: Record<string, Metaclass> = {
   Model: { general: ['Package'], properties: { viewpoint: { kind: 'string' } } },
   Profile: { general: ['Package'], properties: { metaclassReference: { kind: 'part', type: 'ElementImport', many: true } } },
   ElementImport: { general: ['Element'], properties: { importedElement: { kind: 'ref', type: 'PackageableElement' }, alias: { kind: 'string' }, visibility: { kind: 'enum', values: VISIBILITIES } } },
-  ProfileApplication: { general: ['Element'], properties: { appliedProfile: { kind: 'ref', type: 'Profile' }, isStrict: { kind: 'boolean' } } },
+  ProfileApplication: { general: ['DirectedRelationship'], properties: { appliedProfile: { kind: 'ref', type: 'Profile' }, isStrict: { kind: 'boolean' } } },
   Classifier: {
     general: ['Namespace', 'RedefinableElement', 'Type'],
     abstract: true,
@@ -275,6 +275,23 @@ export const METACLASSES: Record<string, Metaclass> = {
   ActivityEdge: { general: ['RedefinableElement'], abstract: true },
   ControlFlow: { general: ['ActivityEdge'] },
   ObjectFlow: { general: ['ActivityEdge'] },
+  // The component diagram and the composite structure (J109), the deployment, package and object
+  // diagrams (J110): the metaclasses a stereotype may extend, and the package a box is written as.
+  Component: { general: ['Class'] },
+  Port: { general: ['Property'] },
+  Connector: { general: ['Feature'] },
+  DeploymentTarget: { general: ['NamedElement'], abstract: true },
+  DeployedArtifact: { general: ['NamedElement'], abstract: true },
+  Node: { general: ['Class', 'DeploymentTarget'] },
+  Device: { general: ['Node'] },
+  ExecutionEnvironment: { general: ['Node'] },
+  Artifact: { general: ['Classifier', 'DeployedArtifact'] },
+  Manifestation: { general: ['Abstraction'] },
+  Deployment: { general: ['Dependency'] },
+  CommunicationPath: { general: ['Association'] },
+  PackageImport: { general: ['DirectedRelationship'] },
+  PackageMerge: { general: ['DirectedRelationship'] },
+  InstanceSpecification: { general: ['DeploymentTarget', 'PackageableElement', 'DeployedArtifact'] },
 }
 
 /** Whether `metaclass` is `type` or one of its kinds. */

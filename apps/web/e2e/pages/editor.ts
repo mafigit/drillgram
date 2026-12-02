@@ -537,13 +537,15 @@ export class DiagramEditor {
   }
 
   /** Select cards and put them in a frame: a new one with this name, or the one that has it. */
-  async groupCards(names: string[], name: string, what?: string): Promise<void> {
+  async groupCards(names: string[], name: string, what?: string, style?: string): Promise<void> {
     await this.element(names[0]!).click()
     for (const other of names.slice(1)) await this.selectAlso(other)
     await this.page.getByRole('button', { name: 'Group', exact: true }).click()
     const form = this.page.getByRole('form', { name: 'Group the selection' })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
     if (what !== undefined) await form.getByRole('textbox', { name: 'What it is' }).fill(what)
+    // A style by the words the form gives it: "Partition" (J106).
+    if (style !== undefined) await form.getByRole('combobox', { name: 'Style' }).selectOption({ label: style })
     await form.getByRole('button', { name: 'Group', exact: true }).click()
   }
 
@@ -582,7 +584,7 @@ export class DiagramEditor {
    */
   async addClass(name: string, members: { attributes?: string[]; operations?: string[]; abstract?: boolean } = {}): Promise<Locator> {
     await this.page.getByRole('button', { name: 'Add shape' }).click()
-    await this.page.getByRole('tab', { name: 'UML' }).click()
+    await this.page.getByRole('tab', { name: 'UML', exact: true }).click()
     await this.page.getByRole('button', { name: 'Add Class', exact: true }).click()
     const form = this.page.getByRole('form', { name: 'New box' })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
@@ -602,13 +604,42 @@ export class DiagramEditor {
    * Connect two cards as a UML relationship (J89): picked in the form that opens on the new line,
    * with a multiplicity at each end and a role at the target's.
    */
-  async connectAs(from: string, to: string, kind: string, ends: { source?: string; target?: string; role?: string } = {}): Promise<void> {
-    await this.element(from).getByTestId('connection-handle').dragTo(this.element(to))
+  async connectAs(from: string, to: string, kind: string, ends: { source?: string; target?: string; role?: string; guard?: string } = {}): Promise<void> {
+    // In small moves (testing.md): moved there at once, the pointer reached a small card (a
+    // control node of J106) before it was ready to take the line, and nothing was connected.
+    const handle = this.element(from).getByTestId('connection-handle')
+    await handle.hover()
+    const [start, end] = [await centre(handle), await centre(this.element(to))]
+    await this.page.mouse.move(start.x, start.y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(end.x, end.y, { steps: 5 })
+    await this.page.mouse.up()
     await this.page.getByRole('combobox', { name: 'UML relationship' }).selectOption(kind)
     if (ends.source !== undefined) await this.page.getByRole('textbox', { name: 'Source multiplicity' }).fill(ends.source)
     if (ends.target !== undefined) await this.page.getByRole('textbox', { name: 'Target multiplicity' }).fill(ends.target)
     if (ends.role !== undefined) await this.page.getByRole('textbox', { name: 'Target role' }).fill(ends.role)
+    // The guard of a flow (J106), without its brackets: the line draws them.
+    if (ends.guard !== undefined) await this.page.getByRole('textbox', { name: 'Guard' }).fill(ends.guard)
     await this.page.getByRole('textbox', { name: 'Relationship label' }).press('Enter')
+  }
+
+  /**
+   * Add a node of a UML activity from the "UML activity" library (J106): an action, an object
+   * node or a control node, by the words the library gives it ("Decision Node").
+   */
+  async addActivityNode(label: string, name: string): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Add shape' }).click()
+    await this.page.getByRole('tab', { name: 'UML activity', exact: true }).click()
+    await this.page.getByRole('button', { name: `Add ${label}`, exact: true }).click()
+    const form = this.page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return this.element(name)
+  }
+
+  /** The sign of a node of a UML activity (J106) on its card: `data-node` says its metaclass. */
+  activityNode(name: string): Locator {
+    return this.element(name).getByTestId('activity-node')
   }
 
   /** The relationships on the canvas that are UML relationships of a metaclass (J89). */

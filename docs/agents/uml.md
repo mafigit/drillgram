@@ -92,6 +92,9 @@ the third (J104) the use case diagram.
 | On the canvas, beside it, in the picture | `canvas/InteractionLayer.vue`, `InteractionPanel.vue`, `export/interactionSvg.ts` |
 | The interactions of a workspace, by their ids: kept, moved out of an old view, checked | `uml/interactions.ts` |
 | A communication diagram (J112): which view is one, the numbers by nesting, its lines; its PlantUML | `uml/communication.ts`, `uml/plantumlCommunication.ts` |
+| The notations that draw an interaction, what each is called (J107, J112, J115) | `uml/interactionViews.ts` (`INTERACTION_NOTATIONS`, `interactionNotation`) |
+| A timing diagram (J115): its state changes, constraints and timelines, their events; its bands; its PlantUML | `uml/timing.ts`, `uml/timingEvents.ts`, `uml/interactionLayout.ts` (`timingLayout`), `uml/plantumlTiming.ts` |
+| On the canvas, beside it, in the picture | `canvas/TimingLayer.vue`, `TimingPanel.vue` (in `InteractionPanel.vue`), `export/timingSvg.ts` |
 | A state machine's vertices, their signs and sizes, a transition's parts and label (J105) | `uml/state.ts` |
 | A view's state machine nested, its regions; the tree the text formats write | `uml/stateView.ts`, `uml/stateTree.ts` |
 | Mermaid `stateDiagram-v2` both ways; PlantUML's state diagram | `uml/mermaidState.ts`, `uml/plantumlState.ts` |
@@ -347,6 +350,57 @@ UML 7/15: the interaction of a sequence diagram, drawn as boxes and links (UML 2
 - **Agents** read every message's `nested_number` in `read_diagram` and each view's
   `interaction_id`; `add_message` and the other tools of messages work on a communication diagram
   too.
+
+## The timing diagram (J115)
+
+UML 13/15: the interaction of a sequence diagram, its lifelines bands along a time axis, each
+showing the state it is in over time (UML 2.5.1, 17.12).
+
+- **One more view of the interaction.** An added view that names an interaction and has the
+  notation `umlTiming` (`isTimingView`): "New timing diagram" beside a sequence or communication
+  diagram, `create_view` with an `interaction_id` and `notation: umlTiming` (`viewAdded` with
+  `interaction` and `notation`; without a notation it is a communication diagram, as a log written
+  before says). The notations that draw an interaction are one table, `INTERACTION_NOTATIONS`
+  (`uml/interactionViews.ts`): the history names a view by it, the tabs mark it, the notation
+  picker leaves its notations out. No drawing asks which one another is.
+- **What it adds is the interaction's** (`uml/timing.ts`), so every view of it keeps it and a
+  lifeline that goes takes it along (`keptTiming`, from `keptInteraction`):
+  `Interaction.stateChanges` (at a time a lifeline enters a state; one a lifeline at each time,
+  kept in the order of time), `Interaction.timeConstraints` (a duration constraint from one time
+  to a later one, a time constraint at one time; the text in braces, `{t..t+3}`),
+  `Lifeline.timeline` (`'value'`: drawn as a value lifeline; absent, a state line) and
+  `Message.at` (when it is sent; a message without one stands at its row, 1 the first, so the
+  sequence diagram's order holds until it is given a time). A time is a number, 0 or more, in the
+  diagram's own unit. Their events are `uml/timingEvents.ts`'s (`stateChangeAdded`, `…Edited`,
+  `…Removed`, `timeConstraintAdded`, `…Removed`, `timelineStyled`), each naming any view of the
+  interaction, as the events of messages do; `messageAdded` and `messageEdited` take `at`. All of
+  it is optional data: a stored workspace loads as it was.
+- **Its own layout, next to the columns**: `timingLayout` in `uml/interactionLayout.ts`, keyed by
+  the lifelines' box ids. The bands stand one under the other in the order of the columns (the
+  interaction's lifelines, `InteractionLayout.order`), each card at the left of its band, then the
+  names of the states at their levels (the first state lowest, as PlantUML draws it), then the
+  axis: `scale.x0` the time 0, `scale.unit` pixels a unit, ticks `scale.step` apart (1, 2, 5, 10,
+  …), one tick past the last time, wide enough for every value. A message is a line at its time
+  from the level of its sender's state to its receiver's; a constraint a bar over its band.
+- **On the canvas** (`canvas/TimingLayer.vue`, the cards are Vue Flow's): a state change, a message
+  or a constraint is pressed to select it and Delete deletes it; a state change or a message is
+  dragged left or right to another time (it lands on a tick), with a mouse or a finger; a card is
+  dragged to another band (`lifelineMoved`: the order is the interaction's, so the columns of its
+  sequence diagram follow). The list beside the canvas is the sequence diagram's, with an "At"
+  field for messages and, in its slot, `TimingPanel.vue`: each lifeline's timeline, the state
+  changes, the constraints. The picture draws the bands, constraints and axis
+  (`export/timingSvg.ts`) and the messages as connectors; the key says "State line", "Value
+  lifeline" and "Duration or time constraint".
+- **Written** in PlantUML's timing diagram (`uml/plantumlTiming.ts`): each lifeline `robust` (a
+  state line) or `concise` (a value lifeline) with its name in quotes `as` its id (PlantUML drops
+  the name of one declared by a bare name), each time once (`@3`) with its states and messages, a
+  reply `-->`, then the constraints under their lifelines (`@Customer`, `@0 <-> @3 : {t..t+3}`).
+  Checked with PlantUML 1.2026.10. `diagramOfView` gives it as `Diagram.interaction` (with the
+  state changes and constraints), so Mermaid and D2 write it as a sequence diagram.
+- **Agents**: `create_view` with `notation: umlTiming`; `add_state_change`, `edit_state_change`,
+  `delete_state_change`, `add_time_constraint`, `delete_time_constraint`, `set_timeline`; `at` on
+  `add_message` and `edit_message`; `read_diagram` gives the `timelines`, `state_changes`,
+  `time_constraints` and each message's `at`.
 
 ## The activity diagram (J106)
 

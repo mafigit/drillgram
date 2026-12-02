@@ -502,6 +502,23 @@ export const agentTools = {
     + 'free text. Returns its stereotypes, tagged values and the hints about it (a stereotype applied to a metaclass it does not '
     + 'extend, a value that does not fit its tag, a profile not applied).',
     z.object({ box_id: id, stereotype: umlText, tagged_values: z.record(umlText, z.string().trim().max(200)).optional() })),
+  add_constraint: tool('Add an OCL constraint to a visible box: a note stuck on it, saying the OCL in braces, the box its context. '
+    + 'specification: OCL 2.4 as written, over lines if needed. Without a context its clauses are about the box: on a class '
+    + '"inv: self.age >= 0" is checked against each object of the class (InstanceSpecification boxes, their slots), on a '
+    + 'Metaclass box (a profile\'s) against each box of that metaclass ("inv: self.provided->notEmpty()"), on a Stereotype '
+    + 'against each box it is applied to (its tags, base_Class), on any other box against that box. "context X inv: ..." '
+    + 'names a classifier or a UML metaclass itself; pre, post and body are kept, not checked. A text that does not parse is '
+    + 'kept too: the answer says where (line, column). Returns its id, name, specification and whether it parses.',
+    z.object({ box_id: id, specification: z.string().trim().min(1).max(5_000), name: name.optional() }), 'add'),
+  edit_constraint: tool('Change an OCL constraint (add_constraint): its specification, its name, or both. Returns the same as add_constraint.',
+    z.object({ constraint_id: id, specification: z.string().trim().min(1).max(5_000).optional(), name: name.optional() })
+      .refine((args) => args.specification !== undefined || args.name !== undefined, 'Supply a specification or a name.')),
+  delete_constraint: tool('Delete an OCL constraint and its note. The change can be undone.', z.object({ constraint_id: id })),
+  check_constraints: tool('Check the OCL constraints of the workspace, or one (constraint_id): for each its id, name, specification, '
+    + 'context (box_id, name, level: instances, model, stereotype or element) and what each element it is about says of each '
+    + 'invariant and derivation: holds, breaks, or undecided with the reason; or, when it is not checked, the problem (where it '
+    + 'does not parse: line and column). A constraint that breaks never blocks an edit: check_diagram has it as a hint.',
+    z.object({ constraint_id: id.optional() }), 'read'),
 } as const
 
 export type AgentToolName = keyof typeof agentTools

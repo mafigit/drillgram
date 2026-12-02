@@ -125,7 +125,8 @@ export const METACLASSES: Record<string, Metaclass> = {
   Element: { general: [], abstract: true, properties: { ownedComment: { kind: 'part', type: 'Comment', many: true } } },
   NamedElement: { general: ['Element'], abstract: true, properties: { name: { kind: 'string' }, visibility: { kind: 'enum', values: VISIBILITIES } } },
   PackageableElement: { general: ['NamedElement'], abstract: true },
-  Namespace: { general: ['NamedElement'], abstract: true },
+  // A namespace's rules (UML 10/15): its constraints, OCL among them.
+  Namespace: { general: ['NamedElement'], abstract: true, properties: { ownedRule: { kind: 'part', type: 'Constraint', many: true } } },
   RedefinableElement: { general: ['NamedElement'], abstract: true, properties: { isLeaf: { kind: 'boolean' } } },
   Type: { general: ['PackageableElement'], abstract: true },
   TypedElement: { general: ['NamedElement'], abstract: true, properties: { type: { kind: 'ref', type: 'Type' } } },
@@ -247,6 +248,8 @@ export const METACLASSES: Record<string, Metaclass> = {
   LiteralString: { general: ['LiteralSpecification'], properties: { value: { kind: 'string' } } },
   LiteralBoolean: { general: ['LiteralSpecification'], properties: { value: { kind: 'boolean' } } },
   OpaqueExpression: { general: ['ValueSpecification'], properties: { body: { kind: 'text', many: true }, language: { kind: 'text', many: true } } },
+  // A constraint (UML 10/15): the elements it constrains, its specification in a language (OCL).
+  Constraint: { general: ['PackageableElement'], properties: { constrainedElement: { kind: 'ref', type: 'Element', many: true }, specification: { kind: 'part', type: 'ValueSpecification' } } },
   // The metaclasses a stereotype of a profile may extend (UML 15/15): named by the import of a
   // profile and the base_ of a stereotype, written as no element of their own yet.
   Actor: { general: ['BehavioredClassifier'] },

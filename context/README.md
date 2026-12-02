@@ -361,8 +361,21 @@ Project started 2026-11-03.
   known, with their generals), a value does not fit its tag, a profile is not applied there. XMI
   writes each profile as a `uml:Profile` with its stereotypes and extensions, and a box with a
   stereotype as an instance of it with its tagged values. Agents: `define_stereotype`,
-  `apply_stereotype`, the profiles in `read_workspace`. Not yet: a stereotype's icon; OCL
-  constraints (UML 10/15).
+  `apply_stereotype`, the profiles in `read_workspace`. Not yet: a stereotype's icon. A
+  stereotype's OCL constraints are checked on each box it is applied to (J113).
+- OCL constraints (J113, 2026-12-02; UML 10/15, issue #35): "Add constraint" in a card's "More
+  actions" puts an OCL constraint on the box, a note stuck on its card, `{inv: self.age >= 0}`;
+  its form says where the text does not parse while it is typed. On a class it is checked against
+  the objects of the object diagrams (their slots, their links), on a metaclass box (or `context
+  Component`) against each box of that metaclass ("every component provides an interface"), on a
+  stereotype against each box with it; a derivation against the slots that give the attribute.
+  What breaks one is a hint on that element (the rule set "OCL"), what cannot be decided a piece
+  of information with the reason, one that does not parse a hint on its note; nothing is refused.
+  Worked out in the worker of the hints, once per model. Our own parser on Chevrotain and our own
+  evaluator (the spike of `@stekoe/ocl.js` fell short: docs/agents/uml.md). XMI writes each as a
+  `uml:Constraint`, its class's `ownedRule`, its OCL an opaque expression. Agents:
+  `add_constraint`, `edit_constraint`, `delete_constraint`, `check_constraints`. Not yet:
+  running pre- and postconditions, constraints on connections.
 - UML communication diagram (J112, 2026-12-02; UML 7/15, issue #32): an interaction is the
   workspace's (`Workspace.interactions`), and a view names it; "New communication diagram" beside
   a sequence diagram draws the same interaction again: its lifelines are cards, placed as any,
@@ -805,7 +818,7 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102, J104 to J112 and J116 are real tests. J6,
+- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102, J104 to J113, J115 and J116 are real tests. J6,
   J8, J10, J14 and J16 are still `test.fixme`; J103 has no catalogue entry and no test yet.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace

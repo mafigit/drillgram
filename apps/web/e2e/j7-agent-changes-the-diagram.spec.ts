@@ -1671,3 +1671,63 @@ test('J7 An agent draws a UML timing diagram: state changes, a duration constrai
     await client.close()
   }
 })
+
+test('J7 An agent puts an OCL invariant on a class, checks objects against it, breaks and mends its text and deletes it', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const person = await call('add_box', { name: 'Person', uml: { metaclass: 'Class', attributes: [{ name: 'age', type: 'Integer' }] } })
+    const p1 = await call('add_box', { name: 'p1', uml: { metaclass: 'InstanceSpecification', classifier: 'Person', slots: [{ feature: 'age', value: '-1' }] } })
+    const p2 = await call('add_box', { name: 'p2', uml: { metaclass: 'InstanceSpecification', classifier: 'Person', slots: [{ feature: 'age', value: '5' }] } })
+
+    // A note stuck on the class, its OCL in braces.
+    const added = await call('add_constraint', { box_id: person.id, specification: 'inv: self.age >= 0' })
+    expect(added).toMatchObject({ changed: true, box_id: person.id, name: 'inv: self.age >= 0', specification: 'inv: self.age >= 0', parses: true })
+    await expect(editor.element('inv: self.age >= 0').getByTestId('constraint-text')).toHaveText('{inv: self.age >= 0}')
+    await expect(editor.pinOf('inv: self.age >= 0')).toHaveAccessibleName('Stuck on Person')
+    const missing = await client.callTool({ name: 'add_constraint', arguments: { box_id: 'nobody', specification: 'inv: true' } })
+    expect(missing.isError).toBe(true)
+
+    // What each object says: p1 breaks it, p2 holds it; the hint is check_diagram's too.
+    const checked = await call('check_constraints')
+    expect(checked).toEqual({
+      constraints: [{
+        id: added.id,
+        name: 'inv: self.age >= 0',
+        specification: 'inv: self.age >= 0',
+        context: { box_id: person.id, name: 'Person', level: 'instances' },
+        results: [
+          { box_id: p1.id, name: 'p1', clause: 'self.age >= 0', outcome: 'breaks' },
+          { box_id: p2.id, name: 'p2', clause: 'self.age >= 0', outcome: 'holds' },
+        ],
+      }],
+    })
+    const hints = await call('check_diagram')
+    expect(hints.hints).toEqual([{ rule: 'ocl.invariant', rule_set: 'ocl', severity: 'warning', box_id: p1.id, message: "Object 'p1' breaks an invariant of Class 'Person': self.age >= 0" }])
+    await expect(editor.hintMark('p1')).toBeVisible()
+
+    // A text that does not parse is kept, and says where it fails.
+    const broken = await call('edit_constraint', { constraint_id: added.id, specification: 'inv: self.age >=' })
+    expect(broken).toMatchObject({ changed: true, id: added.id, specification: 'inv: self.age >=', parses: false, problem: { line: 1, column: 17 } })
+    expect(await call('check_constraints', { constraint_id: added.id })).toMatchObject({ constraints: [{ id: added.id, problem: { line: 1, column: 17 }, results: [] }] })
+    await expect(editor.hintMark('p1')).toHaveCount(0)
+    await call('edit_constraint', { constraint_id: added.id, specification: 'inv: self.age >= 0' })
+    await expect(editor.hintMark('p1')).toBeVisible()
+
+    expect(await call('delete_constraint', { constraint_id: added.id })).toMatchObject({ changed: true })
+    await expect(editor.element('inv: self.age >= 0')).toHaveCount(0)
+    await expect(editor.hintMarks).toHaveCount(0)
+    expect(await call('check_constraints')).toEqual({ constraints: [] })
+    const notOne = await client.callTool({ name: 'delete_constraint', arguments: { constraint_id: p1.id } })
+    expect(notOne.isError).toBe(true)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})

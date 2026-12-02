@@ -4,6 +4,7 @@ import type { Boundary, Diagram, DiagramElement, ElementKind, Relationship } fro
 import { xmiClassMapper } from '../uml/xmiClass'
 import { xmiUnmappedMapper } from '../uml/xmiUnmapped'
 import { xmiPackageMapper } from '../uml/xmiPackage'
+import { xmiConstraintMapper } from '../uml/xmiConstraint'
 import { LOOSE_PROFILE_URI, planProfiles } from '../uml/xmiProfile'
 import type { ProfilePlan } from '../uml/xmiProfile'
 import {
@@ -55,7 +56,7 @@ import type { XmiContext, XmiMapper, XmiNode, XmiTypeRef } from '../uml/xmiWrite
  * The mappings, each of a part of UML; the first that takes a box or a relationship writes it. The
  * last writes what no slice maps yet (an actor, a state, a flow), keeping its metaclass.
  */
-export const XMI_MAPPERS: readonly XmiMapper[] = [xmiPackageMapper, xmiClassMapper, xmiUnmappedMapper]
+export const XMI_MAPPERS: readonly XmiMapper[] = [xmiPackageMapper, xmiConstraintMapper, xmiClassMapper, xmiUnmappedMapper]
 
 /** The version of what Drillgram keeps in its extensions, for the import to read. */
 export const XMI_DRILLGRAM_VERSION = '1'

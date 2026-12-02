@@ -30,7 +30,7 @@ export const xmiUnmappedMapper: XmiMapper = {
       // (J116), each as it is kept.
       return {
         ...node,
-        drillgram: { metaclass: uml?.metaclass, kind: uml?.kind, classifier: uml?.classifier, type: uml?.type, multiplicity: uml?.multiplicity, interaction: uml?.interaction },
+        drillgram: { metaclass: uml?.metaclass, kind: uml?.kind, classifier: uml?.classifier, type: uml?.type, multiplicity: uml?.multiplicity, interaction: uml?.interaction, specification: uml?.specification },
         drillgramParts: [...(node.drillgramParts ?? []), ...(uml?.slots ?? []).map((slot): XmiNode => ({ tag: 'slot', attributes: { feature: slot.feature, value: slot.value } }))],
       }
     }),

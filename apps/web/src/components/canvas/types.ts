@@ -99,6 +99,8 @@ export interface CanvasActions {
   detach: (noteId: string) => void
   /** Add a UML port to a box (J109): its form opens, the port goes on the box's border. */
   addPort: (objectId: string) => void
+  /** "Add constraint" on a card (UML 10/15): the form of an OCL constraint, a note stuck on that card. */
+  addConstraint: (objectId: string) => void
   /** Fill an object's card with a colour; none: the theme's card again. */
   fillObject: (objectId: string, colour: FillColour | undefined) => void
   /** Delete the connection whose label is being typed. */

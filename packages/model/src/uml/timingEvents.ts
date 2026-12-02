@@ -2,7 +2,7 @@ import { viewTitle } from '../diagram/workspace'
 import type { Workspace } from '../diagram/workspace'
 import { onInteraction, interactionOfView } from './sequenceDiagram'
 import { INTERACTION_DIAGRAM, interactionNotation } from './interactionViews'
-import { TIMELINE_STYLE_LABEL, addStateChange, addTimeConstraint, constraintText, editStateChange, removeStateChange, removeTimeConstraint, setTimelineStyle } from './timing'
+import { TIMELINE_STYLE_LABEL, addStateChange, addTimeConstraint, editStateChange, removeStateChange, removeTimeConstraint, setTimelineStyle, timeConstraintText } from './timing'
 import type { TimelineStyle } from './timing'
 
 // The changes a timing diagram (J115) makes to its interaction, as the change log keeps them: each
@@ -69,7 +69,7 @@ export function describeTimingEvent(before: Workspace, event: TimingEvent): stri
     case 'stateChangeRemoved':
       return `Deleted ${change(event.change)} from ${diagram}`
     case 'timeConstraintAdded':
-      return `Added the constraint ${constraintText(event.text)} of ${box(event.lifeline)} to ${diagram}`
+      return `Added the constraint ${timeConstraintText(event.text)} of ${box(event.lifeline)} to ${diagram}`
     case 'timeConstraintRemoved':
       return `Deleted ${constraint(event.constraint)} from ${diagram}`
     case 'timelineStyled':

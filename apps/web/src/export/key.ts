@@ -144,6 +144,8 @@ export interface DiagramKey {
     elements?: readonly UmlKeyElement[]
     /** A classifier shows the tagged values of its stereotypes (UML 15/15). */
     taggedValues?: boolean
+    /** An OCL constraint (UML 10/15) stands in a note, in braces. */
+    constraints?: boolean
   }
   /** A UML activity (J106): its kinds of node and of flow, and whether a flow has a guard or interrupts. */
   activity?: { nodes: readonly UmlActivityNode[]; flows: readonly UmlActivityEdge[]; guards: boolean; interrupting: boolean }
@@ -310,6 +312,8 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   if (key.uml?.abstract) entries.push({ id: 'uml:abstract', words: 'Abstract: its name slanted', sign: { type: 'umlAbstract' } })
   // A profile (UML 15/15): the tagged values of a stereotype, in a compartment of their own.
   if (key.uml?.taggedValues) entries.push({ id: 'uml:tagged-values', words: 'Tagged values of its stereotypes: tag = value', sign: { type: 'umlClass' } })
+  // An OCL constraint (UML 10/15): a note stuck on its element, its OCL in braces.
+  if (key.uml?.constraints) entries.push({ id: 'uml:constraint', words: 'Constraint: {OCL} in a note', sign: { type: 'note' } })
   // A use case diagram (UML 3/15): an actor has the person's look, a use case is an oval.
   if (key.uml?.actors) entries.push({ id: 'uml:actor', words: 'Actor', sign: { type: 'kind', kind: 'person' } })
   if (key.uml?.useCases) entries.push({ id: 'uml:use-case', words: 'Use case', sign: { type: 'shape', shape: 'circle' } })

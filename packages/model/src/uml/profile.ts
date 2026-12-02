@@ -132,6 +132,8 @@ export const UML_METACLASS_GENERALS: Readonly<Record<string, readonly string[]>>
   InteractionUse: ['InteractionFragment'],
   Behavior: ['Class'],
   Interaction: ['Behavior', 'InteractionFragment'],
+  // An OCL constraint (UML 10/15).
+  Constraint: ['PackageableElement'],
 }
 
 /** Whether a name is a metaclass of UML a stereotype may extend. */
@@ -164,9 +166,9 @@ export interface UmlStereotype {
   /** The metaclasses it extends, each once, in the order of the connections. */
   extends: UmlExtended[]
   /**
-   * The constraints a box with this stereotype must meet, in OCL (UML 10/15). The hook for that
-   * slice: read from the stereotype's box there, and checked by the hints (profileHints.ts) on each
-   * box the stereotype is applied to. Empty until then.
+   * The constraints a box with this stereotype must meet, in OCL (UML 10/15): the specifications of
+   * the constraints that stand in its box, checked by the hints (profileHints.ts) on each box the
+   * stereotype is applied to.
    */
   constraints: readonly string[]
 }
@@ -233,7 +235,8 @@ export function profilesOf(ws: Workspace): UmlProfile[] {
       extended.push({ metaclass, reference: target.id })
       reference(profile, target.id)
     }
-    profile.stereotypes.push({ id: o.id, name: o.name.trim(), profile: profile.id, tags: o.uml.attributes ?? [], extends: extended, constraints: [] })
+    const constraints = objects.flatMap((c) => (c.parent === o.id && c.uml?.metaclass === 'Constraint' && c.uml.specification !== undefined ? [c.uml.specification] : []))
+    profile.stereotypes.push({ id: o.id, name: o.name.trim(), profile: profile.id, tags: o.uml.attributes ?? [], extends: extended, constraints })
   }
   // The workspace's own profile comes last, as it is written last.
   const own = profiles.get(LOOSE_PROFILE_ID)

@@ -22,6 +22,8 @@ import type { ConnectorKind, UmlComponentClassifier, UmlConnector, UmlStructureE
 import { UML_INTERACTION_NODES } from './interactionOverview'
 import type { UmlInteractionNode } from './interactionOverview'
 import { INTERACTION_ID } from './interaction'
+import { UML_CONSTRAINTS, specificationProblem, tidySpecification } from './constraint'
+import type { UmlConstraint } from './constraint'
 
 /** Who may see a feature or a classifier: `+`, `-`, `#`, `~`. */
 export const UML_VISIBILITIES = ['public', 'private', 'protected', 'package'] as const
@@ -57,8 +59,9 @@ export const UML_METACLASSES = [
   ...UML_INSTANCES,
   ...UML_PROFILE_PACKAGES,
   ...UML_INTERACTION_NODES,
+  ...UML_CONSTRAINTS,
 ] as const
-export type UmlMetaclass = UmlClassifier | UmlStateVertex | UmlActivityNode | UmlStructureElement | UmlDeploymentTarget | UmlPackage | UmlInstance | UmlProfilePackage | UmlInteractionNode
+export type UmlMetaclass = UmlClassifier | UmlStateVertex | UmlActivityNode | UmlStructureElement | UmlDeploymentTarget | UmlPackage | UmlInstance | UmlProfilePackage | UmlInteractionNode | UmlConstraint
 
 /** Whether a metaclass is a classifier: drawn with its compartments, written in a class diagram. */
 export function isClassifier(metaclass: unknown): metaclass is UmlClassifier {
@@ -185,6 +188,8 @@ export interface UmlElement {
    * for, by its id (`Workspace.interactions`). It opens onto a sequence diagram of it.
    */
   interaction?: string
+  /** Of a constraint (UML 10/15): its OCL as written, over lines if so (constraint.ts). */
+  specification?: string
 }
 
 /** The relationships of UML: of a class diagram, then a use case diagram's include and extend (UML 3/15). */
@@ -319,7 +324,7 @@ export const CONNECTION_KEYWORD: Readonly<Partial<Record<UmlConnectionMetaclass,
 }
 
 /** A part of a box's `uml` data that only some metaclasses have. */
-export type UmlElementPart = 'kind' | 'classifier' | 'slots' | 'applied' | 'type' | 'multiplicity' | 'provided' | 'required' | 'interaction'
+export type UmlElementPart = 'kind' | 'classifier' | 'slots' | 'applied' | 'type' | 'multiplicity' | 'provided' | 'required' | 'interaction' | 'specification'
 
 /**
  * The parts of a box's `uml` data each metaclass has besides its metaclass, stereotypes and
@@ -343,6 +348,8 @@ export const ELEMENT_PARTS: Readonly<Partial<Record<UmlMetaclass, readonly UmlEl
   // An interaction overview's nodes (J116): the interaction each stands for, by its id.
   InteractionUse: ['interaction'],
   Interaction: ['interaction'],
+  // An OCL constraint's text (UML 10/15).
+  Constraint: ['specification'],
 }
 
 /** Whether a box of this metaclass has that part of `uml` data (`ELEMENT_PARTS`). */
@@ -361,6 +368,7 @@ const PART_SAID: Record<UmlElementPart, string> = {
   provided: 'provides interfaces',
   required: 'requires interfaces',
   interaction: 'names an interaction',
+  specification: 'has a specification',
 }
 
 /** A metaclass in words, with its article: "an instance specification". */
@@ -541,6 +549,7 @@ export function umlElementProblem(uml: unknown): string | undefined {
     listProblem(uml.literals, 'literals', (literal) => (said(literal) ? undefined : 'a literal has no name')) ??
     (optional(uml.type) ? undefined : 'it has an empty type') ??
     (optional(uml.multiplicity) ? undefined : 'it has an empty multiplicity') ??
+    specificationProblem(uml.specification) ??
     listProblem(uml.provided, 'provided interfaces', (name) => (said(name) ? undefined : 'a provided interface has no name')) ??
     listProblem(uml.required, 'required interfaces', (name) => (said(name) ? undefined : 'a required interface has no name')) ??
     (uml.interaction === undefined || (typeof uml.interaction === 'string' && INTERACTION_ID.test(uml.interaction)) ? undefined : `it names an interaction by an invalid id: ${String(uml.interaction)}`)
@@ -704,6 +713,7 @@ export function tidyUmlElement(value: unknown): UmlElement | undefined {
     required: has('required') ? names(value.required) : undefined,
     // An interaction overview's node names its interaction by its id (J116); what is no id is none.
     interaction: has('interaction') && typeof value.interaction === 'string' && INTERACTION_ID.test(value.interaction.trim()) ? value.interaction.trim() : undefined,
+    specification: has('specification') ? tidySpecification(value.specification) : undefined,
   })
 }
 

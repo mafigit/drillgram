@@ -336,7 +336,8 @@
                     "InstanceSpecification",
                     "Profile",
                     "InteractionUse",
-                    "Interaction"
+                    "Interaction",
+                    "Constraint"
                   ]
                 },
                 "kind": {
@@ -853,7 +854,8 @@
                     "InstanceSpecification",
                     "Profile",
                     "InteractionUse",
-                    "Interaction"
+                    "Interaction",
+                    "Constraint"
                   ]
                 },
                 "kind": {
@@ -4568,6 +4570,128 @@
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_constraint",
+    "description": "Add an OCL constraint to a visible box: a note stuck on it, saying the OCL in braces, the box its context. specification: OCL 2.4 as written, over lines if needed. Without a context its clauses are about the box: on a class \"inv: self.age >= 0\" is checked against each object of the class (InstanceSpecification boxes, their slots), on a Metaclass box (a profile's) against each box of that metaclass (\"inv: self.provided->notEmpty()\"), on a Stereotype against each box it is applied to (its tags, base_Class), on any other box against that box. \"context X inv: ...\" names a classifier or a UML metaclass itself; pre, post and body are kept, not checked. A text that does not parse is kept too: the answer says where (line, column). Returns its id, name, specification and whether it parses.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "specification": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "box_id",
+        "specification"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "edit_constraint",
+    "description": "Change an OCL constraint (add_constraint): its specification, its name, or both. Returns the same as add_constraint.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "constraint_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "specification": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "constraint_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "delete_constraint",
+    "description": "Delete an OCL constraint and its note. The change can be undone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "constraint_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "constraint_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "check_constraints",
+    "description": "Check the OCL constraints of the workspace, or one (constraint_id): for each its id, name, specification, context (box_id, name, level: instances, model, stereotype or element) and what each element it is about says of each invariant and derivation: holds, breaks, or undecided with the reason; or, when it is not checked, the problem (where it does not parse: line and column). A constraint that breaks never blocks an edit: check_diagram has it as a hint.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "constraint_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
       "openWorldHint": false
     },
     "execution": {

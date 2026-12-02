@@ -121,8 +121,8 @@ export function removeStateChange(interaction: Interaction, id: string): Interac
   return withStateChanges(interaction, all.filter((change) => change.id !== id))
 }
 
-/** A constraint's text as UML writes it: in braces. */
-export function constraintText(text: string): string {
+/** A time or duration constraint's text as UML writes it: in braces (an OCL constraint's note: `constraintText`, constraint.ts). */
+export function timeConstraintText(text: string): string {
   const said = text.trim()
   return said === '' || (said.startsWith('{') && said.endsWith('}')) ? said : `{${said}}`
 }
@@ -137,7 +137,7 @@ export interface TimeConstraintInput {
 
 /** A duration constraint, or a time constraint. Refused for what is no lifeline, an empty text and an end before its start. */
 export function addTimeConstraint(interaction: Interaction, input: TimeConstraintInput): Interaction {
-  const text = typeof input.text === 'string' ? constraintText(input.text) : ''
+  const text = typeof input.text === 'string' ? timeConstraintText(input.text) : ''
   if (text === '' || !isTime(input.from) || !hasLifeline(interaction, input.lifeline)) return interaction
   if (input.to !== undefined && (!isTime(input.to) || input.to < input.from)) return interaction
   const constraints = interaction.timeConstraints ?? []

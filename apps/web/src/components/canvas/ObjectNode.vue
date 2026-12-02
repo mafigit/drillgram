@@ -3,9 +3,9 @@ import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, SquarePlusIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
+import { BracesIcon, ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, SquarePlusIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, typedName } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
@@ -178,7 +178,10 @@ const slanted = computed(() => (isCode.value && isAbstractCode(props.data.techno
 // text needs when it was added or edited (cardRoom.ts measures it with the classes used here);
 // where it is not, a card that was made longer since, the text scrolls inside the selected card.
 // A sticky note is its text alone, no name over it (J69): what it says, else its name.
+// An OCL constraint's note (UML 10/15) says its OCL in braces, as written: no Markdown.
+const constraint = computed(() => constraintText(props.data.uml))
 const text = computed(() => {
+  if (constraint.value !== undefined) return ''
   const said = props.data.description ?? (isNote.value ? props.data.name : undefined)
   return said ? renderMarkdown(said) : ''
 })
@@ -210,6 +213,8 @@ const moreActions = computed(() => [
   ...(props.data.context ? [{ id: 'context', label: 'System Context', icon: LocateFixedIcon, run: () => actions?.contextView(props.id) }] : []),
   // A box's ports (J109): any box but a sticky note and a port.
   ...(!locked.value && !isNote.value && !isPortCard.value ? [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => actions?.addPort(props.id) }] : []),
+  // An OCL constraint on any box but a sticky note (UML 10/15): a note stuck on it.
+  ...(!locked.value && !isNote.value ? [{ id: 'constraint', label: 'Add constraint', icon: BracesIcon, run: () => actions?.addConstraint(props.id) }] : []),
 ])
 
 // Renaming: double-click the card and type. Enter or leaving the field saves, Escape does not.
@@ -247,7 +252,8 @@ function onDoubleClick(event: MouseEvent) {
   if (props.data.linkedFrom !== undefined) edit(event)
   else if (target.closest('[data-card-name]')) newName.value = props.data.name
   // A table's columns are written in its form, and so are a UML classifier's compartments.
-  else if (isTable.value || uml.value || instance.value || control.value) edit(event)
+  // An OCL constraint's text is written in its form, which says where it does not parse (UML 10/15).
+  else if (isTable.value || uml.value || instance.value || control.value || constraint.value !== undefined) edit(event)
   else newText.value = props.data.description ?? (isNote.value ? props.data.name : '')
 }
 
@@ -485,6 +491,12 @@ function commitText() {
           @cancel="newText = undefined"
         />
       </div>
+      <p
+        v-else-if="constraint !== undefined"
+        data-testid="constraint-text"
+        class="card-text text-foreground min-h-0 w-full shrink font-mono text-[11px] leading-snug break-words whitespace-pre-wrap"
+        :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'"
+      >{{ constraint }}</p>
       <!-- eslint-disable-next-line vue/no-v-html -- made safe by renderMarkdown -->
       <div
         v-else-if="text"

@@ -69,6 +69,8 @@ import { applyTimingEvent, describeTimingEvent, isTimingEvent } from '../uml/tim
 import type { TimingEvent } from '../uml/timingEvents'
 import { INTERACTION_DIAGRAM } from '../uml/interactionViews'
 import type { InteractionNotation } from '../uml/interactionViews'
+import { applyConstraintEvent, describeConstraintEvent, isConstraintEvent } from '../uml/constraints'
+import type { ConstraintEvent } from '../uml/constraints'
 
 /**
  * A change to a workspace, as the change log keeps it. Every change the editor makes is one of
@@ -263,6 +265,8 @@ export type WorkspaceEvent =
   | InteractionOverviewEvent
   /** A change of a UML timing diagram (J115): uml/timingEvents.ts. */
   | TimingEvent
+  /** An OCL constraint added to a box (UML 10/15): uml/constraints.ts. */
+  | ConstraintEvent
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
@@ -435,6 +439,7 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       if (isProfileEvent(event)) return applyProfileEvent(ws, event)
       if (isInteractionOverviewEvent(event)) return applyInteractionOverviewEvent(ws, event)
       if (isTimingEvent(event)) return applyTimingEvent(ws, event)
+      if (isConstraintEvent(event)) return onView(ws, event.view, (w) => applyConstraintEvent(w, event))
       return isInteractionEvent(event) ? applyInteractionEvent(ws, event) : ws
   }
 }
@@ -717,6 +722,7 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       if (isProfileEvent(event)) return describeProfileEvent(before, event)
       if (isInteractionOverviewEvent(event)) return describeInteractionOverviewEvent(before, event)
       if (isTimingEvent(event)) return describeTimingEvent(before, event)
+      if (isConstraintEvent(event)) return describeConstraintEvent(before, event)
       return isInteractionEvent(event) ? describeInteractionEvent(before, event) : 'Changed the workspace'
   }
 }

@@ -1,13 +1,15 @@
 import type { RuleHint } from '../diagram/hints'
 import type { ModelObject, Workspace } from '../diagram/workspace'
 import { extendsMetaclass, isUmlMetaclassName, profileAppliedAt, profilesOf, stereotypeFor, tagValueProblem } from './profile'
+import { checkStereotypeConstraint } from './oclCheck'
+import { resultMessage } from './oclHints'
 
 // The hints of a profile (UML 15/15), in UML's rule set (hints.ts, `UML_RULES`): a stereotype
 // applied where UML does not apply it, a tagged value that does not fit its tag, a profile not
 // applied where its stereotype is used, a metaclass UML does not have. Said, never refused.
 //
-// The constraints of a stereotype (OCL, UML 10/15) are checked here too when that slice comes:
-// `UmlStereotype.constraints` (profile.ts) of each stereotype a box has, on that box.
+// The constraints of a stereotype (OCL, UML 10/15) are checked here too: `UmlStereotype.constraints`
+// (profile.ts) of each stereotype a box has, on that box (`stereotypeConstraint`).
 
 type UmlObject = ModelObject & { uml: NonNullable<ModelObject['uml']> }
 
@@ -94,5 +96,23 @@ export function profileMetaclass(ws: Workspace): RuleHint[] {
   )
 }
 
+/**
+ * A constraint of a stereotype (UML 10/15) that a box with the stereotype breaks, or for which it
+ * cannot be decided (information): `self` is the stereotype's instance on the box, its tags and
+ * `base_<Metaclass>` (UML 2.5.1, 12.3.3).
+ */
+export function stereotypeConstraint(ws: Workspace): RuleHint[] {
+  return applications(ws).applied.flatMap(({ object, stereotype }) =>
+    stereotype.constraints.flatMap((specification) =>
+      checkStereotypeConstraint(ws, object.id, stereotype, specification).flatMap((result): RuleHint[] => {
+        const message = resultMessage(ws, `«${stereotype.name}»`, result)
+        return message === undefined
+          ? []
+          : [{ rule: 'uml.stereotype-constraint', severity: result.outcome === 'undecided' ? 'info' : 'warning', element: { kind: 'object', id: object.id }, message }]
+      }),
+    ),
+  )
+}
+
 /** The rules of a profile, in UML's rule set. */
-export const PROFILE_RULES = [stereotypeMetaclass, taggedValue, profileApplied, profileMetaclass] as const
+export const PROFILE_RULES = [stereotypeMetaclass, taggedValue, profileApplied, profileMetaclass, stereotypeConstraint] as const

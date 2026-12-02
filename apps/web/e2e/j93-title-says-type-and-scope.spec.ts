@@ -14,7 +14,8 @@ test('J93 Every C4 diagram is titled with its type and its scope; a plain box\'s
   await expect(editor.heading).toHaveText('Container View: Online Shop')
   await editor.addElement('Container', 'Web App')
   await editor.drillDown('Web App')
-  await expect(editor.heading).toHaveText('Component View: Web App')
+  // A Component diagram names its system too, as the book does.
+  await expect(editor.heading).toHaveText('Component View: Online Shop - Web App')
   await editor.addElement('Component', 'Orders')
   await editor.drillDown('Orders')
   await expect(editor.heading).toHaveText('Code View: Orders')

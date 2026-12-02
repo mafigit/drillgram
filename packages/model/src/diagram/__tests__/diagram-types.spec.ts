@@ -94,13 +94,26 @@ describe('diagramTitle', () => {
     expect(diagramTitle(ws, ROOT_VIEW_ID)).toBe('System Landscape View: Overview')
     expect(diagramTitle(ws, 'inside-OnlineShop')).toBe('Container View: Online Shop')
     expect(diagramTitle(ws, runtime!)).toBe('Container View: Online Shop - Runtime')
-    expect(diagramTitle(ws, 'inside-WebApp')).toBe('Component View: Web App')
+    // A Component diagram names the system too, as the book does: "Internet Banking System - API Application".
+    expect(diagramTitle(ws, 'inside-WebApp')).toBe('Component View: Online Shop - Web App')
+    expect(titleParts(ws, 'inside-WebApp')).toEqual({ type: 'Component View', box: 'Online Shop - Web App', view: '' })
     expect(diagramTitle(ws, 'inside-Orders')).toBe('Code View: Orders')
     expect(diagramTitle(ws, live!)).toBe('Deployment View: Overview - Live')
     expect(diagramTitle(ws, 'inside-Datacentre')).toBe('Deployment View: Data centre')
     expect(diagramTitle(ws, 'inside-Ideas')).toBe('Ideas')
     // The short title stays as it was, for the tabs, the history and the breadcrumb.
     expect(viewTitle(ws, runtime!)).toBe('Online Shop: Runtime')
+  })
+
+  it('names the container alone when it stands in no box, and an added view of it after both', () => {
+    let ws = shop()
+    ws = addView(ws, 'inside-WebApp', 'Runtime', true)
+    const runtime = ws.views.at(-1)!.id
+    expect(diagramTitle(ws, runtime)).toBe('Component View: Online Shop - Web App - Runtime')
+    expect(titleParts(ws, runtime)).toEqual({ type: 'Component View', box: 'Online Shop - Web App', view: ' - Runtime' })
+    ws = addObject(ws, ROOT_VIEW_ID, 'container', 'Loose')
+    ws = ensureViewInside(ws, 'Loose')
+    expect(diagramTitle(ws, 'inside-Loose')).toBe('Component View: Loose')
   })
 
   it('titles a System Context view (J95) after its box alone, as the book does; its tab keeps its name', () => {

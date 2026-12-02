@@ -601,10 +601,18 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return { view_id: viewId }
     }
     case 'load_example': {
-      if (model.objects.length) throw new Error('The example needs an empty workspace.')
       const example = exampleNamed(tool.args.example ?? 'bookshop')!
-      return commit({ type: 'exampleLoaded', example: example.id, edition: example.edition }, () => {
-        editor.showAdded(new Set())
+      if (model.objects.length === 0) {
+        return commit({ type: 'exampleLoaded', example: example.id, edition: example.edition }, () => {
+          editor.showAdded(new Set())
+          return { view_id: viewId }
+        })
+      }
+      // A workspace that has something: the example comes onto this view, beside what is there.
+      if (view.flow || view.context !== undefined) throw new Error('An example goes onto a diagram of boxes, not a flow or a System Context view. Open another view.')
+      const before = new Set(Object.keys(view.positions))
+      return commit({ type: 'exampleAdded', view: viewId, example: example.id, edition: example.edition }, () => {
+        editor.showAdded(before)
         return { view_id: viewId }
       })
     }

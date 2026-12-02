@@ -237,6 +237,14 @@ done piece by piece.
      (the check after the move would refuse it too).
   Found on the way, TALA's own and not changed: in 1 of 4,000 dense layouts the ported
   router ends a route 10 beside the corner of its card, not on its side.
+  6. `self_loops` (ours, J105: a UML state's self-transition): TALA routes no connection from a
+     card to itself. Laid after all others, which it leaves as they are: out of the card's side
+     near a corner, around it and back onto its top or bottom, 24 out (16 more for each next
+     loop out of the same corner, around the ones before), 20 from the corner (no more than half
+     the side). Of the corners bottom right, top right, bottom left, top left the loop takes the
+     one where it covers least: a card it runs through, then a card or label under its label,
+     then each line it crosses or lies on, then a line over its label. Its label lies beside the
+     piece furthest out, or beside the one at the side.
 - `arrange` in `src/api.rs` gives every card a new place, as TALA arranges the diagram: the
   whole pipeline for seeds 1, 2 and 3, and TALA's best by its score among the drawings that
   keep every two cards 20 apart (the editor's gap, measured as the model does: the larger of

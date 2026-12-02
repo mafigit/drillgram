@@ -46,6 +46,31 @@ diagrams and XMI 2.5.1. No MOF reflection, no fUML. The first slice (J89) is the
 | The form's rows, the kinds a connection's form offers, each end's navigability | `apps/web/src/components/canvas/umlForm.ts`, `UmlRowsField.vue` |
 | A classifier's card, its measure | `canvas/ObjectNode.vue`, `canvas/cardRoom.ts` (`.object-card.is-uml` in `main.css`) |
 | The ends of a relationship: triangles, diamonds, arrows, multiplicities | `canvas/umlEnds.ts`, `canvas/ConnectionEdge.vue` |
+| A state machine's vertices, their signs and sizes, a transition's parts and label (J105) | `uml/state.ts` |
+| A view's state machine nested, its regions; the tree the text formats write | `uml/stateView.ts`, `uml/stateTree.ts` |
+| Mermaid `stateDiagram-v2` both ways; PlantUML's state diagram | `uml/mermaidState.ts`, `uml/plantumlState.ts` |
+| The library "UML state", the new outlines, the fields of a transition | `canvas/kinds.ts`, `canvas/shapes.ts` (`STATE_SHAPES`), `canvas/ConnectionEdge.vue` |
+
+## The state machine diagram (J105)
+
+- **Vertices are boxes.** `State`, `FinalState` and `Pseudostate` (with its `kind`: initial,
+  choice, fork, join, shallow and deep history, entry and exit point, terminate) are metaclasses
+  of `uml` beside the classifiers (`UML_ELEMENT_METACLASSES`). A pseudostate and a final state
+  are drawn by their outline (`vertexShape`; the initial one reuses `filledCircle`, a choice
+  `diamond`) on a small card (`vertexSize`), their name read out, not shown.
+- **A transition** is a UML relationship with `trigger`, `guard` and `effect`, no ends. Its
+  label is what they say, `trigger [guard] / effect` (`transitionLabel`): the model writes it
+  when the parts change, and reads the parts from a label (`parseTransitionLabel`).
+- **A self-transition** is a connection from a card to itself: `connectable` allows it on any
+  view but a flow; the line is drawn by leaving the card and coming back onto it (the card takes
+  the drop only then), and the layout engine loops it out of a free corner (`route` in
+  `api.rs`).
+- **A composite state** is a state with states inside it: it opens like any box, onto a view
+  with the notation `umlState`. Its **regions** are the frames on that view (`add_region` for
+  an agent); a frame in a frame belongs to its top one's region.
+- **Written nested.** Mermaid and PlantUML write the states inside each composite state from the
+  view inside it (`stateDiagramOfView`; `DiagramElement.region`), `[*]` for the initial and
+  final states of a region; D2 and the pictures write the view as it is drawn.
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
 drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.

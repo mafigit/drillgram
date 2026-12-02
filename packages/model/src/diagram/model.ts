@@ -346,8 +346,8 @@ export interface DiagramElement {
    */
   region?: string
   /**
-   * The id of the element a sticky note is stuck on, which it goes along with. Only on a sticky
-   * note, and never on one: a note is not stuck on a note.
+   * The id of the element a sticky note is stuck on, which it goes along with, or a UML port on
+   * the border of (J109). Only on a sticky note or a port, and never on a sticky note.
    */
   attachedTo?: string
   /** The colour its card is filled with; the theme's card without (a sticky note: yellow). */
@@ -493,7 +493,8 @@ export function validateDiagram(diagram: Diagram): void {
   for (const element of diagram.elements) {
     if (element.attachedTo === undefined) continue
     const on = diagram.elements.find((other) => other.id === element.attachedTo)
-    if (element.shape !== 'stickyNote') throw new DiagramFormatError(`Element ${element.id} is stuck on another but is no sticky note`)
+    // A sticky note, or a UML port on its box's border (J109).
+    if (element.shape !== 'stickyNote' && element.uml?.metaclass !== 'Port') throw new DiagramFormatError(`Element ${element.id} is stuck on another but is no sticky note or port`)
     if (!on || on === element) throw new DiagramFormatError(`Sticky note ${element.id} is stuck on an unknown element: ${String(element.attachedTo)}`)
     if (on.shape === 'stickyNote') throw new DiagramFormatError(`Sticky note ${element.id} is stuck on another sticky note`)
   }

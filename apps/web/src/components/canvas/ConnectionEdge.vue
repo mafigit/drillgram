@@ -18,6 +18,7 @@ import { CANVAS_ACTIONS, CANVAS_DRAG, hintsLabel } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
 import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, isFlowKind } from './umlForm'
 import { umlDashed, umlEnds } from './umlEnds'
+import { assemblySign } from './componentNodes'
 
 // A connector runs along the route the layout engine laid for it, around the cards. While one of
 // its cards is dragged, that is the route to the place the card would land on: the connector
@@ -84,6 +85,13 @@ const line = computed(() => {
 
 /** The ends of a UML relationship (J89), as UML draws them: a mark at each, its multiplicity and role beside it. */
 const ends = computed(() => (props.data?.uml && course.value ? umlEnds(props.data.uml, course.value.points) : []))
+/** An assembly connector (J109): a ball and a socket in the middle of its line, clear of its label. */
+const assembly = computed(() => {
+  if (props.data?.uml?.metaclass !== 'Connector' || props.data.uml.kind !== 'assembly' || !course.value || !line.value) return undefined
+  const size = typeof props.label === 'string' ? labelSize(props.label) : undefined
+  const clear = size && { x: line.value.labelX - size.width / 2, y: line.value.labelY - size.height / 2, ...size }
+  return assemblySign(course.value.points, clear)
+})
 /** A realization, a dependency, an include, an extend and an object flow (J106) are dashed, unless the line has a style of its own (J85). */
 const dashes = computed(() => (props.data?.line ? LINE_DASHES[props.data.line] : umlDashed(props.data?.uml) ? LINE_DASHES.dashed : undefined))
 
@@ -136,6 +144,10 @@ const formStyle = computed(() => {
     >
       <path v-if="end.path" :d="end.path" class="uml-end" :class="end.fill && `is-${end.fill}`" />
       <text v-for="text in end.texts" :key="text.text" :x="text.x" :y="text.y" :text-anchor="text.anchor" dominant-baseline="middle" class="uml-end-text">{{ text.text }}</text>
+    </g>
+    <g v-if="assembly" data-testid="uml-assembly" class="uml-assembly" :style="data?.colour ? { '--line-colour': `var(--line-${data.colour})` } : undefined">
+      <path :d="assembly.socket" class="uml-end" />
+      <circle :cx="assembly.ball.cx" :cy="assembly.ball.cy" :r="assembly.ball.r" class="uml-end is-hollow" />
     </g>
     <!-- Which way it runs, while a card at one end is selected: over the line, under the label. -->
     <path

@@ -23,6 +23,7 @@ import {
   FLOW_STYLES,
   INTERACTION_OPERATORS,
   MESSAGE_KINDS,
+  CONNECTOR_KINDS,
 } from '@drillgram/model'
 import { z } from 'zod'
 
@@ -81,12 +82,17 @@ const umlBox = z.object({
   attributes: z.array(umlAttribute).max(100).optional(),
   operations: z.array(umlOperation).max(100).optional(),
   literals: z.array(umlText).max(200).optional(),
+  type: umlText.optional().describe('Of a Port or a Property (a part): the classifier it is typed by, by name.'),
+  multiplicity: multiplicity.optional().describe('Of a Port or a Property: how many, e.g. 2 or 0..*.'),
+  provided: z.array(umlText).max(50).optional().describe('Interfaces a Component, Class or Port provides, by name: drawn as lollipops.'),
+  required: z.array(umlText).max(50).optional().describe('Interfaces a Component, Class or Port requires, by name: drawn as sockets.'),
 }).refine((uml) => (uml.metaclass === 'Pseudostate') === (uml.kind !== undefined), 'A Pseudostate needs its kind, and only a Pseudostate has one.')
   .describe('What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is '
     + 'person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate '
     + 'and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, '
     + 'ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign '
-    + 'alone, small). Independent of kind.')
+    + 'alone, small), or a Component (with UML\'s icon; opens into its composite structure), a Property (a part, drawn name : Type [multiplicity]) '
+    + 'or a Port (add one with add_port). Independent of kind.')
 const umlEnd = z.object({
   multiplicity: multiplicity.optional(), role: umlText.optional(), navigable: z.boolean().optional(), aggregation: z.enum(UML_AGGREGATIONS).optional(),
 }).describe('An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole).')
@@ -95,11 +101,14 @@ const umlRelationship = z.object({
   trigger: umlText.optional(), guard: umlText.optional().describe('The guard of a transition or a flow, without brackets: drawn [paid].'),
   effect: umlText.optional(),
   interrupting: z.boolean().optional().describe('A flow that leaves an interruptible region and stops it: drawn with a lightning.'),
+  kind: z.enum(CONNECTOR_KINDS).optional().describe('Of a Connector: assembly (from the part or port that requires an interface to the one that provides it: '
+    + 'a ball and socket) or delegation (from a port of the box outside to the part or port inside that does the work: «delegate»); a plain connector without.'),
 }).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box. '
   + 'Include points from the base use case to the included one, Extend from the extension to the extended use case, '
   + 'optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an '
   + 'effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its '
-  + 'label is the object), run the way the activity goes, with a guard and interrupting and no ends. Each keeps only what its metaclass has.')
+  + 'label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Connector joins parts and '
+  + 'ports of a composite structure, with ends and its kind. Each keeps only what its metaclass has.')
 /** An example of the catalogue (J90), by its id. */
 const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
 const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
@@ -166,6 +175,12 @@ export const agentTools = {
     z.object({ note_id: id, box_id: id })),
   detach_note: tool('Take a sticky note off the box it is stuck on; it moves to the nearest free place if it lies over a card.',
     z.object({ note_id: id })),
+  add_port: tool('Add a UML port to a visible box: a small square box inside it, stuck on its border on this view (it moves '
+    + 'with the box), at the point of the border nearest to at, else at the next step clockwise from the middle of the right side. '
+    + 'uml: its type and multiplicity and the interfaces it provides and requires. Connect ports with add_relationship (uml Connector).',
+    z.object({ box_id: id, name, at: position.optional(), uml: z.object({
+      type: umlText.optional(), multiplicity: multiplicity.optional(), provided: z.array(umlText).max(50).optional(), required: z.array(umlText).max(50).optional(),
+    }).optional() }), 'add'),
   tag_box: tool('Tag a box with a tag of a group, both by name (e.g. group Ownership, tag Team A); a group or tag that '
     + 'does not exist yet is created. A box has at most one tag per group: the tag replaces its tag of that group. '
     + 'Readers can focus on, hide, or look through a group of tags as a perspective in the editor.',
@@ -318,7 +333,8 @@ export const agentTools = {
     z.object({ fragment_id: id })),
   set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: '
     + 'its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), '
-    + 'umlActivity (a UML activity diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
+    + 'umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its '
+    + 'parts and ports; a Component opens as one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
     + 'writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
@@ -347,7 +363,7 @@ export const agentTools = {
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
     + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, '
     + 'umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity '
-    + 'diagram (Mermaid: a flowchart). '
+    + 'diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies. '
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
     + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),

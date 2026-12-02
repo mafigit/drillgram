@@ -1,5 +1,5 @@
 import { CLASSIFIER_KEYWORD, CONNECTION_PARTS, isClassifier, isOperationText, parseAttribute, parseOperation, printAttribute, printOperation, tidyUmlConnection } from '@drillgram/model'
-import type { BoxShape, ElementKind, PseudostateKind, UmlAttribute, UmlClassifier, UmlConnection, UmlConnectionMetaclass, UmlElement, UmlEnd, UmlMetaclass, UmlOperation, UmlStateVertex } from '@drillgram/model'
+import type { BoxShape, ConnectorKind, ElementKind, PseudostateKind, UmlAttribute, UmlClassifier, UmlConnection, UmlConnectionMetaclass, UmlElement, UmlEnd, UmlMetaclass, UmlOperation, UmlStateVertex, UmlStructureElement } from '@drillgram/model'
 
 // What a box is in UML as its form holds it (AddObjectForm.vue, UmlMembersField.vue): every
 // feature a line of text as UML writes it, a row each, as the columns of a table are (J56).
@@ -15,6 +15,12 @@ export interface UmlForm {
   attributes: string[]
   operations: string[]
   literals: string[]
+  /** A port's or a part's type and multiplicity (J109), as written; none, or `''`, for none. */
+  type?: string
+  multiplicity?: string
+  /** The interfaces it provides and requires (J109), by name, with commas between them. */
+  provided?: string
+  required?: string
 }
 
 /** The names the form and the library give each metaclass. */
@@ -25,6 +31,13 @@ export const CLASSIFIER_LABEL: Record<UmlClassifier, string> = {
   DataType: 'Data Type',
   Actor: 'Actor',
   UseCase: 'Use Case',
+  Component: 'Component',
+}
+
+/** The names the form and the library give a port and a part of a composite structure (J109). */
+export const STRUCTURE_LABEL: Record<UmlStructureElement, string> = {
+  Port: 'Port',
+  Property: 'Part',
 }
 
 /**
@@ -74,6 +87,10 @@ export function umlFormOf(uml: UmlElement | undefined): UmlForm {
     attributes: (uml.attributes ?? []).map((attribute) => printAttribute(attribute)),
     operations: (uml.operations ?? []).map((operation) => printOperation(operation)),
     literals: [...(uml.literals ?? [])],
+    ...(uml.type && { type: uml.type }),
+    ...(uml.multiplicity && { multiplicity: uml.multiplicity }),
+    ...(uml.provided && { provided: uml.provided.join(', ') }),
+    ...(uml.required && { required: uml.required.join(', ') }),
   }
 }
 
@@ -91,9 +108,18 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
   // A pseudostate keeps its kind (J105): the form's, else the one it had, else an initial one.
   const kind = form.metaclass === 'Pseudostate' ? form.kind || before?.kind || 'initial' : undefined
   const stereotypes = form.stereotypes.split(',').map((stereotype) => stereotype.trim()).filter(Boolean)
+  // A port's and a part's type and multiplicity, the interfaces provided and required (J109): the
+  // model keeps each on the metaclasses that have it (`ELEMENT_PARTS`).
+  const names = (said: string | undefined) => (said ?? '').split(',').map((name) => name.trim()).filter(Boolean)
+  const structure = {
+    ...(form.type?.trim() && { type: form.type.trim() }),
+    ...(form.multiplicity?.trim() && { multiplicity: form.multiplicity.trim() }),
+    ...(names(form.provided).length > 0 && { provided: names(form.provided) }),
+    ...(names(form.required).length > 0 && { required: names(form.required) }),
+  }
   // What is no classifier (a vertex of a state machine, J105; a node of an activity, J106) has no
   // compartments, and is not abstract.
-  if (!isClassifier(form.metaclass)) return { metaclass: form.metaclass, ...(kind && { kind }), stereotypes }
+  if (!isClassifier(form.metaclass)) return { metaclass: form.metaclass, ...(kind && { kind }), stereotypes, ...structure }
   return {
     metaclass: form.metaclass,
     ...(form.isAbstract && { isAbstract: true as const }),
@@ -101,6 +127,7 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
     attributes: rows(form.attributes).map((line) => attributes.get(line) ?? (isOperationText(line) ? undefined : parseAttribute(line)) ?? { name: line }),
     operations: rows(form.operations).map((line) => operations.get(line) ?? parseOperation(line) ?? parseOperation(`${line}()`) ?? { name: line }),
     literals: rows(form.literals),
+    ...structure,
     ...(before?.visibility && { visibility: before.visibility }),
   }
 }
@@ -114,9 +141,13 @@ export function umlKeywords(uml: UmlElement): string[] {
 /**
  * The kinds of UML relationship the form of a connection offers: aggregation and composition are
  * associations with a diamond. Then the kinds of the later diagrams: include and extend (UML
- * 3/15), the transition (J105), the flows of an activity (J106).
+ * 3/15), the transition (J105), the flows of an activity (J106), the connectors of a composite
+ * structure (J109): a connector, an assembly and a delegation are each a connector of its kind.
  */
-export const RELATIONSHIP_KINDS = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency', 'Include', 'Extend', 'Transition', 'ControlFlow', 'ObjectFlow'] as const
+export const RELATIONSHIP_KINDS = [
+  'Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency', 'Include', 'Extend', 'Transition', 'ControlFlow', 'ObjectFlow',
+  'Connector', 'AssemblyConnector', 'DelegationConnector',
+] as const
 export type RelationshipKind = (typeof RELATIONSHIP_KINDS)[number]
 
 /** The words the form and the key give each kind. */
@@ -132,6 +163,16 @@ export const RELATIONSHIP_LABEL: Record<RelationshipKind, string> = {
   Transition: 'Transition',
   ControlFlow: 'Control flow',
   ObjectFlow: 'Object flow',
+  Connector: 'Connector',
+  AssemblyConnector: 'Assembly connector',
+  DelegationConnector: 'Delegation connector',
+}
+
+/** The kind of connector each of the form's connectors is (J109); `''` a plain one. */
+export const CONNECTOR_KIND_OF: Partial<Record<RelationshipKind, ConnectorKind | ''>> = {
+  Connector: '',
+  AssemblyConnector: 'assembly',
+  DelegationConnector: 'delegation',
 }
 
 /** Whether a kind is a flow of an activity: it has a guard, and no multiplicities or roles. */
@@ -140,6 +181,7 @@ export const isFlowKind = (kind: RelationshipKind | ''): kind is 'ControlFlow' |
 /** What kind of UML relationship a connection is, as its form offers it; `''` none. */
 export function relationshipKindOf(uml: UmlConnection | undefined): RelationshipKind | '' {
   if (!uml) return ''
+  if (uml.metaclass === 'Connector') return uml.kind === 'assembly' ? 'AssemblyConnector' : uml.kind === 'delegation' ? 'DelegationConnector' : 'Connector'
   if (uml.metaclass !== 'Association') return uml.metaclass
   const diamond = uml.source?.aggregation ?? uml.target?.aggregation
   return diamond === 'composite' ? 'Composition' : diamond === 'shared' ? 'Aggregation' : 'Association'
@@ -215,6 +257,11 @@ export function umlOfKind(kind: RelationshipKind | '', ends: EndsForm, before?: 
   const target = end(ends.targetMultiplicity, ends.targetRole, ends.targetNavigable, before?.target)
   if ((kind === 'Aggregation' || kind === 'Composition') && !same) {
     return { metaclass: 'Association', source: { ...source, aggregation: kind === 'Composition' ? 'composite' : 'shared' }, target }
+  }
+  // A connector (J109): its ends, and its kind.
+  if (kind === 'Connector' || kind === 'AssemblyConnector' || kind === 'DelegationConnector') {
+    const connector = CONNECTOR_KIND_OF[kind]
+    return { metaclass: 'Connector', source, target, ...(connector && { kind: connector }) }
   }
   const point = kind === 'Extend' ? (ends.extensionPoint ?? before?.extensionPoint ?? '').trim() : ''
   return { metaclass: kind === 'Aggregation' || kind === 'Composition' ? 'Association' : kind, source, target, ...(point && { extensionPoint: point }) }

@@ -8,6 +8,7 @@ import { KIND_ICON } from './kinds'
 import { LINE_DASHES } from './lineStyles'
 import { boxShape } from './shapes'
 import { activityKeyParts } from './activityNodes'
+import { structureKeyParts } from './componentNodes'
 import { iconUrl } from '../../composables/useTechIcons'
 import type { KeyEntry, KeySign, UmlKeyRelationship } from '../../export/key'
 import { LIFELINE_DASHES } from '../../export/svg'
@@ -151,7 +152,7 @@ function cancel() {
               'is-tinted': entry.sign.type === 'groupStyle' && entry.sign.style.tinted,
               'rounded-md border': entry.sign.type === 'fill' || entry.sign.type === 'note',
               'bg-card rounded-md border opacity-25': entry.sign.type === 'untagged',
-              'text-muted-foreground': ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'umlFlow', 'umlGuard', 'umlInterrupting', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
+              'text-muted-foreground': ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'umlFlow', 'umlGuard', 'umlInterrupting', 'umlStructure', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
               'text-destructive': entry.sign.type === 'line' && entry.sign.colour === 'destructive',
             }"
             :style="
@@ -212,6 +213,17 @@ function cancel() {
               <path v-if="entry.sign.type === 'umlInterrupting'" d="M3 5l3-4 3 8 3-4" stroke="currentColor" stroke-width="1.2" fill="none" />
             </svg>
             <span v-else-if="entry.sign.type === 'umlGuard'" class="font-mono text-[10px]">[ ]</span>
+            <!-- A component diagram or a composite structure (J109): a sign as the canvas draws it. -->
+            <svg v-else-if="entry.sign.type === 'umlStructure'" class="h-3.5 w-5" viewBox="0 0 20 14" aria-hidden="true">
+              <path
+                v-for="part in structureKeyParts(entry.sign.sign)"
+                :key="part.d"
+                :d="part.d"
+                stroke="currentColor"
+                stroke-width="1.2"
+                :fill="part.fill === 'line' ? 'currentColor' : part.fill === 'canvas' ? 'var(--canvas)' : 'none'"
+              />
+            </svg>
             <svg v-else-if="entry.sign.type === 'shape'" class="h-4 w-5" viewBox="-1 -1 22 18" aria-hidden="true">
               <path
                 v-if="outline(entry.sign).look !== 'none'"

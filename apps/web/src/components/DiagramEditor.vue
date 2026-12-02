@@ -45,6 +45,8 @@ import {
   ROOT_VIEW_ID,
   STICKY_NOTE,
   isStickyNote,
+  isPort,
+  portSide,
   noteTitle,
   notesOn,
   boxesAround,
@@ -127,10 +129,12 @@ import {
   SELF_MESSAGE,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
+import { STRUCTURE_KEY_SIGNS } from './canvas/componentNodes'
+import type { StructureKeySign } from './canvas/componentNodes'
 import { packLanes } from './canvas/lanes'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -635,7 +639,18 @@ const addingIcon = ref<string>()
 /** The point of the diagram a button of the toolbar was dragged to: the new card's middle. */
 const droppedAt = ref<Point>()
 
+/** The box a port is being added to (J109): its form is open, and Add puts the port on that box's border. */
+const addingPortOn = ref<string>()
+
+/** "Add port" on a card (J109): the form of a new port, which goes on that card's border. */
+function startAddingPort(objectId: string) {
+  if (locked.value) return
+  startAdding('box', undefined, '', '', undefined, 'Port')
+  addingPortOn.value = objectId
+}
+
 function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) {
+  addingPortOn.value = undefined
   if (!at) floatAt.value = undefined
   addingKind.value = kind
   addingAt.value = at
@@ -972,6 +987,7 @@ function floatRoom(top: number) {
 /** Leave the form or the list without adding anything. */
 function stopAdding() {
   addingKind.value = null
+  addingPortOn.value = undefined
   pickingExisting.value = false
   addingAt.value = undefined
   droppedAt.value = undefined
@@ -1079,6 +1095,14 @@ function onToolDropped(tool: DragTool, screen: Point, at: Point) {
 
 function commitAdding() {
   const kind = addingKind.value
+  // A port (J109): on the border of the box it was asked for on, whatever the form says it is.
+  const owner = addingPortOn.value
+  if (kind && owner) {
+    const uml = umlOfForm(newDetails.value.uml) ?? undefined
+    addToView({ type: 'portAdded', view: viewId.value, object: owner, name: newName.value, ...(uml && { uml }) })
+    stopAdding()
+    return
+  }
   if (kind) {
     // A shape of a cloud's library starts with its icon (J76).
     const icons = addingIcon.value ? [addingIcon.value] : undefined
@@ -1352,6 +1376,7 @@ provide(CANVAS_ACTIONS, {
   contextView: openContextView,
   compareCompose: showDrift,
   detach: (noteId) => locked.value || dispatch({ type: 'noteDetached', view: viewId.value, note: noteId }),
+  addPort: startAddingPort,
   fillObject: (objectId, colour) => locked.value || dispatch({ type: 'objectFilled', object: objectId, ...(colour && { colour }) }),
   resize: (objectId, box) => resizeCardTo(objectId, box),
   resizing: resizingCard,
@@ -1406,9 +1431,15 @@ function rebuildNodes() {
   selectNext = undefined
   const names = new Map(workspace.value.model.objects.map((object) => [object.id, object.name]))
   const parents = new Set(workspace.value.model.objects.map((object) => object.parent))
-  const stuckOn = (id: string) => {
-    const on = view.value.attached?.[id]
-    return on === undefined ? undefined : names.get(on)
+  // A sticky note stuck on a card has a pin (J69); a port stuck on its box (J109) its side instead.
+  const stuckOn = (object: ModelObject) => {
+    const on = view.value.attached?.[object.id]
+    return on === undefined || isPort(object) ? undefined : names.get(on)
+  }
+  const sideOf = (object: ModelObject) => {
+    const on = view.value.attached?.[object.id]
+    if (on === undefined || !isPort(object) || !Object.hasOwn(view.value.positions, on)) return undefined
+    return portSide({ ...view.value.positions[on]!, ...cardSize(view.value, on) }, { ...view.value.positions[object.id]!, ...cardSize(view.value, object.id) })
   }
   nodes.value = workspace.value.model.objects
     .filter(
@@ -1426,8 +1457,9 @@ function rebuildNodes() {
       // CARD; one that "Arrange" made larger for its connections has its own.
       ...cardSize(view.value, object.id),
       selected: selected.has(object.id),
-      // A sticky note lies over the cards, a selected one too (Vue Flow lifts those by 1000).
-      ...(isStickyNote(object) && { zIndex: 1001 }),
+      // A sticky note lies over the cards, a selected one too (Vue Flow lifts those by 1000); a
+      // port over its box's border (J109).
+      ...((isStickyNote(object) || isPort(object)) && { zIndex: 1001 }),
       ariaLabel: object.name,
       data: {
         name: object.name,
@@ -1441,13 +1473,15 @@ function rebuildNodes() {
         ...(object.uml && { uml: object.uml }),
         // A sticky note is a note, not a box with an inside (J69).
         // A control node of a UML activity (J106) has nothing inside it to open.
-        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass),
+        // A port (J109) neither: it is a point of its box's border.
+        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !isPort(object),
         // A box on the Overview has a System Context view (J95); locked, only one there is opens.
         context: contextable(object) && (!locked.value || contextViewOf(workspace.value, object.id) !== undefined),
         hasParts: parents.has(object.id),
         // A code element without an icon of its own shows its language's.
         icons: object.icons ?? (object.kind === 'code' ? [languageIcon(object.technology)].filter((icon) => icon !== undefined) : []),
-        stuckOn: stuckOn(object.id),
+        stuckOn: stuckOn(object),
+        ...(sideOf(object) && { portSide: sideOf(object) }),
         ...(object.fill && { fill: object.fill }),
         // A perspective (J12) puts the box's tag of its group on the card.
         ...(perspectiveGroup.value && { perspective: badgeOf(object.id) }),
@@ -1626,7 +1660,9 @@ const tethers = computed(() => {
     ]),
   )
   if (notesHidden.value) return []
+  // A port (J109) stands on its box's border: no line.
   return Object.entries(view.value.attached ?? {}).flatMap(([note, on]) => {
+    if (!isNoteCard(note)) return []
     const [a, b] = [boxes.get(note), boxes.get(on)]
     const line = a && b ? tether(a, b) : undefined
     return line ? [{ note, ...line }] : []
@@ -2449,13 +2485,17 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
   const asked = { workspace: workspace.value, view: viewId.value }
   const every = Object.entries(view.value.positions).map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) }))
   // Sticky notes (J69) are no part of the layout: the cards are laid out as if they were not
-  // there, and the notes are then only made clear of them (`clearOfCards`).
-  const all = every.filter((card) => !isNoteCard(card.id))
-  const notes = every.filter((card) => isNoteCard(card.id))
+  // there, and the notes are then only made clear of them (`clearOfCards`). A port stuck on its
+  // box (J109) goes along with it as a stuck note does.
+  const rides = (id: string) => isNoteCard(id) || isAttached(id)
+  const all = every.filter((card) => !rides(card.id))
+  const notes = every.filter((card) => rides(card.id))
   // On a diagram with a frame, the cards inside it: its neighbours stay around it.
   const own = framed.value ? all.filter((card) => framed.value!.isInside(card.id)) : all
   const selection = boxIds ?? (!signal && arrangeSome.value ? selected.value : undefined)
-  const chosen = new Set((selection ?? own.map((card) => card.id)).filter((id) => !isNoteCard(id)))
+  const chosen = new Set((selection ?? own.map((card) => card.id)).filter((id) => !rides(id)))
+  // A connection of a port is laid out as one of its box.
+  const end = (id: string) => (isNoteCard(id) ? id : (view.value.attached?.[id] ?? id))
   arranging.value = 'thinking'
   clearErrors()
   const staying = all.filter((card) => !chosen.has(card.id))
@@ -2464,10 +2504,10 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
       arrangeWithGroups(
         all.filter((card) => chosen.has(card.id)),
         links.value
-          .filter((link) => chosen.has(link.from) && chosen.has(link.to))
+          .filter((link) => chosen.has(end(link.from)) && chosen.has(end(link.to)) && end(link.from) !== end(link.to))
           .map((link) => ({
-            from: link.from,
-            to: link.to,
+            from: end(link.from),
+            to: end(link.to),
             label: link.label ? labelSize(link.label) : undefined,
           })),
       ),
@@ -3405,6 +3445,7 @@ const diagramKey = computed((): DiagramKey => {
     ...(count && { instances: count }),
     uml: umlKey.value,
     ...(activityKey.value && { activity: activityKey.value }),
+    ...(structureKey.value.length > 0 && { structure: structureKey.value }),
     ...(perspectiveKey.value && { perspective: perspectiveKey.value }),
   }
 })
@@ -3423,8 +3464,8 @@ function mean(entry: KeyEntry, meaning: string) {
  * multiplicities; actors and use cases in their own look (UML 3/15).
  */
 const umlKey = computed(() => {
-  // The flows of an activity are the activity's key's (J106).
-  const relationships = links.value.flatMap((link) => (link.uml && !isActivityEdge(link.uml.metaclass) ? [{ kind: relationshipKindOf(link.uml) as UmlKeyRelationship, uml: link.uml }] : []))
+  // The flows of an activity are the activity's key's (J106), the connectors a composite structure's (J109).
+  const relationships = links.value.flatMap((link) => (link.uml && !isActivityEdge(link.uml.metaclass) && link.uml.metaclass !== 'Connector' ? [{ kind: relationshipKindOf(link.uml) as UmlKeyRelationship, uml: link.uml }] : []))
   const classifiers = nodes.value.filter((n) => drawnAsClassifier(n.data))
   const ownLook = nodes.value.filter((n) => n.data.uml && !drawnAsClassifier(n.data)).map((n) => n.data.uml?.metaclass)
   return {
@@ -3438,6 +3479,25 @@ const umlKey = computed(() => {
     states: nodes.value.some((n) => n.data.uml?.metaclass === 'State'),
     pseudostates: [...new Set(nodes.value.flatMap((n) => (n.data.uml?.metaclass === 'FinalState' ? ['final' as const] : n.data.uml?.kind ? [n.data.uml.kind] : [])))],
   }
+})
+/**
+ * What the key says of a component diagram and a composite structure (J109): a component, a part,
+ * a port, the interfaces provided and required, each kind of connector; each when there is one.
+ */
+const structureKey = computed(() => {
+  const umls = nodes.value.flatMap((n) => (n.data.uml ? [n.data.uml] : []))
+  const connectors = links.value.flatMap((link) => (link.uml?.metaclass === 'Connector' ? [link.uml] : []))
+  const there: Record<StructureKeySign, boolean> = {
+    component: nodes.value.some((n) => n.data.uml?.metaclass === 'Component' && drawnAsClassifier(n.data)),
+    part: umls.some((uml) => uml.metaclass === 'Property'),
+    port: umls.some((uml) => uml.metaclass === 'Port'),
+    provided: umls.some((uml) => (uml.provided?.length ?? 0) > 0),
+    required: umls.some((uml) => (uml.required?.length ?? 0) > 0),
+    assembly: connectors.some((uml) => uml.kind === 'assembly'),
+    delegation: connectors.some((uml) => uml.kind === 'delegation'),
+    connector: connectors.some((uml) => uml.kind === undefined),
+  }
+  return STRUCTURE_KEY_SIGNS.filter((sign) => there[sign])
 })
 /** What the key says of a UML activity (J106): its nodes in the library's order, its flows, guards and lightnings. */
 const activityKey = computed(() => {

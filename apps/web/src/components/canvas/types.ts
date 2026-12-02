@@ -1,6 +1,6 @@
 import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { Edge, Node } from '@xyflow/vue'
-import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
+import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import type { EndsForm, RelationshipKind } from './umlForm'
 
 /** A model object as Vue Flow draws it. */
@@ -25,6 +25,8 @@ export type ObjectNode = Node<
     icons: string[]
     /** The name of the card a sticky note is stuck on, which it goes along with. */
     stuckOn?: string
+    /** A UML port stuck on its box (J109): the side of the box's border it stands on, which its name and interfaces face away from. */
+    portSide?: BorderSide
     /** The colour the card is filled with; none: the theme's card (a sticky note: yellow). */
     fill?: FillColour
     /** A deployment node's instance count, without the "x" (J84). */
@@ -93,6 +95,8 @@ export interface CanvasActions {
   compareCompose: (objectId: string) => void
   /** Take a sticky note off the card it is stuck on. */
   detach: (noteId: string) => void
+  /** Add a UML port to a box (J109): its form opens, the port goes on the box's border. */
+  addPort: (objectId: string) => void
   /** Fill an object's card with a colour; none: the theme's card again. */
   fillObject: (objectId: string, colour: FillColour | undefined) => void
   /** Delete the connection whose label is being typed. */

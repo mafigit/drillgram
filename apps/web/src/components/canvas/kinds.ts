@@ -1,10 +1,10 @@
 import type { Component } from 'vue'
 import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, NetworkIcon, ServerIcon, SquareIcon, UserIcon } from '@lucide/vue'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeTechnology } from './codeLanguages'
-import { BOX_SHAPES, UML_ACTIVITY_NODES, UML_CLASSIFIERS, vertexShape } from '@drillgram/model'
+import { BOX_SHAPES, UML_ACTIVITY_NODES, UML_CLASSIFIERS, UML_COMPONENT_CLASSIFIERS, vertexShape } from '@drillgram/model'
 import type { BoxShape, ElementKind, PseudostateKind, UmlClassifier, UmlMetaclass, ViewNotation } from '@drillgram/model'
 import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, STATE_SHAPES } from './shapes'
-import { CLASSIFIER_LABEL } from './umlForm'
+import { CLASSIFIER_LABEL, STRUCTURE_LABEL } from './umlForm'
 import { ACTIVITY_NODE_ABOUT, ACTIVITY_NODE_LABEL } from './activityNodes'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
@@ -99,6 +99,7 @@ const UML_ABOUT: Record<UmlClassifier, string> = {
   DataType: 'A value without identity, as money or a date: «dataType»',
   Actor: 'Who or what uses the system from outside: a person',
   UseCase: 'A goal the system meets for its users: an oval in its subject',
+  Component: 'A replaceable part of a system behind its interfaces: «component»; opens into its parts and ports',
 }
 
 /**
@@ -119,6 +120,9 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   umlSequence: 'UML',
   umlState: 'UML state',
   umlActivity: 'UML activity',
+  // UML 8/15 (J109): a composite structure is drawn with the same shapes as a component diagram.
+  umlComponent: 'UML component',
+  umlCompositeStructure: 'UML component',
 }
 
 /** What each vertex of a state machine is for, in one line, for the shape picker (J105). */
@@ -143,7 +147,7 @@ const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[sh
  * The shape libraries. Basic has the plain box and the shapes most drawings use; Flowchart the
  * rest of a flowchart's; C4 has C4's elements (c4model.com); Code has a
  * shape per language, for C4's code level; UML the classifiers of a class diagram and a use case diagram, UML state the
- * vertices of a state machine, UML activity the nodes of an activity; Network the devices of a network drawing. They are all boxes: any of them stands anywhere, holds
+ * vertices of a state machine, UML activity the nodes of an activity, UML component the shapes of a component diagram and a composite structure (J109); Network the devices of a network drawing. They are all boxes: any of them stands anywhere, holds
  * any other and can be opened.
  */
 export const SHAPE_LIBRARIES: ShapeLibrary[] = [
@@ -184,7 +188,8 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   {
     name: 'UML',
     about: 'UML: classes with their attributes and operations, actors and use cases',
-    shapes: UML_CLASSIFIERS.map((metaclass) => ({ kind: 'box' as const, label: CLASSIFIER_LABEL[metaclass], about: UML_ABOUT[metaclass], uml: metaclass, ...UML_LOOK[metaclass] })),
+    // A component (J109) is in the library of its own diagram, "UML component".
+    shapes: UML_CLASSIFIERS.filter((metaclass) => !(UML_COMPONENT_CLASSIFIERS as readonly string[]).includes(metaclass)).map((metaclass) => ({ kind: 'box' as const, label: CLASSIFIER_LABEL[metaclass], about: UML_ABOUT[metaclass], uml: metaclass, ...UML_LOOK[metaclass] })),
   },
   {
     name: 'UML state',
@@ -199,6 +204,15 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
     name: 'UML activity',
     about: 'An activity diagram: actions, objects, and the nodes that steer the flow',
     shapes: UML_ACTIVITY_NODES.map((metaclass) => ({ kind: 'box' as const, label: ACTIVITY_NODE_LABEL[metaclass], about: ACTIVITY_NODE_ABOUT[metaclass], uml: metaclass })),
+  },
+  {
+    name: 'UML component',
+    about: 'A component diagram or composite structure: components, interfaces and parts; a box\'s ports are added on its card',
+    shapes: [
+      { kind: 'box', label: CLASSIFIER_LABEL.Component, about: UML_ABOUT.Component, uml: 'Component' },
+      { kind: 'box', label: CLASSIFIER_LABEL.Interface, about: UML_ABOUT.Interface, uml: 'Interface' },
+      { kind: 'box', label: STRUCTURE_LABEL.Property, about: 'A part of the box it stands in: name : Type [multiplicity]', uml: 'Property' },
+    ],
   },
   {
     name: 'Network',

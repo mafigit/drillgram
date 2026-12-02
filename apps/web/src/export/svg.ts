@@ -1,6 +1,6 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, isControlNode, printAttribute, printOperation, vertexSize } from '@drillgram/model'
-import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, isControlNode, isPort, printAttribute, printOperation, typedName, vertexSize } from '@drillgram/model'
+import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
 import { LINE_DASHES } from '../components/canvas/lineStyles'
@@ -9,6 +9,7 @@ import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
 import { drawnAsClassifier, umlKeywords } from '../components/canvas/umlForm'
 import { RAKE, activityKeyParts, activitySign } from '../components/canvas/activityNodes'
+import { COMPONENT_ICON, assemblySign, interfaceSigns, structureKeyParts } from '../components/canvas/componentNodes'
 import { COLOURS } from './palette'
 import { interactionBoxes, interactionSvg } from './interactionSvg'
 import type { SceneInteraction } from './interactionSvg'
@@ -49,6 +50,8 @@ export interface SceneCard {
   faded?: boolean
   /** What it is in UML (issue #41): a classifier is drawn with its compartments, unless it has an outline. */
   uml?: UmlElement
+  /** A UML port stuck on its box (J109): the side of the box it stands on. */
+  portSide?: BorderSide
 }
 
 /** A connector, as the canvas draws it. */
@@ -484,7 +487,61 @@ function activityCard(shown: SceneCard, node: 'ObjectNode' | 'CallBehaviorAction
   return `<g data-activity-node="${node}">${node === 'ObjectNode' ? drawn.replace(`rx="${CARD.radius}"`, 'rx="2"') : drawn + rake}</g>`
 }
 
-function card(card: SceneCard, options: SvgOptions): string {
+/**
+ * A UML port (J109): a small square on its box's border, its name beside it away from the box, as
+ * the canvas draws it (ObjectNode.vue).
+ */
+function portCard(card: SceneCard, options: SvgOptions): string {
+  const ink = COLOURS.foreground
+  const name = typedName(card.name, card.uml)
+  const [middleX, middleY] = [card.x + card.width / 2, card.y + card.height / 2]
+  // On the inner side, over its box; above a loose one (on the view inside its box).
+  const at: { x: number; y: number; anchor: 'start' | 'middle' | 'end' } =
+    card.portSide === 'right'
+      ? { x: card.x - 3, y: middleY, anchor: 'end' }
+      : card.portSide === 'left'
+        ? { x: card.x + card.width + 3, y: middleY, anchor: 'start' }
+        : card.portSide === 'top'
+          ? { x: middleX, y: card.y + card.height + 9, anchor: 'middle' }
+          : { x: middleX, y: card.y - 9, anchor: 'middle' }
+  return [
+    `<g data-uml-port="${escapeXml(card.name)}">`,
+    `<rect x="${n(card.x + 0.5)}" y="${n(card.y + 0.5)}" width="${n(card.width - 1)}" height="${n(card.height - 1)}" rx="2" fill="${card.fill ? FILL_COLOUR_HEX[card.fill] : COLOURS.card}" stroke="${ink}"/>`,
+    text({ x: at.x, y: at.y, text: name, font: FONT.end, size: 11, weight: 400, fill: ink, anchor: at.anchor }),
+    '</g>',
+  ].join('')
+}
+
+/** The lollipops and sockets of the interfaces a card provides and requires (J109), as the canvas draws them. */
+function interfacesOf(card: SceneCard): string {
+  const uml = card.uml
+  if (!uml?.provided?.length && !uml?.required?.length) return ''
+  const signs = interfaceSigns(card, uml, isPort(card) ? (card.portSide ?? 'right') : undefined)
+  return [
+    `<g data-uml-interfaces="" transform="translate(${n(card.x)} ${n(card.y)})" fill="none" stroke="${COLOURS.foreground}" stroke-width="1.3">`,
+    ...signs.flatMap((sign) => [
+      `<path data-uml-${sign.way}="${escapeXml(sign.name)}" d="${sign.stalk}"/>`,
+      sign.ball ? `<circle cx="${sign.ball.cx}" cy="${sign.ball.cy}" r="${sign.ball.r}" fill="${COLOURS.canvas}"/>` : '',
+      sign.socket ? `<path d="${sign.socket}"/>` : '',
+      text({ x: sign.label.x, y: sign.label.y, text: sign.name, font: FONT.end, size: 11, weight: 400, fill: COLOURS['muted-foreground'], anchor: sign.label.anchor, extra: ' stroke="none"' }),
+    ]),
+    '</g>',
+  ].join('')
+}
+
+function card(shown: SceneCard, options: SvgOptions): string {
+  // A port (J109) is its small square; a part says its type and multiplicity; a component has its
+  // icon; each with the lollipops and sockets of its interfaces.
+  if (isPort(shown)) return portCard(shown, options) + interfacesOf(shown)
+  const drawn = cardItself(shown.uml?.metaclass === 'Property' ? { ...shown, name: typedName(shown.name, shown.uml) } : shown, options)
+  const icon =
+    shown.uml?.metaclass === 'Component' && drawnAsClassifier(shown)
+      ? `<path data-component-icon="" d="${COMPONENT_ICON}" transform="translate(${n(shown.x + shown.width - 22)} ${n(shown.y + 8)})" fill="none" stroke="${COLOURS['muted-foreground']}" stroke-width="1.2"/>`
+      : ''
+  return drawn + icon + interfacesOf(shown)
+}
+
+function cardItself(card: SceneCard, options: SvgOptions): string {
   // A classifier (issue #41), as the canvas draws it: unless it has an outline of its own or is a person that is an actor.
   if (drawnAsClassifier(card)) return umlCard(card as SceneCard & { uml: UmlElement }, options)
   // A control node of a UML activity (J106) is its sign alone; another node a card, as any.
@@ -644,8 +701,13 @@ function connector(connector: SceneConnector, measure: SvgOptions['measure']): s
   const style = connector.line ?? (umlDashed(uml) ? 'dashed' : undefined)
   const dashes = style ? ` stroke-dasharray="${LINE_DASHES[style]}"` : ''
   // A UML relationship has its ends instead of the arrow.
-  const line = `<path d="${connector.path}" fill="none" stroke="${colour}" stroke-width="1.5"${dashes}${uml ? '' : ` marker-end="url(#${marker})"`}/>${uml ? umlEndMarks(uml, connector.points, colour) : ''}`
+  const drawn = `<path d="${connector.path}" fill="none" stroke="${colour}" stroke-width="1.5"${dashes}${uml ? '' : ` marker-end="url(#${marker})"`}/>${uml ? umlEndMarks(uml, connector.points, colour) : ''}`
+  // An assembly connector (J109): a ball and a socket in the middle of its line, clear of its label.
   const box = labelBox(connector, measure)
+  const joint = uml?.metaclass === 'Connector' && uml.kind === 'assembly' ? assemblySign(connector.points, box) : undefined
+  const line = joint
+    ? `${drawn}<g data-uml-assembly=""><path d="${joint.socket}" fill="none" stroke="${colour}" stroke-width="1.5"/><circle cx="${joint.ball.cx}" cy="${joint.ball.cy}" r="${joint.ball.r}" fill="${COLOURS.canvas}" stroke="${colour}" stroke-width="1.5"/></g>`
+    : drawn
   if (!box) return line
   return `${line}<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${box.height}" rx="${LABEL.radius}" fill="${COLOURS.canvas}"/>${text({
     x: connector.labelAt!.x,
@@ -832,6 +894,13 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
       ].join('')
     case 'umlGuard':
       return text({ x: x + 10, y: y + 10, text: '[ ]', font: FONT.badge, size: 10, weight: 400, fill: muted, family: MONO })
+    // A component diagram or a composite structure (J109): a sign as the canvas draws it.
+    case 'umlStructure':
+      return [
+        `<g transform="translate(${n(x)} ${n(y + 3)})" stroke="${muted}" stroke-width="1.2">`,
+        ...structureKeyParts(sign.sign).map((part) => `<path d="${part.d}" fill="${part.fill === 'line' ? muted : part.fill === 'canvas' ? COLOURS.canvas : 'none'}"/>`),
+        '</g>',
+      ].join('')
     case 'fill':
       return square(`fill="${FILL_COLOUR_HEX[sign.colour]}" stroke="${COLOURS.border}"`)
     case 'note':
@@ -986,6 +1055,16 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
   for (const c of scene.cards) {
     grow(bounds, c.x, c.y, c.width, c.height)
     if (c.kind === 'person') grow(bounds, c.x, c.y - CARD.figure / 2 - 2)
+    // A port's name and the lollipops and sockets of a card (J109) reach out of it.
+    if (isPort(c)) {
+      const name = measure(typedName(c.name, c.uml), FONT.end)
+      grow(bounds, c.x - name - 3, c.y - 16, c.width + 2 * (name + 3), c.height + 32)
+    }
+    for (const sign of c.uml?.provided?.length || c.uml?.required?.length ? interfaceSigns(c, c.uml, isPort(c) ? (c.portSide ?? 'right') : undefined) : []) {
+      const said = measure(sign.name, FONT.end)
+      const left = sign.label.anchor === 'start' ? sign.label.x : sign.label.anchor === 'end' ? sign.label.x - said : sign.label.x - said / 2
+      grow(bounds, c.x + left, c.y + sign.label.y - 10, said, 20)
+    }
   }
   for (const c of scene.connectors) {
     for (const point of c.points) grow(bounds, point.x, point.y)

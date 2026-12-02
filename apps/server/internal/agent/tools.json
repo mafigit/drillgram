@@ -310,6 +310,7 @@
                     "DataType",
                     "Actor",
                     "UseCase",
+                    "Component",
                     "State",
                     "FinalState",
                     "Pseudostate",
@@ -322,7 +323,9 @@
                     "DecisionNode",
                     "MergeNode",
                     "ForkNode",
-                    "JoinNode"
+                    "JoinNode",
+                    "Port",
+                    "Property"
                   ]
                 },
                 "kind": {
@@ -499,12 +502,44 @@
                     "minLength": 1,
                     "maxLength": 200
                   }
+                },
+                "type": {
+                  "description": "Of a Port or a Property (a part): the classifier it is typed by, by name.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "multiplicity": {
+                  "description": "Of a Port or a Property: how many, e.g. 2 or 0..*.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "provided": {
+                  "description": "Interfaces a Component, Class or Port provides, by name: drawn as lollipops.",
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": {
+                  "description": "Interfaces a Component, Class or Port requires, by name: drawn as sockets.",
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small). Independent of kind."
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small), or a Component (with UML's icon; opens into its composite structure), a Property (a part, drawn name : Type [multiplicity]) or a Port (add one with add_port). Independent of kind."
             },
             {
               "type": "null"
@@ -718,6 +753,7 @@
                     "DataType",
                     "Actor",
                     "UseCase",
+                    "Component",
                     "State",
                     "FinalState",
                     "Pseudostate",
@@ -730,7 +766,9 @@
                     "DecisionNode",
                     "MergeNode",
                     "ForkNode",
-                    "JoinNode"
+                    "JoinNode",
+                    "Port",
+                    "Property"
                   ]
                 },
                 "kind": {
@@ -907,12 +945,44 @@
                     "minLength": 1,
                     "maxLength": 200
                   }
+                },
+                "type": {
+                  "description": "Of a Port or a Property (a part): the classifier it is typed by, by name.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "multiplicity": {
+                  "description": "Of a Port or a Property: how many, e.g. 2 or 0..*.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "provided": {
+                  "description": "Interfaces a Component, Class or Port provides, by name: drawn as lollipops.",
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": {
+                  "description": "Interfaces a Component, Class or Port requires, by name: drawn as sockets.",
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small). Independent of kind."
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small), or a Component (with UML's icon; opens into its composite structure), a Property (a part, drawn name : Type [multiplicity]) or a Port (add one with add_port). Independent of kind."
             },
             {
               "type": "null"
@@ -1102,6 +1172,90 @@
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_port",
+    "description": "Add a UML port to a visible box: a small square box inside it, stuck on its border on this view (it moves with the box), at the point of the border nearest to at, else at the next step clockwise from the middle of the right side. uml: its type and multiplicity and the interfaces it provides and requires. Connect ports with add_relationship (uml Connector).",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "at": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "y": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "uml": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "multiplicity": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "provided": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "box_id",
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
       "openWorldHint": false
     },
     "execution": {
@@ -1616,7 +1770,8 @@
                 "Extend",
                 "Transition",
                 "ControlFlow",
-                "ObjectFlow"
+                "ObjectFlow",
+                "Connector"
               ]
             },
             "source": {
@@ -1695,12 +1850,20 @@
             "interrupting": {
               "description": "A flow that leaves an interruptible region and stops it: drawn with a lightning.",
               "type": "boolean"
+            },
+            "kind": {
+              "description": "Of a Connector: assembly (from the part or port that requires an interface to the one that provides it: a ball and socket) or delegation (from a port of the box outside to the part or port inside that does the work: «delegate»); a plain connector without.",
+              "type": "string",
+              "enum": [
+                "assembly",
+                "delegation"
+              ]
             }
           },
           "required": [
             "metaclass"
           ],
-          "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. Each keeps only what its metaclass has."
+          "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Connector joins parts and ports of a composite structure, with ends and its kind. Each keeps only what its metaclass has."
         }
       },
       "required": [
@@ -1753,7 +1916,8 @@
                     "Extend",
                     "Transition",
                     "ControlFlow",
-                    "ObjectFlow"
+                    "ObjectFlow",
+                    "Connector"
                   ]
                 },
                 "source": {
@@ -1832,12 +1996,20 @@
                 "interrupting": {
                   "description": "A flow that leaves an interruptible region and stops it: drawn with a lightning.",
                   "type": "boolean"
+                },
+                "kind": {
+                  "description": "Of a Connector: assembly (from the part or port that requires an interface to the one that provides it: a ball and socket) or delegation (from a port of the box outside to the part or port inside that does the work: «delegate»); a plain connector without.",
+                  "type": "string",
+                  "enum": [
+                    "assembly",
+                    "delegation"
+                  ]
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. Each keeps only what its metaclass has."
+              "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Connector joins parts and ports of a composite structure, with ends and its kind. Each keeps only what its metaclass has."
             },
             {
               "type": "null"
@@ -2907,7 +3079,7 @@
   },
   {
     "name": "set_view_notation",
-    "description": "Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
+    "description": "Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2920,6 +3092,8 @@
             "umlSequence",
             "umlState",
             "umlActivity",
+            "umlComponent",
+            "umlCompositeStructure",
             "none"
           ]
         }
@@ -3170,7 +3344,7 @@
   },
   {
     "name": "export_diagram",
-    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart). A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.",
+    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies. A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",

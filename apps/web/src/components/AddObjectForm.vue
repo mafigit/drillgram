@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { BOX_SHAPES, PSEUDOSTATE_KINDS, UML_ACTIVITY_NODES, UML_CLASSIFIERS, UML_STATE_VERTICES, canHaveShape, isClassifier, isStateVertex } from '@drillgram/model'
+import { BOX_SHAPES, PSEUDOSTATE_KINDS, UML_ACTIVITY_NODES, UML_CLASSIFIERS, UML_STATE_VERTICES, UML_STRUCTURE_ELEMENTS, canHaveShape, elementHas, isClassifier, isStateVertex } from '@drillgram/model'
 import type { BoxShape, ElementKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,7 +8,7 @@ import ColumnsField from './ColumnsField.vue'
 import MarkdownField from './MarkdownField.vue'
 import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
-import { CLASSIFIER_LABEL, PSEUDOSTATE_LABEL, VERTEX_LABEL } from './canvas/umlForm'
+import { CLASSIFIER_LABEL, PSEUDOSTATE_LABEL, STRUCTURE_LABEL, VERTEX_LABEL } from './canvas/umlForm'
 import { ACTIVITY_NODE_LABEL } from './canvas/activityNodes'
 import type { UmlForm } from './canvas/umlForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
@@ -136,6 +136,9 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
         <optgroup label="Activity">
           <option v-for="metaclass in UML_ACTIVITY_NODES" :key="metaclass" :value="metaclass">{{ ACTIVITY_NODE_LABEL[metaclass] }}</option>
         </optgroup>
+        <optgroup label="Composite structure">
+          <option v-for="metaclass in UML_STRUCTURE_ELEMENTS" :key="metaclass" :value="metaclass">{{ STRUCTURE_LABEL[metaclass] }}</option>
+        </optgroup>
       </select>
       <select v-if="uml.metaclass === 'Pseudostate'" v-model="uml.kind" aria-label="Pseudostate kind" class="form-select min-w-0 flex-1">
         <option v-for="kind in PSEUDOSTATE_KINDS" :key="kind" :value="kind">{{ PSEUDOSTATE_LABEL[kind] }}</option>
@@ -158,6 +161,16 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
       <template v-if="compartments">
         <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="emit('add')" />
         <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="emit('add')" />
+      </template>
+      <!-- A port's or a part's type and multiplicity; the interfaces a component, a class or a port
+           provides and requires, by name (J109). -->
+      <div v-if="elementHas(uml.metaclass, 'type')" class="flex gap-2">
+        <input v-model="uml.type" aria-label="Type" placeholder="Type, e.g. Engine" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <input v-model="uml.multiplicity" aria-label="Multiplicity" placeholder="1..*" autocomplete="off" class="border-input bg-background h-8 w-20 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+      </div>
+      <template v-if="elementHas(uml.metaclass, 'provided')">
+        <input v-model="uml.provided" aria-label="Provided interfaces" placeholder="Provided interfaces, e.g. IOrders" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <input v-model="uml.required" aria-label="Required interfaces" placeholder="Required interfaces, e.g. IPayments" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
       </template>
     </template>
     <select v-if="hasShape && !isNote && !uml.metaclass" v-model="details.shape" aria-label="Shape" class="form-select">

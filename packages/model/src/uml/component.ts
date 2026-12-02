@@ -1,0 +1,150 @@
+import type { Point, Size } from '../diagram/workspace'
+
+// UML 8/15: the component diagram and the composite structure diagram (UML 2.5.1, chapter 11) on
+// the box model. A component is a classifier (`Component` in `UML_CLASSIFIERS`): a box drawn with
+// its compartments, «component» and UML's icon of a component. A C4 container can be one too.
+//
+// - **A port is a box** with the metaclass `Port`, a part of the box it is a port of (its parent).
+//   On a view that shows that box too, its small card is stuck on the box's border (`View.attached`,
+//   as a sticky note is stuck on a card): it goes where the box goes, and stays on its border when
+//   the box is resized or the port is dragged (`keptPorts`, ports.ts). Where its box is not on the
+//   view (the view inside the box, its composite structure), it is a loose card as any part.
+// - **A part is a box** with the metaclass `Property`, inside the box it is a part of: drawn
+//   `engine : Engine [2]`, its type and its multiplicity. A port has a type and a multiplicity too.
+// - **Interfaces** a box or a port provides or requires are named in its `uml` data (`provided`,
+//   `required`): a lollipop or a socket each, the interface's name beside it. A box named so may be
+//   an `Interface` of the model; nothing makes it one.
+// - **A connector** is a connection with the metaclass `Connector`, between parts and ports. Its
+//   `kind` is `assembly` (drawn with a ball and a socket where it joins what is required to what is
+//   provided: from the box that requires to the one that provides) or `delegation` (an open arrow,
+//   «delegate»: from the port of the box outside to the part or port inside that does the work);
+//   without, a plain line. UML derives the kind from the ends; here it is said, as a tool draws it.
+
+/** The classifiers a component diagram brings (`UML_CLASSIFIERS` has them after the class diagram's): a component. */
+export const UML_COMPONENT_CLASSIFIERS = ['Component'] as const
+
+/** What a box of a composite structure can be in UML besides a classifier: a port, a part. */
+export const UML_STRUCTURE_ELEMENTS = ['Port', 'Property'] as const
+export type UmlStructureElement = (typeof UML_STRUCTURE_ELEMENTS)[number]
+
+/** What a connection of a composite structure can be in UML: a connector between parts and ports. */
+export const UML_CONNECTORS = ['Connector'] as const
+export type UmlConnector = (typeof UML_CONNECTORS)[number]
+
+/** The kinds of connector UML 2.5.1 has (`ConnectorKind`). */
+export const CONNECTOR_KINDS = ['assembly', 'delegation'] as const
+export type ConnectorKind = (typeof CONNECTOR_KINDS)[number]
+
+/** A part of a box's `uml` data that only some metaclasses have. */
+export type UmlElementPart = 'type' | 'multiplicity' | 'provided' | 'required'
+
+/**
+ * The parts of a box's `uml` data each metaclass has, besides its features: a port's and a part's
+ * type and multiplicity (UML's `TypedElement` and `MultiplicityElement`), the interfaces a
+ * component, a class or a port provides and requires. Tidying keeps these and drops the rest, as
+ * `CONNECTION_PARTS` does for a connection's; a slice adds its metaclasses and their parts here.
+ */
+export const ELEMENT_PARTS: Readonly<Partial<Record<string, readonly UmlElementPart[]>>> = {
+  Class: ['provided', 'required'],
+  Component: ['provided', 'required'],
+  Port: ['type', 'multiplicity', 'provided', 'required'],
+  Property: ['type', 'multiplicity'],
+}
+
+/** Whether a box of this metaclass has that part of `uml` data. */
+export function elementHas(metaclass: unknown, part: UmlElementPart): boolean {
+  return typeof metaclass === 'string' && (ELEMENT_PARTS[metaclass] ?? []).includes(part)
+}
+
+export function isConnectorKind(kind: unknown): kind is ConnectorKind {
+  return typeof kind === 'string' && (CONNECTOR_KINDS as readonly string[]).includes(kind)
+}
+
+/** Whether a box is a UML port: its card is small, and stuck on the box it is a port of. */
+export function isPort(object: { uml?: { metaclass: string } } | undefined): boolean {
+  return object?.uml?.metaclass === 'Port'
+}
+
+/** The size of a port's card on any view: a small square on its box's border. */
+export const PORT_SIZE: Size = { width: 24, height: 24 }
+
+/** The size the card of a box has by what it is in UML: a port's; `undefined` for any other. */
+export function portSize(uml: { metaclass: string } | undefined): Size | undefined {
+  return uml?.metaclass === 'Port' ? PORT_SIZE : undefined
+}
+
+/**
+ * What a part or a port says on its card, as UML writes a property: `engine : Engine [2]`. Its name
+ * alone without a type and a multiplicity.
+ */
+export function typedName(name: string, uml: { type?: string; multiplicity?: string } | undefined): string {
+  const type = uml?.type ? ` : ${uml.type}` : ''
+  const multiplicity = uml?.multiplicity ? ` [${uml.multiplicity}]` : ''
+  return `${name}${type}${multiplicity}`
+}
+
+/** A side of a box's border. */
+export type BorderSide = 'top' | 'right' | 'bottom' | 'left'
+
+/**
+ * The side of its box's border a port stands on: the one its middle is nearest to. Outside the
+ * box, the side it is furthest out of.
+ */
+export function portSide(box: Point & Size, port: Point & Size): BorderSide {
+  const middle = { x: port.x + port.width / 2, y: port.y + port.height / 2 }
+  const [right, bottom] = [box.x + box.width, box.y + box.height]
+  const dx = middle.x < box.x ? box.x - middle.x : middle.x > right ? middle.x - right : 0
+  const dy = middle.y < box.y ? box.y - middle.y : middle.y > bottom ? middle.y - bottom : 0
+  if (dx > 0 || dy > 0) {
+    if (dx >= dy) return middle.x < box.x ? 'left' : 'right'
+    return middle.y < box.y ? 'top' : 'bottom'
+  }
+  const distances: [BorderSide, number][] = [
+    ['right', Math.abs(box.x + box.width - middle.x)],
+    ['bottom', Math.abs(box.y + box.height - middle.y)],
+    ['left', Math.abs(middle.x - box.x)],
+    ['top', Math.abs(middle.y - box.y)],
+  ]
+  return distances.reduce((best, each) => (each[1] < best[1] ? each : best))[0]
+}
+
+/**
+ * Where a port's card goes when it is wanted at a place (its top-left corner): its middle on the
+ * box's border, at the point of the border nearest to the middle it would have there, kept off the
+ * corners by half its size. In whole pixels.
+ */
+export function portPlace(box: Point & Size, size: Size, wanted: Point): Point {
+  const middle = { x: wanted.x + size.width / 2, y: wanted.y + size.height / 2 }
+  const side = portSide(box, { ...wanted, ...size })
+  const along = (from: number, length: number, at: number, half: number) => Math.min(Math.max(at, from + half), from + length - half)
+  const on =
+    side === 'left' || side === 'right'
+      ? { x: side === 'left' ? box.x : box.x + box.width, y: along(box.y, box.height, middle.y, size.height / 2) }
+      : { x: along(box.x, box.width, middle.x, size.width / 2), y: side === 'top' ? box.y : box.y + box.height }
+  return { x: Math.round(on.x - size.width / 2), y: Math.round(on.y - size.height / 2) }
+}
+
+/** How far apart the ports a box is given one after the other stand on its border. */
+const PORT_STEP = 36
+
+/**
+ * Where the next port of a box goes when no place is asked for: the `index`th place on its border,
+ * clockwise from the middle of its right side (clear of its name at the top), a step apart.
+ */
+export function nextPortPlace(box: Point & Size, size: Size, index: number): Point {
+  const sides: [BorderSide, number][] = [['right', box.height], ['bottom', box.width], ['left', box.height], ['top', box.width]]
+  const perimeter = 2 * (box.width + box.height)
+  let distance = (box.height / 2 + PORT_STEP * index) % perimeter
+  for (const [side, length] of sides) {
+    if (distance <= length) {
+      const point =
+        side === 'right' ? { x: box.x + box.width, y: box.y + distance }
+        : side === 'bottom' ? { x: box.x + box.width - distance, y: box.y + box.height }
+        : side === 'left' ? { x: box.x, y: box.y + box.height - distance }
+        : { x: box.x + distance, y: box.y }
+      return portPlace(box, size, { x: point.x - size.width / 2, y: point.y - size.height / 2 })
+    }
+    distance -= length
+  }
+  return portPlace(box, size, { x: box.x + box.width, y: box.y })
+}

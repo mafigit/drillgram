@@ -9,10 +9,11 @@ import type { UmlConnection } from './model'
 
 /**
  * What an include or an extend says on its line: its keyword, an extend's extension point after
- * it, "«extend» (Discount)". Nothing for any other relationship. `marks` are the guillemets, or
+ * it, "«extend» (Discount)"; a delegation connector (UML 8/15) «delegate». Nothing for any other relationship. `marks` are the guillemets, or
  * what a format writes for them (`<<`, `>>`).
  */
 export function umlLineKeyword(uml: UmlConnection | undefined, marks: readonly [string, string] = ['«', '»']): string | undefined {
+  if (uml?.metaclass === 'Connector' && uml.kind === 'delegation') return `${marks[0]}delegate${marks[1]}`
   if (uml?.metaclass !== 'Include' && uml?.metaclass !== 'Extend') return undefined
   const keyword = `${marks[0]}${uml.metaclass.toLowerCase()}${marks[1]}`
   return uml.metaclass === 'Extend' && uml.extensionPoint !== undefined ? `${keyword} (${uml.extensionPoint})` : keyword

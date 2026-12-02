@@ -89,6 +89,9 @@ function arrow(uml: UmlConnection | undefined): string {
       return '-->'
     case 'ObjectFlow':
       return '..>'
+    // A connector (J109) on a class diagram: a line, a delegation an arrow.
+    case 'Connector':
+      return uml.kind === 'delegation' ? '-->' : '--'
   }
 }
 

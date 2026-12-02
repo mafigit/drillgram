@@ -7,6 +7,7 @@ import { interactionByIds, interactionProblem } from '../uml/interaction'
 import type { Interaction } from '../uml/interaction'
 import { transitionLabel, vertexShape, vertexSize } from '../uml/state'
 import { controlNodeSize } from '../uml/activity'
+import { isPort, portSize } from '../uml/component'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
 import { validateDecisions } from './decisions'
@@ -265,10 +266,20 @@ export function isStickyNote(object: { shape?: BoxShape } | undefined): boolean 
 /**
  * The size a card has by what its box is, on any view: a sticky note's (J69), the sign alone of a
  * UML pseudostate or final state (J105, state.ts) or of a control node of an activity (J106,
- * activity.ts); `undefined` for a card sized by its text.
+ * activity.ts) or a port (J109, component.ts); `undefined` for a card sized by its text.
  */
 export function ownSize(object: { shape?: BoxShape; uml?: UmlElement } | undefined): Size | undefined {
-  return isStickyNote(object) ? STICKY_NOTE : (vertexSize(object?.uml) ?? controlNodeSize(object?.uml))
+  return isStickyNote(object) ? STICKY_NOTE : (vertexSize(object?.uml) ?? controlNodeSize(object?.uml) ?? portSize(object?.uml))
+}
+
+/**
+ * Whether a card may be stuck on another (`View.attached`): a sticky note on any card that is no
+ * sticky note (J69), a UML port on the box it is a port of (J109).
+ */
+export function sticksOn(card: ModelObject | undefined, on: ModelObject | undefined): boolean {
+  if (!card || !on || card === on) return false
+  if (isStickyNote(card)) return !isStickyNote(on)
+  return isPort(card) && card.parent === on.id
 }
 
 /** The Overview: the view every workspace starts with. (Its id is from when it was C4's landscape.) */
@@ -973,7 +984,7 @@ function keptAttached(ws: Workspace): Workspace {
     if (!view.attached) return view
     const kept = Object.entries(view.attached).filter(
       ([note, on]) =>
-        isPlaced(view, note) && isPlaced(view, on) && isStickyNote(objects.get(note)) && objects.has(on) && !isStickyNote(objects.get(on)),
+        isPlaced(view, note) && isPlaced(view, on) && sticksOn(objects.get(note), objects.get(on)),
     )
     if (kept.length === Object.keys(view.attached).length) return view
     changed = true
@@ -2549,7 +2560,13 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
   }
   const idOf = (id: string) => ids.get(id) ?? id
 
-  const element = ({ parent: _parent, icons: _icons, sources: _sources, ...rest }: ModelObject): DiagramElement => ({ ...rest, id: idOf(rest.id) })
+  // A card stuck on another (a sticky note, a port: J109) says on which.
+  const stuck = (id: string) => view.attached?.[id]
+  const element = ({ parent: _parent, icons: _icons, sources: _sources, ...rest }: ModelObject): DiagramElement => ({
+    ...rest,
+    id: idOf(rest.id),
+    ...(stuck(rest.id) !== undefined && { attachedTo: idOf(stuck(rest.id)!) }),
+  })
   const members = boundaryKind ? placed.filter((o) => isInside(o.id)) : []
   const aroundMembers = around ? placed.filter((o) => around.members.includes(o.id)) : []
   // The members stand together, where the first of them is: those of the boundary around first,
@@ -2937,9 +2954,9 @@ export function importDiagram(
     views: ws.views,
   }
   const byNew = new Map([...ids].map(([file, id]) => [id, file]))
-  /** Each sticky note of the file stuck on a card, to that card, by their new ids. */
+  /** Each sticky note of the file stuck on a card, to that card, by their new ids. A port (J109) lands loose. */
   const stuckOn = new Map(
-    diagram.elements.flatMap((element) => (element.attachedTo === undefined ? [] : [[ids.get(element.id)!, ids.get(element.attachedTo)!] as const])),
+    diagram.elements.flatMap((element) => (element.attachedTo === undefined || element.shape !== 'stickyNote' ? [] : [[ids.get(element.id)!, ids.get(element.attachedTo)!] as const])),
   )
   const show = (onView: View, wanted: (id: string) => Point | undefined, only?: string) => {
     let shown = onView
@@ -3393,10 +3410,10 @@ export function validateWorkspace(ws: Workspace): void {
       throw new DiagramFormatError(`View ${view.id} has invalid sticky notes`)
     }
     for (const [note, on] of Object.entries(view.attached ?? {})) {
-      if (!isPlaced(view, note) || !isStickyNote(objects.get(note))) {
+      if (!isPlaced(view, note) || !(isStickyNote(objects.get(note)) || isPort(objects.get(note)))) {
         throw new DiagramFormatError(`View ${view.id} sticks something that is no sticky note of it: ${note}`)
       }
-      if (typeof on !== 'string' || on === note || !isPlaced(view, on) || isStickyNote(objects.get(on))) {
+      if (typeof on !== 'string' || !isPlaced(view, on) || !sticksOn(objects.get(note), objects.get(on))) {
         throw new DiagramFormatError(`View ${view.id} sticks ${note} on what it cannot be stuck on: ${String(on)}`)
       }
     }

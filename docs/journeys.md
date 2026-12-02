@@ -169,7 +169,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
     "Klass". Connect "Customer" to "Party" as a generalization and to "Order" as an association
     ("places", `1..*` at the target); then give that association `1` and a hollow diamond at the
     source and the role "orders" at the target. Give "Customer" the attribute `email: String`.
-    Read the diagram, export Mermaid, then make "Order" and the generalization nothing in UML.
+    Read the diagram, export Mermaid and PlantUML, then make "Order" and the generalization
+    nothing in UML; draw the Overview in no notation and export PlantUML.
 20. Through MCP, add the software systems "Online Shop" and "Logging", connected ("Logs to").
     Tag "Online Shop" "Team A" and "Logging" "Platform" in the group "Ownership"; read the
     workspace. Rename "Team A" to "Storefront" and look through the perspective "Ownership" in
@@ -222,7 +223,9 @@ relationships behind each count. A box that is not there is an error. An agent's
 a person's: `uml` on `add_box`, `edit_box`, `add_relationship` and `edit_relationship` (`null`
 takes it off), `set_view_notation` for the view's notation; an unknown metaclass is refused, the
 cards and lines are drawn as UML draws them, the diagram it reads has the `uml` data and the
-notation, and its Mermaid is a class diagram. An agent's tags (J12) are a person's: `tag_box`
+notation, and its Mermaid is a class diagram; `export_diagram` writes PlantUML (`plantuml`, issue #41)
+for a view in a UML notation, the roles Mermaid has no place for too, and refuses it, in words, for
+a view in none. An agent's tags (J12) are a person's: `tag_box`
 makes the group and the tag by their names and answers with the box's tags, `read_workspace`
 lists `tag_groups` with their tags' IDs and each box its `tags`, `untag_box`, `rename_tag`,
 `delete_tag`, `rename_tag_group` and `delete_tag_group` change them, and the badges of a
@@ -2175,8 +2178,8 @@ then operations", "Abstract: its name slanted" and each kind of relationship the
 form and stays code ("Go struct"). All is kept over a reload. The Mermaid export is a
 `classDiagram` (`Customer --|> Party`, `Customer "1" -- "1..*" Order`, the members Mermaid's
 way); imported, it gives the same classes, compartments and ends, and the view it lands on
-takes the notation. Mermaid has no role names: they are not written. Not yet: the SVG and PNG
-draw a classifier as a plain card, D2 and PlantUML write no class diagram.
+takes the notation. Mermaid has no role names: they are not written. The other exports of a class
+diagram (PlantUML, D2, SVG, PNG) and the navigability of an end are J102's.
 
 ## J90 Start from an example of the catalogue
 
@@ -2591,3 +2594,37 @@ deleted the next is ADR-004. After the reload all is as it was. "Export" saves
 date, the boxes it is about, then its sections). Locked, and in the viewer, the panel and the
 badges show and open everything, but nothing changes: no "New decision", no "Edit", no status,
 no linking, no "Delete".
+
+## J102 A UML class diagram exported
+
+Test: `apps/web/e2e/j102-uml-class-exports.spec.ts`
+
+1. Open the app and import as Mermaid the class diagram of J89 with the interface "Payable",
+   which "Order" realizes, the enumeration "Status", which "Order" is composed of, and a
+   dependency of "Order" on "Party".
+2. Double-click the label "places" of the association: type the role "orders" at the target,
+   pick "Not navigable" under "Source navigability" and "Navigable" under "Target navigability",
+   and press Enter.
+3. Reload and open the form of "places" again; close it.
+4. Export the diagram as Mermaid, PlantUML, D2, SVG and PNG.
+5. Pick "Any shapes" under "Notation" and open "Export".
+
+Expected: the end that is not navigable has a cross, the navigable one an open arrow, as UML
+draws them; both are kept over a reload and the form shows them again. The navigability of each
+end is "Unsaid", "Navigable" or "Not navigable" (`UmlEnd.navigable` absent, `true`, `false`),
+and saved with the label, as the multiplicities are. Mermaid writes the navigable end as an
+arrow (`Customer "1" --> "1..*" Order : places`); it has no cross. "PlantUML" is in the export
+menu for a view drawn in a UML notation only (not after "Any shapes"), and writes it in that notation's dialect
+(`@startuml` … `@enduml`, issue #41): each classifier with its keyword and its compartments
+(`abstract class Party`, `interface Payable <<interface>>`, `enum Status <<enumeration>>`, the
+features as UML writes them, `{static}` and `{abstract}` before them), each relationship with what
+stands at its ends (`--|>`, `..|>`, `..>`, `*--`, `o--`, `>` navigable, `x` not) and the role over
+the multiplicity of each end (`Customer "1" x--> "orders\n1..*" Order : places`). D2 writes each
+classifier as a `shape: class`, its keywords and name as its label and its features as its fields
+and methods, and each UML relationship as a block with its arrowheads (a hollow triangle, an
+arrow, the diamonds) and the role and multiplicity of each end as their labels; D2 reads it back.
+The SVG and PNG draw what the canvas shows: square corners, the keywords over the name (slanted
+when abstract), a compartment each under a line, a static feature underlined and an abstract one
+slanted, the triangles, diamonds, arrows and crosses at the ends with the multiplicities and
+roles beside them, a realization and a dependency dashed, and the UML entries of the key.
+

@@ -129,7 +129,7 @@
   },
   {
     "name": "add_box",
-    "description": "Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode (C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on. A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box deploys an existing container or software system on the view inside it.",
+    "description": "Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode (C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on. A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box deploys an existing container, software system or UML artifact on the view inside it.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -258,7 +258,8 @@
                 "deepHistory",
                 "entryPoint",
                 "exitPoint",
-                "terminate"
+                "terminate",
+                "cube"
               ]
             },
             {
@@ -322,7 +323,12 @@
                     "DecisionNode",
                     "MergeNode",
                     "ForkNode",
-                    "JoinNode"
+                    "JoinNode",
+                    "Node",
+                    "ExecutionEnvironment",
+                    "Artifact",
+                    "Package",
+                    "InstanceSpecification"
                   ]
                 },
                 "kind": {
@@ -499,12 +505,43 @@
                     "minLength": 1,
                     "maxLength": 200
                   }
+                },
+                "classifier": {
+                  "description": "Of an InstanceSpecification (an object): the name of the class it is an instance of; drawn \"name : Class\".",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "slots": {
+                  "description": "Of an InstanceSpecification: its slots, each an attribute of its class filled in.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "feature": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "The attribute of the object's class it fills."
+                      },
+                      "value": {
+                        "description": "Its value as written: 42, \"Ann\", true, null.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "feature"
+                    ]
+                  }
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small). Independent of kind."
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small). A deployment diagram's Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. Independent of kind."
             },
             {
               "type": "null"
@@ -666,7 +703,8 @@
                 "deepHistory",
                 "entryPoint",
                 "exitPoint",
-                "terminate"
+                "terminate",
+                "cube"
               ]
             },
             {
@@ -730,7 +768,12 @@
                     "DecisionNode",
                     "MergeNode",
                     "ForkNode",
-                    "JoinNode"
+                    "JoinNode",
+                    "Node",
+                    "ExecutionEnvironment",
+                    "Artifact",
+                    "Package",
+                    "InstanceSpecification"
                   ]
                 },
                 "kind": {
@@ -907,12 +950,43 @@
                     "minLength": 1,
                     "maxLength": 200
                   }
+                },
+                "classifier": {
+                  "description": "Of an InstanceSpecification (an object): the name of the class it is an instance of; drawn \"name : Class\".",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "slots": {
+                  "description": "Of an InstanceSpecification: its slots, each an attribute of its class filled in.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "feature": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "The attribute of the object's class it fills."
+                      },
+                      "value": {
+                        "description": "Its value as written: 42, \"Ann\", true, null.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "feature"
+                    ]
+                  }
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small). Independent of kind."
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small). A deployment diagram's Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. Independent of kind."
             },
             {
               "type": "null"
@@ -1384,7 +1458,7 @@
   },
   {
     "name": "place_box",
-    "description": "Put an existing box on the visible view without duplicating it. Inside a deployment node a container or software system is deployed there: one more instance, its other deployments stay (one deployment view per environment).",
+    "description": "Put an existing box on the visible view without duplicating it. Inside a deployment node a container, software system or UML artifact is deployed there: one more instance, its other deployments stay (one deployment view per environment).",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1616,7 +1690,13 @@
                 "Extend",
                 "Transition",
                 "ControlFlow",
-                "ObjectFlow"
+                "ObjectFlow",
+                "Manifestation",
+                "Deployment",
+                "CommunicationPath",
+                "PackageImport",
+                "PackageMerge",
+                "Link"
               ]
             },
             "source": {
@@ -1695,12 +1775,26 @@
             "interrupting": {
               "description": "A flow that leaves an interruptible region and stops it: drawn with a lightning.",
               "type": "boolean"
+            },
+            "visibility": {
+              "description": "Of a PackageImport: private is an «access», public (the default) an «import».",
+              "type": "string",
+              "enum": [
+                "public",
+                "private"
+              ]
+            },
+            "association": {
+              "description": "Of a Link between two objects: the name (label) of the association it is an instance of.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           "required": [
             "metaclass"
           ],
-          "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. Each keeps only what its metaclass has."
+          "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Manifestation (from an artifact to what it manifests, e.g. a component) and a Deployment (from an artifact to its node) are dashed with «manifest» and «deploy»; a CommunicationPath between nodes and a Link between objects have ends as an association. A PackageImport («import», «access» when private) and a PackageMerge («merge») point from the importing package. Each keeps only what its metaclass has."
         }
       },
       "required": [
@@ -1753,7 +1847,13 @@
                     "Extend",
                     "Transition",
                     "ControlFlow",
-                    "ObjectFlow"
+                    "ObjectFlow",
+                    "Manifestation",
+                    "Deployment",
+                    "CommunicationPath",
+                    "PackageImport",
+                    "PackageMerge",
+                    "Link"
                   ]
                 },
                 "source": {
@@ -1832,12 +1932,26 @@
                 "interrupting": {
                   "description": "A flow that leaves an interruptible region and stops it: drawn with a lightning.",
                   "type": "boolean"
+                },
+                "visibility": {
+                  "description": "Of a PackageImport: private is an «access», public (the default) an «import».",
+                  "type": "string",
+                  "enum": [
+                    "public",
+                    "private"
+                  ]
+                },
+                "association": {
+                  "description": "Of a Link between two objects: the name (label) of the association it is an instance of.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. Each keeps only what its metaclass has."
+              "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Manifestation (from an artifact to what it manifests, e.g. a component) and a Deployment (from an artifact to its node) are dashed with «manifest» and «deploy»; a CommunicationPath between nodes and a Link between objects have ends as an association. A PackageImport («import», «access» when private) and a PackageMerge («merge») point from the importing package. Each keeps only what its metaclass has."
             },
             {
               "type": "null"
@@ -2907,7 +3021,7 @@
   },
   {
     "name": "set_view_notation",
-    "description": "Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
+    "description": "Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2920,6 +3034,9 @@
             "umlSequence",
             "umlState",
             "umlActivity",
+            "umlDeployment",
+            "umlPackage",
+            "umlObject",
             "none"
           ]
         }
@@ -3170,7 +3287,7 @@
   },
   {
     "name": "export_diagram",
-    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart). A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.",
+    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart), umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram. A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",

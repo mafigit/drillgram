@@ -1,10 +1,10 @@
-import { CARD, STICKY_NOTE, controlNodeSize, printAttribute, printOperation, vertexSize } from '@drillgram/model'
+import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, vertexSize } from '@drillgram/model'
 import type { BoxShape, ElementKind, Size, TableColumn, UmlElement } from '@drillgram/model'
 import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
 import { cardType } from './kinds'
 import { boxShape } from './shapes'
-import { drawnAsClassifier, umlKeywords } from './umlForm'
+import { drawnAsClassifier, drawnAsObject, umlKeywords } from './umlForm'
 
 /** A card grows with its text up to this height, in canvas pixels; longer text scrolls inside it. */
 export const MAX_CARD_HEIGHT = 480
@@ -85,8 +85,11 @@ interface Probe {
   type?: HTMLElement
 }
 
-/** Whether a card is drawn as a UML classifier: a classifier with no outline of its own, and no person that is an actor. */
-const isUml = (card: CardText): card is CardText & { uml: UmlElement } => drawnAsClassifier(card)
+/**
+ * Whether a card is drawn as a UML classifier: a classifier with no outline of its own, and no
+ * person that is an actor; or as an object (J110), which is laid out as one.
+ */
+const isUml = (card: CardText): card is CardText & { uml: UmlElement } => drawnAsClassifier(card) || drawnAsObject(card)
 
 function probeFor(card: CardText, size: Size): Probe {
   if (card.shape === 'table') return tableProbe(card, size)
@@ -220,7 +223,9 @@ function umlProbe(card: CardText & { uml: UmlElement }, size: Size): Probe {
   if (keywords.length > 0) body.append(el('p', 'card-uml-keywords', keywords.map((keyword) => `«${keyword}»`).join(' ')))
   const nameRow = el('div', 'card-name-row relative w-full shrink-0')
   if (code) nameRow.append(el('span', 'code-badge', 'C'))
-  const name = el('strong', 'card-name line-clamp-2 block text-[15px] leading-tight font-semibold', card.name)
+  // An object (J110) is titled `name : Class`, and has its slots for its one compartment.
+  const object = isInstance(card.uml.metaclass)
+  const name = el('strong', 'card-name line-clamp-2 block text-[15px] leading-tight font-semibold', object ? instanceTitle(card) : card.name)
   nameRow.append(name)
   body.append(nameRow)
   const compartment = (rows: string[]) => {
@@ -229,9 +234,12 @@ function umlProbe(card: CardText & { uml: UmlElement }, size: Size): Probe {
     body.append(list)
   }
   const { uml } = card
-  if (uml.metaclass === 'Enumeration' || uml.literals?.length) compartment(uml.literals ?? [])
-  compartment((uml.attributes ?? []).map((attribute) => printAttribute(attribute, { marks: false })))
-  compartment((uml.operations ?? []).map((operation) => printOperation(operation, { marks: false })))
+  if (object) compartment((uml.slots ?? []).map(printSlot))
+  else {
+    if (uml.metaclass === 'Enumeration' || uml.literals?.length) compartment(uml.literals ?? [])
+    compartment((uml.attributes ?? []).map((attribute) => printAttribute(attribute, { marks: false })))
+    compartment((uml.operations ?? []).map((operation) => printOperation(operation, { marks: false })))
+  }
   if (card.description?.trim()) {
     const text = el('div', `card-text w-full text-[11px] leading-snug${code ? ' is-code' : ''}`)
     text.innerHTML = renderMarkdown(card.description)

@@ -1,11 +1,12 @@
 import type { Component } from 'vue'
 import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, NetworkIcon, ServerIcon, SquareIcon, UserIcon } from '@lucide/vue'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeTechnology } from './codeLanguages'
-import { BOX_SHAPES, UML_ACTIVITY_NODES, UML_CLASSIFIERS, vertexShape } from '@drillgram/model'
+import { BOX_SHAPES, UML_ACTIVITY_NODES, UML_CLASSIFIERS, UML_DEPLOYMENT_ELEMENTS, umlShape, vertexShape } from '@drillgram/model'
 import type { BoxShape, ElementKind, PseudostateKind, UmlClassifier, UmlMetaclass, ViewNotation } from '@drillgram/model'
-import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, STATE_SHAPES } from './shapes'
+import { BASIC_SHAPES, DEPLOYMENT_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, STATE_SHAPES } from './shapes'
 import { CLASSIFIER_LABEL } from './umlForm'
 import { ACTIVITY_NODE_ABOUT, ACTIVITY_NODE_LABEL } from './activityNodes'
+import { DEPLOYMENT_KIND, STRUCTURE_ABOUT, STRUCTURE_LABEL, UML_LIBRARY_EXTRAS } from './structureShapes'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
   box: 'Box',
@@ -119,6 +120,10 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   umlSequence: 'UML',
   umlState: 'UML state',
   umlActivity: 'UML activity',
+  umlDeployment: 'UML deployment',
+  // A package diagram's packages and an object diagram's objects stand beside the classes they hold or are of (J110).
+  umlPackage: 'UML',
+  umlObject: 'UML',
 }
 
 /** What each vertex of a state machine is for, in one line, for the shape picker (J105). */
@@ -137,6 +142,14 @@ const STATE_SHAPES_OF_LIBRARY: { label: string; about: string; uml: UmlMetaclass
 ]
 
 const shapeOf = (kind: ElementKind): Shape => ({ kind, label: KIND_LABEL[kind], about: KIND_ABOUT[kind] })
+/**
+ * A shape of a deployment, package or object diagram (J110): a UML node is C4's deployment node
+ * (`DEPLOYMENT_KIND`), the rest boxes; each in the outline its metaclass gives it (`umlShape`).
+ */
+const structureShape = (metaclass: keyof typeof STRUCTURE_LABEL): Shape => {
+  const shape = umlShape({ metaclass })
+  return { kind: DEPLOYMENT_KIND[metaclass] ?? 'box', label: STRUCTURE_LABEL[metaclass], about: STRUCTURE_ABOUT[metaclass], uml: metaclass, ...(shape && { shape }) }
+}
 const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[shape].label, about: SHAPE_ABOUT[shape].about, shape })
 
 /**
@@ -159,7 +172,7 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
     name: 'Flowchart',
     about: 'The shapes of a flowchart: steps, stores, documents, comments',
     // A sticky note has a button of its own in the toolbar (J69).
-    shapes: BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape) && !NETWORK_SHAPES.includes(shape) && !STATE_SHAPES.includes(shape) && shape !== 'stickyNote').map(shaped),
+    shapes: BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape) && !NETWORK_SHAPES.includes(shape) && !STATE_SHAPES.includes(shape) && !DEPLOYMENT_SHAPES.includes(shape) && shape !== 'stickyNote').map(shaped),
   },
   {
     name: 'C4',
@@ -183,8 +196,12 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   },
   {
     name: 'UML',
-    about: 'UML: classes with their attributes and operations, actors and use cases',
-    shapes: UML_CLASSIFIERS.map((metaclass) => ({ kind: 'box' as const, label: CLASSIFIER_LABEL[metaclass], about: UML_ABOUT[metaclass], uml: metaclass, ...UML_LOOK[metaclass] })),
+    about: 'UML: classes with their attributes and operations, actors and use cases, packages and objects',
+    shapes: [
+      ...UML_CLASSIFIERS.map((metaclass) => ({ kind: 'box' as const, label: CLASSIFIER_LABEL[metaclass], about: UML_ABOUT[metaclass], uml: metaclass, ...UML_LOOK[metaclass] })),
+      // The package and the object (J110), each in the look its metaclass gives it (a folder).
+      ...UML_LIBRARY_EXTRAS.map((metaclass) => structureShape(metaclass)),
+    ],
   },
   {
     name: 'UML state',
@@ -199,6 +216,11 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
     name: 'UML activity',
     about: 'An activity diagram: actions, objects, and the nodes that steer the flow',
     shapes: UML_ACTIVITY_NODES.map((metaclass) => ({ kind: 'box' as const, label: ACTIVITY_NODE_LABEL[metaclass], about: ACTIVITY_NODE_ABOUT[metaclass], uml: metaclass })),
+  },
+  {
+    name: 'UML deployment',
+    about: 'A deployment diagram: nodes, execution environments and the artifacts deployed on them',
+    shapes: UML_DEPLOYMENT_ELEMENTS.map((metaclass) => structureShape(metaclass)),
   },
   {
     name: 'Network',

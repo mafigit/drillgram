@@ -1702,3 +1702,12 @@
 .interaction-message[aria-pressed='true'] .sequence-label {
   outline: 2px solid var(--ring);
 }
+
+/* An artifact's sign (J110; canvas/ObjectNode.vue): a sheet with a folded corner, drawn in the
+   colour of the card's muted text, in its top right corner. */
+.artifact-sign path {
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}

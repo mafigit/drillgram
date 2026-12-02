@@ -15,6 +15,7 @@ import {
   MAX_KEY_MEANING,
   PARAMETER_DIRECTIONS,
   PSEUDOSTATE_KINDS,
+  IMPORT_VISIBILITIES,
   UML_AGGREGATIONS,
   UML_CONNECTION_METACLASSES,
   UML_METACLASSES,
@@ -81,12 +82,20 @@ const umlBox = z.object({
   attributes: z.array(umlAttribute).max(100).optional(),
   operations: z.array(umlOperation).max(100).optional(),
   literals: z.array(umlText).max(200).optional(),
+  classifier: umlText.optional().describe('Of an InstanceSpecification (an object): the name of the class it is an instance of; drawn "name : Class".'),
+  slots: z.array(z.object({
+    feature: umlText.describe('The attribute of the object\'s class it fills.'),
+    value: umlText.optional().describe('Its value as written: 42, "Ann", true, null.'),
+  })).max(100).optional().describe('Of an InstanceSpecification: its slots, each an attribute of its class filled in.'),
 }).refine((uml) => (uml.metaclass === 'Pseudostate') === (uml.kind !== undefined), 'A Pseudostate needs its kind, and only a Pseudostate has one.')
   .describe('What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is '
     + 'person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate '
     + 'and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, '
     + 'ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign '
-    + 'alone, small). Independent of kind.')
+    + 'alone, small). A deployment diagram\'s Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they '
+    + 'open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». '
+    + 'A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. '
+    + 'Independent of kind.')
 const umlEnd = z.object({
   multiplicity: multiplicity.optional(), role: umlText.optional(), navigable: z.boolean().optional(), aggregation: z.enum(UML_AGGREGATIONS).optional(),
 }).describe('An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole).')
@@ -95,11 +104,16 @@ const umlRelationship = z.object({
   trigger: umlText.optional(), guard: umlText.optional().describe('The guard of a transition or a flow, without brackets: drawn [paid].'),
   effect: umlText.optional(),
   interrupting: z.boolean().optional().describe('A flow that leaves an interruptible region and stops it: drawn with a lightning.'),
+  visibility: z.enum(IMPORT_VISIBILITIES).optional().describe('Of a PackageImport: private is an «access», public (the default) an «import».'),
+  association: umlText.optional().describe('Of a Link between two objects: the name (label) of the association it is an instance of.'),
 }).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box. '
   + 'Include points from the base use case to the included one, Extend from the extension to the extended use case, '
   + 'optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an '
   + 'effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its '
-  + 'label is the object), run the way the activity goes, with a guard and interrupting and no ends. Each keeps only what its metaclass has.')
+  + 'label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Manifestation (from an artifact to '
+  + 'what it manifests, e.g. a component) and a Deployment (from an artifact to its node) are dashed with «manifest» and «deploy»; a '
+  + 'CommunicationPath between nodes and a Link between objects have ends as an association. A PackageImport («import», «access» when '
+  + 'private) and a PackageMerge («merge») point from the importing package. Each keeps only what its metaclass has.')
 /** An example of the catalogue (J90), by its id. */
 const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
 const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
@@ -150,7 +164,7 @@ export const agentTools = {
   add_box: tool('Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode '
     + '(C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on. '
     + 'A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box '
-    + 'deploys an existing container or software system on the view inside it.',
+    + 'deploys an existing container, software system or UML artifact on the view inside it.',
     z.object({ name, kind: z.enum(ELEMENT_KINDS).default('box'), ...details, at: position.optional() }), 'add'),
   edit_box: tool('Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field; '
     + 'uml replaces what it is in UML as a whole, null makes it nothing in UML.',
@@ -191,8 +205,8 @@ export const agentTools = {
     + 'A box whose last card this is on the views of its scope is deleted. On a first view use delete_boxes; '
     + 'but on the view inside a deployment node, boxes deployed there come off as that one instance, and stay elsewhere.',
     z.object({ box_ids: ids })),
-  place_box: tool('Put an existing box on the visible view without duplicating it. Inside a deployment node a container or '
-    + 'software system is deployed there: one more instance, its other deployments stay (one deployment view per environment).',
+  place_box: tool('Put an existing box on the visible view without duplicating it. Inside a deployment node a container, '
+    + 'software system or UML artifact is deployed there: one more instance, its other deployments stay (one deployment view per environment).',
     z.object({ box_id: id, at: position.optional() }), 'add'),
   duplicate_boxes: tool('Copy boxes on the current view, keeping their details but excluding their contents and relationships.',
     z.object({ box_ids: ids }), 'add'),
@@ -318,7 +332,8 @@ export const agentTools = {
     z.object({ fragment_id: id })),
   set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: '
     + 'its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), '
-    + 'umlActivity (a UML activity diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
+    + 'umlActivity (a UML activity diagram), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their '
+    + 'imports; a package opens onto one), umlObject (objects of classes with their slots, and links) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
     + 'writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
@@ -347,7 +362,7 @@ export const agentTools = {
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
     + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, '
     + 'umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity '
-    + 'diagram (Mermaid: a flowchart). '
+    + 'diagram (Mermaid: a flowchart), umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram. '
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
     + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),

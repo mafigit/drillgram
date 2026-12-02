@@ -21,7 +21,47 @@ export const LIFELINE_KEY = 'Lifeline'
 export const LIFTED_KEY = 'Relationship of their parts, one level down'
 
 /** The kinds of UML relationship the key tells apart (J89). */
-export type UmlKeyRelationship = 'Association' | 'Aggregation' | 'Composition' | 'Generalization' | 'Realization' | 'Dependency' | 'Include' | 'Extend' | 'Transition'
+export type UmlKeyRelationship =
+  | 'Association'
+  | 'Aggregation'
+  | 'Composition'
+  | 'Generalization'
+  | 'Realization'
+  | 'Dependency'
+  | 'Include'
+  | 'Extend'
+  | 'Transition'
+  // The deployment, package and object diagrams' (J110).
+  | 'Manifestation'
+  | 'Deployment'
+  | 'CommunicationPath'
+  | 'Import'
+  | 'Access'
+  | 'Merge'
+  | 'Link'
+
+/** The elements of the deployment, package and object diagrams the key tells apart (J110). */
+export type UmlKeyElement = 'Node' | 'ExecutionEnvironment' | 'Artifact' | 'Package' | 'InstanceSpecification'
+
+/** What the key says each is (J110), with the id of its entry and its sign: a node a 3D box, a package a folder. */
+const STRUCTURE_KEY: Record<UmlKeyElement, { id: string; words: string; sign: KeySign }> = {
+  Node: { id: 'uml:node', words: 'Node: a 3D box', sign: { type: 'shape', shape: 'cube' } },
+  ExecutionEnvironment: { id: 'uml:execution-environment', words: 'Execution environment: «executionEnvironment»', sign: { type: 'shape', shape: 'cube' } },
+  Artifact: { id: 'uml:artifact', words: 'Artifact: «artifact»', sign: { type: 'umlClass' } },
+  Package: { id: 'uml:package', words: 'Package: a folder', sign: { type: 'shape', shape: 'folder' } },
+  InstanceSpecification: { id: 'uml:object', words: 'Object: name : Class, its slots', sign: { type: 'umlClass' } },
+}
+
+/** What the key says of the relationships of the three diagrams (J110), and the ids of their entries. */
+const RELATIONSHIP_KEY: Partial<Record<UmlKeyRelationship, { id: string; words: string }>> = {
+  Manifestation: { id: 'uml:manifestation', words: 'Manifestation: «manifest»' },
+  Deployment: { id: 'uml:deployment', words: 'Deployment: «deploy»' },
+  CommunicationPath: { id: 'uml:communication-path', words: 'Communication path' },
+  Import: { id: 'uml:import', words: 'Package import: «import»' },
+  Access: { id: 'uml:access', words: 'Package access: «access»' },
+  Merge: { id: 'uml:merge', words: 'Package merge: «merge»' },
+  Link: { id: 'uml:link', words: 'Link: of an association' },
+}
 
 /** The pseudostates the key tells apart (J105), and a final state. */
 export type UmlKeyVertex = PseudostateKind | 'final'
@@ -94,6 +134,8 @@ export interface DiagramKey {
     /** A state machine (J105): there are states, and these pseudostates. */
     states?: boolean
     pseudostates?: readonly UmlKeyVertex[]
+    /** The deployment, package and object diagrams (J110): their elements there are. */
+    elements?: readonly UmlKeyElement[]
   }
   /** A UML activity (J106): its kinds of node and of flow, and whether a flow has a guard or interrupts. */
   activity?: { nodes: readonly UmlActivityNode[]; flows: readonly UmlActivityEdge[]; guards: boolean; interrupting: boolean }
@@ -222,9 +264,12 @@ export function keyList(key: DiagramKey): KeyEntry[] {
     const shape = vertexShape(vertex === 'final' ? { metaclass: 'FinalState' } : { metaclass: 'Pseudostate', kind: vertex })!
     entries.push({ id: `uml:pseudostate:${slug(vertex)}`, words: VERTEX_WORDS[vertex], sign: { type: 'shape', shape } })
   }
+  // The deployment, package and object diagrams (J110): each element by its look.
+  for (const element of key.uml?.elements ?? []) entries.push(STRUCTURE_KEY[element])
   for (const kind of key.uml?.relationships ?? []) {
     const words = kind === 'Association' && key.uml?.multiplicities ? 'Association, with a multiplicity at each end' : kind === 'Transition' ? 'Transition: trigger [guard] / effect' : kind
-    entries.push({ id: `uml:${slug(kind)}`, words, sign: { type: 'umlRelationship', kind } })
+    const own = RELATIONSHIP_KEY[kind]
+    entries.push({ id: own?.id ?? `uml:${slug(kind)}`, words: own?.words ?? words, sign: { type: 'umlRelationship', kind } })
   }
   // A UML activity (J106): each node once (a decision and a merge share their diamond, a fork and
   // a join their bar), each kind of flow, its guards and the lightning of one that interrupts.

@@ -4,10 +4,17 @@
 // rules of UML become hints. `kind` and `uml.metaclass` are independent: a C4 container can be a
 // UML component, a piece of code (J46) a UML class.
 
-import { PSEUDOSTATE_KINDS, UML_STATE_VERTICES, UML_TRANSITIONS, isPseudostateKind } from './state'
+import { PSEUDOSTATE_KINDS, UML_STATE_VERTICES, UML_TRANSITIONS, isPseudostateKind, vertexShape } from './state'
 import type { PseudostateKind, TransitionParts, UmlStateVertex, UmlTransition } from './state'
 import { UML_ACTIVITY_EDGES, UML_ACTIVITY_NODES } from './activity'
 import type { UmlActivityEdge, UmlActivityNode } from './activity'
+import { UML_ARTIFACTS, UML_DEPLOYMENT_ELEMENTS, UML_DEPLOYMENT_RELATIONSHIPS } from './deployment'
+import type { UmlArtifact, UmlDeploymentElement, UmlDeploymentRelationship } from './deployment'
+import { IMPORT_VISIBILITIES, UML_PACKAGE_RELATIONSHIPS, UML_PACKAGES } from './packageDiagram'
+import type { ImportVisibility, UmlPackage, UmlPackageRelationship } from './packageDiagram'
+import { UML_INSTANCES, UML_LINKS, isInstance, slotProblem, tidySlot } from './instance'
+import type { UmlInstance, UmlLink, UmlSlot } from './instance'
+import type { BoxShape } from '../diagram/model'
 
 /** Who may see a feature or a classifier: `+`, `-`, `#`, `~`. */
 export const UML_VISIBILITIES = ['public', 'private', 'protected', 'package'] as const
@@ -28,12 +35,19 @@ export type UmlClassifier = (typeof UML_CLASSIFIERS)[number]
  * `state.ts`) and the nodes of an activity (J106, `activity.ts`). Each later diagram adds its list
  * here, from a file of its own.
  */
-export const UML_METACLASSES = [...UML_CLASSIFIERS, ...UML_STATE_VERTICES, ...UML_ACTIVITY_NODES] as const
-export type UmlMetaclass = UmlClassifier | UmlStateVertex | UmlActivityNode
+export const UML_METACLASSES = [...UML_CLASSIFIERS, ...UML_STATE_VERTICES, ...UML_ACTIVITY_NODES, ...UML_DEPLOYMENT_ELEMENTS, ...UML_PACKAGES, ...UML_INSTANCES] as const
+export type UmlMetaclass = UmlClassifier | UmlStateVertex | UmlActivityNode | UmlDeploymentElement | UmlPackage | UmlInstance
+
+/**
+ * The classifiers drawn with their compartments: those of a class and a use case diagram, then an
+ * artifact of a deployment diagram (J110, `deployment.ts`). A node is a classifier in UML too, but
+ * drawn by its 3D box; a package and an object are none.
+ */
+const COMPARTMENT_CLASSIFIERS: readonly string[] = [...UML_CLASSIFIERS, ...UML_ARTIFACTS]
 
 /** Whether a metaclass is a classifier: drawn with its compartments, written in a class diagram. */
-export function isClassifier(metaclass: unknown): metaclass is UmlClassifier {
-  return typeof metaclass === 'string' && (UML_CLASSIFIERS as readonly string[]).includes(metaclass)
+export function isClassifier(metaclass: unknown): metaclass is UmlClassifier | UmlArtifact {
+  return typeof metaclass === 'string' && COMPARTMENT_CLASSIFIERS.includes(metaclass)
 }
 
 /**
@@ -47,6 +61,25 @@ export const CLASSIFIER_KEYWORD: Readonly<Partial<Record<UmlMetaclass, string>>>
   // Drawn as a classifier's rectangle, as UML allows besides the stick figure and the oval.
   Actor: 'actor',
   UseCase: 'useCase',
+  // A deployment diagram's (J110): an execution environment in its 3D box, an artifact as a classifier.
+  ExecutionEnvironment: 'executionEnvironment',
+  Artifact: 'artifact',
+}
+
+/**
+ * The outline a box is drawn with by its metaclass, unless another was asked for: a node and an
+ * execution environment UML's 3D box, a package a folder (J110). A pseudostate's and a final
+ * state's are their own (`vertexShape`, J105).
+ */
+export const METACLASS_SHAPE: Readonly<Partial<Record<UmlMetaclass, BoxShape>>> = {
+  Node: 'cube',
+  ExecutionEnvironment: 'cube',
+  Package: 'folder',
+}
+
+/** The outline a box is drawn with by what it is in UML; none for most. */
+export function umlShape(uml: { metaclass: string; kind?: string } | undefined): BoxShape | undefined {
+  return vertexShape(uml) ?? (uml ? METACLASS_SHAPE[uml.metaclass as UmlMetaclass] : undefined)
 }
 
 /** An attribute of a classifier: `+ name: Type [0..1] = default {readOnly}`. */
@@ -103,6 +136,10 @@ export interface UmlElement {
   operations?: UmlOperation[]
   /** The literals of an enumeration, in their order. */
   literals?: string[]
+  /** Of an instance specification (J110): the name of the classifier it is an instance of, `Order`. */
+  classifier?: string
+  /** Of an instance specification (J110): its slots, each an attribute of its classifier filled in. */
+  slots?: UmlSlot[]
 }
 
 /** The relationships of UML: of a class diagram, then a use case diagram's include and extend (UML 3/15). */
@@ -114,8 +151,8 @@ export type UmlRelationship = (typeof UML_RELATIONSHIPS)[number]
  * machine (J105, `state.ts`) and the edges of an activity (J106, `activity.ts`). Each later
  * diagram adds its list here, from a file of its own.
  */
-export const UML_CONNECTION_METACLASSES = [...UML_RELATIONSHIPS, ...UML_TRANSITIONS, ...UML_ACTIVITY_EDGES] as const
-export type UmlConnectionMetaclass = UmlRelationship | UmlTransition | UmlActivityEdge
+export const UML_CONNECTION_METACLASSES = [...UML_RELATIONSHIPS, ...UML_TRANSITIONS, ...UML_ACTIVITY_EDGES, ...UML_DEPLOYMENT_RELATIONSHIPS, ...UML_PACKAGE_RELATIONSHIPS, ...UML_LINKS] as const
+export type UmlConnectionMetaclass = UmlRelationship | UmlTransition | UmlActivityEdge | UmlDeploymentRelationship | UmlPackageRelationship | UmlLink
 
 /** A diamond at an end of an association: hollow (shared) or filled (composite). */
 export const UML_AGGREGATIONS = ['shared', 'composite'] as const
@@ -157,6 +194,10 @@ export interface UmlConnection extends TransitionParts {
   extensionPoint?: string
   /** A flow that leaves an interruptible region and stops what runs in it: drawn with a lightning. `true` only when set. */
   interrupting?: true
+  /** Of a package import (J110): `private` is an «access»; public, the default, is kept as nothing. */
+  visibility?: ImportVisibility
+  /** Of a link (J110): the name of the association it is an instance of, its label. */
+  association?: string
 }
 
 /** A part of a connection's `uml` data besides its metaclass. */
@@ -178,10 +219,33 @@ export const CONNECTION_PARTS: Readonly<Record<UmlConnectionMetaclass, readonly 
   // A flow's guard is drawn where it leaves; it has no ends of its own (J106).
   ControlFlow: ['guard', 'interrupting'],
   ObjectFlow: ['guard', 'interrupting'],
+  // A deployment diagram's (J110): a communication path has ends, as an association; a manifestation
+  // and a deployment are dependencies with their keyword, and none.
+  Manifestation: [],
+  Deployment: [],
+  CommunicationPath: ['source', 'target'],
+  // A package diagram's (J110): an import is public or private (an access); a merge has nothing.
+  PackageImport: ['visibility'],
+  PackageMerge: [],
+  // An object diagram's (J110): a link has ends, and the association it is an instance of.
+  Link: ['source', 'target', 'association'],
+}
+
+/**
+ * The keyword UML writes on a relationship's line: «include», «extend» (UML 3/15), «manifest»,
+ * «deploy», «import» (a private one «access»), «merge» (J110). None for the others.
+ */
+export const CONNECTION_KEYWORD: Readonly<Partial<Record<UmlConnectionMetaclass, string>>> = {
+  Include: 'include',
+  Extend: 'extend',
+  Manifestation: 'manifest',
+  Deployment: 'deploy',
+  PackageImport: 'import',
+  PackageMerge: 'merge',
 }
 
 /** The view notations: a hint that picks the palette, the rules and the export dialect, and never limits what a view holds. */
-export const VIEW_NOTATIONS = ['umlClass', 'umlUseCase', 'umlSequence', 'umlState', 'umlActivity'] as const
+export const VIEW_NOTATIONS = ['umlClass', 'umlUseCase', 'umlSequence', 'umlState', 'umlActivity', 'umlDeployment', 'umlPackage', 'umlObject'] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
 export const NOTATION_LABEL: Record<ViewNotation, string> = {
@@ -190,6 +254,9 @@ export const NOTATION_LABEL: Record<ViewNotation, string> = {
   umlSequence: 'UML sequence diagram',
   umlState: 'UML state machine diagram',
   umlActivity: 'UML activity diagram',
+  umlDeployment: 'UML deployment diagram',
+  umlPackage: 'UML package diagram',
+  umlObject: 'UML object diagram',
 }
 
 /**
@@ -201,6 +268,8 @@ export const NOTATION_LABEL: Record<ViewNotation, string> = {
 export const OPENS_AS: Readonly<Partial<Record<UmlMetaclass, ViewNotation>>> = {
   State: 'umlState',
   CallBehaviorAction: 'umlActivity',
+  // A package opens with drill-down onto what it holds (J110).
+  Package: 'umlPackage',
 }
 
 /** The notation the view inside a box starts with, by what the box is in UML; none for most. */
@@ -258,7 +327,11 @@ export function umlElementProblem(uml: unknown): string | undefined {
   if (uml.metaclass !== 'Pseudostate' && uml.kind !== undefined) return 'only a pseudostate has a kind'
   if (uml.visibility !== undefined && !among(UML_VISIBILITIES, uml.visibility)) return `it has an unknown visibility: ${String(uml.visibility)}`
   if (!flag(uml.isAbstract)) return 'its isAbstract is not true'
+  // An instance specification's class and slots (J110): no other metaclass has them.
+  if (!isInstance(uml.metaclass) && (uml.classifier !== undefined || uml.slots !== undefined)) return 'only an instance specification has a classifier or slots'
+  if (!optional(uml.classifier)) return 'it is an instance of an empty classifier'
   return (
+    listProblem(uml.slots, 'slots', slotProblem) ??
     listProblem(uml.stereotypes, 'stereotypes', (stereotype) => (said(stereotype) ? undefined : 'a stereotype has no name')) ??
     listProblem(uml.attributes, 'attributes', (attribute) => {
       const problem = featureProblem(attribute, 'attribute')
@@ -299,6 +372,8 @@ export function umlConnectionProblem(uml: unknown): string | undefined {
   const empty = (['trigger', 'guard', 'effect'] as const).find((part) => !optional(uml[part]))
   if (empty) return `its ${empty} is empty`
   if (!flag(uml.interrupting)) return 'its interrupting is not true'
+  if (uml.visibility !== undefined && !among(IMPORT_VISIBILITIES, uml.visibility)) return `it has an unknown visibility: ${String(uml.visibility)}`
+  if (!optional(uml.association)) return 'its association is empty'
   return endProblem(uml.source, 'source') ?? endProblem(uml.target, 'target')
 }
 
@@ -392,6 +467,8 @@ export function tidyUmlElement(value: unknown): UmlElement | undefined {
     attributes: list(value.attributes, tidyAttribute),
     operations: list(value.operations, tidyOperation),
     literals: list(value.literals, text),
+    classifier: isInstance(value.metaclass) ? text(value.classifier) : undefined,
+    slots: isInstance(value.metaclass) ? list(value.slots, tidySlot) : undefined,
   })
 }
 
@@ -421,6 +498,9 @@ export function tidyUmlConnection(value: unknown): UmlConnection | undefined {
     guard: has('guard') ? tidyGuard(value.guard) : undefined,
     effect: has('effect') ? tidyEffect(value.effect) : undefined,
     interrupting: has('interrupting') ? yes(value.interrupting) : undefined,
+    // Public is what an import is without saying (J110).
+    visibility: has('visibility') && value.visibility === 'private' ? ('private' as const) : undefined,
+    association: has('association') ? text(value.association) : undefined,
   })
 }
 

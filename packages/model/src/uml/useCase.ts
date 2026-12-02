@@ -1,3 +1,4 @@
+import { CONNECTION_KEYWORD } from './model'
 import type { UmlConnection } from './model'
 
 // A use case diagram (UML 3/15) on the box model. An actor is a box with the metaclass `Actor`
@@ -8,12 +9,17 @@ import type { UmlConnection } from './model'
 // keyword is their label; an extend may name the extension point it extends its use case at.
 
 /**
- * What an include or an extend says on its line: its keyword, an extend's extension point after
- * it, "«extend» (Discount)". Nothing for any other relationship. `marks` are the guillemets, or
- * what a format writes for them (`<<`, `>>`).
+ * What a relationship says on its line before its label: its keyword (`CONNECTION_KEYWORD`), an
+ * extend's extension point after it, "«extend» (Discount)"; a private package import is an
+ * «access» (J110); a link names its association (J110), without guillemets: it is a name. Nothing
+ * for any other relationship. `marks` are the guillemets, or what a format writes for them (`<<`,
+ * `>>`).
  */
 export function umlLineKeyword(uml: UmlConnection | undefined, marks: readonly [string, string] = ['«', '»']): string | undefined {
-  if (uml?.metaclass !== 'Include' && uml?.metaclass !== 'Extend') return undefined
-  const keyword = `${marks[0]}${uml.metaclass.toLowerCase()}${marks[1]}`
+  if (!uml) return undefined
+  if (uml.metaclass === 'Link') return uml.association
+  const word = uml.metaclass === 'PackageImport' && uml.visibility === 'private' ? 'access' : CONNECTION_KEYWORD[uml.metaclass]
+  if (word === undefined) return undefined
+  const keyword = `${marks[0]}${word}${marks[1]}`
   return uml.metaclass === 'Extend' && uml.extensionPoint !== undefined ? `${keyword} (${uml.extensionPoint})` : keyword
 }

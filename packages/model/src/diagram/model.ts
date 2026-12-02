@@ -119,6 +119,8 @@ export const BOX_SHAPES = [
   'entryPoint',
   'exitPoint',
   'terminate',
+  // UML's 3D box (J110): a node of a deployment diagram, an execution environment.
+  'cube',
 ] as const
 export type BoxShape = (typeof BOX_SHAPES)[number]
 

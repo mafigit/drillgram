@@ -320,6 +320,19 @@ Project started 2026-11-03.
   flowchart. Agents do all of it with the same tools (`uml`, `guard`, `interrupting`,
   `group_boxes` styles). Not yet: pins (a later issue); lanes of equal height; D2 writes the
   nodes as plain boxes.
+- UML deployment, package and object diagrams (J110, 2026-12-02; UML 9/15, issue #34): three
+  notations more. A UML node and an execution environment are C4's deployment node with `uml`
+  data (J83, J91), drawn as UML's 3D box (the shape `cube`); an artifact is a classifier with
+  «artifact» and its sign, deployed in a node by being put on the view inside it, as a container
+  is. The library "UML deployment" has the three; "UML" has Package (a folder, which opens onto
+  a package diagram) and Object after Use Case. An object is an instance specification: its
+  class by name and its slots (`total = 42`), titled `order1 : Order` underlined; its form gives
+  a slot for each attribute of the class. A line's form has "Manifestation", "Deployment",
+  "Communication path", "Package import", "Package access", "Package merge" and "Link" (with
+  the name of its association). PlantUML writes each. Agents do all of it (`uml` with
+  `classifier`, `slots`, `visibility`, `association`). Not yet: hints for an object whose class
+  or attribute is not there, a node's technology and `«device»` in PlantUML, a mapping of its
+  own in XMI (the objects, imports and links are kept in Drillgram's extension).
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that
@@ -736,7 +749,7 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102 and J104 to J108 are real tests. J6,
+- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102, J104 to J108 and J110 are real tests. J6,
   J8, J10, J14 and J16 are still `test.fixme`; J103 has no catalogue entry and no test yet.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace

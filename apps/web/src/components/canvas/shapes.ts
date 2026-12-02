@@ -117,6 +117,7 @@ export const SHAPE_ABOUT: Record<BoxShape, { label: string; about: string }> = {
   entryPoint: { label: 'Entry point', about: 'A small circle on a state: a way in' },
   exitPoint: { label: 'Exit point', about: 'A small circle with a cross: a way out' },
   terminate: { label: 'Terminate', about: 'A cross: the state machine stops at once' },
+  cube: { label: 'Node', about: "UML's 3D box: a node, an execution environment" },
 }
 
 /** The shapes of the Basic library; the others stand in the Flowchart library. */
@@ -151,6 +152,9 @@ export const BASIC_SHAPES: BoxShape[] = [
 
 /** The shapes only a state machine has (J105): in the library "UML state", not in Flowchart. */
 export const STATE_SHAPES: BoxShape[] = ['finalState', 'bar', 'shallowHistory', 'deepHistory', 'entryPoint', 'exitPoint', 'terminate']
+
+/** The shapes only a deployment diagram has (J110): UML's 3D box, in the library "UML deployment", not in Flowchart. */
+export const DEPLOYMENT_SHAPES: BoxShape[] = ['cube']
 
 /** The shapes of the Network library: devices, each with its sign. Neither Basic nor Flowchart. */
 export const NETWORK_SHAPES: BoxShape[] = [
@@ -815,6 +819,15 @@ function outlineOf(shape: BoxShape, w: number, h: number): ShapeDrawing {
     case 'terminate':
       // A cross alone: the card is where it is selected and where lines end.
       return { outline: box, lines: [`M0 0L${n(w)} ${n(h)}`, `M${n(w)} 0L0 ${n(h)}`], inset: none, look: 'none' }
+    case 'cube': {
+      // UML's node (J110): a box seen from above and the right, its top and its side as deep.
+      const d = Math.min(14, w / 8, h / 5)
+      return {
+        outline: `M0 ${n(d)}L${n(d)} 0H${n(w)}V${n(h - d)}L${n(w - d)} ${n(h)}H0Z`,
+        lines: [`M0 ${n(d)}H${n(w - d)}V${n(h)}`, `M${n(w - d)} ${n(d)}L${n(w)} 0`],
+        inset: { ...none, top: d, right: d },
+      }
+    }
     case 'table': {
       // For a list of shapes only: on the canvas a table is a card of its own make, with its
       // columns as rows (ObjectNode.vue).

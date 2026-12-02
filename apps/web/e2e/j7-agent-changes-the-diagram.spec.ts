@@ -1176,6 +1176,86 @@ function toolCaller(client: Client) {
   }
 }
 
+test('J7 An agent draws UML deployment, package and object diagrams: a node with an artifact, an import, an object with its slots and a link', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // Deployment: a UML node is a C4 deployment node with uml data, drawn as a 3D box.
+    await call('set_view_notation', { notation: 'umlDeployment' })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML deployment diagram')
+    const server = await call('add_box', { name: 'App server', kind: 'deploymentNode', uml: { metaclass: 'Node' } })
+    const jar = await call('add_box', { name: 'shop.jar', uml: { metaclass: 'Artifact' } })
+    const orders = await call('add_box', { name: 'Orders', kind: 'component' })
+    await expect(editor.element('App server').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cube')
+    await call('add_relationship', { from: jar.id, to: orders.id, uml: { metaclass: 'Manifestation' } })
+    await call('add_relationship', { from: jar.id, to: server.id, uml: { metaclass: 'Deployment' } })
+    await expect(editor.umlRelationship('Manifestation')).toHaveAccessibleName(/«manifest»/)
+    await expect(editor.umlRelationship('Deployment')).toHaveAccessibleName(/«deploy»/)
+    // Opened, the node holds an execution environment, and an artifact placed there is deployed in it.
+    await call('open_view', { inside_box_id: server.id })
+    await call('add_box', { name: 'JVM', kind: 'deploymentNode', uml: { metaclass: 'ExecutionEnvironment' } })
+    await expect(editor.element('JVM').getByTestId('uml-keywords')).toHaveText('«executionEnvironment»')
+    await call('place_box', { box_id: jar.id })
+    expect(await call('read_diagram')).toMatchObject({ boxes: expect.arrayContaining([expect.objectContaining({ id: jar.id, deployed_in: [server.id] })]) })
+    const deployment = await call('open_view', { view_id: 'landscape' })
+    expect(deployment).toMatchObject({ view: { notation: 'umlDeployment' } })
+    const nodes = await call('export_diagram', { format: 'plantuml' })
+    expect(nodes.text).toContain('node "App server" as Appserver')
+    expect(nodes.text).toContain('shopjar ..> Orders : <<manifest>>')
+
+    // Package: a package is a folder; one imports another, privately (an access) too.
+    await call('create_view', { name: 'Packages' })
+    await call('set_view_notation', { notation: 'umlPackage' })
+    const sales = await call('add_box', { name: 'Sales', uml: { metaclass: 'Package' } })
+    const billing = await call('add_box', { name: 'Billing', uml: { metaclass: 'Package' } })
+    await expect(editor.element('Sales').getByTestId('card-shape')).toHaveAttribute('data-shape', 'folder')
+    await call('add_relationship', { from: sales.id, to: billing.id, uml: { metaclass: 'PackageImport' } })
+    const access = await call('add_relationship', { from: billing.id, to: sales.id, uml: { metaclass: 'PackageImport', visibility: 'private' } })
+    expect(access).toMatchObject({ uml: { metaclass: 'PackageImport', visibility: 'private' } })
+    await expect(editor.umlRelationship('PackageImport')).toHaveCount(2)
+    await expect(editor.umlRelationship('PackageImport').filter({ hasText: '«access»' })).toHaveCount(1)
+    const packages = await call('export_diagram', { format: 'plantuml' })
+    expect(packages.text).toContain('Sales ..> Billing : <<import>>')
+    expect(packages.text).toContain('Billing ..> Sales : <<access>>')
+
+    // Object: a package opens onto a package diagram; in it a class, two objects, a link typed by the association.
+    const inside = await call('open_view', { inside_box_id: sales.id })
+    expect(inside).toMatchObject({ view: { notation: 'umlPackage' } })
+    await call('set_view_notation', { notation: 'umlObject' })
+    const order = await call('add_box', { name: 'Order', uml: { metaclass: 'Class', attributes: [{ name: 'total', type: 'Integer' }, { name: 'paid', type: 'Boolean' }] } })
+    const customer = await call('add_box', { name: 'Customer', uml: { metaclass: 'Class', attributes: [{ name: 'name', type: 'String' }] } })
+    await call('add_relationship', { from: customer.id, to: order.id, label: 'places', uml: { metaclass: 'Association', target: { role: 'orders', multiplicity: '*' } } })
+    const order1 = await call('add_box', {
+      name: 'order1',
+      uml: { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'total', value: '42' }, { feature: 'paid', value: 'true' }] },
+    })
+    const ann = await call('add_box', { name: 'ann', uml: { metaclass: 'InstanceSpecification', classifier: 'Customer', slots: [{ feature: 'name', value: '"Ann"' }] } })
+    await expect(editor.element('order1').locator('[data-card-name]')).toHaveText('order1 : Order')
+    await expect(editor.element('order1').getByRole('list', { name: 'Slots' }).getByRole('listitem')).toHaveText(['total = 42', 'paid = true'])
+    const link = await call('add_relationship', { from: ann.id, to: order1.id, uml: { metaclass: 'Link', association: 'places', target: { role: 'orders' } } })
+    expect(link).toMatchObject({ uml: { metaclass: 'Link', association: 'places', target: { role: 'orders' } } })
+    await expect(editor.umlRelationship('Link')).toHaveAccessibleName(/places/)
+    await call('edit_box', { box_id: order1.id, uml: { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'total', value: '-1' }] } })
+    await expect(editor.element('order1').getByRole('list', { name: 'Slots' }).getByRole('listitem')).toHaveText(['total = -1'])
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlObject',
+      boxes: expect.arrayContaining([expect.objectContaining({ id: order1.id, uml: { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'total', value: '-1' }] } })]),
+    })
+    const objects = await call('export_diagram', { format: 'plantuml' })
+    expect(objects.text).toContain('object "order1 : Order" as order1 {\n  total = -1\n}')
+    expect(objects.text).toContain('ann -- "orders" order1 : places')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent gathers a landscape from another workspace, imports Docker Compose and finds what differs', async ({ editor, consoleErrors }) => {
   await editor.open()
   // A team's workspace, made in the app; the agent works in the first one.

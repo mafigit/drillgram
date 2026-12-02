@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { BOX_SHAPES, PSEUDOSTATE_KINDS, UML_ACTIVITY_NODES, UML_CLASSIFIERS, UML_STATE_VERTICES, canHaveShape, isClassifier, isStateVertex } from '@drillgram/model'
+import { BOX_SHAPES, PSEUDOSTATE_KINDS, UML_ACTIVITY_NODES, UML_CLASSIFIERS, UML_DEPLOYMENT_ELEMENTS, UML_STATE_VERTICES, canHaveShape, isClassifier, isInstance, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
 import type { BoxShape, ElementKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,6 +10,7 @@ import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
 import { CLASSIFIER_LABEL, PSEUDOSTATE_LABEL, VERTEX_LABEL } from './canvas/umlForm'
 import { ACTIVITY_NODE_LABEL } from './canvas/activityNodes'
+import { STRUCTURE_LABEL, UML_LIBRARY_EXTRAS } from './canvas/structureShapes'
 import type { UmlForm } from './canvas/umlForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON, KIND_LABEL } from './canvas/kinds'
@@ -27,6 +28,11 @@ const props = defineProps<{
    * theirs, shown here read-only; the rest (its shape) is this workspace's.
    */
   linked?: string
+  /**
+   * The classes of the workspace, each with its attributes and those it inherits (J110): what an
+   * object can be an instance of, and the slots its class gives it.
+   */
+  classes?: readonly { name: string; attributes: readonly string[] }[]
 }>()
 const name = defineModel<string>('name', { required: true })
 const details = defineModel<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm }>('details', {
@@ -85,11 +91,29 @@ watch(
   () => uml.value.metaclass,
   (metaclass) => {
     if (metaclass === '' || isStateVertex(metaclass)) return
-    details.value.shape = metaclass === 'UseCase' && hasShape.value ? 'circle' : ''
+    // A use case is an oval (UML 3/15); a node a 3D box, a package a folder (J110).
+    details.value.shape = hasShape.value ? ((metaclass === 'UseCase' ? 'circle' : umlShape({ metaclass })) ?? '') : ''
     if (!compartments.value) return
     if (metaclass === 'Enumeration' && uml.value.literals.length === 0) uml.value.literals.push('')
     if (uml.value.attributes.length === 0) uml.value.attributes.push('')
     if (uml.value.operations.length === 0) uml.value.operations.push('')
+  },
+  { immediate: true },
+)
+// An object (J110): the class it is an instance of, typed or picked from the workspace's; its
+// slots, a row each. Once its class is one of the workspace's, each of the class's attributes that
+// has no slot yet gets a row to fill in: `total = `.
+const isObject = computed(() => isInstance(uml.value.metaclass))
+watch(
+  () => [uml.value.classifier, isObject.value] as const,
+  ([classifier, object]) => {
+    if (!object) return
+    const known = props.classes?.find((c) => c.name === classifier.trim())
+    if (!known) return
+    const filled = new Set(uml.value.slots.flatMap((line) => parseSlot(line)?.feature ?? []))
+    const missing = known.attributes.filter((attribute) => !filled.has(attribute))
+    if (missing.length === 0) return
+    uml.value.slots = [...uml.value.slots.filter((line) => line.trim() !== ''), ...missing.map((attribute) => `${attribute} = `)]
   },
   { immediate: true },
 )
@@ -136,6 +160,12 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
         <optgroup label="Activity">
           <option v-for="metaclass in UML_ACTIVITY_NODES" :key="metaclass" :value="metaclass">{{ ACTIVITY_NODE_LABEL[metaclass] }}</option>
         </optgroup>
+        <optgroup label="Deployment">
+          <option v-for="metaclass in UML_DEPLOYMENT_ELEMENTS" :key="metaclass" :value="metaclass">{{ STRUCTURE_LABEL[metaclass] }}</option>
+        </optgroup>
+        <optgroup label="Package and object">
+          <option v-for="metaclass in UML_LIBRARY_EXTRAS" :key="metaclass" :value="metaclass">{{ STRUCTURE_LABEL[metaclass] }}</option>
+        </optgroup>
       </select>
       <select v-if="uml.metaclass === 'Pseudostate'" v-model="uml.kind" aria-label="Pseudostate kind" class="form-select min-w-0 flex-1">
         <option v-for="kind in PSEUDOSTATE_KINDS" :key="kind" :value="kind">{{ PSEUDOSTATE_LABEL[kind] }}</option>
@@ -155,6 +185,21 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
         class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
       />
       <UmlRowsField v-if="uml.metaclass === 'Enumeration'" v-model="uml.literals" label="Literals" row="Literal" placeholder="RED" @save="emit('add')" />
+      <!-- An object (J110): its class, then its slots, a row each. -->
+      <template v-if="isObject">
+        <input
+          v-model="uml.classifier"
+          aria-label="Instance of"
+          list="uml-classes-of-objects"
+          placeholder="Instance of, e.g. Order"
+          autocomplete="off"
+          class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
+        />
+        <datalist id="uml-classes-of-objects">
+          <option v-for="known in classes ?? []" :key="known.name" :value="known.name" />
+        </datalist>
+        <UmlRowsField v-model="uml.slots" label="Slots" row="Slot" placeholder="total = 42" @save="emit('add')" />
+      </template>
       <template v-if="compartments">
         <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="emit('add')" />
         <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="emit('add')" />

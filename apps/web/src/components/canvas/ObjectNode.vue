@@ -5,7 +5,7 @@ import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, isActivityNode, isControlNode, printAttribute, printOperation } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, instanceTitle, isActivityNode, isControlNode, printAttribute, printOperation, printSlot } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
@@ -14,7 +14,8 @@ import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
 import { cardType } from './kinds'
-import { drawnAsClassifier, umlKeywords } from './umlForm'
+import { drawnAsClassifier, drawnAsObject, umlKeywords } from './umlForm'
+import { ARTIFACT_SIGN } from './structureShapes'
 import { RAKE, activitySign } from './activityNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
 import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
@@ -137,7 +138,12 @@ const sign = computed(() => {
   const height = typeof props.height === 'number' ? props.height : CARD.height
   return { width, height, parts: activitySign(control.value, width, height) }
 })
-const keywords = computed(() => (uml.value ? umlKeywords(uml.value).map((keyword) => `«${keyword}»`).join(' ') : ''))
+// An object (J110): drawn as a classifier is, its title `name : Class` underlined, its slots its one compartment.
+const instance = computed(() => (!outline.value && !isTable.value && !isNote.value && drawnAsObject(props.data) ? props.data.uml : undefined))
+// The keywords over the name: a classifier's, an object's stereotypes, and those of a box drawn in
+// the outline its metaclass gives it (J110: «executionEnvironment» in its 3D box).
+const keywordsOf = computed(() => uml.value ?? instance.value ?? (outline.value && props.data.uml && METACLASS_SHAPE[props.data.uml.metaclass] === props.data.shape ? props.data.uml : undefined))
+const keywords = computed(() => (keywordsOf.value ? umlKeywords(keywordsOf.value).map((keyword) => `«${keyword}»`).join(' ') : ''))
 const slanted = computed(() => (isCode.value && isAbstractCode(props.data.technology)) || uml.value?.isAbstract === true)
 
 // The description is Markdown (lib/markdown.ts makes it safe HTML). The card is as tall as the
@@ -211,7 +217,7 @@ function onDoubleClick(event: MouseEvent) {
   if (props.data.linkedFrom !== undefined) edit(event)
   else if (target.closest('[data-card-name]')) newName.value = props.data.name
   // A table's columns are written in its form, and so are a UML classifier's compartments.
-  else if (isTable.value || uml.value || control.value) edit(event)
+  else if (isTable.value || uml.value || instance.value || control.value) edit(event)
   else newText.value = props.data.description ?? (isNote.value ? props.data.name : '')
 }
 
@@ -254,7 +260,7 @@ function commitText() {
       'is-external': data.external,
       'is-code': isCode,
       'is-table': isTable,
-      'is-uml': uml !== undefined,
+      'is-uml': uml !== undefined || instance !== undefined,
       'is-uml-control': control !== undefined,
       'is-uml-object': activity === 'ObjectNode',
       'is-shaped': outline !== undefined,
@@ -304,6 +310,10 @@ function commitText() {
         <path :d="RAKE" />
       </svg>
     </span>
+    <!-- An artifact (J110): UML's sign, a sheet with a folded corner, in its top right corner. -->
+    <svg v-if="uml?.metaclass === 'Artifact'" data-testid="artifact-sign" class="artifact-sign pointer-events-none absolute top-2 right-2.5 h-3.5 w-3" viewBox="0 0 12 14" aria-hidden="true">
+      <path :d="ARTIFACT_SIGN" />
+    </svg>
     <!-- A sticky note stuck on a card has a pin; a line runs from it to that card (DiagramEditor.vue). -->
     <button
       v-if="data.stuckOn !== undefined"
@@ -368,7 +378,7 @@ function commitText() {
           @keydown.esc="newName = undefined"
           @blur="commitName"
         />
-        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, 'sr-only': isVertexSign }">{{ data.name }}</strong>
+        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign }">{{ instance ? instanceTitle(data) : data.name }}</strong>
       </div>
       <!-- Gathered from other workspaces (J99), with their names: the key explains it. -->
       <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>
@@ -386,6 +396,10 @@ function commitText() {
           </li>
         </ul>
       </template>
+      <!-- An object's slots (J110): a row each, as UML writes them. -->
+      <ul v-if="instance" aria-label="Slots" class="card-compartment" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
+        <li v-for="(slot, at) in instance.slots ?? []" :key="at">{{ printSlot(slot) }}</li>
+      </ul>
       <!-- A table's columns, a row each: its key, its name, its type. -->
       <ul v-if="isTable && data.columns?.length" aria-label="Columns" class="card-columns" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
         <li v-for="(column, at) in data.columns" :key="at" class="card-column" :class="column.key && `is-${column.key}`">

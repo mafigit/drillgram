@@ -2594,7 +2594,7 @@
   },
   {
     "name": "create_view",
-    "description": "Add and open a view of the current scope, named name. Copy the current cards and layout when copy is true. For a dynamic diagram use create_flow. With context_of instead of name: open the C4 System Context view of a box that stands on the Overview (made the first time, one per box), an added view of the Overview that fills itself with the box and every person and box directly connected to it or to its parts, and stays in sync. With interaction_id and a name: a UML communication diagram of that interaction (the interaction_id a sequence diagram reports), beside a view that shows it: its lifelines as boxes, a line per pair listing their messages numbered by nesting (1, 1.1, 2). The interaction is shared: a message added, changed or deleted on either view (add_message, ...) is on both.",
+    "description": "Add and open a view of the current scope, named name. Copy the current cards and layout when copy is true. For a dynamic diagram use create_flow. With context_of instead of name: open the C4 System Context view of a box that stands on the Overview (made the first time, one per box), an added view of the Overview that fills itself with the box and every person and box directly connected to it or to its parts, and stays in sync. With interaction_id and a name: a UML communication diagram of that interaction (the interaction_id a sequence diagram reports), beside a view that shows it: its lifelines as boxes, a line per pair listing their messages numbered by nesting (1, 1.1, 2). The interaction is shared: a message added, changed or deleted on either view (add_message, ...) is on both. With interaction_id and notation umlTiming: a UML timing diagram of it instead, its lifelines as bands along a time axis (add_state_change, add_time_constraint, set_timeline; add_message with at).",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2617,6 +2617,13 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 500
+        },
+        "notation": {
+          "type": "string",
+          "enum": [
+            "umlCommunication",
+            "umlTiming"
+          ]
         }
       }
     },
@@ -2926,7 +2933,7 @@
   },
   {
     "name": "add_message",
-    "description": "Add a message to the visible sequence diagram (or communication diagram of one), from the lifeline of one box to another (or to itself). kind: sync (a call; its sender waits), async, reply, create (makes its receiver, whose head then stands at this row) or destroy (its receiver ends). Boxes that are no lifeline yet become ones. operation: the name of an operation of the receiver's UML class it calls. relationship_id: a relationship of the model it goes along. position: the row it gets, 1 first; or fragment_id and operand (1 first) to add it at the end of that operand; the last row when omitted. Activations follow from the messages.",
+    "description": "Add a message to the visible sequence diagram (or communication diagram of one), from the lifeline of one box to another (or to itself). kind: sync (a call; its sender waits), async, reply, create (makes its receiver, whose head then stands at this row) or destroy (its receiver ends). Boxes that are no lifeline yet become ones. operation: the name of an operation of the receiver's UML class it calls. relationship_id: a relationship of the model it goes along. position: the row it gets, 1 first; or fragment_id and operand (1 first) to add it at the end of that operand; the last row when omitted. Activations follow from the messages. at: when it is sent on a timing diagram's time axis (one without stands at its row number there).",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2980,6 +2987,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 10000
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
         }
       },
       "required": [
@@ -3000,7 +3012,7 @@
   },
   {
     "name": "edit_message",
-    "description": "Change a message of the visible sequence diagram by its ID: its kind, ends, text, operation or relationship. Omit a field to keep it; an empty operation or relationship_id takes it away.",
+    "description": "Change a message of the visible sequence diagram by its ID: its kind, ends, text, operation or relationship, or the time it is sent at on a timing diagram (at). Omit a field to keep it; an empty operation or relationship_id takes it away.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3042,6 +3054,11 @@
         "relationship_id": {
           "type": "string",
           "maxLength": 500
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
         }
       },
       "required": [
@@ -3293,6 +3310,209 @@
     }
   },
   {
+    "name": "add_state_change",
+    "description": "On the visible view of an interaction (a timing diagram: create_view with interaction_id and notation umlTiming): from the time at on, the lifeline of the box lifeline_id is in state. A lifeline has one state change at a time: one at the time of another changes that one's state. Times are numbers, 0 or more, in the diagram's own unit; the state changes of an interaction are kept in the order of time, on every view of it.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "lifeline_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "lifeline_id",
+        "at",
+        "state"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "edit_state_change",
+    "description": "Move a state change of the visible interaction to another time (at), or give it another state. Omit a field to keep it. Refused onto the time of another state change of its lifeline.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "state_change_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "state_change_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "delete_state_change",
+    "description": "Delete a state change of the visible interaction. The change can be undone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "state_change_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "state_change_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_time_constraint",
+    "description": "On the visible view of an interaction (a timing diagram): a duration constraint over the lifeline of the box lifeline_id from the time from to the time to, or a time constraint at from when to is omitted. text is written in braces as UML writes it: {t..t+3}.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "lifeline_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "from": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "to": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "lifeline_id",
+        "from",
+        "text"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "delete_time_constraint",
+    "description": "Delete a duration or time constraint of the visible interaction. The change can be undone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "constraint_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "constraint_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "set_timeline",
+    "description": "On a timing diagram: draw the band of the lifeline of the box lifeline_id as a state line (state: a level for each state, the line on the level of the state it is in) or as a value lifeline (value: its value written between two crossings).",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "lifeline_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "state",
+            "value"
+          ]
+        }
+      },
+      "required": [
+        "lifeline_id",
+        "style"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
     "name": "set_view_notation",
     "description": "Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
     "inputSchema": {
@@ -3315,6 +3535,7 @@
             "umlObject",
             "umlProfile",
             "umlInteractionOverview",
+            "umlTiming",
             "none"
           ]
         }
@@ -3565,7 +3786,7 @@
   },
   {
     "name": "export_diagram",
-    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies, umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. A communication diagram as PlantUML boxes with numbered links. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.",
+    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies, umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. A communication diagram as PlantUML boxes with numbered links. A timing diagram as PlantUML's timing diagram. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",

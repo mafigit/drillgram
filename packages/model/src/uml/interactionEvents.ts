@@ -13,7 +13,7 @@ import {
   editMessage,
 } from './interaction'
 import type { InteractionOperator, MessageKind } from './interaction'
-import { isCommunicationView } from './communication'
+import { INTERACTION_DIAGRAM, interactionNotation } from './interactionViews'
 import { addInteraction, addInteractionMessage, interactionOfView, onInteraction } from './sequenceDiagram'
 
 // The changes of an interaction (J107), made on any view of it (a sequence diagram, a communication
@@ -42,9 +42,11 @@ export type InteractionEvent =
       position?: number
       fragment?: string
       operand?: number
+      /** When it is sent, on a timing diagram (J115). */
+      at?: number
     }
   /** What a message says or where it goes; left out, it stays; `operation` and `connection` `''` take them away. */
-  | { type: 'messageEdited'; view: string; message: string; kind?: MessageKind; from?: string; to?: string; text?: string; operation?: string; connection?: string }
+  | { type: 'messageEdited'; view: string; message: string; kind?: MessageKind; from?: string; to?: string; text?: string; operation?: string; connection?: string; at?: number }
   /** A message put at another row, 0 the first: it joins the operand of the message it lands on. */
   | { type: 'messageMoved'; view: string; message: string; position: number }
   | { type: 'messageRemoved'; view: string; message: string }
@@ -86,12 +88,12 @@ export function applyInteractionEvent(ws: Workspace, event: InteractionEvent): W
       return addInteractionMessage(
         ws,
         event.view,
-        { kind: event.kind, from: event.from, to: event.to, text: event.text, operation: event.operation, connection: event.connection },
+        { kind: event.kind, from: event.from, to: event.to, text: event.text, operation: event.operation, connection: event.connection, at: event.at },
         { position: event.position, fragment: event.fragment, operand: event.operand },
       )
     case 'messageEdited':
       return onInteraction(ws, event.view, (i) =>
-        editMessage(i, event.message, { kind: event.kind, from: event.from, to: event.to, text: event.text, operation: event.operation, connection: event.connection }),
+        editMessage(i, event.message, { kind: event.kind, from: event.from, to: event.to, text: event.text, operation: event.operation, connection: event.connection, at: event.at }),
       )
     case 'messageMoved':
       return onInteraction(ws, event.view, (i) => moveMessage(i, event.message, event.position))
@@ -110,7 +112,7 @@ export function applyInteractionEvent(ws: Workspace, event: InteractionEvent): W
 /** A change of a sequence diagram in words, for the change log. */
 export function describeInteractionEvent(before: Workspace, event: InteractionEvent): string {
   const view = before.views.find((v) => v.id === event.view)
-  const diagram = `the ${isCommunicationView(view) ? 'communication' : 'sequence'} diagram "${view?.name ?? viewTitle(before, event.view)}"`
+  const diagram = `the ${INTERACTION_DIAGRAM[interactionNotation(view) ?? 'umlSequence']} "${view?.name ?? viewTitle(before, event.view)}"`
   const interaction = interactionOfView(before, event.view)
   const rows = interaction ? interactionMessages(interaction) : []
   const row = (id: string) => rows.findIndex((m) => m.id === id) + 1

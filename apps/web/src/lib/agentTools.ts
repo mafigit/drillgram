@@ -26,6 +26,7 @@ import {
   INTERACTION_ID,
   MESSAGE_KINDS,
   CONNECTOR_KINDS,
+  TIMELINE_STYLES,
 } from '@drillgram/model'
 import { z } from 'zod'
 
@@ -59,6 +60,8 @@ const decisionStatus = z.enum(['proposed', 'accepted', 'deprecated'])
 const about = { box_ids: ids.optional(), relationship_ids: ids.optional() }
 /** A step's number in its flow: 1 is the first. */
 const stepNumber = z.number().int().min(1).max(10_000)
+/** A time on a timing diagram's axis (J115): 0 or more, in the diagram's own unit. */
+const time = z.number().min(0).max(1_000_000_000)
 /** UML (J89): what a box or a relationship is in UML, as the workspace keeps it (read_diagram returns the same). */
 const umlText = z.string().trim().min(1).max(200)
 const multiplicity = z.string().trim().min(1).max(40)
@@ -293,10 +296,12 @@ export const agentTools = {
     + 'and every person and box directly connected to it or to its parts, and stays in sync. With interaction_id and a name: a UML '
     + 'communication diagram of that interaction (the interaction_id a sequence diagram reports), beside a view that shows it: its lifelines '
     + 'as boxes, a line per pair listing their messages numbered by nesting (1, 1.1, 2). The interaction is shared: a message added, changed or '
-    + 'deleted on either view (add_message, ...) is on both.',
-    z.object({ name: name.optional(), copy: z.boolean().default(false), context_of: id.optional(), interaction_id: id.optional() }).refine(
+    + 'deleted on either view (add_message, ...) is on both. With interaction_id and notation umlTiming: a UML timing diagram of it instead, its '
+    + 'lifelines as bands along a time axis (add_state_change, add_time_constraint, set_timeline; add_message with at).',
+    z.object({ name: name.optional(), copy: z.boolean().default(false), context_of: id.optional(), interaction_id: id.optional(), notation: z.enum(['umlCommunication', 'umlTiming']).optional() }).refine(
       (args) => (args.name === undefined) !== (args.context_of === undefined), 'Supply either a name or context_of.',
-    ).refine((args) => args.interaction_id === undefined || args.context_of === undefined, 'Supply interaction_id with a name, not with context_of.'), 'add'),
+    ).refine((args) => args.interaction_id === undefined || args.context_of === undefined, 'Supply interaction_id with a name, not with context_of.')
+      .refine((args) => args.notation === undefined || args.interaction_id !== undefined, 'Supply notation with interaction_id.'), 'add'),
   create_flow: tool('Add and open a flow: a C4 dynamic diagram, a view that tells a feature or use case as numbered steps '
     + 'along existing relationships. It belongs to the current scope, or to the inside of the box inside_box_id.',
     z.object({ name, inside_box_id: id.optional() }), 'add'),
@@ -332,16 +337,17 @@ export const agentTools = {
     + '(a call; its sender waits), async, reply, create (makes its receiver, whose head then stands at this row) or destroy (its receiver '
     + 'ends). Boxes that are no lifeline yet become ones. operation: the name of an operation of the receiver\'s UML class it calls. '
     + 'relationship_id: a relationship of the model it goes along. position: the row it gets, 1 first; or fragment_id and operand '
-    + '(1 first) to add it at the end of that operand; the last row when omitted. Activations follow from the messages.',
+    + '(1 first) to add it at the end of that operand; the last row when omitted. Activations follow from the messages. at: when it '
+    + 'is sent on a timing diagram\'s time axis (one without stands at its row number there).',
     z.object({
       from: id, to: id, kind: z.enum(MESSAGE_KINDS), text: stepText, operation: umlText.optional(), relationship_id: id.optional(),
-      position: stepNumber.optional(), fragment_id: id.optional(), operand: stepNumber.optional(),
+      position: stepNumber.optional(), fragment_id: id.optional(), operand: stepNumber.optional(), at: time.optional(),
     }).refine((args) => args.operand === undefined || args.fragment_id !== undefined, 'Supply operand with fragment_id.'), 'add'),
-  edit_message: tool('Change a message of the visible sequence diagram by its ID: its kind, ends, text, operation or relationship. Omit a '
-    + 'field to keep it; an empty operation or relationship_id takes it away.',
+  edit_message: tool('Change a message of the visible sequence diagram by its ID: its kind, ends, text, operation or relationship, or the '
+    + 'time it is sent at on a timing diagram (at). Omit a field to keep it; an empty operation or relationship_id takes it away.',
     z.object({
       message_id: id, kind: z.enum(MESSAGE_KINDS).optional(), from: id.optional(), to: id.optional(), text: stepText.optional(),
-      operation: z.string().trim().max(200).optional(), relationship_id: z.string().trim().max(500).optional(),
+      operation: z.string().trim().max(200).optional(), relationship_id: z.string().trim().max(500).optional(), at: time.optional(),
     })),
   move_message: tool('Put a message of the visible sequence diagram at another row, 1 first. It takes the place of the message there '
     + 'and joins the operand that one is in.',
@@ -368,6 +374,25 @@ export const agentTools = {
     })),
   delete_fragment: tool('Delete a combined fragment of the visible sequence diagram: its messages stay where they were. The change can be undone.',
     z.object({ fragment_id: id })),
+  add_state_change: tool('On the visible view of an interaction (a timing diagram: create_view with interaction_id and notation umlTiming): '
+    + 'from the time at on, the lifeline of the box lifeline_id is in state. A lifeline has one state change at a time: one at the time of '
+    + 'another changes that one\'s state. Times are numbers, 0 or more, in the diagram\'s own unit; the state changes of an interaction are '
+    + 'kept in the order of time, on every view of it.',
+    z.object({ lifeline_id: id, at: time, state: name }), 'add'),
+  edit_state_change: tool('Move a state change of the visible interaction to another time (at), or give it another state. Omit a field '
+    + 'to keep it. Refused onto the time of another state change of its lifeline.',
+    z.object({ state_change_id: id, at: time.optional(), state: name.optional() })),
+  delete_state_change: tool('Delete a state change of the visible interaction. The change can be undone.',
+    z.object({ state_change_id: id })),
+  add_time_constraint: tool('On the visible view of an interaction (a timing diagram): a duration constraint over the lifeline of the box '
+    + 'lifeline_id from the time from to the time to, or a time constraint at from when to is omitted. text is written in braces as UML '
+    + 'writes it: {t..t+3}.',
+    z.object({ lifeline_id: id, from: time, to: time.optional(), text: name }).refine((args) => args.to === undefined || args.to >= args.from, 'to is not before from.'), 'add'),
+  delete_time_constraint: tool('Delete a duration or time constraint of the visible interaction. The change can be undone.',
+    z.object({ constraint_id: id })),
+  set_timeline: tool('On a timing diagram: draw the band of the lifeline of the box lifeline_id as a state line (state: a level for each '
+    + 'state, the line on the level of the state it is in) or as a value lifeline (value: its value written between two crossings).',
+    z.object({ lifeline_id: id, style: z.enum(TIMELINE_STYLES) })),
   set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: '
     + 'its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), '
     + 'umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its '
@@ -407,7 +432,7 @@ export const agentTools = {
     + 'umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, '
     + 'umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). '
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
-    + 'A communication diagram as PlantUML boxes with numbered links. '
+    + 'A communication diagram as PlantUML boxes with numbered links. A timing diagram as PlantUML\'s timing diagram. '
     + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '

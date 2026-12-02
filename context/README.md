@@ -370,6 +370,17 @@ Project started 2026-11-03.
   added, changed or deleted in either view is in both. A workspace saved before loads with the
   interaction moved off its view. PlantUML writes boxes and numbered links. Agents: `create_view`
   with an `interaction_id`; `read_diagram` gives each message's `nested_number`.
+- UML timing diagram (J115, 2026-12-02; UML 13/15, issue #38): "New timing diagram" beside a
+  sequence or communication diagram draws the same interaction as bands along a time axis, each
+  card at the left of its band, in the order of the columns. A lifeline is a state line (a level
+  per state) or a value lifeline (its value between crossings); state changes happen at times,
+  duration and time constraints are written as `{t..t+3}`, a message is sent at a time (else at its
+  row). All of it is the interaction's, so every view of it keeps it. On the canvas a state change
+  or a message is dragged to another time (mouse or finger) and deleted with Delete, a card dragged
+  to another band. The picture and the key draw it; PlantUML writes its timing diagram. Agents:
+  `create_view` with `notation: umlTiming`, `add_state_change`, `edit_state_change`,
+  `delete_state_change`, `add_time_constraint`, `delete_time_constraint`, `set_timeline`, `at` on
+  `add_message`.
 - UML interaction overview diagram (J116, 2026-12-02; UML 14/15, issue #39): an activity whose
   nodes are interaction uses ("ref") and inline interactions ("sd", their messages a line each),
   in the library "UML interaction overview" with the activity's control nodes. A node names an

@@ -1,5 +1,5 @@
 import type { View, Workspace } from '../diagram/workspace'
-import type { ViewNotation } from './model'
+import type { InteractionNotation } from './interactionViews'
 
 // UML's interaction overview diagram (UML 2.5.1, 17.10; issue "UML 14/15", J116): an activity
 // (J106) whose nodes are interactions. Its control nodes and flows are the activity's; its own
@@ -37,7 +37,7 @@ export const INTERACTION_NODE_TAG: Record<UmlInteractionNode, string> = {
  * The first view that draws an interaction in a notation (a sequence diagram: `umlSequence`); none
  * when no view does, or when there is no such interaction.
  */
-export function viewOfInteraction(ws: Workspace, interactionId: string, notation: ViewNotation): string | undefined {
+export function viewOfInteraction(ws: Workspace, interactionId: string, notation: InteractionNotation): string | undefined {
   if (!Object.hasOwn(ws.interactions ?? {}, interactionId)) return undefined
   return ws.views.find((view: View) => view.interaction === interactionId && view.notation === notation)?.id
 }

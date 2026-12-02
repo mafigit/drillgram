@@ -6,6 +6,8 @@ import { interactionViewOf } from '../uml/interactionOverviewEvents'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { interactionByIds } from '../uml/interaction'
 import { communicationLines, isCommunicationView } from '../uml/communication'
+import { interactionNotation } from '../uml/interactionViews'
+import type { InteractionNotation } from '../uml/interactionViews'
 import type { Message } from '../uml/interaction'
 import { interactionsApart, validateInteractionView, validateInteractions } from '../uml/interactions'
 import type { Interaction } from '../uml/interaction'
@@ -164,7 +166,8 @@ export interface View {
    * A view of an interaction of the workspace, by its id (`Workspace.interactions`): an added view
    * whose cards are the interaction's lifelines. In the notation `umlCommunication` it is a
    * communication diagram (J112), its messages numbered on lines between the cards
-   * (uml/communication.ts); else a sequence diagram (J107), the cards side by side with the
+   * (uml/communication.ts); in `umlTiming` a timing diagram (J115), the cards bands along a time
+   * axis (uml/timing.ts); else a sequence diagram (J107), the cards side by side with the
    * messages and combined fragments under them (uml/interaction.ts). Shows no connection of the
    * model. Absent on any other view.
    */
@@ -1695,11 +1698,18 @@ function firstViewName(ws: Workspace, scope: string | undefined): string {
   return isDeploymentNode(ws.model.objects.find((o) => o.id === scope)) ? DEPLOYMENT_VIEW_NAME : FIRST_VIEW_NAME
 }
 
+/** How a tab says which drawing of an interaction its view is. */
+const INTERACTION_TAB: Record<InteractionNotation, { interaction: true } | { communication: true } | { timing: true }> = {
+  umlSequence: { interaction: true },
+  umlCommunication: { communication: true },
+  umlTiming: { timing: true },
+}
+
 /**
  * The views of the same box as a view (of the Overview, for a view of that), the first one first.
  * A flow (J13) says it is one.
  */
-export function viewsOf(ws: Workspace, viewId: string): { id: string; name: string; flow?: true; context?: true; interaction?: true; communication?: true }[] {
+export function viewsOf(ws: Workspace, viewId: string): { id: string; name: string; flow?: true; context?: true; interaction?: true; communication?: true; timing?: true }[] {
   const view = findView(ws, viewId)
   if (!view) return []
   const same = ws.views.filter((v) => v.scope === view.scope)
@@ -1709,8 +1719,8 @@ export function viewsOf(ws: Workspace, viewId: string): { id: string; name: stri
     name: v.context !== undefined ? viewTitle(ws, v.id) : (v.name ?? firstViewName(ws, v.scope)),
     ...(v.flow && { flow: true as const }),
     ...(v.context !== undefined && { context: true as const }),
-    // A view of an interaction: a sequence diagram (J107) or a communication diagram (J112).
-    ...(v.interaction !== undefined && (isCommunicationView(v) ? { communication: true as const } : { interaction: true as const })),
+    // A view of an interaction: a sequence diagram (J107), a communication diagram (J112) or a timing diagram (J115).
+    ...(v.interaction !== undefined && INTERACTION_TAB[interactionNotation(v)!]),
   }))
 }
 

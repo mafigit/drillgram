@@ -1298,6 +1298,87 @@ export class DiagramEditor {
     await expect(this.page.getByRole('complementary', { name: 'Communication' })).toBeVisible()
   }
 
+  /**
+   * Draw the interaction of the open sequence diagram again as a timing diagram (J115): a view of
+   * its own beside it, which opens.
+   */
+  async newTimingDiagram(name: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'New timing diagram' }).click()
+    const form = this.page.getByRole('form', { name: 'New timing diagram' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('button', { name: 'Add timing diagram' }).click()
+    await expect(this.page.getByRole('complementary', { name: 'Timing' })).toBeVisible()
+  }
+
+  /** The bands of the open timing diagram, top to bottom (J115): `data-style` says state or value. */
+  get timelines(): Locator {
+    return this.canvas.getByTestId('timeline')
+  }
+
+  /** The state changes on the open timing diagram (J115), each a point to press or drag. */
+  get stateChanges(): Locator {
+    return this.canvas.getByTestId('state-change')
+  }
+
+  /** The constraints on the open timing diagram (J115), each its text. */
+  get timeConstraints(): Locator {
+    return this.canvas.getByTestId('time-constraint')
+  }
+
+  /** The messages on the open timing diagram (J115). */
+  get timingMessages(): Locator {
+    return this.canvas.getByTestId('timing-message')
+  }
+
+  /** On a timing diagram (J115): from a time on, a lifeline is in a state. */
+  async addStateChange(lifeline: string, at: number, state: string): Promise<void> {
+    const form = this.page.getByRole('form', { name: 'Add state change' })
+    await form.getByRole('combobox', { name: 'Lifeline' }).selectOption({ label: lifeline })
+    await form.getByRole('spinbutton', { name: 'At' }).fill(String(at))
+    await form.getByRole('textbox', { name: 'State' }).fill(state)
+    await form.getByRole('button', { name: 'Add state change' }).click()
+    await expect(form.getByRole('textbox', { name: 'State' })).toHaveValue('')
+  }
+
+  /** On a timing diagram (J115): a duration constraint from one time to another, or a time constraint at one. */
+  async addTimeConstraint(lifeline: string, from: number, to: number | undefined, text: string): Promise<void> {
+    const form = this.page.getByRole('form', { name: 'Add constraint' })
+    await form.getByRole('combobox', { name: 'Lifeline' }).selectOption({ label: lifeline })
+    await form.getByRole('spinbutton', { name: 'From' }).fill(String(from))
+    if (to !== undefined) await form.getByRole('spinbutton', { name: 'To' }).fill(String(to))
+    await form.getByRole('textbox', { name: 'Constraint' }).fill(text)
+    await form.getByRole('button', { name: 'Add constraint' }).click()
+    await expect(form.getByRole('textbox', { name: 'Constraint' })).toHaveValue('')
+  }
+
+  /** On a timing diagram (J115): draw a lifeline as a "State line" or a "Value lifeline". */
+  async setTimeline(lifeline: string, style: 'State line' | 'Value lifeline'): Promise<void> {
+    await this.page.getByRole('combobox', { name: `Timeline of ${lifeline}` }).selectOption({ label: style })
+  }
+
+  /**
+   * Wait until the server has every change of this browser: its outbox (lib/outbox.ts) is empty.
+   * A reload before then sends again what was on its way, and the server refuses what it has (409).
+   */
+  async waitUntilSaved(): Promise<void> {
+    await expect.poll(() => this.page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('drillgram.outbox.')))).toEqual([])
+  }
+
+  /** Fold the list beside a view of an interaction away, so that it leaves the canvas to the diagram (a tablet's screen). */
+  async foldMessages(): Promise<void> {
+    const toggle = this.page.getByRole('button', { name: 'Messages', exact: true })
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  }
+
+  /** Drag something that is no card with one finger, from its middle by so many pixels, in small steps. */
+  async fingerDragBy(thing: Locator, by: Point): Promise<void> {
+    const start = await centre(thing)
+    const steps = 12
+    const at = (step: number) => [{ x: start.x + (by.x * step) / steps, y: start.y + (by.y * step) / steps }]
+    await this.touchGesture(Array.from({ length: steps + 1 }, (_, step) => at(step)), 20)
+  }
+
   /** The messages of the open sequence diagram on the canvas, top to bottom (J107). */
   get interactionMessages(): Locator {
     return this.canvas.getByTestId('interaction-message')
@@ -1308,9 +1389,13 @@ export class DiagramEditor {
     return this.page.getByRole('list', { name: 'Messages' }).getByRole('listitem')
   }
 
-  /** Add a message to the open sequence diagram, from lifeline to lifeline, of a kind ("Reply"). */
-  async addMessage(from: string, to: string, kind: string, text: string): Promise<void> {
+  /**
+   * Add a message to the open sequence diagram, from lifeline to lifeline, of a kind ("Reply"); on a
+   * timing diagram (J115) at a time.
+   */
+  async addMessage(from: string, to: string, kind: string, text: string, at?: number): Promise<void> {
     const form = this.page.getByRole('form', { name: 'Add message' })
+    if (at !== undefined) await form.getByRole('spinbutton', { name: 'At' }).fill(String(at))
     await form.getByRole('combobox', { name: 'From' }).selectOption({ label: from })
     await form.getByRole('combobox', { name: 'To' }).selectOption({ label: to })
     await form.getByRole('combobox', { name: 'Kind' }).selectOption({ label: kind })

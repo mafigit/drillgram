@@ -1,10 +1,12 @@
 import { openView } from '../diagram/workspace'
 import type { Workspace } from '../diagram/workspace'
-import { NOTATION_LABEL, notationInside, opensOntoInteraction } from './model'
-import type { ViewNotation } from './model'
+import { notationInside, opensOntoInteraction } from './model'
+import type { UmlElement } from './model'
 import { emptyInteraction } from './interaction'
 import { nextInteractionId } from './interactions'
 import { viewOfInteraction } from './interactionOverview'
+import { INTERACTION_DIAGRAM, isInteractionNotation } from './interactionViews'
+import type { InteractionNotation } from './interactionViews'
 import { showInteraction } from './sequenceDiagram'
 
 // Opening what stands for an interaction (UML 14/15, J116): a node of an interaction overview (an
@@ -27,16 +29,25 @@ export function isInteractionOverviewEvent(event: { type: string }): event is In
   return event.type === 'interactionOpened'
 }
 
+/**
+ * The drawing of its interaction a box opens onto: `OPENS_AS`'s notation for its metaclass, one of
+ * `INTERACTION_NOTATIONS` (a sequence diagram); none for a box that opens onto no interaction.
+ */
+export function interactionDrawingOf(uml: Pick<UmlElement, 'metaclass'> | undefined): InteractionNotation | undefined {
+  const notation = notationInside(uml)
+  return opensOntoInteraction(uml) && isInteractionNotation(notation) ? notation : undefined
+}
+
 /** The view a node of an interaction overview opens onto (`OPENS_AS`); none while there is none, or for any other box. */
 export function interactionViewOf(ws: Workspace, objectId: string): string | undefined {
   const uml = ws.model.objects.find((o) => o.id === objectId)?.uml
-  const notation = notationInside(uml)
-  if (!opensOntoInteraction(uml) || uml?.interaction === undefined || notation === undefined) return undefined
+  const notation = interactionDrawingOf(uml)
+  if (uml?.interaction === undefined || notation === undefined) return undefined
   return viewOfInteraction(ws, uml.interaction, notation)
 }
 
 /** The interaction drawn in a notation on a view of its own, beside a view that shows it; the same workspace when it is drawn so, or cannot be. */
-function drawn(ws: Workspace, fromViewId: string, name: string, interactionId: string, notation: ViewNotation): Workspace {
+function drawn(ws: Workspace, fromViewId: string, name: string, interactionId: string, notation: InteractionNotation): Workspace {
   if (viewOfInteraction(ws, interactionId, notation) !== undefined) return ws
   // Its lifelines stand on the views of the box a view of it is about: the new one goes there too.
   const beside = ws.views.find((view) => view.interaction === interactionId)?.id ?? fromViewId
@@ -51,8 +62,8 @@ export function applyInteractionOverviewEvent(ws: Workspace, event: InteractionO
   if (name === '') return ws
   if (typeof event.object === 'string') {
     const object = ws.model.objects.find((o) => o.id === event.object)
-    const notation = notationInside(object?.uml)
-    if (!object?.uml || !opensOntoInteraction(object.uml) || notation === undefined) return ws
+    const notation = interactionDrawingOf(object?.uml)
+    if (!object?.uml || notation === undefined) return ws
     const named = object.uml.interaction
     if (named !== undefined && Object.hasOwn(ws.interactions ?? {}, named)) return drawn(ws, event.view, name, named, notation)
     // The first time: a new interaction, which the node names from then on.
@@ -72,6 +83,6 @@ export function applyInteractionOverviewEvent(ws: Workspace, event: InteractionO
 /** The opening in words, for the change log. */
 export function describeInteractionOverviewEvent(before: Workspace, event: InteractionOverviewEvent): string {
   const uml = typeof event.object === 'string' ? before.model.objects.find((o) => o.id === event.object)?.uml : undefined
-  const notation = notationInside(uml) ?? 'umlSequence'
-  return `Opened "${String(event.name).trim()}" into its ${NOTATION_LABEL[notation].replace(/^UML /, '')}`
+  const notation = interactionDrawingOf(uml) ?? 'umlSequence'
+  return `Opened "${String(event.name).trim()}" into its ${INTERACTION_DIAGRAM[notation]}`
 }

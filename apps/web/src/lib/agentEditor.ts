@@ -47,11 +47,14 @@ import {
   placedMessages,
   interactionOfView,
   isCommunicationView,
+  isTimingView,
+  timelineStyle,
+  INTERACTION_DIAGRAM,
   messageNumbers,
   stateDiagramOfView,
   profilesOf,
 } from '@drillgram/model'
-import type { Decision, Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlAttribute, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
 const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
@@ -278,7 +281,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       lifelines: interaction.lifelines.map((lifeline) => lifeline.object),
       messages: placedMessages(interaction).map(({ message: m, number, fragment, operand }) => ({
         id: m.id, number, nested_number: nested.get(m.id), kind: m.kind, from: m.from, to: m.to, text: m.text,
-        ...(m.operation && { operation: m.operation }), ...(m.connection && { relationship_id: m.connection }),
+        ...(m.operation && { operation: m.operation }), ...(m.connection && { relationship_id: m.connection }), ...(m.at !== undefined && { at: m.at }),
         ...(fragment !== undefined && { fragment_id: fragment, operand: operand! + 1 }),
       })),
       fragments: combinedFragments(interaction).map((f) => ({
@@ -287,7 +290,24 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         ...(f.text && { text: f.text }), ...(f.interaction && { interaction_id: f.interaction }), ...(f.covers && { covers: f.covers }),
         ...(fragmentAround(interaction, f.id) && { fragment_id: fragmentAround(interaction, f.id)!.id }),
       })),
+      // A timing diagram (J115): how each band is drawn, the state changes in the order of time, the constraints.
+      ...(isTimingView(of) && { timelines: interaction.lifelines.map((lifeline) => ({ lifeline_id: lifeline.object, style: timelineStyle(lifeline) })) }),
+      ...(interaction.stateChanges && { state_changes: interaction.stateChanges.map(stateChangeSaid) }),
+      ...(interaction.timeConstraints && { time_constraints: interaction.timeConstraints.map(constraintSaid) }),
     }
+  }
+  /** A state change and a constraint of a timing diagram (J115) as an agent reads them. */
+  const stateChangeSaid = (c: StateChange) => ({ id: c.id, lifeline_id: c.lifeline, at: c.at, state: c.state })
+  const constraintSaid = (c: TimeConstraint) => ({ id: c.id, lifeline_id: c.lifeline, from: c.from, ...(c.to !== undefined && { to: c.to }), text: c.text })
+  /** A box that is a lifeline of the visible interaction. */
+  const lifelineOpen = (object: string) => {
+    box(object)
+    if (!interactionOpen().lifelines.some((l) => l.object === object)) throw new Error(`Box ${object} is no lifeline here: add_message with it, or place_box, makes it one.`)
+  }
+  const stateChange = (id: string) => {
+    const found = interactionOpen().stateChanges?.find((item) => item.id === id)
+    if (!found) throw new Error(`Unknown state change here: ${id}. read_diagram lists the state_changes.`)
+    return found
   }
   const interactionOpen = () => {
     const interaction = interactionOfView(workspace, viewId)
@@ -652,15 +672,15 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       group(tool.args.group_id)
       return commit({ type: 'groupRemoved', view: viewId, group: tool.args.group_id })
     case 'create_view': {
-      const { name, copy, context_of: focus, interaction_id: shown } = tool.args
+      const { name, copy, context_of: focus, interaction_id: shown, notation } = tool.args
       if (shown !== undefined) {
-        // A communication diagram (J112) of an interaction: beside a view that shows it, where its lifelines stand.
+        // A communication diagram (J112) or a timing diagram (J115) of an interaction: beside a view that shows it, where its lifelines stand.
         const beside = workspace.views.find((item) => item.interaction === shown && !isCommunicationView(item)) ?? workspace.views.find((item) => item.interaction === shown)
         knownInteraction(shown)
-        const made = await commit({ type: 'viewAdded', view: beside?.id ?? viewId, name: name!, copy: false, interaction: shown }, () => ({
+        const made = await commit({ type: 'viewAdded', view: beside?.id ?? viewId, name: name!, copy: false, interaction: shown, ...(notation && { notation }) }, () => ({
           ...viewSummary(editor.workspace().views.at(-1)!),
         }))
-        if (made.changed === false) throw new Error(`The communication diagram could not be added: a lifeline of ${shown} cannot stand on a view of this box.`)
+        if (made.changed === false) throw new Error(`The ${INTERACTION_DIAGRAM[notation ?? 'umlCommunication']} could not be added: a lifeline of ${shown} cannot stand on a view of this box.`)
         if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)
         return made
       }
@@ -727,7 +747,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return made
     }
     case 'add_message': {
-      const { from, to, kind, text, operation, relationship_id: along, position, fragment_id: into, operand } = tool.args
+      const { from, to, kind, text, operation, relationship_id: along, position, fragment_id: into, operand, at } = tool.args
       const before = new Set(interactionMessages(interactionOpen()).map((item) => item.id))
       box(from)
       box(to)
@@ -742,19 +762,20 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         ...(operation && { operation }), ...(along && { connection: along }),
         ...(position !== undefined && { position: position - 1 }),
         ...(into !== undefined && { fragment: into, operand: (operand ?? 1) - 1 }),
+        ...(at !== undefined && { at }),
       }, () => interactionOf(editor.view())?.messages.find((item) => !before.has(item.id)) ?? {})
       if (result.changed === false) throw new Error('That message cannot stand here: both its boxes must be able to stand on this sequence diagram.')
       return result
     }
     case 'edit_message': {
-      const { message_id: id, kind, from, to, text, operation, relationship_id: along } = tool.args
+      const { message_id: id, kind, from, to, text, operation, relationship_id: along, at } = tool.args
       const old = message(id)
       if (from) box(from)
       if (to) box(to)
       operationOf(to ?? old.to, operation)
       if (along) relationship(along)
       for (const end of [from, to]) if (end !== undefined && !interactionOpen().lifelines.some((l) => l.object === end)) throw new Error(`Box ${end} is no lifeline here: add_message with it, or place_box, makes it one.`)
-      return commit({ type: 'messageEdited', view: viewId, message: id, kind, from, to, text, operation, connection: along }, () => messageNow(id))
+      return commit({ type: 'messageEdited', view: viewId, message: id, kind, from, to, text, operation, connection: along, ...(at !== undefined && { at }) }, () => messageNow(id))
     }
     case 'move_message':
       message(tool.args.message_id)
@@ -793,6 +814,58 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'delete_fragment':
       fragment(tool.args.fragment_id)
       return commit({ type: 'fragmentRemoved', view: viewId, fragment: tool.args.fragment_id })
+    // A timing diagram (J115): state changes, constraints, how a band is drawn; on any view of the interaction.
+    case 'add_state_change': {
+      const { lifeline_id: lifeline, at, state } = tool.args
+      lifelineOpen(lifeline)
+      const result = await commit({ type: 'stateChangeAdded', view: viewId, lifeline, at, state }, () => {
+        const made = interactionOfView(editor.workspace(), viewId)?.stateChanges?.find((item) => item.lifeline === lifeline && item.at === at)
+        return made ? stateChangeSaid(made) : {}
+      })
+      if (result.changed === false) {
+        const there = interactionOpen().stateChanges?.find((item) => item.lifeline === lifeline && item.at === at)
+        if (there) return stateChangeSaid(there)
+        throw new Error('That state change cannot be added: give a state and a time of 0 or more.')
+      }
+      return result
+    }
+    case 'edit_state_change': {
+      const { state_change_id: id, at, state } = tool.args
+      const old = stateChange(id)
+      if (at !== undefined && at !== old.at && interactionOpen().stateChanges?.some((item) => item.lifeline === old.lifeline && item.at === at)) {
+        throw new Error(`Box ${old.lifeline} already changes its state at ${at}: edit or delete that state change.`)
+      }
+      const result = await commit({ type: 'stateChangeEdited', view: viewId, change: id, ...(at !== undefined && { at }), ...(state !== undefined && { state }) }, () => {
+        const now = interactionOfView(editor.workspace(), viewId)?.stateChanges?.find((item) => item.id === id)
+        return now ? stateChangeSaid(now) : {}
+      })
+      return result.changed === false ? stateChangeSaid(old) : result
+    }
+    case 'delete_state_change':
+      stateChange(tool.args.state_change_id)
+      return commit({ type: 'stateChangeRemoved', view: viewId, change: tool.args.state_change_id })
+    case 'add_time_constraint': {
+      const { lifeline_id: lifeline, from, to, text } = tool.args
+      lifelineOpen(lifeline)
+      const before = new Set((interactionOpen().timeConstraints ?? []).map((item) => item.id))
+      const result = await commit({ type: 'timeConstraintAdded', view: viewId, lifeline, from, ...(to !== undefined && { to }), text }, () => {
+        const made = interactionOfView(editor.workspace(), viewId)?.timeConstraints?.find((item) => !before.has(item.id))
+        return made ? constraintSaid(made) : {}
+      })
+      if (result.changed === false) throw new Error('That constraint cannot be added: give a text, and a to that is not before from.')
+      return result
+    }
+    case 'delete_time_constraint': {
+      const id = tool.args.constraint_id
+      if (!interactionOpen().timeConstraints?.some((item) => item.id === id)) throw new Error(`Unknown constraint here: ${id}. read_diagram lists the time_constraints.`)
+      return commit({ type: 'timeConstraintRemoved', view: viewId, constraint: id })
+    }
+    case 'set_timeline': {
+      const { lifeline_id: lifeline, style } = tool.args
+      lifelineOpen(lifeline)
+      await commit({ type: 'timelineStyled', view: viewId, lifeline, style })
+      return { lifeline_id: lifeline, style }
+    }
     case 'set_flow_style':
       flowOpen()
       await commit({ type: 'flowStyleSet', view: viewId, style: tool.args.style })

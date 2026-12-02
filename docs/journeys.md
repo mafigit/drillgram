@@ -342,6 +342,19 @@ fourth message; the diagram read there gives the interaction with its id and eac
 `nested_number`; PlantUML writes `Customer --> Shop : 2: placeOrder() / 3: track()`. An
 interaction that is not there is an error.
 
+An agent's timing diagram (J115) is a person's: `add_state_change` on a view of no interaction is
+refused, naming `create_interaction`; `create_view` with the `interaction_id` and `notation:
+umlTiming` makes a timing diagram of it (`kind: interaction`), two bands. `add_state_change`
+answers with the state change (its id, `lifeline_id`, `at`, `state`), `set_timeline` draws "Shop"
+as a value lifeline, `add_time_constraint` answers with `{t..t+3}` from 0 to 3, `add_message`
+with `at: 3` answers with its row and its time. The diagram it reads gives the `timelines`, the
+`state_changes` in the order of time, the `time_constraints`, each message's `at`, and the key's
+three entries of a timing diagram. `edit_state_change` moves "Waiting" to 4; onto the time of
+another change of its lifeline it is refused, and so is a constraint that ends before it starts.
+PlantUML writes `robust "Customer" as Customer`, `concise "Shop" as Shop`, `@4` with `Customer is
+Waiting`, the message and the constraint. `delete_state_change` and `delete_time_constraint` take
+them off; the sequence diagram shows "order()".
+
 An agent's profile (UML 15/15) is a person's: `define_stereotype` makes in one change (one
 entry in the history) the profile on the Overview, drawn as a folder and applied to the
 workspace, and on its profile diagram the stereotype with its tags, the metaclass and the
@@ -3025,6 +3038,37 @@ its fifth message, asynchronous. Deleting "new" there leaves the communication d
 lines, "1.1: confirmed / 1.2: refused". After the reload both views are as they were. PlantUML
 writes the diagram as boxes and numbered links: `title sd Checkout links`, `actor Customer`,
 `Customer --> Shop : 1: placeOrder() / 2: track()`.
+
+## J115 A UML timing diagram
+
+Test: `apps/web/e2e/j115-uml-timing-diagram.spec.ts`
+
+1. Open the app, add a sequence diagram "Order" and on it a person "Customer" and a software
+   system "Shop".
+2. Press "New timing diagram" in the list beside the canvas; call it "Order timing".
+3. Add the state changes "Idle" at 0 and "Waiting" at 3 to "Customer", "Closed" at 0 to "Shop";
+   draw "Shop" as a value lifeline; add the constraint `{t..t+3}` over "Customer" from 0 to 3;
+   add the asynchronous message "order()" from "Customer" to "Shop" at 3.
+4. Fold the list away, press the state change "Waiting" and press Delete; then Undo.
+5. Open the tab "Order", then "Order timing" again; reload; export PlantUML and SVG.
+6. On a tablet: drag the state change "Waiting" one unit of time to the right with a finger, and
+   the card of "Customer" under the card of "Shop".
+
+Expected: the timing diagram is a view of its own beside the sequence diagram, its tab marked with
+its sign (`data-timing`), and shows the same interaction. Its lifelines are bands, one under the
+other in the order of the columns, each card at the left of its band; no lifeline runs down, no
+row. "Customer" is a state line with a level for "Idle" and one for "Waiting", named at the left
+of the axis; "Shop" a value lifeline that says "Closed". The message stands at 3, where "Waiting"
+starts, and the constraint runs from the change at 0 to the one at 3. The key says "State line:
+the state it is in over time", "Value lifeline: its value between the crossings" and "Duration or
+time constraint: {t..t+3}". The state change is selected when pressed, Delete takes it off and
+Undo brings it back; the history says `Added the state "Waiting" of "Customer" at 3 to the timing
+diagram "Order timing"`. The sequence diagram shows "order()" as its message, asynchronous. After
+the reload the timing diagram is as it was. PlantUML writes `robust "Customer" as Customer`,
+`concise "Shop" as Shop`, `@3` with `Customer is Waiting` and `Customer -> Shop : order()`, and
+`@Customer` with `@0 <-> @3 : {t..t+3}`; the SVG draws the bands (`data-timeline`), the constraint
+and the message. On the tablet the state change then happens at 4, and the band of "Shop" comes
+first.
 
 ## J116 A UML interaction overview diagram
 

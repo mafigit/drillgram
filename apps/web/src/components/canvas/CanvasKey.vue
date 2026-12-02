@@ -283,6 +283,12 @@ function cancel() {
               <rect x="1" y="1" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.2" />
               <path d="M1 6h6l2-2V1" fill="none" stroke="currentColor" stroke-width="1" />
             </svg>
+            <!-- A timing diagram (J115): a state line's step, a value's crossing, a constraint's bar. -->
+            <svg v-else-if="entry.sign.type === 'timing'" class="h-4 w-5" :class="entry.sign.sign === 'constraint' ? 'text-muted-foreground' : 'text-foreground'" viewBox="0 0 20 16" aria-hidden="true">
+              <path v-if="entry.sign.sign === 'state'" d="M0 13H9V3H20" fill="none" stroke="currentColor" stroke-width="1.5" />
+              <path v-else-if="entry.sign.sign === 'value'" d="M0 8L5 2H15L20 8L15 14H5Z" fill="var(--card)" stroke="currentColor" stroke-width="1.2" />
+              <path v-else d="M1 8H19M1 4V12M19 4V12" stroke="currentColor" stroke-width="1.2" />
+            </svg>
             <span
               v-else-if="entry.sign.type === 'badge'"
               class="perspective-badge h-2.5 w-5 rounded-full"

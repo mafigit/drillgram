@@ -42,7 +42,7 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   // A flow of the example, shown whole and big enough to read, its steps in the light.
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('Tell a flow')
-  await expect(editor.title).toHaveText('Shop API - Checkout')
+  await expect(editor.title).toHaveText('Web Shop - Shop API - Checkout')
   await editor.expectTourPointsAt(page.getByRole('complementary', { name: 'Flow' }))
   // Beside the list of steps, not under it.
   const flowCards = ['Basket', 'Checkout', 'Order Management', 'Basket Cache', 'Payments'].map((name) => editor.element(name))
@@ -216,12 +216,12 @@ test('J63 "Next" does what a step asks for, "Back" goes back, and the tour ends 
   // The flow is opened for who does not open it; "Back" from the step after it opens it again.
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('Tell a flow')
-  await expect(editor.title).toHaveText('Shop API - Checkout')
+  await expect(editor.title).toHaveText('Web Shop - Shop API - Checkout')
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('The way back')
   await expect(editor.title).toHaveText('Web Shop')
   await editor.tourPress('Back')
-  await expect(editor.title).toHaveText('Shop API - Checkout')
+  await expect(editor.title).toHaveText('Web Shop - Shop API - Checkout')
   await editor.tourPress('Next')
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('Add a shape')

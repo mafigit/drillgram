@@ -61,9 +61,11 @@ test('J76 Each cloud has a library of its icons; a shape from it is its icon wit
     const images = [...doc.querySelectorAll('image')].map((image) => ({ y: Number(image.getAttribute('y')), size: Number(image.getAttribute('width')) }))
     return { images, nameY: Number(name.getAttribute('y')) }
   }, svg)
-  expect(drawn.images).toHaveLength(2)
-  expect(drawn.images.every((image) => image.size >= 40)).toBe(true)
-  expect(Math.min(...drawn.images.map((image) => image.y + image.size))).toBeLessThan(drawn.nameY)
+  // The key draws each icon once more, small (J92): the cards' are the big ones.
+  const onCards = drawn.images.filter((image) => image.size >= 40)
+  expect(onCards).toHaveLength(2)
+  expect(drawn.images).toHaveLength(4)
+  expect(Math.min(...onCards.map((image) => image.y + image.size))).toBeLessThan(drawn.nameY)
   expect(consoleErrors).toEqual([])
 })
 

@@ -426,6 +426,16 @@ export class DiagramEditor {
     await this.page.keyboard.press('Delete')
   }
 
+  /**
+   * Press an action of a card's menu "More actions": tags, leaving it off a view, comparing it with
+   * Docker Compose, its System Context view. The card is selected first.
+   */
+  async cardAction(name: string, action: string): Promise<void> {
+    await this.element(name).click()
+    await this.element(name).getByRole('button', { name: 'More actions' }).click()
+    await this.page.getByRole('menuitem', { name: action, exact: true }).click()
+  }
+
   /** Select a card and open its "Where used" (J88): its views, connections, flows and deployment. */
   async whereUsed(name: string): Promise<void> {
     await this.element(name).click()
@@ -434,8 +444,7 @@ export class DiagramEditor {
 
   /** Select a card on the Overview and open its System Context view (J95), made the first time. */
   async contextView(name: string): Promise<void> {
-    await this.element(name).click()
-    await this.element(name).getByRole('button', { name: 'System Context' }).click()
+    await this.cardAction(name, 'System Context')
   }
 
   /**
@@ -977,8 +986,7 @@ export class DiagramEditor {
 
   /** Give an element a tag (J12) with "Tags" on its card; the group and the tag are made when they are new. */
   async tag(element: string, group: string, tag: string): Promise<void> {
-    await this.element(element).click()
-    await this.element(element).getByRole('button', { name: 'Tags' }).click()
+    await this.cardAction(element, 'Tags')
     const form = this.page.getByRole('form', { name: `Tags of ${element}` })
     await form.getByRole('combobox', { name: 'Tag group' }).fill(group)
     await form.getByRole('combobox', { name: 'Tag name' }).fill(tag)
@@ -1034,8 +1042,7 @@ export class DiagramEditor {
 
   /** Leave a card off the open view with the button on it (J94). */
   async leaveOff(name: string): Promise<void> {
-    await this.element(name).click()
-    await this.element(name).getByRole('button', { name: 'Leave off this view' }).click()
+    await this.cardAction(name, 'Leave off this view')
   }
 
   /** Show a card that was left off the open view again, from its note (J94). */
@@ -1184,8 +1191,7 @@ export class DiagramEditor {
 
   /** On a box's card, compare its containers with a Compose file (J100). */
   async compareWithCompose(name: string, text: string): Promise<void> {
-    await this.element(name).click()
-    await this.element(name).getByRole('button', { name: 'Compare with Docker Compose' }).click()
+    await this.cardAction(name, 'Compare with Docker Compose')
     await this.drift(name).getByRole('textbox', { name: 'Docker Compose' }).fill(text)
     await this.drift(name).getByRole('button', { name: 'Compare', exact: true }).click()
   }

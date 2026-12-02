@@ -19,7 +19,8 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
 
   // Any kind inside any kind, as deep as wanted: a person in the container, a plain box in the person.
   await editor.drillDown('Web App')
-  await expect(editor.title).toHaveText('Web App')
+  // A container's diagram names its system first (J93).
+  await expect(editor.title).toHaveText('Online Shop - Web App')
   await editor.addElement('Person', 'Operator')
   await editor.drillDown('Operator')
   await expect(editor.title).toHaveText('Operator')

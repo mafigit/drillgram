@@ -132,3 +132,25 @@ test('J88 Deleting a box that is used elsewhere says first what goes with it', a
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
+
+test('J88 The menu "More actions" of a card under the pointer stays where it opened while the pointer goes to it', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.addElement('Software System', 'Billing')
+  await editor.element('Billing').click()
+
+  // The card is under the pointer, not selected: its tools are there only while it is hovered.
+  await editor.element('Online Shop').hover()
+  await editor.element('Online Shop').getByRole('button', { name: 'More actions' }).click()
+  const menu = page.getByRole('menu')
+  await expect(menu).toBeVisible()
+  const opened = await menu.boundingBox()
+
+  // Off the card, on to the menu: the menu does not move and its action still works.
+  await page.mouse.move(0, 0)
+  await expect(menu).toBeVisible()
+  expect(await menu.boundingBox()).toEqual(opened)
+  await page.getByRole('menuitem', { name: 'Where used', exact: true }).click()
+  await expect(editor.usages('Online Shop')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

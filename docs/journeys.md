@@ -2561,7 +2561,7 @@ Test: `apps/web/e2e/j101-decisions.spec.ts`
 4. Close the panel. Press "2 decisions" on the card of "Database". Filter by "Superseded".
 5. Go to the Overview, open ADR-001 and press "API" under "About".
 6. Edit ADR-002: its title becomes "Use a managed PostgreSQL". Look at the history; undo; redo.
-   Add the decision "Try a cache" and delete it. Reload.
+   Add the decision "Try a cache" and delete it; add "Try a queue" and delete it. Reload.
 7. Press "Export" in the panel. Lock the workspace and look at the panel.
 8. Export the diagrams for the viewer and open them there; open the decisions.
 
@@ -2570,7 +2570,7 @@ beside them as architecture decision records in Nygard's format. They are part o
 model: each change to one is a change of the change log (history, undo, reload, shared sessions,
 the workspace file of J64), and the viewer's file (J80) carries them. "Decisions" opens a panel in
 the top right corner, where the history and the comments open: the list of decisions, each with
-its number (ADR-001, given in the order they are added), its title and status; "Filter by status"
+its number (ADR-001, given in the order they are added, never twice), its title and status; "Filter by status"
 shows one status alone. A new decision is about the cards that were selected ("About: API,
 Database"), proposed, and dated today (2026-01-01 in the test). Opened, a decision shows its
 number and title, status and date, its Context, Decision and Consequences as Markdown (HTML
@@ -2583,7 +2583,8 @@ cleared). A box of a decision opens the view where it stands, with it selected (
 Overview: "Online Shop", "API" selected). The history says "Added the decision ADR-001 "Use
 PostgreSQL for orders"", "Linked ADR-002 to "Database"", "Marked ADR-001 superseded by
 ADR-002", "Changed ADR-002"; undo takes the title back, redo brings it again. A deleted decision
-is gone from the list and from the badges. After the reload all is as it was. "Export" saves
+is gone from the list and from the badges, and its number is never given again: after ADR-003 is
+deleted the next is ADR-004. After the reload all is as it was. "Export" saves
 `decisions.md`: one Markdown document with every decision as an ADR (number and title, status,
 date, the boxes it is about, then its sections). Locked, and in the viewer, the panel and the
 badges show and open everything, but nothing changes: no "New decision", no "Edit", no status,

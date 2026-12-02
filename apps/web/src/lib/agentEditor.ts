@@ -8,6 +8,7 @@ import {
   contextViewOf,
   enclosingSwitch,
   adrName,
+  nextDecisionNumber,
   checkWorkspace,
   connectable,
   dayOf,
@@ -696,7 +697,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return decisionNow(tool.args.number)
     case 'add_decision': {
       const { title, context, decision, consequences, status, ...rest } = tool.args
-      const number = (workspace.decisions ?? []).reduce((highest, d) => Math.max(highest, d.number), 0) + 1
+      const number = nextDecisionNumber(workspace)
       return commit(
         { type: 'decisionAdded', title, date: dayOf(new Date()), context, decision, consequences, ...(status && { status }), ...aboutOf(rest) },
         () => decisionNow(number),

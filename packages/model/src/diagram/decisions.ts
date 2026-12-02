@@ -125,8 +125,15 @@ function joined(had: readonly string[] | undefined, more: readonly unknown[] | u
 const objectIds = (ws: Workspace) => new Set(ws.model.objects.map((o) => o.id))
 const connectionIds = (ws: Workspace) => new Set(ws.model.connections.map((c) => c.id))
 
+/** The number the next decision gets: after the highest ever given, never one a deleted decision had (J101). */
+export function nextDecisionNumber(ws: Workspace): number {
+  return decisionsOf(ws).reduce((highest, d) => Math.max(highest, d.number), ws.lastDecision ?? 0) + 1
+}
+
 /**
- * A new decision, numbered after the highest there is: proposed unless said otherwise (never
+ * A new decision, numbered after the highest ever given (`Workspace.lastDecision`, or the highest
+ * there is in a workspace from before it was kept): a deleted decision's number is never given
+ * again. Proposed unless said otherwise (never
  * superseded: that needs the one that supersedes it), about the boxes and connections named
  * that the model has. Without a title, or without a day, nothing is added.
  */
@@ -138,7 +145,7 @@ export function addDecision(
 ): Workspace {
   const title = titleOf(text.title)
   if (title === '' || typeof text.date !== 'string' || !DAY.test(text.date) || !isStatus(status) || status === 'superseded') return ws
-  const number = decisionsOf(ws).reduce((highest, d) => Math.max(highest, d.number), 0) + 1
+  const number = nextDecisionNumber(ws)
   const decision = tidy({
     number,
     title,
@@ -150,7 +157,7 @@ export function addDecision(
     boxes: joined([], Array.isArray(about.boxes) ? about.boxes : [], objectIds(ws)),
     connections: joined([], Array.isArray(about.connections) ? about.connections : [], connectionIds(ws)),
   })
-  return withDecisions(ws, [...decisionsOf(ws), decision])
+  return { ...withDecisions(ws, [...decisionsOf(ws), decision]), lastDecision: number }
 }
 
 /** A decision's title, day and sections; what is left out stays. An empty title or a day that is none changes nothing. */
@@ -213,6 +220,10 @@ export function removeDecision(ws: Workspace, number: number): Workspace {
  * touch, without the boxes and connections that are gone.
  */
 export function keptDecisions(before: Workspace, after: Workspace): Workspace {
+  // The highest number given goes along, as the decisions do.
+  if (!Object.hasOwn(after, 'lastDecision') && before.lastDecision !== undefined) {
+    after = { ...after, lastDecision: (after.decisions ?? []).reduce((highest, d) => Math.max(highest, d.number), before.lastDecision) }
+  }
   const had = Object.hasOwn(after, 'decisions') ? after.decisions : before.decisions
   if (had === undefined) return after
   const [objects, connections] = [objectIds(after), connectionIds(after)]
@@ -227,6 +238,8 @@ export function keptDecisions(before: Workspace, after: Workspace): Workspace {
 
 /** Throws `DiagramFormatError` when the decisions of a workspace are not as they are kept. */
 export function validateDecisions(ws: Workspace): void {
+  const last: unknown = ws.lastDecision
+  if (last !== undefined && (!Number.isInteger(last) || (last as number) < 1)) throw new DiagramFormatError('The highest number of a decision is no number')
   if (ws.decisions === undefined) return
   if (!Array.isArray(ws.decisions)) throw new DiagramFormatError('The decisions are no list')
   const numbers = new Set<number>()
@@ -239,6 +252,7 @@ export function validateDecisions(ws: Workspace): void {
     const name = adrName(decision.number)
     if (numbers.has(decision.number)) throw new DiagramFormatError(`Two decisions are ${name}`)
     numbers.add(decision.number)
+    if (typeof last === 'number' && decision.number > last) throw new DiagramFormatError(`${name} has a number higher than any given`)
     if (typeof decision.title !== 'string' || decision.title.trim() === '') throw new DiagramFormatError(`${name} has no title`)
     if (!isStatus(decision.status)) throw new DiagramFormatError(`${name} has an unknown status`)
     if (typeof decision.date !== 'string' || !DAY.test(decision.date)) throw new DiagramFormatError(`${name} has no day it was made`)

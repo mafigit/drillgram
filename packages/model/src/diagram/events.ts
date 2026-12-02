@@ -55,7 +55,7 @@ import { gatherSources, gatheredChanges } from './gather'
 import type { GatheredSource } from './gather'
 import { ignoreHint, ignoredHintSubject, keptHintSettings, ruleSetName, switchRuleSet } from './hints'
 import { keptTags, removeTag, removeTagGroup, renameTag, renameTagGroup, tagObject, untagObject } from './tags'
-import { addDecision, adrName, editDecision, keptDecisions, linkDecision, removeDecision, setDecisionStatus, unlinkDecision } from './decisions'
+import { addDecision, adrName, nextDecisionNumber, editDecision, keptDecisions, linkDecision, removeDecision, setDecisionStatus, unlinkDecision } from './decisions'
 import type { DecisionStatus } from './decisions'
 
 /**
@@ -480,7 +480,6 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     if (connections.length > 1 || !connection) return `${connections.length} connections`
     return `the connection ${name(connection.from)} to ${name(connection.to)}`
   }
-  const nextDecision = (ws: Workspace) => (ws.decisions ?? []).reduce((highest, d) => Math.max(highest, d.number), 0) + 1
   const says = (label?: string, technology?: string) => {
     const text = [label?.trim(), technology?.trim() && `[${technology.trim()}]`].filter(Boolean).join(' ')
     return text && `: ${text}`
@@ -655,7 +654,7 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     case 'cardShownAgain':
       return `Showed ${name(event.object)} again on "${viewTitle(before, event.view)}"`
     case 'decisionAdded':
-      return `Added the decision ${adrName(nextDecision(before))} "${event.title.trim()}"`
+      return `Added the decision ${adrName(nextDecisionNumber(before))} "${event.title.trim()}"`
     case 'decisionEdited':
       return `Changed ${adrName(event.number)}`
     case 'decisionStatusSet':

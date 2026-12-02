@@ -208,6 +208,11 @@ export interface Workspace {
    * Part of the model, changed by events like it. In the order of their numbers; absent when none.
    */
   decisions?: Decision[]
+  /**
+   * The highest number a decision was ever given (J101): a number is never given again, also
+   * after its decision is deleted, as Nygard numbers ADRs. Absent in a workspace without one.
+   */
+  lastDecision?: number
 }
 
 /**
@@ -3068,6 +3073,7 @@ function upgrade(ws: Workspace): Workspace {
     ...(ws.key !== undefined && { key: ws.key }),
     ...(ws.tags !== undefined && { tags: ws.tags }),
     ...(ws.decisions !== undefined && { decisions: ws.decisions }),
+    ...(ws.lastDecision !== undefined && { lastDecision: ws.lastDecision }),
   }
 }
 

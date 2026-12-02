@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ArrowLeftIcon, FileDownIcon, PencilIcon, PlusIcon, ScrollTextIcon, Trash2Icon, XIcon } from '@lucide/vue'
-import { DECISION_STATUSES, DECISION_STATUS_LABEL, adrName, statusText, supersededBy } from '@drillgram/model'
+import { DECISION_STATUSES, DECISION_STATUS_LABEL, adrName, nextDecisionNumber, statusText, supersededBy } from '@drillgram/model'
 import type { Decision, DecisionStatus, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -85,7 +85,7 @@ function save() {
   if (title.value.trim() === '') return
   const text = { title: title.value, date: date.value || props.today(), context: context.value, decision: said.value, consequences: consequences.value }
   if (editing.value === 'new') {
-    const next = decisions.value.reduce((highest, d) => Math.max(highest, d.number), 0) + 1
+    const next = nextDecisionNumber(props.workspace)
     emit('dispatch', { type: 'decisionAdded', ...text, ...(newAbout.value.length > 0 && { boxes: newAbout.value }) })
     opened.value = next
   } else if (decision.value) {

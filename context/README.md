@@ -679,7 +679,8 @@ Project started 2026-11-03.
 - Decisions (J101, 2026-12-01): architecture decision records in Nygard's format next to the
   boxes, because a diagram shows the outcome of decisions, not the why (C4, chapter 12;
   `docs/agents/c4.md`). `Workspace.decisions` (`diagram/decisions.ts`): a number (ADR-001,
-  the next after the highest there is), title, status (proposed, accepted, deprecated, superseded
+  the next after the highest ever given, `Workspace.lastDecision`, `nextDecisionNumber`: never
+  one a deleted decision had), title, status (proposed, accepted, deprecated, superseded
   with `supersededBy`), a day, Markdown sections Context, Decision and Consequences, and the ids
   of the boxes and connections it is about. Part of the model: `decisionAdded`,
   `decisionEdited`, `decisionStatusSet`, `decisionLinked`, `decisionUnlinked`,
@@ -693,8 +694,7 @@ Project started 2026-11-03.
   `CANVAS_DECISIONS`), explained in the key, that opens the panel with that box's decisions.
   "Export as Markdown" in the panel saves `decisions.md` (`decisionsMarkdown`): one document, no
   zip, so no new dependency. Locked and in the viewer it only reads. Not yet: a decision's
-  connections cannot be opened from it, a badge on a connection, numbers never given again
-  after the highest was deleted.
+  connections cannot be opened from it, a badge on a connection.
 - Lock (J66, 2026-11-26): "Lock" in the top bar makes the editor look-only for that workspace,
   kept in the browser (`drillgram.locked.<workspace or room>`, `useLock`). The controls that
   change anything are disabled or gone, and the editor's own `dispatch` does nothing while

@@ -45,6 +45,9 @@ diagrams and XMI 2.5.1. No MOF reflection, no fUML. The first slice (J89) is the
 | The SVG and PNG: a classifier's compartments, the ends of a relationship | `apps/web/src/export/svg.ts` (`umlCard`, `umlEndMarks`) |
 | The form's rows, the kinds a connection's form offers, each end's navigability | `apps/web/src/components/canvas/umlForm.ts`, `UmlRowsField.vue` |
 | A classifier's card, its measure | `canvas/ObjectNode.vue`, `canvas/cardRoom.ts` (`.object-card.is-uml` in `main.css`) |
+| The activity: its nodes and flows, the size of a control node, what a node opens as (J106) | `uml/activity.ts` |
+| The activity in PlantUML and as a Mermaid flowchart | `uml/plantumlActivity.ts`, `uml/mermaidActivity.ts` |
+| An activity on the canvas: the signs, the rake, the lanes packed side by side | `canvas/activityNodes.ts`, `canvas/lanes.ts`, `ObjectNode.vue` (`.is-uml-control` in `main.css`) |
 | The ends of a relationship: triangles, diamonds, arrows, multiplicities | `canvas/umlEnds.ts`, `canvas/ConnectionEdge.vue` |
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
@@ -66,3 +69,41 @@ deployment) writes it in PlantUML so:
 4. Its tests: the writer's exact text for a small diagram in `diagram/__tests__/plantuml.spec.ts`
    (or a spec of its own beside it), checked once with PlantUML itself, and its journey exports it.
 
+
+## The activity diagram (J106)
+
+UML 5/15. The same layer: nothing new in the box model but metaclasses, two fields on a
+connection and two frame styles.
+
+- **Nodes are boxes.** `UmlElement.metaclass` is any of `UML_METACLASSES`: the classifiers, then
+  the nodes of an activity (`UML_ACTIVITY_NODES` in `uml/activity.ts`: Action,
+  CallBehaviorAction, ObjectNode and the control nodes). `isClassifier` tells the two apart:
+  only a classifier has compartments (on the card, in the form, in the class diagram's writers,
+  as D2's `shape: class`).
+- **A control node is its sign.** Its card has a size of its own on every view
+  (`CONTROL_NODE_SIZE`, given by `ownSize` in `workspace.ts` as a sticky note's is): a dot, a
+  ring, a diamond, a bar. Its name is kept and read, not drawn. It has nothing to open.
+- **A call behavior action opens into its activity** as any box opens: the view inside it. That
+  view starts with the notation `OPENS_AS` gives the metaclass (`notationInside`, in
+  `ensureViewInside`). A node that stands for a behaviour drawn elsewhere (an interaction use and
+  its sequence diagram, UML 14/15) adds its metaclass to `OPENS_AS`. Two actions that call the
+  same activity are one box placed on both views.
+- **Flows are connections.** `UmlConnection.metaclass` is any of `UML_CONNECTION_METACLASSES`:
+  the relationships, then `ControlFlow` and `ObjectFlow` (dashed; its label is the object it
+  carries). `guard` is kept without its brackets (`tidyGuard`) and drawn `[paid]` where the flow
+  leaves; `interrupting` draws a lightning there.
+- **Partitions and interruptible regions are frames.** `umlPartition` and
+  `umlInterruptibleRegion` in `GROUP_STYLES`, drawn by `canvas/groupStyles.ts` (category "UML").
+  "Arrange" lays out each lane on its own, as any frame, then packs the lanes side by side
+  (`canvas/lanes.ts`, `arrangeWithGroups` in `DiagramEditor.vue`): a step of the app, not of the
+  engine.
+- **Writers see the frames.** `diagramOfView` gives a view drawn in a notation its frames
+  (`Diagram.frames`, outer first, written only); the C4 formats read none back.
+- **PlantUML is structured, the graph is not.** `uml/plantumlActivity.ts` walks the flows from
+  each initial node: a decision becomes `if`/`else` (`switch` with more branches), a fork (or an
+  action with several flows out) `fork`/`fork again`, ending where the branches meet again (a
+  merge or a join, else the nearest node most branches reach; never a final node). Lanes are
+  named first, as PlantUML wants them. A flow it cannot place (a loop, a jump into another
+  branch) is a comment. Checked with PlantUML 1.2025.4.
+- **Mermaid writes a flowchart** (`uml/mermaidActivity.ts`): each node in Mermaid's shape for it,
+  each frame a subgraph, guards on the arrows. The import reads it back as boxes, not as UML.

@@ -292,6 +292,19 @@ Project started 2026-11-03.
   agent does all of it (`uml` on the box and relationship tools, `set_view_notation`). Not yet:
   the SVG and PNG draw a classifier as a plain card and the line with no ends; D2 and PlantUML
   write no class diagram; Mermaid has no role names.
+- UML activity diagram (J106, 2026-12-02; UML 5/15, issue #30): the notation "UML activity
+  diagram" opens "Add shape" on the library "UML activity": actions (rounded cards), call
+  behavior actions (UML's rake; each opens, as any box, into an activity diagram of its own),
+  object nodes (square) and the control nodes (initial, activity final, flow final, decision,
+  merge, fork, join), each its sign alone in a small card. A line's form has "Control flow" and
+  "Object flow" (dashed), a guard drawn in brackets where the flow leaves, and "Interrupting"
+  (a lightning). Partitions and interruptible regions are frame styles ("Partition",
+  "Interruptible region", category UML); "Arrange" lays out each lane on its own and puts the
+  lanes side by side. The key lists the nodes and flows. PlantUML writes an activity diagram
+  (lanes, `if`, `fork`, `stop`, `end`; what it cannot structure as a comment), Mermaid a
+  flowchart. Agents do all of it with the same tools (`uml`, `guard`, `interrupting`,
+  `group_boxes` styles). Not yet: pins (a later issue); lanes of equal height; D2 writes the
+  nodes as plain boxes.
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that

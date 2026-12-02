@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ROOT_VIEW_ID, addObject, applyEvent, diagramOfView, emptyWorkspace, xmiFormat } from '../../index'
+import { ROOT_VIEW_ID, UML_METACLASS_GENERALS, addObject, applyEvent, diagramOfView, emptyWorkspace, xmiFormat } from '../../index'
 import type { Workspace } from '../../index'
 import { readXmi, xmiProblems } from '../../uml/testing/xmiSchema'
 import type { XmiFile, XmlElement } from '../../uml/testing/xmiSchema'
@@ -126,5 +126,19 @@ describe('a profile in XMI', () => {
     const dependency = node(readXmi(text), `Order.to.${profileOf(ws).id}`)
     expect(dependency.attributes['xmi:type']).toBe('uml:Dependency')
     expect(kept(dependency)?.attributes.metaclass).toBe('ProfileApplication')
+  })
+})
+
+describe('the metaclasses a stereotype extends, in XMI', () => {
+  it('writes an extension of each metaclass of UML the profile knows valid, and one UML lacks as an import of Element under its name', () => {
+    const metaclasses = [...Object.keys(UML_METACLASS_GENERALS), 'Klass']
+    const ws = applyEvent(emptyWorkspace(), { type: 'stereotypeDefined', profile: 'All', stereotype: 'Any', extends: metaclasses })
+    const profile = profileOf(ws)
+    const inside = ws.views.find((view) => view.scope === profile.id)!.id
+    expect(xmiProblems(write(ws, inside))).toEqual([])
+    const file = readXmi(write(ws, inside))
+    const klass = ws.model.objects.find((o) => o.name === 'Klass')!
+    expect(node(file, klass.id).attributes).toMatchObject({ 'xmi:type': 'uml:ElementImport', alias: 'Klass' })
+    expect(parts(node(file, klass.id), 'importedElement')[0]?.attributes.href).toBe(`${UML}/UML.xmi#Element`)
   })
 })

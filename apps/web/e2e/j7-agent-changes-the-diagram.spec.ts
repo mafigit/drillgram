@@ -1014,6 +1014,75 @@ test('J7 An agent draws a UML activity: nodes, guarded flows, a partition and an
   }
 })
 
+test('J7 An agent draws a UML component diagram: ports with interfaces, an assembly, and a composite structure with a delegation', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('set_view_notation', { notation: 'umlComponent' })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML component diagram')
+    const checkout = await call('add_box', { name: 'Checkout', uml: { metaclass: 'Component' } })
+    // A C4 container can be a UML component too.
+    const service = await call('add_box', { name: 'Order Service', kind: 'container', uml: { metaclass: 'Component', provided: ['IHealth'] } })
+    await expect(editor.element('Order Service').getByTestId('component-icon')).toBeVisible()
+
+    // A port is a box inside its box, stuck on its border.
+    const orders = await call('add_port', { box_id: checkout.id, name: 'orders', uml: { required: ['IOrders'] } })
+    expect(orders).toMatchObject({ name: 'orders', box_id: checkout.id, uml: { metaclass: 'Port', required: ['IOrders'] } })
+    const api = await call('add_port', { box_id: service.id, name: 'api', uml: { type: 'OrdersApi', provided: ['IOrders'] } })
+    await expect(editor.element('api').getByTestId('port-name')).toHaveText('api : OrdersApi')
+    await expect(editor.element('orders').getByTestId('uml-required')).toHaveAttribute('data-interface', 'IOrders')
+    const refused = await client.callTool({ name: 'add_port', arguments: { box_id: orders.id, name: 'nested' } })
+    expect(refused.isError).toBe(true)
+
+    // An assembly from what requires to what provides: a ball and a socket.
+    const assembly = await call('add_relationship', { from: orders.id, to: api.id, label: 'IOrders', uml: { metaclass: 'Connector', kind: 'assembly' } })
+    expect(assembly).toMatchObject({ uml: { metaclass: 'Connector', kind: 'assembly' } })
+    await expect(editor.umlRelationship('Connector').getByTestId('uml-assembly')).toHaveCount(1)
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlComponent',
+      attached: { [orders.id as string]: checkout.id, [api.id as string]: service.id },
+      boxes: expect.arrayContaining([expect.objectContaining({ id: orders.id, parent: checkout.id, uml: { metaclass: 'Port', required: ['IOrders'] } })]),
+    })
+
+    // Moved, the component takes its port along.
+    const at = (await call('read_diagram')).positions as Record<string, { x: number; y: number }>
+    const was = { x: at[orders.id as string]!.x - at[checkout.id as string]!.x, y: at[orders.id as string]!.y - at[checkout.id as string]!.y }
+    await call('move_boxes', { moves: [{ box_id: checkout.id, x: at[checkout.id as string]!.x, y: at[checkout.id as string]!.y + 300 }] })
+    const now = (await call('read_diagram')).positions as Record<string, { x: number; y: number }>
+    expect({ x: now[orders.id as string]!.x - now[checkout.id as string]!.x, y: now[orders.id as string]!.y - now[checkout.id as string]!.y }).toEqual(was)
+
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml.text).toContain('component Checkout {\n  port orders\n}')
+    expect(plantuml.text).toContain('api -0)- orders : IOrders')
+
+    // A component opens onto its composite structure: a part with a port, and the component's own
+    // port delegating to it.
+    const inside = await call('open_view', { inside_box_id: checkout.id })
+    expect(inside).toMatchObject({ view: { notation: 'umlCompositeStructure' } })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML composite structure diagram')
+    const engine = await call('add_box', { name: 'engine', uml: { metaclass: 'Property', type: 'Engine', multiplicity: '1' } })
+    await expect(editor.element('engine').getByText('engine : Engine [1]', { exact: true })).toBeVisible()
+    const shaft = await call('add_port', { box_id: engine.id, name: 'shaft' })
+    await call('place_box', { box_id: orders.id })
+    const delegation = await call('add_relationship', { from: orders.id, to: shaft.id, uml: { metaclass: 'Connector', kind: 'delegation' } })
+    expect(delegation).toMatchObject({ uml: { metaclass: 'Connector', kind: 'delegation' } })
+    // A delegation runs into an open arrow.
+    await expect(editor.umlRelationship('Connector').filter({ has: editor.page.locator('[data-testid="uml-end-target"][data-mark="arrow"]') })).toHaveCount(1)
+    const structure = await call('export_diagram', { format: 'plantuml' })
+    expect(structure.text).toContain('  rectangle "engine : Engine [1]" as engine {\n    port shaft\n  }')
+    expect(structure.text).toContain('orders --> shaft : <<delegate>>')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent reads a diagram\'s type, title and key, and says what an entry of the key means', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

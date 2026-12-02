@@ -642,6 +642,21 @@ export class DiagramEditor {
     return this.element(name)
   }
 
+  /**
+   * Add a UML port to a card (J109): "Add port" in its menu "More actions", then the port's form:
+   * its name, its type, the interfaces it provides and requires (by name, commas between).
+   */
+  async addPort(box: string, name: string, port: { type?: string; provided?: string; required?: string } = {}): Promise<Locator> {
+    await this.cardAction(box, 'Add port')
+    const form = this.page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    if (port.type !== undefined) await form.getByRole('textbox', { name: 'Type', exact: true }).fill(port.type)
+    if (port.provided !== undefined) await form.getByRole('textbox', { name: 'Provided interfaces' }).fill(port.provided)
+    if (port.required !== undefined) await form.getByRole('textbox', { name: 'Required interfaces' }).fill(port.required)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return this.element(name)
+  }
+
   /** The sign of a node of a UML activity (J106) on its card: `data-node` says its metaclass. */
   activityNode(name: string): Locator {
     return this.element(name).getByTestId('activity-node')

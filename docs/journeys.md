@@ -238,6 +238,12 @@ in the Cloudflare build: the relay is the server, or the Worker.
     it; try a port on a port; join "orders" to "api" by an assembly connector "IOrders"; read the
     diagram, move "Checkout" and export PlantUML. Open "Checkout": add the part "engine : Engine
     [1]" with the port "shaft", place "orders" there and delegate it to "shaft"; export PlantUML.
+30. Through MCP, create the sequence diagram "Checkout" and the view "Order process", draw it as a
+    UML interaction overview diagram: the initial node "Start", the decision "Paid?", the
+    interaction use "Checkout" naming the interaction of "Checkout" by its id, the interaction use
+    "Refund" naming none; try one naming an interaction that is not there; connect them; read the
+    diagram, export PlantUML. Open "Checkout", then "Refund"; in "Checkout" add a `ref` fragment
+    naming the new interaction by its id; read both diagrams.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -289,7 +295,13 @@ provides and requires (refused on a port), `uml` on the box tools makes a `Compo
 `Property`, a `Connector` on `add_relationship` has its `kind` (an assembly's ball and socket, a
 delegation's arrow); `read_diagram` says which box each port is stuck on (`attached`), a port
 moves with its box, PlantUML writes the component diagram, and `open_view` inside a component
-opens its composite structure, where its own port delegates to a part's port. An agent's tags (J12) are a person's: `tag_box`
+opens its composite structure, where its own port delegates to a part's port. An agent's
+interaction overview (J116) is a person's: `uml.interaction` on `add_box` names a node's
+interaction (one that is not there is refused, with the ones there are), `read_diagram` gives it
+back, PlantUML writes `:ref Checkout;` in the decision's branch; `open_view` inside "Checkout"
+opens the sequence diagram "Checkout", inside "Refund" a new sequence diagram "Refund" whose
+interaction the node then names; `add_fragment` takes the `interaction_id` of a `ref` (not one
+that is not there), and `read_diagram` says it. An agent's tags (J12) are a person's: `tag_box`
 makes the group and the tag by their names and answers with the box's tags, `read_workspace`
 lists `tag_groups` with their tags' IDs and each box its `tags`, `untag_box`, `rename_tag`,
 `delete_tag`, `rename_tag_group` and `delete_tag_group` change them, and the badges of a

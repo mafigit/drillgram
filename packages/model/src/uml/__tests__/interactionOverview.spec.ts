@@ -94,6 +94,18 @@ describe('opening a node of an interaction overview (J116)', () => {
     expect(applyEvent(ws, { type: 'interactionOpened', view: process, object: use, name: 'Refunding' })).toBe(ws)
   })
 
+  it('opens a view of the interaction drawn as a sequence diagram whatever its notation says, as the editor draws it (INTERACTION_NOTATIONS)', () => {
+    const { ws, refundView, process } = overview()
+    const use = boxNamed(ws, 'Refunding').id
+    // A view of an interaction in a notation of no drawing of one is drawn as a sequence diagram (interactionNotation).
+    for (const notation of [undefined, 'umlClass'] as const) {
+      const renotated = applyEvent(ws, { type: 'viewNotationSet', view: refundView, ...(notation && { notation }) })
+      expect(viewOfInteraction(renotated, boxNamed(ws, 'Refunding').uml!.interaction!, 'umlSequence')).toBe(refundView)
+      expect(drillDown(renotated, process, use)).toEqual({ workspace: renotated, viewId: refundView })
+      expect(applyEvent(renotated, { type: 'interactionOpened', view: process, object: use, name: 'Refunding' })).toBe(renotated)
+    }
+  })
+
   it('gives one that names no interaction a new one the first time, with its sequence diagram beside the overview, as one change', () => {
     const { ws, refund, process } = overview()
     const use = boxNamed(ws, 'Checkout').id

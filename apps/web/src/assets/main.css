@@ -1796,6 +1796,53 @@
   outline: 2px solid var(--ring);
 }
 
+/* A UML timing diagram (J115; canvas/TimingLayer.vue): a band per lifeline, the levels of its
+   states dotted, its state line, its values between crossings, its state changes as points, its
+   constraints muted until selected. */
+.timing-band {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+
+.timing-level {
+  stroke: var(--border);
+  stroke-dasharray: 2 4;
+}
+
+.timing-line {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 2;
+}
+
+.timing-value {
+  fill: var(--card);
+  stroke: var(--foreground);
+  stroke-width: 1.5;
+}
+
+.timing-change {
+  background: var(--canvas);
+  border: 2px solid var(--foreground);
+}
+
+.timing-change[aria-pressed='true'] {
+  background: var(--ring);
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 40%, transparent);
+}
+
+.timing-constraint {
+  color: var(--muted-foreground);
+}
+
+.timing-constraint[aria-pressed='true'] {
+  color: var(--foreground);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 /* An artifact's sign (J110; canvas/ObjectNode.vue): a sheet with a folded corner, drawn in the
    colour of the card's muted text, in its top right corner. */
 .artifact-sign path {

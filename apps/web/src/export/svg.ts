@@ -14,6 +14,8 @@ import { COMPONENT_ICON, assemblySign, interfaceSigns, structureKeyParts } from 
 import { COLOURS } from './palette'
 import { interactionBoxes, interactionSvg } from './interactionSvg'
 import type { SceneInteraction } from './interactionSvg'
+import { CROSSING, timingBoxes, timingSvg } from './timingSvg'
+import type { SceneTiming } from './timingSvg'
 import { keyList } from './key'
 import type { DiagramKey, KeySign, UmlKeyRelationship } from './key'
 
@@ -115,6 +117,8 @@ export interface Scene {
   lifelines?: readonly { x: number; top: number; bottom: number }[]
   /** A UML sequence diagram (J107): its fragments, activations and destroyed lifelines; its lifelines and messages as a flow's sequence has them. */
   interaction?: SceneInteraction
+  /** A UML timing diagram (J115): its bands, constraints and time axis; its cards and messages as cards and connectors. */
+  timing?: SceneTiming
   /** What the key lists: only what is on the diagram (export/key.ts). */
   key: DiagramKey
   /** What the entries of the key mean, by their IDs (J92): the workspace's words. */
@@ -975,6 +979,15 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
       return `<rect x="${n(x + 7)}" y="${n(y + 2)}" width="6" height="16" fill="${COLOURS.card}" stroke="${muted}" stroke-width="1.2"/>`
     case 'fragment':
       return `<rect x="${n(x + 1)}" y="${n(y + 3)}" width="18" height="14" fill="none" stroke="${muted}" stroke-width="1.2"/><path d="M${n(x + 1)} ${n(y + 8)}h6l2-2v-3" fill="none" stroke="${muted}" stroke-width="1"/>`
+    // A timing diagram (J115): a state line's step, a value's crossing, a constraint's bar.
+    case 'timing':
+      return `<g data-timing-sign="${sign.sign}">${
+        sign.sign === 'state'
+          ? `<path d="M${n(x)} ${n(y + 15)}H${n(x + 9)}V${n(y + 5)}H${n(x + 20)}" fill="none" stroke="${COLOURS.foreground}" stroke-width="1.5"/>`
+          : sign.sign === 'value'
+            ? `<path d="M${n(x)} ${n(y + 10)}L${n(x + CROSSING)} ${n(y + 4)}H${n(x + 20 - CROSSING)}L${n(x + 20)} ${n(y + 10)}L${n(x + 20 - CROSSING)} ${n(y + 16)}H${n(x + CROSSING)}Z" fill="${COLOURS.card}" stroke="${COLOURS.foreground}" stroke-width="1.2"/>`
+            : `<path d="M${n(x + 1)} ${n(y + 10)}H${n(x + 19)}M${n(x + 1)} ${n(y + 6)}V${n(y + 14)}M${n(x + 19)} ${n(y + 6)}V${n(y + 14)}" stroke="${muted}" stroke-width="1.2"/>`
+      }</g>`
   }
 }
 
@@ -1112,6 +1125,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
   if (scene.enclosing) grow(bounds, scene.enclosing.x, scene.enclosing.y, scene.enclosing.width, scene.enclosing.height)
   for (const l of scene.lifelines ?? []) grow(bounds, l.x, l.top, 0, l.bottom - l.top)
   for (const b of scene.interaction ? interactionBoxes(scene.interaction) : []) grow(bounds, b.x, b.y, b.width, b.height)
+  for (const b of scene.timing ? timingBoxes(scene.timing) : []) grow(bounds, b.x, b.y, b.width, b.height)
   for (const g of scene.groups ?? []) grow(bounds, g.x, g.y, g.width, g.height)
   if (bounds.left === Infinity) Object.assign(bounds, { left: 0, top: 0, right: 0, bottom: 0 })
 
@@ -1146,6 +1160,8 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     // The frames of groups under the connectors and the cards, as on the canvas.
     ...(scene.groups ?? []).map((g) => groupFrame(g, options)),
     ...interaction.under,
+    // A UML timing diagram (J115): its bands, constraints and axis under its messages.
+    ...(scene.timing ? timingSvg(scene.timing) : []),
     // A sequence diagram's lifelines under its arrows (J97).
     ...(scene.lifelines ?? []).map(
       (l) => `<path data-lifeline="" d="M${n(l.x)} ${n(l.top)}V${n(l.bottom)}" fill="none" stroke="${COLOURS['muted-foreground']}" stroke-opacity="0.7" stroke-width="1.5" stroke-dasharray="${LIFELINE_DASHES}"/>`,

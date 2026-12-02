@@ -1335,6 +1335,21 @@ export class DiagramEditor {
     await this.page.getByRole('combobox', { name: `Timeline of ${lifeline}` }).selectOption({ label: style })
   }
 
+  /**
+   * Wait until the server has every change of this browser: its outbox (lib/outbox.ts) is empty.
+   * A reload before then sends again what was on its way, and the server refuses what it has (409).
+   */
+  async waitUntilSaved(): Promise<void> {
+    await expect.poll(() => this.page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('drillgram.outbox.')))).toEqual([])
+  }
+
+  /** Fold the list beside a view of an interaction away, so that it leaves the canvas to the diagram (a tablet's screen). */
+  async foldMessages(): Promise<void> {
+    const toggle = this.page.getByRole('button', { name: 'Messages', exact: true })
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  }
+
   /** Drag something that is no card with one finger, from its middle by so many pixels, in small steps. */
   async fingerDragBy(thing: Locator, by: Point): Promise<void> {
     const start = await centre(thing)

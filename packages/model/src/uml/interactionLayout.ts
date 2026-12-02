@@ -1,6 +1,8 @@
 import type { Size } from '../diagram/workspace'
-import { combinedFragments, coveredLifelines, isMessage } from './interaction'
+import { combinedFragments, coveredLifelines, interactionMessages, isMessage } from './interaction'
 import type { CombinedFragment, Interaction, InteractionFragment, InteractionOperator, MessageKind } from './interaction'
+import { messageTimes, timelineStyle } from './timing'
+import type { TimelineStyle } from './timing'
 
 // Where a sequence diagram's parts stand (J107): a fixed layout, not the layout engine's. The
 // lifelines are columns, the heads of their cards side by side at the top, as a flow drawn as a
@@ -261,4 +263,225 @@ function flat(items: readonly InteractionFragment[]): { id: string; kind: Messag
 /** The ids of the messages inside a fragment, at any depth. */
 function inside(fragment: CombinedFragment): string[] {
   return flat(fragment.operands.flatMap((operand) => operand.fragments)).map((m) => m.id)
+}
+
+// A timing diagram (J115): the same interaction, its lifelines bands along a time axis instead of
+// columns. The bands are stacked top to bottom in the order of the columns (`order`, the
+// interaction's lifelines), each card at the left of its band; then, on a state line, the name of
+// each state at its level, and the axis. Times run left to right, `scale.unit` pixels a unit of
+// time from `scale.x0`, the time 0: a state change at its time, on its level (a state line, the
+// first state lowest, as PlantUML draws one) or as a crossing (a value lifeline, its value written
+// between two); a message at its time (`messageTimes`), from the line of its sender to the line of
+// its receiver; a constraint over its band, from its first time to its last. The axis is wide
+// enough for every value and reaches one tick past the last time.
+
+/** A band: its box (right of its card), how it is drawn, its levels or its values, its state changes. */
+export interface TimingBand {
+  id: string
+  style: TimelineStyle
+  box: InteractionBox
+  /** A state line: each state at its level, its name at the left of the axis, in the order the states come. */
+  levels: { state: string; y: number; labelBox: InteractionBox }[]
+  /** A state line: where its line goes, from its first change to the end of the axis. */
+  points: { x: number; y: number }[]
+  /** A value lifeline: each value from its change to the next, its text inside. */
+  values: { state: string; x1: number; x2: number; y: number; height: number; labelBox: InteractionBox }[]
+  /** Its state changes in the order of time, each where it is drawn. */
+  changes: { id: string; at: number; state: string; x: number; y: number }[]
+}
+
+export interface TimedMessage {
+  id: string
+  kind: MessageKind
+  from: string
+  to: string
+  text: string
+  /** When it is sent. */
+  at: number
+  /** Its line: down or up at its time from sender to receiver; a message to itself a loop. */
+  points: { x: number; y: number }[]
+  labelBox: InteractionBox
+}
+
+export interface LaidConstraint {
+  id: string
+  lifeline: string
+  text: string
+  from: number
+  to?: number
+  /** Its line, over its band: from its first time to its last, the same for a time constraint. */
+  x1: number
+  x2: number
+  y: number
+  labelBox: InteractionBox
+}
+
+export interface TimingLayout {
+  order: string[]
+  cards: Record<string, InteractionBox>
+  bands: TimingBand[]
+  messages: TimedMessage[]
+  constraints: LaidConstraint[]
+  axis: { y: number; x1: number; x2: number; ticks: { x: number; label: string }[] }
+  /** The time 0 at `x0`, `unit` pixels a unit of time; ticks `step` units apart. */
+  scale: { x0: number; unit: number; step: number }
+}
+
+/** Between the cards and the bands, between the names of the states and the axis, between two bands. */
+const TIMING = { gap: 16, between: 12, pad: 12, level: 26, value: 28, tick: 56, row: 10, axis: 14, textRoom: 16 }
+
+/** Ticks this many units apart: 1, 2, 5, 10, 20, … — the first that gives at most 16 of them. */
+function tickStep(last: number): number {
+  for (let power = 1; ; power *= 10) {
+    for (const step of [1, 2, 5]) if (Math.floor(last / (step * power)) + 1 <= 16) return step * power
+  }
+}
+
+/** The bands, state lines, values, messages, constraints and axis of a timing diagram, for cards and labels of these sizes. */
+export function timingLayout(input: InteractionLayoutInput, measure: (text: string) => Size): TimingLayout {
+  const { interaction } = input
+  const order = input.lifelines.map((lifeline) => lifeline.id)
+  const styleOf = new Map(interaction.lifelines.map((lifeline) => [lifeline.object, timelineStyle(lifeline)]))
+  const on = new Set(order)
+  const changes = (interaction.stateChanges ?? []).filter((change) => on.has(change.lifeline))
+  const constraints = (interaction.timeConstraints ?? []).filter((constraint) => on.has(constraint.lifeline))
+  const times = messageTimes(interaction)
+  const messages = interactionMessages(interaction).filter((m) => on.has(m.from) && on.has(m.to))
+  const changesOf = (id: string) => changes.filter((change) => change.lifeline === id)
+
+  // The axis: one tick past the last time, `unit` pixels a unit, wide enough for each value.
+  const last = Math.max(0, ...changes.map((c) => c.at), ...constraints.map((c) => c.to ?? c.from), ...messages.map((m) => times.get(m.id)!))
+  const step = tickStep(last)
+  const end = (Math.floor(last / step) + 1) * step
+  let unit = TIMING.tick / step
+  for (const id of order) {
+    if (styleOf.get(id) !== 'value') continue
+    const own = changesOf(id)
+    own.forEach((change, i) => {
+      const span = (own[i + 1]?.at ?? end) - change.at
+      if (span > 0) unit = Math.max(unit, (measure(change.state).width + 2 * TIMING.textRoom) / span)
+    })
+  }
+
+  // The left: the cards, then the names of the states.
+  const cardsRight = Math.max(0, ...input.lifelines.map((lifeline) => lifeline.size.width))
+  const levelsOf = (id: string) => (styleOf.get(id) === 'value' ? [] : [...new Set(changesOf(id).map((change) => change.state))])
+  const namesX = cardsRight + TIMING.gap
+  const namesWidth = Math.max(0, ...order.flatMap((id) => levelsOf(id).map((state) => measure(state).width)))
+  const x0 = namesWidth > 0 ? namesX + namesWidth + TIMING.gap : namesX + TIMING.gap
+  const x = (t: number) => x0 + t * unit
+  const axisEnd = x(end)
+  const textHeight = measure('{}').height
+  const row = textHeight + TIMING.row
+
+  const cards: Record<string, InteractionBox> = {}
+  const bands: TimingBand[] = []
+  const laidConstraints: LaidConstraint[] = []
+  let y = 0
+  for (const lifeline of input.lifelines) {
+    const id = lifeline.id
+    const style = styleOf.get(id) ?? 'state'
+    const levels = levelsOf(id)
+    const own = constraints.filter((constraint) => constraint.lifeline === id)
+    const over = own.length > 0 ? own.length * row + TIMING.pad / 2 : 0
+    const body = style === 'value' ? TIMING.value : Math.max(0, levels.length - 1) * TIMING.level
+    const height = Math.max(lifeline.size.height, over + body + 2 * TIMING.pad)
+    const bodyTop = y + over + (height - over - body) / 2
+    cards[id] = { x: 0, y: y + (height - lifeline.size.height) / 2, ...lifeline.size }
+
+    // A state line: the first state lowest; a value lifeline: one row in the middle.
+    const levelY = new Map(levels.map((state, i) => [state, bodyTop + (levels.length - 1 - i) * TIMING.level]))
+    const middle = bodyTop + body / 2
+    const ownChanges = changesOf(id)
+    const laidChanges = ownChanges.map((change) => ({ id: change.id, at: change.at, state: change.state, x: x(change.at), y: style === 'value' ? middle : levelY.get(change.state)! }))
+    const points: { x: number; y: number }[] = []
+    if (style === 'state') {
+      laidChanges.forEach((change, i) => {
+        const before = laidChanges[i - 1]
+        if (before && before.y !== change.y) points.push({ x: change.x, y: before.y })
+        if (!before || before.y !== change.y) points.push({ x: change.x, y: change.y })
+      })
+      if (laidChanges.length > 0) points.push({ x: axisEnd, y: laidChanges.at(-1)!.y })
+    }
+    const values =
+      style !== 'value'
+        ? []
+        : laidChanges.map((change, i) => {
+            const x2 = laidChanges[i + 1]?.x ?? axisEnd
+            const size = measure(change.state)
+            return { state: change.state, x1: change.x, x2, y: bodyTop, height: TIMING.value, labelBox: { x: (change.x + x2) / 2 - size.width / 2, y: middle - size.height / 2, ...size } }
+          })
+    bands.push({
+      id,
+      style,
+      box: { x: cardsRight + TIMING.gap / 2, y, width: axisEnd - cardsRight - TIMING.gap / 2, height },
+      levels: levels.map((state) => {
+        const size = measure(state)
+        return { state, y: levelY.get(state)!, labelBox: { x: x0 - TIMING.gap - size.width, y: levelY.get(state)! - size.height / 2, ...size } }
+      }),
+      points,
+      values,
+      changes: laidChanges,
+    })
+    own.forEach((constraint, i) => {
+      const size = measure(constraint.text)
+      const x1 = x(constraint.from)
+      const x2 = x(constraint.to ?? constraint.from)
+      const labelY = y + TIMING.pad / 2 + i * row
+      laidConstraints.push({
+        id: constraint.id,
+        lifeline: id,
+        text: constraint.text,
+        from: constraint.from,
+        ...(constraint.to !== undefined && { to: constraint.to }),
+        x1,
+        x2,
+        y: labelY + size.height + TIMING.row / 2,
+        labelBox: { x: (x1 + x2) / 2 - size.width / 2, y: labelY, ...size },
+      })
+    })
+    y += height + TIMING.between
+  }
+
+  // Where a lifeline's line is at a time: the level of the state it is in, else the middle of its band.
+  const lineAt = (id: string, t: number) => {
+    const band = bands.find((b) => b.id === id)!
+    const now = band.changes.filter((change) => change.at <= t).at(-1)
+    if (band.style === 'state' && now) return now.y
+    if (band.style === 'value' && band.values.length > 0) return band.values[0]!.y + TIMING.value / 2
+    return band.levels.length > 0 ? band.levels.reduce((sum, level) => sum + level.y, 0) / band.levels.length : band.box.y + band.box.height / 2
+  }
+  const laidMessages = messages.map((m): TimedMessage => {
+    const at = times.get(m.id)!
+    const mx = x(at)
+    const y1 = lineAt(m.from, at)
+    const size = measure(m.text)
+    if (m.from === m.to) {
+      const points = [
+        { x: mx, y: y1 },
+        { x: mx + SELF_MESSAGE.width, y: y1 },
+        { x: mx + SELF_MESSAGE.width, y: y1 + SELF_MESSAGE.height },
+        { x: mx, y: y1 + SELF_MESSAGE.height },
+      ]
+      return { id: m.id, kind: m.kind, from: m.from, to: m.to, text: m.text, at, points, labelBox: { x: mx + SELF_MESSAGE.width + OVER, y: y1 + SELF_MESSAGE.height / 2 - size.height / 2, ...size } }
+    }
+    const y2 = lineAt(m.to, at)
+    return {
+      id: m.id,
+      kind: m.kind,
+      from: m.from,
+      to: m.to,
+      text: m.text,
+      at,
+      points: [
+        { x: mx, y: y1 },
+        { x: mx, y: y2 },
+      ],
+      labelBox: { x: mx + OVER + 2, y: (y1 + y2) / 2 - size.height / 2, ...size },
+    }
+  })
+
+  const axisY = (bands.length > 0 ? y - TIMING.between : 0) + TIMING.axis
+  const ticks = Array.from({ length: Math.round(end / step) + 1 }, (_, k) => ({ x: x(k * step), label: String(k * step) }))
+  return { order, cards, bands, messages: laidMessages, constraints: laidConstraints, axis: { y: axisY, x1: x0, x2: axisEnd, ticks }, scale: { x0, unit, step } }
 }

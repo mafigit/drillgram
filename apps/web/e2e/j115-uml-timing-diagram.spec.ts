@@ -46,8 +46,8 @@ test('J115 A timing diagram: two lifelines, three state changes, a duration cons
   const message = editor.timingMessages.first()
   await expect(message).toHaveAttribute('aria-label', 'Customer to Shop: order()')
   // The message is sent at 3, where the customer starts waiting; the constraint runs from 0 to 3.
-  const idle = page.getByRole('button', { name: 'State Idle of Customer at 0' })
-  const waiting = page.getByRole('button', { name: 'State Waiting of Customer at 3' })
+  const idle = page.getByRole('button', { name: 'State Idle of Customer at 0', exact: true })
+  const waiting = page.getByRole('button', { name: 'State Waiting of Customer at 3', exact: true })
   const x = async (thing: Locator) => {
     const b = await box(thing)
     return b.x + b.width / 2
@@ -62,6 +62,7 @@ test('J115 A timing diagram: two lifelines, three state changes, a duration cons
   await expect(editor.keyEntry('Duration or time constraint: {t..t+3}')).toBeVisible()
 
   // A state change is selected and deleted as a message is, and comes back with Undo.
+  await editor.foldMessages()
   await waiting.click()
   await expect(waiting).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Delete')
@@ -81,6 +82,7 @@ test('J115 A timing diagram: two lifelines, three state changes, a duration cons
 
   // Kept: after a reload the timing diagram is as it was.
   await page.getByRole('tab', { name: 'Order timing' }).click()
+  await editor.waitUntilSaved()
   await page.reload()
   await expect(editor.stateChanges).toHaveCount(3)
   await expect(editor.timelines.nth(1)).toHaveAttribute('data-style', 'value')
@@ -108,12 +110,13 @@ test('J115 A state change is moved along the time axis and a band reordered with
   await editor.addStateChange('Customer', 0, 'Idle')
   await editor.addStateChange('Customer', 3, 'Waiting')
   await editor.addStateChange('Shop', 0, 'Closed')
-  const idle = page.getByRole('button', { name: 'State Idle of Customer at 0' })
-  const waiting = page.getByRole('button', { name: 'State Waiting of Customer at 3' })
+  await editor.foldMessages()
+  const idle = page.getByRole('button', { name: 'State Idle of Customer at 0', exact: true })
+  const waiting = page.getByRole('button', { name: 'State Waiting of Customer at 3', exact: true })
   // One unit of time is a third of the way from 0 to 3: dragged that far right, it changes at 4.
   const unit = ((await box(waiting)).x - (await box(idle)).x) / 3
   await editor.fingerDragBy(waiting, { x: unit, y: 0 })
-  await expect(page.getByRole('button', { name: 'State Waiting of Customer at 4' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'State Waiting of Customer at 4', exact: true })).toBeVisible()
   // The customer's card dragged under the shop's: its band goes under the shop's.
   const below = (await box(editor.element('Shop'))).y - (await box(editor.element('Customer'))).y
   await editor.fingerDrag('Customer', { x: 0, y: below + 20 })

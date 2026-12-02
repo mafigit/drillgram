@@ -176,6 +176,8 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   umlPackage: 'UML',
   umlObject: 'UML',
   umlProfile: 'UML profile',
+  // A lifeline of a timing diagram (J115) is any box, as on the sequence diagram it shares.
+  umlTiming: 'UML',
 }
 
 /** What each vertex of a state machine is for, in one line, for the shape picker (J105). */

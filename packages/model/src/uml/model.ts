@@ -378,6 +378,7 @@ export const VIEW_NOTATIONS = [
   'umlPackage',
   'umlObject',
   'umlProfile',
+  'umlTiming',
 ] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
@@ -394,6 +395,7 @@ export const NOTATION_LABEL: Record<ViewNotation, string> = {
   umlPackage: 'UML package diagram',
   umlObject: 'UML object diagram',
   umlProfile: 'UML profile diagram',
+  umlTiming: 'UML timing diagram',
 }
 
 /**

@@ -155,7 +155,20 @@ export interface DiagramKey {
   interaction?: { messages: readonly KeyMessage[]; activations: boolean; fragments: boolean }
   /** A UML communication diagram (J112): its lines are links, each listing its messages by their numbers by nesting. */
   communication?: boolean
+  /** A UML timing diagram (J115): whether it has state lines, value lifelines, constraints. */
+  timing?: { states: boolean; values: boolean; constraints: boolean }
 }
+
+/** The signs of a timing diagram (J115), in the order the key lists them. */
+export const TIMING_SIGNS = ['state', 'value', 'constraint'] as const
+export type KeyTimingSign = (typeof TIMING_SIGNS)[number]
+
+const TIMING_KEY: Record<KeyTimingSign, string> = {
+  state: 'State line: the state it is in over time',
+  value: 'Value lifeline: its value between the crossings',
+  constraint: 'Duration or time constraint: {t..t+3}',
+}
+const TIMING_SAID: Record<KeyTimingSign, 'states' | 'values' | 'constraints'> = { state: 'states', value: 'values', constraint: 'constraints' }
 
 /** What a line of a communication diagram (J112) is. */
 export const COMMUNICATION_KEY = 'Link: its messages, numbered by nesting (1, 1.1, 2)'
@@ -210,6 +223,8 @@ export type KeySign =
   | { type: 'message'; kind: KeyMessage }
   | { type: 'activation' }
   | { type: 'fragment' }
+  /** A timing diagram (J115): a state line, a value lifeline, a constraint. */
+  | { type: 'timing'; sign: KeyTimingSign }
 
 export interface KeyEntry {
   /** What a meaning is kept under (`Workspace.key`): the same entry on every view has the same ID. */
@@ -335,6 +350,8 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   if (key.interaction?.fragments) entries.push({ id: 'fragment', words: 'Combined fragment: its operator, a guard per operand', sign: { type: 'fragment' } })
   // A UML communication diagram (J112): a link, its messages numbered by nesting.
   if (key.communication) entries.push({ id: 'uml:link', words: COMMUNICATION_KEY, sign: { type: 'line' } })
+  // A UML timing diagram (J115): its state lines, value lifelines and constraints.
+  for (const sign of TIMING_SIGNS) if (key.timing?.[TIMING_SAID[sign]]) entries.push({ id: `uml:timing-${sign}`, words: TIMING_KEY[sign], sign: { type: 'timing', sign } })
   // A perspective (J12): its name, each tag's badge, and the cards without one, faded.
   const perspective = key.perspective
   if (perspective) {

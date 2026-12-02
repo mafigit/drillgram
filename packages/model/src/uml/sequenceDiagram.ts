@@ -6,6 +6,8 @@ import { tidyUmlElement } from './model'
 import { addMessage, combinedFragments, emptyInteraction, interactionMessages, isMessage, keptInteraction } from './interaction'
 import type { Interaction, InteractionFragment, MessageInput, MessagePlace } from './interaction'
 import { nextInteractionId } from './interactions'
+import { isInteractionNotation } from './interactionViews'
+import type { InteractionNotation } from './interactionViews'
 
 // The views of an interaction: a UML sequence diagram (J107) and a communication diagram (J112),
 // each an added view that names an interaction of the workspace (`View.interaction`,
@@ -51,17 +53,18 @@ export function addInteraction(ws: Workspace, likeViewId: string, name: string, 
 }
 
 /**
- * One more view of the box a view is about that shows an interaction that is there, drawn as a
- * communication diagram (J112): its lifelines come onto it as its cards, each at the next free
- * place. Refused for an interaction that is not there, and where a lifeline cannot stand.
+ * One more view of the box a view is about that shows an interaction that is there, drawn in a
+ * notation of an interaction: a communication diagram (J112) unless it says another, a timing
+ * diagram (J115). Its lifelines come onto it as its cards, each at the next free place. Refused
+ * for an interaction that is not there, and where a lifeline cannot stand.
  */
-export function showInteraction(ws: Workspace, likeViewId: string, name: string, interactionId: string): Workspace {
+export function showInteraction(ws: Workspace, likeViewId: string, name: string, interactionId: string, notation: InteractionNotation = 'umlCommunication'): Workspace {
   const interaction = ws.interactions?.[interactionId]
-  if (!interaction || !Object.hasOwn(ws.interactions!, interactionId)) return ws
+  if (!interaction || !Object.hasOwn(ws.interactions!, interactionId) || !isInteractionNotation(notation)) return ws
   const added = addView(ws, likeViewId, name, false)
   if (added === ws) return ws
   const made = added.views.at(-1)!
-  let next = withView(added, { ...made, interaction: interactionId, notation: 'umlCommunication' })
+  let next = withView(added, { ...made, interaction: interactionId, notation })
   for (const lifeline of interaction.lifelines) {
     const placed = placeObject(next, made.id, lifeline.object)
     if (placed === next) return ws
@@ -192,8 +195,9 @@ export function importInteraction(ws: Workspace, viewId: string, diagram: Diagra
       }
     })
   const ordered = diagram.interaction.lifelines.map((l) => lifeline(l.object))
-  const lifelines = [...here.lifelines.filter((l) => !ordered.includes(l.object)), ...ordered.map((object) => ({ object }))]
-  const imported = onInteraction(next, viewId, (interaction) => ({ lifelines, fragments: [...interaction.fragments, ...fresh(diagram.interaction!.fragments)] }))
+  // What a timing diagram adds (J115) stays: how a lifeline is drawn, its state changes.
+  const lifelines = [...here.lifelines.filter((l) => !ordered.includes(l.object)), ...ordered.map((object) => here.lifelines.find((l) => l.object === object) ?? { object })]
+  const imported = onInteraction(next, viewId, (interaction) => ({ ...interaction, lifelines, fragments: [...interaction.fragments, ...fresh(diagram.interaction!.fragments)] }))
   return keptInteractions(imported)
 }
 

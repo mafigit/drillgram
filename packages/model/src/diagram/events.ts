@@ -63,6 +63,10 @@ import type { InteractionEvent } from '../uml/interactionEvents'
 import { importInteraction, keptInteractionsAfter, showInteraction } from '../uml/sequenceDiagram'
 import { applyProfileEvent, describeProfileEvent, isProfileEvent } from '../uml/profileEvents'
 import type { ProfileEvent } from '../uml/profileEvents'
+import { applyTimingEvent, describeTimingEvent, isTimingEvent } from '../uml/timingEvents'
+import type { TimingEvent } from '../uml/timingEvents'
+import { INTERACTION_DIAGRAM } from '../uml/interactionViews'
+import type { InteractionNotation } from '../uml/interactionViews'
 
 /**
  * A change to a workspace, as the change log keeps it. Every change the editor makes is one of
@@ -85,9 +89,10 @@ export type WorkspaceEvent =
   | { type: 'objectsCopied'; view: string; copies: { object: string; at?: Point }[] }
   /**
    * One more view of the box `view` is about, starting with that view's cards (`copy`) or empty;
-   * with `interaction`, one that shows that interaction as a communication diagram (J112).
+   * with `interaction`, one that shows that interaction drawn in `notation`: a communication
+   * diagram (J112) when it says none, as a log written before it says, or a timing diagram (J115).
    */
-  | { type: 'viewAdded'; view: string; name: string; copy: boolean; interaction?: string }
+  | { type: 'viewAdded'; view: string; name: string; copy: boolean; interaction?: string; notation?: InteractionNotation }
   | { type: 'viewRenamed'; view: string; name: string }
   | { type: 'viewRemoved'; view: string }
   /** A flow (J13) of the box `view` is about: a view of its own that tells numbered steps. */
@@ -252,6 +257,8 @@ export type WorkspaceEvent =
   | InteractionEvent
   /** A change of a UML profile (UML 15/15) that is more than one box's: uml/profileEvents.ts. */
   | ProfileEvent
+  /** A change of a UML timing diagram (J115): uml/timingEvents.ts. */
+  | TimingEvent
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
@@ -323,8 +330,8 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'objectAdded':
       return onView(ws, event.view, (w) => addObject(w, event.view, event.kind, event.name, event.details, event.at, event.size))
     case 'viewAdded':
-      // A communication diagram (J112): a view of an interaction that is there.
-      if (typeof event.interaction === 'string') return onView(ws, event.view, (w) => showInteraction(w, event.view, event.name, event.interaction!))
+      // A communication diagram (J112) or a timing diagram (J115): a view of an interaction that is there.
+      if (typeof event.interaction === 'string') return onView(ws, event.view, (w) => showInteraction(w, event.view, event.name, event.interaction!, event.notation))
       return onView(ws, event.view, (w) => addView(w, event.view, event.name, event.copy))
     case 'viewRenamed':
       return renameView(ws, event.view, event.name)
@@ -422,6 +429,7 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return Array.isArray(event.sources) ? onView(ws, event.view, (w) => gatherSources(w, event.sources)) : ws
     default:
       if (isProfileEvent(event)) return applyProfileEvent(ws, event)
+      if (isTimingEvent(event)) return applyTimingEvent(ws, event)
       return isInteractionEvent(event) ? applyInteractionEvent(ws, event) : ws
   }
 }
@@ -517,7 +525,7 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     case 'objectAdded':
       return `Added ${KIND[event.kind]} "${event.name.trim()}"`
     case 'viewAdded':
-      return `Added the ${event.interaction === undefined ? 'view' : 'communication diagram'} "${event.name.trim()}"`
+      return `Added the ${event.interaction === undefined ? 'view' : (INTERACTION_DIAGRAM[event.notation ?? 'umlCommunication'] ?? 'view')} "${event.name.trim()}"`
     case 'viewRenamed':
       return `Renamed the ${viewWord(event.view)} ${viewName(event.view)} to "${event.name.trim()}"`
     case 'viewRemoved':
@@ -702,6 +710,7 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     }
     default:
       if (isProfileEvent(event)) return describeProfileEvent(before, event)
+      if (isTimingEvent(event)) return describeTimingEvent(before, event)
       return isInteractionEvent(event) ? describeInteractionEvent(before, event) : 'Changed the workspace'
   }
 }

@@ -1,5 +1,8 @@
-// A UML interaction (UML 2.5.1, ch. 17): what a sequence diagram (J107) and a communication diagram
-// (J112) show. It is the workspace's, by an id (`Workspace.interactions`, interactions.ts), and a
+import { isTime, keptTiming, timingByIds, timingProblem } from './timing'
+import type { StateChange, TimeConstraint } from './timing'
+
+// A UML interaction (UML 2.5.1, ch. 17): what a sequence diagram (J107), a communication diagram
+// (J112) and a timing diagram (J115, timing.ts) show. It is the workspace's, by an id (`Workspace.interactions`, interactions.ts), and a
 // view shows it by naming that id: its lifelines are cards of each such view, so a box stays a
 // box; its messages and combined fragments say what happens, top to bottom.
 //
@@ -38,6 +41,8 @@ export type InteractionOperator = (typeof INTERACTION_OPERATORS)[number]
 /** One participant: a card of the view, by its box's id. */
 export interface Lifeline {
   object: string
+  /** On a timing diagram (J115): its band drawn as a value lifeline; absent, as a state line. */
+  timeline?: 'value'
 }
 
 export interface Message {
@@ -53,6 +58,8 @@ export interface Message {
   operation?: string
   /** A connection of the model it goes along, which a UML message may have and a step of a C4 flow must. */
   connection?: string
+  /** When it is sent, on a timing diagram's time axis (J115); absent, it stands at its row there. */
+  at?: number
 }
 
 /** One operand of a combined fragment: its guard ("[paid]"), and what happens in it, in order. */
@@ -86,6 +93,10 @@ export type InteractionFragment = Message | CombinedFragment
 export interface Interaction {
   lifelines: Lifeline[]
   fragments: InteractionFragment[]
+  /** What a timing diagram (J115) adds: at a time, a lifeline enters a state; in the order of time. */
+  stateChanges?: StateChange[]
+  /** A timing diagram's duration and time constraints (J115). */
+  timeConstraints?: TimeConstraint[]
 }
 
 export function isMessage(fragment: InteractionFragment): fragment is Message {
@@ -195,15 +206,27 @@ export interface MessageInput {
   text: string
   operation?: string
   connection?: string
+  /** When it is sent, on a timing diagram (J115). */
+  at?: number
 }
 
 /** A message tidied: text without spaces around, nothing empty kept. Undefined when it is not one. */
 function tidyMessage(id: string, input: MessageInput): Message | undefined {
   const text = input.text.trim()
   if (!(MESSAGE_KINDS as readonly string[]).includes(input.kind) || text === '') return undefined
+  if (input.at !== undefined && !isTime(input.at)) return undefined
   const operation = input.operation?.trim()
   const connection = input.connection?.trim()
-  return { id, kind: input.kind, from: input.from, to: input.to, text, ...(operation && { operation }), ...(connection && { connection }) }
+  return {
+    id,
+    kind: input.kind,
+    from: input.from,
+    to: input.to,
+    text,
+    ...(operation && { operation }),
+    ...(connection && { connection }),
+    ...(input.at !== undefined && { at: input.at }),
+  }
 }
 
 /**
@@ -250,6 +273,7 @@ export function editMessage(interaction: Interaction, id: string, changes: Messa
     text: changes.text ?? old.text,
     operation: changes.operation ?? old.operation,
     connection: changes.connection ?? old.connection,
+    at: changes.at ?? old.at,
   })
   if (!changed || !hasLifeline(interaction, changed.from) || !hasLifeline(interaction, changed.to)) return interaction
   if (JSON.stringify(changed) === JSON.stringify(old)) return interaction
@@ -402,7 +426,8 @@ export function keptInteraction(interaction: Interaction, cards: readonly string
     }
     return f
   })
-  return changed ? { lifelines, fragments } : interaction
+  // A timing diagram's state changes and constraints (J115) go with their lifelines.
+  return keptTiming(changed ? { ...interaction, lifelines, fragments } : interaction, stays)
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -418,6 +443,7 @@ export function interactionProblem(value: unknown, lifelines: ReadonlySet<string
   const objects = new Set<string>()
   for (const lifeline of value.lifelines as unknown[]) {
     if (!isObject(lifeline) || typeof lifeline.object !== 'string') return 'has an invalid lifeline'
+    if (lifeline.timeline !== undefined && lifeline.timeline !== 'value') return `has a lifeline drawn in an unknown way: ${lifeline.object}`
     if (!lifelines.has(lifeline.object)) return `has a lifeline that is no card of it: ${lifeline.object}`
     if (objects.has(lifeline.object)) return `has two lifelines of ${lifeline.object}`
     objects.add(lifeline.object)
@@ -435,6 +461,7 @@ export function interactionProblem(value: unknown, lifelines: ReadonlySet<string
         if (!isText(f.text)) return `has a message without text: ${f.id}`
         if (f.operation !== undefined && !isText(f.operation)) return `has a message with an invalid operation: ${f.id}`
         if (f.connection !== undefined && !isText(f.connection)) return `has a message with an invalid connection: ${f.id}`
+        if (f.at !== undefined && !isTime(f.at)) return `has a message at an invalid time: ${f.id}`
         continue
       }
       if (!(INTERACTION_OPERATORS as readonly unknown[]).includes(f.operator)) return `has a fragment with an unknown operator: ${String(f.operator)}`
@@ -453,7 +480,7 @@ export function interactionProblem(value: unknown, lifelines: ReadonlySet<string
     }
     return undefined
   }
-  return check(value.fragments)
+  return check(value.fragments) ?? timingProblem(value, objects)
 }
 
 /** The interaction with its lifelines named otherwise (`idOf`): for a diagram, whose elements have their own ids. */
@@ -464,5 +491,9 @@ export function interactionByIds(interaction: Interaction, idOf: (id: string) =>
         ? { ...item, from: idOf(item.from), to: idOf(item.to) }
         : { ...item, operands: item.operands.map((operand) => ({ ...operand, fragments: renamed(operand.fragments) })), ...(item.covers && { covers: item.covers.map(idOf) }) },
     )
-  return { lifelines: interaction.lifelines.map((lifeline) => ({ object: idOf(lifeline.object) })), fragments: renamed(interaction.fragments) }
+  return {
+    lifelines: interaction.lifelines.map((lifeline) => ({ ...lifeline, object: idOf(lifeline.object) })),
+    fragments: renamed(interaction.fragments),
+    ...timingByIds(interaction, idOf),
+  }
 }

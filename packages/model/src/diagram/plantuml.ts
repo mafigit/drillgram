@@ -14,6 +14,7 @@ import { plantumlText } from '../uml/plantumlText'
 import { plantumlDeploymentDiagram } from '../uml/plantumlDeployment'
 import { plantumlPackageDiagram } from '../uml/plantumlPackage'
 import { plantumlObjectDiagram } from '../uml/plantumlObject'
+import { plantumlTimingDiagram } from '../uml/plantumlTiming'
 
 // PlantUML (plantuml.com), written only: a view drawn in a UML notation is written in that
 // notation's PlantUML. Each notation has its writer, which gives the lines between `@startuml`
@@ -41,6 +42,7 @@ export const PLANTUML_WRITERS: Partial<Record<ViewNotation, PlantUmlWriter>> = {
   umlDeployment: plantumlDeploymentDiagram,
   umlPackage: plantumlPackageDiagram,
   umlObject: plantumlObjectDiagram,
+  umlTiming: plantumlTimingDiagram,
 }
 
 /** Whether a view drawn in this notation is written in PlantUML. */

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowDownIcon, ArrowUpIcon, ChevronUpIcon, NetworkIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
-import { INTERACTION_OPERATORS, MESSAGE_KINDS, MESSAGE_KIND_LABEL } from '@drillgram/model'
-import type { InteractionOperator, MessageKind } from '@drillgram/model'
+import { ActivityIcon, ArrowDownIcon, ArrowUpIcon, ChevronUpIcon, NetworkIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
+import { INTERACTION_DIAGRAM, INTERACTION_NOTATIONS, INTERACTION_OPERATORS, MESSAGE_KINDS, MESSAGE_KIND_LABEL } from '@drillgram/model'
+import type { InteractionNotation, InteractionOperator, MessageKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -13,6 +13,8 @@ import { Input } from '@/components/ui/input'
 // change of the workspace (the editor dispatches it), so undo and the history know it. The
 // canvas does the same by hand: drag a message or a lifeline, select one and press Delete.
 // On a communication diagram (J112) the same list says each message by its number by nesting.
+// On a timing diagram (J115) a message is sent at a time, and its state changes and constraints
+// (TimingPanel.vue, in the slot) come first.
 
 export interface ShownMessage {
   id: string
@@ -28,6 +30,8 @@ export interface ShownMessage {
   within?: string
   /** On a communication diagram (J112): its number by nesting, "1.1", said instead of its row. */
   label?: string
+  /** When it is sent, on a timing diagram (J115). */
+  at?: number
 }
 
 export interface ShownFragment {
@@ -44,21 +48,21 @@ const props = defineProps<{
   fragments: ShownFragment[]
   /** The operations of each lifeline's class, by its id: what a message to it can call. */
   operations: Record<string, string[]>
-  /** The interaction is drawn as a communication diagram (J112), not as a sequence diagram. */
-  communication?: boolean
+  /** How the open view draws the interaction: a sequence diagram (J107), a communication diagram (J112), a timing diagram (J115). */
+  drawing?: InteractionNotation
   /** Looked at, not changed (J66). */
   locked?: boolean
 }>()
 const emit = defineEmits<{
-  add: [message: { kind: MessageKind; from: string; to: string; text: string; operation?: string }]
-  edit: [id: string, changes: { kind: MessageKind; from: string; to: string; text: string; operation: string }]
+  add: [message: { kind: MessageKind; from: string; to: string; text: string; operation?: string; at?: number }]
+  edit: [id: string, changes: { kind: MessageKind; from: string; to: string; text: string; operation: string; at?: number }]
   move: [id: string, position: number]
   remove: [id: string]
   addFragment: [operator: InteractionOperator, operands: { guard?: string; messages: string[] }[], text?: string]
   editFragment: [id: string, guards: string[]]
   removeFragment: [id: string]
-  /** Draw the interaction again as a communication diagram (J112), a view of this name. */
-  communicationDiagram: [name: string]
+  /** Draw the interaction again in another notation (a communication diagram, J112; a timing diagram, J115), a view of this name. */
+  drawAgain: [notation: InteractionNotation, name: string]
 }>()
 
 const OPERATOR_HELP: Record<InteractionOperator, string> = {
@@ -77,6 +81,11 @@ const to = ref('')
 const kind = ref<MessageKind>('sync')
 const text = ref('')
 const operation = ref('')
+/** On a timing diagram (J115): when it is sent; empty, at its row. */
+const at = ref<number | ''>('')
+const timed = computed(() => props.drawing === 'umlTiming')
+/** A time as a field gives it: a number, 0 or more, else none. */
+const time = (value: number | string | undefined) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined)
 const textField = ref<InstanceType<typeof Input>>()
 watch(
   () => props.lifelines.map((l) => l.id).join(' '),
@@ -91,7 +100,8 @@ watch(to, () => (operation.value = ''))
 
 function add() {
   if (from.value === '' || to.value === '' || text.value.trim() === '') return
-  emit('add', { kind: kind.value, from: from.value, to: to.value, text: text.value, ...(operation.value && { operation: operation.value }) })
+  const sent = timed.value ? time(at.value) : undefined
+  emit('add', { kind: kind.value, from: from.value, to: to.value, text: text.value, ...(operation.value && { operation: operation.value }), ...(sent !== undefined && { at: sent }) })
   text.value = ''
   operation.value = ''
 }
@@ -113,14 +123,15 @@ function callOperation() {
 
 // Changing a message, in its place in the list.
 const editing = ref<string>()
-const edited = ref({ kind: 'sync' as MessageKind, from: '', to: '', text: '', operation: '' })
+const edited = ref({ kind: 'sync' as MessageKind, from: '', to: '', text: '', operation: '', at: '' as number | '' })
 function startEditing(message: ShownMessage) {
   editing.value = message.id
-  edited.value = { kind: message.kind, from: message.from, to: message.to, text: message.text, operation: message.operation ?? '' }
+  edited.value = { kind: message.kind, from: message.from, to: message.to, text: message.text, operation: message.operation ?? '', at: message.at ?? '' }
 }
 function saveEditing() {
   if (editing.value === undefined || edited.value.text.trim() === '') return
-  emit('edit', editing.value, { ...edited.value })
+  const { at: sent, ...changes } = edited.value
+  emit('edit', editing.value, { ...changes, ...(time(sent) !== undefined && { at: time(sent) }) })
   editing.value = undefined
 }
 
@@ -153,15 +164,25 @@ function saveFragment() {
   editingFragment.value = undefined
 }
 
-// Drawing the interaction again as a communication diagram (J112): a view of its own, by a name.
-const drawing = ref(false)
+// Drawing the interaction again in another notation: a view of its own, by a name; each drawing
+// but the open one and the sequence diagram it starts from (J112, J115).
+const drawings = computed(() => INTERACTION_NOTATIONS.filter((notation) => notation !== 'umlSequence' && notation !== (props.drawing ?? 'umlSequence')))
+const DRAWING_ICON = { umlSequence: NetworkIcon, umlCommunication: NetworkIcon, umlTiming: ActivityIcon } as const
+const DRAWING_HELP: Record<InteractionNotation, string> = {
+  umlSequence: 'Draw this interaction again with its lifelines side by side, in a view of its own',
+  umlCommunication: 'Draw this interaction again as boxes and numbered links, in a view of its own',
+  umlTiming: 'Draw this interaction again as bands along a time axis, in a view of its own',
+}
+const drawingAs = ref<InteractionNotation>()
 const drawingName = ref('')
-function drawAsCommunication() {
-  if (drawingName.value.trim() === '') return
-  emit('communicationDiagram', drawingName.value)
-  drawing.value = false
+function drawAgain() {
+  if (drawingAs.value === undefined || drawingName.value.trim() === '') return
+  emit('drawAgain', drawingAs.value, drawingName.value)
+  drawingAs.value = undefined
   drawingName.value = ''
 }
+/** What the list is called: "Sequence", "Communication", "Timing". */
+const PANEL: Record<InteractionNotation, string> = { umlSequence: 'Sequence', umlCommunication: 'Communication', umlTiming: 'Timing' }
 
 /** Folded, the list leaves the canvas to the diagram (on a phone above all). */
 const folded = ref(false)
@@ -169,7 +190,7 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
 </script>
 
 <template>
-  <aside :aria-label="communication ? 'Communication' : 'Sequence'" class="bg-popover/90 flex w-80 flex-col gap-2 rounded-2xl border p-3 text-sm shadow-lg backdrop-blur">
+  <aside :aria-label="PANEL[drawing ?? 'umlSequence']" class="bg-popover/90 flex w-80 flex-col gap-2 rounded-2xl border p-3 text-sm shadow-lg backdrop-blur">
     <h3 class="font-semibold">
       <button
         type="button"
@@ -185,6 +206,8 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
     </h3>
 
     <div v-show="!folded" id="interaction-body" class="flex flex-col gap-2">
+      <!-- What a drawing adds of its own: a timing diagram's state changes and constraints (J115). -->
+      <slot />
       <p v-if="lifelines.length === 0" class="text-muted-foreground">No lifelines yet. Add a box to this diagram: each box is a lifeline.</p>
       <p v-else-if="messages.length === 0" class="text-muted-foreground">No messages yet. Add one below, or draw from lifeline to lifeline.</p>
       <ol v-else aria-label="Messages" class="-mx-1 flex max-h-60 shrink-0 flex-col gap-0.5 overflow-y-auto">
@@ -212,6 +235,7 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
               <option v-for="op in operations[edited.to]" :key="op" :value="op">{{ op }}</option>
             </select>
             <Input v-model="edited.text" aria-label="Message text" autocomplete="off" class="h-8" autofocus />
+            <Input v-if="timed" v-model.number="edited.at" type="number" min="0" step="any" aria-label="At" placeholder="At its row" class="h-8" />
             <div class="flex gap-1.5">
               <Button type="submit" size="sm" :disabled="edited.text.trim() === ''">Save message</Button>
               <Button type="button" size="sm" variant="ghost" @click="editing = undefined">Cancel</Button>
@@ -224,7 +248,7 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
                 {{ message.text }}
               </p>
               <p class="text-muted-foreground text-xs">
-                {{ message.ends }} · {{ MESSAGE_KIND_LABEL[message.kind] }}<template v-if="message.within"> · {{ message.within }}</template>
+                {{ message.ends }} · {{ MESSAGE_KIND_LABEL[message.kind] }}<template v-if="message.within"> · {{ message.within }}</template><template v-if="timed && message.at !== undefined"> · at {{ message.at }}</template>
               </p>
             </div>
             <div v-if="!locked" class="flex shrink-0 items-center">
@@ -276,6 +300,7 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
           <option v-for="op in operations[to]" :key="op" :value="op">{{ op }}</option>
         </select>
         <Input ref="textField" v-model="text" aria-label="Message text" placeholder="What it says: placeOrder()" autocomplete="off" class="h-8" />
+        <Input v-if="timed" v-model.number="at" type="number" min="0" step="any" aria-label="At" placeholder="At: when it is sent (else at its row)" class="h-8" />
         <Button type="submit" size="sm" :disabled="from === '' || to === '' || text.trim() === ''">Add message</Button>
       </form>
 
@@ -356,19 +381,27 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
         <Button type="submit" size="sm" :disabled="!canAddFragment">Add fragment</Button>
       </form>
 
-      <!-- The same interaction as boxes and numbered links (J112): a view of its own beside this one. -->
-      <div v-if="!locked && !communication" class="flex flex-col border-t pt-2">
-        <Button v-if="!drawing" type="button" size="sm" variant="outline" title="Draw this interaction again as boxes and numbered links, in a view of its own" @click="drawing = true">
-          <NetworkIcon aria-hidden="true" />
-          New communication diagram
-        </Button>
-        <form v-else aria-label="New communication diagram" class="flex flex-col gap-1.5" @submit.prevent="drawAsCommunication" @keydown.esc="drawing = false">
-          <Input v-model="drawingName" aria-label="Title" placeholder="Checkout links, …" autocomplete="off" class="h-8" autofocus />
-          <div class="flex gap-1.5">
-            <Button type="submit" size="sm" :disabled="drawingName.trim() === ''">Add communication diagram</Button>
-            <Button type="button" size="sm" variant="ghost" @click="drawing = false">Cancel</Button>
-          </div>
-        </form>
+      <!-- The same interaction drawn again: as boxes and numbered links (J112), as bands along a time axis (J115). -->
+      <div v-if="!locked" class="flex flex-col gap-1.5 border-t pt-2">
+        <template v-for="notation in drawings" :key="notation">
+          <form
+            v-if="drawingAs === notation"
+            :aria-label="`New ${INTERACTION_DIAGRAM[notation]}`"
+            class="flex flex-col gap-1.5"
+            @submit.prevent="drawAgain"
+            @keydown.esc="drawingAs = undefined"
+          >
+            <Input v-model="drawingName" aria-label="Title" placeholder="Checkout links, …" autocomplete="off" class="h-8" autofocus />
+            <div class="flex gap-1.5">
+              <Button type="submit" size="sm" :disabled="drawingName.trim() === ''">Add {{ INTERACTION_DIAGRAM[notation] }}</Button>
+              <Button type="button" size="sm" variant="ghost" @click="drawingAs = undefined">Cancel</Button>
+            </div>
+          </form>
+          <Button v-else type="button" size="sm" variant="outline" :title="DRAWING_HELP[notation]" @click="(drawingAs = notation), (drawingName = '')">
+            <component :is="DRAWING_ICON[notation]" aria-hidden="true" />
+            New {{ INTERACTION_DIAGRAM[notation] }}
+          </Button>
+        </template>
       </div>
     </div>
   </aside>

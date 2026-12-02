@@ -48,10 +48,10 @@ export type InteractionEvent =
   /** A message put at another row, 0 the first: it joins the operand of the message it lands on. */
   | { type: 'messageMoved'; view: string; message: string; position: number }
   | { type: 'messageRemoved'; view: string; message: string }
-  /** A combined fragment around messages: each operand its guard and its messages. A `ref` names an interaction in `text`. */
-  | { type: 'fragmentAdded'; view: string; operator: InteractionOperator; operands: { guard?: string; messages: string[] }[]; text?: string; covers?: string[] }
-  /** A fragment's operator, the guards of its operands in order (`''` takes one away), its text, the lifelines it covers. */
-  | { type: 'fragmentEdited'; view: string; fragment: string; operator?: InteractionOperator; guards?: string[]; text?: string; covers?: string[] }
+  /** A combined fragment around messages: each operand its guard and its messages. A `ref` names an interaction in `text`, and by its id in `interaction` (J116). */
+  | { type: 'fragmentAdded'; view: string; operator: InteractionOperator; operands: { guard?: string; messages: string[] }[]; text?: string; covers?: string[]; interaction?: string }
+  /** A fragment's operator, the guards of its operands in order (`''` takes one away), its text, the lifelines it covers, a `ref`'s interaction (`''` takes it away). */
+  | { type: 'fragmentEdited'; view: string; fragment: string; operator?: InteractionOperator; guards?: string[]; text?: string; covers?: string[]; interaction?: string }
   /** A combined fragment deleted: its messages stay where they were. */
   | { type: 'fragmentRemoved'; view: string; fragment: string }
 
@@ -99,9 +99,9 @@ export function applyInteractionEvent(ws: Workspace, event: InteractionEvent): W
       return onInteraction(ws, event.view, (i) => removeMessage(i, event.message))
     case 'fragmentAdded':
       if (!Array.isArray(event.operands) || event.operands.some((operand) => !Array.isArray(operand?.messages))) return ws
-      return onInteraction(ws, event.view, (i) => addFragment(i, event.operator, event.operands, { text: event.text, covers: event.covers }))
+      return onInteraction(ws, event.view, (i) => addFragment(i, event.operator, event.operands, { text: event.text, covers: event.covers, interaction: event.interaction }))
     case 'fragmentEdited':
-      return onInteraction(ws, event.view, (i) => editFragment(i, event.fragment, { operator: event.operator, guards: event.guards, text: event.text, covers: event.covers }))
+      return onInteraction(ws, event.view, (i) => editFragment(i, event.fragment, { operator: event.operator, guards: event.guards, text: event.text, covers: event.covers, interaction: event.interaction }))
     case 'fragmentRemoved':
       return onInteraction(ws, event.view, (i) => removeFragment(i, event.fragment))
   }

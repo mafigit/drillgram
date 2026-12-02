@@ -126,6 +126,12 @@ export const UML_METACLASS_GENERALS: Readonly<Record<string, readonly string[]>>
   PackageMerge: ['DirectedRelationship'],
   InstanceSpecification: ['DeploymentTarget', 'PackageableElement', 'DeployedArtifact'],
   ProfileApplication: ['DirectedRelationship'],
+  // The interaction overview (J116): an interaction use is a fragment of an interaction, an
+  // interaction a behaviour (a class) and a fragment too.
+  InteractionFragment: ['NamedElement'],
+  InteractionUse: ['InteractionFragment'],
+  Behavior: ['Class'],
+  Interaction: ['Behavior', 'InteractionFragment'],
 }
 
 /** Whether a name is a metaclass of UML a stereotype may extend. */

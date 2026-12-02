@@ -26,10 +26,11 @@ export const xmiUnmappedMapper: XmiMapper = {
       const uml = element.uml
       const node = xmiClassifier(context, element, 'Class')
       // A port's or a part's type and multiplicity (J109; the interfaces are xmiClassifier's), an
-      // object's classifier and its slots (J110), each as it is kept.
+      // object's classifier and its slots (J110), the interaction an interaction overview's node names
+      // (J116), each as it is kept.
       return {
         ...node,
-        drillgram: { metaclass: uml?.metaclass, kind: uml?.kind, classifier: uml?.classifier, type: uml?.type, multiplicity: uml?.multiplicity },
+        drillgram: { metaclass: uml?.metaclass, kind: uml?.kind, classifier: uml?.classifier, type: uml?.type, multiplicity: uml?.multiplicity, interaction: uml?.interaction },
         drillgramParts: [...(node.drillgramParts ?? []), ...(uml?.slots ?? []).map((slot): XmiNode => ({ tag: 'slot', attributes: { feature: slot.feature, value: slot.value } }))],
       }
     }),

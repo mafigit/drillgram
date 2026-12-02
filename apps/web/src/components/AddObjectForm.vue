@@ -32,6 +32,8 @@ const props = defineProps<{
    * object can be an instance of, and the slots its class gives it.
    */
   classes?: readonly { name: string; attributes: readonly string[] }[]
+  /** The interactions of the workspace by the names of their sequence diagrams (J116): what an interaction overview's node can name. */
+  interactions?: readonly { id: string; name: string }[]
 }>()
 const name = defineModel<string>('name', { required: true })
 const details = defineModel<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm }>('details', {
@@ -262,6 +264,11 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
         <input v-model="uml.type" aria-label="Type" placeholder="Type, e.g. Engine" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
         <input v-model="uml.multiplicity" aria-label="Multiplicity" placeholder="1..*" autocomplete="off" class="border-input bg-background h-8 w-20 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
       </div>
+      <!-- A node of an interaction overview (J116): the interaction it stands for, or a new one made when it is opened. -->
+      <select v-if="elementHas(uml.metaclass, 'interaction')" v-model="uml.interaction" aria-label="Interaction" class="form-select h-8">
+        <option :value="undefined">A new one, made when it is opened</option>
+        <option v-for="known in interactions ?? []" :key="known.id" :value="known.id">{{ known.name }}</option>
+      </select>
       <template v-if="elementHas(uml.metaclass, 'provided')">
         <input v-model="uml.provided" aria-label="Provided interfaces" placeholder="Provided interfaces, e.g. IOrders" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
         <input v-model="uml.required" aria-label="Required interfaces" placeholder="Required interfaces, e.g. IPayments" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />

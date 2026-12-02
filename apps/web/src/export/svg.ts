@@ -10,6 +10,7 @@ import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from '../components/canvas/umlForm'
 import { ARTIFACT_SIGN } from '../components/canvas/structureShapes'
 import { RAKE, activityKeyParts, activitySign } from '../components/canvas/activityNodes'
+import { frameTag, interactionNodeKeyParts } from '../components/canvas/interactionNodes'
 import { COMPONENT_ICON, assemblySign, interfaceSigns, structureKeyParts } from '../components/canvas/componentNodes'
 import { COLOURS } from './palette'
 import { interactionBoxes, interactionSvg } from './interactionSvg'
@@ -501,6 +502,19 @@ function activityCard(shown: SceneCard, node: 'ObjectNode' | 'CallBehaviorAction
 }
 
 /**
+ * A node of an interaction overview (J116): a frame of square corners with UML's pentagon in its
+ * top left corner, "ref" or "sd" in it, as the canvas draws it (ObjectNode.vue). An inline
+ * interaction's messages are the canvas's only.
+ */
+function interactionCard(shown: SceneCard, tag: string, options: SvgOptions): string {
+  const drawn = card({ ...shown, uml: undefined }, options).replace(`rx="${CARD.radius}"`, 'rx="0"')
+  const ink = COLOURS.foreground
+  const width = options.measure(tag, FONT.end) + 18
+  const pentagon = `<path d="M${n(shown.x)} ${n(shown.y + 16)}H${n(shown.x + width - 6)}L${n(shown.x + width)} ${n(shown.y + 10)}V${n(shown.y)}" fill="none" stroke="${ink}"/>`
+  return `<g data-interaction-node="${escapeXml(shown.uml!.metaclass)}">${drawn}${pentagon}${text({ x: shown.x + 6, y: shown.y + 8, text: tag, font: FONT.end, size: 11, weight: 600, fill: ink, anchor: 'start' })}</g>`
+}
+
+/**
  * A UML port (J109): a small square on its box's border, its name beside it away from the box, as
  * the canvas draws it (ObjectNode.vue).
  */
@@ -560,6 +574,7 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
   // A control node of a UML activity (J106) is its sign alone; another node a card, as any.
   if (card.uml && !card.shape && isControlNode(card.uml.metaclass)) return controlNode(card, card.uml.metaclass)
   if (card.uml?.metaclass === 'ObjectNode' || card.uml?.metaclass === 'CallBehaviorAction') return activityCard(card, card.uml.metaclass, options)
+  if (!card.shape && frameTag(card.uml?.metaclass)) return interactionCard(card, frameTag(card.uml?.metaclass)!, options)
   if (card.kind === 'code') return codeCard(card, options)
   if (card.shape === 'table') return tableCard(card, options)
   const { measure } = options
@@ -912,6 +927,13 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
       return [
         `<g transform="translate(${n(x)} ${n(y + 3)})" stroke="${muted}" stroke-width="1.2">`,
         ...activityKeyParts(sign.node).map((part) => `<path d="${part.d}" fill="${part.fill === 'line' ? muted : 'none'}"/>`),
+        '</g>',
+      ].join('')
+    // An interaction overview (J116): a node's frame with its pentagon.
+    case 'umlInteractionNode':
+      return [
+        `<g transform="translate(${n(x)} ${n(y + 3)})" stroke="${muted}" stroke-width="1.2" fill="none">`,
+        ...interactionNodeKeyParts(sign.node).map((d) => `<path d="${d}"/>`),
         '</g>',
       ].join('')
     case 'umlFlow':

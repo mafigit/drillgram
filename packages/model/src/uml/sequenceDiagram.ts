@@ -3,6 +3,7 @@ import type { Diagram } from '../diagram/model'
 import { addObject, addView, isStickyNote, placeObject, placeableObjects, takeCardsOff } from '../diagram/workspace'
 import type { View, Workspace } from '../diagram/workspace'
 import { tidyUmlElement } from './model'
+import type { ViewNotation } from './model'
 import { addMessage, combinedFragments, emptyInteraction, interactionMessages, isMessage, keptInteraction } from './interaction'
 import type { Interaction, InteractionFragment, MessageInput, MessagePlace } from './interaction'
 import { nextInteractionId } from './interactions'
@@ -52,16 +53,17 @@ export function addInteraction(ws: Workspace, likeViewId: string, name: string, 
 
 /**
  * One more view of the box a view is about that shows an interaction that is there, drawn as a
- * communication diagram (J112): its lifelines come onto it as its cards, each at the next free
- * place. Refused for an interaction that is not there, and where a lifeline cannot stand.
+ * communication diagram (J112), or in the notation given (a sequence diagram, J116): its lifelines
+ * come onto it as its cards, each at the next free place. Refused for an interaction that is not
+ * there, and where a lifeline cannot stand.
  */
-export function showInteraction(ws: Workspace, likeViewId: string, name: string, interactionId: string): Workspace {
+export function showInteraction(ws: Workspace, likeViewId: string, name: string, interactionId: string, notation: ViewNotation = 'umlCommunication'): Workspace {
   const interaction = ws.interactions?.[interactionId]
   if (!interaction || !Object.hasOwn(ws.interactions!, interactionId)) return ws
   const added = addView(ws, likeViewId, name, false)
   if (added === ws) return ws
   const made = added.views.at(-1)!
-  let next = withView(added, { ...made, interaction: interactionId, notation: 'umlCommunication' })
+  let next = withView(added, { ...made, interaction: interactionId, notation })
   for (const lifeline of interaction.lifelines) {
     const placed = placeObject(next, made.id, lifeline.object)
     if (placed === next) return ws

@@ -92,6 +92,8 @@ the third (J104) the use case diagram.
 | On the canvas, beside it, in the picture | `canvas/InteractionLayer.vue`, `InteractionPanel.vue`, `export/interactionSvg.ts` |
 | The interactions of a workspace, by their ids: kept, moved out of an old view, checked | `uml/interactions.ts` |
 | A communication diagram (J112): which view is one, the numbers by nesting, its lines; its PlantUML | `uml/communication.ts`, `uml/plantumlCommunication.ts` |
+| An interaction overview (J116): its nodes, the view that draws an interaction (`viewOfInteraction`); opening a node or a ref (`interactionOpened`, `interactionViewOf`); its PlantUML | `uml/interactionOverview.ts`, `uml/interactionOverviewEvents.ts`, `uml/plantumlInteractionOverview.ts` |
+| On the canvas: a node's frame and pentagon, an inline interaction's lines, the interactions a form or a ref offers | `canvas/interactionNodes.ts`, `ObjectNode.vue` (`.is-uml-frame` in `main.css`), `AddObjectForm.vue`, `InteractionPanel.vue` |
 | A state machine's vertices, their signs and sizes, a transition's parts and label (J105) | `uml/state.ts` |
 | A view's state machine nested, its regions; the tree the text formats write | `uml/stateView.ts`, `uml/stateTree.ts` |
 | Mermaid `stateDiagram-v2` both ways; PlantUML's state diagram | `uml/mermaidState.ts`, `uml/plantumlState.ts` |
@@ -313,9 +315,9 @@ with a new interaction by `interactionAdded` (`create_interaction`, which answer
 
 For the slices that build on it, an interaction is addressed by its id: a timing diagram (UML
 13/15) is one more view of an interaction that puts its bands where `interactionLayout` puts the
-columns; an interaction overview (UML 14/15) gives its node the id of the interaction it names
-(`OPENS_AS` then opens it into a view of that interaction). An interaction no view shows stays,
-as a box on no view does: `create_view` with its `interaction_id` shows it again.
+columns; an interaction overview (UML 14/15, J116, below) gives its node the id of the interaction
+it names (`OPENS_AS` then opens it into a view of that interaction). An interaction no view shows
+stays, as a box on no view does: `create_view` with its `interaction_id` shows it again.
 
 ## The communication diagram (J112)
 
@@ -388,6 +390,53 @@ connection and two frame styles.
   branch) is a comment. Checked with PlantUML 1.2025.4.
 - **Mermaid writes a flowchart** (`uml/mermaidActivity.ts`): each node in Mermaid's shape for it,
   each frame a subgraph, guards on the arrows. The import reads it back as boxes, not as UML.
+
+## The interaction overview diagram (J116)
+
+UML 14/15 (issue #39): an activity (J106) whose nodes stand for interactions (UML 2.5.1, 17.10).
+The notation `umlInteractionOverview`, the library "UML interaction overview": an interaction
+use, an inline interaction, then the activity's control nodes (one list in
+`UML_LIBRARY_METACLASSES`; the form offers the control nodes under the activity's library, where
+they are first). The flows are the activity's `ControlFlow`, with their guards.
+
+- **A node names its interaction by its id.** `InteractionUse` and `Interaction`
+  (`UML_INTERACTION_NODES`, `uml/interactionOverview.ts`) are metaclasses of a box whose part is
+  `interaction` (`ELEMENT_PARTS`): the id of an interaction of the workspace
+  (`Workspace.interactions`), checked for its form only (`INTERACTION_ID`), as any part. The form
+  offers the interactions by the names of their sequence diagrams (`namedInteractions`), or none:
+  "A new one, made when it is opened".
+- **It opens onto a view of its interaction.** `OPENS_AS` gives both `umlSequence`, and
+  `opensOntoInteraction` (a metaclass with the part `interaction`) says such a box opens not onto
+  the view inside it but onto the first view that draws its interaction in that notation
+  (`interactionViewOf`, `viewOfInteraction`): `drillDown` gives that view, and nothing while there
+  is none. Then the editor (and `open_view`) makes one with `interactionOpened`, one event: a
+  view of that name beside a view that shows the interaction (where its lifelines stand), else
+  beside the overview, drawn by `showInteraction` in the notation given; a node that names no
+  interaction (or one that is not there) gets a new, empty interaction first, which it names from
+  then on. Opened again, the same view: opening twice is opening once.
+- **A ref fragment is the same concept.** `CombinedFragment.interaction` (a `ref`'s only) names
+  an interaction by its id beside the name in `text`; `interactionOpened` with `interaction`
+  opens it as a node opens. The list of fragments has its "Open"; the form of a ref offers the
+  other interactions.
+- **Drawn as UML frames.** A node is a card of square corners with UML's pentagon in its top left
+  corner: "ref" (an interaction use, its name in the middle), "sd" (an inline interaction, a line
+  per message of its interaction under its name, "Shop → Customer: refund()", which follows the
+  interaction: `inlineMessageLines`). The key says "Interaction use: ref, opens into its sequence
+  diagram" and "Inline interaction: sd, its messages in its frame"; the SVG draws the frame and
+  the pentagon, not an inline interaction's lines.
+- **PlantUML writes an activity** (`uml/plantumlInteractionOverview.ts`): PlantUML has no
+  interaction overview of its own, so `plantumlActivity.ts` writes it, each node a step that says
+  `ref` or `sd` before the interaction (`:ref Checkout;`). An inline interaction's messages are
+  not written. Checked with PlantUML 1.2026.10.
+- **XMI**: a node is what no slice maps yet (a `uml:Class`), its interaction's id in Drillgram's
+  extension; `UML_METACLASS_GENERALS` and the structural check know `InteractionUse`,
+  `Interaction`, `InteractionFragment` and `Behavior`.
+- **Agents**: `uml.interaction` on `add_box` and `edit_box` (an interaction that is not there is
+  refused, with the ones there are); `open_view` with `inside_box_id` opens a node as the editor
+  does; `interaction_id` on `add_fragment` and `edit_fragment`, given back by `read_diagram`.
+- **Not yet**: an inline interaction's lines in the SVG and in PlantUML; hints (a node that names
+  no interaction, a ref whose text is not its interaction's name); an XMI mapping of its own
+  (`uml:InteractionUse` with `refersTo`).
 
 ## The component diagram and the composite structure (J109)
 

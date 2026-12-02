@@ -62,6 +62,10 @@ import {
   deploymentDiagramOfView,
   diagramOfView,
   drillDown,
+  UML_INTERACTION_NODES,
+  interactionViewOf,
+  opensOntoInteraction,
+  viewOfInteraction,
   eventView,
   fitsOnView,
   groupFramesStayClear,
@@ -143,6 +147,7 @@ import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
 import { STRUCTURE_KEY_SIGNS } from './canvas/componentNodes'
 import type { StructureKeySign } from './canvas/componentNodes'
+import { inlineMessageLines, namedInteractions } from './canvas/interactionNodes'
 import { packLanes } from './canvas/lanes'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -520,6 +525,7 @@ const shownFragments = computed<ShownFragment[]>(() =>
     name: fragmentName(f),
     operator: f.operator,
     guards: f.operands.map((operand) => operand.guard),
+    ...(f.interaction !== undefined && { interaction: f.interaction }),
   })),
 )
 /** What a message to each lifeline can call: the operations of its box's class. */
@@ -649,9 +655,34 @@ const playedLine = computed(() => {
 
 /** Open an object: the diagram that looks inside it. Any box can be opened. */
 function open(objectId: string) {
+  // A node of an interaction overview (J116) opens onto a sequence diagram of its interaction,
+  // made the first time it is opened, as the view inside a box is.
+  const object = workspace.value.model.objects.find((o) => o.id === objectId)
+  if (object && opensOntoInteraction(object.uml) && interactionViewOf(workspace.value, objectId) === undefined && !locked.value) {
+    dispatch({ type: 'interactionOpened', view: viewId.value, object: objectId, name: object.name })
+  }
   const opened = drillDown(workspace.value, viewId.value, objectId)
   if (opened) router.push(viewPath(opened.viewId, ROOT_VIEW_ID))
+  else if (object && opensOntoInteraction(object.uml)) showError(`"${object.name}" has no sequence diagram yet: unlock the diagram to make one by opening it.`)
 }
+/** A ref fragment's interaction (J116) opened, as a node of an interaction overview opens: its sequence diagram, made when there is none. */
+function openInteraction(interaction: string, name: string) {
+  if (viewOfInteraction(workspace.value, interaction, 'umlSequence') === undefined && !locked.value) dispatch({ type: 'interactionOpened', view: viewId.value, interaction, name })
+  const shown = viewOfInteraction(workspace.value, interaction, 'umlSequence')
+  if (shown !== undefined) router.push(viewPath(shown, ROOT_VIEW_ID))
+  else showError(`"${name}" has no sequence diagram yet: unlock the diagram to make one by opening it.`)
+}
+/** The interactions a node or a ref fragment can name (J116), by the names of their sequence diagrams. */
+const interactionChoices = computed(() => namedInteractions(workspace.value))
+/** What a ref fragment of the open sequence diagram can name (J116): the other interactions. */
+const otherInteractions = computed(() => interactionChoices.value.filter((choice) => choice.id !== view.value.interaction))
+/** An inline interaction's messages (J116), a line each, by the names of the lifelines' boxes. */
+function inlineLinesOf(interaction: string | undefined): string[] {
+  const nameOf = (id: string) => workspace.value.model.objects.find((o) => o.id === id)?.name ?? id
+  return inlineMessageLines(interaction === undefined ? undefined : workspace.value.interactions?.[interaction], nameOf)
+}
+/** What the key says of an interaction overview (J116): the nodes that stand for an interaction there are. */
+const interactionNodesKey = computed(() => UML_INTERACTION_NODES.filter((node) => nodes.value.some((n) => !n.data.shape && n.data.uml?.metaclass === node)))
 
 // Adding a shape: pick it, then say what it is: its name, what it
 // does, its technology (containers and components) and whether it is ours (people and systems).
@@ -1519,6 +1550,8 @@ function rebuildNodes() {
         icons: object.icons ?? (object.kind === 'code' ? [languageIcon(object.technology)].filter((icon) => icon !== undefined) : []),
         stuckOn: stuckOn(object),
         ...(sideOf(object) && { portSide: sideOf(object) }),
+        // An inline interaction (J116): its interaction drawn small, a line per message.
+        ...(object.uml?.metaclass === 'Interaction' && { inlineMessages: inlineLinesOf(object.uml.interaction) }),
         ...(object.fill && { fill: object.fill }),
         // A perspective (J12) puts the box's tag of its group on the card.
         ...(perspectiveGroup.value && { perspective: badgeOf(object.id) }),
@@ -3484,6 +3517,7 @@ const diagramKey = computed((): DiagramKey => {
     ...(count && { instances: count }),
     uml: umlKey.value,
     ...(activityKey.value && { activity: activityKey.value }),
+    ...(interactionNodesKey.value.length > 0 && { interactionNodes: interactionNodesKey.value }),
     ...(structureKey.value.length > 0 && { structure: structureKey.value }),
     ...(perspectiveKey.value && { perspective: perspectiveKey.value }),
   }
@@ -4311,7 +4345,9 @@ const activityKey = computed(() => {
         @edit="(message: string, changes) => dispatch({ type: 'messageEdited', view: viewId, message, ...changes })"
         @move="(message: string, position: number) => dispatch({ type: 'messageMoved', view: viewId, message, position })"
         @remove="(message: string) => dispatch({ type: 'messageRemoved', view: viewId, message })"
-        @add-fragment="(operator, operands, text) => dispatch({ type: 'fragmentAdded', view: viewId, operator, operands, ...(text && { text }) })"
+        :interactions="otherInteractions"
+        @open-interaction="openInteraction"
+        @add-fragment="(operator, operands, text, interaction) => dispatch({ type: 'fragmentAdded', view: viewId, operator, operands, ...(text && { text }), ...(interaction && { interaction }) })"
         @edit-fragment="(fragment: string, guards: string[]) => dispatch({ type: 'fragmentEdited', view: viewId, fragment, guards })"
         @remove-fragment="(fragment: string) => dispatch({ type: 'fragmentRemoved', view: viewId, fragment })"
       />
@@ -4428,6 +4464,7 @@ const activityKey = computed(() => {
               v-model:details="newDetails"
               :kind="addingKind"
               :classes="umlClasses"
+              :interactions="interactionChoices"
               @add="commitAdding"
               @cancel="stopAdding"
             />
@@ -4452,6 +4489,7 @@ const activityKey = computed(() => {
               v-model:details="editDetails"
               :kind="editing.kind"
               :classes="umlClasses"
+              :interactions="interactionChoices"
               :linked="linkedFrom(workspace.model.objects.find((o) => o.id === editing!.id))"
               edit
               @add="commitEditing"
@@ -4540,6 +4578,7 @@ const activityKey = computed(() => {
           v-model:details="newDetails"
           :kind="addingKind"
           :classes="umlClasses"
+          :interactions="interactionChoices"
           @add="commitAdding"
           @cancel="stopAdding"
         />

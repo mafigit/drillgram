@@ -2,12 +2,13 @@ import type { Component } from 'vue'
 import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, NetworkIcon, ServerIcon, SquareIcon, UserIcon } from '@lucide/vue'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeTechnology } from './codeLanguages'
 import { BOX_SHAPES, UML_ACTIVITY_NODES, umlShape, vertexShape } from '@drillgram/model'
-import type { BoxShape, ElementKind, PseudostateKind, UmlClassifier, UmlMetaclass, ViewNotation } from '@drillgram/model'
+import type { BoxShape, ElementKind, PseudostateKind, UmlActivityNode, UmlClassifier, UmlInteractionNode, UmlMetaclass, ViewNotation } from '@drillgram/model'
 import { BASIC_SHAPES, DEPLOYMENT_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, STATE_SHAPES } from './shapes'
 import { CLASSIFIER_LABEL, VERTEX_LABEL } from './umlForm'
 import { ACTIVITY_NODE_ABOUT, ACTIVITY_NODE_LABEL } from './activityNodes'
 import { STRUCTURE_ABOUT, STRUCTURE_LABEL } from './structureShapes'
 import type { UmlShapeElement } from './structureShapes'
+import { INTERACTION_NODE_ABOUT, INTERACTION_NODE_LABEL } from './interactionNodes'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
   box: 'Box',
@@ -107,12 +108,16 @@ const UML_ABOUT: Record<UmlClassifier, string> = {
   Metaclass: 'An element of UML a stereotype extends, named as UML names it: Class',
 }
 
-/** A metaclass a UML library offers by its own name (the state machine's and the activity's have lists of their own). */
-export type UmlLibraryMetaclass = UmlClassifier | UmlShapeElement
+/**
+ * A metaclass a UML library offers by its own name (the state machine's and the activity's have
+ * lists of their own): an interaction overview (J116) offers the activity's control nodes beside
+ * its own nodes.
+ */
+export type UmlLibraryMetaclass = UmlClassifier | UmlShapeElement | UmlActivityNode | UmlInteractionNode
 
 /** The name the libraries and the form give each such metaclass. */
-export const UML_SHAPE_LABEL: Record<UmlLibraryMetaclass, string> = { ...CLASSIFIER_LABEL, ...STRUCTURE_LABEL }
-const UML_SHAPE_ABOUT: Record<UmlLibraryMetaclass, string> = { ...UML_ABOUT, ...STRUCTURE_ABOUT }
+export const UML_SHAPE_LABEL: Record<UmlLibraryMetaclass, string> = { ...CLASSIFIER_LABEL, ...STRUCTURE_LABEL, ...ACTIVITY_NODE_LABEL, ...INTERACTION_NODE_LABEL }
+const UML_SHAPE_ABOUT: Record<UmlLibraryMetaclass, string> = { ...UML_ABOUT, ...STRUCTURE_ABOUT, ...ACTIVITY_NODE_ABOUT, ...INTERACTION_NODE_ABOUT }
 
 /**
  * What each UML library offers, in its order: which tab shows which shape is said here and only
@@ -130,6 +135,8 @@ export const UML_LIBRARY_METACLASSES = {
   'UML deployment': ['Node', 'ExecutionEnvironment', 'Artifact'],
   // A profile diagram (UML 15/15): the profile, its stereotypes, the metaclasses they extend.
   'UML profile': ['Profile', 'Stereotype', 'Metaclass'],
+  // An interaction overview (J116): the nodes that stand for an interaction, then the activity's control nodes.
+  'UML interaction overview': ['InteractionUse', 'Interaction', 'InitialNode', 'ActivityFinalNode', 'FlowFinalNode', 'DecisionNode', 'MergeNode', 'ForkNode', 'JoinNode'],
 } as const satisfies Record<string, readonly UmlLibraryMetaclass[]>
 
 /**
@@ -176,6 +183,7 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   umlPackage: 'UML',
   umlObject: 'UML',
   umlProfile: 'UML profile',
+  umlInteractionOverview: 'UML interaction overview',
 }
 
 /** What each vertex of a state machine is for, in one line, for the shape picker (J105). */
@@ -202,7 +210,8 @@ const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[sh
  * C4's code level; the UML libraries what `UML_LIBRARY_METACLASSES` lists for each (UML the
  * classifiers of a class diagram and a use case diagram, packages and objects; UML component the
  * shapes of a component diagram and a composite structure; UML deployment the nodes and
- * artifacts; UML profile a profile, its stereotypes and the metaclasses they extend), UML state
+ * artifacts; UML profile a profile, its stereotypes and the metaclasses they extend; UML interaction
+ * overview its interaction uses and inline interactions with the activity's control nodes), UML state
  * the vertices of a state machine, UML activity the nodes of an activity; Network the devices of
  * a network drawing. They are all boxes: any of them stands anywhere, holds any other and can be
  * opened.
@@ -260,6 +269,7 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   umlLibrary('UML component', "A component diagram or composite structure: components, interfaces and parts; a box's ports are added on its card"),
   umlLibrary('UML deployment', 'A deployment diagram: nodes, execution environments and the artifacts deployed on them'),
   umlLibrary('UML profile', 'A profile diagram: a profile, its stereotypes and the metaclasses they extend'),
+  umlLibrary('UML interaction overview', 'An interaction overview: interaction uses and inline interactions, joined by the nodes that steer the flow'),
   {
     name: 'Network',
     about: 'The devices of a network: routers, switches, firewalls, servers',

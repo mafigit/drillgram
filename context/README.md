@@ -370,6 +370,14 @@ Project started 2026-11-03.
   added, changed or deleted in either view is in both. A workspace saved before loads with the
   interaction moved off its view. PlantUML writes boxes and numbered links. Agents: `create_view`
   with an `interaction_id`; `read_diagram` gives each message's `nested_number`.
+- UML interaction overview diagram (J116, 2026-12-02; UML 14/15, issue #39): an activity whose
+  nodes are interaction uses ("ref") and inline interactions ("sd", their messages a line each),
+  in the library "UML interaction overview" with the activity's control nodes. A node names an
+  interaction by its id (picked by its sequence diagram's name) and opens onto that sequence
+  diagram; one that names none gets a new interaction and sequence diagram the first time it is
+  opened. A `ref` fragment of a sequence diagram names and opens an interaction the same way.
+  PlantUML writes an activity with `:ref Checkout;` steps. Agents: `uml.interaction` on the box
+  tools, `open_view` on a node, `interaction_id` on the fragment tools.
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that
@@ -786,7 +794,7 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102 and J104 to J112 are real tests. J6,
+- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102, J104 to J112 and J116 are real tests. J6,
   J8, J10, J14 and J16 are still `test.fixme`; J103 has no catalogue entry and no test yet.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace

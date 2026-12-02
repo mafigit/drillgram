@@ -1,6 +1,6 @@
 import { DiagramFormatError } from '../diagram/model'
 import type { View, Workspace } from '../diagram/workspace'
-import { interactionProblem } from './interaction'
+import { INTERACTION_ID, interactionProblem } from './interaction'
 import type { Interaction } from './interaction'
 
 // The interactions of a workspace (J107, J112): model data, as the boxes are, each by an id of its
@@ -12,8 +12,8 @@ import type { Interaction } from './interaction'
 //
 // Pure: what is kept and what is well formed. `sequenceDiagram.ts` puts an interaction on views.
 
-/** How an interaction's id looks: `interaction-1`. */
-export const INTERACTION_ID = /^[A-Za-z0-9_-]+$/
+/** How an interaction's id looks: `interaction-1` (interaction.ts, where a ref fragment names one by it too). */
+export { INTERACTION_ID } from './interaction'
 
 /** The id of an interaction to add: past every number one has, so that an id is not given twice. */
 export function nextInteractionId(interactions: Readonly<Record<string, unknown>> | undefined): string {

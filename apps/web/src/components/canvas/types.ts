@@ -27,6 +27,8 @@ export type ObjectNode = Node<
     stuckOn?: string
     /** A UML port stuck on its box (J109): the side of the box's border it stands on, which its name and interfaces face away from. */
     portSide?: BorderSide
+    /** An inline interaction of an interaction overview (J116): its interaction's messages, a line each ("Shop → Customer: refund()"). */
+    inlineMessages?: string[]
     /** The colour the card is filled with; none: the theme's card (a sticky note: yellow). */
     fill?: FillColour
     /** A deployment node's instance count, without the "x" (J84). */

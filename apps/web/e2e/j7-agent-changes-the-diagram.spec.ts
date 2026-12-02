@@ -1537,3 +1537,64 @@ test('J7 An agent defines a stereotype in a profile, applies it to a class with 
     await client.close()
   }
 })
+
+test('J7 An agent draws a UML interaction overview: interaction uses behind a decision open into their sequence diagrams, a ref names one too', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const checkout = await call('create_interaction', { name: 'Checkout' })
+    const process = await call('create_view', { name: 'Order process' })
+    await call('open_view', { view_id: process.id })
+    await call('set_view_notation', { notation: 'umlInteractionOverview' })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML interaction overview diagram')
+    const start = await call('add_box', { name: 'Start', uml: { metaclass: 'InitialNode' } })
+    const paid = await call('add_box', { name: 'Paid?', uml: { metaclass: 'DecisionNode' } })
+    // A node names the interaction it stands for by its ID; one that names none gets one when it is opened.
+    const use = await call('add_box', { name: 'Checkout', uml: { metaclass: 'InteractionUse', interaction: checkout.interaction_id } })
+    const refund = await call('add_box', { name: 'Refund', uml: { metaclass: 'InteractionUse' } })
+    await expect(editor.interactionNode('Checkout')).toHaveAttribute('data-node', 'InteractionUse')
+    const nothing = await client.callTool({ name: 'add_box', arguments: { name: 'Nothing', uml: { metaclass: 'InteractionUse', interaction: 'nothing' } } })
+    expect(nothing.isError).toBe(true)
+    expect(JSON.stringify(nothing.content)).toContain(checkout.interaction_id)
+    await call('add_relationship', { from: start.id, to: paid.id, uml: { metaclass: 'ControlFlow' } })
+    await call('add_relationship', { from: paid.id, to: use.id, uml: { metaclass: 'ControlFlow', guard: 'paid' } })
+    await call('add_relationship', { from: paid.id, to: refund.id, uml: { metaclass: 'ControlFlow', guard: 'else' } })
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlInteractionOverview',
+      boxes: expect.arrayContaining([expect.objectContaining({ id: use.id, uml: { metaclass: 'InteractionUse', interaction: checkout.interaction_id } })]),
+    })
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml.text).toContain('if (Paid?) then ([paid])\n  :ref Checkout;')
+
+    // Opening one shows its sequence diagram: the one there is.
+    const opened = await call('open_view', { inside_box_id: use.id })
+    expect(opened).toMatchObject({ view: { id: checkout.id, kind: 'interaction', notation: 'umlSequence', interaction_id: checkout.interaction_id } })
+    await expect(page.getByRole('complementary', { name: 'Sequence' })).toBeVisible()
+    // One that names none gets a new interaction and its sequence diagram, under its name.
+    await call('open_view', { view_id: process.id })
+    const made = await call('open_view', { inside_box_id: refund.id })
+    expect(made).toMatchObject({ view: { name: 'Refund', kind: 'interaction', notation: 'umlSequence', interaction_id: expect.any(String) } })
+    const refunding = (made.view as { interaction_id: string }).interaction_id
+    expect(refunding).not.toBe(checkout.interaction_id)
+
+    // A ref fragment in the Checkout sequence diagram names the Refund interaction by its ID.
+    await call('open_view', { view_id: checkout.id })
+    const ref = await call('add_fragment', { operator: 'ref', text: 'Refund', interaction_id: refunding })
+    expect(ref).toMatchObject({ operator: 'ref', text: 'Refund', interaction_id: refunding })
+    expect(await call('read_diagram')).toMatchObject({ interaction: { fragments: [{ id: ref.id, operator: 'ref', interaction_id: refunding }] } })
+    expect((await client.callTool({ name: 'add_fragment', arguments: { operator: 'ref', text: 'Nothing', interaction_id: 'nothing' } })).isError).toBe(true)
+    await call('open_view', { view_id: process.id })
+    expect(await call('read_diagram')).toMatchObject({
+      boxes: expect.arrayContaining([expect.objectContaining({ id: refund.id, uml: { metaclass: 'InteractionUse', interaction: refunding } })]),
+    })
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})

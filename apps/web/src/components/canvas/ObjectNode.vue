@@ -17,6 +17,7 @@ import { cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
 import { ARTIFACT_SIGN } from './structureShapes'
 import { RAKE, activitySign } from './activityNodes'
+import { frameTag } from './interactionNodes'
 import { COMPONENT_ICON, interfaceSigns } from './componentNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
 import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
@@ -133,6 +134,9 @@ const isVertexSign = computed(() => props.data.uml?.metaclass === 'Pseudostate' 
 // alone (activityNodes.ts), its name only for those who cannot see it.
 const activity = computed(() => (!outline.value && !isTable.value && !isNote.value && isActivityNode(props.data.uml?.metaclass) ? props.data.uml!.metaclass : undefined))
 const control = computed(() => (isControlNode(activity.value) ? activity.value : undefined))
+// A node of an interaction overview (J116): a frame with "ref" (an interaction use) or "sd" (an
+// inline interaction) in its top left corner; an inline interaction its messages under its name.
+const tag = computed(() => (!outline.value && !isTable.value && !isNote.value ? frameTag(props.data.uml?.metaclass) : undefined))
 const sign = computed(() => {
   if (!control.value) return undefined
   const width = typeof props.width === 'number' ? props.width : CARD.width
@@ -289,6 +293,8 @@ function commitText() {
       'is-uml': uml !== undefined || instance !== undefined,
       'is-uml-control': control !== undefined,
       'is-uml-object': activity === 'ObjectNode',
+      'is-uml-frame': tag !== undefined,
+      'is-inline-interaction': tag !== undefined && data.inlineMessages !== undefined,
       'is-shaped': outline !== undefined,
       'is-sign': isVertexSign,
       'is-port': isPortCard,
@@ -336,6 +342,14 @@ function commitText() {
       <svg v-if="activity === 'CallBehaviorAction'" data-testid="activity-rake" class="size-3" viewBox="0 0 12 12" aria-hidden="true">
         <path :d="RAKE" />
       </svg>
+    </span>
+    <!-- A node of an interaction overview (J116): "ref" or "sd" in the corner of its frame, an inline
+         interaction's messages a line each. `data-node` says its metaclass. -->
+    <span v-if="tag" data-testid="interaction-node" :data-node="data.uml?.metaclass" class="interaction-frame pointer-events-none absolute inset-0">
+      <span data-testid="frame-tag" class="frame-tag">{{ tag }}</span>
+      <ol v-if="data.inlineMessages" aria-label="Messages" class="inline-messages">
+        <li v-for="(line, at) in data.inlineMessages" :key="at" data-testid="inline-message" class="truncate">{{ line }}</li>
+      </ol>
     </span>
     <!-- An artifact (J110): UML's sign, a sheet with a folded corner, in its top right corner. -->
     <svg v-if="uml?.metaclass === 'Artifact'" data-testid="artifact-sign" class="artifact-sign pointer-events-none absolute top-2 right-2.5 h-3.5 w-3" viewBox="0 0 12 14" aria-hidden="true">

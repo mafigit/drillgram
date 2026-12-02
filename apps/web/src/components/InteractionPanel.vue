@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowDownIcon, ArrowUpIcon, ChevronUpIcon, NetworkIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
+import { ArrowDownIcon, ArrowUpIcon, ChevronUpIcon, NetworkIcon, PencilIcon, PlusIcon, Trash2Icon, ZoomInIcon } from '@lucide/vue'
 import { INTERACTION_OPERATORS, MESSAGE_KINDS, MESSAGE_KIND_LABEL } from '@drillgram/model'
 import type { InteractionOperator, MessageKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
@@ -36,6 +36,8 @@ export interface ShownFragment {
   name: string
   operator: InteractionOperator
   guards: (string | undefined)[]
+  /** A `ref`'s interaction, by its id (J116): it opens onto that interaction's sequence diagram. */
+  interaction?: string
 }
 
 const props = defineProps<{
@@ -48,13 +50,17 @@ const props = defineProps<{
   communication?: boolean
   /** Looked at, not changed (J66). */
   locked?: boolean
+  /** The other interactions of the workspace, by the names of their sequence diagrams: what a `ref` can name (J116). */
+  interactions?: readonly { id: string; name: string }[]
 }>()
 const emit = defineEmits<{
   add: [message: { kind: MessageKind; from: string; to: string; text: string; operation?: string }]
   edit: [id: string, changes: { kind: MessageKind; from: string; to: string; text: string; operation: string }]
   move: [id: string, position: number]
   remove: [id: string]
-  addFragment: [operator: InteractionOperator, operands: { guard?: string; messages: string[] }[], text?: string]
+  addFragment: [operator: InteractionOperator, operands: { guard?: string; messages: string[] }[], text?: string, interaction?: string]
+  /** A `ref`'s interaction opened (J116), by its id and the fragment's text. */
+  openInteraction: [interaction: string, name: string]
   editFragment: [id: string, guards: string[]]
   removeFragment: [id: string]
   /** Draw the interaction again as a communication diagram (J112), a view of this name. */
@@ -128,16 +134,23 @@ function saveEditing() {
 const operator = ref<InteractionOperator>('alt')
 const operands = ref<{ guard: string; messages: string[] }[]>([{ guard: '', messages: [] }])
 const refersTo = ref('')
+/** The interaction a `ref` names (J116), by its id; `''` for a name only. Picked, its name is what the ref says. */
+const refersToId = ref('')
+watch(refersToId, (id) => {
+  const picked = props.interactions?.find((choice) => choice.id === id)
+  if (picked) refersTo.value = picked.name
+})
 const isRef = computed(() => operator.value === 'ref')
 /** A message goes into one operand only: ticked in one, it is no longer offered in the others. */
 const takenElsewhere = (at: number, id: string) => operands.value.some((operand, i) => i !== at && operand.messages.includes(id))
 const canAddFragment = computed(() => (isRef.value ? refersTo.value.trim() !== '' : operands.value.some((operand) => operand.messages.length > 0)))
 function addFragment() {
   if (!canAddFragment.value) return
-  if (isRef.value) emit('addFragment', 'ref', [], refersTo.value)
+  if (isRef.value) emit('addFragment', 'ref', [], refersTo.value, refersToId.value || undefined)
   else emit('addFragment', operator.value, operands.value.map((operand) => ({ ...(operand.guard.trim() && { guard: operand.guard }), messages: [...operand.messages] })))
   operands.value = [{ guard: '', messages: [] }]
   refersTo.value = ''
+  refersToId.value = ''
 }
 
 // Changing a fragment's guards.
@@ -301,6 +314,18 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
                 <span class="font-mono font-medium">{{ fragment.name }}</span>
                 <span class="text-muted-foreground"> {{ fragment.guards.map((g) => (g ? `[${g}]` : '[ ]')).join(' ') }}</span>
               </p>
+              <!-- A ref that names an interaction (J116) opens onto its sequence diagram, locked too. -->
+              <Button
+                v-if="fragment.interaction"
+                variant="ghost"
+                size="icon-sm"
+                class="shrink-0"
+                :aria-label="`Open fragment ${fragment.name}`"
+                title="Open the sequence diagram of the interaction it refers to"
+                @click="emit('openInteraction', fragment.interaction, fragment.name.replace(/^ref /, ''))"
+              >
+                <ZoomInIcon aria-hidden="true" />
+              </Button>
               <div v-if="!locked" class="flex shrink-0 items-center">
                 <Button
                   v-if="fragment.operator !== 'ref'"
@@ -332,7 +357,14 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
           <option v-for="op in INTERACTION_OPERATORS" :key="op" :value="op">{{ op }}</option>
         </select>
         <p class="text-muted-foreground text-xs">{{ OPERATOR_HELP[operator] }}</p>
-        <Input v-if="isRef" v-model="refersTo" aria-label="Refers to" placeholder="The interaction it refers to" autocomplete="off" class="h-8" />
+        <template v-if="isRef">
+          <!-- The interaction it refers to, by its id (J116): it then opens onto its sequence diagram. -->
+          <select v-model="refersToId" aria-label="Interaction" class="form-select h-8">
+            <option value="">A name only</option>
+            <option v-for="choice in interactions ?? []" :key="choice.id" :value="choice.id">{{ choice.name }}</option>
+          </select>
+          <Input v-model="refersTo" aria-label="Refers to" placeholder="The interaction it refers to" autocomplete="off" class="h-8" />
+        </template>
         <template v-else>
           <div v-for="(operand, at) in operands" :key="at" class="flex flex-col gap-1 rounded-md border p-1.5">
             <Input v-model="operand.guard" :aria-label="`Guard ${at + 1}`" placeholder="Guard: paid" autocomplete="off" class="h-8" />

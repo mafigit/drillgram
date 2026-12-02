@@ -33,6 +33,8 @@ test('J87 A container without a technology gets a hint, which the technology cle
   await editor.openHints()
   await expect(editor.hints).toHaveText([NO_TECHNOLOGY])
   await expect(editor.ruleSet('C4')).toBeChecked()
+  // C4's shapes alone: UML's rules are not in use, and say nothing.
+  await expect(editor.ruleSet('UML')).toHaveCount(0)
 
   // A hint opens its view and selects its card.
   await editor.backTo('Overview')
@@ -132,5 +134,38 @@ test('J87 Plain boxes get no hints, and the C4 rules can be switched off', async
   await expect(editor.ruleSet('C4')).toBeChecked()
   await expect(editor.hintCount).toHaveAccessibleName('3 hints')
   await expect(editor.hintMark('Queue')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J87 A cycle of generalizations gets a hint on each class in it, which breaking the cycle clears', async ({ editor, consoleErrors }) => {
+  const PARTY = "Class 'Party' is its own ancestor, through 'Customer': UML allows no cycle of generalizations"
+  const CUSTOMER = "Class 'Customer' is its own ancestor, through 'Party': UML allows no cycle of generalizations"
+  await editor.open()
+  await editor.setNotation('UML class diagram')
+  await editor.addClass('Party', { attributes: ['+name: String'] })
+  await editor.addClass('Customer', { attributes: ['-email: String'] })
+  await editor.connectAs('Customer', 'Party', 'Generalization')
+  // UML's shapes are in use, well formed: the count, with nothing to say.
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+
+  // Back the other way: a cycle. Said on both classes, nothing refused.
+  await editor.connectAs('Party', 'Customer', 'Generalization', { label: 'loops back' })
+  await expect(editor.umlRelationship('Generalization')).toHaveCount(2)
+  await expect(editor.hintCount).toHaveAccessibleName('2 hints')
+  await expect(editor.hintMark('Party')).toHaveAccessibleName(`Hint: ${PARTY}`)
+  await expect(editor.hintMark('Customer')).toHaveAccessibleName(`Hint: ${CUSTOMER}`)
+  await expect(editor.errors).toHaveCount(0)
+  await editor.openHints()
+  await expect(editor.hints).toHaveText([PARTY, CUSTOMER])
+  // UML's rules alone: no C4 shape is in use.
+  await expect(editor.ruleSet('UML')).toBeChecked()
+  await expect(editor.ruleSet('C4')).toHaveCount(0)
+
+  // Broken: both hints go, in the markers, the count and the list.
+  await editor.deleteRelationship('loops back')
+  await expect(editor.umlRelationship('Generalization')).toHaveCount(1)
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await expect(editor.hintMarks).toHaveCount(0)
+  await expect(editor.hints).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })

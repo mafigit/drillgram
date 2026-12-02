@@ -777,6 +777,17 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
     expect(general).toMatchObject({ uml: { metaclass: 'Generalization' } })
     const owns = await call('add_relationship', { from: customer.id, to: order.id, label: 'places', uml: { metaclass: 'Association', target: { multiplicity: '1..*' } } })
     await expect(editor.umlRelationship('Generalization').getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'triangle')
+    // UML's rules (UML 2/15): check_diagram says what breaks them, here a composite end of more than 1.
+    await call('edit_relationship', { relationship_id: owns.id, uml: { metaclass: 'Association', source: { multiplicity: '1..*', aggregation: 'composite' } } })
+    const checked = await call('check_diagram')
+    expect(checked.rule_sets).toContainEqual({ id: 'uml', name: 'UML', on: true })
+    expect((checked.hints as { rule_set: string }[]).filter((hint) => hint.rule_set === 'uml')).toEqual([{
+      rule: 'uml.composite-multiplicity',
+      rule_set: 'uml',
+      severity: 'warning',
+      relationship_id: owns.id,
+      message: "The composite end at 'Customer' of Association 'Customer' to 'Order' has the multiplicity '1..*': a part belongs to one whole at a time, so UML wants at most 1 there",
+    }])
     await call('edit_relationship', {
       relationship_id: owns.id, uml: { metaclass: 'Association', source: { multiplicity: '1', aggregation: 'shared' }, target: { multiplicity: '1..*', role: 'orders' } },
     })

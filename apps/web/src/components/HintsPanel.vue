@@ -41,7 +41,8 @@ const emit = defineEmits<{ go: [hint: Hint]; ignore: [hint: Hint]; switch: [rule
       </button>
     </div>
     <ul v-if="hints.length > 0" aria-label="Hints found" class="-mx-1 flex flex-col gap-0.5">
-      <li v-for="hint in hints" :key="`${hint.rule} ${hint.element.kind} ${hint.element.id} ${hint.view ?? ''}`" class="flex items-start gap-1">
+      <!-- One rule can say two things of one element (UML: two multiplicities of a class): the message too. -->
+      <li v-for="hint in hints" :key="`${hint.rule} ${hint.element.kind} ${hint.element.id} ${hint.view ?? ''} ${hint.message}`" class="flex items-start gap-1">
         <button
           type="button"
           class="hover:bg-accent flex min-w-0 flex-1 items-start gap-2 rounded-md px-1 py-1 text-left leading-snug"

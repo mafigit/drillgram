@@ -600,15 +600,17 @@ export class DiagramEditor {
 
   /**
    * Connect two cards as a UML relationship (J89): picked in the form that opens on the new line,
-   * with a multiplicity at each end and a role at the target's.
+   * with a multiplicity at each end and a role at the target's, and a label when one is given.
    */
-  async connectAs(from: string, to: string, kind: string, ends: { source?: string; target?: string; role?: string } = {}): Promise<void> {
+  async connectAs(from: string, to: string, kind: string, ends: { source?: string; target?: string; role?: string; label?: string } = {}): Promise<void> {
     await this.element(from).getByTestId('connection-handle').dragTo(this.element(to))
     await this.page.getByRole('combobox', { name: 'UML relationship' }).selectOption(kind)
     if (ends.source !== undefined) await this.page.getByRole('textbox', { name: 'Source multiplicity' }).fill(ends.source)
     if (ends.target !== undefined) await this.page.getByRole('textbox', { name: 'Target multiplicity' }).fill(ends.target)
     if (ends.role !== undefined) await this.page.getByRole('textbox', { name: 'Target role' }).fill(ends.role)
-    await this.page.getByRole('textbox', { name: 'Relationship label' }).press('Enter')
+    const label = this.page.getByRole('textbox', { name: 'Relationship label' })
+    if (ends.label !== undefined) await label.fill(ends.label)
+    await label.press('Enter')
   }
 
   /** The relationships on the canvas that are UML relationships of a metaclass (J89). */

@@ -117,7 +117,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
 7. Import a Mermaid diagram and export the active view. Undo and redo the import. Read the
    workspace and history, then reload.
 8. In an empty workspace, load the example "Microservices on GKE" by its id (J90) and return to
-   history position zero; load the example and return to history position zero. Attach an
+   history position zero; load the example and return to history position zero. Add the box
+   "Shop", load the example "Serverless API" beside it and undo. Attach an
    icon, copy a box, place an existing box on a new view, and export SVG and PNG. Remove the
    view, a group, a relationship and a box.
 9. Start sharing, add a box and open it. Make a workspace "Other" and press "Stay". Press
@@ -2271,7 +2272,8 @@ Test: `apps/web/e2e/j88-where-used.spec.ts`
 Expected: "Where used" (MagicDraw's "Used by / Depends on") is in the menu "More actions" on the
 card of every box (with tags, leaving a card off, Docker Compose and System Context, so that the
 card's buttons keep one row), whatever
-its kind, also when the workspace is locked. It opens a panel in the top right corner, "Where
+its kind, also when the workspace is locked. Opened on a card under the pointer, not selected, the
+menu stays where it opened while the pointer leaves the card for it. It opens a panel in the top right corner, "Where
 used: API", with four lists. **Views**: every view the box stands on, as itself, as a card around
 another box's frame, deployed in a node, or through the box that holds it where one of its
 connections is drawn one level up; flows are not among them: "Online Shop" and "Online Shop:
@@ -2341,9 +2343,10 @@ Test: `apps/web/e2e/j90-example-catalogue.spec.ts`. Also on the project `browser
 3. Look at the Overview, then its view "Page request". Go back to "Structure" and undo.
 4. Add a software system "Online Shop". Press "Import", then "Examples", and add "Web app on
    Cloud Run" (Google Cloud). Reload.
-5. Add "Web app on Cloud Run" once more from "Import", then go back to "My workspace" in the
-   workspace menu.
-6. Add every example of the catalogue, one after the other.
+5. Add "Web app on Cloud Run" once more from "Import", then undo twice.
+6. Add "Serverless API" to an empty workspace, open its flow "Place an order" and add "Data lake"
+   there.
+7. Add every example of the catalogue to an empty workspace, one after the other, undoing each.
 
 Expected: the catalogue ("Examples") has a section for each kind of drawing, "C4", "AWS" and
 "Google Cloud", and in it the examples: "Bookshop" (the example of J21, every diagram of C4);
@@ -2355,11 +2358,15 @@ Availability Zones and subnets; a project, a region, a VPC network, a subnet and
 cluster with namespaces. Each has a flow (J13) of what happens along its connections.
 Into an empty workspace the example comes as one change, all of it on the screen as in J21;
 undo takes it out and the catalogue is offered again. Into a workspace that has something, the
-example comes in a workspace of its own, named after it ("Web app on Cloud Run (Google
-Cloud)"), which opens; the workspace that was open keeps what it had. The same example once
-more is another workspace ("Web app on Cloud Run (Google Cloud) 2"). Every example opens with
-every card and frame on the screen, no connection left to a frame, and nothing said wrong. An
-agent loads any of them by its id (`load_example`, J7).
+example comes onto the view that is open, in the same workspace, as one change: its cards to
+the right of what is there, which stays as it was, all of it on the screen; its other views
+come along (its flow, the diagrams inside its boxes; opened inside a box, its boxes are that
+box's parts and its views that box's). The same example once more stands beside the first,
+its frames and views named apart ("shop-vpc 2", "Page request 2"); undo takes each back. On a
+flow or a System Context view an error card says that an example goes onto a diagram of boxes,
+and nothing changes. Every example opens with every card and frame on the screen, no
+connection left to a frame, and nothing said wrong. An agent loads any of them by its id
+(`load_example`, J7): into the visible diagram when the workspace has something.
 
 ## J91 One deployment diagram per environment
 

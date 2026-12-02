@@ -11,7 +11,7 @@ import { iconUrl } from '../composables/useTechIcons'
 // the app knows. Which workspace an example goes into is the editor's to say (`add`).
 const props = defineProps<{
   open: boolean
-  /** Into the open workspace (it is empty), or one of its own. */
+  /** Into the open workspace, which it fills (it is empty), or onto the open diagram, beside what is there. */
   here: boolean
   /** The example being added, while it is. */
   adding?: string
@@ -51,7 +51,7 @@ const groups = computed(() => {
         <DialogTitle>Examples</DialogTitle>
         <DialogDescription>
           Whole sets of diagrams to build on.
-          {{ here ? 'The one you add fills this workspace; Undo takes it back.' : 'The one you add opens in a workspace of its own; this one stays as it is.' }}
+          {{ here ? 'The one you add fills this workspace; Undo takes it back.' : 'The one you add comes onto this diagram, beside what is there; Undo takes it back.' }}
         </DialogDescription>
       </DialogHeader>
       <section v-for="{ group, entries } in groups" :key="group" :aria-labelledby="headingId(group)" class="grid gap-2">

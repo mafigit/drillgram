@@ -13,7 +13,9 @@ const props = defineProps<{
   /**
    * The card that was just added. If it is not fully on screen, the view zooms out to show all,
    * and when even that cannot show it (a phone), the card is brought to the middle. `whole`: many
-   * came at once (an example, an import), the last of them asks for all of them to be shown.
+   * came at once (an example, an import), the last of them asks for all of them to be shown:
+   * fitted unless every card and every frame is in sight (a frame can lie under the toolbar
+   * while all its cards are clear of it).
    */
   reveal?: { id: string; whole?: boolean }
   /** The card to bring to the middle of the canvas: the one the search went to. */
@@ -37,8 +39,6 @@ const props = defineProps<{
    * stand (a frame of any size), and only the keys that change nothing in the legend.
    */
   readOnly?: boolean
-  /** The whole diagram when it first opens, as the viewer's: a workspace just made with an example (J90). */
-  openWhole?: boolean
 }>()
 
 const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
@@ -82,6 +82,12 @@ function inSight(node: { position: { x: number; y: number }; width?: unknown; he
   return !corner || right <= canvasWidth - corner.width || top >= corner.height
 }
 
+/** Whether every card and every frame is in sight. */
+function allInSight(): boolean {
+  const frames = (props.frames ?? []).map((frame) => ({ position: { x: frame.x, y: frame.y }, width: frame.width, height: frame.height }))
+  return [...getNodes.value, ...frames].every(inSight)
+}
+
 // The zoom, for what keeps its size on the screen however the diagram is shown (ObjectNode.vue).
 watch(
   () => [vueFlowRef.value, transform.value[2]] as const,
@@ -108,7 +114,7 @@ watch(
     void then(async () => {
       await nextTick()
       const node = getNode(card.id)
-      if (!node || inSight(node)) return
+      if (!node || (card.whole ? allInSight() : inSight(node))) return
       await fit()
       // Too big to show whole at the smallest zoom (on a phone): the new card is what is shown.
       if (!card.whole && !inSight(node)) await centreOn(node, 0)
@@ -145,7 +151,7 @@ watch(
     opened = true
     await then(async () => {
       await nextTick()
-      if (props.readOnly || props.openWhole || !getNodes.value.some(inSight)) await fit()
+      if (props.readOnly || !getNodes.value.some(inSight)) await fit()
     })
   },
   { immediate: true },

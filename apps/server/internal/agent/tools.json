@@ -3643,7 +3643,7 @@
   },
   {
     "name": "load_example",
-    "description": "Load an example of the catalogue into an empty workspace as one undoable edit: a whole set of diagrams to build on. The examples: bookshop (C4: Bookshop), aws-three-tier (AWS: Three-tier web app), aws-serverless (AWS: Serverless API), aws-data-lake (AWS: Data lake), gcp-cloud-run (Google Cloud: Web app on Cloud Run), gcp-gke (Google Cloud: Microservices on GKE), gcp-analytics (Google Cloud: Analytics pipeline). Without one, the C4 bookshop.",
+    "description": "Load an example of the catalogue as one undoable edit: a whole set of diagrams to build on. An empty workspace it fills; else its boxes come onto the visible diagram, to the right of what is there, and its other views come along. The examples: bookshop (C4: Bookshop), aws-three-tier (AWS: Three-tier web app), aws-serverless (AWS: Serverless API), aws-data-lake (AWS: Data lake), gcp-cloud-run (Google Cloud: Web app on Cloud Run), gcp-gke (Google Cloud: Microservices on GKE), gcp-analytics (Google Cloud: Analytics pipeline). Without one, the C4 bookshop.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",

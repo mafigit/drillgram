@@ -718,9 +718,12 @@
   justify-content: flex-end;
 }
 
+/* An open "More actions" keeps them: its menu stands outside the card, and without its button
+   the menu jumped to the corner of the page as the pointer left the card for it. */
 .vue-flow__node.selected .card-tools,
 .object-card:hover .card-tools,
-.card-tools:focus-within {
+.card-tools:focus-within,
+.card-tools:has([data-state='open']) {
   display: flex;
 }
 

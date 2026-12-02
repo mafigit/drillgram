@@ -56,6 +56,20 @@ test('J101 A decision says why, next to the boxes it is about, and is kept like 
   await expect(editor.decision.getByRole('list', { name: 'About' }).getByRole('listitem')).toHaveText([/^Database/])
   await expect(editor.decisionBadge('Database')).toHaveText('2 decisions')
   await expect(editor.decisionBadge('API')).toHaveText('1 decision')
+  // The badge, the marker of hints (J87, "API" has no technology) and "Open" share the top left
+  // of a card, selected with its buttons too: none lies over another, each takes a press.
+  await editor.element('API').click()
+  const marks = {
+    badge: editor.decisionBadge('API'),
+    hint: editor.element('API').getByRole('button', { name: /^(Hint|\d+ hints): / }),
+    open: editor.element('API').getByRole('button', { name: 'Open' }),
+    edit: editor.element('API').getByRole('button', { name: 'Edit' }),
+  }
+  for (const [name, mark] of Object.entries(marks)) {
+    const others = Object.fromEntries(Object.entries(marks).filter(([other]) => other !== name))
+    expect(await editor.outOfSight([mark], others), name).toEqual([])
+    expect(await editor.reachable(mark), name).toBe(true)
+  }
 
   await editor.openDecision('ADR-001')
   await editor.decision.getByRole('combobox', { name: 'Status' }).selectOption('superseded')

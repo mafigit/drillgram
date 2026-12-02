@@ -289,7 +289,8 @@ Project started 2026-11-03.
   connection's form has "UML relationship" (association, aggregation, composition,
   generalization, realization, dependency) and, for an association, a multiplicity and a role at
   each end; the line is drawn with UML's ends (`canvas/umlEnds.ts`), and the key lists them. An
-  agent does all of it (`uml` on the box and relationship tools, `set_view_notation`). Not yet:
+  agent does all of it (`uml` on the box and relationship tools, `set_view_notation`). XMI 2.5.1
+  writes any view but a flow as a UML model, C4's kinds as stereotypes (J108, issue #36). Not yet:
   the SVG and PNG draw a classifier as a plain card and the line with no ends; D2 and PlantUML
   write no class diagram; Mermaid has no role names.
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around

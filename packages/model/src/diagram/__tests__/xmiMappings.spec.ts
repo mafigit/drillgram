@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { xmiFormat } from '../../index'
 import type { Diagram, UmlProfile } from '../../index'
-import { CHECKOUT, MACHINE, ORDERS, PAYING, PLATFORM, SALES, SHIPPING } from '../../uml/testing/xmiDiagrams'
+import { CHECKOUT, MACHINE, ORDERS, OVERVIEW, PAYING, PLATFORM, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'
 import { readXmi, xmiProblems } from '../../uml/testing/xmiSchema'
 import type { XmiFile, XmlElement } from '../../uml/testing/xmiSchema'
 
@@ -115,6 +115,34 @@ describe('XMI of an activity', () => {
     // The flow that leaves the region interrupts it.
     expect(groups[2]!.attributes.interruptingEdge).toBe('Take.to.End')
     expect(kept(node(file, 'Take.to.End'))).toBeUndefined()
+  })
+})
+
+describe('XMI of an interaction overview (J116)', () => {
+  it('writes its nodes as actions of the activity that call the interactions they name, and its flows as its edges', () => {
+    const text = write(OVERVIEW)
+    expect(xmiProblems(text)).toEqual([])
+    const file = readXmi(text)
+    const activity = node(file, 'Checkout').parent!
+    expect(activity.attributes).toMatchObject({ 'xmi:type': 'uml:Activity', name: 'Order process' })
+    expect(parts(activity, 'node').map((one) => [one.attributes['xmi:id'], one.attributes['xmi:type'], one.attributes.behavior])).toEqual([
+      ['Start', 'uml:InitialNode', undefined],
+      ['Checkout', 'uml:CallBehaviorAction', 'drillgram-referred-i1'],
+      ['Refund', 'uml:CallBehaviorAction', 'drillgram-referred-i2'],
+      ['Done', 'uml:ActivityFinalNode', undefined],
+    ])
+    // What UML draws as an interaction use or an inline interaction is said in Drillgram's extension.
+    expect(kept(node(file, 'Checkout'))).toMatchObject({ metaclass: 'InteractionUse', interaction: 'i1' })
+    expect(kept(node(file, 'Refund'))).toMatchObject({ metaclass: 'Interaction', interaction: 'i2' })
+    expect(node(file, 'drillgram-referred-i1').attributes).toMatchObject({ 'xmi:type': 'uml:Interaction', name: 'Checkout' })
+    expect(where(node(file, 'Checkout.to.Refund'))).toEqual(['edge', activity.attributes['xmi:id']])
+  })
+
+  it('writes an interaction once when a ref and a node both name it', () => {
+    const both: Diagram = { ...OVERVIEW, interaction: { ...TIMED.interaction!, lifelines: [{ object: 'Start' }], fragments: [{ id: 'f1', operator: 'ref', operands: [], text: 'Refund', interaction: 'i2' }] } }
+    const text = write({ ...both, interaction: { ...both.interaction!, stateChanges: undefined, timeConstraints: undefined } })
+    expect(xmiProblems(text)).toEqual([])
+    expect(text.match(/xmi:id="drillgram-referred-i2"/g)).toHaveLength(1)
   })
 })
 

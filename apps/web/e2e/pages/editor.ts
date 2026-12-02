@@ -1262,7 +1262,8 @@ export class DiagramEditor {
   /** Add a shape from a shape library to a free-form diagram. */
   async addShape(library: string, shape: string, text: string): Promise<Locator> {
     await this.page.getByRole('button', { name: 'Add shape' }).click()
-    await this.page.getByRole('tab', { name: library }).click()
+    // By its exact name: "UML" is not "UML state" or "UML activity".
+    await this.page.getByRole('tab', { name: library, exact: true }).click()
     await this.page.getByRole('button', { name: `Add ${shape}`, exact: true }).click()
     await this.page.getByRole('textbox', { name: 'Title' }).fill(text)
     await this.page.keyboard.press('Enter')

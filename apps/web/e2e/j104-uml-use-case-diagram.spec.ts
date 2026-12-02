@@ -14,7 +14,7 @@ test('J104 An actor and use cases joined by an include and an extend, inside the
   await editor.drillDown('Shop')
   await editor.setNotation('UML use case diagram')
   await page.getByRole('button', { name: 'Add shape' }).click()
-  await expect(page.getByRole('tab', { name: 'UML', selected: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'UML', exact: true, selected: true })).toBeVisible()
   await page.keyboard.press('Escape')
   for (const name of ['Place order', 'Pay', 'Apply voucher']) await editor.addShape('UML', 'Use Case', name)
   await editor.addExisting('Customer')

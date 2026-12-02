@@ -642,6 +642,43 @@ export class DiagramEditor {
     return this.element(name)
   }
 
+  /**
+   * Add a shape of a UML library by the words the library gives it (J110): a "Node" from "UML
+   * deployment", a "Package" from "UML".
+   */
+  async addUmlShape(library: string, label: string, name: string): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Add shape' }).click()
+    await this.page.getByRole('tab', { name: library, exact: true }).click()
+    await this.page.getByRole('button', { name: `Add ${label}`, exact: true }).click()
+    const form = this.page.getByRole('form', { name: /^New / })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return this.element(name)
+  }
+
+  /**
+   * Add an object of a class from the UML library (J110): its class typed under "Instance of", then
+   * the value of each slot the class's attributes give it (`{ total: '42' }`, written `total = 42`).
+   */
+  async addObjectOf(name: string, classifier: string, values: Record<string, string>): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Add shape' }).click()
+    await this.page.getByRole('tab', { name: 'UML', exact: true }).click()
+    await this.page.getByRole('button', { name: 'Add Object', exact: true }).click()
+    const form = this.page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('combobox', { name: 'Instance of' }).fill(classifier)
+    const rows = form.getByRole('group', { name: 'Slots' }).getByRole('textbox', { name: 'Slot', exact: true })
+    const said = () => rows.evaluateAll((all) => all.map((field) => (field as HTMLInputElement).value))
+    for (const [feature, value] of Object.entries(values)) {
+      // The row the class gave the attribute: "total = ".
+      await expect.poll(async () => (await said()).some((row) => row.startsWith(`${feature} =`)), { message: `a slot for ${feature}` }).toBe(true)
+      const at = (await said()).findIndex((row) => row.startsWith(`${feature} =`))
+      await rows.nth(at).fill(`${feature} = ${value}`)
+    }
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return this.element(name)
+  }
+
   /** The sign of a node of a UML activity (J106) on its card: `data-node` says its metaclass. */
   activityNode(name: string): Locator {
     return this.element(name).getByTestId('activity-node')

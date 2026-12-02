@@ -14,6 +14,7 @@ test('J76 Each cloud has a library of its icons; a shape from it is its icon wit
     'UML',
     'UML state',
     'UML activity',
+    'UML deployment',
     'Network',
     'AWS',
     'Azure',

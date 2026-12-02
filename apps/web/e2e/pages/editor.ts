@@ -12,7 +12,7 @@ export type ElementKind = 'Box' | 'Person' | 'Software System' | 'Container' | '
 type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 
 export type ElementDetails = { description?: string; technology?: string; external?: boolean }
-export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'PlantUML' | 'Viewer'
+export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'PlantUML' | 'XMI' | 'Viewer'
 export type DiagramKind = 'System Landscape' | 'Free-form'
 /** What a marker of hints on a card or a line is called: "Hint: …", or "2 hints: …" (J87). */
 const HINT_MARK = /^(Hint|\d+ hints): /

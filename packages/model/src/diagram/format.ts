@@ -2,6 +2,7 @@ import type { Diagram } from './model'
 import { d2Format } from './d2'
 import { mermaidFormat } from './mermaid'
 import { plantumlFormat } from './plantuml'
+import { xmiFormat } from './xmi'
 
 /** Writes a `Diagram` as one text format: an export. */
 export interface DiagramWriter {
@@ -21,8 +22,8 @@ export interface DiagramFormat extends DiagramWriter {
 /** The formats read and written. */
 export const diagramFormats: readonly DiagramFormat[] = [mermaidFormat, d2Format]
 
-/** Every format a diagram is written in: those read too, and those written only (PlantUML). */
-export const diagramWriters: readonly DiagramWriter[] = [...diagramFormats, plantumlFormat]
+/** Every format a diagram is written in: those read too, and those written only (PlantUML, XMI). */
+export const diagramWriters: readonly DiagramWriter[] = [...diagramFormats, plantumlFormat, xmiFormat]
 
 /** A format that is read and written. */
 export function getDiagramFormat(id: string): DiagramFormat {

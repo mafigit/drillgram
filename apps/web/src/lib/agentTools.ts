@@ -287,8 +287,9 @@ export const agentTools = {
     + 'Fix them with add_box (kind container) or edit_box.',
     z.object({ box_id: id, text: z.string().min(1).max(200_000) }), 'read'),
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
-    + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram.',
-    z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png']) }), 'read'),
+    + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram; as XMI 2.5.1 (xmi), a UML model '
+    + 'of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.',
+    z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
     + 'thread on a box names it (box_id); a resolved one says who resolved it.', z.object({}), 'read'),
   add_comment: tool('Comment on the visible view, as Agent: on a box (box_id; the pin goes where the box goes) or at a point '

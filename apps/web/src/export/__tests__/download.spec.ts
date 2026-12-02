@@ -79,3 +79,30 @@ describe('textOf a UML class diagram (issue #41)', () => {
     expect(() => textOf({ ...diagram, notation: undefined }, 'plantuml')).toThrow(/UML/)
   })
 })
+
+describe('textOf as XMI (issue #36)', () => {
+  const diagram: Diagram = {
+    level: 'context',
+    notation: 'umlClass',
+    elements: [
+      { id: 'Customer', kind: 'person', name: 'Customer' },
+      { id: 'Party', kind: 'box', name: 'Party', uml: { metaclass: 'Class', isAbstract: true } },
+    ],
+    relationships: [{ from: 'Customer', to: 'Party', uml: { metaclass: 'Generalization' } }],
+  }
+
+  it('writes the view as a UML model, whatever its notation, and names the file .xmi', () => {
+    for (const notation of ['umlClass', undefined] as const) {
+      const xmi = textOf({ ...diagram, notation }, 'xmi')
+      expect(xmi.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<xmi:XMI ')).toBe(true)
+      expect(xmi).toContain('<packagedElement xmi:type="uml:Class" xmi:id="Party" name="Party" isAbstract="true"/>')
+      expect(xmi).toContain('<C4:Person xmi:id="Customer.C4" base_Element="Customer"/>')
+    }
+    expect(fileName('Classes', 'xmi')).toBe('classes.xmi')
+  })
+
+  it('refuses a flow, which is no interaction yet', () => {
+    const sequence: FlowSequence = { title: 'A flow', participants: [], messages: [] }
+    expect(() => textOf(diagram, 'xmi', sequence)).toThrow('XMI is not written for a flow yet')
+  })
+})

@@ -9,8 +9,8 @@ import type { ExportFormat } from '../export/download'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import type { Scene } from '../export/svg'
 
-// Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2, and PlantUML for a
-// view in a UML notation), or the diagrams for the viewer (J80). The press shows at once
+// Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2, PlantUML for a
+// view in a UML notation, XMI for any but a flow), or the diagrams for the viewer (J80). The press shows at once
 // (docs/agents/design.md): the button spins and takes no second press until the file is saved.
 const props = defineProps<{
   /** The diagram as it is drawn now; asked for when a format is picked. */
@@ -53,10 +53,11 @@ const FORMATS: { format: ExportFormat; label: string; hint: string; flowHint?: s
   { format: 'd2', label: 'D2', hint: 'Diagram as code', flowHint: 'Sequence as code', icon: FileTextIcon },
   { format: 'plantuml', label: 'PlantUML', hint: 'UML as text', icon: FileCodeIcon },
   { format: 'viewer', label: 'Viewer', hint: 'Read-only, in a page of your own', icon: PanelsTopLeftIcon },
+  { format: 'xmi', label: 'XMI', hint: 'UML model, for UML tools', icon: FileCodeIcon },
 ]
 const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label])) as Record<ExportFormat, string>
-/** What the menu offers: PlantUML only for a view in a UML notation it is written for. */
-const offered = computed(() => FORMATS.filter((item) => item.format !== 'plantuml' || props.plantuml))
+/** What the menu offers: PlantUML only for a view in a UML notation it is written for, XMI for any view but a flow (issue #36). */
+const offered = computed(() => FORMATS.filter((item) => (item.format !== 'plantuml' || props.plantuml) && (item.format !== 'xmi' || !props.flow)))
 </script>
 
 <template>

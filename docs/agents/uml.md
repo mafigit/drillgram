@@ -27,6 +27,16 @@ diagrams and XMI 2.5.1. No MOF reflection, no fUML. The first slice (J89) is the
   too. It writes a view whose notation has a writer in `PLANTUML_WRITERS` and refuses any other in
   words. The export menu offers it for such a view only (`plantumlWrites`), `export_diagram`
   takes `plantuml`.
+- **XMI is written per metaclass, for any view.** `xmiFormat` (`diagram/xmi.ts`, issue #36) is a
+  `DiagramWriter` too, written only (the import is #37): any view but a flow becomes a `uml:Model`
+  of XMI 2.5.1. Each box and relationship goes to the first mapping of `XMI_MAPPERS` that takes
+  it; what is alike for all (C4's kinds as stereotypes of the profile C4 in the file, a box's
+  stereotypes, its description, the ids, what only Drillgram reads back in `xmi:Extension`) is
+  `diagram/xmi.ts`'s. Nothing is lost: the import must give back the same `Diagram`.
+- **Valid by a structural check, not OMG's files.** OMG's machine-readable files (UML.xmi,
+  XMI.xsd) are under OMG's own terms, on no list of ours ([licences.md](licences.md)), so none is
+  in the repository. `uml/testing/xmiSchema.ts` (`xmiProblems`) checks a file against the rules of
+  XMI 2.5.1 and UML 2.5.1 for the metaclasses the export writes; the unit tests and J108 run it.
 - **Every slice** starts with its journey, gives its tools to agents (`uml` on the MCP tools of
   boxes and relationships, a J7 step, `tools.json` written anew), puts each new notation in the
   key (`CanvasKey.vue`) and keeps `context/` current.
@@ -49,6 +59,57 @@ diagrams and XMI 2.5.1. No MOF reflection, no fUML. The first slice (J89) is the
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
 drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.
+
+## XMI
+
+| What | Where |
+| --- | --- |
+| The file: the model, the profiles, stereotypes applied, descriptions, Drillgram's extension, the mappings (`XMI_MAPPERS`) | `diagram/xmi.ts` |
+| What a mapping is given and gives (`XmiMapper`, `XmiContext`, `XmiNode`), the XML, multiplicities, ids | `uml/xmiWrite.ts` |
+| The class diagram's mapping: classifiers, features, relationships, and what is no UML element | `uml/xmiClass.ts` |
+| The structural check of a file, for the tests (`xmiProblems`, `readXmi`) | `uml/testing/xmiSchema.ts` |
+
+How the file is made, so that #37 reads it back:
+
+- **Ids stay.** A box's is its id; a relationship's its ends', `Customer.to.Order` (`.2` for the
+  second between the same two); a feature's its box's and its place, `Order.attribute.2`,
+  `Order.operation.1.parameter.1`, `.return`, `.lower`, `.upper`; what the file needs besides has
+  a `-`, which none of those can have (`drillgram-model`, `drillgram-C4-Container`).
+- **C4 in UML.** A box that is no UML element is a `uml:Class`; a relationship that is none a
+  `uml:Usage`. Every kind but the plain box is a stereotype of the profile C4
+  (`https://github.com/mafigit/drillgram/xmi/C4`) with the tags `technology`, `external` and
+  `instances`; a relationship's technology is the tag of the stereotype `Relationship`, which is
+  applied to every relationship that is no UML one too. A box's own stereotypes are those of a
+  profile `Stereotypes` of the file; a name that is no XML name is made one, the name as given kept.
+- **Types.** A feature's type is the box of that name, else UML's primitive type, else a
+  `uml:PrimitiveType` of its own in the package `Types` (`role="types"`).
+- **Drillgram's extension** (`<xmi:Extension extender="Drillgram"><drillgram …/>`, version 1),
+  on the element it is about: of the model, the level, the notation and the order of the
+  relationships (a generalization stands in its class); of a box, `uml="none"`, its shape, fill,
+  columns, `inside`, `attachedTo`; of a relationship, `uml="none"`, colour and line, the label of
+  a generalization (it has no name), the ends of what is no association; of a feature or an end, a
+  multiplicity whose bounds print otherwise (`1..1`) or that has none (`many`), an end said not
+  navigable; the frame and the box around it, `role` and `members`. The title is the model's name.
+- **Not yet:** UMLDI (the layout of `View.positions`, behind a switch), and the diagrams of the
+  later slices, each with its mapping.
+
+## An XMI mapping for a new diagram
+
+A slice that brings metaclasses of its own (states, actions, lifelines, constraints, profiles)
+writes them in XMI so:
+
+1. A file `uml/xmi<Diagram>.ts` with an `XmiMapper`: `takesElement` and `takesRelationship` take
+   the boxes and relationships of its metaclasses (by `uml.metaclass`), `metaclass` names the one a
+   box is written as, `write` gives the nodes of the model: each box's node has the box's id as its
+   `xmi:id`, each relationship's `context.relationshipId(…)`. A relationship UML keeps in one of its
+   ends gives that end's id as `owner`. A node can hold a whole behaviour (a `uml:StateMachine`
+   with its region) with the boxes' nodes inside it. Features' types come from `context.typeOf`.
+2. One line in `XMI_MAPPERS`, before the class diagram's mapping, which takes what has no UML data.
+3. Its metaclasses and their properties in `uml/testing/xmiSchema.ts` (`METACLASSES`), from UML
+   2.5.1, with a test there that the check finds a mistake in them.
+4. Its tests: its boxes and relationships in `diagram/__tests__/xmi.spec.ts` (or a spec beside it),
+   valid by `xmiProblems`, and what UML has no place for in Drillgram's extension; the property
+   test there gets its metaclasses.
 
 ## A PlantUML writer for a new diagram
 

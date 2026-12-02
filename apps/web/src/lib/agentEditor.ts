@@ -648,7 +648,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       const { format } = tool.args
       const file_name = fileName(viewTitle(workspace, viewId), format)
       if (isTextFormat(format)) {
-        // A flow (J13) as a sequence diagram; PlantUML for a view in a UML notation (issue #41).
+        // A flow (J13) as a sequence diagram; PlantUML for a view in a UML notation (issue #41); XMI a UML model (issue #36).
         return { file_name, format, text: textOf(diagramOfView(workspace, viewId), format, flowSequence(workspace, viewId), deploymentDiagramOfView(workspace, viewId)) }
       }
       const svg = await svgOf(editor.exportScene())

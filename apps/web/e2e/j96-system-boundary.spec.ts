@@ -3,7 +3,8 @@ import { test, expect } from './fixtures.ts'
 
 // J96 Inside a container, its software system is a boundary around its siblings:
 // docs/journeys.md#j96-inside-a-container-its-software-system-is-a-boundary-around-its-siblings
-test('J96 Inside a container its system is a dashed boundary around the frame and the sibling containers', async ({ editor, page, consoleErrors }) => {
+test('J96 Inside a container its system is a dashed boundary around the frame and the sibling containers', async ({ editor, page, consoleErrors, browserName }) => {
+  test.slow(browserName === 'webkit', 'A model built by hand down to its components: near 30 seconds in WebKit on a CI runner.')
   await editor.open()
   await editor.addElement('Software System', 'Internet Banking')
   await editor.addElement('Software System', 'Core Banking')

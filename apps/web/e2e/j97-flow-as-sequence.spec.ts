@@ -3,7 +3,8 @@ import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 
 // J97 A flow drawn as a sequence diagram: docs/journeys.md#j97-a-flow-drawn-as-a-sequence-diagram
-test('J97 A flow is drawn as a sequence diagram: participants, lifelines, numbered messages, replies dashed', async ({ page, editor, consoleErrors }) => {
+test('J97 A flow is drawn as a sequence diagram: participants, lifelines, numbered messages, replies dashed', async ({ page, editor, consoleErrors, browserName }) => {
+  test.slow(browserName === 'webkit', 'A flow built by hand step by step, then drawn as a sequence: near 30 seconds in WebKit on a CI runner.')
   await editor.open()
   await editor.addElement('Person', 'Customer')
   await editor.addElement('Software System', 'Online Shop')

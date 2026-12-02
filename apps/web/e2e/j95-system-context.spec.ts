@@ -3,7 +3,8 @@ import { test, expect } from './fixtures.ts'
 
 // J95 A System Context diagram of one software system:
 // docs/journeys.md#j95-a-system-context-diagram-of-one-software-system
-test('J95 A System Context view shows one system and what is directly connected to it, and stays in sync', async ({ editor, consoleErrors }) => {
+test('J95 A System Context view shows one system and what is directly connected to it, and stays in sync', async ({ editor, consoleErrors, browserName }) => {
+  test.slow(browserName === 'webkit', 'A model built by hand, its context view opened and changed: more than 30 seconds in WebKit on a CI runner.')
   await editor.open()
   await editor.addElement('Person', 'Customer')
   await editor.addElement('Software System', 'Internet Banking')

@@ -28,7 +28,8 @@ async function drawShop(editor: DiagramEditor) {
   await editor.backTo('Overview')
 }
 
-test('J98 The whole model as a force-directed graph: neighbours in focus, a box opened on its diagram, exported', async ({ page, editor, hasTouch, consoleErrors }) => {
+test('J98 The whole model as a force-directed graph: neighbours in focus, a box opened on its diagram, exported', async ({ page, editor, hasTouch, consoleErrors, browserName }) => {
+  test.slow(browserName === 'webkit', 'A model built by hand, its graph opened, followed and exported: near 30 seconds in WebKit on a CI runner.')
   await editor.open()
   await drawShop(editor)
 

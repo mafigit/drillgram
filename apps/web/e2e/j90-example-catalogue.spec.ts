@@ -101,7 +101,8 @@ test('J90 An example comes into a workspace of its own when the open one has som
   expect(consoleErrors).toEqual([])
 })
 
-test('J90 Every example opens whole on the screen', async ({ page, editor, consoleErrors }) => {
+test('J90 Every example opens whole on the screen', async ({ page, editor, consoleErrors, browserName }) => {
+  test.slow(browserName === 'webkit', 'Every example of the catalogue opened in turn: more than 30 seconds in WebKit on a CI runner.')
   await editor.open()
   const workspace = editor.workspace
   for (const [group, examples] of CATALOGUE) {

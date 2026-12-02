@@ -2843,3 +2843,28 @@ typed by "Customer" and "Order" with `1` and `1..*`, "Order" realizes "Payable" 
 "Order" to "Party". "Invoice" is a `uml:Class` with its attribute, and its C4 kind a stereotype
 `Code` of the profile C4 with its technology ("Go struct"). "XMI" is in the export menu for a view
 in any notation.
+
+## J111 A UML profile
+
+Test: `apps/web/e2e/j111-uml-profile.spec.ts`
+
+1. Open the app and add a "Profile" from the library "UML profile" named "Persistence". Open its
+   form, then cancel it.
+2. Open "Persistence" and open "Add shape".
+3. Add a "Stereotype" named "Entity" with the attribute `table: String`, a "Metaclass" named
+   "Class", and connect "Entity" to "Class" as an "Extension".
+4. Go back to the Overview, add a class "Order" with the attribute `-id: UUID` and open its form.
+   Press "Apply «Entity»", fill in "table" under its tagged values with `orders` and save.
+5. Reload the page.
+6. Export the diagram as XMI.
+
+Expected: the profile is drawn as a folder; its form says it is applied to the workspace, as a
+new profile is. Its view is a UML profile diagram, and "Add shape" opens on the library "UML
+profile": Profile, Stereotype, Metaclass. "Entity" says «stereotype» over its name and its tag
+in its attributes, "Class" says «metaclass», the extension has a filled triangle at "Class" and
+is in the key. The form of "Order" offers «Entity», which extends Class; applied, it shows the
+tag "table" to fill in, with its type as a hint. "Order" then says «Entity» over its name and
+`table = orders` in a compartment of tagged values, which the key names, also after the reload.
+The XMI file is valid (as J108's): "Persistence" is a `uml:Profile` with the stereotype "Entity",
+whose properties are `base_Class` and `table`, and "Order" is an instance of "Entity" in the
+profile's namespace, with `base_Class` and `table="orders"`.

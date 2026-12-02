@@ -1325,3 +1325,47 @@ test('J7 An agent makes the System Context view of a system and switches the bou
     await client.close()
   }
 })
+
+test('J7 An agent defines a stereotype in a profile, applies it to a class with its tagged values and exports the profile to XMI', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // One change: the profile (applied to the workspace), the stereotype with its tags, the metaclass and the extension.
+    const defined = await call('define_stereotype', { profile: 'Persistence', name: 'Entity', extends: ['Class'], tags: [{ name: 'table', type: 'String' }, { name: 'rows', type: 'Integer', defaultValue: '0' }] })
+    expect(defined).toMatchObject({ changed: true, profile: { name: 'Persistence', applied: true }, stereotype: { name: 'Entity', extends: ['Class'], tags: [{ name: 'table', type: 'String' }, { name: 'rows', type: 'Integer', defaultValue: '0' }] } })
+    await expect(editor.element('Persistence').getByTestId('card-shape')).toHaveAttribute('data-shape', 'folder')
+    const history = await call('read_history')
+    expect(JSON.stringify(history)).toContain('Defined the stereotype «Entity» of the profile \\"Persistence\\", extending Class')
+    // Its profile diagram, where the stereotype extends its metaclass.
+    await call('open_view', { view_id: (defined.profile as { view_id: string }).view_id })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML profile diagram')
+    await expect(editor.umlRelationship('Extension')).toHaveCount(1)
+    await call('open_view', { view_id: 'landscape' })
+
+    // Applied to a class, with a tagged value: one that does not fit its type is a hint.
+    const order = await call('add_box', { name: 'Order', uml: { metaclass: 'Class' } })
+    const applied = await call('apply_stereotype', { box_id: order.id, stereotype: 'Entity', tagged_values: { table: 'orders', rows: 'many' } })
+    expect(applied).toMatchObject({ box_id: order.id, stereotypes: ['Entity'], tagged_values: { Entity: { table: 'orders', rows: 'many' } } })
+    expect(applied.hints).toEqual([expect.stringContaining('rows = many for «Entity», which is no Integer')])
+    await call('apply_stereotype', { box_id: order.id, stereotype: 'Entity', tagged_values: { rows: '12' } })
+    await expect(editor.element('Order').getByRole('list', { name: 'Tagged values' })).toHaveText(['table = orders', 'rows = 12'])
+    const plain = await call('add_box', { name: 'Note', kind: 'box' })
+    const notUml = await client.callTool({ name: 'apply_stereotype', arguments: { box_id: plain.id, stereotype: 'Entity' } })
+    expect(notUml.isError).toBe(true)
+    expect(await call('read_workspace')).toMatchObject({ profiles: [{ name: 'Persistence', applied: true, stereotypes: [{ name: 'Entity', extends: ['Class'] }] }] })
+
+    const xmi = await call('export_diagram', { format: 'xmi' })
+    expect(xmiProblems(xmi.text as string)).toEqual([])
+    const instance = readXmi(xmi.text as string).root.children.find((child) => child.local === 'Entity')
+    expect(instance?.attributes).toMatchObject({ base_Class: order.id, table: 'orders', rows: '12' })
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})

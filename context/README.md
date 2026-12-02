@@ -437,10 +437,15 @@ Project started 2026-11-03.
   own icons, in that cloud's frames nested on the Overview, placed by hand, plus a flow of the
   Overview each. An example fills an empty workspace as one change (`exampleLoaded` with
   `example`, its id, and its `edition`; without `example` it is the bookshop, as logged before
-  the catalogue); into a workspace that has something it goes into a new workspace named
-  "<name> (<group>)", numbered when taken (`useWorkspaces().fromExample`, a log of that one
-  change), which opens fitted whole (`opensWhole`, `CanvasControls`' `openWhole`). An agent
-  names it in `load_example`. Every example is checked in `catalogue.spec.ts`: valid, no card
+  the catalogue); into a workspace that has something it comes onto the open view as one change
+  (`exampleAdded` with `view`, `example` and `edition`; `addExample` in `addExample.ts`):
+  its boxes and connections join the model, taking a number on their ids when taken, the cards
+  and frames of its Overview stand to the right of the view's cards (a frame's name numbered when
+  the view has it), its other views come along (views of its Overview named apart). Opened inside
+  a box, its boxes become that box's parts and its Overview's views that box's; a System Context
+  view of it is then left out. Not on a flow or a System Context view: an error card. Until
+  2026-12-02 it went into a workspace of its own (owner's call to change). An agent names it in
+  `load_example`, which does the same. Every example is checked in `catalogue.spec.ts`: valid, no card
   on another or in a frame it is not in, no frame across another, icons on the allow list
   (`tech-icons.spec.ts`).
 - Focus (J22): clicking a card keeps it, its connectors and the cards at their other ends clear

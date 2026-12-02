@@ -1,6 +1,6 @@
 import { shallowRef } from 'vue'
 import { readWorkspaceFile, workspaceFileName, writeWorkspaceFile } from '@drillgram/model'
-import type { Example, LogEntry } from '@drillgram/model'
+import type { LogEntry } from '@drillgram/model'
 import { api } from '../lib/api'
 import type { WorkspaceInfo } from '../lib/api'
 import { onSignedOut } from './useSession'
@@ -89,35 +89,6 @@ async function fromFile(text: string): Promise<WorkspaceInfo> {
   return withLog(freeName(file.name), file.entries.map((entry) => ({ ...entry, id: crypto.randomUUID() })))
 }
 
-/**
- * Makes a workspace with an example of the catalogue (J90), beside those that are there: named
- * after the example, with a number when that name is taken; its log is the one change that
- * loaded the example, so Undo empties it.
- */
-async function fromExample(example: Example): Promise<WorkspaceInfo> {
-  await load()
-  const wanted = `${example.name} (${example.group})`
-  const taken = new Set(workspaces.value.map((known) => known.name))
-  let name = wanted
-  for (let n = 2; taken.has(name); n++) name = `${wanted} ${n}`
-  const entry: LogEntry = {
-    id: crypto.randomUUID(),
-    type: 'change',
-    at: new Date().toISOString(),
-    event: { type: 'exampleLoaded', example: example.id, edition: example.edition },
-  }
-  const made = await withLog(name, [entry])
-  openWhole.add(made.id)
-  return made
-}
-
-/** Workspaces made with an example: they open with all of it on the screen, once. */
-const openWhole = new Set<string>()
-/** Whether a workspace is to open with all of it on the screen; asked once, when it opens. */
-function opensWhole(id: string): boolean {
-  return openWhole.delete(id)
-}
-
 /** A new workspace with a log: all of it, or nothing is made. */
 async function withLog(name: string, entries: LogEntry[]): Promise<WorkspaceInfo> {
   const made = await create(name)
@@ -143,5 +114,5 @@ function first(): WorkspaceInfo | undefined {
 }
 
 export function useWorkspaces() {
-  return { workspaces, load, create, rename, remove, opened, first, fileOf, fromFile, fromExample, opensWhole }
+  return { workspaces, load, create, rename, remove, opened, first, fileOf, fromFile }
 }

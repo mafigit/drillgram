@@ -887,7 +887,7 @@ function loadExample(id = 'bookshop') {
 }
 
 // The catalogue of examples (J90). An example fills this workspace when it is empty, and else
-// comes in a workspace of its own, which opens: what is here is never touched.
+// comes onto the diagram that is open, beside what is there: one change, which Undo takes back.
 const showCatalogue = ref(false)
 const addingExample = ref<string>()
 const catalogueHere = computed(() => workspace.value.model.objects.length === 0)
@@ -901,20 +901,18 @@ async function addExample(id: string) {
     loadExample(id)
     return
   }
-  if (guest) {
-    showError('An example goes into an empty workspace here: this one is shared with you. Add it in a workspace of your own.')
+  if (view.value.flow || view.value.context !== undefined) {
+    // Said over the canvas: the catalogue would hide the card.
+    showCatalogue.value = false
+    showError(`An example goes onto a diagram of boxes: ${view.value.flow ? 'a flow shows its steps' : 'a System Context view fills itself'}. Open another view and add it there.`)
     return
   }
-  addingExample.value = id
-  try {
-    const made = await workspaceList.fromExample(example)
-    showCatalogue.value = false
-    await router.push(`/w/${made.id}`)
-  } catch (failure) {
-    showError(failureText(failure))
-  } finally {
-    addingExample.value = undefined
-  }
+  const before = new Set(Object.keys(view.value.positions))
+  dispatch({ type: 'exampleAdded', view: viewId.value, example: example.id, edition: example.edition })
+  showCatalogue.value = false
+  // What is there and the example beside it, all on the screen.
+  const last = Object.keys(view.value.positions).filter((card) => !before.has(card)).at(-1)
+  if (last) added.value = { id: last, whole: true }
 }
 
 // What this browser kept from before the app had a server (lib/localWorkspace.ts): offered on a
@@ -3082,8 +3080,6 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 /** The diagrams as they are now, for the viewer (J80), opening on the one on screen. */
 const workspaceList = useWorkspaces()
 const { workspaces, load: loadWorkspaces } = workspaceList
-/** Made with an example (J90): it opens with all of it on the screen, as the example of J21 does. */
-const openWhole = workspaceList.opensWhole(workspaceKey)
 function viewerFile(): DiagramFile {
   const name = store.name ?? workspaces.value.find((known) => known.id === workspaceKey)?.name ?? title.value
   return { name, view: viewId.value, workspace: workspace.value }
@@ -3538,7 +3534,7 @@ const umlKey = computed(() => {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !cornerTaken ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :open-whole="openWhole">
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !cornerTaken ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->

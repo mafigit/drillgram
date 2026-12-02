@@ -1,4 +1,5 @@
 import { exampleNamed, exampleWorkspace } from './catalogue'
+import { addExample } from './addExample'
 import type { Diagram, ElementKind, GroupStyle, LineColour, LineStyle, FillColour } from './model'
 import { NOTATION_LABEL } from '../uml/model'
 import type { UmlConnection, ViewNotation } from '../uml/model'
@@ -165,6 +166,11 @@ export type WorkspaceEvent =
    * bookshop's: `EXAMPLE_EDITION`); left out, as before there were editions, the first.
    */
   | { type: 'exampleLoaded'; edition?: number; example?: string }
+  /**
+   * An example of the catalogue (J90) was added to a view of a workspace that has something: its
+   * boxes and diagrams join the workspace's, its Overview's cards come onto the view (`addExample`).
+   */
+  | { type: 'exampleAdded'; view: string; example: string; edition: number }
   /**
    * A whole workspace was put into an empty one: what a browser had kept from before the app
    * had a server, as it stood when its own change log began.
@@ -380,6 +386,8 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return onView(ws, event.view, (w) => setViewEnclosing(w, event.view, event.shown))
     case 'exampleLoaded':
       return ws.model.objects.length === 0 ? (exampleWorkspace(event.example, event.edition ?? 1) ?? ws) : ws
+    case 'exampleAdded':
+      return onView(ws, event.view, (w) => addExample(w, event.view, event.example, event.edition))
     case 'workspaceBrought':
       return ws.model.objects.length === 0 ? (brought(event.workspace) ?? ws) : ws
     case 'viewArranged':
@@ -603,6 +611,8 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       const example = event.example === undefined || event.example === 'bookshop' ? undefined : exampleNamed(event.example)
       return example ? `Loaded the example "${example.name}"` : 'Loaded the example'
     }
+    case 'exampleAdded':
+      return `Added the example "${exampleNamed(event.example)?.name ?? event.example}"`
     case 'contextViewAdded':
       return `Added the System Context view of ${name(event.object)}`
     case 'viewEnclosingSet': {

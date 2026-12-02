@@ -106,6 +106,12 @@ the third (J104) the use case diagram.
 | A profile: its metaclasses, what a workspace's profiles are (`profilesOf`), which are offered where (`stereotypesAvailable`), which stereotype a name means (`stereotypeFor`), a tag's type (`tagValueProblem`) | `uml/profile.ts` |
 | An agent's `define_stereotype` as one event (`stereotypeDefined`); a profile's hints | `uml/profileEvents.ts`, `uml/profileHints.ts` |
 | The library "UML profile", the form's stereotypes and tags, the compartment of tagged values | `canvas/kinds.ts`, `AddObjectForm.vue` (`CANVAS_STEREOTYPES`), `canvas/umlForm.ts` (`taggedValueRows`) |
+| OCL (J113): the parser on Chevrotain, positions by line and column (`parseOcl`, `oclProblemText`) | `uml/ocl.ts` |
+| OCL's evaluator: its values, three-valued logic, collections, iterators (`evaluateOcl`, `oclTruth`) | `uml/oclEvaluate.ts` |
+| What OCL reads of a workspace: the objects (M1), the boxes as instances of their metaclasses (M2), a stereotype's instance | `uml/oclModel.ts` |
+| A constraint: the metaclass, its name and its text in braces; adding one (`addConstraint`, `constraintAdded`) | `uml/constraint.ts`, `uml/constraints.ts` |
+| The checks, kept per model (`checkConstraints`); OCL's rule set (`OCL_RULES`); a constraint in XMI | `uml/oclCheck.ts`, `uml/oclHints.ts`, `uml/xmiConstraint.ts` |
+| On the canvas: "Add constraint", the note's text, the form's field and where it does not parse | `ObjectNode.vue`, `AddObjectForm.vue`, `canvas/umlForm.ts` (`constraintProblem`) |
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
 drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.
@@ -167,6 +173,7 @@ drawn; the metamodel keeps it on the other member end, so the XMI export moves i
 | What no slice maps yet, as a class or a dependency with its metaclass kept | `uml/xmiUnmapped.ts` |
 | The structural check of a file, for the tests (`xmiProblems`, `readXmi`) | `uml/testing/xmiSchema.ts` |
 | The profiles: `uml:Profile`s, their stereotypes and extensions, the instances of a stereotype with their tagged values (`planProfiles`) | `uml/xmiProfile.ts` |
+| OCL constraints: a `uml:Constraint`, a namespace's `ownedRule` or the model's, its OCL a `uml:OpaqueExpression` | `uml/xmiConstraint.ts` |
 
 How the file is made, so that #37 reads it back:
 
@@ -245,6 +252,7 @@ them, and never refuses anything. Each rule names the constraint of UML 2.5.1 it
 | `uml.tagged-value` | a tagged value does not fit the type of its tag (Integer, Boolean, Real, UnlimitedNatural), or names no tag of the stereotype | the box |
 | `uml.profile-applied` | a stereotype's profile is applied neither to the workspace nor to the box or one it stands in (info) | the box |
 | `uml.profile-metaclass` | a metaclass box names no metaclass of UML 2.5.1 (`UML_METACLASS_GENERALS`) | the metaclass |
+| `uml.stereotype-constraint` | a box with a stereotype breaks one of the stereotype's OCL constraints (a warning), or it cannot be decided there (info, with the reason) | the box |
 
 A box is named by its metaclass in words, as the palette names it ("Use Case 'Pay'"). A person
 with no `uml` data is C4's: UML's rules say nothing of it, as of any box the rule set does not own.
@@ -529,9 +537,9 @@ person's drawing. `uml/profile.ts` reads the profiles off the boxes (`profilesOf
   profile, the stereotype, its tags, the metaclasses and the extensions, taking what is there.
   `apply_stereotype` is an `objectEdited`, and answers with the profile's hints about the box.
   `read_workspace` lists the profiles.
-- **OCL (UML 10/15)**: a stereotype's constraints are `UmlStereotype.constraints`, read from the
-  stereotype's box when that slice says where a constraint lives, and checked in
-  `uml/profileHints.ts` on each box the stereotype is applied to. Empty until then.
+- **OCL (UML 10/15)**: a stereotype's constraints are `UmlStereotype.constraints`: the specifications
+  of the constraints that stand in the stereotype's box, checked in `uml/profileHints.ts`
+  (`uml.stereotype-constraint`) on each box the stereotype is applied to (below).
 
 In XMI (`uml/xmiProfile.ts`, `planProfiles`): `diagramOfView` gives a diagram the profiles it shows
 or whose stereotypes its boxes have (`Diagram.profiles`, written only, `profilesShown`). Each is a
@@ -551,3 +559,69 @@ package a `uml:Package`), and a stereotype of Package applies to a package by `b
 kept). A stereotype that extends a metaclass a slice has not mapped yet (a component, a port, a
 node: written as a `uml:Class`) is written as a free one there, its values in Drillgram's
 extension: valid, and nothing lost, until that slice's mapping writes the box as what it is.
+
+## OCL constraints (J113)
+
+UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints, never refused.
+
+- **The spike** (2026-12-02): `@stekoe/ocl.js` 1.7.0 (MIT, maintained, no dependencies) parses the
+  forms of a constraint and evaluates against plain objects, but has no collection literals
+  (`Set{1, 2}`), no `iterate`, no `div` or `mod` and no `allInstances`, compares `null` as
+  JavaScript does (`null >= 0` is true), reports the columns of operators off by their length,
+  and its package's `import` names a file it does not ship. So the parser is ours, on Chevrotain
+  (Apache-2.0, `uml/ocl.ts`), and so is the evaluator (`uml/oclEvaluate.ts`).
+- **A constraint is a box**: a sticky note (`stickyNote`) with the metaclass `Constraint`
+  (`UML_CONSTRAINTS` in `UML_METACLASSES`), its OCL in `uml.specification` (`ELEMENT_PARTS`; as
+  written, its lines kept), named by its first clause's name or else its text (`constraintName`).
+  Its note says the OCL in braces, `{inv: self.age >= 0}` (`constraintText`), as plain text. Its
+  context is the box it stands in (`parent`, as a port's box): "Add constraint" on a card, or
+  `add_constraint`, makes it there and sticks its note on that card (`addConstraint`, the event
+  `constraintAdded`); it is stuck and taken off as any note (`attachNote`, `sticksOn`), goes
+  with its box, and is changed and deleted as any box. A text may name its context itself
+  (`context Person inv: …`) and then needs no box.
+- **What it is checked against** goes by its context (`ConstraintLevel`, `uml/oclCheck.ts`): on a
+  classifier, the objects of that class or one that specializes it (M1, `instances`; read through
+  `instanceSpecifications`, never a card's text); on a `Metaclass` box, or `context` a
+  metaclass of UML, each box of that metaclass or a kind of it (M2, `model`: "every Component
+  provides an interface" is `inv: self.provided->notEmpty()` on the metaclass box `Component`); on
+  a stereotype, each box it is applied to (`stereotype`, a profile's hint); on any other box, that
+  box (`element`). A derivation (`context Person::isAdult : Boolean derive: …`) is checked
+  against each object that gives the attribute a slot. Pre- and postconditions, bodies,
+  initial values and definitions are kept, parsed and written to XMI, not run.
+- **What `self` has** (`uml/oclModel.ts`): an object its slots, read as their attributes' types
+  (an attribute of no type by the literal's form, an enumeration's literal as `Colour::red`), an
+  attribute with no slot `null`, its links by the role at the other end (or the class's name,
+  its first letter small), many or one by the association's end; `T.allInstances()` the objects
+  of `T`. A box of the model has UML's names: `name`, `visibility`, `isAbstract`,
+  `ownedAttribute` (each `name`, `type`, `multiplicity`, `lower`, `upper`, the flags),
+  `ownedOperation`, `ownedLiteral`, `general`, `provided` and `required` (the interfaces named,
+  and those realized or depended on), `interfaceRealization`, `clientDependency`, `ownedRule`,
+  `ownedPort`, `owner`; `oclIsKindOf` follows `UML_METACLASS_GENERALS`. A stereotype's instance
+  has its tags, typed, and the box as `base_<Metaclass>`, then the box's own.
+- **The evaluator** has OCL's values and its three-valued logic: what cannot be worked out is
+  `invalid` with its reason ("self.age has no value", "Person has no property 'agee'"), `false and
+  invalid` is false, `true or invalid` true. A clause is true, false or undecided (`oclTruth`).
+- **Hints** (`OCL_RULES`, `uml/oclHints.ts`, on while the workspace has a constraint; it owns
+  every box, since a constraint can be about any): `ocl.invariant` (a warning on the element that
+  breaks one: "Object 'p1' breaks an invariant of Class 'Person': self.age >= 0"), `ocl.derive`
+  (a slot that says otherwise than the derivation), `ocl.undecided` (information, with the
+  reason), `ocl.syntax` (on the note: "does not parse at line 1, column 17: …"), `ocl.context` (a
+  context of nothing). A stereotype's are UML's `uml.stereotype-constraint`.
+- **Off the main thread, once per model**: the hints run in the worker of the hints;
+  `checkConstraints` keeps its answer for the model (the object, and through the worker one
+  alike, `modelVersion`), so moving cards asks nothing again; a text is parsed once.
+- **The form** of a constraint has one field, "Constraint", OCL in a monospaced font; what does not
+  parse is said under it as it is typed ("Does not parse at line 1, column 17: …") and kept as
+  typed when saved, its hint on the note. The key says "Constraint: {OCL} in a note".
+- **MCP**: `add_constraint`, `edit_constraint`, `delete_constraint` and `check_constraints` (per
+  constraint its context and level, and what each element says). `check_diagram` has the hints.
+- **XMI** (`uml/xmiConstraint.ts`, before the class diagram's mapping in `XMI_MAPPERS`): a
+  `uml:Constraint` whose specification is a `uml:OpaqueExpression` with its text as `body` and
+  `OCL` as `language`; the `ownedRule` of the box it is stuck on when that is written as a
+  namespace, constraining it (`constrainedElement`), else a packaged element of the model. One an
+  association, a generalization or a realization touches, or one with features, is what no slice
+  maps yet, its OCL in Drillgram's extension (`specification`).
+- **Not yet**: pre- and postconditions run against a sequence diagram's messages; a constraint on
+  a connection (an association's `{ordered}`); a constraint's note in the picture (SVG, PNG) says
+  its name, not its braces; `def` adds no property others can read; the XMI writes a pre- or
+  postcondition as a rule of its class, not as its operation's `precondition`.

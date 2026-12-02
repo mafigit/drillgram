@@ -11,12 +11,12 @@ async function pair(keys?: [string, string]) {
   const one = relayLink({ key: await importKey(a), send: (data) => (wire.push(data), two.received(data)) })
   one.link.onMessage = (message) => got.one.push(message)
   two.link.onMessage = (message) => got.two.push(message)
+  /** Everything said was given to the server, and everything the server passed on was read. */
   const settled = async () => {
     await one.flushed()
     await two.flushed()
-    await new Promise((resolve) => setTimeout(resolve, 5))
-    await one.flushed()
-    await two.flushed()
+    await one.read()
+    await two.read()
   }
   return { one, two, wire, got, settled }
 }
@@ -97,17 +97,16 @@ describe('a connection through the server', () => {
     // Sealed and passed on; the server's word that the other side went comes right after it.
     await one.flushed()
     two.closed()
-    await two.flushed()
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await two.read()
     expect(heard).toEqual(['bye', 'gone'])
   })
 
   it('sends what was said before it was closed', async () => {
-    const { one, got } = await pair()
+    const { one, two, got } = await pair()
     one.link.send({ t: 'bye' })
     one.link.close()
     await one.flushed()
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await two.read()
     expect(got.two).toEqual([{ t: 'bye' }])
   })
 })

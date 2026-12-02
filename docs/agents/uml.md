@@ -82,6 +82,10 @@ the third (J104) the use case diagram.
 | A view's state machine nested, its regions; the tree the text formats write | `uml/stateView.ts`, `uml/stateTree.ts` |
 | Mermaid `stateDiagram-v2` both ways; PlantUML's state diagram | `uml/mermaidState.ts`, `uml/plantumlState.ts` |
 | The library "UML state", the new outlines, the fields of a transition | `canvas/kinds.ts`, `canvas/shapes.ts` (`STATE_SHAPES`), `canvas/ConnectionEdge.vue` |
+| The deployment, package and object diagrams (J110): their metaclasses, an object's slots, what OCL reads of the objects | `uml/deployment.ts`, `uml/packageDiagram.ts`, `uml/instance.ts`, `uml/instanceSpecifications.ts` |
+| Their PlantUML | `uml/plantumlDeployment.ts`, `uml/plantumlPackage.ts`, `uml/plantumlObject.ts` |
+| The keyword on a line, the outline a metaclass gives a box | `uml/model.ts` (`CONNECTION_KEYWORD`, `METACLASS_SHAPE`, `umlShape`) |
+| On the canvas: the library "UML deployment", the 3D box, an artifact's sign, an object's card and form | `canvas/structureShapes.ts`, `canvas/shapes.ts` (`DEPLOYMENT_SHAPES`), `ObjectNode.vue`, `AddObjectForm.vue` |
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
 drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.
@@ -163,11 +167,13 @@ How the file is made, so that #37 reads it back:
   a generalization (it has no name), the ends of what is no association; of a feature or an end, a
   multiplicity whose bounds print otherwise (`1..1`) or that has none (`many`), an end said not
   navigable; the frame and the box around it, `role` and `members`. The title is the model's name.
-- **What no slice maps yet** (an actor, a use case, a state, a node of an activity; an include, an
-  extend, a transition, a flow) is written by `xmiUnmappedMapper` (`uml/xmiUnmapped.ts`), last in
+- **What no slice maps yet** (an actor, a use case, a state, a node of an activity, a node, an
+  artifact, a package, an object; an include, an extend, a transition, a flow, a manifestation, a
+  deployment, an import, a merge, a link) is written by `xmiUnmappedMapper` (`uml/xmiUnmapped.ts`), last in
   `XMI_MAPPERS`: a box as a `uml:Class` with its features, a connection as a `uml:Dependency`, the
-  metaclass and its parts (`kind`, `extensionPoint`, `trigger`, `guard`, `effect`, `interrupting`,
-  the ends) in Drillgram's extension. So no view makes the export fail, and nothing is lost.
+  metaclass and its parts (`kind`, `classifier`, `extensionPoint`, `trigger`, `guard`, `effect`,
+  `interrupting`, `visibility`, `association`, the ends; an object's slots as `slot` elements) in
+  Drillgram's extension. So no view makes the export fail, and nothing is lost.
 - **Not yet:** UMLDI (the layout of `View.positions`, behind a switch), the diagrams of the later
   slices each with its mapping (a `uml:UseCase`, a `uml:StateMachine`, a `uml:Activity`), and a
   sequence diagram's interaction: its lifelines' boxes are written, its messages are not.
@@ -306,3 +312,57 @@ connection and two frame styles.
   branch) is a comment. Checked with PlantUML 1.2025.4.
 - **Mermaid writes a flowchart** (`uml/mermaidActivity.ts`): each node in Mermaid's shape for it,
   each frame a subgraph, guards on the arrows. The import reads it back as boxes, not as UML.
+
+## The deployment, package and object diagrams (J110)
+
+UML 9/15 (issue #34). Three notations, `umlDeployment`, `umlPackage` and `umlObject`, on the same
+layer: metaclasses in the tables, nothing new in the box model.
+
+- **A UML node is C4's deployment node.** `Node` and `ExecutionEnvironment` are metaclasses of a
+  box whose kind is `deploymentNode` (the library makes them so; an agent gives the kind): it
+  opens one level at a time (J83), its environment is J91's, `isDeploymentNode` goes by the kind
+  alone. The metaclass adds UML's look: the 3D box (`cube`, from `METACLASS_SHAPE`, which
+  `addObject` takes unless another outline was asked for) and, for an execution environment,
+  «executionEnvironment» over its name (a box drawn in the outline its metaclass gives it says
+  its keywords).
+- **An artifact is deployed as a container is.** `Artifact` is a classifier (`isClassifier`: its
+  compartments, «artifact» from `CLASSIFIER_KEYWORD`, its sign in the corner). Put on the view
+  inside a node it is deployed there (`isDeployable` in `workspace.ts`), an instance per node
+  (`deploymentsOf`, `deployed_in`). A deployment relationship («deploy») says the same as a line.
+- **A package is a folder that opens.** `Package` is drawn as `folder` (`METACLASS_SHAPE`) and
+  opens onto a package diagram (`OPENS_AS`): what is added there is its part.
+- **Relationships with a keyword are drawn as dependencies.** `CONNECTION_KEYWORD` lists the
+  keyword of each (include, extend, manifest, deploy, import, merge); `umlLineKeyword` writes it
+  before the label, `umlEnds.ts` draws every one of them dashed with an open arrow at the target.
+  A `PackageImport` keeps `visibility` (`CONNECTION_PARTS`): `private` is an «access», public
+  is kept as nothing. Merges and imports are shown only. A `CommunicationPath` and a `Link`
+  have ends as an association; a link names its association (`association`, the association's
+  label), which its line says.
+- **An object, for OCL.** An `InstanceSpecification` box keeps:
+
+  ```ts
+  uml: {
+    metaclass: 'InstanceSpecification',
+    classifier?: string,                       // the class's name: 'Order'
+    slots?: { feature: string, value?: string }[], // an attribute's name, its value as written: '42', '"Ann"', 'true', 'null'
+  }
+  ```
+
+  By names, as an attribute's type is kept; only an instance specification has them (tidying
+  drops them elsewhere, the check of the form says so). Nothing checks that the class or the
+  attribute exists. `instanceSpecifications(model)` (`uml/instanceSpecifications.ts`) is what an
+  evaluator reads, never a card's text: each object's `id`, `name`, `classifier` and the
+  `classifierId` of the classifier of that name; its `slots`, each with the attribute's `type`
+  and `multiplicity` (from the class or a class it specializes: `classifierAttributes`), the
+  `text` as written and the `value` read as that type (`slotValue`: Integer, Real and
+  UnlimitedNatural numbers, `*` Infinity, Boolean, String without its quotes, `null`; any other
+  type the text; absent when it is no literal of the type); and its `links` (`id`,
+  `association`, the `associationId` of the association of that name, `to`, the `role` at the
+  other end). The card says `name : Class`, underlined, and its slots under a line; its form gives
+  a slot for each attribute of a class of the workspace once its class is typed.
+- **PlantUML**: a deployment diagram (`node`, `artifact`, `component`, the opened node around what
+  stands in it), a class diagram with packages (a package with braces: PlantUML takes a bare
+  `package` for a component diagram, and then no class), an object diagram (`object "order1 :
+  Order" as order1 { total = 42 }`). Checked with PlantUML 1.2025.4.
+- **Not yet**: hints (an object of no class, a slot of no attribute, a link of no association);
+  XMI mappings of their own (`uml:Node`, `uml:InstanceSpecification` with `uml:Slot`); `«device»`.

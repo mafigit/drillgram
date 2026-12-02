@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon, UploadIcon } from '@lucide/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { composeFormat, d2Format, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard } from '@drillgram/model'
+import { composeFormat, d2Format, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, xmiFormat } from '@drillgram/model'
 import { parseDiagramText } from '../lib/pastedKind'
 import type { Diagram } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,8 @@ import { Textarea } from '@/components/ui/textarea'
 const props = defineProps<{
   /** Put the diagram on the open one; throws with a reason in words when it does not fit. */
   bring: (diagram: Diagram) => Promise<void>
+  /** Read XMI and put it on the open one (J114); answers with what was read and left out, in words. */
+  bringXmi?: (text: string) => Promise<string>
   disabled?: boolean
   /** "Gather from workspaces" (J99) is offered: on the Overview, with workspaces to read. */
   gather?: boolean
@@ -46,12 +48,22 @@ const FORMATS: { format: { id: string; name: string }; hint: string; accept: str
     icon: ContainerIcon,
     example: 'name: shop\nservices:\n  api:\n    image: acme/api:1.4\n    depends_on: [db]\n  db:\n    image: postgres:16',
   },
+  // J114: a UML model of Drillgram or of another tool; what was left out is said after.
+  {
+    format: xmiFormat,
+    hint: 'UML from Cameo, Papyrus or EA',
+    accept: '.xmi,.xml,.uml',
+    icon: FileCodeIcon,
+    example: '<?xml version="1.0"?>\n<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20161101">\n  <uml:Model xmi:id="m" name="Shop">…</uml:Model>\n</xmi:XMI>',
+  },
 ]
 
 const chosen = ref<(typeof FORMATS)[number]>()
 const text = ref('')
 const problem = ref<string>()
 const working = ref(false)
+/** What an import of XMI read and left out (J114): said in a dialog of its own once it is in. */
+const report = ref<string>()
 
 function start(item: (typeof FORMATS)[number]) {
   chosen.value = item
@@ -144,6 +156,18 @@ async function bring() {
   const item = chosen.value
   if (!item || working.value) return
   problem.value = undefined
+  if (item.format.id === xmiFormat.id && props.bringXmi) {
+    working.value = true
+    try {
+      report.value = await props.bringXmi(text.value)
+      chosen.value = undefined
+    } catch (error) {
+      problem.value = error instanceof Error ? error.message : String(error)
+    } finally {
+      working.value = false
+    }
+    return
+  }
   let diagram: Diagram
   try {
     diagram = parseDiagramText(item.format.id, text.value)
@@ -254,6 +278,19 @@ async function bring() {
           </Button>
         </DialogFooter>
       </form>
+    </DialogContent>
+  </Dialog>
+
+  <!-- What an import of XMI read and left out (J114): the boxes are on the diagram behind it. -->
+  <Dialog :open="report !== undefined" @update:open="(open: boolean) => !open && (report = undefined)">
+    <DialogContent v-if="report !== undefined" class="sm:max-w-md" :show-close-button="false">
+      <DialogHeader>
+        <DialogTitle>Imported from XMI</DialogTitle>
+        <DialogDescription>{{ report }}</DialogDescription>
+      </DialogHeader>
+      <DialogFooter>
+        <Button type="button" @click="report = undefined">Close</Button>
+      </DialogFooter>
     </DialogContent>
   </Dialog>
 

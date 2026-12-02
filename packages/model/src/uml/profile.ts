@@ -94,7 +94,10 @@ export const UML_METACLASS_GENERALS: Readonly<Record<string, readonly string[]>>
   ExecutableNode: ['ActivityNode'],
   Action: ['ExecutableNode'],
   CallBehaviorAction: ['Action'],
+  // What XMI writes an action and an object node as: UML's Action and ObjectNode are abstract (#37).
+  OpaqueAction: ['Action'],
   ObjectNode: ['ActivityNode', 'TypedElement'],
+  CentralBufferNode: ['ObjectNode'],
   ControlNode: ['ActivityNode'],
   InitialNode: ['ControlNode'],
   FinalNode: ['ControlNode'],

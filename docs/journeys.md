@@ -244,6 +244,18 @@ in the Cloudflare build: the relay is the server, or the Worker.
     "Refund" naming none; try one naming an interaction that is not there; connect them; read the
     diagram, export PlantUML. Open "Checkout", then "Refund"; in "Checkout" add a `ref` fragment
     naming the new interaction by its id; read both diagrams.
+31. Through MCP, add "Customer" and "Shop", try a state change with no interaction open, create the
+    interaction "Order" of both and its timing diagram "Order timing" (`create_view` with
+    `notation: umlTiming`); add the state changes "Idle" and "Waiting" of "Customer" and "Closed" of
+    "Shop", draw "Shop" as a value lifeline, add the constraint `{t..t+3}` and the message
+    "order()" at 3; read the diagram; move "Waiting" to 4, try it onto 0 and a constraint that ends
+    before it starts; export PlantUML; delete a state change and the constraint; open "Order".
+32. Through MCP, add the class "Person" with `age: Integer` and the objects "p1" (`age = -1`) and
+    "p2" (`age = 5`); add the constraint `inv: self.age >= 0` to "Person"; check the constraints
+    and the diagram; edit the constraint to `inv: self.age >=` and back; delete it; try to delete
+    "p1" as a constraint.
+33. Through MCP, import as XMI the made-up file of Enterprise Architect of J114 into an empty
+    workspace (`import_diagram`, format `xmi`); read the diagram; import `<nothing/>` as XMI.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -372,6 +384,12 @@ level (`instances` for a class) and what each object says: "p1" with `age = -1` 
 `inv: self.age >=` answers with where it does not parse (line 1, column 17), which
 `check_constraints` says too, and "p1" has no hint then; edited back, the hint is there again.
 `delete_constraint` takes the note away, and with it the hint.
+
+An agent's import of XMI (J114, issue #37) is a person's: the classes and use cases come in where
+the file's diagram had them, the diagram it reads is a UML class diagram with "Customer" a class
+«entity», and the answer's `report` says "6 elements and 3 relationships read, laid out as in the
+file. 1 diagram skipped: timing not supported. 1 InformationFlow skipped: not supported." What is
+no XMI is refused in words ("no UML model").
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -3073,6 +3091,30 @@ specification is a `uml:OpaqueExpression` with the body `inv: self.age >= 0` and
 hint, on its note, says "Constraint 'inv: self.age >=' does not parse at line 1, column 17:" and what
 was expected. An agent does it all through MCP (J7): `add_constraint`, `edit_constraint`,
 `delete_constraint` and `check_constraints`.
+
+## J114 A UML model from XMI
+
+Test: `apps/web/e2e/j114-uml-xmi-import.spec.ts`
+
+1. Open the app and import as Mermaid a class diagram (J108's without "Invoice" and the
+   dependency); export it as XMI.
+2. Make the workspace "From XMI" in the workspace menu; in "Import", pick "XMI", paste the file and
+   press "Import diagram"; close the report; export as XMI again.
+3. Make the workspace "From EA"; import as XMI a made-up file of Enterprise Architect
+   (`packages/model/src/uml/testing/xmiFlavours.ts`: XMI 2.1, its classes, an actor, use cases, a
+   stereotype of its profile, an information flow, its diagrams with their geometry and a timing
+   diagram); close the report.
+4. Import `<nothing/>` as XMI.
+
+Expected: in the empty workspace the class diagram comes back as it was: its five classifiers
+with their features, its four relationships, the notation "UML class diagram"; a dialog
+"Imported from XMI" says "5 elements and 4 relationships read." The XMI exported again is the
+same file, byte for byte. Enterprise Architect's file is read as far as Drillgram has the same
+(issue #37): its package around all is unwrapped, "Customer", "Order" and "Party" stand where its
+diagram had them ("Order" right of "Customer", "Party" under it), "Customer" has `-email: String`,
+and the report says "6 elements and 3 relationships read, laid out as in the file. 1 diagram
+skipped: timing not supported. 1 InformationFlow skipped: not supported." What is no XMI is said at
+the field ("no UML model") and nothing comes in.
 
 ## J115 A UML timing diagram
 

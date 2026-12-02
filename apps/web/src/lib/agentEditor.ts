@@ -86,6 +86,8 @@ export interface AgentEditor {
   /** Whether a card may have this size at its place: clear of the opened box's frame and of frames it does not stand in. */
   fits: (boxId: string, size: { width: number; height: number }) => boolean
   importDiagram: (diagram: Diagram, signal: AbortSignal) => Promise<void>
+  /** Import XMI (J114): read, brought onto the visible diagram, and what was read and left out in words. */
+  importXmi: (text: string, signal: AbortSignal) => Promise<string>
   exportScene: () => Scene
   /** What the key of the visible diagram lists (J92). */
   diagramKey: () => DiagramKey
@@ -954,6 +956,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       }
     }
     case 'import_diagram':
+      // XMI (#37) says what it read and what it left out.
+      if (tool.args.format === 'xmi') return { view_id: viewId, report: await editor.importXmi(tool.args.text, signal) }
       await editor.importDiagram(parseDiagramText(tool.args.format, tool.args.text), signal)
       return { view_id: viewId }
     case 'export_diagram': {

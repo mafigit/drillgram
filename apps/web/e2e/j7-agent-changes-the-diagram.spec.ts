@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { test, expect } from './fixtures.ts'
 import { readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
+import { EA_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
 
 // J7 Agent changes the diagram: docs/journeys.md#j7-agent-changes-the-diagram
 // The relay is the server, or without one the Cloudflare Worker (wrangler's local runtime).
@@ -1726,6 +1727,36 @@ test('J7 An agent puts an OCL invariant on a class, checks objects against it, b
     expect(await call('check_constraints')).toEqual({ constraints: [] })
     const notOne = await client.callTool({ name: 'delete_constraint', arguments: { constraint_id: p1.id } })
     expect(notOne.isError).toBe(true)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent imports XMI of another tool and is told what was left out', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // Enterprise Architect's XMI 2.1 (made up): its classes and use cases come in where its diagram had them.
+    const imported = await call('import_diagram', { format: 'xmi', text: EA_XMI })
+    expect(imported).toMatchObject({
+      report: '6 elements and 3 relationships read, laid out as in the file. 1 diagram skipped: timing not supported. 1 InformationFlow skipped: not supported.',
+    })
+    for (const name of ['Customer', 'Order', 'Party', 'Clerk', 'Pay', 'Log in']) await expect(editor.element(name)).toBeVisible()
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlClass',
+      boxes: expect.arrayContaining([expect.objectContaining({ name: 'Customer', uml: expect.objectContaining({ metaclass: 'Class', stereotypes: ['entity'] }) })]),
+    })
+    // What is no XMI is refused in words.
+    const refused = await client.callTool({ name: 'import_diagram', arguments: { format: 'xmi', text: '<nothing/>' } })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain('no UML model')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

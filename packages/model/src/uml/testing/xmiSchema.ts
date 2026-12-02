@@ -125,8 +125,15 @@ export const METACLASSES: Record<string, Metaclass> = {
   Element: { general: [], abstract: true, properties: { ownedComment: { kind: 'part', type: 'Comment', many: true } } },
   NamedElement: { general: ['Element'], abstract: true, properties: { name: { kind: 'string' }, visibility: { kind: 'enum', values: VISIBILITIES } } },
   PackageableElement: { general: ['NamedElement'], abstract: true },
-  // A namespace's rules (UML 10/15): its constraints, OCL among them.
-  Namespace: { general: ['NamedElement'], abstract: true, properties: { ownedRule: { kind: 'part', type: 'Constraint', many: true } } },
+  Namespace: {
+    general: ['NamedElement'],
+    abstract: true,
+    properties: {
+      // A namespace's rules: its constraints, OCL among them (UML 10/15), a guard.
+      ownedRule: { kind: 'part', type: 'Constraint', many: true },
+      packageImport: { kind: 'part', type: 'PackageImport', many: true },
+    },
+  },
   RedefinableElement: { general: ['NamedElement'], abstract: true, properties: { isLeaf: { kind: 'boolean' } } },
   Type: { general: ['PackageableElement'], abstract: true },
   TypedElement: { general: ['NamedElement'], abstract: true, properties: { type: { kind: 'ref', type: 'Type' } } },
@@ -143,6 +150,7 @@ export const METACLASSES: Record<string, Metaclass> = {
   Package: {
     general: ['Namespace', 'PackageableElement'],
     properties: {
+      packageMerge: { kind: 'part', type: 'PackageMerge', many: true },
       URI: { kind: 'string' },
       packagedElement: { kind: 'part', type: 'PackageableElement', many: true },
       profileApplication: { kind: 'part', type: 'ProfileApplication', many: true },
@@ -162,7 +170,11 @@ export const METACLASSES: Record<string, Metaclass> = {
     abstract: true,
     properties: { interfaceRealization: { kind: 'part', type: 'InterfaceRealization', many: true } },
   },
-  StructuredClassifier: { general: ['Classifier'], abstract: true, properties: { ownedAttribute: { kind: 'part', type: 'Property', many: true } } },
+  StructuredClassifier: {
+    general: ['Classifier'],
+    abstract: true,
+    properties: { ownedAttribute: { kind: 'part', type: 'Property', many: true }, ownedConnector: { kind: 'part', type: 'Connector', many: true } },
+  },
   Class: {
     general: ['BehavioredClassifier', 'StructuredClassifier'],
     properties: {
@@ -190,7 +202,7 @@ export const METACLASSES: Record<string, Metaclass> = {
   Feature: { general: ['RedefinableElement'], abstract: true, properties: { isStatic: { kind: 'boolean' } } },
   StructuralFeature: { general: ['Feature', 'TypedElement', 'MultiplicityElement'], abstract: true, properties: { isReadOnly: { kind: 'boolean' } } },
   Property: {
-    general: ['StructuralFeature'],
+    general: ['StructuralFeature', 'ConnectableElement', 'DeploymentTarget'],
     properties: {
       aggregation: { kind: 'enum', values: ['none', 'shared', 'composite'] },
       association: { kind: 'ref', type: 'Association' },
@@ -248,24 +260,67 @@ export const METACLASSES: Record<string, Metaclass> = {
   LiteralString: { general: ['LiteralSpecification'], properties: { value: { kind: 'string' } } },
   LiteralBoolean: { general: ['LiteralSpecification'], properties: { value: { kind: 'boolean' } } },
   OpaqueExpression: { general: ['ValueSpecification'], properties: { body: { kind: 'text', many: true }, language: { kind: 'text', many: true } } },
-  // A constraint (UML 10/15): the elements it constrains, its specification in a language (OCL).
-  Constraint: { general: ['PackageableElement'], properties: { constrainedElement: { kind: 'ref', type: 'Element', many: true }, specification: { kind: 'part', type: 'ValueSpecification' } } },
-  // The metaclasses a stereotype of a profile may extend (UML 15/15): named by the import of a
-  // profile and the base_ of a stereotype, written as no element of their own yet.
+  // The metaclasses of the diagrams after the class diagram (UML 3/15 to 9/15), as their mappings
+  // write them (#37, part A), and as a stereotype of a profile may extend them (UML 15/15).
+  // The use case diagram.
   Actor: { general: ['BehavioredClassifier'] },
-  UseCase: { general: ['BehavioredClassifier'] },
-  Include: { general: ['DirectedRelationship', 'NamedElement'] },
-  Extend: { general: ['DirectedRelationship', 'NamedElement'] },
+  UseCase: {
+    general: ['BehavioredClassifier'],
+    properties: {
+      subject: { kind: 'ref', type: 'Classifier', many: true },
+      include: { kind: 'part', type: 'Include', many: true },
+      extend: { kind: 'part', type: 'Extend', many: true },
+      extensionPoint: { kind: 'part', type: 'ExtensionPoint', many: true },
+    },
+  },
+  ExtensionPoint: { general: ['RedefinableElement'] },
+  Include: { general: ['DirectedRelationship', 'NamedElement'], properties: { addition: { kind: 'ref', type: 'UseCase' } } },
+  Extend: {
+    general: ['DirectedRelationship', 'NamedElement'],
+    properties: { extendedCase: { kind: 'ref', type: 'UseCase' }, extensionLocation: { kind: 'ref', type: 'ExtensionPoint', many: true }, condition: { kind: 'part', type: 'Constraint' } },
+  },
+  // What a guard, an effect and a trigger are made of. A constraint (UML 10/15): the elements it
+  // constrains, its specification in a language (OCL).
+  Constraint: { general: ['PackageableElement'], properties: { specification: { kind: 'part', type: 'ValueSpecification' }, constrainedElement: { kind: 'ref', type: 'Element', many: true } } },
+  Behavior: { general: ['Class'], abstract: true, properties: { isReentrant: { kind: 'boolean' } } },
+  OpaqueBehavior: { general: ['Behavior'], properties: { body: { kind: 'text', many: true }, language: { kind: 'text', many: true } } },
+  Event: { general: ['PackageableElement'], abstract: true },
+  MessageEvent: { general: ['Event'], abstract: true },
+  AnyReceiveEvent: { general: ['MessageEvent'] },
+  Trigger: { general: ['NamedElement'], properties: { event: { kind: 'ref', type: 'Event' } } },
+  // The state machine diagram.
+  StateMachine: { general: ['Behavior'], properties: { region: { kind: 'part', type: 'Region', many: true }, connectionPoint: { kind: 'part', type: 'Pseudostate', many: true } } },
+  Region: { general: ['Namespace', 'RedefinableElement'], properties: { subvertex: { kind: 'part', type: 'Vertex', many: true }, transition: { kind: 'part', type: 'Transition', many: true } } },
   Vertex: { general: ['NamedElement', 'RedefinableElement'], abstract: true },
-  State: { general: ['Namespace', 'RedefinableElement', 'Vertex'] },
+  State: { general: ['Namespace', 'RedefinableElement', 'Vertex'], properties: { region: { kind: 'part', type: 'Region', many: true }, connectionPoint: { kind: 'part', type: 'Pseudostate', many: true } } },
   FinalState: { general: ['State'] },
-  Pseudostate: { general: ['Vertex'] },
-  Transition: { general: ['Namespace', 'RedefinableElement'] },
+  Pseudostate: {
+    general: ['Vertex'],
+    properties: { kind: { kind: 'enum', values: ['initial', 'deepHistory', 'shallowHistory', 'join', 'fork', 'junction', 'choice', 'entryPoint', 'exitPoint', 'terminate'] } },
+  },
+  Transition: {
+    general: ['Namespace', 'RedefinableElement'],
+    properties: {
+      kind: { kind: 'enum', values: ['internal', 'local', 'external'] },
+      source: { kind: 'ref', type: 'Vertex' },
+      target: { kind: 'ref', type: 'Vertex' },
+      guard: { kind: 'ref', type: 'Constraint' },
+      effect: { kind: 'part', type: 'Behavior' },
+      trigger: { kind: 'part', type: 'Trigger', many: true },
+    },
+  },
+  // The activity diagram.
+  Activity: {
+    general: ['Behavior'],
+    properties: { node: { kind: 'part', type: 'ActivityNode', many: true }, edge: { kind: 'part', type: 'ActivityEdge', many: true }, group: { kind: 'part', type: 'ActivityGroup', many: true } },
+  },
   ActivityNode: { general: ['RedefinableElement'], abstract: true },
   ExecutableNode: { general: ['ActivityNode'], abstract: true },
   Action: { general: ['ExecutableNode'], abstract: true },
-  CallBehaviorAction: { general: ['Action'] },
+  OpaqueAction: { general: ['Action'], properties: { body: { kind: 'text', many: true }, language: { kind: 'text', many: true } } },
+  CallBehaviorAction: { general: ['Action'], properties: { behavior: { kind: 'ref', type: 'Behavior' } } },
   ObjectNode: { general: ['ActivityNode', 'TypedElement'], abstract: true },
+  CentralBufferNode: { general: ['ObjectNode'] },
   ControlNode: { general: ['ActivityNode'], abstract: true },
   InitialNode: { general: ['ControlNode'] },
   FinalNode: { general: ['ControlNode'], abstract: true },
@@ -275,31 +330,82 @@ export const METACLASSES: Record<string, Metaclass> = {
   MergeNode: { general: ['ControlNode'] },
   ForkNode: { general: ['ControlNode'] },
   JoinNode: { general: ['ControlNode'] },
-  ActivityEdge: { general: ['RedefinableElement'], abstract: true },
+  ActivityEdge: {
+    general: ['RedefinableElement'],
+    abstract: true,
+    properties: { source: { kind: 'ref', type: 'ActivityNode' }, target: { kind: 'ref', type: 'ActivityNode' }, guard: { kind: 'part', type: 'ValueSpecification' }, weight: { kind: 'part', type: 'ValueSpecification' } },
+  },
   ControlFlow: { general: ['ActivityEdge'] },
   ObjectFlow: { general: ['ActivityEdge'] },
-  // The component diagram and the composite structure (J109), the deployment, package and object
-  // diagrams (J110): the metaclasses a stereotype may extend, and the package a box is written as.
+  ActivityGroup: { general: ['NamedElement'], abstract: true },
+  ActivityPartition: {
+    general: ['ActivityGroup'],
+    properties: { node: { kind: 'ref', type: 'ActivityNode', many: true }, subpartition: { kind: 'part', type: 'ActivityPartition', many: true }, represents: { kind: 'ref', type: 'Element' } },
+  },
+  InterruptibleActivityRegion: { general: ['ActivityGroup'], properties: { node: { kind: 'ref', type: 'ActivityNode', many: true }, interruptingEdge: { kind: 'ref', type: 'ActivityEdge', many: true } } },
+  // The sequence diagram: an interaction, its lifelines, messages and fragments.
+  ConnectableElement: { general: ['TypedElement'], abstract: true },
+  Interaction: {
+    general: ['Behavior', 'InteractionFragment'],
+    properties: { lifeline: { kind: 'part', type: 'Lifeline', many: true }, message: { kind: 'part', type: 'Message', many: true }, fragment: { kind: 'part', type: 'InteractionFragment', many: true } },
+  },
+  InteractionFragment: { general: ['NamedElement'], abstract: true, properties: { covered: { kind: 'ref', type: 'Lifeline', many: true } } },
+  Lifeline: { general: ['NamedElement'], properties: { represents: { kind: 'ref', type: 'ConnectableElement' } } },
+  Message: {
+    general: ['NamedElement'],
+    properties: {
+      messageSort: { kind: 'enum', values: ['synchCall', 'asynchCall', 'asynchSignal', 'createMessage', 'deleteMessage', 'reply'] },
+      sendEvent: { kind: 'ref', type: 'MessageEnd' },
+      receiveEvent: { kind: 'ref', type: 'MessageEnd' },
+      signature: { kind: 'ref', type: 'NamedElement' },
+    },
+  },
+  MessageEnd: { general: ['NamedElement'], abstract: true },
+  OccurrenceSpecification: { general: ['InteractionFragment'], abstract: true },
+  MessageOccurrenceSpecification: { general: ['OccurrenceSpecification', 'MessageEnd'], properties: { message: { kind: 'ref', type: 'Message' } } },
+  DestructionOccurrenceSpecification: { general: ['MessageOccurrenceSpecification'] },
+  CombinedFragment: {
+    general: ['InteractionFragment'],
+    properties: {
+      interactionOperator: { kind: 'enum', values: ['seq', 'alt', 'opt', 'break', 'par', 'strict', 'loop', 'critical', 'neg', 'assert', 'ignore', 'consider'] },
+      operand: { kind: 'part', type: 'InteractionOperand', many: true },
+    },
+  },
+  InteractionOperand: { general: ['InteractionFragment', 'Namespace'], properties: { guard: { kind: 'part', type: 'InteractionConstraint' }, fragment: { kind: 'part', type: 'InteractionFragment', many: true } } },
+  InteractionConstraint: { general: ['Constraint'] },
+  InteractionUse: { general: ['InteractionFragment'], properties: { refersTo: { kind: 'ref', type: 'Interaction' } } },
+  // The component diagram and the composite structure (J109): a component, its ports, parts and connectors.
   Component: { general: ['Class'] },
   Port: { general: ['Property'] },
-  Connector: { general: ['Feature'] },
-  DeploymentTarget: { general: ['NamedElement'], abstract: true },
+  Connector: { general: ['Feature'], properties: { end: { kind: 'part', type: 'ConnectorEnd', many: true }, type: { kind: 'ref', type: 'Association' } } },
+  ConnectorEnd: { general: ['MultiplicityElement'], properties: { role: { kind: 'ref', type: 'ConnectableElement' }, partWithPort: { kind: 'ref', type: 'Property' } } },
+  // The deployment, package and object diagrams (J110).
+  DeploymentTarget: { general: ['NamedElement'], abstract: true, properties: { deployment: { kind: 'part', type: 'Deployment', many: true } } },
   DeployedArtifact: { general: ['NamedElement'], abstract: true },
-  Node: { general: ['Class', 'DeploymentTarget'] },
+  Node: { general: ['Class', 'DeploymentTarget'], properties: { nestedNode: { kind: 'part', type: 'Node', many: true } } },
   Device: { general: ['Node'] },
   ExecutionEnvironment: { general: ['Node'] },
-  Artifact: { general: ['Classifier', 'DeployedArtifact'] },
-  Manifestation: { general: ['Abstraction'] },
-  Deployment: { general: ['Dependency'] },
+  Artifact: {
+    general: ['Classifier', 'DeployedArtifact'],
+    properties: {
+      fileName: { kind: 'string' },
+      ownedAttribute: { kind: 'part', type: 'Property', many: true },
+      ownedOperation: { kind: 'part', type: 'Operation', many: true },
+      nestedArtifact: { kind: 'part', type: 'Artifact', many: true },
+      manifestation: { kind: 'part', type: 'Manifestation', many: true },
+    },
+  },
+  Manifestation: { general: ['Abstraction'], properties: { utilizedElement: { kind: 'ref', type: 'PackageableElement' } } },
+  Deployment: { general: ['Dependency'], properties: { deployedArtifact: { kind: 'ref', type: 'DeployedArtifact', many: true } } },
   CommunicationPath: { general: ['Association'] },
-  PackageImport: { general: ['DirectedRelationship'] },
-  PackageMerge: { general: ['DirectedRelationship'] },
-  InstanceSpecification: { general: ['DeploymentTarget', 'PackageableElement', 'DeployedArtifact'] },
-  // The interaction overview (J116): the metaclasses a stereotype of its nodes may extend.
-  InteractionFragment: { general: ['NamedElement'], abstract: true },
-  InteractionUse: { general: ['InteractionFragment'] },
-  Behavior: { general: ['Class'], abstract: true },
-  Interaction: { general: ['Behavior', 'InteractionFragment'] },
+  PackageImport: { general: ['DirectedRelationship'], properties: { importedPackage: { kind: 'ref', type: 'Package' }, visibility: { kind: 'enum', values: ['public', 'private'] } } },
+  PackageMerge: { general: ['DirectedRelationship'], properties: { mergedPackage: { kind: 'ref', type: 'Package' } } },
+  InstanceSpecification: {
+    general: ['DeploymentTarget', 'PackageableElement', 'DeployedArtifact'],
+    properties: { classifier: { kind: 'ref', type: 'Classifier', many: true }, slot: { kind: 'part', type: 'Slot', many: true }, specification: { kind: 'part', type: 'ValueSpecification' } },
+  },
+  Slot: { general: ['Element'], properties: { definingFeature: { kind: 'ref', type: 'StructuralFeature' }, value: { kind: 'part', type: 'ValueSpecification', many: true } } },
+  InstanceValue: { general: ['ValueSpecification'], properties: { instance: { kind: 'ref', type: 'InstanceSpecification' } } },
 }
 
 /** Whether `metaclass` is `type` or one of its kinds. */

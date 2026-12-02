@@ -89,12 +89,13 @@ const typeOf = (file: XmiFile, feature: XmlElement) => {
 const bounds = (feature: XmlElement) => [parts(feature, 'lowerValue')[0]?.attributes.value, parts(feature, 'upperValue')[0]?.attributes.value]
 
 describe('the XMI format', () => {
-  it('is a writer of the registry, and no format that reads', () => {
+  // Read too since #37 (xmiImport.spec.ts): a format of the registry, no longer a writer only.
+  it('is a format of the registry, written and read', () => {
     expect(getDiagramWriter('xmi')).toBe(xmiFormat)
     expect(xmiFormat).toMatchObject({ id: 'xmi', name: 'XMI', fileExtension: 'xmi' })
     expect(diagramWriters).toContain(xmiFormat)
-    expect(diagramFormats).not.toContain(xmiFormat)
-    expect(() => getDiagramFormat('xmi')).toThrow('Unknown diagram format: xmi')
+    expect(diagramFormats).toContain(xmiFormat)
+    expect(getDiagramFormat('xmi')).toBe(xmiFormat)
   })
 
   it('writes a small class diagram exactly so', () => {
@@ -112,7 +113,7 @@ describe('the XMI format', () => {
 <xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20161101">
   <uml:Model xmi:id="drillgram-model" name="Parties">
     <xmi:Extension extender="Drillgram" extenderID="https://github.com/mafigit/drillgram">
-      <drillgram version="1" level="context" notation="umlClass" relationships="Customer.to.Party"/>
+      <drillgram version="1" level="context" notation="umlClass" elements="Customer Party" relationships="Customer.to.Party"/>
     </xmi:Extension>
     <packagedElement xmi:type="uml:Class" xmi:id="Customer" name="Customer">
       <generalization xmi:type="uml:Generalization" xmi:id="Customer.to.Party" general="Party"/>
@@ -286,17 +287,18 @@ describe('XMI of C4 and what UML has no place for', () => {
     expect(node(file, 'note').attributes.name).toBe('Check <this> "first"')
   })
 
-  // The slices after the class diagram (use case, state machine, activity) have no mapping of their
-  // own yet: their boxes and lines are written as a class and a dependency, valid, with what they are
-  // in UML kept for the import (#37).
-  it('writes what no mapping takes yet as a class or a dependency, and keeps its metaclass and parts', () => {
+  // Each slice has its mapping now (#37, part A: xmiMappings.spec.ts). A box or a line with what its
+  // metaclass has no place for in UML (a use case with operations, a state with attributes, a
+  // pseudostate said abstract) is written as a class or a dependency, valid, with what it is kept for
+  // the import: nothing is lost. So is a line between boxes written so.
+  it('writes what a mapping has no place for as a class or a dependency, and keeps its metaclass and parts', () => {
     const diagram: Diagram = {
       level: 'context',
       elements: [
         { id: 'Clerk', kind: 'person', name: 'Clerk', uml: { metaclass: 'Actor' } },
-        { id: 'Pay', kind: 'box', name: 'Pay', shape: 'circle', uml: { metaclass: 'UseCase', stereotypes: ['core'] } },
+        { id: 'Pay', kind: 'box', name: 'Pay', shape: 'circle', uml: { metaclass: 'UseCase', stereotypes: ['core'], operations: [{ name: 'charge' }] } },
         { id: 'Voucher', kind: 'box', name: 'Apply voucher', shape: 'circle', uml: { metaclass: 'UseCase' } },
-        { id: 'Start', kind: 'box', name: 'Start', shape: 'filledCircle', uml: { metaclass: 'Pseudostate', kind: 'initial' } },
+        { id: 'Start', kind: 'box', name: 'Start', shape: 'filledCircle', uml: { metaclass: 'Pseudostate', kind: 'initial', isAbstract: true } },
         { id: 'Idle', kind: 'box', name: 'Idle', uml: { metaclass: 'State', attributes: [{ name: 'count', type: 'Integer' }] } },
         { id: 'Ship', kind: 'box', name: 'Ship', uml: { metaclass: 'CallBehaviorAction' } },
       ],
@@ -309,13 +311,17 @@ describe('XMI of C4 and what UML has no place for', () => {
     }
     expect(xmiProblems(write(diagram))).toEqual([])
     const file = read(diagram)
-    expect(node(file, 'Start').attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Start' })
+    expect(node(file, 'Start').attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Start', isAbstract: 'true' })
     expect(kept(node(file, 'Start'))).toEqual({ metaclass: 'Pseudostate', kind: 'initial', shape: 'filledCircle' })
-    expect(kept(node(file, 'Clerk'))).toEqual({ metaclass: 'Actor' })
+    // An actor is a uml:Actor now.
+    expect(node(file, 'Clerk').attributes['xmi:type']).toBe('uml:Actor')
     expect(parts(node(file, 'Idle'), 'ownedAttribute').map((one) => one.attributes.name)).toEqual(['count'])
+    expect(kept(node(file, 'Idle'))).toEqual({ metaclass: 'State' })
+    expect(parts(node(file, 'Pay'), 'ownedOperation').map((one) => one.attributes.name)).toEqual(['charge'])
     expect(applied(file, 'Pay')).toEqual([{ stereotype: 'stereotypes:core' }])
     // An association between them is the class diagram's, as ever.
     expect(node(file, 'Clerk.to.Pay').attributes).toMatchObject({ 'xmi:type': 'uml:Association' })
+    // An extend of what is written as a class, a transition and a flow between what are no vertices or nodes.
     expect(node(file, 'Voucher.to.Pay').attributes).toMatchObject({ 'xmi:type': 'uml:Dependency', client: 'Voucher', supplier: 'Pay' })
     expect(kept(node(file, 'Voucher.to.Pay'))).toEqual({ metaclass: 'Extend', extensionPoint: 'Discount' })
     expect(node(file, 'Start.to.Idle').attributes).toMatchObject({ 'xmi:type': 'uml:Dependency', name: 'tick [ready] / count()' })
@@ -330,9 +336,11 @@ describe('XMI of C4 and what UML has no place for', () => {
     expect(applied(file, 'customer.to.api')).toEqual([{ stereotype: 'C4:Relationship', technology: 'HTTPS' }])
     expect(applied(file, 'api.to.pay')).toEqual([{ stereotype: 'C4:Relationship' }])
     expect(node(file, 'api.to.pay.2').attributes.name).toBe('Refunds')
+    // The boxes in their order, and the relationships in theirs, so that the import (#37) reads the diagram back.
     expect(kept(node(file, 'drillgram-model'))).toEqual({
       version: '1',
       level: 'container',
+      elements: 'customer api db pay note',
       relationships: 'customer.to.api api.to.db api.to.pay api.to.pay.2',
     })
   })
@@ -351,7 +359,8 @@ describe('XMI of C4 and what UML has no place for', () => {
   it('writes the frame as a class of its kind, with its members', () => {
     const file = read(SHOP_C4)
     expect(node(file, 'shop').attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Online Shop' })
-    expect(kept(node(file, 'shop'))).toEqual({ role: 'boundary', members: 'api db' })
+    // A frame may be a UML element as its box is (a package, a component); this one is none, and says so.
+    expect(kept(node(file, 'shop'))).toEqual({ role: 'boundary', members: 'api db', uml: 'none' })
     expect(applied(file, 'shop')).toEqual([{ stereotype: 'C4:SoftwareSystem' }])
   })
 

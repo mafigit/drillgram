@@ -1,6 +1,8 @@
 import type { DiagramElement, Relationship } from '../diagram/model'
 import type { UmlAttribute, UmlConnection, UmlEnd, UmlOperation, UmlParameter } from './model'
-import { xmiFlag, xmiMultiplicity, xmiOpaque } from './xmiWrite'
+import { ELEMENT_PARTS } from './model'
+import { CLASSIFIER_PARTS, connectionHasOnly, hasOnly } from './xmiParts'
+import { UML_TYPE_METACLASSES, xmiFlag, xmiMultiplicity, xmiOpaque } from './xmiWrite'
 import type { XmiContext, XmiMapper, XmiNode } from './xmiWrite'
 
 // The class diagram in XMI 2.5.1 (issue #36): the mapping of classifiers, their features and the
@@ -123,6 +125,23 @@ export function xmiEndsKept(uml: UmlConnection): XmiNode[] {
   })
 }
 
+/**
+ * An association, or a kind of it (a communication path, J110), with its two ends as `ownedEnd`s, the
+ * source's first: each typed by the box at that end, named by its role, with its multiplicity; the
+ * navigable ones are `navigableOwnedEnd`. The diamond is the other end's `aggregation`.
+ */
+export function xmiAssociation(context: XmiContext, relationship: Relationship, metaclass = 'Association'): XmiNode {
+  const id = context.relationshipId(relationship)
+  const { from, to, label, uml } = relationship
+  const [source, target] = [`${id}.source`, `${id}.target`]
+  const navigable = [uml?.source?.navigable && source, uml?.target?.navigable && target].filter(Boolean).join(' ')
+  return {
+    tag: 'packagedElement',
+    attributes: { 'xmi:type': `uml:${metaclass}`, 'xmi:id': id, name: label, memberEnd: `${source} ${target}`, navigableOwnedEnd: navigable || undefined },
+    children: [associationEnd(source, id, from, uml?.source, uml?.target), associationEnd(target, id, to, uml?.target, uml?.source)],
+  }
+}
+
 function relationship(context: XmiContext, relationship: Relationship): XmiNode {
   const id = context.relationshipId(relationship)
   const { from, to, label, uml } = relationship
@@ -130,15 +149,8 @@ function relationship(context: XmiContext, relationship: Relationship): XmiNode 
   if (!uml) return { tag: 'packagedElement', attributes: { 'xmi:type': 'uml:Usage', 'xmi:id': id, name: label, ...ends } }
   const kept = xmiEndsKept(uml)
   switch (uml.metaclass as ClassRelationship) {
-    case 'Association': {
-      const [source, target] = [`${id}.source`, `${id}.target`]
-      const navigable = [uml.source?.navigable && source, uml.target?.navigable && target].filter(Boolean).join(' ')
-      return {
-        tag: 'packagedElement',
-        attributes: { 'xmi:type': 'uml:Association', 'xmi:id': id, name: label, memberEnd: `${source} ${target}`, navigableOwnedEnd: navigable || undefined },
-        children: [associationEnd(source, id, from, uml.source, uml.target), associationEnd(target, id, to, uml.target, uml.source)],
-      }
-    }
+    case 'Association':
+      return xmiAssociation(context, relationship)
     case 'Generalization':
       return { tag: 'generalization', owner: from, attributes: { 'xmi:type': 'uml:Generalization', 'xmi:id': id, general: to }, drillgram: { label }, drillgramParts: kept }
     case 'Realization':
@@ -165,9 +177,17 @@ type ClassRelationship = (typeof RELATIONSHIPS)[number]
 /** The classifiers of a class diagram and their relationships; and every box and relationship that is no UML element. */
 export const xmiClassMapper: XmiMapper = {
   name: 'classifiers and their relationships',
-  takesElement: (element) => element.uml === undefined || (CLASSIFIERS as readonly string[]).includes(element.uml.metaclass),
+  // A classifier with a part its metaclass has no place for (a type, a slot) is left to the mapping of what no slice maps.
+  takesElement: (element) =>
+    element.uml === undefined || ((CLASSIFIERS as readonly string[]).includes(element.uml.metaclass) && hasOnly(element.uml, [...CLASSIFIER_PARTS, ...(ELEMENT_PARTS[element.uml.metaclass] ?? [])])),
   metaclass: (element) => element.uml?.metaclass ?? 'Class',
-  takesRelationship: (link) => link.uml === undefined || (RELATIONSHIPS as readonly string[]).includes(link.uml.metaclass),
+  // An association and a generalization join classifiers: between a port, a state or an object they
+  // are left to the mapping of what no slice maps, which keeps them as dependencies.
+  takesRelationship: (link, context) =>
+    link.uml === undefined ||
+    ((RELATIONSHIPS as readonly string[]).includes(link.uml.metaclass) &&
+      connectionHasOnly(link) &&
+      (!['Association', 'Generalization'].includes(link.uml.metaclass) || [link.from, link.to].every((id) => UML_TYPE_METACLASSES.includes(context?.metaclassOf(id) ?? '')))),
   write: ({ elements, relationships }, context) => [
     ...elements.map((element) => xmiClassifier(context, element)),
     ...relationships.map((link) => relationship(context, link)),

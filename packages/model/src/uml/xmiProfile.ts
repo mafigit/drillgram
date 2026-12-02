@@ -2,6 +2,7 @@ import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
 import { LOOSE_PROFILE_ID, LOOSE_PROFILE_NAME, isUmlMetaclassName, specializes } from './profile'
 import type { UmlProfile } from './profile'
 import { xmiClassifier } from './xmiClass'
+import { hasOnly } from './xmiParts'
 import { UML_METAMODEL, xmlName } from './xmiWrite'
 import type { XmiContext, XmiNode } from './xmiWrite'
 
@@ -140,9 +141,11 @@ export function planProfiles(diagram: Diagram, boxes: readonly DiagramElement[],
   const packageCan = (r: Relationship) => claimedLinks.has(r) || r.uml === undefined || !['Association', 'Generalization', 'Realization'].includes(r.uml.metaclass)
   const boxesClaimed = new Set<string>()
   for (const profile of given) {
-    if (byId.has(profile.id) && touching(profile.id).every(packageCan)) boxesClaimed.add(profile.id)
+    // A profile and a metaclass are written with their name and stereotypes only: one with more (features, a
+    // visibility) is written as the mappings write any box, and loses nothing (#37).
+    if (byId.has(profile.id) && touching(profile.id).every(packageCan) && hasOnly(byId.get(profile.id)!.uml, ['stereotypes', 'taggedValues', 'applied'])) boxesClaimed.add(profile.id)
     for (const stereotype of profile.stereotypes) if (byId.has(stereotype.id)) boxesClaimed.add(stereotype.id)
-    for (const metaclass of profile.metaclasses) if (byId.has(metaclass.id) && touching(metaclass.id).every((r) => claimedLinks.has(r))) boxesClaimed.add(metaclass.id)
+    for (const metaclass of profile.metaclasses) if (byId.has(metaclass.id) && touching(metaclass.id).every((r) => claimedLinks.has(r)) && hasOnly(byId.get(metaclass.id)!.uml, ['stereotypes', 'taggedValues'])) boxesClaimed.add(metaclass.id)
   }
 
   // Ids, names and prefixes.
@@ -277,6 +280,8 @@ export function planProfiles(diagram: Diagram, boxes: readonly DiagramElement[],
     return {
       tag: 'uml:Profile',
       attributes: { 'xmi:id': profile.id, name: profile.name, URI: profile.uri },
+      // Whether a profile drawn as a box is applied to the workspace (UML 15/15): Drillgram's, for the import (#37).
+      drillgram: { applied: profile.box !== undefined && profile.box === profile.id && byId.get(profile.box)?.uml?.applied ? 'true' : undefined },
       children: [
         ...profile.imports.map((one) => ({
           tag: 'metaclassReference',
@@ -296,6 +301,8 @@ export function planProfiles(diagram: Diagram, boxes: readonly DiagramElement[],
           const extensions = stereotype.extends.map((one) => ({
             tag: 'packagedElement',
             attributes: { 'xmi:type': 'uml:Extension', 'xmi:id': one.extension, name: `E_${stereotype.name}_${one.metaclass}`, memberEnd: `${one.base} ${one.end}` },
+            // An extension's name is UML's: the label of its line is Drillgram's (#37).
+            drillgram: { label: one.link?.label },
             children: [
               {
                 tag: 'ownedEnd',

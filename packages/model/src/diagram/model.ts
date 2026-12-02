@@ -388,6 +388,11 @@ export interface Boundary {
   name: string
   /** Ids of the elements inside the frame, in the order of `elements`. */
   members: string[]
+  /**
+   * What the frame's box is in UML (a package, a component, a state): what XMI writes it as, so that
+   * what the view holds is nested in it. Only XMI writes and reads it.
+   */
+  uml?: UmlElement
 }
 
 /** The format-neutral C4 diagram that every `DiagramFormat` converts to and from. */
@@ -531,6 +536,10 @@ export function validateDiagram(diagram: Diagram): void {
     if (inOrder.length !== boundary.members.length || inOrder.some((id, i) => boundary.members[i] !== id)) {
       throw new DiagramFormatError('The members of the boundary are known elements, each once, in the order of the elements')
     }
+    if (boundary.uml !== undefined) {
+      const problem = umlElementProblem(boundary.uml)
+      if (problem) throw new DiagramFormatError(`The boundary ${boundary.id}: ${problem}`)
+    }
   }
   const enclosing = diagram.enclosing
   if (enclosing) {
@@ -548,6 +557,10 @@ export function validateDiagram(diagram: Diagram): void {
       enclosing.members.some((id) => boundary.members.includes(id))
     ) {
       throw new DiagramFormatError('The members of the boundary around (enclosing) are known elements outside the boundary, each once, in the order of the elements')
+    }
+    if (enclosing.uml !== undefined) {
+      const problem = umlElementProblem(enclosing.uml)
+      if (problem) throw new DiagramFormatError(`The boundary around ${enclosing.id}: ${problem}`)
     }
   }
   for (const frame of diagram.frames ?? []) {

@@ -410,11 +410,13 @@ export const agentTools = {
     z.object({ box_ids: ids.optional() })),
   load_example: tool(`Load an example of the catalogue into an empty workspace as one undoable edit: a whole set of diagrams to build on. The examples: ${exampleList}. Without one, the C4 bookshop.`,
     z.object({ example: exampleId.optional() }), 'add'),
-  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, D2 text or a Docker Compose file into the visible diagram '
+  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, D2 text, a Docker Compose file or XMI into the visible diagram '
     + 'as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), '
     + 'depends_on and links are relationships "Depends on"; on the Overview they go in a new software system named after the project, '
-    + 'in an open software system they become its containers.',
-    z.object({ format: z.enum(['mermaid', 'd2', 'compose']), text: z.string().min(1).max(200_000) }), 'add'),
+    + 'in an open software system they become its containers. xmi: a UML model in XMI 2.1 or 2.5 (Drillgram\'s own export comes back without loss; '
+    + 'Enterprise Architect, MagicDraw/Cameo and Papyrus as far as Drillgram has their elements), laid out as in the file when it has a layout (UMLDI), '
+    + 'else arranged; an open sequence diagram takes the file\'s first interaction. Answers with report: what was read and what was skipped.',
+    z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi']), text: z.string().min(1).max(2_000_000) }), 'add'),
   gather_workspaces: tool('Gather a landscape (C4 system landscape) from other workspaces the user can open, by name or ID: the people and '
     + 'software systems on each Overview and the relationships between them come onto this Overview as boxes linked to their source, as one '
     + 'undoable edit. A box with the same kind and name in two sources, or already here, is one box. Their name and description stay the source\'s.',

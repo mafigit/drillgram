@@ -1,4 +1,4 @@
-import { composeFormat, d2Format, DiagramFormatError, flowchartFormat, isClassDiagram, isFlowchart, mermaidClassFormat, mermaidFormat } from '@drillgram/model'
+import { composeFormat, d2Format, DiagramFormatError, flowchartFormat, isClassDiagram, isFlowchart, isSequenceDiagram, mermaidClassFormat, mermaidFormat, mermaidSequenceFormat } from '@drillgram/model'
 import type { Diagram } from '@drillgram/model'
 
 // What a text pasted into the import is, when it is not what the chosen format reads: said in
@@ -6,7 +6,6 @@ import type { Diagram } from '@drillgram/model'
 
 /** Mermaid diagram kinds the import does not read, by the word a diagram of that kind starts with. */
 const MERMAID_KINDS: Record<string, string> = {
-  sequenceDiagram: 'sequence diagram',
   stateDiagram: 'state diagram',
   'stateDiagram-v2': 'state diagram',
   erDiagram: 'entity relationship diagram',
@@ -17,8 +16,8 @@ const MERMAID_KINDS: Record<string, string> = {
 
 /**
  * Why a pasted text is not read as the chosen format, when it plainly is something else: a
- * Mermaid diagram of a kind that is not read, or a Mermaid C4 diagram given as D2. (A flowchart
- * and a class diagram are read whatever was chosen: components/ImportMenu.vue.) `undefined` when the parser should try.
+ * Mermaid diagram of a kind that is not read, or a Mermaid C4 diagram given as D2. (A flowchart,
+ * a class diagram and a sequence diagram are read whatever was chosen: components/ImportMenu.vue.) `undefined` when the parser should try.
  */
 export function notWhatWasChosen(format: string, text: string): string | undefined {
   // The first line that says something: not empty, not a comment, not a Markdown fence.
@@ -26,7 +25,7 @@ export function notWhatWasChosen(format: string, text: string): string | undefin
   const word = first?.split(/[\s;]/)[0] ?? ''
   const kind = MERMAID_KINDS[word]
   if (kind) {
-    return `This is a Mermaid ${kind}. The import reads Mermaid flowcharts, class diagrams and C4 diagrams (C4Context, C4Container, C4Component) and D2 as the export writes it; a ${kind} is not read yet.`
+    return `This is a Mermaid ${kind}. The import reads Mermaid flowcharts, class diagrams, sequence diagrams and C4 diagrams (C4Context, C4Container, C4Component) and D2 as the export writes it; a ${kind} is not read yet.`
   }
   if (format === 'd2' && /^C4(Context|Container|Component|Dynamic|Deployment)$/.test(word)) {
     return 'This is a Mermaid C4 diagram, not D2: choose "Mermaid" in the import menu.'
@@ -44,6 +43,8 @@ export function parseDiagramText(format: string, source: string): Diagram {
     if (format === 'compose') return composeFormat.parse(source)
     if (isFlowchart(source)) return flowchartFormat.parse(unfenced)
     if (isClassDiagram(source)) return mermaidClassFormat.parse(unfenced)
+    // A sequence diagram (J107): into the sequence diagram that is open.
+    if (isSequenceDiagram(source)) return mermaidSequenceFormat.parse(unfenced)
     return format === 'mermaid' ? mermaidFormat.parse(unfenced) : d2Format.parse(source)
   } catch (error) {
     if (error instanceof DiagramFormatError && error.line !== undefined) {

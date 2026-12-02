@@ -57,6 +57,9 @@ import { ignoreHint, ignoredHintSubject, keptHintSettings, ruleSetName, switchRu
 import { keptTags, removeTag, removeTagGroup, renameTag, renameTagGroup, tagObject, untagObject } from './tags'
 import { addDecision, adrName, nextDecisionNumber, editDecision, keptDecisions, linkDecision, removeDecision, setDecisionStatus, unlinkDecision } from './decisions'
 import type { DecisionStatus } from './decisions'
+import { applyInteractionEvent, describeInteractionEvent, isInteractionEvent } from '../uml/interactionEvents'
+import type { InteractionEvent } from '../uml/interactionEvents'
+import { importInteraction, keptInteractions } from '../uml/sequenceDiagram'
 
 /**
  * A change to a workspace, as the change log keeps it. Every change the editor makes is one of
@@ -233,6 +236,8 @@ export type WorkspaceEvent =
   /** Boxes and connections a decision is no longer about. */
   | { type: 'decisionUnlinked'; number: number; boxes?: string[]; connections?: string[] }
   | { type: 'decisionRemoved'; number: number }
+  /** A change of a UML sequence diagram (J107): uml/interactionEvents.ts. */
+  | InteractionEvent
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
@@ -276,7 +281,8 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
   // Every other change keeps the settings of hints, the key's meanings, the groups of tags and the
   // decisions (J101), which the model's functions do not know; a decision lets go of what is
   // deleted, and a view forgets leaving off a card that is on it after all (J94).
-  return after === ws ? ws : keptLeftOff(keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after)))))
+  // A sequence diagram's lifelines follow its cards (J107).
+  return after === ws ? ws : keptInteractions(keptLeftOff(keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after))))))
 }
 
 /** The workspace with what an entry of the key means (J92); a blank meaning takes it off. */
@@ -385,6 +391,8 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'viewArranged':
       return onView(ws, event.view, (w) => arrangeView(w, event.view, event.cards))
     case 'diagramImported':
+      // A sequence diagram (J107) goes into the one that is open, its participants the boxes of their names.
+      if (event.diagram?.interaction) return onView(ws, event.view, (w) => importInteraction(w, event.view, event.diagram))
       return onView(ws, event.view, (w) => importDiagram(w, event.view, event.diagram, event.places))
     case 'cardsLeftOff':
       return onView(ws, event.view, (w) => leaveOff(w, event.view, event.objects))
@@ -393,7 +401,7 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'workspacesGathered':
       return Array.isArray(event.sources) ? onView(ws, event.view, (w) => gatherSources(w, event.sources)) : ws
     default:
-      return ws
+      return isInteractionEvent(event) ? applyInteractionEvent(ws, event) : ws
   }
 }
 
@@ -670,6 +678,6 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       return `Deleted ${adrName(event.number)}${title === undefined ? '' : ` "${title}"`}`
     }
     default:
-      return 'Changed the workspace'
+      return isInteractionEvent(event) ? describeInteractionEvent(before, event) : 'Changed the workspace'
   }
 }

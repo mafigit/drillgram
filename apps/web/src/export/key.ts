@@ -66,6 +66,18 @@ export interface DiagramKey {
   uml?: { classifiers: boolean; abstract: boolean; relationships: readonly UmlKeyRelationship[]; multiplicities: boolean }
   /** The perspective the reader looks through (J12): its group, its tags on the diagram, and whether a card fades for having none. */
   perspective?: { group: string; tags: readonly { name: string; colour: LineColour }[]; untagged: boolean }
+  /** A UML sequence diagram (J107): the kinds of its messages but replies (`replies`), its activations, its combined fragments. */
+  interaction?: { messages: readonly KeyMessage[]; activations: boolean; fragments: boolean }
+}
+
+/** The kinds of message the key tells apart (J107), besides a reply. */
+export type KeyMessage = 'sync' | 'async' | 'create' | 'destroy'
+
+const MESSAGE_KEY: Record<KeyMessage, string> = {
+  sync: 'Synchronous message: the sender waits',
+  async: 'Asynchronous message',
+  create: 'Create message: makes its lifeline',
+  destroy: 'Destroy message: its lifeline ends',
 }
 
 /** How an entry is drawn, the same on the canvas and in the export. */
@@ -97,6 +109,10 @@ export type KeySign =
   | { type: 'untagged' }
   /** The dashed line down from a participant of a sequence diagram (J97). */
   | { type: 'lifeline' }
+  /** A message of a sequence diagram (J107): an open arrow, dashed for a create, a cross for a destroy. */
+  | { type: 'message'; kind: KeyMessage }
+  | { type: 'activation' }
+  | { type: 'fragment' }
 
 export interface KeyEntry {
   /** What a meaning is kept under (`Workspace.key`): the same entry on every view has the same ID. */
@@ -156,6 +172,12 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   // A flow drawn as a sequence (J97): a reply is dashed, each participant has a lifeline.
   if (key.replies) entries.push({ id: 'reply', words: REPLY_KEY, sign: { type: 'line', line: 'dashed' } })
   if (key.lifelines) entries.push({ id: 'lifeline', words: LIFELINE_KEY, sign: { type: 'lifeline' } })
+  // A UML sequence diagram (J107): each kind of message, the activations, the combined fragments.
+  for (const kind of key.interaction?.messages ?? []) {
+    entries.push({ id: `message:`, words: MESSAGE_KEY[kind], sign: kind === 'sync' ? { type: 'line' } : { type: 'message', kind } })
+  }
+  if (key.interaction?.activations) entries.push({ id: 'activation', words: 'Activation: from a call to its reply', sign: { type: 'activation' } })
+  if (key.interaction?.fragments) entries.push({ id: 'fragment', words: 'Combined fragment: its operator, a guard per operand', sign: { type: 'fragment' } })
   // A perspective (J12): its name, each tag's badge, and the cards without one, faded.
   const perspective = key.perspective
   if (perspective) {

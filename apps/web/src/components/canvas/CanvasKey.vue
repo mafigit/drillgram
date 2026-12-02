@@ -214,6 +214,24 @@ function cancel() {
             <svg v-else-if="entry.sign.type === 'lifeline'" class="h-4 w-5" viewBox="0 0 20 16" aria-hidden="true">
               <path d="M10 0v16" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="LIFELINE_DASHES" />
             </svg>
+            <!-- A sequence diagram (J107): an open arrow, dashed for a create; a cross ends a lifeline. -->
+            <svg v-else-if="entry.sign.type === 'message'" class="h-2.5 w-5 text-muted-foreground" viewBox="0 0 20 10" aria-hidden="true">
+              <template v-if="entry.sign.kind === 'destroy'">
+                <path d="M0 5h12" stroke="currentColor" stroke-width="1.3" />
+                <path d="M13 1l6 8M19 1l-6 8" stroke="currentColor" stroke-width="1.5" />
+              </template>
+              <template v-else>
+                <path d="M0 5h18" stroke="currentColor" stroke-width="1.3" :stroke-dasharray="entry.sign.kind === 'create' ? '3 2' : undefined" />
+                <path d="M14 1.5l5 3.5-5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" />
+              </template>
+            </svg>
+            <svg v-else-if="entry.sign.type === 'activation'" class="h-4 w-5 text-muted-foreground" viewBox="0 0 20 16" aria-hidden="true">
+              <rect x="7" y="1" width="6" height="14" fill="var(--card)" stroke="currentColor" stroke-width="1.2" />
+            </svg>
+            <svg v-else-if="entry.sign.type === 'fragment'" class="h-4 w-5 text-muted-foreground" viewBox="0 0 20 16" aria-hidden="true">
+              <rect x="1" y="1" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.2" />
+              <path d="M1 6h6l2-2V1" fill="none" stroke="currentColor" stroke-width="1" />
+            </svg>
             <span
               v-else-if="entry.sign.type === 'badge'"
               class="perspective-badge h-2.5 w-5 rounded-full"

@@ -3,6 +3,8 @@ import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KI
 import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
 import { copyUml, isViewNotation, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
+import { interactionByIds, interactionProblem } from '../uml/interaction'
+import type { Interaction } from '../uml/interaction'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
 import { validateDecisions } from './decisions'
@@ -148,6 +150,12 @@ export interface View {
    * a container). Absent: as its kind says (`enclosingOf`): drawn around C4's shapes.
    */
   enclosing?: boolean
+  /**
+   * A UML sequence diagram (J107): an added view whose cards are the lifelines of this interaction,
+   * drawn side by side with its messages and combined fragments under them (uml/interaction.ts).
+   * Shows no connection of the model. Absent on any other view.
+   */
+  interaction?: Interaction
 }
 
 /** What a flow tells: its steps, in their order. */
@@ -1125,7 +1133,7 @@ export function removeCards(ws: Workspace, viewId: string, objectIds: readonly s
   const objectOf = (id: string) => ws.model.objects.find((o) => o.id === id)
   // On a flow (J13) any card comes off: what it holds are the ends of its steps.
   const cards = [...new Set(objectIds)].filter(
-    (id) => isPlaced(view, id) && (view.scope === undefined || view.flow !== undefined || holds(ws, view, id) || isInfrastructureNode(objectOf(id))),
+    (id) => isPlaced(view, id) && (view.scope === undefined || view.flow !== undefined || view.interaction !== undefined || holds(ws, view, id) || isInfrastructureNode(objectOf(id))),
   )
   // The first Overview shows every box that stands in no other, also before it was opened again.
   const elsewhere = (id: string) =>
@@ -1154,7 +1162,7 @@ export function removeCards(ws: Workspace, viewId: string, objectIds: readonly s
 export function canLeaveOff(ws: Workspace, viewId: string, objectId: string): boolean {
   const view = findView(ws, viewId)
   const object = ws.model.objects.find((o) => o.id === objectId)
-  if (!view || !object || view.flow || !isPlaced(view, objectId)) return false
+  if (!view || !object || view.flow || view.interaction || !isPlaced(view, objectId)) return false
   // A System Context view (J95): any card but its own box, which the view is about.
   if (view.context !== undefined) return objectId !== view.context
   if (view.scope === undefined) {
@@ -1635,7 +1643,7 @@ function firstViewName(ws: Workspace, scope: string | undefined): string {
  * The views of the same box as a view (of the Overview, for a view of that), the first one first.
  * A flow (J13) says it is one.
  */
-export function viewsOf(ws: Workspace, viewId: string): { id: string; name: string; flow?: true; context?: true }[] {
+export function viewsOf(ws: Workspace, viewId: string): { id: string; name: string; flow?: true; context?: true; interaction?: true }[] {
   const view = findView(ws, viewId)
   if (!view) return []
   const same = ws.views.filter((v) => v.scope === view.scope)
@@ -1645,6 +1653,7 @@ export function viewsOf(ws: Workspace, viewId: string): { id: string; name: stri
     name: v.context !== undefined ? viewTitle(ws, v.id) : (v.name ?? firstViewName(ws, v.scope)),
     ...(v.flow && { flow: true as const }),
     ...(v.context !== undefined && { context: true as const }),
+    ...(v.interaction && { interaction: true as const }),
   }))
 }
 
@@ -2150,8 +2159,8 @@ export function openView(ws: Workspace, viewId: string): Workspace {
  */
 export function syncView(ws: Workspace, viewId: string): Workspace {
   const view = findView(ws, viewId)
-  // A flow shows its steps, and none of the connections of the model (J13).
-  if (!view || view.flow) return ws
+  // A flow shows its steps, and none of the connections of the model (J13); a sequence diagram its messages (J107).
+  if (!view || view.flow || view.interaction) return ws
   let synced = view
   if (view.context !== undefined) {
     // A System Context view (J95) fills itself, around its box.
@@ -2231,8 +2240,8 @@ export function liftedLabel(lifted: LiftedConnection): { label?: string; technol
  */
 export function liftedConnections(ws: Workspace, viewId: string): LiftedConnection[] {
   const view = findView(ws, viewId)
-  // A flow draws its steps only (J13).
-  if (!view || view.flow) return []
+  // A flow draws its steps only (J13), a sequence diagram its messages (J107).
+  if (!view || view.flow || view.interaction) return []
   // The end itself, a box it stands in, else the deployment nodes it runs in (J83), each instance
   // of this diagram's environment (J91).
   const within = environmentOfObject(ws, view.scope)
@@ -2277,7 +2286,7 @@ export function liftedConnections(ws: Workspace, viewId: string): LiftedConnecti
 export function connectable(ws: Workspace, viewId: string, from: string, to: string): boolean {
   const view = findView(ws, viewId)
   // A flow goes along the connections of the model; they are made on the other views (J13).
-  if (!view || view.flow || from === to || !isPlaced(view, from) || !isPlaced(view, to)) return false
+  if (!view || view.flow || view.interaction || from === to || !isPlaced(view, from) || !isPlaced(view, to)) return false
   return view.scope === undefined || holds(ws, view, from) || holds(ws, view, to)
 }
 
@@ -2393,6 +2402,8 @@ export function viewType(ws: Workspace, viewId: string): C4ViewType | undefined 
   if (!view) return undefined
   // A flow tells a feature or use case in numbered steps: C4's dynamic diagram.
   if (view.flow) return 'Dynamic'
+  // A UML sequence diagram (J107) is none of C4's: its frame says `sd` and its name.
+  if (view.interaction) return undefined
   // The view of one box on the Overview (J95), whatever it shows.
   if (view.context !== undefined) return 'System Context'
   const scope = view.scope === undefined ? undefined : ws.model.objects.find((o) => o.id === view.scope)
@@ -2426,6 +2437,7 @@ export function viewType(ws: Workspace, viewId: string): C4ViewType | undefined 
 export function diagramTitle(ws: Workspace, viewId: string): string {
   const type = viewType(ws, viewId)
   const view = findView(ws, viewId)
+  if (view?.interaction && view.name !== undefined) return `sd ${view.name}`
   if (!type || !view) return viewTitle(ws, viewId)
   return `${type} View: ${diagramScope(ws, view)}`
 }
@@ -2553,7 +2565,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
   for (const lifted of liftedConnections(ws, viewId)) add(lifted.from, lifted.to, liftedLabel(lifted))
   // A flow draws its numbered steps, and nothing else (J13).
   for (const line of flowLines(ws, viewId)) add(line.from, line.to, { label: line.label })
-  if (boundaryKind && !view.flow) {
+  if (boundaryKind && !view.flow && !view.interaction) {
     const outside = new Set(placed.filter((o) => !isInside(o.id)).map((o) => o.id))
     const explicit = new Set<string>()
     for (const r of relationships) {
@@ -2577,6 +2589,8 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     elements,
     relationships: relationships.map((r) => ({ ...r, from: idOf(r.from), to: idOf(r.to) })),
     ...(view.notation !== undefined && { notation: view.notation }),
+    // A sequence diagram (J107): its interaction, by the elements' ids.
+    ...(view.interaction && { interaction: interactionByIds(view.interaction, idOf) }),
     ...(boundaryKind && {
       boundary: { id: idOf(scope!.id), kind: boundaryKind, name: scope!.name, members: members.map((o) => idOf(o.id)) },
     }),
@@ -2603,7 +2617,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
  */
 export function deploymentDiagramOfView(ws: Workspace, viewId: string): Diagram | undefined {
   const view = findView(ws, viewId)
-  if (!view || view.flow) return undefined
+  if (!view || view.flow || view.interaction) return undefined
   const objectOf = (id: string | undefined) => ws.model.objects.find((o) => o.id === id)
   const scope = objectOf(view.scope)
   const scopeIsNode = isDeploymentNode(scope)
@@ -2772,7 +2786,7 @@ function importDeployment(ws: Workspace, view: View, diagram: Diagram, places: R
   result = {
     ...result,
     views: result.views.map((v) => {
-      if (v.flow) return v
+      if (v.flow || v.interaction) return v
       const add = [...made].filter((id) => {
         const c = connections.find((one) => one.id === id)!
         return !v.connections.includes(id) && isPlaced(v, c.from) && isPlaced(v, c.to) && (v.id === view.id || holds(result, v, c.from) || holds(result, v, c.to))
@@ -3346,7 +3360,17 @@ export function validateWorkspace(ws: Workspace): void {
       }
     }
     if (view.flow !== undefined) validateFlow(view, connections)
+    if (view.interaction !== undefined) validateInteraction(view)
   }
+}
+
+/** A UML sequence diagram (J107) as the editor makes them: an added view whose lifelines are its cards. */
+function validateInteraction(view: View): void {
+  if (view.name === undefined) throw new DiagramFormatError(`View ${view.id} is a sequence diagram without a name`)
+  if (view.flow !== undefined) throw new DiagramFormatError(`View ${view.id} is a flow and a sequence diagram`)
+  if (view.connections.length > 0) throw new DiagramFormatError(`The sequence diagram ${view.id} shows connections`)
+  const problem = interactionProblem(view.interaction, new Set(Object.keys(view.positions)))
+  if (problem) throw new DiagramFormatError(`The sequence diagram ${view.id} ${problem}`)
 }
 
 /** A flow (J13) as the editor makes them: an added view that shows its steps and no connection. */

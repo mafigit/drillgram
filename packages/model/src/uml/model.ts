@@ -115,10 +115,13 @@ export interface UmlConnection {
 }
 
 /** The view notations: a hint that picks the palette, the rules and the export dialect, and never limits what a view holds. */
-export const VIEW_NOTATIONS = ['umlClass'] as const
+export const VIEW_NOTATIONS = ['umlClass', 'umlSequence'] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
-export const NOTATION_LABEL: Record<ViewNotation, string> = { umlClass: 'UML class diagram' }
+export const NOTATION_LABEL: Record<ViewNotation, string> = {
+  umlClass: 'UML class diagram',
+  umlSequence: 'UML sequence diagram',
+}
 
 export function isViewNotation(value: unknown): value is ViewNotation {
   return typeof value === 'string' && (VIEW_NOTATIONS as readonly string[]).includes(value)

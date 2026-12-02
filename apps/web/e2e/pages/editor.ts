@@ -1162,9 +1162,16 @@ export class DiagramEditor {
     return this.page.getByRole('dialog', { name: 'Gather from workspaces' })
   }
 
+  /** Open the dialog that gathers a landscape (J99): "Gather from workspaces" in the Import menu, on the Overview. */
+  async openGather(): Promise<void> {
+    await this.page.getByRole('button', { name: 'Import' }).click()
+    await this.page.getByRole('menuitem', { name: /^Gather from workspaces/ }).click()
+    await expect(this.gatherDialog).toBeVisible()
+  }
+
   /** On the Overview, gather the people and software systems of other workspaces (J99). */
   async gatherFrom(names: string[]): Promise<void> {
-    await this.page.getByRole('button', { name: 'Gather from workspaces' }).click()
+    await this.openGather()
     for (const name of names) await this.gatherDialog.getByRole('checkbox', { name }).check()
     await this.gatherDialog.getByRole('button', { name: 'Gather', exact: true }).click()
     await expect(this.gatherDialog).toHaveCount(0)

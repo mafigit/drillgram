@@ -2482,11 +2482,11 @@ gathered from them, not drawn again.
    "Internet Banking" ("Uses") and that to "Core Banking System" ("Gets accounts from").
 2. Make the workspace "Core team" with "Core Banking System" ("Keeps the accounts") and the
    person "Back-office staff" connected to it ("Investigates problems in").
-3. Make the workspace "Bank landscape". On its Overview press "Gather from workspaces", tick
-   "Payments team" and "Core team" and press "Gather".
+3. Make the workspace "Bank landscape". On its Overview press "Import", then "Gather from
+   workspaces", tick "Payments team" and "Core team" and press "Gather".
 4. Open the form of "Customer".
 5. In "Payments team", rename "Internet Banking" to "Online Banking" and add "ATM". Back in "Bank
-   landscape", press "Gather from workspaces", then "Update from sources". Open the history, undo,
+   landscape", press "Import", "Gather from workspaces", then "Update from sources". Open the history, undo,
    redo and reload.
 
 Expected: the dialog lists the other workspaces the user can open, not the open one, with the

@@ -115,8 +115,10 @@ test('J65 Several cards are selected by tapping them one after the other', async
   await editor.open()
   await editor.tapToAdd('Person', 'Customer')
   await editor.tapToAdd('Software System', 'Online Shop')
-  // The card just added is the selected one: a tap on the canvas lets it go.
-  await editor.canvas.tap({ position: { x: 200, y: 420 } })
+  // The card just added is the selected one: a tap on the canvas lets it go. Up where nothing
+  // stands over the canvas: the bar of the matrix, the tags, the graph, the tree and the
+  // decisions (J88, J12, J98, J101) reaches this far left lower down.
+  await editor.canvas.tap({ position: { x: 200, y: 300 } })
   await expect(editor.element('Online Shop')).not.toHaveClass(/selected/)
   await page.getByRole('button', { name: 'Select several' }).tap()
   await expect(page.getByRole('button', { name: 'Select several' })).toHaveAttribute('aria-pressed', 'true')

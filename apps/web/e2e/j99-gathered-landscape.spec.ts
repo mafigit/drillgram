@@ -17,7 +17,7 @@ test('J99 A landscape gathered from the workspaces of its teams, and updated fro
 
   // The landscape gathers them: the same system of two teams is one box.
   await editor.newWorkspace('Bank landscape')
-  await page.getByRole('button', { name: 'Gather from workspaces' }).click()
+  await editor.openGather()
   await expect(editor.gatherDialog.getByRole('checkbox')).toHaveCount(3)
   await expect(editor.gatherDialog.getByRole('checkbox', { name: 'Bank landscape' })).toHaveCount(0)
   for (const name of ['Payments team', 'Core team']) await editor.gatherDialog.getByRole('checkbox', { name }).check()
@@ -48,7 +48,7 @@ test('J99 A landscape gathered from the workspaces of its teams, and updated fro
   await editor.rename('Internet Banking', 'Online Banking')
   await editor.addElement('Software System', 'ATM')
   await editor.openWorkspace('Bank landscape')
-  await page.getByRole('button', { name: 'Gather from workspaces' }).click()
+  await editor.openGather()
   await expect(editor.gatherDialog.getByRole('list', { name: 'Sources' })).toContainText('Payments team')
   await editor.gatherDialog.getByRole('button', { name: 'Update from sources' }).click()
   await expect(editor.gatherDialog).toHaveCount(0)

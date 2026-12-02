@@ -116,9 +116,10 @@ export interface View {
    */
   around?: string[]
   /**
-   * The sticky notes of this view that are stuck on another card, which they go along with: the
-   * note's id to the card's. Both stand on the view; the card is no sticky note. Absent when no
-   * note is stuck on anything.
+   * The cards of this view that are stuck on another card, which they go along with: the stuck
+   * card's id to the other's. A sticky note on any card that is no sticky note (J69), a UML port
+   * on the border of its own box (J109, `sticksOn`). Both stand on the view. Absent when nothing
+   * is stuck on anything.
    */
   attached?: Record<string, string>
   /**

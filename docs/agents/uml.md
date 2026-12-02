@@ -82,6 +82,9 @@ the third (J104) the use case diagram.
 | A view's state machine nested, its regions; the tree the text formats write | `uml/stateView.ts`, `uml/stateTree.ts` |
 | Mermaid `stateDiagram-v2` both ways; PlantUML's state diagram | `uml/mermaidState.ts`, `uml/plantumlState.ts` |
 | The library "UML state", the new outlines, the fields of a transition | `canvas/kinds.ts`, `canvas/shapes.ts` (`STATE_SHAPES`), `canvas/ConnectionEdge.vue` |
+| A component diagram and composite structure: the metaclasses, `ELEMENT_PARTS`, where a port goes on its box's border (J109) | `uml/component.ts` |
+| A port added and kept on its box's border on every view; its PlantUML | `uml/ports.ts`, `uml/plantumlComponent.ts` |
+| On the canvas: the component's icon, lollipops and sockets, the ball and socket, the key's signs | `canvas/componentNodes.ts`, `ObjectNode.vue` (`.is-port` in `main.css`), `ConnectionEdge.vue` |
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
 drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.
@@ -163,11 +166,11 @@ How the file is made, so that #37 reads it back:
   a generalization (it has no name), the ends of what is no association; of a feature or an end, a
   multiplicity whose bounds print otherwise (`1..1`) or that has none (`many`), an end said not
   navigable; the frame and the box around it, `role` and `members`. The title is the model's name.
-- **What no slice maps yet** (an actor, a use case, a state, a node of an activity; an include, an
-  extend, a transition, a flow) is written by `xmiUnmappedMapper` (`uml/xmiUnmapped.ts`), last in
+- **What no slice maps yet** (an actor, a use case, a state, a node of an activity, a component, a
+  port, a part; an include, an extend, a transition, a flow, a connector) is written by `xmiUnmappedMapper` (`uml/xmiUnmapped.ts`), last in
   `XMI_MAPPERS`: a box as a `uml:Class` with its features, a connection as a `uml:Dependency`, the
-  metaclass and its parts (`kind`, `extensionPoint`, `trigger`, `guard`, `effect`, `interrupting`,
-  the ends) in Drillgram's extension. So no view makes the export fail, and nothing is lost.
+  metaclass and its parts (`kind`, `type`, `multiplicity`, `extensionPoint`, `trigger`, `guard`,
+  `effect`, `interrupting`, the ends) in Drillgram's extension. So no view makes the export fail, and nothing is lost.
 - **Not yet:** UMLDI (the layout of `View.positions`, behind a switch), the diagrams of the later
   slices each with its mapping (a `uml:UseCase`, a `uml:StateMachine`, a `uml:Activity`), and a
   sequence diagram's interaction: its lifelines' boxes are written, its messages are not.
@@ -306,3 +309,49 @@ connection and two frame styles.
   branch) is a comment. Checked with PlantUML 1.2025.4.
 - **Mermaid writes a flowchart** (`uml/mermaidActivity.ts`): each node in Mermaid's shape for it,
   each frame a subgraph, guards on the arrows. The import reads it back as boxes, not as UML.
+
+## The component diagram and the composite structure (J109)
+
+UML 8/15. The same layer: metaclasses, a few parts of `uml` data, and ports stuck on their boxes
+as sticky notes are stuck on cards.
+
+- **A component is a classifier** (`UML_COMPONENT_CLASSIFIERS` in `UML_CLASSIFIERS`): drawn with
+  its compartments, «component» and UML's icon of a component. A C4 container can be one (`kind`
+  and `uml.metaclass` are independent). It opens onto its composite structure (`OPENS_AS`). It is
+  in the library "UML component" (with the interface and the part), not in "UML": each diagram's
+  library holds its own shapes.
+- **A part is a box** with the metaclass `Property`, inside the box it is a part of, drawn
+  `engine : Engine [2]` (`typedName`). **A port is a box** with the metaclass `Port`, a part of its
+  box (`parent`), added with `addPort` (`portAdded`, `add_port`).
+- **Parts of `uml` data by metaclass.** `ELEMENT_PARTS` says which metaclasses keep `type` and
+  `multiplicity` (a port, a part) and `provided` and `required` (a component, a class, a port):
+  `tidyUmlElement` keeps those and drops the rest, as `CONNECTION_PARTS` does for a connection's.
+  A slice with parts of its own adds its metaclasses there.
+- **A port on its box's border.** On a view that shows the port and its box, the port's card is
+  stuck on the box (`View.attached`; `sticksOn` allows a sticky note on any card and a port on
+  its own box): `moveObject` takes it along, `keptPorts` (after every change, in `applyEvent`)
+  sticks it and puts its middle on the nearest point of the border (`portPlace`), so a dragged port
+  and a resized box need nothing else. "Arrange" lays it out with its box. On the view inside its
+  box (where the box is the frame) it is a loose card, as any part.
+- **Interfaces are names.** A lollipop or a socket each, the name beside it
+  (`interfaceSigns`): out of a port on the side away from its box, out of the right (provided) and
+  the left (required) of any other box. A name need not be an `Interface` box; PlantUML joins it to
+  the box of that name when the diagram has one.
+- **A connector** (`Connector`) joins parts and ports, with its ends and its `kind`: `assembly`,
+  from what requires to what provides, drawn with a ball and a socket on the line, clear of its
+  label (`assemblySign`); `delegation`, from the port of the box outside to the part or port inside
+  that does the work, an open arrow and «delegate» (`umlLineKeyword`); none, a plain line. UML
+  derives the kind from the ends; here it is said, as tools draw it.
+- **PlantUML** (`uml/plantumlComponent.ts`, for both notations): `component`, `interface` and
+  `rectangle` blocks with their `port`s, the frame a `component` around its parts with its own
+  ports, lollipops `() IOrders` joined with `--` and `--(`, an assembly `provider -0)- requirer`.
+  Checked with PlantUML 1.2025.4.
+- **XMI**: a component, a port, a part and a connector are written by `xmiUnmappedMapper` until a
+  slice maps them (a `uml:Component` with `ownedAttribute`s of `uml:Port`, `uml:Connector`s); the
+  type, the multiplicity, the interfaces (by `xmiClassifier`, also a class's) and a connector's kind
+  are in Drillgram's extension.
+- **Not yet:** the view inside a component drawing the component's own ports on its frame; a
+  component's ports coming along when it is placed on another view (place them as any box; they
+  stick there by themselves); hints (a port on a box that is no classifier, an assembly between
+  interfaces of other names, a delegation that does not cross the border); ports read back by an
+  import (they land loose).

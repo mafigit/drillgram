@@ -259,7 +259,13 @@ is a person's too: the metaclasses of an activity's
 nodes and flows in `uml`, a flow's `guard` and `interrupting`, `group_boxes` with the styles
 `umlPartition` and `umlInterruptibleRegion`; the interrupting flow has its lightning, the object
 flow is dashed, PlantUML and Mermaid write an activity diagram and a flowchart, and `open_view`
-inside a call behavior action opens an activity diagram. An agent's tags (J12) are a person's: `tag_box`
+inside a call behavior action opens an activity diagram. An agent's component diagram (J109) is a
+person's too: `add_port` puts a port on a box's border, with its type and the interfaces it
+provides and requires (refused on a port), `uml` on the box tools makes a `Component` or a
+`Property`, a `Connector` on `add_relationship` has its `kind` (an assembly's ball and socket, a
+delegation's arrow); `read_diagram` says which box each port is stuck on (`attached`), a port
+moves with its box, PlantUML writes the component diagram, and `open_view` inside a component
+opens its composite structure, where its own port delegates to a part's port. An agent's tags (J12) are a person's: `tag_box`
 makes the group and the tag by their names and answers with the box's tags, `read_workspace`
 lists `tag_groups` with their tags' IDs and each box its `tags`, `untag_box`, `rename_tag`,
 `delete_tag`, `rename_tag_group` and `delete_tag_group` change them, and the badges of a
@@ -2843,3 +2849,33 @@ typed by "Customer" and "Order" with `1` and `1..*`, "Order" realizes "Payable" 
 "Order" to "Party". "Invoice" is a `uml:Class` with its attribute, and its C4 kind a stereotype
 `Code` of the profile C4 with its technology ("Go struct"). "XMI" is in the export menu for a view
 in any notation.
+
+## J109 A UML component diagram
+
+Test: `apps/web/e2e/j109-uml-component-diagram.spec.ts`
+
+1. Open the app, press "Notation" beside the tabs and pick "UML component diagram". Open "Add shape".
+2. From the library "UML component" add the components "Checkout" and "Order Service".
+3. On "Checkout" press "More actions", then "Add port": name it "orders", its required interfaces
+   "IOrders". On "Order Service" add the port "api" of the type "OrdersApi" that provides "IOrders".
+4. Connect "orders" to "api", picking "Assembly connector" in the form of the line, labelled "IOrders".
+5. Move "Checkout" down. Reload, then export the diagram as PlantUML.
+
+Expected: the library "UML component" has Component, Interface and Part (a `Property`); the UML
+library stays the class and use case diagrams'. A component is drawn as a classifier with
+«component» and UML's icon of a component in its top right corner. "Add port" adds a box inside
+the card's box with the metaclass `Port`: a small square on that box's border (`View.attached`),
+at the middle of its right side, then the next step clockwise; its name and type (`api :
+OrdersApi`) beside it on the inner side. A required interface is a socket out of the port, a
+provided one a lollipop, the interface's name beside it; out of any other box provided ones come
+out of its right side, required ones out of its left. An assembly connector has a ball and a
+socket on its line, clear of its label; a delegation connector an open arrow and «delegate» (J7).
+A moved component takes its ports along; a port dragged anywhere goes back onto the nearest point
+of its box's border, and stays on it when its box is resized. The key lists the component, the
+port, the provided and required interfaces and the assembly connector. All is kept over a reload.
+PlantUML writes a component diagram: `component Checkout {` with `port orders` in it, `component
+"Order Service" as OrderService {` with `port "api : OrdersApi" as api`, the lollipop `() IOrders`,
+`orders --( IOrders`, `api -- IOrders` and the assembly as `api -0)- orders : IOrders`. A
+component opens onto its composite structure (the notation "UML composite structure diagram"):
+its parts, `engine : Engine [1]`, with their ports on their borders, its own ports loose in the
+frame (J7).

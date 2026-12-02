@@ -188,6 +188,13 @@ in the Cloudflare build: the relay is the server, or the Worker.
     Add the decision "Use a managed database" about "DB" and supersede the first by it. List the
     decisions, the superseded ones alone, read the first and read the diagram; read a decision
     that is not there and link a box that is not there.
+23. Through MCP, add the person "Customer" and "Shop" as a class with the operation `placeOrder`;
+    try a message on the Overview. Create the sequence diagram "Checkout" with both as lifelines,
+    add the container "Order" to it, then the messages "placeOrder()" (a call of `placeOrder`),
+    "new" (create), "confirmed" and "refused" (replies); try a call of an operation "Shop" does not
+    have. Put an `alt` around the replies (`paid`, `else`), change its first guard, move "new" to
+    row 1, change its text, delete "refused", read the diagram, export Mermaid and PlantUML, and
+    delete the fragment.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -250,6 +257,15 @@ their status is set; the boxes and relationships they are about are listed by th
 card of "DB" says "2 decisions". Superseding sets the first decision's status to "superseded"
 with the number of the one that supersedes it. The diagram it reads names the decisions of each
 box (`decisions` on a box: their numbers). A decision or a box that is not there is an error.
+An agent's sequence diagram (J107) is a person's: a message on a view that is no sequence
+diagram is refused, naming `create_interaction`; a box added there is a lifeline; each message
+is numbered in its row, with the operation it calls, and one that names an operation its
+receiver has not got is refused with the ones it has; `add_fragment` answers with each operand's
+guard and messages, `edit_fragment` changes the guards, `move_message` answers with the new
+number, `delete_fragment` leaves the messages where they were. The diagram it reads says `kind:
+interaction`, `notation: umlSequence` and the `interaction`: lifelines, messages (each with the
+fragment and operand it is in) and fragments. Mermaid writes a `sequenceDiagram`, PlantUML a
+sequence diagram.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -2628,3 +2644,42 @@ when abstract), a compartment each under a line, a static feature underlined and
 slanted, the triangles, diamonds, arrows and crosses at the ends with the multiplicities and
 roles beside them, a realization and a dependency dashed, and the UML entries of the key.
 
+
+## J107 A UML sequence diagram
+
+Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
+
+1. Open the app and press "New sequence diagram" beside the tabs; call it "Checkout".
+2. Add the person "Customer", the software system "Shop" and the container "Order" to it.
+3. Under "Add message" in the list beside the canvas, add a synchronous call "placeOrder()" from
+   "Customer" to "Shop", a create message "new" from "Shop" to "Order", and the replies
+   "confirmed" and "refused" from "Shop" to "Customer".
+4. Under "Add fragment" pick "alt", give the first operand the guard "paid" and message 3, add an
+   operand with the guard "else" and message 4, and press "Add fragment".
+5. Drag "Customer" to the right of "Shop", undo. Drag the message "placeOrder()" onto the row of
+   "new", undo. Press the message "refused", press Delete, undo. Edit message 2: "new(customer)".
+6. Open the history; reload. Export SVG, D2, PlantUML and Mermaid.
+7. Press "New sequence diagram" again ("Checkout again") and import the Mermaid text.
+8. Second test, tablet only: drag a message onto another row and a lifeline to another column with
+   a finger.
+
+Expected: a sequence diagram is an added view (`View.interaction`) in UML's notation, its tab
+marked with its sign. Each box added to it is a lifeline: its card is the head, side by side in
+the order they came, a dashed lifeline down from each. The messages run top to bottom, one row
+each, numbered in the list: a synchronous call with a filled head, an asynchronous message with an
+open one, a reply dashed; a create message dashed to the head it makes, which stands at that row,
+lower than the others; a destroy ends its lifeline in a cross. A call activates its receiver
+until the receiver's reply: the activation is drawn, never placed by hand. The `alt` is a frame
+around the two replies, its operator in the corner, `[paid]` and `[else]` over its operands,
+which a dashed line parts. The key says "Lifeline", "Synchronous message", "Reply", "Create
+message", "Activation" and "Combined fragment". A lifeline dragged past another takes its column
+and its messages go along; a message dragged onto another row takes that row (moved down, after
+the message there; up, before it) and joins the operand it lands in; the numbers follow. A
+pressed message is selected (`aria-pressed`); Delete deletes it, undo brings it back. Every change
+is one entry in the history ("Added the alt fragment to the sequence diagram "Checkout"") and is
+there after the reload. The SVG draws the lifelines, the messages, the fragment with its guards
+and the activation; D2 writes a `sequence_diagram` with the fragment as a group; PlantUML a
+sequence diagram (`create Order`, `alt paid`, `activate`); Mermaid a `sequenceDiagram`
+(`create participant Order`, `alt paid` … `else else` … `end`), which the import reads back into
+another sequence diagram as it was, its participants the boxes of the same names. On a tablet a
+finger drags a message and a lifeline as the mouse does.

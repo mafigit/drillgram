@@ -427,8 +427,8 @@ export class DiagramEditor {
   }
 
   /**
-   * Press an action of a card's menu "More actions": tags, leaving it off a view, comparing it with
-   * Docker Compose, its System Context view. The card is selected first.
+   * Press an action of a card's menu "More actions": tags, leaving it off a view, where it is used,
+   * comparing it with Docker Compose, its System Context view. The card is selected first.
    */
   async cardAction(name: string, action: string): Promise<void> {
     await this.element(name).click()
@@ -438,8 +438,7 @@ export class DiagramEditor {
 
   /** Select a card and open its "Where used" (J88): its views, connections, flows and deployment. */
   async whereUsed(name: string): Promise<void> {
-    await this.element(name).click()
-    await this.element(name).getByRole('button', { name: 'Where used' }).click()
+    await this.cardAction(name, 'Where used')
   }
 
   /** Select a card on the Overview and open its System Context view (J95), made the first time. */

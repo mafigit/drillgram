@@ -1,12 +1,14 @@
-import { CLASSIFIER_KEYWORD, isOperationText, parseAttribute, parseOperation, printAttribute, printOperation } from '@drillgram/model'
-import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlOperation } from '@drillgram/model'
+import { CLASSIFIER_KEYWORD, isOperationText, parseAttribute, parseOperation, printAttribute, printOperation, tidyUmlConnection } from '@drillgram/model'
+import type { PseudostateKind, UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlElementMetaclass, UmlEnd, UmlOperation } from '@drillgram/model'
 
 // What a box is in UML as its form holds it (AddObjectForm.vue, UmlMembersField.vue): every
 // feature a line of text as UML writes it, a row each, as the columns of a table are (J56).
 
 export interface UmlForm {
   /** `''`: the box is nothing in UML. */
-  metaclass: UmlClassifier | ''
+  metaclass: UmlElementMetaclass | ''
+  /** The kind of a pseudostate (J105); `''` for what is none. */
+  kind: PseudostateKind | ''
   isAbstract: boolean
   /** The stereotypes, by name, with commas between them. */
   stereotypes: string
@@ -23,8 +25,28 @@ export const CLASSIFIER_LABEL: Record<UmlClassifier, string> = {
   DataType: 'Data Type',
 }
 
-export function emptyUmlForm(metaclass: UmlClassifier | '' = ''): UmlForm {
-  return { metaclass, isAbstract: false, stereotypes: '', attributes: [], operations: [], literals: [] }
+/** The names the form gives the vertices of a state machine (J105). */
+export const VERTEX_LABEL: Record<Exclude<UmlElementMetaclass, UmlClassifier>, string> = {
+  State: 'State',
+  FinalState: 'Final state',
+  Pseudostate: 'Pseudostate',
+}
+
+/** The names the form gives each kind of pseudostate (J105). */
+export const PSEUDOSTATE_LABEL: Record<PseudostateKind, string> = {
+  initial: 'Initial',
+  choice: 'Choice',
+  fork: 'Fork',
+  join: 'Join',
+  shallowHistory: 'Shallow history',
+  deepHistory: 'Deep history',
+  entryPoint: 'Entry point',
+  exitPoint: 'Exit point',
+  terminate: 'Terminate',
+}
+
+export function emptyUmlForm(metaclass: UmlElementMetaclass | '' = '', kind: PseudostateKind | '' = ''): UmlForm {
+  return { metaclass, kind, isAbstract: false, stereotypes: '', attributes: [], operations: [], literals: [] }
 }
 
 /** The form of what a box is in UML; an empty one for a box that is nothing in UML. */
@@ -32,6 +54,7 @@ export function umlFormOf(uml: UmlElement | undefined): UmlForm {
   if (!uml) return emptyUmlForm()
   return {
     metaclass: uml.metaclass,
+    kind: uml.kind ?? '',
     isAbstract: uml.isAbstract === true,
     stereotypes: (uml.stereotypes ?? []).join(', '),
     attributes: (uml.attributes ?? []).map((attribute) => printAttribute(attribute)),
@@ -51,8 +74,11 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
   const attributes = kept(before?.attributes, (a: UmlAttribute) => printAttribute(a))
   const operations = kept(before?.operations, (o: UmlOperation) => printOperation(o))
   const rows = (lines: string[]) => lines.map((line) => line.trim()).filter((line) => line !== '')
+  // A pseudostate keeps its kind (J105): the form's, else the one it had, else an initial one.
+  const kind = form.metaclass === 'Pseudostate' ? form.kind || before?.kind || 'initial' : undefined
   return {
     metaclass: form.metaclass,
+    ...(kind && { kind }),
     ...(form.isAbstract && { isAbstract: true as const }),
     stereotypes: form.stereotypes.split(',').map((stereotype) => stereotype.trim()).filter(Boolean),
     attributes: rows(form.attributes).map((line) => attributes.get(line) ?? (isOperationText(line) ? undefined : parseAttribute(line)) ?? { name: line }),
@@ -69,7 +95,7 @@ export function umlKeywords(uml: UmlElement): string[] {
 }
 
 /** The kinds of UML relationship the form of a connection offers: aggregation and composition are associations with a diamond. */
-export const RELATIONSHIP_KINDS = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency'] as const
+export const RELATIONSHIP_KINDS = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency', 'Transition'] as const
 export type RelationshipKind = (typeof RELATIONSHIP_KINDS)[number]
 
 /** What kind of UML relationship a connection is, as its form offers it; `''` none. */
@@ -92,6 +118,10 @@ export interface EndsForm {
   /** Not given: the end keeps what it said. */
   sourceNavigable?: Navigability
   targetNavigable?: Navigability
+  /** The parts of a transition (J105), each in a field of its own. */
+  trigger?: string
+  guard?: string
+  effect?: string
 }
 
 const navigabilityOf = (end: UmlEnd | undefined): Navigability => (end?.navigable === true ? 'yes' : end?.navigable === false ? 'no' : '')
@@ -104,6 +134,9 @@ export function endsFormOf(uml: UmlConnection | undefined): EndsForm {
     targetRole: uml?.target?.role ?? '',
     sourceNavigable: navigabilityOf(uml?.source),
     targetNavigable: navigabilityOf(uml?.target),
+    trigger: uml?.trigger ?? '',
+    guard: uml?.guard ?? '',
+    effect: uml?.effect ?? '',
   }
 }
 
@@ -114,6 +147,8 @@ export function endsFormOf(uml: UmlConnection | undefined): EndsForm {
  */
 export function umlOfKind(kind: RelationshipKind | '', ends: EndsForm, before?: UmlConnection): UmlConnection | undefined {
   if (kind === '') return undefined
+  // A transition (J105): its trigger, guard and effect as the form has them, and no ends.
+  if (kind === 'Transition') return tidyUmlConnection({ metaclass: 'Transition', trigger: ends.trigger, guard: ends.guard, effect: ends.effect })
   const same = relationshipKindOf(before) === kind
   const end = (multiplicity: string, role: string, navigable: Navigability | undefined, was: UmlEnd | undefined): UmlEnd => {
     const { aggregation, multiplicity: _m, role: _r, navigable: _n, ...rest } = was ?? {}

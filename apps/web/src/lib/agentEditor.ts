@@ -38,6 +38,7 @@ import {
   viewType,
   composeDrift,
   workspaceSources,
+  stateDiagramOfView,
 } from '@drillgram/model'
 import type { Decision, Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
@@ -649,7 +650,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       const file_name = fileName(viewTitle(workspace, viewId), format)
       if (isTextFormat(format)) {
         // A flow (J13) as a sequence diagram; PlantUML for a view in a UML notation (issue #41).
-        return { file_name, format, text: textOf(diagramOfView(workspace, viewId), format, flowSequence(workspace, viewId), deploymentDiagramOfView(workspace, viewId)) }
+        return { file_name, format, text: textOf(diagramOfView(workspace, viewId), format, flowSequence(workspace, viewId), deploymentDiagramOfView(workspace, viewId), stateDiagramOfView(workspace, viewId)) }
       }
       const svg = await svgOf(editor.exportScene())
       if (format === 'svg') return { file_name, format, text: svg }
@@ -766,6 +767,20 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       if (to === undefined || to < 0 || to > log.length) throw new Error('No history entry at that position.')
       if (to !== cursor && !(await editor.travel(to))) throw new Error('Drillgram could not save the history position.')
       return { position: to, total: log.length }
+    }
+    case 'add_region': {
+      // A region of a composite state (J105): a frame on the view inside it, around its own states.
+      const { box_id: id, box_ids: objects } = tool.args
+      box(id)
+      const inside = findViewInside(workspace, id)
+      const own = (object: string) => model.objects.find((each) => each.id === object)?.parent === id
+      if (!inside || !objects.every(own) || groupable(workspace, inside.id, objects).length !== objects.length) {
+        throw new Error('A region holds states inside the box, on the view inside it: add them there first (open_view with inside_box_id).')
+      }
+      const name = tool.args.name ?? `Region ${(inside.groups?.length ?? 0) + 1}`
+      return commit({ type: 'cardsGrouped', view: inside.id, objects, name }, () => ({
+        ...findViewInside(editor.workspace(), id)?.groups?.find((item) => item.name === name),
+      }))
     }
     default:
       throw new Error('This tab does not support that tool. Reload Drillgram and start sharing again.')

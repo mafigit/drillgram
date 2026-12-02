@@ -3,6 +3,7 @@ import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KI
 import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
 import { copyUml, isViewNotation, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
+import { transitionLabel, vertexShape, vertexSize } from '../uml/state'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
 import { validateDecisions } from './decisions'
@@ -627,10 +628,12 @@ export function addObject(
   const description = details.description?.trim()
   const technology = hasTechnology(kind) ? details.technology?.trim() : undefined
   const instances = kind === 'deploymentNode' ? tidyInstances(details.instances) : undefined
-  const shape = canHaveShape(kind) && isBoxShape(details.shape) ? details.shape : undefined
-  const room = isSize(size) ? size : shape === 'stickyNote' ? STICKY_NOTE : undefined
-  const columns = shape === 'table' ? tidyColumns(details.columns) : []
   const uml = tidyUmlElement(details.uml)
+  // A pseudostate or a final state (J105) is drawn as UML draws it, unless another outline was asked for.
+  const asked = isBoxShape(details.shape) ? details.shape : vertexShape(uml)
+  const shape = canHaveShape(kind) ? asked : undefined
+  const room = isSize(size) ? size : shape === 'stickyNote' ? STICKY_NOTE : vertexSize(uml)
+  const columns = shape === 'table' ? tidyColumns(details.columns) : []
   // A sticky note is its text alone: no icons.
   const icons = shape !== 'stickyNote' && validIcons(details.icons) ? details.icons : []
   const object: ModelObject = {
@@ -714,7 +717,7 @@ export function placeObject(ws: Workspace, viewId: string, objectId: string, at?
   const view = findView(ws, viewId)
   if (!view || !placeableObjects(ws, viewId).some((o) => o.id === objectId)) return ws
   const object = ws.model.objects.find((o) => o.id === objectId)
-  const size = isStickyNote(object) ? STICKY_NOTE : undefined
+  const size = isStickyNote(object) ? STICKY_NOTE : vertexSize(object?.uml)
   // What is deployed in a deployment node goes among its parts, and is written down as deployed (J83).
   const deployed = deploys(ws, view, objectId)
   // A card around the frame that is deployed now leaves its place there.
@@ -2097,7 +2100,9 @@ export function flowLines(ws: Workspace, viewId: string): FlowLine[] {
 export function ensureViewInside(ws: Workspace, objectId: string): Workspace {
   const object = ws.model.objects.find((o) => o.id === objectId)
   if (!object || findViewInside(ws, objectId)) return ws
-  const view: View = { id: `inside-${objectId}`, scope: objectId, positions: {}, connections: [] }
+  // A UML state opens onto its states and regions (J105): a view drawn as a state machine.
+  const notation = object.uml?.metaclass === 'State' ? { notation: 'umlState' as const } : {}
+  const view: View = { id: `inside-${objectId}`, scope: objectId, positions: {}, connections: [], ...notation }
   return { ...ws, views: [...ws.views, view] }
 }
 
@@ -2272,12 +2277,13 @@ export function liftedConnections(ws: Workspace, viewId: string): LiftedConnecti
 /**
  * Whether a connection can be drawn between two cards of a view. On the view inside a box one
  * end at least has to be inside that box: its parts connect with each other and with what stands
- * outside its frame, but two objects outside it are connected on a diagram they are on.
+ * outside its frame, but two objects outside it are connected on a diagram they are on. A card
+ * can be connected with itself (J105: a state's self-transition).
  */
 export function connectable(ws: Workspace, viewId: string, from: string, to: string): boolean {
   const view = findView(ws, viewId)
   // A flow goes along the connections of the model; they are made on the other views (J13).
-  if (!view || view.flow || from === to || !isPlaced(view, from) || !isPlaced(view, to)) return false
+  if (!view || view.flow || !isPlaced(view, from) || !isPlaced(view, to)) return false
   return view.scope === undefined || holds(ws, view, from) || holds(ws, view, to)
 }
 
@@ -2296,7 +2302,9 @@ export function connect(
   let n = taken.size + 1
   while (taken.has(`c${n}`)) n++
   const typed = tidyUmlConnection(uml)
-  const connection = withLabel({ id: `c${n}`, from, to, ...(typed && { uml: typed }) }, label)
+  // A transition's line says its parts (J105), whatever label was given.
+  const said = typed?.metaclass === 'Transition' ? transitionLabel(typed) : label
+  const connection = withLabel({ id: `c${n}`, from, to, ...(typed && { uml: typed }) }, said)
   return {
     model: { ...ws.model, connections: [...ws.model.connections, connection] },
     views: replaceView(ws, { ...view, connections: [...view.connections, connection.id] }),
@@ -2338,7 +2346,8 @@ export function setConnectionColour(ws: Workspace, connectionId: string, colour:
 
 /**
  * Say what a connection is in UML (an association with its ends, a generalization), as
- * `tidyUmlConnection` keeps it; `undefined`: nothing in UML any more.
+ * `tidyUmlConnection` keeps it; `undefined`: nothing in UML any more. A transition's line says
+ * its parts (J105); another kind keeps the words its line has.
  */
 export function setConnectionUml(ws: Workspace, connectionId: string, uml: UmlConnection | undefined): Workspace {
   const old = ws.model.connections.find((c) => c.id === connectionId)
@@ -2346,7 +2355,8 @@ export function setConnectionUml(ws: Workspace, connectionId: string, uml: UmlCo
   const typed = tidyUmlConnection(uml)
   if (sameUml(typed, old.uml)) return ws
   const { uml: _old, ...rest } = old
-  const changed: Connection = typed === undefined ? rest : { ...rest, uml: typed }
+  const kept: Connection = typed?.metaclass === 'Transition' ? withLabel(rest, transitionLabel(typed)) : rest
+  const changed: Connection = typed === undefined ? kept : { ...kept, uml: typed }
   return { ...ws, model: { ...ws.model, connections: ws.model.connections.map((c) => (c === old ? changed : c)) } }
 }
 
@@ -2859,7 +2869,8 @@ export function importDiagram(
   const usedConnections = new Set(ws.model.connections.map((c) => c.id))
   const connections: Connection[] = diagram.relationships.flatMap((r) => {
     const [from, to] = [ids.get(r.from)!, ids.get(r.to)!]
-    if (from === to) return []
+    // A card connected with itself is kept only where the file says so (J105), not where two ends fell together.
+    if (from === to && r.from !== r.to) return []
     while (usedConnections.has(`c${next}`)) next++
     const id = `c${next++}`
     usedConnections.add(id)
@@ -2893,7 +2904,7 @@ export function importDiagram(
     const onACard = (object: ModelObject) => landing.has(stuckOn.get(object.id) ?? '')
     for (const object of lands.filter((one) => !onACard(one))) {
       const at = wanted(object.id)
-      const size = isStickyNote(object) ? STICKY_NOTE : undefined
+      const size = isStickyNote(object) ? STICKY_NOTE : vertexSize(object.uml)
       shown = place(shown, object.id, at && isFree(shown, at, undefined, size) ? at : undefined, size)
     }
     // A note stuck on a card lies where it is wanted, on anything; else over the card's top right corner.
@@ -2921,6 +2932,13 @@ export function importDiagram(
     result = ensureViewInside(result, holder)
     const inside = findViewInside(result, holder)
     if (inside) result = { ...result, views: replaceView(result, show(inside, () => undefined, holder)) }
+    // The regions of a composite state (J105): a frame each on the view inside it.
+    const regions = new Map<string, string[]>()
+    for (const element of diagram.elements) {
+      if (element.region === undefined || element.inside === undefined || element.inside !== byNew.get(holder)) continue
+      regions.set(element.region, [...(regions.get(element.region) ?? []), ids.get(element.id)!])
+    }
+    for (const [name, members] of regions) if (inside) result = groupCards(result, inside.id, members, name)
   }
   return result
 }

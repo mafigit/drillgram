@@ -1,4 +1,5 @@
-import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle } from '@drillgram/model'
+import { vertexShape } from '@drillgram/model'
+import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle, PseudostateKind } from '@drillgram/model'
 import { KIND_LABEL } from '../components/canvas/kinds'
 import { LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
 import { SHAPE_ABOUT } from '../components/canvas/shapes'
@@ -20,7 +21,24 @@ export const LIFELINE_KEY = 'Lifeline'
 export const LIFTED_KEY = 'Relationship of their parts, one level down'
 
 /** The kinds of UML relationship the key tells apart (J89). */
-export type UmlKeyRelationship = 'Association' | 'Aggregation' | 'Composition' | 'Generalization' | 'Realization' | 'Dependency'
+export type UmlKeyRelationship = 'Association' | 'Aggregation' | 'Composition' | 'Generalization' | 'Realization' | 'Dependency' | 'Transition'
+
+/** The pseudostates the key tells apart (J105), and a final state. */
+export type UmlKeyVertex = PseudostateKind | 'final'
+
+/** What the key says each pseudostate is (J105). */
+const VERTEX_WORDS: Record<UmlKeyVertex, string> = {
+  initial: 'Initial state',
+  final: 'Final state',
+  choice: 'Choice',
+  fork: 'Fork',
+  join: 'Join',
+  shallowHistory: 'Shallow history',
+  deepHistory: 'Deep history',
+  entryPoint: 'Entry point',
+  exitPoint: 'Exit point',
+  terminate: 'Terminate',
+}
 
 /** What is on the diagram, for its key. Only what is there is listed. */
 export interface DiagramKey {
@@ -63,7 +81,15 @@ export interface DiagramKey {
   /** A deployment node says its instance count (J84): the first one's, as it is drawn without the "x". */
   instances?: string
   /** UML's notation (J89), on the canvas: classifiers, the kinds of relationship, multiplicities. */
-  uml?: { classifiers: boolean; abstract: boolean; relationships: readonly UmlKeyRelationship[]; multiplicities: boolean }
+  uml?: {
+    classifiers: boolean
+    abstract: boolean
+    relationships: readonly UmlKeyRelationship[]
+    multiplicities: boolean
+    /** A state machine (J105): there are states, and these pseudostates. */
+    states?: boolean
+    pseudostates?: readonly UmlKeyVertex[]
+  }
   /** The perspective the reader looks through (J12): its group, its tags on the diagram, and whether a card fades for having none. */
   perspective?: { group: string; tags: readonly { name: string; colour: LineColour }[]; untagged: boolean }
 }
@@ -143,8 +169,14 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   // UML (J89): a classifier with its compartments, and each kind of relationship as it is drawn.
   if (key.uml?.classifiers) entries.push({ id: 'uml:class', words: 'Class: attributes, then operations', sign: { type: 'umlClass' } })
   if (key.uml?.abstract) entries.push({ id: 'uml:abstract', words: 'Abstract: its name slanted', sign: { type: 'umlAbstract' } })
+  // A state machine (J105): its states, each kind of pseudostate by its sign, its transitions.
+  if (key.uml?.states) entries.push({ id: 'uml:state', words: 'State', sign: { type: 'kind', kind: 'box' } })
+  for (const vertex of key.uml?.pseudostates ?? []) {
+    const shape = vertexShape(vertex === 'final' ? { metaclass: 'FinalState' } : { metaclass: 'Pseudostate', kind: vertex })!
+    entries.push({ id: `uml:pseudostate:${slug(vertex)}`, words: VERTEX_WORDS[vertex], sign: { type: 'shape', shape } })
+  }
   for (const kind of key.uml?.relationships ?? []) {
-    const words = kind === 'Association' && key.uml?.multiplicities ? 'Association, with a multiplicity at each end' : kind
+    const words = kind === 'Association' && key.uml?.multiplicities ? 'Association, with a multiplicity at each end' : kind === 'Transition' ? 'Transition: trigger [guard] / effect' : kind
     entries.push({ id: `uml:${slug(kind)}`, words, sign: { type: 'umlRelationship', kind } })
   }
   for (const colour of key.lineColours ?? []) entries.push({ id: `line-colour:${colour}`, words: `Relationship, ${colour}`, sign: { type: 'line', colour } })

@@ -77,6 +77,8 @@ function arrow(uml: UmlConnection | undefined): string {
       return '..|>'
     case 'Dependency':
       return '..>'
+    case 'Transition':
+      return '-->'
     case 'Association':
       return `${associationEnd(uml.source, 'source')}--${associationEnd(uml.target, 'target')}`
   }

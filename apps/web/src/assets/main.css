@@ -724,6 +724,16 @@
   display: flex;
 }
 
+/* A pseudostate's card (J105) is its sign, too small to hold its tools: they stand beside it,
+   past its connection handle, in one row. */
+.object-card.is-sign .card-tools {
+  top: -2px;
+  right: auto;
+  left: calc(100% + 12px);
+  max-width: none;
+  flex-wrap: nowrap;
+}
+
 /* The frame around the parts of the object a diagram is about: quiet, a shade of the canvas
    with a grey border. Only the chip beside its name has the colour of its kind. */
 .boundary {
@@ -1042,6 +1052,12 @@
 
 .card-shape-outline.is-solid {
   fill: var(--muted-foreground);
+}
+
+/* What a shape has filled on it, in the colour of the line: the dot of a final state (J105). */
+.card-shape-filled {
+  fill: var(--muted-foreground);
+  stroke: none;
 }
 
 .card-shape-outline.is-none,

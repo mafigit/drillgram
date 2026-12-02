@@ -5,6 +5,7 @@ import type { Boundary, BoxShape, ColumnKey, Diagram, DiagramElement, ElementKin
 import { isOperationText, parseAttribute, parseOperation, printAttribute, printOperation } from '../uml/members'
 import { CLASSIFIER_KEYWORD, NOTATION_LABEL, isViewNotation, tidyAttribute, tidyUmlConnection, tidyUmlElement } from '../uml/model'
 import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlOperation, UmlRelationship, ViewNotation } from '../uml/model'
+import { parseTransitionLabel } from '../uml/state'
 
 // D2 (d2lang.com), in the C4 notation: every element is a box whose label says its name, its
 // kind and technology in brackets and its description, coloured as C4's own examples are; a
@@ -182,7 +183,7 @@ function classFields(uml: UmlElement, indent: string): string[] {
 /** What D2 draws at an end of a UML relationship; nothing for an end without a mark. */
 function arrowhead(uml: UmlConnection, side: 'source' | 'target'): string | undefined {
   if (side === 'target' && (uml.metaclass === 'Generalization' || uml.metaclass === 'Realization')) return '{shape: triangle; style.filled: false}'
-  if (side === 'target' && uml.metaclass === 'Dependency') return '{shape: arrow}'
+  if (side === 'target' && (uml.metaclass === 'Dependency' || uml.metaclass === 'Transition')) return '{shape: arrow}'
   if (uml.metaclass !== 'Association') return undefined
   const end = uml[side]
   if (end?.aggregation) return `{shape: diamond; style.filled: ${end.aggregation === 'composite'}}`
@@ -728,7 +729,9 @@ function relationshipOfEdge(edge: EdgeRead): Relationship {
       ...(association && edge.deaf.includes(side) && { navigable: false }),
     }
   }
-  const uml = metaclass === undefined ? undefined : tidyUmlConnection({ metaclass, source: end('source'), target: end('target') })
+  // A transition (J105) has no ends: its parts are what its label says.
+  const parts = metaclass === 'Transition' ? parseTransitionLabel(edge.relationship.label ?? '') : {}
+  const uml = metaclass === undefined ? undefined : tidyUmlConnection({ metaclass, source: end('source'), target: end('target'), ...parts })
   // A realization and a dependency are dashed of themselves: the usual dash says nothing more.
   const implied = metaclass !== undefined && DASHED.has(metaclass) && edge.dash === UML_DASH
   const dash = implied || edge.dash === undefined || edge.dash === 0 ? undefined : edge.dash <= DOTTED_UP_TO ? ('dotted' as const) : ('dashed' as const)

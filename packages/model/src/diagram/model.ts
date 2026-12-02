@@ -107,6 +107,16 @@ export const BOX_SHAPES = [
   'printer',
   // A box that is its icon, large, with its name under it: how a cloud's services are drawn.
   'icon',
+  // The pseudostates of a UML state machine (J105) that no other library has: a final state's
+  // bull's eye, the bar of a fork or a join, a history's H in a circle, the small circles of the
+  // entry and exit points, the cross of a terminate.
+  'finalState',
+  'bar',
+  'shallowHistory',
+  'deepHistory',
+  'entryPoint',
+  'exitPoint',
+  'terminate',
 ] as const
 export type BoxShape = (typeof BOX_SHAPES)[number]
 
@@ -326,6 +336,11 @@ export interface DiagramElement {
    */
   inside?: string
   /**
+   * The name of the region of the element it stands `inside` that it stands in: a region of a
+   * composite state (J105), a frame on the view inside that state. Only with `inside`.
+   */
+  region?: string
+  /**
    * The id of the element a sticky note is stuck on, which it goes along with. Only on a sticky
    * note, and never on one: a note is not stuck on a note.
    */
@@ -434,6 +449,11 @@ export function validateDiagram(diagram: Diagram): void {
       if (above.has(at)) throw new DiagramFormatError(`Element ${element.id} stands inside itself`)
       above.add(at)
     }
+  }
+  for (const element of diagram.elements) {
+    if (element.region === undefined) continue
+    if (element.inside === undefined) throw new DiagramFormatError(`Element ${element.id} stands in a region but inside no element`)
+    if (typeof element.region !== 'string' || element.region.trim() === '') throw new DiagramFormatError(`Element ${element.id} stands in a region without a name`)
   }
   for (const element of diagram.elements) {
     if (element.instances === undefined) continue

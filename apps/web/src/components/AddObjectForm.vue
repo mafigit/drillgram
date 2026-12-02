@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { BOX_SHAPES, UML_CLASSIFIERS, canHaveShape } from '@drillgram/model'
+import { BOX_SHAPES, PSEUDOSTATE_KINDS, UML_CLASSIFIERS, UML_STATE_VERTICES, canHaveShape, isUmlClassifier } from '@drillgram/model'
 import type { BoxShape, ElementKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,7 +8,7 @@ import ColumnsField from './ColumnsField.vue'
 import MarkdownField from './MarkdownField.vue'
 import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
-import { CLASSIFIER_LABEL } from './canvas/umlForm'
+import { CLASSIFIER_LABEL, PSEUDOSTATE_LABEL, VERTEX_LABEL } from './canvas/umlForm'
 import type { UmlForm } from './canvas/umlForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON, KIND_LABEL } from './canvas/kinds'
@@ -79,7 +79,8 @@ const uml = computed(() => details.value.uml)
 watch(
   () => uml.value.metaclass,
   (metaclass) => {
-    if (metaclass === '') return
+    // A vertex of a state machine (J105) is drawn by its outline and has no compartments.
+    if (!isUmlClassifier(metaclass)) return
     details.value.shape = ''
     if (metaclass === 'Enumeration' && uml.value.literals.length === 0) uml.value.literals.push('')
     if (uml.value.attributes.length === 0) uml.value.attributes.push('')
@@ -122,13 +123,17 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
       <select v-model="uml.metaclass" aria-label="UML" title="What it is in UML" class="form-select min-w-0 flex-1">
         <option value="">Not UML</option>
         <option v-for="metaclass in UML_CLASSIFIERS" :key="metaclass" :value="metaclass">{{ CLASSIFIER_LABEL[metaclass] }}</option>
+        <option v-for="metaclass in UML_STATE_VERTICES" :key="metaclass" :value="metaclass">{{ VERTEX_LABEL[metaclass] }}</option>
       </select>
-      <label v-if="uml.metaclass" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
+      <select v-if="uml.metaclass === 'Pseudostate'" v-model="uml.kind" aria-label="Pseudostate kind" class="form-select min-w-0 flex-1">
+        <option v-for="kind in PSEUDOSTATE_KINDS" :key="kind" :value="kind">{{ PSEUDOSTATE_LABEL[kind] }}</option>
+      </select>
+      <label v-if="isUmlClassifier(uml.metaclass)" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
         <input v-model="uml.isAbstract" type="checkbox" class="accent-primary size-4" />
         Abstract
       </label>
     </div>
-    <template v-if="uml.metaclass">
+    <template v-if="isUmlClassifier(uml.metaclass)">
       <input
         v-model="uml.stereotypes"
         aria-label="Stereotypes"

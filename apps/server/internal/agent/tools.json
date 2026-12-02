@@ -251,7 +251,14 @@
                 "laptop",
                 "mobile",
                 "printer",
-                "icon"
+                "icon",
+                "finalState",
+                "bar",
+                "shallowHistory",
+                "deepHistory",
+                "entryPoint",
+                "exitPoint",
+                "terminate"
               ]
             },
             {
@@ -300,7 +307,25 @@
                     "Class",
                     "Interface",
                     "Enumeration",
-                    "DataType"
+                    "DataType",
+                    "State",
+                    "FinalState",
+                    "Pseudostate"
+                  ]
+                },
+                "kind": {
+                  "description": "The kind of a Pseudostate (UML state machine), which needs one; a FinalState is no pseudostate.",
+                  "type": "string",
+                  "enum": [
+                    "initial",
+                    "choice",
+                    "fork",
+                    "join",
+                    "shallowHistory",
+                    "deepHistory",
+                    "entryPoint",
+                    "exitPoint",
+                    "terminate"
                   ]
                 },
                 "visibility": {
@@ -467,7 +492,7 @@
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in UML: a classifier of a class diagram with its compartments. Independent of kind."
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments, or a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them). Independent of kind."
             },
             {
               "type": "null"
@@ -622,7 +647,14 @@
                 "laptop",
                 "mobile",
                 "printer",
-                "icon"
+                "icon",
+                "finalState",
+                "bar",
+                "shallowHistory",
+                "deepHistory",
+                "entryPoint",
+                "exitPoint",
+                "terminate"
               ]
             },
             {
@@ -671,7 +703,25 @@
                     "Class",
                     "Interface",
                     "Enumeration",
-                    "DataType"
+                    "DataType",
+                    "State",
+                    "FinalState",
+                    "Pseudostate"
+                  ]
+                },
+                "kind": {
+                  "description": "The kind of a Pseudostate (UML state machine), which needs one; a FinalState is no pseudostate.",
+                  "type": "string",
+                  "enum": [
+                    "initial",
+                    "choice",
+                    "fork",
+                    "join",
+                    "shallowHistory",
+                    "deepHistory",
+                    "entryPoint",
+                    "exitPoint",
+                    "terminate"
                   ]
                 },
                 "visibility": {
@@ -838,7 +888,7 @@
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in UML: a classifier of a class diagram with its compartments. Independent of kind."
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments, or a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them). Independent of kind."
             },
             {
               "type": "null"
@@ -1505,7 +1555,7 @@
   },
   {
     "name": "add_relationship",
-    "description": "Connect two boxes shown on the current view. The relationship goes from the first box to the second. With uml it is a UML relationship, drawn with UML's ends.",
+    "description": "Connect two boxes shown on the current view. The relationship goes from the first box to the second; from a box to itself it loops back to it (a self-transition). With uml it is a UML relationship, drawn with UML's ends.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1537,7 +1587,8 @@
                 "Association",
                 "Generalization",
                 "Realization",
-                "Dependency"
+                "Dependency",
+                "Transition"
               ]
             },
             "source": {
@@ -1591,12 +1642,27 @@
                 }
               },
               "description": "An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole)."
+            },
+            "trigger": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "guard": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "effect": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           "required": [
             "metaclass"
           ],
-          "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box."
+          "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. A Transition (state machine) has no ends but a trigger, a guard (without brackets) and an effect, which its label says: trigger [guard] / effect."
         }
       },
       "required": [
@@ -1644,7 +1710,8 @@
                     "Association",
                     "Generalization",
                     "Realization",
-                    "Dependency"
+                    "Dependency",
+                    "Transition"
                   ]
                 },
                 "source": {
@@ -1698,12 +1765,27 @@
                     }
                   },
                   "description": "An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole)."
+                },
+                "trigger": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "guard": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "effect": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box."
+              "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. A Transition (state machine) has no ends but a trigger, a guard (without brackets) and an effect, which its label says: trigger [guard] / effect."
             },
             {
               "type": "null"
@@ -2378,7 +2460,7 @@
   },
   {
     "name": "set_view_notation",
-    "description": "Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (Mermaid and PlantUML: a class diagram), and never limits what the view holds.",
+    "description": "Draw the visible view in a notation: umlClass (a UML class diagram), umlState (a UML state machine diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (Mermaid and PlantUML: a class diagram), and never limits what the view holds.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2387,6 +2469,7 @@
           "type": "string",
           "enum": [
             "umlClass",
+            "umlState",
             "none"
           ]
         }
@@ -2522,7 +2605,7 @@
   },
   {
     "name": "import_diagram",
-    "description": "Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, D2 text or a Docker Compose file into the visible diagram as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), depends_on and links are relationships \"Depends on\"; on the Overview they go in a new software system named after the project, in an open software system they become its containers.",
+    "description": "Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, D2 text or a Docker Compose file into the visible diagram as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), depends_on and links are relationships \"Depends on\"; on the Overview they go in a new software system named after the project, in an open software system they become its containers.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2637,7 +2720,7 @@
   },
   {
     "name": "export_diagram",
-    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram.",
+    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states).",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3234,6 +3317,48 @@
       },
       "required": [
         "action"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_region",
+    "description": "Add a region to a composite state of a UML state machine: a frame, named name, on the view inside the box box_id around states inside that box (box_ids; add them there first, open_view with inside_box_id). The regions of a state run at the same time.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "box_ids": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "required": [
+        "box_id",
+        "box_ids"
       ]
     },
     "annotations": {

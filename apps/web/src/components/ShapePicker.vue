@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ShapesIcon } from '@lucide/vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
-import type { BoxShape, ElementKind, UmlClassifier, ViewNotation } from '@drillgram/model'
+import type { BoxShape, ElementKind, PseudostateKind, UmlElementMetaclass, ViewNotation } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { iconUrl, useTechIcons } from '../composables/useTechIcons'
@@ -22,7 +22,7 @@ const props = defineProps<{
   /** The notation of the open view (J89): it opens on that notation's library. */
   notation?: ViewNotation
 }>()
-const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlClassifier] }>()
+const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlElementMetaclass, pseudostate?: PseudostateKind] }>()
 
 const open = ref(false)
 /** The library of the view's notation, while no other tab was picked since the picker opened. */
@@ -75,7 +75,7 @@ function pick(shape: FoundShape) {
   open.value = false
   query.value = ''
   rememberShape(shape)
-  emit('pick', shape.kind, shape.technology, shape.shape, shape.icon, shape.uml)
+  emit('pick', shape.kind, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate)
 }
 
 /**

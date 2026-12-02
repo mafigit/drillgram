@@ -1,9 +1,9 @@
 import type { Component } from 'vue'
 import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, NetworkIcon, ServerIcon, SquareIcon, UserIcon } from '@lucide/vue'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeTechnology } from './codeLanguages'
-import { BOX_SHAPES, UML_CLASSIFIERS } from '@drillgram/model'
-import type { BoxShape, ElementKind, UmlClassifier, ViewNotation } from '@drillgram/model'
-import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT } from './shapes'
+import { BOX_SHAPES, UML_CLASSIFIERS, vertexShape } from '@drillgram/model'
+import type { BoxShape, ElementKind, PseudostateKind, UmlClassifier, UmlElementMetaclass, ViewNotation } from '@drillgram/model'
+import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, STATE_SHAPES } from './shapes'
 import { CLASSIFIER_LABEL } from './umlForm'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
@@ -64,8 +64,10 @@ export interface Shape {
   shape?: BoxShape
   /** More it can be found by in the search, each a technology of its own: a language's "trait", "struct". */
   variants?: { word: string; technology: string }[]
-  /** What the new box is in UML: a class, an interface. Nothing in UML without. */
-  uml?: UmlClassifier
+  /** What the new box is in UML: a class, an interface, a state. Nothing in UML without. */
+  uml?: UmlElementMetaclass
+  /** The kind of pseudostate the new box is (J105), with `uml` Pseudostate. */
+  pseudostate?: PseudostateKind
 }
 
 /** A library of shapes: what "Add shape" offers, on tabs. */
@@ -97,7 +99,22 @@ const UML_ABOUT: Record<UmlClassifier, string> = {
 }
 
 /** The library "Add shape" opens on for a view drawn in a notation (J89). */
-export const NOTATION_LIBRARY: Record<ViewNotation, string> = { umlClass: 'UML' }
+export const NOTATION_LIBRARY: Record<ViewNotation, string> = { umlClass: 'UML', umlState: 'UML state' }
+
+/** What each vertex of a state machine is for, in one line, for the shape picker (J105). */
+const STATE_SHAPES_OF_LIBRARY: { label: string; about: string; uml: UmlElementMetaclass; pseudostate?: PseudostateKind }[] = [
+  { label: 'State', about: 'A situation the machine is in: opens into its states and regions', uml: 'State' },
+  { label: 'Initial', about: 'A filled circle: where the machine, or a region, starts', uml: 'Pseudostate', pseudostate: 'initial' },
+  { label: 'Final state', about: "A bull's eye: where a region ends", uml: 'FinalState' },
+  { label: 'Choice', about: 'A diamond: the guards on its way out pick one', uml: 'Pseudostate', pseudostate: 'choice' },
+  { label: 'Fork', about: 'A bar: one transition splits into the regions', uml: 'Pseudostate', pseudostate: 'fork' },
+  { label: 'Join', about: 'A bar: the regions come together again', uml: 'Pseudostate', pseudostate: 'join' },
+  { label: 'Shallow history', about: 'H in a circle: back to the state last left', uml: 'Pseudostate', pseudostate: 'shallowHistory' },
+  { label: 'Deep history', about: 'H* in a circle: back to the states last left, all the way down', uml: 'Pseudostate', pseudostate: 'deepHistory' },
+  { label: 'Entry point', about: 'A small circle on a state: a way in', uml: 'Pseudostate', pseudostate: 'entryPoint' },
+  { label: 'Exit point', about: 'A small circle with a cross: a way out', uml: 'Pseudostate', pseudostate: 'exitPoint' },
+  { label: 'Terminate', about: 'A cross: the machine stops at once', uml: 'Pseudostate', pseudostate: 'terminate' },
+]
 
 const shapeOf = (kind: ElementKind): Shape => ({ kind, label: KIND_LABEL[kind], about: KIND_ABOUT[kind] })
 const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[shape].label, about: SHAPE_ABOUT[shape].about, shape })
@@ -121,7 +138,7 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
     name: 'Flowchart',
     about: 'The shapes of a flowchart: steps, stores, documents, comments',
     // A sticky note has a button of its own in the toolbar (J69).
-    shapes: BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape) && !NETWORK_SHAPES.includes(shape) && shape !== 'stickyNote').map(shaped),
+    shapes: BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape) && !NETWORK_SHAPES.includes(shape) && !STATE_SHAPES.includes(shape) && shape !== 'stickyNote').map(shaped),
   },
   {
     name: 'C4',
@@ -147,6 +164,15 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
     name: 'UML',
     about: 'A class diagram: classes with their attributes and operations',
     shapes: UML_CLASSIFIERS.map((metaclass) => ({ kind: 'box' as const, label: CLASSIFIER_LABEL[metaclass], about: UML_ABOUT[metaclass], uml: metaclass })),
+  },
+  {
+    name: 'UML state',
+    about: 'A state machine: states, the pseudostates, and transitions between them',
+    shapes: STATE_SHAPES_OF_LIBRARY.map((shape) => ({
+      kind: 'box' as const,
+      ...shape,
+      ...(vertexShape({ metaclass: shape.uml, kind: shape.pseudostate }) && { shape: vertexShape({ metaclass: shape.uml, kind: shape.pseudostate }) }),
+    })),
   },
   {
     name: 'Network',

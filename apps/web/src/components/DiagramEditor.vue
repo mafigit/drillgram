@@ -104,8 +104,11 @@ import {
   impactText,
   NOTATION_LABEL,
   VIEW_NOTATIONS,
+  isUmlClassifier,
   isViewNotation,
+  parseTransitionLabel,
   plantumlWrites,
+  stateDiagramOfView,
   sameUml,
   tidyUmlElement,
   composeDrift,
@@ -114,7 +117,7 @@ import {
   workspaceSources,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, Size, UmlClassifier, UmlConnection, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlElementMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
@@ -520,7 +523,7 @@ const addingIcon = ref<string>()
 /** The point of the diagram a button of the toolbar was dragged to: the new card's middle. */
 const droppedAt = ref<Point>()
 
-function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlClassifier) {
+function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlElementMetaclass, pseudostate?: PseudostateKind) {
   if (!at) floatAt.value = undefined
   addingKind.value = kind
   addingAt.value = at
@@ -530,7 +533,7 @@ function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxS
   droppedAt.value = undefined
   newName.value = ''
   // Code starts as Go's most usual thing unless a language was picked: the form says which.
-  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), instances: '', external: false, shape, columns: [], uml: emptyUmlForm(uml) }
+  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), instances: '', external: false, shape, columns: [], uml: emptyUmlForm(uml, pseudostate) }
 }
 
 /** The card that was just put on the diagram, so the canvas can bring it into view. */
@@ -873,7 +876,7 @@ function onQuickMenuPick(key: string, at: Point) {
     pickingExisting.value = true
   } else if (shape) {
     rememberShape(shape)
-    startAdding(shape.kind, corner, shape.technology, shape.shape, shape.icon, shape.uml)
+    startAdding(shape.kind, corner, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate)
   }
 }
 
@@ -1176,14 +1179,17 @@ const editStyle = computed(() => {
 
 function commitLabel() {
   if (labelling.value !== null) {
-    dispatch({
-      type: 'connectionLabelled',
-      connection: labelling.value,
-      label: newLabel.value,
-      technology: newTechnology.value,
-    })
-    // The ends of a UML relationship, when they were changed in the form (J89).
     const before = labelledUml.value
+    // A transition's line says its parts (J105): they are its label.
+    if (before?.metaclass !== 'Transition') {
+      dispatch({
+        type: 'connectionLabelled',
+        connection: labelling.value,
+        label: newLabel.value,
+        technology: newTechnology.value,
+      })
+    }
+    // The ends of a UML relationship, and the parts of a transition, when they were changed in the form (J89, J105).
     const after = before && umlOfKind(relationshipKindOf(before), newEnds.value, before)
     if (before && after && !sameUml(endsFormOf(after), endsFormOf(before))) {
       dispatch({ type: 'connectionTyped', connection: labelling.value, uml: after })
@@ -1198,6 +1204,12 @@ const labelledUml = computed<UmlConnection | undefined>(() => workspace.value.mo
 /** Make the connection whose form is open another kind of UML relationship, at once, with the ends typed so far; `''`: none. */
 function setRelationshipKind(kind: RelationshipKind | '') {
   if (labelling.value === null) return
+  // A line made a transition (J105) keeps what it said, read as its parts.
+  const ends = newEnds.value
+  if (kind === 'Transition' && !ends.trigger && !ends.guard && !ends.effect) {
+    const said = parseTransitionLabel(newLabel.value)
+    newEnds.value = { ...ends, trigger: said.trigger ?? '', guard: said.guard ?? '', effect: said.effect ?? '' }
+  }
   const uml = umlOfKind(kind, newEnds.value, labelledUml.value)
   dispatch({ type: 'connectionTyped', connection: labelling.value, ...(uml && { uml }) })
 }
@@ -3217,10 +3229,13 @@ function mean(entry: KeyEntry, meaning: string) {
 const umlKey = computed(() => {
   const relationships = links.value.flatMap((link) => (link.uml ? [{ kind: relationshipKindOf(link.uml) as RelationshipKind, uml: link.uml }] : []))
   return {
-    classifiers: nodes.value.some((n) => n.data.uml),
+    classifiers: nodes.value.some((n) => isUmlClassifier(n.data.uml?.metaclass)),
     abstract: nodes.value.some((n) => n.data.uml?.isAbstract),
     relationships: [...new Set(relationships.map((r) => r.kind))],
     multiplicities: relationships.some(({ uml }) => uml.source?.multiplicity !== undefined || uml.target?.multiplicity !== undefined),
+    // A state machine (J105): its states, and each kind of pseudostate there is, a final state too.
+    states: nodes.value.some((n) => n.data.uml?.metaclass === 'State'),
+    pseudostates: [...new Set(nodes.value.flatMap((n) => (n.data.uml?.metaclass === 'FinalState' ? ['final' as const] : n.data.uml?.kind ? [n.data.uml.kind] : [])))],
   }
 })
 </script>
@@ -3362,6 +3377,7 @@ const umlKey = computed(() => {
           :viewer="viewerFile"
           :sequence="() => flowSequence(workspace, viewId)"
           :deployment="() => deploymentDiagramOfView(workspace, viewId)"
+          :states="() => stateDiagramOfView(workspace, viewId)"
           :flow="flowView"
           :plantuml="!flowView && plantumlWrites(notation)"
           :disabled="nodes.length === 0"
@@ -4170,7 +4186,7 @@ const umlKey = computed(() => {
         />
 
         <template v-else>
-          <ShapePicker :kinds="kinds" :notation="notation" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlClassifier) => startAdding(kind, undefined, technology, shape, icon, uml)" />
+          <ShapePicker :kinds="kinds" :notation="notation" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlElementMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
           <Button
             variant="ghost"

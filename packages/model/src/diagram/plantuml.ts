@@ -4,6 +4,7 @@ import type { Diagram } from './model'
 import { NOTATION_LABEL } from '../uml/model'
 import type { ViewNotation } from '../uml/model'
 import { plantumlClassDiagram } from '../uml/plantumlClass'
+import { plantumlStateDiagram } from '../uml/plantumlState'
 import { plantumlText } from '../uml/plantumlText'
 
 // PlantUML (plantuml.com), written only: a view drawn in a UML notation is written in that
@@ -21,6 +22,7 @@ export type PlantUmlWriter = (diagram: Diagram) => string[]
 /** The writer of each notation that PlantUML is written for. */
 export const PLANTUML_WRITERS: Partial<Record<ViewNotation, PlantUmlWriter>> = {
   umlClass: plantumlClassDiagram,
+  umlState: plantumlStateDiagram,
 }
 
 /** Whether a view drawn in this notation is written in PlantUML. */

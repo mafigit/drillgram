@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, inject, ref, useTemplateRef } from 'vue'
+import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, printAttribute, printOperation } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, isUmlClassifier, printAttribute, printOperation } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
@@ -44,8 +44,26 @@ function colourAs(colour: FillColour | undefined) {
 }
 const colourName = (colour: FillColour) => colour.charAt(0).toUpperCase() + colour.slice(1)
 const connection = useConnection()
-/** While a connection is being drawn, the whole card of every other object takes the drop. */
-const takesDrop = computed(() => connection.value.inProgress && connection.value.fromNode.id !== props.id)
+/**
+ * While a connection is drawn from this card: it has left the card. Brought back onto it then,
+ * it connects the card with itself (J105, a state's self-transition); a drag that never leaves the
+ * card connects nothing.
+ */
+const leftOwn = ref(false)
+watch(connection, (now) => {
+  if (!now.inProgress || now.fromNode.id !== props.id) {
+    leftOwn.value = false
+    return
+  }
+  const { x, y } = now.fromNode.internals.positionAbsolute
+  const [width, height] = [now.fromNode.measured.width ?? CARD.width, now.fromNode.measured.height ?? CARD.height]
+  const out = now.to.x < x - 8 || now.to.x > x + width + 8 || now.to.y < y - 8 || now.to.y > y + height + 8
+  if (out) leftOwn.value = true
+})
+/** Whether a connection may end where it is: on this card itself only once it has left it. */
+const mayEnd = (made: { source: string; target: string }) => made.source !== made.target || leftOwn.value
+/** While a connection is being drawn, the whole card of every other object takes the drop, and of its own once it has left it. */
+const takesDrop = computed(() => connection.value.inProgress && (connection.value.fromNode.id !== props.id || leftOwn.value))
 
 // How a card is laid out: the name in the middle, the object's icons
 // left of it, the description under it and, on the last line, what kind of thing it is. Nothing
@@ -100,7 +118,12 @@ const badge = computed(() => (isCode.value ? codeBadge(props.data.technology) : 
 // over its name, then its compartments, each under a line: literals, attributes, operations. A
 // static feature is underlined, an abstract one and an abstract classifier's name slanted. A box
 // drawn as another outline (a table, a cylinder) keeps that outline.
-const uml = computed(() => (!outline.value && !isTable.value && !isNote.value ? props.data.uml : undefined))
+const uml = computed(() => (!outline.value && !isTable.value && !isNote.value && isUmlClassifier(props.data.uml?.metaclass) ? props.data.uml : undefined))
+/**
+ * A pseudostate or a final state of a state machine (J105): its outline says what it is, on a
+ * small card, and its name is only read out, not shown.
+ */
+const isVertexSign = computed(() => props.data.uml?.metaclass === 'Pseudostate' || props.data.uml?.metaclass === 'FinalState')
 const keywords = computed(() => (uml.value ? umlKeywords(uml.value).map((keyword) => `«${keyword}»`).join(' ') : ''))
 const slanted = computed(() => (isCode.value && isAbstractCode(props.data.technology)) || uml.value?.isAbstract === true)
 
@@ -220,6 +243,7 @@ function commitText() {
       'is-table': isTable,
       'is-uml': uml !== undefined,
       'is-shaped': outline !== undefined,
+      'is-sign': isVertexSign,
       'is-note': isNote,
       'has-fill': !isNote && data.fill !== undefined,
       'takes-note': takesNote,
@@ -244,6 +268,7 @@ function commitText() {
       <g transform="translate(0.5 0.5)">
         <path :d="outline.outline" class="card-shape-outline" :class="[outline.look && `is-${outline.look}`, outline.strong && 'is-strong']" />
         <path v-for="line in outline.lines" :key="line" :d="line" class="card-shape-line" :class="outline.strong && 'is-strong'" />
+        <path v-for="dot in outline.filled ?? []" :key="dot" :d="dot" class="card-shape-filled" />
       </g>
     </svg>
     <!-- A sticky note stuck on a card has a pin; a line runs from it to that card (DiagramEditor.vue). -->
@@ -310,7 +335,7 @@ function commitText() {
           @keydown.esc="newName = undefined"
           @blur="commitName"
         />
-        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted }">{{ data.name }}</strong>
+        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, 'sr-only': isVertexSign }">{{ data.name }}</strong>
       </div>
       <!-- Gathered from other workspaces (J99), with their names: the key explains it. -->
       <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>
@@ -386,8 +411,9 @@ function commitText() {
       >{{ data.perspective.tag }}</span
     >
 
+    <!-- A pseudostate (J105) holds nothing: on its small card the button would cover it. -->
     <Button
-      v-if="data.opens"
+      v-if="data.opens && !isVertexSign"
       variant="ghost"
       size="icon-xs"
       class="card-open nodrag nopan absolute top-1 left-1"
@@ -546,6 +572,7 @@ function commitText() {
       type="target"
       :position="Position.Left"
       :is-connectable-start="false"
+      :is-valid-connection="mayEnd"
       class="drop-target"
       :class="{ 'takes-drop': takesDrop }"
     />
@@ -553,7 +580,8 @@ function commitText() {
       type="source"
       :position="Position.Right"
       class="connect-handle"
-      :class="{ invisible: locked || newText !== undefined }"
+      :is-valid-connection="mayEnd"
+      :class="{ invisible: locked || newText !== undefined, 'is-passive': takesDrop }"
       data-testid="connection-handle"
       title="Drag to connect"
     />
@@ -576,6 +604,13 @@ function commitText() {
   opacity: 1;
 }
 
+/* While a line is dropped onto the card, the whole card takes it: its own handle, which a finger's
+   room makes as large as a small card (a pseudostate, J105), does not catch the drop. */
+.connect-handle.is-passive,
+.connect-handle.is-passive::after {
+  pointer-events: none;
+}
+
 /* Touch screens have no hover: keep the handle visible. */
 @media (hover: none) {
   .connect-handle {
@@ -594,6 +629,12 @@ function commitText() {
     position: absolute;
     inset: calc(-1 * min(12px / var(--zoom, 1), 40px));
     border-radius: 9999px;
+  }
+
+  /* On the small card of a pseudostate (J105) the room reaches out of the card only: else it
+     covers the card, which then takes no line dropped on it. */
+  .object-card.is-sign .connect-handle::after {
+    left: 0;
   }
 }
 

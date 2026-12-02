@@ -4,6 +4,9 @@
 // rules of UML become hints. `kind` and `uml.metaclass` are independent: a C4 container can be a
 // UML component, a piece of code (J46) a UML class.
 
+import { PSEUDOSTATE_KINDS, UML_STATE_VERTICES, isPseudostateKind } from './state'
+import type { PseudostateKind, TransitionParts, UmlStateVertex } from './state'
+
 /** Who may see a feature or a classifier: `+`, `-`, `#`, `~`. */
 export const UML_VISIBILITIES = ['public', 'private', 'protected', 'package'] as const
 export type UmlVisibility = (typeof UML_VISIBILITIES)[number]
@@ -18,12 +21,25 @@ export const VISIBILITY_SIGN: Record<UmlVisibility, string> = { public: '+', pri
 export const UML_CLASSIFIERS = ['Class', 'Interface', 'Enumeration', 'DataType'] as const
 export type UmlClassifier = (typeof UML_CLASSIFIERS)[number]
 
+/** What a box can be in UML: a classifier, or a vertex of a state machine (J105, `state.ts`). */
+export const UML_ELEMENT_METACLASSES = [...UML_CLASSIFIERS, ...UML_STATE_VERTICES] as const
+export type UmlElementMetaclass = UmlClassifier | UmlStateVertex
+
+/** Whether a metaclass is a classifier: drawn with its compartments. */
+export function isUmlClassifier(metaclass: unknown): metaclass is UmlClassifier {
+  return typeof metaclass === 'string' && (UML_CLASSIFIERS as readonly string[]).includes(metaclass)
+}
+
 /** The keyword UML writes over the name of a classifier that is no plain class: «interface». */
-export const CLASSIFIER_KEYWORD: Record<UmlClassifier, string | undefined> = {
+export const CLASSIFIER_KEYWORD: Record<UmlElementMetaclass, string | undefined> = {
   Class: undefined,
   Interface: 'interface',
   Enumeration: 'enumeration',
   DataType: 'dataType',
+  // A vertex of a state machine is said by its outline.
+  State: undefined,
+  FinalState: undefined,
+  Pseudostate: undefined,
 }
 
 /** An attribute of a classifier: `+ name: Type [0..1] = default {readOnly}`. */
@@ -68,7 +84,9 @@ export interface UmlOperation {
 
 /** What a box is in UML: its metaclass, and what a class diagram shows of it. */
 export interface UmlElement {
-  metaclass: UmlClassifier
+  metaclass: UmlElementMetaclass
+  /** The kind of a pseudostate (J105): on a pseudostate only, and there always. */
+  kind?: PseudostateKind
   visibility?: UmlVisibility
   /** No instance of its own: its name is drawn slanted. `true` only when set. */
   isAbstract?: true
@@ -81,7 +99,7 @@ export interface UmlElement {
 }
 
 /** What a connection can be in UML. */
-export const UML_RELATIONSHIPS = ['Association', 'Generalization', 'Realization', 'Dependency'] as const
+export const UML_RELATIONSHIPS = ['Association', 'Generalization', 'Realization', 'Dependency', 'Transition'] as const
 export type UmlRelationship = (typeof UML_RELATIONSHIPS)[number]
 
 /** A diamond at an end of an association: hollow (shared) or filled (composite). */
@@ -103,11 +121,15 @@ export interface UmlEnd {
   aggregation?: UmlAggregation
 }
 
-/** What a connection is in UML. Its ends are its source's (`source`) and its target's (`target`). */
-export interface UmlConnection {
+/**
+ * What a connection is in UML. Its ends are its source's (`source`) and its target's (`target`).
+ * A transition (J105) has no ends but its trigger, guard and effect, which its line says.
+ */
+export interface UmlConnection extends TransitionParts {
   /**
    * Association: a line; Generalization: a hollow triangle at the target, the general one;
-   * Realization: the same, dashed; Dependency: dashed, an open arrow at the target.
+   * Realization: the same, dashed; Dependency: dashed, an open arrow at the target; Transition:
+   * an open arrow at the target, the state it leads to.
    */
   metaclass: UmlRelationship
   source?: UmlEnd
@@ -115,10 +137,10 @@ export interface UmlConnection {
 }
 
 /** The view notations: a hint that picks the palette, the rules and the export dialect, and never limits what a view holds. */
-export const VIEW_NOTATIONS = ['umlClass'] as const
+export const VIEW_NOTATIONS = ['umlClass', 'umlState'] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
-export const NOTATION_LABEL: Record<ViewNotation, string> = { umlClass: 'UML class diagram' }
+export const NOTATION_LABEL: Record<ViewNotation, string> = { umlClass: 'UML class diagram', umlState: 'UML state machine diagram' }
 
 export function isViewNotation(value: unknown): value is ViewNotation {
   return typeof value === 'string' && (VIEW_NOTATIONS as readonly string[]).includes(value)
@@ -164,7 +186,10 @@ function listProblem(list: unknown, what: string, each: (item: unknown) => strin
  */
 export function umlElementProblem(uml: unknown): string | undefined {
   if (!isObject(uml)) return 'its UML data is no object'
-  if (!among(UML_CLASSIFIERS, uml.metaclass)) return `it has an unknown UML metaclass: ${String(uml.metaclass)}`
+  if (!among(UML_ELEMENT_METACLASSES, uml.metaclass)) return `it has an unknown UML metaclass: ${String(uml.metaclass)}`
+  if (uml.metaclass === 'Pseudostate' && uml.kind === undefined) return 'it is a pseudostate of no kind'
+  if (uml.metaclass === 'Pseudostate' && !among(PSEUDOSTATE_KINDS, uml.kind)) return `it is a pseudostate of an unknown kind: ${String(uml.kind)}`
+  if (uml.metaclass !== 'Pseudostate' && uml.kind !== undefined) return 'only a pseudostate has a kind'
   if (uml.visibility !== undefined && !among(UML_VISIBILITIES, uml.visibility)) return `it has an unknown visibility: ${String(uml.visibility)}`
   if (!flag(uml.isAbstract)) return 'its isAbstract is not true'
   return (
@@ -204,6 +229,10 @@ function endProblem(end: unknown, which: string): string | undefined {
 export function umlConnectionProblem(uml: unknown): string | undefined {
   if (!isObject(uml)) return 'its UML data is no object'
   if (!among(UML_RELATIONSHIPS, uml.metaclass)) return `it has an unknown UML metaclass: ${String(uml.metaclass)}`
+  const parts = (['trigger', 'guard', 'effect'] as const).filter((part) => uml[part] !== undefined)
+  if (uml.metaclass !== 'Transition' && parts.length > 0) return 'only a transition has a trigger, a guard or an effect'
+  const empty = parts.find((part) => !said(uml[part]))
+  if (empty) return `its ${empty} is empty`
   return endProblem(uml.source, 'source') ?? endProblem(uml.target, 'target')
 }
 
@@ -284,10 +313,13 @@ export function tidyOperation(value: unknown): UmlOperation | undefined {
 
 /** The `uml` data of a box as the model keeps it; `undefined` for what has no metaclass of ours. */
 export function tidyUmlElement(value: unknown): UmlElement | undefined {
-  if (!isObject(value) || !among(UML_CLASSIFIERS, value.metaclass)) return undefined
+  if (!isObject(value) || !among(UML_ELEMENT_METACLASSES, value.metaclass)) return undefined
+  // A pseudostate is nothing without its kind; nothing else has one.
+  if (value.metaclass === 'Pseudostate' && !isPseudostateKind(value.kind)) return undefined
   const stereotypes = [...new Set(list(value.stereotypes, (s) => text(typeof s === 'string' ? s.trim().replace(/^(«|<<)\s*(.*?)\s*(»|>>)$/, '$2') : s)))]
   return compact({
     metaclass: value.metaclass,
+    kind: value.metaclass === 'Pseudostate' && isPseudostateKind(value.kind) ? value.kind : undefined,
     visibility: among(UML_VISIBILITIES, value.visibility) ? value.visibility : undefined,
     isAbstract: yes(value.isAbstract),
     stereotypes,
@@ -311,6 +343,19 @@ function tidyEnd(value: unknown): UmlEnd | undefined {
 /** The `uml` data of a connection as the model keeps it; `undefined` for what has no metaclass of ours. */
 export function tidyUmlConnection(value: unknown): UmlConnection | undefined {
   if (!isObject(value) || !among(UML_RELATIONSHIPS, value.metaclass)) return undefined
+  // A transition has its parts and no ends (J105): the guard without its brackets, the effect without its slash.
+  if (value.metaclass === 'Transition') {
+    const bare = (part: unknown, pattern: RegExp) => {
+      const trimmed = text(part)
+      return trimmed === undefined ? undefined : text(trimmed.replace(pattern, '$1'))
+    }
+    return compact({
+      metaclass: value.metaclass,
+      trigger: text(value.trigger),
+      guard: bare(value.guard, /^\[(.*)\]$/s),
+      effect: bare(value.effect, /^\/(.*)$/s),
+    })
+  }
   return compact({ metaclass: value.metaclass, source: tidyEnd(value.source), target: tidyEnd(value.target) })
 }
 

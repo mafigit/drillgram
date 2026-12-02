@@ -14,8 +14,9 @@ import {
   MAX_INSTANCES,
   MAX_KEY_MEANING,
   PARAMETER_DIRECTIONS,
+  PSEUDOSTATE_KINDS,
   UML_AGGREGATIONS,
-  UML_CLASSIFIERS,
+  UML_ELEMENT_METACLASSES,
   UML_RELATIONSHIPS,
   UML_VISIBILITIES,
   VIEW_NOTATIONS,
@@ -70,20 +71,25 @@ const umlOperation = z.object({
   isStatic: z.boolean().optional(), isAbstract: z.boolean().optional(), isQuery: z.boolean().optional(),
 })
 const umlBox = z.object({
-  metaclass: z.enum(UML_CLASSIFIERS),
+  metaclass: z.enum(UML_ELEMENT_METACLASSES),
+  kind: z.enum(PSEUDOSTATE_KINDS).optional().describe('The kind of a Pseudostate (UML state machine), which needs one; a FinalState is no pseudostate.'),
   visibility: visibility.optional(),
   isAbstract: z.boolean().optional(),
   stereotypes: z.array(umlText).max(20).optional(),
   attributes: z.array(umlAttribute).max(100).optional(),
   operations: z.array(umlOperation).max(100).optional(),
   literals: z.array(umlText).max(200).optional(),
-}).describe('What the box is in UML: a classifier of a class diagram with its compartments. Independent of kind.')
+}).refine((uml) => (uml.metaclass === 'Pseudostate') === (uml.kind !== undefined), 'A Pseudostate needs its kind, and only a Pseudostate has one.')
+  .describe('What the box is in UML: a classifier of a class diagram with its compartments, or a State, FinalState or Pseudostate '
+    + 'of a state machine (a pseudostate and a final state are drawn as UML draws them). Independent of kind.')
 const umlEnd = z.object({
   multiplicity: multiplicity.optional(), role: umlText.optional(), navigable: z.boolean().optional(), aggregation: z.enum(UML_AGGREGATIONS).optional(),
 }).describe('An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole).')
 const umlRelationship = z.object({
   metaclass: z.enum(UML_RELATIONSHIPS), source: umlEnd.optional(), target: umlEnd.optional(),
-}).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box.')
+  trigger: umlText.optional(), guard: umlText.optional(), effect: umlText.optional(),
+}).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box. '
+  + 'A Transition (state machine) has no ends but a trigger, a guard (without brackets) and an effect, which its label says: trigger [guard] / effect.')
 /** An example of the catalogue (J90), by its id. */
 const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
 const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
@@ -187,8 +193,8 @@ export const agentTools = {
     z.object({ query: name, limit: z.number().int().min(1).max(50).default(20) }), 'read'),
   set_box_icons: tool('Set the icon on a box using a name from search_icons. An empty list clears it.',
     z.object({ box_id: id, icons: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(200)).max(MAX_ICONS) })),
-  add_relationship: tool('Connect two boxes shown on the current view. The relationship goes from the first box to the second. '
-    + 'With uml it is a UML relationship, drawn with UML\'s ends.',
+  add_relationship: tool('Connect two boxes shown on the current view. The relationship goes from the first box to the second; '
+    + 'from a box to itself it loops back to it (a self-transition). With uml it is a UML relationship, drawn with UML\'s ends.',
     z.object({ from: id, to: id, label: short.optional(), technology: short.optional(), uml: umlRelationship.optional() }), 'add'),
   edit_relationship: tool('Change a relationship label or technology. Omit a field to keep it; pass empty text to clear it. '
     + 'uml replaces what it is in UML as a whole, null makes it no UML relationship.',
@@ -260,7 +266,7 @@ export const agentTools = {
     + 'collaboration (numbered lines between the boxes) or sequence (the boxes side by side with a lifeline each, the steps '
     + 'top to bottom, replies dashed).',
     z.object({ style: z.enum(FLOW_STYLES) })),
-  set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes '
+  set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlState (a UML state machine diagram) or none. A hint only: it picks the shapes '
     + 'offered first and the dialect export_diagram writes (Mermaid and PlantUML: a class diagram), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
@@ -271,7 +277,7 @@ export const agentTools = {
     z.object({ box_ids: ids.optional() })),
   load_example: tool(`Load an example of the catalogue into an empty workspace as one undoable edit: a whole set of diagrams to build on. The examples: ${exampleList}. Without one, the C4 bookshop.`,
     z.object({ example: exampleId.optional() }), 'add'),
-  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, D2 text or a Docker Compose file into the visible diagram '
+  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, D2 text or a Docker Compose file into the visible diagram '
     + 'as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), '
     + 'depends_on and links are relationships "Depends on"; on the Overview they go in a new software system named after the project, '
     + 'in an open software system they become its containers.',
@@ -287,7 +293,8 @@ export const agentTools = {
     + 'Fix them with add_box (kind container) or edit_box.',
     z.object({ box_id: id, text: z.string().min(1).max(200_000) }), 'read'),
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
-    + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram.',
+    + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlState a state machine '
+    + '(Mermaid too: a stateDiagram-v2 with the states inside its composite states).',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
     + 'thread on a box names it (box_id); a resolved one says who resolved it.', z.object({}), 'read'),
@@ -341,6 +348,9 @@ export const agentTools = {
       ({ action, position }) => action === 'go_to' ? position !== undefined : position === undefined,
       'Supply a position only for go_to.',
     )),
+  add_region: tool('Add a region to a composite state of a UML state machine: a frame, named name, on the view inside the box box_id '
+    + 'around states inside that box (box_ids; add them there first, open_view with inside_box_id). The regions of a state run at the same time.',
+    z.object({ box_id: id, name: name.optional(), box_ids: ids })),
 } as const
 
 export type AgentToolName = keyof typeof agentTools

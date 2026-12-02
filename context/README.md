@@ -411,8 +411,12 @@ Project started 2026-11-03.
   another tool's (Enterprise Architect's XMI 2.1, MagicDraw/Cameo's and Papyrus's XMI 2.5) as far
   as Drillgram has the same, laid out as in the file when it has a layout (UMLDI, Enterprise
   Architect's diagrams), and a dialog says what was read and what skipped ("1 diagram skipped:
-  timing not supported"). Agents: `import_diagram` with `xmi`, answered with the report. Not yet:
-  UMLDI written by the export; a constraint is read as a note until OCL (UML 10/15).
+  timing not supported": another tool's timing diagram). The later slices go both ways too: an
+  OCL constraint (J113; another tool's OCL constraint of a box comes in as one), an interaction
+  overview's nodes as actions that call their interactions (J116), a ref that refers to the
+  interaction it names, what a timing diagram adds (J115, in Drillgram's extension). Agents:
+  `import_diagram` with `xmi`, answered with the report. Not yet: UMLDI written by the export;
+  another tool's timing diagram or interaction overview.
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that
@@ -830,7 +834,7 @@ Project started 2026-11-03.
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
 - Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102 and J104 to J116 are real tests. J6,
-  J8, J10, J14 and J16 are still `test.fixme`; J103 has no catalogue entry and no test yet.
+  J8, J10, J14 and J16 are still `test.fixme`; J103 is unused (no catalogue entry, no test).
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace
   from it. Still to come for real multi-user behaviour (several people on one diagram): changes

@@ -225,7 +225,8 @@ How the file is made, so that it reads back (#37):
   `uml:Activity` with its nodes (an action a `uml:OpaqueAction`, an object node a
   `uml:CentralBufferNode`), flows, partitions and interruptible regions (`interruptingEdge`); the
   diagram's `uml:Interaction` with lifelines representing its properties, messages of their sort
-  between occurrences, combined fragments, `ref` a `uml:InteractionUse`; a `uml:Component`, ports
+  between occurrences, combined fragments, `ref` a `uml:InteractionUse` (that refers to the
+  interaction it names, J116), a timing diagram's additions in the extension (J115); a `uml:Component`, ports
   and parts owned by their box, a connector owned by the box of both ends (its kind, derived in
   UML, kept); nodes nested, a manifestation in its artifact, a deployment in its node, a
   communication path; an object with its classifier and slots (`definingFeature`, the value an
@@ -281,8 +282,10 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   types, Enterprise Architect's destination-first order turned; a pin's flow is its action's).
   Types and references as attributes, `xmi:idref` children or `href`s; Enterprise Architect's own
   types (`EAJava_String`) by their name; an unlimited bound `-1` is `*`.
-- **Read otherwise, and said:** a junction as a choice, a constraint of a box (`ownedRule`) as a note
-  stuck on it, until OCL (UML 10/15) keeps constraints, a device as a node «device». **Skipped, and
+- **A constraint of a box** (`ownedRule`) in OCL, or in no language said, is a constraint (J113)
+  stuck on it: its body, an invariant of its name (`inv positive: watts > 0`) unless it says its
+  clauses itself. **Read otherwise, and said:** a constraint in another language as a note stuck
+  on it, a junction as a choice, a device as a node «device». **Skipped, and
   said:** an element of a metaclass Drillgram has not ("1 InformationFlow skipped: not supported"),
   a relationship whose end is no box read, an association of more than two ends, a diagram of a
   kind Drillgram has not ("1 diagram skipped: timing not supported"), an interaction outside a
@@ -466,7 +469,10 @@ showing the state it is in over time (UML 2.5.1, 17.12).
   the name of one declared by a bare name), each time once (`@3`) with its states and messages, a
   reply `-->`, then the constraints under their lifelines (`@Customer`, `@0 <-> @3 : {t..t+3}`).
   Checked with PlantUML 1.2026.10. `diagramOfView` gives it as `Diagram.interaction` (with the
-  state changes and constraints), so Mermaid and D2 write it as a sequence diagram.
+  state changes and constraints), so Mermaid and D2 write it as a sequence diagram. XMI writes the
+  interaction as a sequence diagram's, and what a timing diagram adds in Drillgram's extension (a
+  value lifeline's `timeline`, a message's `at`, the `stateChange` and `timeConstraint` parts of
+  the interaction): it reads back as it was; other tools see a sequence diagram.
 - **Agents**: `create_view` with `notation: umlTiming`; `add_state_change`, `edit_state_change`,
   `delete_state_change`, `add_time_constraint`, `delete_time_constraint`, `set_timeline`; `at` on
   `add_message` and `edit_message`; `read_diagram` gives the `timelines`, `state_changes`,
@@ -529,11 +535,13 @@ they are first). The flows are the activity's `ControlFlow`, with their guards.
   "A new one, made when it is opened".
 - **It opens onto a view of its interaction.** `OPENS_AS` gives both `umlSequence`, and
   `opensOntoInteraction` (a metaclass with the part `interaction`) says such a box opens not onto
-  the view inside it but onto the first view that draws its interaction in that notation
-  (`interactionViewOf`, `viewOfInteraction`): `drillDown` gives that view, and nothing while there
-  is none. Then the editor (and `open_view`) makes one with `interactionOpened`, one event: a
-  view of that name beside a view that shows the interaction (where its lifelines stand), else
-  beside the overview, drawn by `showInteraction` in the notation given; a node that names no
+  the view inside it but onto the first view that draws its interaction in that notation, one of
+  `INTERACTION_NOTATIONS` (`interactionDrawingOf`; `interactionViewOf`, `viewOfInteraction`, which
+  asks `interactionNotation` as every drawing of an interaction does): `drillDown` gives that
+  view, and nothing while there is none. Then the editor (and `open_view`) makes one with
+  `interactionOpened`, one event: a view of that name beside a view that shows the interaction
+  (where its lifelines stand), else beside the overview, drawn by `showInteraction` in that
+  notation, as a communication or a timing diagram is drawn (`viewAdded`); a node that names no
   interaction (or one that is not there) gets a new, empty interaction first, which it names from
   then on. Opened again, the same view: opening twice is opening once.
 - **A ref fragment is the same concept.** `CombinedFragment.interaction` (a `ref`'s only) names
@@ -550,15 +558,20 @@ they are first). The flows are the activity's `ControlFlow`, with their guards.
   interaction overview of its own, so `plantumlActivity.ts` writes it, each node a step that says
   `ref` or `sd` before the interaction (`:ref Checkout;`). An inline interaction's messages are
   not written. Checked with PlantUML 1.2026.10.
-- **XMI**: a node is what no slice maps yet (a `uml:Class`), its interaction's id in Drillgram's
-  extension; `UML_METACLASS_GENERALS` and the structural check know `InteractionUse`,
-  `Interaction`, `InteractionFragment` and `Behavior`.
+- **XMI** (`uml/xmiActivity.ts`): the overview is the `uml:Activity` an activity diagram is, a node
+  a `uml:CallBehaviorAction` whose `behavior` is the interaction it names: a `uml:Interaction` of
+  that name beside the activity, its id the workspace's (`drillgram-referred-<id>`,
+  `referredXmiId`), written once also when a ref of the diagram names it. Which node it was and the
+  interaction's id are in Drillgram's extension, so the file reads back as it was. A ref is a
+  `uml:InteractionUse` that refers to its interaction the same way (`uml/xmiInteraction.ts`).
+  `UML_METACLASS_GENERALS` and the structural check know `InteractionUse`, `Interaction`,
+  `InteractionFragment` and `Behavior`.
 - **Agents**: `uml.interaction` on `add_box` and `edit_box` (an interaction that is not there is
   refused, with the ones there are); `open_view` with `inside_box_id` opens a node as the editor
   does; `interaction_id` on `add_fragment` and `edit_fragment`, given back by `read_diagram`.
 - **Not yet**: an inline interaction's lines in the SVG and in PlantUML; hints (a node that names
-  no interaction, a ref whose text is not its interaction's name); an XMI mapping of its own
-  (`uml:InteractionUse` with `refersTo`).
+  no interaction, a ref whose text is not its interaction's name); the interactions a node or a ref
+  names written whole in the XMI of the overview (only their names and ids are).
 
 ## The component diagram and the composite structure (J109)
 
@@ -780,12 +793,15 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   typed when saved, its hint on the note. The key says "Constraint: {OCL} in a note".
 - **MCP**: `add_constraint`, `edit_constraint`, `delete_constraint` and `check_constraints` (per
   constraint its context and level, and what each element says). `check_diagram` has the hints.
-- **XMI** (`uml/xmiConstraint.ts`, before the class diagram's mapping in `XMI_MAPPERS`): a
+- **XMI** (`uml/xmiConstraint.ts`, among the slices' mappings in `XMI_MAPPERS`): a
   `uml:Constraint` whose specification is a `uml:OpaqueExpression` with its text as `body` and
   `OCL` as `language`; the `ownedRule` of the box it is stuck on when that is written as a
-  namespace, constraining it (`constrainedElement`), else a packaged element of the model. One an
-  association, a generalization or a realization touches, or one with features, is what no slice
-  maps yet, its OCL in Drillgram's extension (`specification`).
+  namespace, constraining it (`constrainedElement`), else a packaged element of the model. It takes
+  a box only when it writes all of it (`hasOnly`, as every mapping): one with features or abstract,
+  or one an association, a generalization or a realization touches, is what no slice maps, its OCL
+  in Drillgram's extension (`specification`). Read back (`uml/xmiRead.ts`): Drillgram's own file
+  as it was, another tool's OCL constraint of a box as a constraint stuck on it (Reading XMI,
+  above).
 - **Not yet**: pre- and postconditions run against a sequence diagram's messages; a constraint on
   a connection (an association's `{ordered}`); a constraint's note in the picture (SVG, PNG) says
   its name, not its braces; `def` adds no property others can read; the XMI writes a pre- or

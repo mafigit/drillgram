@@ -736,8 +736,8 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11 to J13, J15 and J17 to J101 are real tests. J6, J8, J10, J14
-  and J16 are still `test.fixme`.
+- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102 and J104 to J108 are real tests. J6,
+  J8, J10, J14 and J16 are still `test.fixme`; J103 has no catalogue entry and no test yet.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace
   from it. Still to come for real multi-user behaviour (several people on one diagram): changes

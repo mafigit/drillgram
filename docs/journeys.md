@@ -201,6 +201,19 @@ in the Cloudflare build: the relay is the server, or the Worker.
     have. Put an `alt` around the replies (`paid`, `else`), change its first guard, move "new" to
     row 1, change its text, delete "refused", read the diagram, export Mermaid and PlantUML, and
     delete the fragment.
+25. Through MCP, draw the Overview as a UML state machine diagram; add the initial pseudostate
+    "Start", the states "Idle" and "Running" and the final state "Done"; connect them by
+    transitions (trigger "start"; trigger "stop" with the effect "save()") and "Idle" to itself
+    (trigger "tick", guard "ready"), then give that one the effect "count()". Open "Running", add
+    the states "Fetching" and "Playing", put each in a region of its own ("Network", "Sound"),
+    read the view inside "Running" and export the Overview as Mermaid and PlantUML.
+26. Through MCP, draw the Overview as a UML activity diagram; add the initial node "Start", the
+    call behavior action "Ship order", the object node "Invoice", the action "Refund" and the
+    activity final node "Done"; connect them by control flows (one guarded "sent") and an object
+    flow "Invoice"; put "Ship order" and "Invoice" in the interruptible region "While shipping"
+    and give the flow from "Ship order" to "Refund" the guard "cancelled" and make it
+    interrupting; put "Refund" in the partition "Accounting". Read the diagram, export PlantUML
+    and Mermaid, and open "Ship order".
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -2636,34 +2649,6 @@ date, the boxes it is about, then its sections). Locked, and in the viewer, the 
 badges show and open everything, but nothing changes: no "New decision", no "Edit", no status,
 no linking, no "Delete".
 
-## J104 A UML use case diagram
-
-Test: `apps/web/e2e/j104-uml-use-case-diagram.spec.ts`
-
-1. Open the app, add the software system "Shop", and from the library "UML" the actor
-   "Customer".
-2. Open "Shop", pick "UML use case diagram" under "Notation" and open "Add shape"; close it.
-   From the library "UML" add the use cases "Place order", "Pay" and "Apply voucher"; put
-   "Customer" there with "Add existing object".
-3. Connect "Customer" to "Place order" as an association, "Place order" to "Pay" as an
-   include, and "Apply voucher" to "Pay" as an extend with the extension point "Discount".
-4. Reload, open the form of the extend; close it. Export the diagram as PlantUML.
-
-Expected: the notation opens "Add shape" on the UML library, which has an Actor and a Use Case
-after the classifiers of a class diagram. An actor is a box with the metaclass `Actor` and the
-person's look (UML's stick figure, or the person look); a use case one with the metaclass
-`UseCase` and the shape `circle`, an oval as wide as its card, with no compartments in its form
-or on its card. The subject is the box the view is inside: the use cases are its parts, in its
-frame; the actor stands outside it. An include and an extend are dashed, with an open arrow at
-the target, and say their keyword as their label, the extend its extension point after it
-("«extend» (Discount)"); the extension point is typed in the form of the line ("Extension
-point", shown for an extend only) and saved with the label. The key lists "Actor", "Use case",
-"Include" and "Extend". All is kept over a reload, and the form of the extend shows its
-extension point again. PlantUML writes a use case diagram (UML 3/15): `left to right
-direction`, each actor an `actor`, the subject a `rectangle` with its use cases (`usecase`) in
-it, each relationship with its keyword (`Placeorder ..> Pay : <<include>>`,
-`Applyvoucher ..> Pay : <<extend>> (Discount)`).
-
 ## J102 A UML class diagram exported
 
 Test: `apps/web/e2e/j102-uml-class-exports.spec.ts`
@@ -2697,6 +2682,33 @@ when abstract), a compartment each under a line, a static feature underlined and
 slanted, the triangles, diamonds, arrows and crosses at the ends with the multiplicities and
 roles beside them, a realization and a dependency dashed, and the UML entries of the key.
 
+## J104 A UML use case diagram
+
+Test: `apps/web/e2e/j104-uml-use-case-diagram.spec.ts`
+
+1. Open the app, add the software system "Shop", and from the library "UML" the actor
+   "Customer".
+2. Open "Shop", pick "UML use case diagram" under "Notation" and open "Add shape"; close it.
+   From the library "UML" add the use cases "Place order", "Pay" and "Apply voucher"; put
+   "Customer" there with "Add existing object".
+3. Connect "Customer" to "Place order" as an association, "Place order" to "Pay" as an
+   include, and "Apply voucher" to "Pay" as an extend with the extension point "Discount".
+4. Reload, open the form of the extend; close it. Export the diagram as PlantUML.
+
+Expected: the notation opens "Add shape" on the UML library, which has an Actor and a Use Case
+after the classifiers of a class diagram. An actor is a box with the metaclass `Actor` and the
+person's look (UML's stick figure, or the person look); a use case one with the metaclass
+`UseCase` and the shape `circle`, an oval as wide as its card, with no compartments in its form
+or on its card. The subject is the box the view is inside: the use cases are its parts, in its
+frame; the actor stands outside it. An include and an extend are dashed, with an open arrow at
+the target, and say their keyword as their label, the extend its extension point after it
+("«extend» (Discount)"); the extension point is typed in the form of the line ("Extension
+point", shown for an extend only) and saved with the label. The key lists "Actor", "Use case",
+"Include" and "Extend". All is kept over a reload, and the form of the extend shows its
+extension point again. PlantUML writes a use case diagram (UML 3/15): `left to right
+direction`, each actor an `actor`, the subject a `rectangle` with its use cases (`usecase`) in
+it, each relationship with its keyword (`Placeorder ..> Pay : <<include>>`,
+`Applyvoucher ..> Pay : <<extend>> (Discount)`).
 
 ## J105 A UML state machine diagram
 

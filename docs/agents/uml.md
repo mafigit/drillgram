@@ -103,11 +103,10 @@ drawn; the metamodel keeps it on the other member end, so the XMI export moves i
   (`UmlConnection.extensionPoint`, kept on an extend only by `tidyUmlConnection`); it is a
   name, not checked against the use case. Generalization between actors and between use cases
   is the class diagram's.
-- **What a hint rule may check** (UML 2/15, later): a use case that stands in no box (no parent,
-  so no subject) or in a box the view is not inside; an actor (or a person on a use case view)
-  with no association to a use case; an association between two actors or two use cases; an
-  include or an extend that does not join two use cases; an extension point on what is no
-  extend.
+- **Its hints** (UML 2/15): a use case outside its subject (`uml.use-case-subject`) and an actor
+  with no association with a use case (`uml.actor-association`). Not yet: an association between
+  two actors or two use cases; an include or an extend that does not join two use cases; an
+  extension point on what is no extend (tidying drops it there).
 
 ## The state machine diagram (J105)
 
@@ -140,6 +139,7 @@ drawn; the metamodel keeps it on the other member end, so the XMI export moves i
 | The file: the model, the profiles, stereotypes applied, descriptions, Drillgram's extension, the mappings (`XMI_MAPPERS`) | `diagram/xmi.ts` |
 | What a mapping is given and gives (`XmiMapper`, `XmiContext`, `XmiNode`), the XML, multiplicities, ids | `uml/xmiWrite.ts` |
 | The class diagram's mapping: classifiers, features, relationships, and what is no UML element | `uml/xmiClass.ts` |
+| What no slice maps yet, as a class or a dependency with its metaclass kept | `uml/xmiUnmapped.ts` |
 | The structural check of a file, for the tests (`xmiProblems`, `readXmi`) | `uml/testing/xmiSchema.ts` |
 
 How the file is made, so that #37 reads it back:
@@ -163,8 +163,14 @@ How the file is made, so that #37 reads it back:
   a generalization (it has no name), the ends of what is no association; of a feature or an end, a
   multiplicity whose bounds print otherwise (`1..1`) or that has none (`many`), an end said not
   navigable; the frame and the box around it, `role` and `members`. The title is the model's name.
-- **Not yet:** UMLDI (the layout of `View.positions`, behind a switch), and the diagrams of the
-  later slices, each with its mapping.
+- **What no slice maps yet** (an actor, a use case, a state, a node of an activity; an include, an
+  extend, a transition, a flow) is written by `xmiUnmappedMapper` (`uml/xmiUnmapped.ts`), last in
+  `XMI_MAPPERS`: a box as a `uml:Class` with its features, a connection as a `uml:Dependency`, the
+  metaclass and its parts (`kind`, `extensionPoint`, `trigger`, `guard`, `effect`, `interrupting`,
+  the ends) in Drillgram's extension. So no view makes the export fail, and nothing is lost.
+- **Not yet:** UMLDI (the layout of `View.positions`, behind a switch), the diagrams of the later
+  slices each with its mapping (a `uml:UseCase`, a `uml:StateMachine`, a `uml:Activity`), and a
+  sequence diagram's interaction: its lifelines' boxes are written, its messages are not.
 
 ## An XMI mapping for a new diagram
 
@@ -198,6 +204,11 @@ them, and never refuses anything. Each rule names the constraint of UML 2.5.1 it
 | `uml.interface-attribute` | an attribute of an interface is neither static nor read-only | the interface |
 | `uml.duplicate-feature` | two attributes of one name, or two operations of one name and the same parameters (`members_distinguishable`) | the classifier |
 | `uml.composite-multiplicity` | a composite end, where the diamond is, has an upper bound above 1 (`multiplicity_of_composite`) | the connection |
+| `uml.use-case-subject` | a use case stands in no box, so has no subject (info); or it is drawn on a use case diagram (`umlUseCase`) of another box than its subject (a warning on that view) | the use case |
+| `uml.actor-association` | an actor has no association with a use case, neither its own nor one of an actor it specializes (info) | the actor |
+
+A box is named by its metaclass in words, as the palette names it ("Use Case 'Pay'"). A person
+with no `uml` data is C4's: UML's rules say nothing of it, as of any box the rule set does not own.
 
 - An overload (one name, other parameter types or directions) is no hint, nor an attribute and an
   operation of one name: UML tells those apart (`isDistinguishableFrom`).

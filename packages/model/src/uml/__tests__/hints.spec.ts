@@ -103,7 +103,8 @@ describe('the rule set of UML', () => {
   it('names any box with UML data by its metaclass, as the palette does: an actor, a use case, a state, a node of an activity', () => {
     const named = (element: UmlElement) => {
       const ws = uml(emptyWorkspace(), 'Loop', element)
-      return said({ ...ws, model: { ...ws.model, connections: [{ id: 'c1', from: 'Loop', to: 'Loop', uml: GENERALIZATION }] } })
+      const loop = { ...ws, model: { ...ws.model, connections: [{ id: 'c1', from: 'Loop', to: 'Loop', uml: GENERALIZATION }] } }
+      return checkWorkspace(loop).filter((hint) => hint.rule === 'uml.generalization-cycle').map((hint) => hint.message)
     }
     expect(named({ metaclass: 'Actor' })).toEqual(["Actor 'Loop' is its own ancestor: UML allows no cycle of generalizations"])
     expect(named({ metaclass: 'UseCase' })).toEqual(["Use Case 'Loop' is its own ancestor: UML allows no cycle of generalizations"])
@@ -209,7 +210,7 @@ describe('the rule set of UML', () => {
       severity: 'warning',
       element: { kind: 'object', id: 'Order' },
       view: 'stock',
-      message: "Use Case 'Order' stands on 'Stock' outside its subject 'Shop': UML draws a use case inside the subject it is a goal of",
+      message: "Use Case 'Order' stands on 'Warehouse: Stock' outside its subject 'Shop': UML draws a use case inside the subject it is a goal of",
     }])
     // A view in no use case notation draws what it likes.
     expect(spoken({ ...ws, views: [...ws.views, { ...other, notation: undefined }] })).toEqual(['uml.use-case-subject Pay'])

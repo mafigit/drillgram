@@ -1,4 +1,5 @@
 import type { HintElement, RuleHint, RuleSet } from '../diagram/hints'
+import { viewTitle } from '../diagram/workspace'
 import type { Connection, ModelObject, Workspace } from '../diagram/workspace'
 import type { UmlEnd, UmlOperation } from './model'
 import { parseMultiplicity } from './multiplicity'
@@ -194,10 +195,70 @@ function compositeMultiplicity(ws: Workspace): RuleHint[] {
   )
 }
 
+/**
+ * 7. A use case outside its subject (UML 2.5.1, UseCase `subject`; UML 3/15): the subject is the
+ * box a use case stands in. One that stands in no box has none; one drawn on a use case diagram of
+ * another box stands outside the subject it belongs to, which is said on that view.
+ */
+function useCaseSubject(ws: Workspace): RuleHint[] {
+  const byId = new Map(ws.model.objects.map((o) => [o.id, o]))
+  return umlOf(ws).objects.flatMap((o): RuleHint[] => {
+    if (o.uml.metaclass !== 'UseCase') return []
+    if (o.parent === undefined) {
+      return [{
+        rule: 'uml.use-case-subject',
+        severity: 'info',
+        element: box(o.id),
+        message: `${called(o)} stands in no box: UML draws a use case inside its subject, the system it is a goal of`,
+      }]
+    }
+    const subject = byId.get(o.parent)?.name ?? o.parent
+    return ws.views
+      .filter((view) => view.notation === 'umlUseCase' && view.scope !== o.parent && Object.hasOwn(view.positions, o.id))
+      .map((view): RuleHint => ({
+        rule: 'uml.use-case-subject',
+        severity: 'warning',
+        element: box(o.id),
+        view: view.id,
+        message: `${called(o)} stands on '${viewTitle(ws, view.id)}' outside its subject '${subject}': UML draws a use case inside the subject it is a goal of`,
+      }))
+  })
+}
+
+/**
+ * 8. An actor with no association with a use case (UML 2.5.1, Actor `associations`; UML 3/15): an
+ * actor takes part in the use cases of its subject through associations, its own or those of the
+ * actor it specializes. A person with no UML data is C4's, and none of this rule's.
+ */
+function actorAssociation(ws: Workspace): RuleHint[] {
+  const { objects, lines } = umlOf(ws)
+  const taking = new Set<string>()
+  for (const { line: l, from, to } of lines) {
+    if (l.uml.metaclass !== 'Association') continue
+    if (from.uml.metaclass === 'UseCase') taking.add(to.id)
+    if (to.uml.metaclass === 'UseCase') taking.add(from.id)
+  }
+  const general = new Map<string, string[]>()
+  for (const { line: l } of lines) if (l.uml.metaclass === 'Generalization') general.set(l.from, [...(general.get(l.from) ?? []), l.to])
+  /** Whether an actor or one it specializes, however far up, has an association with a use case. */
+  const takesPart = (id: string, seen = new Set<string>()): boolean =>
+    taking.has(id) || (!seen.has(id) && (general.get(id) ?? []).some((up) => takesPart(up, seen.add(id))))
+  return objects.flatMap((o): RuleHint[] =>
+    o.uml.metaclass !== 'Actor' || takesPart(o.id)
+      ? []
+      : [{
+          rule: 'uml.actor-association',
+          severity: 'info',
+          element: box(o.id),
+          message: `${called(o)} has no association with a use case: UML's actor takes part in the use cases of its subject through associations`,
+        }],
+  )
+}
+
 /** UML's rule set: on while a box of the workspace carries UML data. */
 export const UML_RULES: RuleSet = {
   id: 'uml',
   name: 'UML',
   owns: (object) => object.uml !== undefined,
-  rules: [generalizationCycle, multiplicity, abstractOperation, interfaceAttribute, duplicateFeature, compositeMultiplicity],
+  rules: [generalizationCycle, multiplicity, abstractOperation, interfaceAttribute, duplicateFeature, compositeMultiplicity, useCaseSubject, actorAssociation],
 }

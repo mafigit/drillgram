@@ -390,7 +390,8 @@ export const agentTools = {
   check_diagram: tool('Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4: '
     + 'labels and technologies, descriptions, where nodes stand, what holds containers and components, what is '
     + 'directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, '
-    + 'abstract operations in concrete classes, interface attributes, features alike, composite ends above 1). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
+    + 'abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their '
+    + 'subject, actors with no association with a use case). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
     + 'relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say '
     + 'with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.',
     z.object({ view_id: id.optional() }), 'read'),

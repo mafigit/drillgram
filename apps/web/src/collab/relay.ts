@@ -51,6 +51,8 @@ export interface Relay {
   closed(): void
   /** Resolves when everything said so far was given to the server. */
   flushed(): Promise<void>
+  /** Resolves when everything the server passed on so far was read (it is sealed: reading takes a moment). */
+  read(): Promise<void>
 }
 
 /** A connection through the server. `send` gives the server a piece to pass on. */
@@ -108,6 +110,7 @@ export function relayLink(deps: { key: CryptoKey; send: (data: string) => void }
       else receiving = receiving.then(end)
     },
     flushed: () => sending,
+    read: () => receiving,
   }
 }
 

@@ -20,10 +20,10 @@ export interface DiagramFormat extends DiagramWriter {
 }
 
 /** The formats read and written. */
-export const diagramFormats: readonly DiagramFormat[] = [mermaidFormat, d2Format]
+export const diagramFormats: readonly DiagramFormat[] = [mermaidFormat, d2Format, xmiFormat]
 
-/** Every format a diagram is written in: those read too, and those written only (PlantUML, XMI). */
-export const diagramWriters: readonly DiagramWriter[] = [...diagramFormats, plantumlFormat, xmiFormat]
+/** Every format a diagram is written in: those read too (XMI since #37), and those written only (PlantUML). */
+export const diagramWriters: readonly DiagramWriter[] = [mermaidFormat, d2Format, plantumlFormat, xmiFormat]
 
 /** A format that is read and written. */
 export function getDiagramFormat(id: string): DiagramFormat {

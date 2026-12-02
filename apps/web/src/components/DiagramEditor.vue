@@ -134,6 +134,7 @@ import {
   SELF_MESSAGE,
   profilesOf,
   stereotypesAvailable,
+  xmiReportText,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
@@ -238,6 +239,7 @@ import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HIN
 import { clearOfCards, noteTarget, tether } from './canvas/notes'
 import type { ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
+import { readXmiInBackground } from '../lib/xmiImport'
 import type { Scene, SceneConnector } from '../export/svg'
 import { keyList } from '../export/key'
 import type { DiagramKey, KeyEntry, UmlKeyRelationship } from '../export/key'
@@ -734,6 +736,7 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
       return at !== undefined && frameStaysClear(id, at, size) && groupFramesStayClear(view.value, { [id]: { ...at, ...size } })
     },
     importDiagram: bringDiagram,
+    importXmi: bringXmi,
     exportScene,
     diagramKey: () => diagramKey.value,
     travel: async (position) => (await travel(position, true)) ?? false,
@@ -2612,7 +2615,7 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
 // Import: a diagram written as text comes onto the open one as one change. The layout engine lays
 // it out on its own first (in the background, as "Arrange"), and the block goes right of the cards
 // that are there, on the first free place.
-async function bringDiagram(diagram: Diagram, signal?: AbortSignal) {
+async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Readonly<Record<string, Point>> = {}) {
   // A sequence diagram (J107) goes into the one that is open: its participants are boxes, its messages its own.
   if (diagram.interaction) return bringInteraction(diagram, signal)
   const asked = { workspace: workspace.value, view: viewId.value }
@@ -2623,13 +2626,16 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal) {
   const noteElements = onDiagram.filter((element) => element.shape === 'stickyNote')
   const cardElements = onDiagram.filter((element) => element.shape !== 'stickyNote')
   const inFile = new Set(cardElements.map((element) => element.id))
-  let laid = cardElements.map((element, i) => ({
+  // Where the file had them (XMI's layout, J114), spread as far as the cards need; those it has no
+  // place for in a row under them. The layout engine arranges a file with no layout.
+  const placed = laidOut(cardElements.map((element) => element.id), given)
+  let laid = placed ?? cardElements.map((element, i) => ({
     id: element.id,
     x: (i % 4) * (CARD.width + 100),
     y: Math.floor(i / 4) * (CARD.height + 60),
     ...CARD,
   }))
-  if (laid.length > 1 && engine.value) {
+  if (!placed && laid.length > 1 && engine.value) {
     try {
       const answer = await arrangeInBackground({
         cards: laid,
@@ -2688,6 +2694,37 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal) {
   const shown = Object.keys(view.value.positions).filter((id) => !before.has(id))
   if (shown.length > 0) added.value = { id: shown.at(-1)!, whole: true }
   if (saved && !(await saved)) throw new Error('Drillgram could not save the imported diagram.')
+}
+
+/**
+ * The cards at the places a file gives them, spread until none lies on another (the file's boxes may
+ * be smaller than cards), and those it gives none in a row under them; none when it gives no place.
+ */
+function laidOut(ids: readonly string[], given: Readonly<Record<string, Point>>): (Box & { id: string })[] | undefined {
+  const placed = ids.filter((id) => given[id] !== undefined)
+  if (placed.length === 0) return undefined
+  const clear = (k: number) =>
+    placed.every((a, i) => placed.slice(i + 1).every((b) => Math.abs(given[a]!.x - given[b]!.x) * k >= CARD.width + CARD_GAP || Math.abs(given[a]!.y - given[b]!.y) * k >= CARD.height + CARD_GAP))
+  let k = 1
+  while (!clear(k) && k < 4) k += 0.25
+  const cards = placed.map((id) => ({ id, x: given[id]!.x * k, y: given[id]!.y * k, ...CARD }))
+  const left = Math.min(...cards.map((card) => card.x))
+  const under = Math.max(...cards.map((card) => card.y + card.height)) + 2 * CARD_GAP
+  const rest = ids.filter((id) => given[id] === undefined).map((id, i) => ({ id, x: left + i * (CARD.width + CARD_GAP), y: under, ...CARD }))
+  return [...cards, ...rest]
+}
+
+
+/**
+ * Import XMI (J114): read off the main thread (the open sequence diagram takes the file's
+ * interaction), brought as any diagram, at the file's places when it has them. Says in words what
+ * was read and what left out.
+ */
+async function bringXmi(text: string, signal?: AbortSignal): Promise<string> {
+  const read = await readXmiInBackground(text, interactionView.value)
+  signal?.throwIfAborted()
+  await bringDiagram(read.diagram, signal, read.places)
+  return xmiReportText(read.report)
 }
 
 /**
@@ -3687,6 +3724,7 @@ const activityKey = computed(() => {
         </Button>
         <ImportMenu
           :bring="bringDiagram"
+          :bring-xmi="bringXmi"
           :disabled="locked"
           :gather="viewId === ROOT_VIEW_ID && !guest"
           @examples="showCatalogue = true"

@@ -1,4 +1,4 @@
-import type { DiagramWriter } from './format'
+import type { DiagramFormat } from './format'
 import { DiagramFormatError, validateDiagram } from './model'
 import type { Boundary, Diagram, DiagramElement, ElementKind, Relationship } from './model'
 import { xmiClassMapper } from '../uml/xmiClass'
@@ -12,6 +12,7 @@ import { xmiInteractionMapper } from '../uml/xmiInteraction'
 import { xmiStructureMapper } from '../uml/xmiStructure'
 import { xmiDeploymentMapper } from '../uml/xmiDeployment'
 import { xmiObjectMapper } from '../uml/xmiObject'
+import { readXmiDiagram } from '../uml/xmiRead'
 import { LOOSE_PROFILE_URI, planProfiles } from '../uml/xmiProfile'
 import type { ProfilePlan } from '../uml/xmiProfile'
 import {
@@ -280,6 +281,8 @@ function serialize(diagram: Diagram): string {
       },
       (box.columns ?? []).map((column) => ({ tag: 'column', attributes: { name: column.name, type: column.type, key: column.key } })),
     )
+    // The name as given, where its node says another: a stereotype's made an XML name, an import of a metaclass has none (#37).
+    if ((node.drillgram?.name ?? node.attributes?.name) !== box.name) node.drillgram = { ...node.drillgram, name: box.name }
     if (box.description !== undefined) {
       const comment: XmiNode = { tag: 'ownedComment', attributes: { 'xmi:type': 'uml:Comment', 'xmi:id': `${box.id}.comment`, annotatedElement: box.id }, children: [{ tag: 'body', text: box.description }] }
       node.children = [comment, ...(node.children ?? [])]
@@ -327,6 +330,8 @@ function serialize(diagram: Diagram): string {
       elements: diagram.elements.length > 0 ? diagram.elements.map((box) => box.id).join(' ') : undefined,
       relationships: diagram.relationships.length > 0 ? diagram.relationships.map(context.relationshipId).join(' ') : undefined,
     },
+    // The frames of the view, whole: an activity's are its groups besides (uml/xmiActivity.ts).
+    drillgramParts: (diagram.frames ?? []).map((one) => ({ tag: 'frame', attributes: { id: one.id, name: one.name, style: one.style, parent: one.parent, members: one.members.join(' ') } })),
     children: [
       ...(usesC4 ? [applied('drillgram-model-C4', 'drillgram-C4')] : []),
       ...profiles.applied.map((id) => applied(applicationId(id), id)),
@@ -346,11 +351,15 @@ function serialize(diagram: Diagram): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n${writeXmiNode(root).join('\n')}\n`
 }
 
-/** XMI 2.5.1 of a UML 2.5.1 model, for any view but a flow; not read (the import is #37). */
-export const xmiFormat: DiagramWriter = {
+/**
+ * XMI 2.5.1 of a UML 2.5.1 model, for any view but a flow; read back without loss, and other tools'
+ * XMI as far as it goes (#37, uml/xmiRead.ts, which gives the report and the layout besides).
+ */
+export const xmiFormat: DiagramFormat = {
   id: 'xmi',
   name: 'XMI',
   fileExtension: 'xmi',
   serialize,
+  parse: (text) => readXmiDiagram(text).diagram,
 }
 

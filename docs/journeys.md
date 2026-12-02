@@ -241,7 +241,12 @@ notation, and its Mermaid is a class diagram; `export_diagram` writes PlantUML (
 for a view in a UML notation, the roles Mermaid has no place for too, and refuses it, in words, for
 a view in none. Its use case diagram (J104) is a person's too: `Actor` and `UseCase` metaclasses,
 `Include` and `Extend` relationships with an `extensionPoint`, the notation `umlUseCase`; the lines
-say «include» and «extend» (Discount), and PlantUML writes the use case diagram. An agent's tags (J12) are a person's: `tag_box`
+say «include» and «extend» (Discount), and PlantUML writes the use case diagram. Its activity (J106)
+is a person's too: the metaclasses of an activity's
+nodes and flows in `uml`, a flow's `guard` and `interrupting`, `group_boxes` with the styles
+`umlPartition` and `umlInterruptibleRegion`; the interrupting flow has its lightning, the object
+flow is dashed, PlantUML and Mermaid write an activity diagram and a flowchart, and `open_view`
+inside a call behavior action opens an activity diagram. An agent's tags (J12) are a person's: `tag_box`
 makes the group and the tag by their names and answers with the box's tags, `read_workspace`
 lists `tag_groups` with their tags' IDs and each box its `tags`, `untag_box`, `rename_tag`,
 `delete_tag`, `rename_tag_group` and `delete_tag_group` change them, and the badges of a
@@ -2731,6 +2736,40 @@ gives the same states, transitions and the self-transition, and two frames insid
 (named "Region 1" and "Region 2": Mermaid has no names for regions). An agent does the same
 through MCP (J7): `uml` on `add_box` and `add_relationship` with the vertices and the parts of
 a transition, and `add_region`.
+
+## J106 A UML activity diagram
+
+Test: `apps/web/e2e/j106-uml-activity-diagram.spec.ts`
+
+1. Open the app, press "Notation" beside the tabs and pick "UML activity diagram". Open "Add shape".
+2. From the library "UML activity" add the initial node "Start", the decision node "Paid?", the
+   flow final node "Cancelled", the fork node "Split", the actions "Pack items" and "Send
+   invoice", the join node "Joined" and the activity final node "Done".
+3. Connect them, picking "Control flow" in the form of each line: "Start" to "Paid?"; "Paid?"
+   to "Split" with the guard "paid" and to "Cancelled" with the guard "else"; "Split" to "Pack
+   items" and to "Send invoice", both to "Joined", and "Joined" to "Done".
+4. Group "Send invoice" as "Accounting" and "Pack items" as "Warehouse", each with the style
+   "Partition". Press "Arrange".
+5. Reload, then export the diagram as PlantUML and as Mermaid.
+
+Expected: the library "UML activity" has Action, Call Behavior Action, Object Node and the
+control nodes (Initial, Activity Final, Flow Final, Decision, Merge, Fork, Join Node), each a
+box with `uml` data. An action is a card with round corners and its name; an object node has
+square corners; a call behavior action has UML's rake (⋔) in its corner and opens, as any box,
+into the view inside it, which is an activity diagram of its own (`OPENS_AS`). A control node is
+its sign alone in a small card, its name not shown: a filled dot, a dot in a ring, a ring with a
+cross, a diamond, a bar for a fork or a join. A flow has an open arrow at its target; its guard
+stands in brackets where it leaves (`[paid]`, `[else]`); an object flow is dashed and its label
+is the object it carries; a flow that interrupts has a lightning (J7). A partition is a frame
+of its own style, solid with square corners; an interruptible region a dashed frame with round
+corners (J7). "Arrange" lays out the cards of each lane on their own, then puts the lanes next
+to each other, their tops in a line. The key lists each node, "Control flow", "Guard, in
+brackets" and "Partition (UML)". All is kept over a reload. PlantUML writes an activity diagram:
+its lanes named first, then the flow from `start`, the decision as `if (Paid?) then ([paid])` …
+`else ([else])` … `endif`, the fork as `fork` … `fork again` … `end fork`, each action in its
+lane (`|Warehouse|`), `stop` for the activity final and `end` for the flow final. Mermaid writes
+a flowchart: each node in its shape (`f-circ`, `diam`, `fork`, `fr-circ`), each partition a
+subgraph, the guards as the labels of the arrows (`Paid -->|"[paid]"| Split`).
 
 ## J107 A UML sequence diagram
 

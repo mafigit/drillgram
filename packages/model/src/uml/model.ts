@@ -6,6 +6,8 @@
 
 import { PSEUDOSTATE_KINDS, UML_STATE_VERTICES, UML_TRANSITIONS, isPseudostateKind } from './state'
 import type { PseudostateKind, TransitionParts, UmlStateVertex, UmlTransition } from './state'
+import { UML_ACTIVITY_EDGES, UML_ACTIVITY_NODES } from './activity'
+import type { UmlActivityEdge, UmlActivityNode } from './activity'
 
 /** Who may see a feature or a classifier: `+`, `-`, `#`, `~`. */
 export const UML_VISIBILITIES = ['public', 'private', 'protected', 'package'] as const
@@ -23,10 +25,11 @@ export type UmlClassifier = (typeof UML_CLASSIFIERS)[number]
 
 /**
  * Every metaclass a box can have: the classifiers, then the vertices of a state machine (J105,
- * `state.ts`). Each later diagram adds its list here, from a file of its own.
+ * `state.ts`) and the nodes of an activity (J106, `activity.ts`). Each later diagram adds its list
+ * here, from a file of its own.
  */
-export const UML_METACLASSES = [...UML_CLASSIFIERS, ...UML_STATE_VERTICES] as const
-export type UmlMetaclass = UmlClassifier | UmlStateVertex
+export const UML_METACLASSES = [...UML_CLASSIFIERS, ...UML_STATE_VERTICES, ...UML_ACTIVITY_NODES] as const
+export type UmlMetaclass = UmlClassifier | UmlStateVertex | UmlActivityNode
 
 /** Whether a metaclass is a classifier: drawn with its compartments, written in a class diagram. */
 export function isClassifier(metaclass: unknown): metaclass is UmlClassifier {
@@ -108,10 +111,11 @@ export type UmlRelationship = (typeof UML_RELATIONSHIPS)[number]
 
 /**
  * Every metaclass a connection can have: the relationships, then the transition of a state
- * machine (J105, `state.ts`). Each later diagram adds its list here, from a file of its own.
+ * machine (J105, `state.ts`) and the edges of an activity (J106, `activity.ts`). Each later
+ * diagram adds its list here, from a file of its own.
  */
-export const UML_CONNECTION_METACLASSES = [...UML_RELATIONSHIPS, ...UML_TRANSITIONS] as const
-export type UmlConnectionMetaclass = UmlRelationship | UmlTransition
+export const UML_CONNECTION_METACLASSES = [...UML_RELATIONSHIPS, ...UML_TRANSITIONS, ...UML_ACTIVITY_EDGES] as const
+export type UmlConnectionMetaclass = UmlRelationship | UmlTransition | UmlActivityEdge
 
 /** A diamond at an end of an association: hollow (shared) or filled (composite). */
 export const UML_AGGREGATIONS = ['shared', 'composite'] as const
@@ -143,13 +147,16 @@ export interface UmlConnection extends TransitionParts {
    * Realization: the same, dashed; Dependency: dashed, an open arrow at the target. Include (from
    * the base use case to the one it includes) and Extend (from the extension to the use case it
    * extends): dashed, an open arrow at the target, «include» or «extend» as the label (UML 3/15).
-   * Transition: an open arrow at the target, the state it leads to.
+   * Transition: an open arrow at the target, the state it leads to. An activity's ControlFlow: an
+   * open arrow at the target; ObjectFlow: the same, dashed (activity.ts).
    */
   metaclass: UmlConnectionMetaclass
   source?: UmlEnd
   target?: UmlEnd
   /** Of an extend: where in the extended use case it extends it, by the extension point's name. */
   extensionPoint?: string
+  /** A flow that leaves an interruptible region and stops what runs in it: drawn with a lightning. `true` only when set. */
+  interrupting?: true
 }
 
 /** A part of a connection's `uml` data besides its metaclass. */
@@ -168,10 +175,13 @@ export const CONNECTION_PARTS: Readonly<Record<UmlConnectionMetaclass, readonly 
   Include: ['source', 'target'],
   Extend: ['source', 'target', 'extensionPoint'],
   Transition: ['trigger', 'guard', 'effect'],
+  // A flow's guard is drawn where it leaves; it has no ends of its own (J106).
+  ControlFlow: ['guard', 'interrupting'],
+  ObjectFlow: ['guard', 'interrupting'],
 }
 
 /** The view notations: a hint that picks the palette, the rules and the export dialect, and never limits what a view holds. */
-export const VIEW_NOTATIONS = ['umlClass', 'umlUseCase', 'umlSequence', 'umlState'] as const
+export const VIEW_NOTATIONS = ['umlClass', 'umlUseCase', 'umlSequence', 'umlState', 'umlActivity'] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
 export const NOTATION_LABEL: Record<ViewNotation, string> = {
@@ -179,6 +189,23 @@ export const NOTATION_LABEL: Record<ViewNotation, string> = {
   umlUseCase: 'UML use case diagram',
   umlSequence: 'UML sequence diagram',
   umlState: 'UML state machine diagram',
+  umlActivity: 'UML activity diagram',
+}
+
+/**
+ * The notation the view inside a box starts with, by the box's metaclass: a state opens onto its
+ * states and regions (J105), a call behavior action into the activity it calls (J106). A box is
+ * opened as any other (drill-down); a node that stands for a behaviour drawn elsewhere (an
+ * interaction use and its sequence diagram, UML 14/15) adds its metaclass here.
+ */
+export const OPENS_AS: Readonly<Partial<Record<UmlMetaclass, ViewNotation>>> = {
+  State: 'umlState',
+  CallBehaviorAction: 'umlActivity',
+}
+
+/** The notation the view inside a box starts with, by what the box is in UML; none for most. */
+export function notationInside(uml: { metaclass: string } | undefined): ViewNotation | undefined {
+  return uml ? OPENS_AS[uml.metaclass as UmlMetaclass] : undefined
 }
 
 export function isViewNotation(value: unknown): value is ViewNotation {
@@ -271,6 +298,7 @@ export function umlConnectionProblem(uml: unknown): string | undefined {
   if (!optional(uml.extensionPoint)) return 'it has an empty extension point'
   const empty = (['trigger', 'guard', 'effect'] as const).find((part) => !optional(uml[part]))
   if (empty) return `its ${empty} is empty`
+  if (!flag(uml.interrupting)) return 'its interrupting is not true'
   return endProblem(uml.source, 'source') ?? endProblem(uml.target, 'target')
 }
 
@@ -382,7 +410,7 @@ function tidyEnd(value: unknown): UmlEnd | undefined {
 export function tidyUmlConnection(value: unknown): UmlConnection | undefined {
   if (!isObject(value) || !among(UML_CONNECTION_METACLASSES, value.metaclass)) return undefined
   // Each metaclass keeps its own parts: an extension point only on an extend, a transition its
-  // trigger, guard and effect and no ends (J105).
+  // trigger, guard and effect and no ends (J105), a flow its guard and interrupting (J106).
   const has = (part: UmlConnectionPart) => CONNECTION_PARTS[value.metaclass as UmlConnectionMetaclass].includes(part)
   return compact({
     metaclass: value.metaclass,
@@ -392,6 +420,7 @@ export function tidyUmlConnection(value: unknown): UmlConnection | undefined {
     trigger: has('trigger') ? text(value.trigger) : undefined,
     guard: has('guard') ? tidyGuard(value.guard) : undefined,
     effect: has('effect') ? tidyEffect(value.effect) : undefined,
+    interrupting: has('interrupting') ? yes(value.interrupting) : undefined,
   })
 }
 

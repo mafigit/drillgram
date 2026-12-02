@@ -1,5 +1,5 @@
-import { CLASSIFIER_KEYWORD, isClassifier, isOperationText, parseAttribute, parseOperation, printAttribute, printOperation, tidyUmlConnection } from '@drillgram/model'
-import type { BoxShape, ElementKind, PseudostateKind, UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlMetaclass, UmlOperation } from '@drillgram/model'
+import { CLASSIFIER_KEYWORD, CONNECTION_PARTS, isClassifier, isOperationText, parseAttribute, parseOperation, printAttribute, printOperation, tidyUmlConnection } from '@drillgram/model'
+import type { BoxShape, ElementKind, PseudostateKind, UmlAttribute, UmlClassifier, UmlConnection, UmlConnectionMetaclass, UmlElement, UmlEnd, UmlMetaclass, UmlOperation, UmlStateVertex } from '@drillgram/model'
 
 // What a box is in UML as its form holds it (AddObjectForm.vue, UmlMembersField.vue): every
 // feature a line of text as UML writes it, a row each, as the columns of a table are (J56).
@@ -40,7 +40,7 @@ export function drawnAsClassifier(card: { kind: ElementKind; shape?: BoxShape | 
 }
 
 /** The names the form gives the vertices of a state machine (J105). */
-export const VERTEX_LABEL: Record<Exclude<UmlMetaclass, UmlClassifier>, string> = {
+export const VERTEX_LABEL: Record<UmlStateVertex, string> = {
   State: 'State',
   FinalState: 'Final state',
   Pseudostate: 'Pseudostate',
@@ -90,11 +90,14 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
   const rows = (lines: string[]) => lines.map((line) => line.trim()).filter((line) => line !== '')
   // A pseudostate keeps its kind (J105): the form's, else the one it had, else an initial one.
   const kind = form.metaclass === 'Pseudostate' ? form.kind || before?.kind || 'initial' : undefined
+  const stereotypes = form.stereotypes.split(',').map((stereotype) => stereotype.trim()).filter(Boolean)
+  // What is no classifier (a vertex of a state machine, J105; a node of an activity, J106) has no
+  // compartments, and is not abstract.
+  if (!isClassifier(form.metaclass)) return { metaclass: form.metaclass, ...(kind && { kind }), stereotypes }
   return {
     metaclass: form.metaclass,
-    ...(kind && { kind }),
     ...(form.isAbstract && { isAbstract: true as const }),
-    stereotypes: form.stereotypes.split(',').map((stereotype) => stereotype.trim()).filter(Boolean),
+    stereotypes,
     attributes: rows(form.attributes).map((line) => attributes.get(line) ?? (isOperationText(line) ? undefined : parseAttribute(line)) ?? { name: line }),
     operations: rows(form.operations).map((line) => operations.get(line) ?? parseOperation(line) ?? parseOperation(`${line}()`) ?? { name: line }),
     literals: rows(form.literals),
@@ -108,9 +111,31 @@ export function umlKeywords(uml: UmlElement): string[] {
   return [...(keyword ? [keyword] : []), ...(uml.stereotypes ?? [])]
 }
 
-/** The kinds of UML relationship the form of a connection offers: aggregation and composition are associations with a diamond. */
-export const RELATIONSHIP_KINDS = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency', 'Include', 'Extend', 'Transition'] as const
+/**
+ * The kinds of UML relationship the form of a connection offers: aggregation and composition are
+ * associations with a diamond. Then the kinds of the later diagrams: include and extend (UML
+ * 3/15), the transition (J105), the flows of an activity (J106).
+ */
+export const RELATIONSHIP_KINDS = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency', 'Include', 'Extend', 'Transition', 'ControlFlow', 'ObjectFlow'] as const
 export type RelationshipKind = (typeof RELATIONSHIP_KINDS)[number]
+
+/** The words the form and the key give each kind. */
+export const RELATIONSHIP_LABEL: Record<RelationshipKind, string> = {
+  Association: 'Association',
+  Aggregation: 'Aggregation',
+  Composition: 'Composition',
+  Generalization: 'Generalization',
+  Realization: 'Realization',
+  Dependency: 'Dependency',
+  Include: 'Include',
+  Extend: 'Extend',
+  Transition: 'Transition',
+  ControlFlow: 'Control flow',
+  ObjectFlow: 'Object flow',
+}
+
+/** Whether a kind is a flow of an activity: it has a guard, and no multiplicities or roles. */
+export const isFlowKind = (kind: RelationshipKind | ''): kind is 'ControlFlow' | 'ObjectFlow' => kind === 'ControlFlow' || kind === 'ObjectFlow'
 
 /** What kind of UML relationship a connection is, as its form offers it; `''` none. */
 export function relationshipKindOf(uml: UmlConnection | undefined): RelationshipKind | '' {
@@ -134,10 +159,12 @@ export interface EndsForm {
   targetNavigable?: Navigability
   /** An extend's extension point (UML 3/15); not given: an extend keeps the one it had. */
   extensionPoint?: string
-  /** The parts of a transition (J105), each in a field of its own. */
+  /** The parts of a transition (J105), each in a field of its own; a flow's guard (J106). Brackets are taken off. */
   trigger?: string
   guard?: string
   effect?: string
+  /** Whether a flow interrupts the region it leaves (J106). */
+  interrupting?: boolean
 }
 
 const navigabilityOf = (end: UmlEnd | undefined): Navigability => (end?.navigable === true ? 'yes' : end?.navigable === false ? 'no' : '')
@@ -154,6 +181,7 @@ export function endsFormOf(uml: UmlConnection | undefined): EndsForm {
     trigger: uml?.trigger ?? '',
     guard: uml?.guard ?? '',
     effect: uml?.effect ?? '',
+    interrupting: uml?.interrupting === true,
   }
 }
 
@@ -164,8 +192,13 @@ export function endsFormOf(uml: UmlConnection | undefined): EndsForm {
  */
 export function umlOfKind(kind: RelationshipKind | '', ends: EndsForm, before?: UmlConnection): UmlConnection | undefined {
   if (kind === '') return undefined
-  // A transition (J105): its trigger, guard and effect as the form has them, and no ends.
-  if (kind === 'Transition') return tidyUmlConnection({ metaclass: 'Transition', trigger: ends.trigger, guard: ends.guard, effect: ends.effect })
+  // What has no ends (a transition, J105: its trigger, guard and effect; a flow of an activity,
+  // J106: its guard and whether it interrupts) is its parts as the form has them, each kept as
+  // its metaclass keeps it (`CONNECTION_PARTS`).
+  const parts: readonly string[] | undefined = CONNECTION_PARTS[kind as UmlConnectionMetaclass]
+  if (parts && !parts.includes('source')) {
+    return tidyUmlConnection({ metaclass: kind, trigger: ends.trigger, guard: ends.guard, effect: ends.effect, interrupting: ends.interrupting })
+  }
   const same = relationshipKindOf(before) === kind
   const end = (multiplicity: string, role: string, navigable: Navigability | undefined, was: UmlEnd | undefined): UmlEnd => {
     const { aggregation, multiplicity: _m, role: _r, navigable: _n, ...rest } = was ?? {}

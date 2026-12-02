@@ -15,7 +15,7 @@ test('J77 A frame takes the style of a cloud: its colour, its line and its icon'
   await page.getByRole('button', { name: 'Group', exact: true }).click()
   const form = page.getByRole('form', { name: 'Group the selection' })
   const style = form.getByRole('combobox', { name: 'Style' })
-  expect(await style.locator('optgroup').evaluateAll((all) => all.map((g) => g.getAttribute('label')))).toEqual(['AWS', 'Google Cloud', 'Azure', 'Kubernetes'])
+  expect(await style.locator('optgroup').evaluateAll((all) => all.map((g) => g.getAttribute('label')))).toEqual(['AWS', 'Google Cloud', 'Azure', 'Kubernetes', 'UML'])
   expect(await style.locator('optgroup[label="AWS"] option').allTextContents()).toEqual([
     'AWS Cloud',
     'AWS account',

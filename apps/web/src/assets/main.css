@@ -1538,6 +1538,72 @@
   text-align: center;
 }
 
+/* The nodes of a UML activity (J106; canvas/ObjectNode.vue, canvas/activityNodes.ts): an action
+   is the card as it is, round corners and its name; an object node has square corners; a control
+   node is its sign alone, in a small card, its name not shown. The sign is drawn in the colour of
+   the text, a hollow part filled with the canvas. */
+.object-card.is-uml-object {
+  border-radius: 2px;
+}
+
+.object-card.is-uml-control {
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.object-card.is-uml-control .card-body,
+.object-card.is-uml-control .card-type {
+  display: none;
+}
+
+.activity-sign path {
+  stroke: var(--foreground);
+  stroke-width: 1.5;
+}
+
+.activity-sign .is-line {
+  fill: var(--foreground);
+}
+
+.activity-sign .is-canvas {
+  fill: var(--canvas);
+}
+
+.activity-sign .is-none {
+  fill: none;
+}
+
+.activity-mark path {
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.5;
+}
+
+/* While a line is drawn onto a card, the whole card takes it: its buttons do not (J106, where a
+   small card's buttons covered it). */
+.object-card.takes-drop .card-tools {
+  display: none;
+}
+
+/* A control node's card is too small for its buttons: they stand in a row above it. */
+.object-card.is-uml-control .card-tools {
+  top: auto;
+  right: auto;
+  bottom: 100%;
+  left: 50%;
+  max-width: none;
+  flex-wrap: nowrap;
+  transform: translateX(-50%);
+}
+
+/* A frame of a UML activity (J106): a partition is a lane with a solid line and square corners;
+   an interruptible region keeps the frame's round corners, dashed (canvas/groupStyles.ts). */
+.card-group[data-style='umlPartition'] {
+  border-radius: 0;
+}
+
 /* The ends of a UML relationship (canvas/ConnectionEdge.vue): a hollow triangle or diamond is
    filled with the canvas, so the line does not show through it; a filled diamond with the line's
    colour. The multiplicity and the role stand beside the end. */
@@ -1546,6 +1612,8 @@
   stroke: var(--line-colour, var(--muted-foreground));
   stroke-width: 1.5;
   stroke-linejoin: round;
+  /* A sign of the line, not a part to press: a card's handle under it still takes the pointer (J106). */
+  pointer-events: none;
 }
 
 .uml-end.is-hollow {
@@ -1563,6 +1631,7 @@
   stroke: var(--canvas);
   stroke-width: 3px;
   stroke-linejoin: round;
+  pointer-events: none;
 }
 
 /* A flow drawn as a sequence diagram (J97): a dashed lifeline down from each card, each step a

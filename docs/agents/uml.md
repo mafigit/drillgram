@@ -17,10 +17,12 @@ the third (J104) the use case diagram.
   generalizations, an abstract operation in a concrete class: those are hints (UML 2/15, below).
 - **One list of metaclasses for each side.** A box's metaclass is one of `UML_METACLASSES`: the
   classifiers (`UML_CLASSIFIERS`, `isClassifier`: drawn with compartments, written as classes),
-  then what each diagram brings from a file of its own (a state machine's vertices, `state.ts`).
+  then what each diagram brings from a file of its own (a state machine's vertices, `state.ts`; an
+  activity's nodes, `activity.ts`). What a box opens as goes by its metaclass too (`OPENS_AS`).
   A connection's is one of `UML_CONNECTION_METACLASSES`: the relationships (`UML_RELATIONSHIPS`),
-  then each diagram's own (a transition). `CONNECTION_PARTS` says which parts each connection
-  metaclass has (ends, an extension point, a trigger, a guard, an effect): `tidyUmlConnection`
+  then each diagram's own (a transition, an activity's flows). `CONNECTION_PARTS` says which parts
+  each connection metaclass has (ends, an extension point, a trigger, a guard, an effect,
+  interrupting): `tidyUmlConnection`
   keeps those and drops the rest, `umlConnectionProblem` checks the form of whatever is there. A
   slice adds its metaclasses there and its parts to the table; nothing else asks which metaclass
   a connection is to know what it keeps.
@@ -66,6 +68,9 @@ the third (J104) the use case diagram.
 | The SVG and PNG: a classifier's compartments, the ends of a relationship | `apps/web/src/export/svg.ts` (`umlCard`, `umlEndMarks`) |
 | The form's rows, the kinds a connection's form offers, each end's navigability | `apps/web/src/components/canvas/umlForm.ts`, `UmlRowsField.vue` |
 | A classifier's card, its measure | `canvas/ObjectNode.vue`, `canvas/cardRoom.ts` (`.object-card.is-uml` in `main.css`) |
+| The activity: its nodes and flows, the size of a control node, what a node opens as (J106) | `uml/activity.ts` |
+| The activity in PlantUML and as a Mermaid flowchart | `uml/plantumlActivity.ts`, `uml/mermaidActivity.ts` |
+| An activity on the canvas: the signs, the rake, the lanes packed side by side | `canvas/activityNodes.ts`, `canvas/lanes.ts`, `ObjectNode.vue` (`.is-uml-control` in `main.css`) |
 | The ends of a relationship: triangles, diamonds, arrows, multiplicities | `canvas/umlEnds.ts`, `canvas/ConnectionEdge.vue` |
 | The use case diagram: an include's and an extend's keyword; its PlantUML | `uml/useCase.ts` (`umlLineKeyword`), `uml/plantumlUseCase.ts` |
 | Which card is drawn as a classifier, which in its own look (an actor that is a person, a use case) | `canvas/umlForm.ts` (`drawnAsClassifier`) |
@@ -250,3 +255,43 @@ For the slices that build on it: a communication diagram (UML 7/15) is the same 
 another way, as a flow has two styles (J97); a timing diagram (UML 13/15) puts its bands where
 `interactionLayout` puts the columns; an interaction overview (UML 14/15) gives a `ref` the id of
 the view whose interaction it names. An interaction is addressed by the id of its view.
+## The activity diagram (J106)
+
+UML 5/15. The same layer: nothing new in the box model but metaclasses, two fields on a
+connection and two frame styles.
+
+- **Nodes are boxes.** `UmlElement.metaclass` is any of `UML_METACLASSES`: the classifiers, the
+  vertices of a state machine, then the nodes of an activity (`UML_ACTIVITY_NODES` in
+  `uml/activity.ts`: Action, CallBehaviorAction, ObjectNode and the control nodes).
+  `isClassifier` tells them apart: only a classifier has compartments (on the card, in the form,
+  in the class diagram's writers, as D2's `shape: class`).
+- **A control node is its sign.** Its card has a size of its own on every view
+  (`CONTROL_NODE_SIZE`, given by `ownSize` in `workspace.ts` as a sticky note's and a
+  pseudostate's are): a dot, a ring, a diamond, a bar. Its name is kept and read, not drawn. It
+  has nothing to open.
+- **A call behavior action opens into its activity** as any box opens: the view inside it. That
+  view starts with the notation `OPENS_AS` (`uml/model.ts`) gives the metaclass, as a state's
+  starts as a state machine (`notationInside`, in `ensureViewInside`). A node that stands for a
+  behaviour drawn elsewhere (an interaction use and its sequence diagram, UML 14/15) adds its
+  metaclass to `OPENS_AS`. Two actions that call the same activity are one box placed on both
+  views.
+- **Flows are connections.** `UmlConnection.metaclass` is any of `UML_CONNECTION_METACLASSES`:
+  the relationships, the transition, then `ControlFlow` and `ObjectFlow` (dashed; its label is the
+  object it carries). Their parts in `CONNECTION_PARTS` are `guard` and `interrupting`, no ends.
+  `guard` is kept without its brackets (`tidyGuard`, as a transition's) and drawn `[paid]` where
+  the flow leaves; `interrupting` draws a lightning there.
+- **Partitions and interruptible regions are frames.** `umlPartition` and
+  `umlInterruptibleRegion` in `GROUP_STYLES`, drawn by `canvas/groupStyles.ts` (category "UML").
+  "Arrange" lays out each lane on its own, as any frame, then packs the lanes side by side
+  (`canvas/lanes.ts`, `arrangeWithGroups` in `DiagramEditor.vue`): a step of the app, not of the
+  engine.
+- **Writers see the frames.** `diagramOfView` gives a view drawn in a notation its frames
+  (`Diagram.frames`, outer first, written only); the C4 formats read none back.
+- **PlantUML is structured, the graph is not.** `uml/plantumlActivity.ts` walks the flows from
+  each initial node: a decision becomes `if`/`else` (`switch` with more branches), a fork (or an
+  action with several flows out) `fork`/`fork again`, ending where the branches meet again (a
+  merge or a join, else the nearest node most branches reach; never a final node). Lanes are
+  named first, as PlantUML wants them. A flow it cannot place (a loop, a jump into another
+  branch) is a comment. Checked with PlantUML 1.2025.4.
+- **Mermaid writes a flowchart** (`uml/mermaidActivity.ts`): each node in Mermaid's shape for it,
+  each frame a subgraph, guards on the arrows. The import reads it back as boxes, not as UML.

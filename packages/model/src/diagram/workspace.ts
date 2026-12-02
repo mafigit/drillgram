@@ -1,11 +1,12 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
-import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
-import { copyUml, isViewNotation, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem } from '../uml/model'
+import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
+import { copyUml, isViewNotation, notationInside, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { interactionByIds, interactionProblem } from '../uml/interaction'
 import type { Interaction } from '../uml/interaction'
 import { transitionLabel, vertexShape, vertexSize } from '../uml/state'
+import { controlNodeSize } from '../uml/activity'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
 import { validateDecisions } from './decisions'
@@ -259,6 +260,15 @@ export const STICKY_NOTE: Size = { width: 160, height: 160 }
 /** Whether an object is a sticky note, which can be stuck on another card (`attachNote`). */
 export function isStickyNote(object: { shape?: BoxShape } | undefined): boolean {
   return object?.shape === 'stickyNote'
+}
+
+/**
+ * The size a card has by what its box is, on any view: a sticky note's (J69), the sign alone of a
+ * UML pseudostate or final state (J105, state.ts) or of a control node of an activity (J106,
+ * activity.ts); `undefined` for a card sized by its text.
+ */
+export function ownSize(object: { shape?: BoxShape; uml?: UmlElement } | undefined): Size | undefined {
+  return isStickyNote(object) ? STICKY_NOTE : (vertexSize(object?.uml) ?? controlNodeSize(object?.uml))
 }
 
 /** The Overview: the view every workspace starts with. (Its id is from when it was C4's landscape.) */
@@ -640,7 +650,7 @@ export function addObject(
   // A pseudostate or a final state (J105) is drawn as UML draws it, unless another outline was asked for.
   const asked = isBoxShape(details.shape) ? details.shape : vertexShape(uml)
   const shape = canHaveShape(kind) ? asked : undefined
-  const room = isSize(size) ? size : shape === 'stickyNote' ? STICKY_NOTE : vertexSize(uml)
+  const room = isSize(size) ? size : ownSize({ shape, uml })
   const columns = shape === 'table' ? tidyColumns(details.columns) : []
   // A sticky note is its text alone: no icons.
   const icons = shape !== 'stickyNote' && validIcons(details.icons) ? details.icons : []
@@ -725,7 +735,7 @@ export function placeObject(ws: Workspace, viewId: string, objectId: string, at?
   const view = findView(ws, viewId)
   if (!view || !placeableObjects(ws, viewId).some((o) => o.id === objectId)) return ws
   const object = ws.model.objects.find((o) => o.id === objectId)
-  const size = isStickyNote(object) ? STICKY_NOTE : vertexSize(object?.uml)
+  const size = ownSize(object)
   // What is deployed in a deployment node goes among its parts, and is written down as deployed (J83).
   const deployed = deploys(ws, view, objectId)
   // A card around the frame that is deployed now leaves its place there.
@@ -2109,9 +2119,8 @@ export function flowLines(ws: Workspace, viewId: string): FlowLine[] {
 export function ensureViewInside(ws: Workspace, objectId: string): Workspace {
   const object = ws.model.objects.find((o) => o.id === objectId)
   if (!object || findViewInside(ws, objectId)) return ws
-  // A UML state opens onto its states and regions (J105): a view drawn as a state machine.
-  const notation = object.uml?.metaclass === 'State' ? { notation: 'umlState' as const } : {}
-  const view: View = { id: `inside-${objectId}`, scope: objectId, positions: {}, connections: [], ...notation }
+  const notation = notationInside(object.uml)
+  const view: View = { id: `inside-${objectId}`, scope: objectId, positions: {}, connections: [], ...(notation && { notation }) }
   return { ...ws, views: [...ws.views, view] }
 }
 
@@ -2593,6 +2602,26 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     }
   }
 
+  // The frames of the view (its groups), outer frames first, for the writers that draw them (an
+  // activity's partitions): each with the elements it holds itself. Only on a view drawn in a
+  // notation, whose writers are the ones that draw them: the C4 formats read no frames back.
+  const written = new Set(elements.map((e) => e.id))
+  const groups = view.notation !== undefined ? (view.groups ?? []) : []
+  const depth = (group: ViewGroup): number => {
+    let found = 0
+    for (let at = group.parent; at !== undefined && found < groups.length; at = groups.find((g) => g.id === at)?.parent) found++
+    return found
+  }
+  const frames: DiagramFrame[] = [...groups]
+    .sort((a, b) => depth(a) - depth(b))
+    .map((group) => ({
+      id: group.id,
+      name: group.name,
+      ...(group.style !== undefined && { style: group.style }),
+      ...(group.parent !== undefined && { parent: group.parent }),
+      members: elements.map((e) => e.id).filter((id) => written.has(id) && group.members.some((member) => idOf(member) === id)),
+    }))
+
   return {
     level: exchangeLevel(ws, view),
     title: diagramTitle(ws, viewId),
@@ -2601,6 +2630,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     ...(view.notation !== undefined && { notation: view.notation }),
     // A sequence diagram (J107): its interaction, by the elements' ids.
     ...(view.interaction && { interaction: interactionByIds(view.interaction, idOf) }),
+    ...(frames.length > 0 && { frames }),
     ...(boundaryKind && {
       boundary: { id: idOf(scope!.id), kind: boundaryKind, name: scope!.name, members: members.map((o) => idOf(o.id)) },
     }),
@@ -2918,7 +2948,7 @@ export function importDiagram(
     const onACard = (object: ModelObject) => landing.has(stuckOn.get(object.id) ?? '')
     for (const object of lands.filter((one) => !onACard(one))) {
       const at = wanted(object.id)
-      const size = isStickyNote(object) ? STICKY_NOTE : vertexSize(object.uml)
+      const size = ownSize(object)
       shown = place(shown, object.id, at && isFree(shown, at, undefined, size) ? at : undefined, size)
     }
     // A note stuck on a card lies where it is wanted, on anything; else over the card's top right corner.

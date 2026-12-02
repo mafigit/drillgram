@@ -155,6 +155,9 @@ export const GROUP_STYLES = [
   'k8sCluster',
   'k8sNamespace',
   'k8sNode',
+  // UML's frames on an activity (activity.ts): a partition (swimlane), an interruptible region.
+  'umlPartition',
+  'umlInterruptibleRegion',
 ] as const
 export type GroupStyle = (typeof GROUP_STYLES)[number]
 
@@ -401,6 +404,23 @@ export interface Diagram {
   notation?: ViewNotation
   /** A sequence diagram's interaction (J107): its lifelines and messages by the ids of the elements. */
   interaction?: Interaction
+  /**
+   * The frames of the view around some of its elements (its groups), outer frames first: what a
+   * writer of a notation needs of them (an activity's partitions and interruptible regions). Only
+   * written; no format reads them back. Absent when the view has none.
+   */
+  frames?: DiagramFrame[]
+}
+
+/** A frame of a view around elements of its diagram (a group of the view). */
+export interface DiagramFrame {
+  id: string
+  name: string
+  style?: GroupStyle
+  /** The frame it stands in. */
+  parent?: string
+  /** Ids of the elements it holds itself, in the order of `elements`. */
+  members: string[]
 }
 
 export class DiagramFormatError extends Error {
@@ -520,6 +540,11 @@ export function validateDiagram(diagram: Diagram): void {
     ) {
       throw new DiagramFormatError('The members of the boundary around (enclosing) are known elements outside the boundary, each once, in the order of the elements')
     }
+  }
+  for (const frame of diagram.frames ?? []) {
+    if (frame.style !== undefined && !isGroupStyle(frame.style)) throw new DiagramFormatError(`Frame ${frame.id} has an unknown style: ${String(frame.style)}`)
+    if (frame.parent !== undefined && !diagram.frames!.some((other) => other.id === frame.parent)) throw new DiagramFormatError(`Frame ${frame.id} stands in an unknown frame`)
+    if (frame.members.some((id) => !ids.has(id))) throw new DiagramFormatError(`Frame ${frame.id} holds an unknown element`)
   }
   const ends = new Set([...ids, ...(boundary ? [boundary.id] : [])])
   if (enclosing && diagram.relationships.some((r) => r.from === enclosing.id || r.to === enclosing.id)) {

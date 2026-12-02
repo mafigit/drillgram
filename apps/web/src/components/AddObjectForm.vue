@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { BOX_SHAPES, PSEUDOSTATE_KINDS, UML_CLASSIFIERS, UML_STATE_VERTICES, canHaveShape, isClassifier } from '@drillgram/model'
+import { BOX_SHAPES, PSEUDOSTATE_KINDS, UML_ACTIVITY_NODES, UML_CLASSIFIERS, UML_STATE_VERTICES, canHaveShape, isClassifier, isStateVertex } from '@drillgram/model'
 import type { BoxShape, ElementKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,6 +9,7 @@ import MarkdownField from './MarkdownField.vue'
 import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
 import { CLASSIFIER_LABEL, PSEUDOSTATE_LABEL, VERTEX_LABEL } from './canvas/umlForm'
+import { ACTIVITY_NODE_LABEL } from './canvas/activityNodes'
 import type { UmlForm } from './canvas/umlForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON, KIND_LABEL } from './canvas/kinds'
@@ -76,13 +77,14 @@ const isNote = computed(() => details.value.shape === 'stickyNote')
 // code too, J46). Its compartments are written row by row; there is a row to type into. A UML
 // classifier is drawn as UML draws it: no outline of its own; a use case is an oval (UML 3/15).
 // An actor and a use case show no compartments: a use case diagram has none. What is no
-// classifier (a vertex of a state machine, J105) is drawn by its outline and has none either.
+// classifier has none either: a vertex of a state machine (J105) keeps the outline that says what
+// it is, a node of an activity (J106) has none of its own.
 const uml = computed(() => details.value.uml)
 const compartments = computed(() => isClassifier(uml.value.metaclass) && uml.value.metaclass !== 'Actor' && uml.value.metaclass !== 'UseCase')
 watch(
   () => uml.value.metaclass,
   (metaclass) => {
-    if (!isClassifier(metaclass)) return
+    if (metaclass === '' || isStateVertex(metaclass)) return
     details.value.shape = metaclass === 'UseCase' && hasShape.value ? 'circle' : ''
     if (!compartments.value) return
     if (metaclass === 'Enumeration' && uml.value.literals.length === 0) uml.value.literals.push('')
@@ -125,8 +127,15 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
     <div v-if="!isNote" class="flex items-center gap-2">
       <select v-model="uml.metaclass" aria-label="UML" title="What it is in UML" class="form-select min-w-0 flex-1">
         <option value="">Not UML</option>
-        <option v-for="metaclass in UML_CLASSIFIERS" :key="metaclass" :value="metaclass">{{ CLASSIFIER_LABEL[metaclass] }}</option>
-        <option v-for="metaclass in UML_STATE_VERTICES" :key="metaclass" :value="metaclass">{{ VERTEX_LABEL[metaclass] }}</option>
+        <optgroup label="Class diagram">
+          <option v-for="metaclass in UML_CLASSIFIERS" :key="metaclass" :value="metaclass">{{ CLASSIFIER_LABEL[metaclass] }}</option>
+        </optgroup>
+        <optgroup label="State machine">
+          <option v-for="metaclass in UML_STATE_VERTICES" :key="metaclass" :value="metaclass">{{ VERTEX_LABEL[metaclass] }}</option>
+        </optgroup>
+        <optgroup label="Activity">
+          <option v-for="metaclass in UML_ACTIVITY_NODES" :key="metaclass" :value="metaclass">{{ ACTIVITY_NODE_LABEL[metaclass] }}</option>
+        </optgroup>
       </select>
       <select v-if="uml.metaclass === 'Pseudostate'" v-model="uml.kind" aria-label="Pseudostate kind" class="form-select min-w-0 flex-1">
         <option v-for="kind in PSEUDOSTATE_KINDS" :key="kind" :value="kind">{{ PSEUDOSTATE_LABEL[kind] }}</option>
@@ -136,7 +145,8 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
         Abstract
       </label>
     </div>
-    <template v-if="isClassifier(uml.metaclass)">
+    <!-- Any UML element can have stereotypes; only a classifier has compartments. -->
+    <template v-if="uml.metaclass">
       <input
         v-model="uml.stereotypes"
         aria-label="Stereotypes"

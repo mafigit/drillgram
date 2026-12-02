@@ -1,10 +1,11 @@
 import type { Component } from 'vue'
 import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, NetworkIcon, ServerIcon, SquareIcon, UserIcon } from '@lucide/vue'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeTechnology } from './codeLanguages'
-import { BOX_SHAPES, UML_CLASSIFIERS, vertexShape } from '@drillgram/model'
+import { BOX_SHAPES, UML_ACTIVITY_NODES, UML_CLASSIFIERS, vertexShape } from '@drillgram/model'
 import type { BoxShape, ElementKind, PseudostateKind, UmlClassifier, UmlMetaclass, ViewNotation } from '@drillgram/model'
 import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, STATE_SHAPES } from './shapes'
 import { CLASSIFIER_LABEL } from './umlForm'
+import { ACTIVITY_NODE_ABOUT, ACTIVITY_NODE_LABEL } from './activityNodes'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
   box: 'Box',
@@ -117,6 +118,7 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   // A lifeline of a sequence diagram (J107) is any box: the UML library's classes are the usual ones.
   umlSequence: 'UML',
   umlState: 'UML state',
+  umlActivity: 'UML activity',
 }
 
 /** What each vertex of a state machine is for, in one line, for the shape picker (J105). */
@@ -140,7 +142,8 @@ const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[sh
 /**
  * The shape libraries. Basic has the plain box and the shapes most drawings use; Flowchart the
  * rest of a flowchart's; C4 has C4's elements (c4model.com); Code has a
- * shape per language, for C4's code level; UML the classifiers of a class diagram and a use case diagram; Network the devices of a network drawing. They are all boxes: any of them stands anywhere, holds
+ * shape per language, for C4's code level; UML the classifiers of a class diagram and a use case diagram, UML state the
+ * vertices of a state machine, UML activity the nodes of an activity; Network the devices of a network drawing. They are all boxes: any of them stands anywhere, holds
  * any other and can be opened.
  */
 export const SHAPE_LIBRARIES: ShapeLibrary[] = [
@@ -191,6 +194,11 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
       ...shape,
       ...(vertexShape({ metaclass: shape.uml, kind: shape.pseudostate }) && { shape: vertexShape({ metaclass: shape.uml, kind: shape.pseudostate }) }),
     })),
+  },
+  {
+    name: 'UML activity',
+    about: 'An activity diagram: actions, objects, and the nodes that steer the flow',
+    shapes: UML_ACTIVITY_NODES.map((metaclass) => ({ kind: 'box' as const, label: ACTIVITY_NODE_LABEL[metaclass], about: ACTIVITY_NODE_ABOUT[metaclass], uml: metaclass })),
   },
   {
     name: 'Network',

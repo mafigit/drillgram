@@ -12,7 +12,7 @@ test('J89 Classes with their compartments, a generalization and an association 1
   expect(plain!.width).toBeLessThanOrEqual(36)
   await editor.setNotation('UML class diagram')
   await page.getByRole('button', { name: 'Add shape' }).click()
-  await expect(page.getByRole('tab', { name: 'UML', selected: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'UML', exact: true, selected: true })).toBeVisible()
   const offered = () => page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
   await expect.poll(offered).toEqual(['Add Class', 'Add Interface', 'Add Enumeration', 'Add Data Type', 'Add Actor', 'Add Use Case'])
   await page.keyboard.press('Escape')

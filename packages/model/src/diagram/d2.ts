@@ -3,7 +3,7 @@ import type { DiagramFormat } from './format'
 import { DiagramFormatError, ELEMENT_ID, LINE_COLOUR_HEX, canHaveShape, nearestLineColour, validateDiagram } from './model'
 import type { Boundary, BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, LineColour, LineStyle, Relationship } from './model'
 import { isOperationText, parseAttribute, parseOperation, printAttribute, printOperation } from '../uml/members'
-import { CLASSIFIER_KEYWORD, NOTATION_LABEL, UML_CONNECTION_METACLASSES, isViewNotation, tidyAttribute, tidyUmlConnection, tidyUmlElement } from '../uml/model'
+import { CLASSIFIER_KEYWORD, NOTATION_LABEL, UML_CONNECTION_METACLASSES, isClassifier, isViewNotation, tidyAttribute, tidyUmlConnection, tidyUmlElement } from '../uml/model'
 import type { UmlAttribute, UmlClassifier, UmlConnection, UmlConnectionMetaclass, UmlElement, UmlEnd, UmlOperation, ViewNotation } from '../uml/model'
 import { parseTransitionLabel } from '../uml/state'
 
@@ -143,9 +143,12 @@ const CLASS_KEYWORD = new Map<string, UmlClassifier>(
   (Object.entries(CLASSIFIER_KEYWORD) as [UmlClassifier, string | undefined][]).flatMap(([metaclass, keyword]) => (keyword ? [[keyword, metaclass]] : [])),
 )
 
-/** Whether a box is written as a D2 class: not an actor that is a person, drawn as one (UML 3/15). */
+/**
+ * Whether a box is written as a D2 class: a classifier with no outline of its own, and not an
+ * actor that is a person, drawn as one (UML 3/15). A state or a node of an activity is no class.
+ */
 const isClass = (element: DiagramElement): element is DiagramElement & { uml: UmlElement } =>
-  element.uml !== undefined && element.shape === undefined && !(element.uml.metaclass === 'Actor' && element.kind === 'person')
+  element.uml !== undefined && isClassifier(element.uml.metaclass) && element.shape === undefined && !(element.uml.metaclass === 'Actor' && element.kind === 'person')
 
 /** The bracket a C4 element has under its name: `[Container: Go]`; none for a box. */
 function kindBracket(element: DiagramElement): string[] {
@@ -185,6 +188,8 @@ function classFields(uml: UmlElement, indent: string): string[] {
 function arrowhead(uml: UmlConnection, side: 'source' | 'target'): string | undefined {
   if (side === 'target' && (uml.metaclass === 'Generalization' || uml.metaclass === 'Realization')) return '{shape: triangle; style.filled: false}'
   if (side === 'target' && (uml.metaclass === 'Dependency' || uml.metaclass === 'Include' || uml.metaclass === 'Extend' || uml.metaclass === 'Transition')) return '{shape: arrow}'
+  // An activity's flow (J106) runs into an open arrow; an object flow is dashed too.
+  if (side === 'target' && (uml.metaclass === 'ControlFlow' || uml.metaclass === 'ObjectFlow')) return '{shape: arrow}'
   if (uml.metaclass !== 'Association') return undefined
   const end = uml[side]
   if (end?.aggregation) return `{shape: diamond; style.filled: ${end.aggregation === 'composite'}}`
@@ -197,8 +202,8 @@ function endLabel(end: UmlEnd | undefined): string | undefined {
   return end?.multiplicity
 }
 
-const DASHED = new Set(['Realization', 'Dependency', 'Include', 'Extend'])
-/** The dash D2 draws a realization, a dependency, an include and an extend with; a line's own style (J85) goes over it. */
+const DASHED = new Set(['Realization', 'Dependency', 'Include', 'Extend', 'ObjectFlow'])
+/** The dash D2 draws a realization, a dependency, an include, an extend and an object flow with; a line's own style (J85) goes over it. */
 const UML_DASH = STROKE_DASH.dashed
 
 /** A UML relationship as a block: its line with its arrowheads, what it is in UML, its labels and style. */

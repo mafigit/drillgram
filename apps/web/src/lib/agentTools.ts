@@ -83,18 +83,23 @@ const umlBox = z.object({
   literals: z.array(umlText).max(200).optional(),
 }).refine((uml) => (uml.metaclass === 'Pseudostate') === (uml.kind !== undefined), 'A Pseudostate needs its kind, and only a Pseudostate has one.')
   .describe('What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is '
-    + 'person) or a UseCase (give it shape circle: an oval), or a State, FinalState or Pseudostate of a state machine (a pseudostate '
-    + 'and a final state are drawn as UML draws them). Independent of kind.')
+    + 'person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate '
+    + 'and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, '
+    + 'ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign '
+    + 'alone, small). Independent of kind.')
 const umlEnd = z.object({
   multiplicity: multiplicity.optional(), role: umlText.optional(), navigable: z.boolean().optional(), aggregation: z.enum(UML_AGGREGATIONS).optional(),
 }).describe('An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole).')
 const umlRelationship = z.object({
   metaclass: z.enum(UML_CONNECTION_METACLASSES), source: umlEnd.optional(), target: umlEnd.optional(), extensionPoint: umlText.optional(),
-  trigger: umlText.optional(), guard: umlText.optional(), effect: umlText.optional(),
+  trigger: umlText.optional(), guard: umlText.optional().describe('The guard of a transition or a flow, without brackets: drawn [paid].'),
+  effect: umlText.optional(),
+  interrupting: z.boolean().optional().describe('A flow that leaves an interruptible region and stops it: drawn with a lightning.'),
 }).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box. '
   + 'Include points from the base use case to the included one, Extend from the extension to the extended use case, '
-  + 'optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard (without brackets) and an '
-  + 'effect, which its label says: trigger [guard] / effect. Each keeps only what its metaclass has.')
+  + 'optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an '
+  + 'effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its '
+  + 'label is the object), run the way the activity goes, with a guard and interrupting and no ends. Each keeps only what its metaclass has.')
 /** An example of the catalogue (J90), by its id. */
 const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
 const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
@@ -211,7 +216,8 @@ export const agentTools = {
   delete_relationships: tool('Delete relationships by ID from all views. The change can be undone.',
     z.object({ relationship_ids: ids })),
   group_boxes: tool('Put boxes in a frame on the visible view. A matching name adds the boxes to that frame. A style draws '
-    + 'the frame as AWS, Google Cloud, Azure or Kubernetes draw it; without a name the frame takes its style\'s. Boxes that '
+    + 'the frame as AWS, Google Cloud, Azure or Kubernetes draw it, or as a partition of a UML activity (umlPartition, a swimlane: "Arrange" puts '
+    + 'the lanes side by side) or interruptible region (umlInterruptibleRegion); without a name the frame takes its style\'s. Boxes that '
     + 'make up whole frames put those frames, with the frames in them, inside the new one. A color goes over the style\'s '
     + 'on its line, name and fill; opacity is how strongly it fills the frame, 0 to 100 (10 when only a color is given).',
     z.object({
@@ -311,9 +317,9 @@ export const agentTools = {
   delete_fragment: tool('Delete a combined fragment of the visible sequence diagram: its messages stay where they were. The change can be undone.',
     z.object({ fragment_id: id })),
   set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: '
-    + 'its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram) '
-    + 'or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (Mermaid and PlantUML: that '
-    + 'diagram), and never limits what the view holds.',
+    + 'its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), '
+    + 'umlActivity (a UML activity diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
+    + 'writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
     z.object({ view_id: id, name })),
@@ -340,7 +346,8 @@ export const agentTools = {
     z.object({ box_id: id, text: z.string().min(1).max(200_000) }), 'read'),
   export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
     + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, '
-    + 'umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states). '
+    + 'umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity '
+    + 'diagram (Mermaid: a flowchart). '
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
     + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes.',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),

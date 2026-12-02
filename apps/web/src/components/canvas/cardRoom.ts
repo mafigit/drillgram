@@ -1,4 +1,4 @@
-import { CARD, STICKY_NOTE, printAttribute, printOperation, vertexSize } from '@drillgram/model'
+import { CARD, STICKY_NOTE, controlNodeSize, printAttribute, printOperation, vertexSize } from '@drillgram/model'
 import type { BoxShape, ElementKind, Size, TableColumn, UmlElement } from '@drillgram/model'
 import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
@@ -28,6 +28,12 @@ export interface CardText {
 }
 
 /**
+ * The size of a card that is a UML sign alone: a pseudostate or a final state (J105, which has its
+ * outline as its shape), a control node of an activity without an outline of its own (J106).
+ */
+const signSize = (card: CardText): Size | undefined => vertexSize(card.uml) ?? (card.shape ? undefined : controlNodeSize(card.uml))
+
+/**
  * The size a card needs to show all of its text: `CARD` for a card without a description or with
  * a short one, taller for more Markdown, never wider. It is measured in the page, with the
  * classes of the card itself (ObjectNode.vue): keep the two in step. Where nothing can be
@@ -36,8 +42,9 @@ export interface CardText {
 export function cardRoom(card: CardText): Size {
   // A sticky note keeps its size; longer text scrolls in it (J69).
   if (card.shape === 'stickyNote') return STICKY_NOTE
-  // A pseudostate or a final state (J105) is its sign, small, its name not shown.
-  const sign = vertexSize(card.uml)
+  // A pseudostate or a final state (J105) and a control node of an activity (J106) are their sign,
+  // small, their name not shown.
+  const sign = signSize(card)
   if (sign) return sign
   if (typeof document === 'undefined') return CARD
   if (card.shape !== 'table' && !isUml(card) && !card.description) return CARD
@@ -54,7 +61,7 @@ export function cardRoom(card: CardText): Size {
  * at most: longer text scrolls). A sticky note's text scrolls in it, so a note fits any size.
  */
 export function cardFits(card: CardText, size: Size): boolean {
-  if (card.shape === 'stickyNote' || vertexSize(card.uml) || typeof document === 'undefined') return true
+  if (card.shape === 'stickyNote' || signSize(card) || typeof document === 'undefined') return true
   const probe = probeFor(card, size)
   document.body.append(probe.box)
   const cut = (part: HTMLElement | undefined) =>

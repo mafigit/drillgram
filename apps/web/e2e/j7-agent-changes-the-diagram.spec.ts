@@ -951,6 +951,69 @@ test('J7 An agent draws a UML sequence diagram: lifelines, messages, an alt frag
   }
 })
 
+test('J7 An agent draws a UML activity: nodes, guarded flows, a partition and an interruptible region', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('set_view_notation', { notation: 'umlActivity' })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML activity diagram')
+    const start = await call('add_box', { name: 'Start', uml: { metaclass: 'InitialNode' } })
+    const ship = await call('add_box', { name: 'Ship order', uml: { metaclass: 'CallBehaviorAction' } })
+    const invoice = await call('add_box', { name: 'Invoice', uml: { metaclass: 'ObjectNode' } })
+    const refund = await call('add_box', { name: 'Refund', uml: { metaclass: 'Action' } })
+    const done = await call('add_box', { name: 'Done', uml: { metaclass: 'ActivityFinalNode' } })
+    await expect(editor.activityNode('Start')).toHaveAttribute('data-node', 'InitialNode')
+    // A call behavior action carries UML's rake: it calls an activity of its own.
+    await expect(editor.element('Ship order').getByTestId('activity-rake')).toBeVisible()
+
+    await call('add_relationship', { from: start.id, to: ship.id, uml: { metaclass: 'ControlFlow' } })
+    // An object flow is dashed and says the object it carries.
+    const carries = await call('add_relationship', { from: ship.id, to: invoice.id, label: 'Invoice', uml: { metaclass: 'ObjectFlow' } })
+    expect(carries).toMatchObject({ uml: { metaclass: 'ObjectFlow' } })
+    await call('add_relationship', { from: invoice.id, to: done.id, uml: { metaclass: 'ControlFlow', guard: 'sent' } })
+    // A region the flow can be interrupted in, and the edge that interrupts it: a lightning.
+    const region = await call('group_boxes', { box_ids: [ship.id, invoice.id], name: 'While shipping', style: 'umlInterruptibleRegion' })
+    expect(region).toMatchObject({ style: 'umlInterruptibleRegion' })
+    const cancels = await call('add_relationship', { from: ship.id, to: refund.id, uml: { metaclass: 'ControlFlow', guard: 'cancelled' } })
+    await call('edit_relationship', { relationship_id: cancels.id, uml: { metaclass: 'ControlFlow', guard: 'cancelled', interrupting: true } })
+    await expect(editor.group('While shipping')).toHaveAttribute('data-style', 'umlInterruptibleRegion')
+    const interrupting = editor.umlRelationship('ControlFlow').filter({ has: editor.page.locator('[data-mark="lightning"]') })
+    await expect(interrupting).toHaveCount(1)
+    await expect(interrupting.getByTestId('uml-end-source')).toContainText('[cancelled]')
+    await expect(editor.umlRelationship('ObjectFlow')).toHaveCount(1)
+    // A partition is a frame of its own style, as any frame.
+    const lane = await call('group_boxes', { box_ids: [refund.id], name: 'Accounting', style: 'umlPartition' })
+    expect(lane).toMatchObject({ style: 'umlPartition' })
+
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlActivity',
+      boxes: expect.arrayContaining([expect.objectContaining({ id: ship.id, uml: { metaclass: 'CallBehaviorAction' } })]),
+      connections: expect.arrayContaining([expect.objectContaining({ id: cancels.id, uml: { metaclass: 'ControlFlow', guard: 'cancelled', interrupting: true } })]),
+    })
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml.text).toContain('start')
+    expect(plantuml.text).toContain(':Ship order; <<procedure>>')
+    expect(plantuml.text).toContain('|Accounting|')
+    const mermaid = await call('export_diagram', { format: 'mermaid' })
+    expect(mermaid.text).toMatch(/^flowchart TD\n/)
+    expect(mermaid.text).toContain('Shiporder -.->|"Invoice"| Invoice')
+
+    // A call behavior action opens into its activity: the view inside it is an activity diagram.
+    const inside = await call('open_view', { inside_box_id: ship.id })
+    expect(inside).toMatchObject({ view: { notation: 'umlActivity' } })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML activity diagram')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent reads a diagram\'s type, title and key, and says what an entry of the key means', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

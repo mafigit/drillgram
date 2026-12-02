@@ -1,5 +1,5 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, printAttribute, printOperation, vertexSize } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, isControlNode, printAttribute, printOperation, vertexSize } from '@drillgram/model'
 import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
@@ -8,6 +8,7 @@ import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shap
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
 import { drawnAsClassifier, umlKeywords } from '../components/canvas/umlForm'
+import { RAKE, activityKeyParts, activitySign } from '../components/canvas/activityNodes'
 import { COLOURS } from './palette'
 import { interactionBoxes, interactionSvg } from './interactionSvg'
 import type { SceneInteraction } from './interactionSvg'
@@ -467,9 +468,28 @@ function tableCard(card: SceneCard, options: SvgOptions): string {
   return parts.join('')
 }
 
+/** A control node of a UML activity (J106): its sign alone, as the canvas draws it (activityNodes.ts). */
+function controlNode(card: SceneCard, node: Parameters<typeof activitySign>[0]): string {
+  const ink = COLOURS['card-foreground']
+  const parts = activitySign(node, card.width, card.height).map(
+    (part) => `<path d="${part.d}" fill="${part.fill === 'line' ? ink : part.fill === 'canvas' ? COLOURS.canvas : 'none'}" stroke="${ink}" stroke-width="1.5"/>`,
+  )
+  return `<g data-activity-node="${node}" transform="translate(${n(card.x)} ${n(card.y)})">${parts.join('')}</g>`
+}
+
+/** An object node (square corners) or a call behavior action (UML's rake in its corner), J106: a card as any. */
+function activityCard(shown: SceneCard, node: 'ObjectNode' | 'CallBehaviorAction', options: SvgOptions): string {
+  const drawn = card({ ...shown, uml: undefined }, options)
+  const rake = `<path d="${RAKE}" transform="translate(${n(shown.x + shown.width - 20)} ${n(shown.y + shown.height - 18)})" fill="none" stroke="${COLOURS['muted-foreground']}" stroke-width="1.5"/>`
+  return `<g data-activity-node="${node}">${node === 'ObjectNode' ? drawn.replace(`rx="${CARD.radius}"`, 'rx="2"') : drawn + rake}</g>`
+}
+
 function card(card: SceneCard, options: SvgOptions): string {
   // A classifier (issue #41), as the canvas draws it: unless it has an outline of its own or is a person that is an actor.
   if (drawnAsClassifier(card)) return umlCard(card as SceneCard & { uml: UmlElement }, options)
+  // A control node of a UML activity (J106) is its sign alone; another node a card, as any.
+  if (card.uml && !card.shape && isControlNode(card.uml.metaclass)) return controlNode(card, card.uml.metaclass)
+  if (card.uml?.metaclass === 'ObjectNode' || card.uml?.metaclass === 'CallBehaviorAction') return activityCard(card, card.uml.metaclass, options)
   if (card.kind === 'code') return codeCard(card, options)
   if (card.shape === 'table') return tableCard(card, options)
   const { measure } = options
@@ -620,7 +640,7 @@ function connector(connector: SceneConnector, measure: SvgOptions['measure']): s
   const colour = connector.toFrame ? COLOURS.destructive : connector.colour ? LINE_COLOUR_HEX[connector.colour] : COLOURS['muted-foreground']
   const marker = connector.toFrame ? 'arrow-to-frame' : connector.colour ? `arrow-${connector.colour}` : 'arrow'
   const { uml } = connector
-  // A realization, a dependency, an include and an extend are dashed, as on the canvas (ConnectionEdge.vue).
+  // A realization, a dependency, an include, an extend and an object flow (J106) are dashed, as on the canvas (ConnectionEdge.vue).
   const style = connector.line ?? (umlDashed(uml) ? 'dashed' : undefined)
   const dashes = style ? ` stroke-dasharray="${LINE_DASHES[style]}"` : ''
   // A UML relationship has its ends instead of the arrow.
@@ -794,6 +814,24 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
         '</g>',
       ].join('')
     }
+    // A UML activity (J106): a node as the canvas draws it, a flow, a lightning, a guard.
+    case 'umlActivityNode':
+      return [
+        `<g transform="translate(${n(x)} ${n(y + 3)})" stroke="${muted}" stroke-width="1.2">`,
+        ...activityKeyParts(sign.node).map((part) => `<path d="${part.d}" fill="${part.fill === 'line' ? muted : 'none'}"/>`),
+        '</g>',
+      ].join('')
+    case 'umlFlow':
+    case 'umlInterrupting':
+      return [
+        `<g transform="translate(${n(x)} ${n(y + 5)})" stroke="${muted}" fill="none">`,
+        `<path d="M0 5H19" stroke-width="1.3"${sign.type === 'umlFlow' && sign.kind === 'ObjectFlow' ? ' stroke-dasharray="3 2"' : ''}/>`,
+        '<path d="M14 1.5l5 3.5-5 3.5" stroke-width="1.2"/>',
+        sign.type === 'umlInterrupting' ? '<path d="M3 5l3-4 3 8 3-4" stroke-width="1.2"/>' : '',
+        '</g>',
+      ].join('')
+    case 'umlGuard':
+      return text({ x: x + 10, y: y + 10, text: '[ ]', font: FONT.badge, size: 10, weight: 400, fill: muted, family: MONO })
     case 'fill':
       return square(`fill="${FILL_COLOUR_HEX[sign.colour]}" stroke="${COLOURS.border}"`)
     case 'note':

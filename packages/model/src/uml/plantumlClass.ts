@@ -84,6 +84,11 @@ function arrow(uml: UmlConnection | undefined): string {
       return '-->'
     case 'Association':
       return `${associationEnd(uml.source, 'source')}--${associationEnd(uml.target, 'target')}`
+    // A flow of an activity (J106) on a class diagram: an arrow, an object flow dotted.
+    case 'ControlFlow':
+      return '-->'
+    case 'ObjectFlow':
+      return '..>'
   }
 }
 

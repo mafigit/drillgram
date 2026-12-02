@@ -8,6 +8,7 @@ import { plantumlUseCaseDiagram } from '../uml/plantumlUseCase'
 import { plantumlSequenceDiagram } from '../uml/plantumlSequence'
 import { plantumlStateDiagram } from '../uml/plantumlState'
 import { plantumlActivityDiagram } from '../uml/plantumlActivity'
+import { plantumlCommunicationDiagram } from '../uml/plantumlCommunication'
 import { plantumlText } from '../uml/plantumlText'
 
 // PlantUML (plantuml.com), written only: a view drawn in a UML notation is written in that
@@ -29,6 +30,7 @@ export const PLANTUML_WRITERS: Partial<Record<ViewNotation, PlantUmlWriter>> = {
   umlSequence: plantumlSequenceDiagram,
   umlState: plantumlStateDiagram,
   umlActivity: plantumlActivityDiagram,
+  umlCommunication: plantumlCommunicationDiagram,
 }
 
 /** Whether a view drawn in this notation is written in PlantUML. */

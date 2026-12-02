@@ -181,7 +181,7 @@ export const CONNECTION_PARTS: Readonly<Record<UmlConnectionMetaclass, readonly 
 }
 
 /** The view notations: a hint that picks the palette, the rules and the export dialect, and never limits what a view holds. */
-export const VIEW_NOTATIONS = ['umlClass', 'umlUseCase', 'umlSequence', 'umlState', 'umlActivity'] as const
+export const VIEW_NOTATIONS = ['umlClass', 'umlUseCase', 'umlSequence', 'umlState', 'umlActivity', 'umlCommunication'] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
 export const NOTATION_LABEL: Record<ViewNotation, string> = {
@@ -190,6 +190,7 @@ export const NOTATION_LABEL: Record<ViewNotation, string> = {
   umlSequence: 'UML sequence diagram',
   umlState: 'UML state machine diagram',
   umlActivity: 'UML activity diagram',
+  umlCommunication: 'UML communication diagram',
 }
 
 /**

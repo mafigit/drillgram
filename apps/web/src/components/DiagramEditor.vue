@@ -123,6 +123,9 @@ import {
   combinedFragments,
   fragmentName,
   interactionLayout,
+  interactionOfView,
+  isCommunicationView,
+  messageNumbers,
   placedMessages,
   SELF_MESSAGE,
 } from '@drillgram/model'
@@ -442,10 +445,17 @@ const sequence = computed(() => {
 // to another column, a message to another row, and a message or a fragment is selected and
 // deleted. Every change is an event, so undo, the history and a shared session know it.
 /** Whether the open view is a sequence diagram. */
-const interactionView = computed(() => view.value.interaction !== undefined)
+const interactionView = computed(() => view.value.interaction !== undefined && !isCommunicationView(view.value))
+// A communication diagram (J112): a view of an interaction too, its lifelines cards placed as any
+// are, its messages on numbered lines between them (`flowLines`). The list beside the canvas is
+// the sequence diagram's, each message said by its number by nesting.
+/** Whether the open view is a communication diagram. */
+const communicationView = computed(() => isCommunicationView(view.value))
+/** The interaction the open view shows, as a sequence diagram or a communication diagram. */
+const viewInteraction = computed(() => interactionOfView(workspace.value, viewId.value))
 /** The open sequence diagram laid out: worked out from the workspace, never kept. */
 const interactionLaid = computed(() => {
-  const interaction = view.value.interaction
+  const interaction = interactionView.value ? viewInteraction.value : undefined
   if (!interaction) return undefined
   const lifelines = interaction.lifelines.filter((l) => Object.hasOwn(view.value.positions, l.object))
   return interactionLayout({ lifelines: lifelines.map((l) => ({ id: l.object, size: cardSize(view.value, l.object) })), interaction }, labelSize)
@@ -472,10 +482,11 @@ function removeInteractionItem() {
 }
 const interactionPanel = ref<InstanceType<typeof InteractionPanel>>()
 const lifelineNames = computed(() => Object.fromEntries(workspace.value.model.objects.map((o) => [o.id, o.name])))
-const shownLifelines = computed(() => (view.value.interaction?.lifelines ?? []).map((l) => ({ id: l.object, name: objectName(l.object) })))
+const shownLifelines = computed(() => (viewInteraction.value?.lifelines ?? []).map((l) => ({ id: l.object, name: objectName(l.object) })))
 const shownMessages = computed<ShownMessage[]>(() => {
-  const interaction = view.value.interaction
+  const interaction = viewInteraction.value
   if (!interaction) return []
+  const nested = communicationView.value ? messageNumbers(interaction) : undefined
   const fragments = new Map(combinedFragments(interaction).map((f) => [f.id, f]))
   return placedMessages(interaction).map(({ message, number, fragment, operand }) => {
     const around = fragment === undefined ? undefined : fragments.get(fragment)
@@ -490,11 +501,12 @@ const shownMessages = computed<ShownMessage[]>(() => {
       ...(message.operation && { operation: message.operation }),
       ends: `${objectName(message.from)} to ${objectName(message.to)}`,
       ...(around && { within: `${fragmentName(around)}${guard ? ` [${guard}]` : ''}` }),
+      ...(nested && { label: nested.get(message.id) }),
     }
   })
 })
 const shownFragments = computed<ShownFragment[]>(() =>
-  combinedFragments(view.value.interaction ?? { lifelines: [], fragments: [] }).map((f) => ({
+  combinedFragments(viewInteraction.value ?? { lifelines: [], fragments: [] }).map((f) => ({
     id: f.id,
     name: fragmentName(f),
     operator: f.operator,
@@ -510,6 +522,16 @@ function addInteraction(name: string) {
   dispatch({ type: 'interactionAdded', view: viewId.value, name })
   const made = workspace.value.views.find((v) => !before.has(v.id))
   if (made) router.push(viewPath(made.id, ROOT_VIEW_ID))
+}
+/** The open sequence diagram's interaction drawn again as a communication diagram (J112): a view of its own, which opens. */
+function addCommunication(name: string) {
+  const interaction = view.value.interaction
+  if (interaction === undefined) return
+  const before = new Set(workspace.value.views.map((v) => v.id))
+  dispatch({ type: 'viewAdded', view: viewId.value, name, copy: false, interaction })
+  const made = workspace.value.views.find((v) => !before.has(v.id))
+  if (made) router.push(viewPath(made.id, ROOT_VIEW_ID))
+  else showError('The communication diagram could not be added: a lifeline of this interaction cannot stand on a view of this box.')
 }
 /** A lifeline let go after a drag: it takes the column nearest to where it was let go. */
 function dropLifeline(id: string, x: number) {
@@ -1151,8 +1173,8 @@ function onConnect(connection: Connection) {
     if (connection.source !== connection.target) pickStep(connection.source, connection.target)
     return
   }
-  // On a sequence diagram (J107) a drawn line picks the lifelines of the next message.
-  if (interactionView.value) {
+  // On a sequence diagram (J107) and a communication diagram (J112) a drawn line picks the lifelines of the next message.
+  if (interactionView.value || communicationView.value) {
     void interactionPanel.value?.pick(connection.source, connection.target)
     return
   }
@@ -3015,7 +3037,7 @@ const cornerTaken = computed(
 // into a newly opened diagram under it counts as out of sight: the view then fits itself.
 // On a flow (J13) the list of its steps takes that corner.
 const minimapShown = computed(
-  () => nodes.value.length > 0 && !cornerTaken.value && !flowView.value && !interactionView.value,
+  () => nodes.value.length > 0 && !cornerTaken.value && !flowView.value && !interactionView.value && !communicationView.value,
 )
 // The history, the comments and the hints take the corner of "Where used" (J88); a box that is gone takes its panel along.
 watch([showHistory, showComments, showHints, usagesShown], ([history, comments, hints, usages]) => {
@@ -3369,7 +3391,7 @@ const diagramKey = computed((): DiagramKey => {
   const cards = nodes.value.map((node) => node.data)
   const plain = cards.filter((card) => !isStickyNote(card))
   const shapes = new Map(plain.flatMap((card) => (card.shape && !card.uml ? [[`${card.kind}:${card.shape}`, { kind: card.kind, shape: card.shape }]] : [])))
-  const lines = flowView.value ? [] : links.value
+  const lines = flowView.value || communicationView.value ? [] : links.value
   // A deployment node's count (J84), on a card or on the frame of the opened node.
   const count = cards.find((card) => card.instances)?.instances ?? boundary.value?.instances
   return {
@@ -3377,6 +3399,8 @@ const diagramKey = computed((): DiagramKey => {
     external: cards.some((card) => card.external),
     relationships: lines.some((link) => !link.uml),
     steps: flowView.value && (links.value.length > 0 || (sequence.value?.messages.length ?? 0) > 0),
+    // A communication diagram (J112): its lines are links, its messages numbered by nesting.
+    communication: communicationView.value && links.value.length > 0,
     // A flow drawn as a sequence (J97): replies dashed, a lifeline from each card; and a UML
     // sequence diagram (J107), whose messages, activations and fragments say more.
     replies: (sequence.value?.messages.some((m) => m.reply) ?? false) || (interactionLaid.value?.messages.some((m) => m.kind === 'reply') ?? false),
@@ -3694,7 +3718,7 @@ const activityKey = computed(() => {
             <ViewTabs :views="views" :current="viewId" :locked="locked" @add="addView" @add-flow="addFlow" @add-interaction="addInteraction" @rename="renameView" @remove="removeView" />
             <!-- A flow tells steps, in no notation of its own. A button no wider than its icon
                  until a notation is picked: the row stays short and covers no more of the canvas. -->
-            <Popover v-if="!flowView && !interactionView" v-model:open="notationOpen">
+            <Popover v-if="!flowView && !interactionView && !communicationView" v-model:open="notationOpen">
               <PopoverTrigger as-child>
                 <Button
                   variant="ghost"
@@ -3716,7 +3740,7 @@ const activityKey = computed(() => {
                   @change="setNotation(($event.target as HTMLSelectElement).value)"
                 >
                   <option value="">Any shapes</option>
-                  <option v-for="one in VIEW_NOTATIONS.filter((n) => n !== 'umlSequence')" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
+                  <option v-for="one in VIEW_NOTATIONS.filter((n) => n !== 'umlSequence' && n !== 'umlCommunication')" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
                 </select>
                 <p class="text-muted-foreground text-xs">
                   A hint: it picks the shapes "Add shape" offers first and how the export writes the view. Any shape still goes anywhere.
@@ -3769,7 +3793,7 @@ const activityKey = computed(() => {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : (flowView || interactionView) && !cornerTaken ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :open-whole="openWhole">
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : (flowView || interactionView || communicationView) && !cornerTaken ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :open-whole="openWhole">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->
@@ -4182,16 +4206,18 @@ const activityKey = computed(() => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <!-- The messages and fragments of a sequence diagram (J107), where a flow's steps stand. -->
+      <!-- The messages and fragments of a sequence diagram (J107) or a communication diagram (J112), where a flow's steps stand. -->
       <InteractionPanel
-        v-if="interactionView && !cornerTaken"
+        v-if="(interactionView || communicationView) && !cornerTaken"
         ref="interactionPanel"
         class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :lifelines="shownLifelines"
         :messages="shownMessages"
         :fragments="shownFragments"
         :operations="lifelineOperations"
+        :communication="communicationView"
         :locked="locked"
+        @communication-diagram="addCommunication"
         @add="(message) => dispatch({ type: 'messageAdded', view: viewId, ...message })"
         @edit="(message: string, changes) => dispatch({ type: 'messageEdited', view: viewId, message, ...changes })"
         @move="(message: string, position: number) => dispatch({ type: 'messageMoved', view: viewId, message, position })"

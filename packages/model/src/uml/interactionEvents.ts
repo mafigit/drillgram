@@ -13,9 +13,11 @@ import {
   editMessage,
 } from './interaction'
 import type { InteractionOperator, MessageKind } from './interaction'
-import { addInteraction, addInteractionMessage, onInteraction } from './sequenceDiagram'
+import { isCommunicationView } from './communication'
+import { addInteraction, addInteractionMessage, interactionOfView, onInteraction } from './sequenceDiagram'
 
-// The changes of a UML sequence diagram (J107), as the change log keeps them: each a
+// The changes of an interaction (J107), made on any view of it (a sequence diagram, a communication
+// diagram, J112), as the change log keeps them: each a
 // `WorkspaceEvent` (diagram/events.ts), applied and said in words here. Rows and lifelines are
 // counted from 0, as the steps of a flow are.
 
@@ -107,8 +109,9 @@ export function applyInteractionEvent(ws: Workspace, event: InteractionEvent): W
 
 /** A change of a sequence diagram in words, for the change log. */
 export function describeInteractionEvent(before: Workspace, event: InteractionEvent): string {
-  const diagram = `the sequence diagram "${before.views.find((v) => v.id === event.view)?.name ?? viewTitle(before, event.view)}"`
-  const interaction = before.views.find((v) => v.id === event.view)?.interaction
+  const view = before.views.find((v) => v.id === event.view)
+  const diagram = `the ${isCommunicationView(view) ? 'communication' : 'sequence'} diagram "${view?.name ?? viewTitle(before, event.view)}"`
+  const interaction = interactionOfView(before, event.view)
   const rows = interaction ? interactionMessages(interaction) : []
   const row = (id: string) => rows.findIndex((m) => m.id === id) + 1
   const text = (id: string) => rows.find((m) => m.id === id)?.text ?? id

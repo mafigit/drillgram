@@ -119,6 +119,8 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   umlSequence: 'UML',
   umlState: 'UML state',
   umlActivity: 'UML activity',
+  // A lifeline of a communication diagram (J112) is any box, as on the sequence diagram it shares.
+  umlCommunication: 'UML',
 }
 
 /** What each vertex of a state machine is for, in one line, for the shape picker (J105). */

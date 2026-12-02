@@ -1,13 +1,14 @@
-// A UML interaction (UML 2.5.1, ch. 17): what a sequence diagram shows (J107). It is the view's
-// own (`View.interaction`), as a flow is (J13): its lifelines are cards of the view, so a box
-// stays a box; its messages and combined fragments say what happens, top to bottom.
+// A UML interaction (UML 2.5.1, ch. 17): what a sequence diagram (J107) and a communication diagram
+// (J112) show. It is the workspace's, by an id (`Workspace.interactions`, interactions.ts), and a
+// view shows it by naming that id: its lifelines are cards of each such view, so a box stays a
+// box; its messages and combined fragments say what happens, top to bottom.
 //
 // The order of what happens is a tree, as UML has it: the interaction and each operand of a
 // combined fragment hold their fragments in order, a message or a combined fragment. A message's
 // row is its place when the tree is read top down (`interactionMessages`). Activations are not
 // kept: they follow from the messages (`interactionLayout.ts`).
 //
-// Pure: no workspace here. `sequenceDiagram.ts` puts an interaction on a view.
+// Pure: no workspace here. `sequenceDiagram.ts` puts an interaction on its views.
 
 /**
  * The kinds of message (UML's `MessageSort`, as the issue names them): a synchronous call, an
@@ -78,9 +79,9 @@ export interface CombinedFragment {
 export type InteractionFragment = Message | CombinedFragment
 
 /**
- * An interaction: its lifelines left to right, and what happens top to bottom. Addressed by the
- * id of the view that holds it; other drawings of it (a communication diagram, a timing diagram,
- * the `ref` of an interaction overview) read it from there.
+ * An interaction: its lifelines left to right, and what happens top to bottom. Addressed by its id
+ * in the workspace (`Workspace.interactions`); every drawing of it (a sequence diagram, a
+ * communication diagram, later a timing diagram and the node of an interaction overview) names it.
  */
 export interface Interaction {
   lifelines: Lifeline[]

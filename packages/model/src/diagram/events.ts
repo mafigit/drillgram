@@ -59,7 +59,7 @@ import { addDecision, adrName, nextDecisionNumber, editDecision, keptDecisions, 
 import type { DecisionStatus } from './decisions'
 import { applyInteractionEvent, describeInteractionEvent, isInteractionEvent } from '../uml/interactionEvents'
 import type { InteractionEvent } from '../uml/interactionEvents'
-import { importInteraction, keptInteractions } from '../uml/sequenceDiagram'
+import { importInteraction, keptInteractionsAfter, showInteraction } from '../uml/sequenceDiagram'
 
 /**
  * A change to a workspace, as the change log keeps it. Every change the editor makes is one of
@@ -80,8 +80,11 @@ export type WorkspaceEvent =
     }
   /** Cards of a diagram were copied, all in one go; `at` is where each copy is wanted. */
   | { type: 'objectsCopied'; view: string; copies: { object: string; at?: Point }[] }
-  /** One more view of the box `view` is about, starting with that view's cards (`copy`) or empty. */
-  | { type: 'viewAdded'; view: string; name: string; copy: boolean }
+  /**
+   * One more view of the box `view` is about, starting with that view's cards (`copy`) or empty;
+   * with `interaction`, one that shows that interaction as a communication diagram (J112).
+   */
+  | { type: 'viewAdded'; view: string; name: string; copy: boolean; interaction?: string }
   | { type: 'viewRenamed'; view: string; name: string }
   | { type: 'viewRemoved'; view: string }
   /** A flow (J13) of the box `view` is about: a view of its own that tells numbered steps. */
@@ -281,8 +284,8 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
   // Every other change keeps the settings of hints, the key's meanings, the groups of tags and the
   // decisions (J101), which the model's functions do not know; a decision lets go of what is
   // deleted, and a view forgets leaving off a card that is on it after all (J94).
-  // A sequence diagram's lifelines follow its cards (J107).
-  return after === ws ? ws : keptInteractions(keptLeftOff(keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after))))))
+  // The interactions too, and each view of one keeps to its lifelines (J107, J112).
+  return after === ws ? ws : keptInteractionsAfter(ws, keptLeftOff(keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after))))))
 }
 
 /** The workspace with what an entry of the key means (J92); a blank meaning takes it off. */
@@ -307,6 +310,8 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'objectAdded':
       return onView(ws, event.view, (w) => addObject(w, event.view, event.kind, event.name, event.details, event.at, event.size))
     case 'viewAdded':
+      // A communication diagram (J112): a view of an interaction that is there.
+      if (typeof event.interaction === 'string') return onView(ws, event.view, (w) => showInteraction(w, event.view, event.name, event.interaction!))
       return onView(ws, event.view, (w) => addView(w, event.view, event.name, event.copy))
     case 'viewRenamed':
       return renameView(ws, event.view, event.name)
@@ -496,7 +501,7 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     case 'objectAdded':
       return `Added ${KIND[event.kind]} "${event.name.trim()}"`
     case 'viewAdded':
-      return `Added the view "${event.name.trim()}"`
+      return `Added the ${event.interaction === undefined ? 'view' : 'communication diagram'} "${event.name.trim()}"`
     case 'viewRenamed':
       return `Renamed the ${viewWord(event.view)} ${viewName(event.view)} to "${event.name.trim()}"`
     case 'viewRemoved':

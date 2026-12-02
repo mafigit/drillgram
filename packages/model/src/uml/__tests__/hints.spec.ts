@@ -9,6 +9,7 @@ import {
   checkWorkspace,
   connect,
   emptyWorkspace,
+  ensureViewInside,
   hintKey,
   ruleSetsOf,
   setConnectionUml,
@@ -184,6 +185,57 @@ describe('the rule set of UML', () => {
     expect(at({ aggregation: 'composite' })).toEqual([])
     expect(at({ aggregation: 'shared', multiplicity: '1..*' })).toEqual([])
     expect(at({ aggregation: 'composite', multiplicity: '2' })).toHaveLength(1)
+  })
+
+  // UML 3/15 (J104): a use case is a goal of its subject, the box it stands in; an actor takes part
+  // in use cases through associations.
+  it('wants a use case in its subject, and on a use case diagram inside the subject the view is of', () => {
+    let ws = addObject(emptyWorkspace(), L, 'softwareSystem', 'Shop')
+    ws = uml(ws, 'Pay', { metaclass: 'UseCase' })
+    expect(said(ws)).toEqual(["Use Case 'Pay' stands in no box: UML draws a use case inside its subject, the system it is a goal of"])
+    expect(checkWorkspace(ws).find((hint) => hint.ruleSet === 'uml')).toMatchObject({ rule: 'uml.use-case-subject', severity: 'info', element: { kind: 'object', id: 'Pay' } })
+    // Inside "Shop", its subject: nothing to say, on the view inside "Shop" or on any other.
+    ws = ensureViewInside(ws, 'Shop')
+    ws = addObject(ws, 'inside-Shop', 'box', 'Order', { uml: { metaclass: 'UseCase' } })
+    expect(ws.model.objects.find((o) => o.id === 'Order')?.parent).toBe('Shop')
+    expect(spoken(ws)).toEqual(['uml.use-case-subject Pay'])
+    // Drawn on a use case diagram of another subject, it stands outside its own: said on that view.
+    ws = addObject(ws, L, 'softwareSystem', 'Warehouse')
+    const other = { id: 'stock', name: 'Stock', scope: 'Warehouse', notation: 'umlUseCase' as const, positions: { Order: { x: 0, y: 0 } }, connections: [] }
+    const outside = { ...ws, views: [...ws.views, other] }
+    expect(checkWorkspace(outside).filter((hint) => hint.rule === 'uml.use-case-subject' && hint.element.id === 'Order')).toEqual([{
+      ruleSet: 'uml',
+      rule: 'uml.use-case-subject',
+      severity: 'warning',
+      element: { kind: 'object', id: 'Order' },
+      view: 'stock',
+      message: "Use Case 'Order' stands on 'Stock' outside its subject 'Shop': UML draws a use case inside the subject it is a goal of",
+    }])
+    // A view in no use case notation draws what it likes.
+    expect(spoken({ ...ws, views: [...ws.views, { ...other, notation: undefined }] })).toEqual(['uml.use-case-subject Pay'])
+  })
+
+  it('wants an actor associated with a use case, itself or through the actor it specializes', () => {
+    let ws = uml(uml(emptyWorkspace(), 'Clerk', { metaclass: 'Actor' }, 'person'), 'Pay', { metaclass: 'UseCase' })
+    ws = uml(ws, 'Till', CLASS)
+    // A person with no UML data is C4's: UML says nothing of it.
+    ws = addObject(ws, L, 'person', 'Visitor')
+    const actors = (w: Workspace) => checkWorkspace(w).filter((hint) => hint.rule === 'uml.actor-association')
+    expect(actors(ws)).toEqual([{
+      ruleSet: 'uml',
+      rule: 'uml.actor-association',
+      severity: 'info',
+      element: { kind: 'object', id: 'Clerk' },
+      message: "Actor 'Clerk' has no association with a use case: UML's actor takes part in the use cases of its subject through associations",
+    }])
+    // An association with what is no use case does not count; one with a use case, either way round, does.
+    expect(actors(line(ws, 'Clerk', 'Till', { metaclass: 'Association' }))).toHaveLength(1)
+    expect(actors(line(ws, 'Clerk', 'Pay', { metaclass: 'Dependency' }))).toHaveLength(1)
+    expect(actors(line(ws, 'Pay', 'Clerk', { metaclass: 'Association' }))).toEqual([])
+    // An actor that specializes one with an association takes part as it does.
+    ws = line(uml(ws, 'Manager', { metaclass: 'Actor' }, 'person'), 'Clerk', 'Pay', { metaclass: 'Association' })
+    expect(actors(line(ws, 'Manager', 'Clerk', GENERALIZATION))).toEqual([])
+    expect(actors(ws).map((hint) => hint.element.id)).toEqual(['Manager'])
   })
 
   it('can be ignored per rule and element, and switched off, as any rule set', () => {

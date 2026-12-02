@@ -27,19 +27,21 @@ import {
 } from '../uml/xmiWrite'
 import type { XmiContext, XmiMapper, XmiNode, XmiTypeRef } from '../uml/xmiWrite'
 
-// XMI 2.5.1 (OMG formal/15-06-07) of a UML 2.5.1 model, written only (issue #36; the import is
-// #37). A view becomes a `uml:Model` named after its title, whatever its notation: each box a
-// packaged element, each relationship one too or kept by one of its ends.
+// XMI 2.5.1 (OMG formal/15-06-07) of a UML 2.5.1 model, written (issue #36) and read back (#37,
+// uml/xmiRead.ts). A view becomes a `uml:Model` named after its title, whatever its notation: each
+// box a packaged element or kept by the element it stands in, each relationship one too or kept by
+// one of its ends.
 //
 // - What a box or a relationship is in UML is written by a mapping (`XmiMapper`, uml/xmiWrite.ts):
 //   the first of `XMI_MAPPERS` that takes it. `xmiPackageMapper` (uml/xmiPackage.ts) takes a
 //   package, a `uml:Package`, and its «apply» to a profile, the package's `profileApplication`
 //   (J110 with J111). `xmiClassMapper` (uml/xmiClass.ts) takes the
 //   classifiers of a class diagram, their relationships, and any box or relationship that is no UML
-//   element at all, as a `uml:Class` and a `uml:Usage`. `xmiUnmappedMapper` (uml/xmiUnmapped.ts),
-//   last, takes what no slice maps yet (an actor, a use case, a state, a node of an activity; an
-//   include, an extend, a transition, a flow) as a `uml:Class` and a `uml:Dependency`, its metaclass
-//   and parts in Drillgram's extension. A sequence diagram's interaction is not written yet.
+//   element at all, as a `uml:Class` and a `uml:Usage`. Each later slice has its mapping before it
+//   (#37: use cases, state machines, activities, the interaction, components, deployments, objects,
+//   packages' imports). `xmiUnmappedMapper` (uml/xmiUnmapped.ts), last, takes what a mapping has no
+//   place for (a use case with operations, a connector between two boxes' ports) as a `uml:Class`
+//   and a `uml:Dependency`, its metaclass and parts in Drillgram's extension.
 // - Everything else is written here, alike for every mapping:
 //   - C4's kinds are stereotypes of a profile `C4` in the file (`C4_STEREOTYPES`), applied to the
 //     box, with its technology, `external` and instances as tags; a relationship's technology is a
@@ -62,7 +64,7 @@ import type { XmiContext, XmiMapper, XmiNode, XmiTypeRef } from '../uml/xmiWrite
 
 /**
  * The mappings, each of a part of UML; the first that takes a box or a relationship writes it. The
- * last writes what no slice maps yet (an actor, a state, a flow), keeping its metaclass.
+ * last writes what a mapping has no place for, keeping its metaclass.
  */
 export const XMI_MAPPERS: readonly XmiMapper[] = [
   xmiPackageMapper,

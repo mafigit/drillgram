@@ -238,6 +238,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
     it; try a port on a port; join "orders" to "api" by an assembly connector "IOrders"; read the
     diagram, move "Checkout" and export PlantUML. Open "Checkout": add the part "engine : Engine
     [1]" with the port "shaft", place "orders" there and delegate it to "shaft"; export PlantUML.
+30. Through MCP, import as XMI the made-up file of Enterprise Architect of J114 into an empty
+    workspace (`import_diagram`, format `xmi`); read the diagram; import `<nothing/>` as XMI.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -338,6 +340,12 @@ answers with the box's stereotypes, tagged values and the profile's hints about 
 is no Integer); the card shows `table = orders` and `rows = 12`; a box that is no UML element is
 refused. `read_workspace` lists the profiles; the XMI is valid, "Order" an instance of "Entity"
 with both values.
+
+An agent's import of XMI (J114, issue #37) is a person's: the classes and use cases come in where
+the file's diagram had them, the diagram it reads is a UML class diagram with "Customer" a class
+«entity», and the answer's `report` says "6 elements and 3 relationships read, laid out as in the
+file. 1 diagram skipped: timing not supported. 1 InformationFlow skipped: not supported." What is
+no XMI is refused in words ("no UML model").
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -3013,3 +3021,27 @@ its fifth message, asynchronous. Deleting "new" there leaves the communication d
 lines, "1.1: confirmed / 1.2: refused". After the reload both views are as they were. PlantUML
 writes the diagram as boxes and numbered links: `title sd Checkout links`, `actor Customer`,
 `Customer --> Shop : 1: placeOrder() / 2: track()`.
+
+## J114 A UML model from XMI
+
+Test: `apps/web/e2e/j114-uml-xmi-import.spec.ts`
+
+1. Open the app and import as Mermaid a class diagram (J108's without "Invoice" and the
+   dependency); export it as XMI.
+2. Make the workspace "From XMI" in the workspace menu; in "Import", pick "XMI", paste the file and
+   press "Import diagram"; close the report; export as XMI again.
+3. Make the workspace "From EA"; import as XMI a made-up file of Enterprise Architect
+   (`packages/model/src/uml/testing/xmiFlavours.ts`: XMI 2.1, its classes, an actor, use cases, a
+   stereotype of its profile, an information flow, its diagrams with their geometry and a timing
+   diagram); close the report.
+4. Import `<nothing/>` as XMI.
+
+Expected: in the empty workspace the class diagram comes back as it was: its five classifiers
+with their features, its four relationships, the notation "UML class diagram"; a dialog
+"Imported from XMI" says "5 elements and 4 relationships read." The XMI exported again is the
+same file, byte for byte. Enterprise Architect's file is read as far as Drillgram has the same
+(issue #37): its package around all is unwrapped, "Customer", "Order" and "Party" stand where its
+diagram had them ("Order" right of "Customer", "Party" under it), "Customer" has `-email: String`,
+and the report says "6 elements and 3 relationships read, laid out as in the file. 1 diagram
+skipped: timing not supported. 1 InformationFlow skipped: not supported." What is no XMI is said at
+the field ("no UML model") and nothing comes in.

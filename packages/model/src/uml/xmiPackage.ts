@@ -11,7 +11,8 @@ import type { XmiMapper, XmiNode } from './xmiWrite'
 //   what no slice maps yet, which writes it as a class and loses nothing.
 // - An «apply» from what is no package, or to a box that is not written as a profile, stays a
 //   dependency with its metaclass kept (`xmiUnmappedMapper`).
-// - What a package holds stays where it is in the model: its boxes are not nested in it yet.
+// - What a package holds is nested in it (#37: `nestInPackages`, uml/xmiPackageImport.ts), and its
+//   imports and merges are its own.
 
 /** A package's own box: one without features, which a `uml:Package` has no place for. */
 const isPlainPackage = (uml: { metaclass: string; attributes?: unknown[]; operations?: unknown[]; literals?: unknown[] } | undefined) =>

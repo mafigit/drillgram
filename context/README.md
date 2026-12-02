@@ -370,6 +370,17 @@ Project started 2026-11-03.
   added, changed or deleted in either view is in both. A workspace saved before loads with the
   interaction moved off its view. PlantUML writes boxes and numbered links. Agents: `create_view`
   with an `interaction_id`; `read_diagram` gives each message's `nested_number`.
+- UML in XMI, both ways (J108, J114, 2026-12-02; UML 11/15 and 12/15, issues #36 and #37): each
+  diagram's boxes and lines are written as UML has them (an actor, a use case with its subject, a
+  state machine, an activity with its lanes, a sequence diagram's interaction, a component with its
+  ports, parts and connectors, nodes, artifacts, objects with their slots and links, what stands in
+  a package nested in it); what UML has no place for is kept in Drillgram's extension. "Import",
+  "XMI" reads a file back: Drillgram's own comes back equal (exported again it is the same file),
+  another tool's (Enterprise Architect's XMI 2.1, MagicDraw/Cameo's and Papyrus's XMI 2.5) as far
+  as Drillgram has the same, laid out as in the file when it has a layout (UMLDI, Enterprise
+  Architect's diagrams), and a dialog says what was read and what skipped ("1 diagram skipped:
+  timing not supported"). Agents: `import_diagram` with `xmi`, answered with the report. Not yet:
+  UMLDI written by the export; a constraint is read as a note until OCL (UML 10/15).
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that
@@ -786,7 +797,7 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102 and J104 to J112 are real tests. J6,
+- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102 and J104 to J112 and J114 are real tests. J6,
   J8, J10, J14 and J16 are still `test.fixme`; J103 has no catalogue entry and no test yet.
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace

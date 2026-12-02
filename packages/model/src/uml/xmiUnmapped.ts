@@ -1,9 +1,10 @@
 import { xmiClassifier, xmiEndsKept } from './xmiClass'
 import type { XmiMapper, XmiNode } from './xmiWrite'
 
-// What no mapping of a UML slice writes yet, in XMI 2.5.1 (issue #36): the boxes and connections of
-// the diagrams that came after the class diagram (an actor, a use case, a state, a node of an
-// activity; an include, an extend, a transition, a flow) until each slice brings its own mapping.
+// What no mapping of a UML slice writes, in XMI 2.5.1 (issue #36; since #37 each slice has its
+// mapping): a box or a connection with what its mapping has no place for (a use case with
+// operations, a state with attributes, a port of a box that owns none, a connector between ports of
+// two boxes, a transition with ends), written whole so that the import gets it back.
 //
 // - A box is a `uml:Class` with its features, as the class diagram writes one.
 // - A connection is a `uml:Dependency` from its source to its target, its label its name.
@@ -13,7 +14,7 @@ import type { XmiMapper, XmiNode } from './xmiWrite'
 //   connector's kind, the ends) are in Drillgram's extension, so that the import (#37) gets the
 //   same diagram back. Its stereotypes are applied as any box's.
 //
-// It comes last in `XMI_MAPPERS`: a slice's own mapping, before it, takes its metaclasses first.
+// It comes last in `XMI_MAPPERS`: a slice's own mapping, before it, takes what it can write whole first.
 
 /** Every box and connection with `uml` data that no mapping before this one takes. */
 export const xmiUnmappedMapper: XmiMapper = {

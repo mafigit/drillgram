@@ -51,12 +51,13 @@ the third (J104) the use case diagram.
   too. It writes a view whose notation has a writer in `PLANTUML_WRITERS` and refuses any other in
   words. The export menu offers it for such a view only (`plantumlWrites`), `export_diagram`
   takes `plantuml`.
-- **XMI is written per metaclass, for any view.** `xmiFormat` (`diagram/xmi.ts`, issue #36) is a
-  `DiagramWriter` too, written only (the import is #37): any view but a flow becomes a `uml:Model`
-  of XMI 2.5.1. Each box and relationship goes to the first mapping of `XMI_MAPPERS` that takes
-  it; what is alike for all (C4's kinds as stereotypes of the profile C4 in the file, a box's
-  stereotypes, its description, the ids, what only Drillgram reads back in `xmi:Extension`) is
-  `diagram/xmi.ts`'s. Nothing is lost: the import must give back the same `Diagram`.
+- **XMI is written per metaclass, for any view, and read back.** `xmiFormat` (`diagram/xmi.ts`,
+  issues #36 and #37) is a `DiagramFormat`: any view but a flow becomes a `uml:Model` of XMI 2.5.1.
+  Each box and relationship goes to the first mapping of `XMI_MAPPERS` that takes it; what is alike
+  for all (C4's kinds as stereotypes of the profile C4 in the file, a box's stereotypes, its
+  description, the ids, what only Drillgram reads back in `xmi:Extension`) is `diagram/xmi.ts`'s.
+  Nothing is lost: `parse` gives back the same `Diagram` (`uml/xmiRead.ts`), and reads other
+  tools' XMI as far as Drillgram has the same, with a report of what it left out.
 - **Valid by a structural check, not OMG's files.** OMG's machine-readable files (UML.xmi,
   XMI.xsd) are under OMG's own terms, on no list of ours ([licences.md](licences.md)), so none is
   in the repository. `uml/testing/xmiSchema.ts` (`xmiProblems`) checks a file against the rules of
@@ -164,14 +165,19 @@ drawn; the metamodel keeps it on the other member end, so the XMI export moves i
 | What a mapping is given and gives (`XmiMapper`, `XmiContext`, `XmiNode`), the XML, multiplicities, ids | `uml/xmiWrite.ts` |
 | The class diagram's mapping: classifiers, features, relationships, and what is no UML element | `uml/xmiClass.ts` |
 | A package as a `uml:Package`, with the profile applications of its «apply» lines | `uml/xmiPackage.ts` |
-| What no slice maps yet, as a class or a dependency with its metaclass kept | `uml/xmiUnmapped.ts` |
+| Each later diagram's mapping: actors and use cases, includes and extends; a state machine; an activity; a sequence diagram's interaction; components, ports, parts and connectors; nodes, artifacts and their lines; objects and links; packages' imports and merges and what stands in a package | `uml/xmiUseCase.ts`, `xmiState.ts`, `xmiActivity.ts`, `xmiInteraction.ts`, `xmiStructure.ts`, `xmiDeployment.ts`, `xmiObject.ts`, `xmiPackageImport.ts` |
+| What a mapping asks of a box or a line before it takes it (`hasOnly`, `connectionHasOnly`) | `uml/xmiParts.ts` |
+| What a mapping has no place for, as a class or a dependency with its metaclass kept | `uml/xmiUnmapped.ts` |
+| Reading: Drillgram's own file exactly, other tools' as far as it goes, the report (`readXmiDiagram`, `XmiReport`, `xmiReportText`) | `uml/xmiRead.ts` |
+| The file as a tree whatever its namespaces; an interaction read; the layout (UMLDI, Enterprise Architect's diagrams) | `uml/xmiDom.ts`, `uml/xmiReadInteraction.ts`, `uml/xmiReadLayout.ts` |
+| Tool files made up for the tests (Enterprise Architect, Papyrus, MagicDraw), the diagrams of each slice | `uml/testing/xmiFlavours.ts`, `uml/testing/xmiDiagrams.ts` |
 | The structural check of a file, for the tests (`xmiProblems`, `readXmi`) | `uml/testing/xmiSchema.ts` |
 | The profiles: `uml:Profile`s, their stereotypes and extensions, the instances of a stereotype with their tagged values (`planProfiles`) | `uml/xmiProfile.ts` |
 
-How the file is made, so that #37 reads it back:
+How the file is made, so that it reads back (#37):
 
 - **Ids stay.** A box's is its id; a relationship's its ends', `Customer.to.Order` (`.2` for the
-  second between the same two); a feature's its box's and its place, `Order.attribute.2`,
+  second between the same two): the import reads the ends from it; a feature's its box's and its place, `Order.attribute.2`,
   `Order.operation.1.parameter.1`, `.return`, `.lower`, `.upper`; what the file needs besides has
   a `-`, which none of those can have (`drillgram-model`, `drillgram-C4-Container`).
 - **C4 in UML.** A box that is no UML element is a `uml:Class`; a relationship that is none a
@@ -184,28 +190,44 @@ How the file is made, so that #37 reads it back:
 - **Types.** A feature's type is the box of that name, else UML's primitive type, else a
   `uml:PrimitiveType` of its own in the package `Types` (`role="types"`).
 - **Drillgram's extension** (`<xmi:Extension extender="Drillgram"><drillgram …/>`, version 1),
-  on the element it is about: of the model, the level, the notation and the order of the
-  relationships (a generalization stands in its class); of a box, `uml="none"`, its shape, fill,
-  columns, `inside`, `attachedTo`; of a relationship, `uml="none"`, colour and line, the label of
+  on the element it is about: of the model, the level, the notation, the boxes and the
+  relationships in their order (a generalization stands in its class) and the frames of the view
+  whole (`frame`); of a box, `uml="none"`, its shape, fill,
+  columns, `inside`, `region`, `attachedTo`, the name as given where its node says another (a stereotype's
+  made an XML name); of a relationship, `uml="none"`, colour and line, the label of
   a generalization (it has no name), the ends of what is no association; of a feature or an end, a
   multiplicity whose bounds print otherwise (`1..1`) or that has none (`many`), an end said not
-  navigable; the frame and the box around it, `role` and `members`. The title is the model's name.
+  navigable; the frame and the box around it, `role` and `members` (a frame is written as its box is
+  in UML: `Boundary.uml`, which `diagramOfView` gives it). The title is the model's name.
 - **A package** is a `uml:Package` (`xmiPackageMapper`, `uml/xmiPackage.ts`, first in
-  `XMI_MAPPERS`), and its «apply» to a profile its `profileApplication`; what it holds is not
-  nested in it yet. One with features, or one an association, a generalization or a realization
+  `XMI_MAPPERS`), and its «apply» to a profile its `profileApplication`; what stands in it (`inside`,
+  or a member of the frame of the view opened inside it) is its packaged element
+  (`nestInPackages`), its imports and merges are its own (`xmiPackageImportMapper`). One with features, or one an association, a generalization or a realization
   touches (they join classifiers), is what no slice maps yet. A mapping is given the context when
   asked whether it takes a box or a line (`takesElement`, `takesRelationship`).
-- **What no slice maps yet** (an actor, a use case, a state, a node of an activity, a component, a
-  port, a part, a node, an artifact, an object; an include, an extend, a transition, a
-  flow, a connector, a manifestation, a deployment, an import, a merge, a link) is written by
-  `xmiUnmappedMapper` (`uml/xmiUnmapped.ts`), last in `XMI_MAPPERS`: a box as a `uml:Class` with
-  its features, a connection as a `uml:Dependency`, the metaclass and its parts (`kind`, `type`,
-  `multiplicity`, `classifier`, `extensionPoint`, `trigger`, `guard`, `effect`, `interrupting`,
-  `visibility`, `association`, the ends; an object's slots as `slot` elements) in Drillgram's
-  extension. So no view makes the export fail, and nothing is lost.
-- **Not yet:** UMLDI (the layout of `View.positions`, behind a switch), the diagrams of the later
-  slices each with its mapping (a `uml:UseCase`, a `uml:StateMachine`, a `uml:Activity`), and a
-  sequence diagram's interaction: its lifelines' boxes are written, its messages are not.
+- **Each slice's mapping** (#37) writes its boxes and lines as UML has them: a `uml:Actor` and a
+  `uml:UseCase` with its `subject` (the box it stands in), an include and an extend in their source,
+  the extension point a `uml:ExtensionPoint`; one `uml:StateMachine` with its region, vertices,
+  composite states' regions by name, entry and exit points as connection points, transitions with
+  a `uml:Trigger` of a `uml:AnyReceiveEvent`, a guard it owns (`ownedRule`), an effect; one
+  `uml:Activity` with its nodes (an action a `uml:OpaqueAction`, an object node a
+  `uml:CentralBufferNode`), flows, partitions and interruptible regions (`interruptingEdge`); the
+  diagram's `uml:Interaction` with lifelines representing its properties, messages of their sort
+  between occurrences, combined fragments, `ref` a `uml:InteractionUse`; a `uml:Component`, ports
+  and parts owned by their box, a connector owned by the box of both ends (its kind, derived in
+  UML, kept); nodes nested, a manifestation in its artifact, a deployment in its node, a
+  communication path; an object with its classifier and slots (`definingFeature`, the value an
+  opaque expression as written), a link an instance of its association with a slot per end.
+- **What a mapping has no place for** (a use case with operations, a state with attributes, a port
+  of a box that owns none, a connector between ports of two boxes, an association of a port, a link
+  of no association; any part a line's metaclass has not) is written by `xmiUnmappedMapper`
+  (`uml/xmiUnmapped.ts`), last in `XMI_MAPPERS`: a box as a `uml:Class` with its features, a
+  connection as a `uml:Dependency`, the metaclass and its parts in Drillgram's extension. A mapping
+  asks `hasOnly`/`connectionHasOnly` (`uml/xmiParts.ts`) before it takes a box or a line. So no view
+  makes the export fail, and nothing is lost.
+- **Not yet:** UMLDI written (the layout of `View.positions`, behind a switch): the import reads
+  it, the export does not write it yet. A connector between ports of two boxes as parts with
+  `partWithPort`.
 
 ## An XMI mapping for a new diagram
 
@@ -219,11 +241,49 @@ writes them in XMI so:
    ends gives that end's id as `owner`. A node can hold a whole behaviour (a `uml:StateMachine`
    with its region) with the boxes' nodes inside it. Features' types come from `context.typeOf`.
 2. One line in `XMI_MAPPERS`, before the class diagram's mapping, which takes what has no UML data.
+   It takes a box or a line only when it writes all of it (`hasOnly`, `uml/xmiParts.ts`).
 3. Its metaclasses and their properties in `uml/testing/xmiSchema.ts` (`METACLASSES`), from UML
    2.5.1, with a test there that the check finds a mistake in them.
-4. Its tests: its boxes and relationships in `diagram/__tests__/xmi.spec.ts` (or a spec beside it),
-   valid by `xmiProblems`, and what UML has no place for in Drillgram's extension; the property
-   test there gets its metaclasses.
+4. Its tests: its boxes and relationships in `diagram/__tests__/xmiMappings.spec.ts` (a diagram of
+   it in `uml/testing/xmiDiagrams.ts`), valid by `xmiProblems`, and what UML has no place for in
+   Drillgram's extension; the property tests (valid in `xmi.spec.ts`, read back equal in
+   `xmiImport.spec.ts`) get its metaclasses.
+5. Its reading (`uml/xmiRead.ts`): a metaclass it writes otherwise than Drillgram names it in
+   `READ_AS`; for other tools' files its metaclasses in `BOX_METACLASSES` or
+   `RELATIONSHIP_METACLASSES`, and how a line finds its ends there.
+
+## Reading XMI (#37, J114)
+
+`readXmiDiagram(text, { interaction })` (`uml/xmiRead.ts`) gives the `Diagram`, the places of its
+boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gives the diagram.
+
+- **Drillgram's own file** (its model says so in Drillgram's extension) comes back equal: the
+  boxes and relationships the model's extension names, in their order, each from what UML says of
+  it and what Drillgram kept, a relationship's ends from its id, the frames whole. Not read back:
+  `Diagram.profiles` (written only; the workspace's profiles are read off its boxes).
+- **Other tools' files**, XMI 2.1 or 2.5 (`uml/xmiDom.ts` knows XMI's and UML's namespaces by their
+  form, Eclipse's too, and a model at the root without `xmi:XMI`): every element of a metaclass
+  Drillgram has is a box in the box around it (a package, a component, a state's region; a port is
+  stuck on its box, a part composite of no association stands in it); a package around all is
+  unwrapped. Each relationship between two boxes is a relationship (an association's ends by their
+  types, Enterprise Architect's destination-first order turned; a pin's flow is its action's).
+  Types and references as attributes, `xmi:idref` children or `href`s; Enterprise Architect's own
+  types (`EAJava_String`) by their name; an unlimited bound `-1` is `*`.
+- **Read otherwise, and said:** a junction as a choice, a constraint of a box (`ownedRule`) as a note
+  stuck on it, until OCL (UML 10/15) keeps constraints, a device as a node «device». **Skipped, and
+  said:** an element of a metaclass Drillgram has not ("1 InformationFlow skipped: not supported"),
+  a relationship whose end is no box read, an association of more than two ends, a diagram of a
+  kind Drillgram has not ("1 diagram skipped: timing not supported"), an interaction outside a
+  sequence diagram.
+- **Layout:** UMLDI's shapes (`umldi:UMLShape`, `dc:Bounds`) when the file has them, else
+  Enterprise Architect's diagram geometry (`xmiReadLayout.ts`): the first diagram that shows a box
+  places it. The editor puts each card there, spread until none lies on another, those without a
+  place in a row under them; a file without layout is arranged by the layout engine. The file is
+  read in a worker (`apps/web` `workers/xmi.worker.ts`), as "Arrange" runs.
+- **An interaction** (`interaction: true`, which the editor asks when a sequence diagram is open):
+  the file's first, its lifelines boxes of their names, its messages in the order of their sending
+  occurrences, its combined fragments and interaction uses.
+- **MCP:** `import_diagram` with the format `xmi` answers with `report`.
 
 ## UML's rules as hints
 
@@ -428,10 +488,10 @@ as sticky notes are stuck on cards.
   `rectangle` blocks with their `port`s, the frame a `component` around its parts with its own
   ports, lollipops `() IOrders` joined with `--` and `--(`, an assembly `provider -0)- requirer`.
   Checked with PlantUML 1.2025.4.
-- **XMI**: a component, a port, a part and a connector are written by `xmiUnmappedMapper` until a
-  slice maps them (a `uml:Component` with `ownedAttribute`s of `uml:Port`, `uml:Connector`s); the
-  type, the multiplicity, the interfaces (by `xmiClassifier`, also a class's) and a connector's kind
-  are in Drillgram's extension.
+- **XMI** (#37): a `uml:Component`, its ports (`uml:Port`) and parts (`uml:Property`, composite)
+  owned by their box with their type and multiplicity, a connector owned by the box of both its
+  ends (`xmiStructure.ts`); the interfaces provided and required and a connector's kind are in
+  Drillgram's extension.
 - **Not yet:** the view inside a component drawing the component's own ports on its frame; a
   component's ports coming along when it is placed on another view (place them as any box; they
   stick there by themselves); hints (a port on a box that is no classifier, an assembly between
@@ -490,8 +550,8 @@ layer: metaclasses in the tables, nothing new in the box model.
   `package` for a component diagram, and then no class), an object diagram (`object "order1 :
   Order" as order1 { total = 42 }`). Checked with PlantUML 1.2025.4.
 - **Not yet**: hints (an object of no class, a slot of no attribute, a link of no association);
-  XMI mappings of their own (`uml:Node`, `uml:InstanceSpecification` with `uml:Slot`; a package is
-  a `uml:Package`, above, but what it holds is not nested in it); `«device»`.
+  `«device»` (the import reads a `uml:Device` as a node «device»). XMI (#37): `xmiDeployment.ts`,
+  `xmiObject.ts`, `xmiPackageImport.ts`, above.
 
 ## The profile diagram (J111)
 
@@ -548,6 +608,8 @@ the import, or itself, an id of the file: every view gives a valid file. An «ap
 to a profile is the package's `profileApplication`, where UML keeps it (`uml/xmiPackage.ts`: the
 package a `uml:Package`), and a stereotype of Package applies to a package by `base_Package`; an
 «apply» from any other box is written as what no slice maps yet (a dependency, its metaclass
-kept). A stereotype that extends a metaclass a slice has not mapped yet (a component, a port, a
-node: written as a `uml:Class`) is written as a free one there, its values in Drillgram's
-extension: valid, and nothing lost, until that slice's mapping writes the box as what it is.
+kept). A stereotype applies by the `base_` of the metaclass the box is written as (a component, a
+port, a node, a use case: #37); one applied where it does not extend what the box is written as (a
+box left to the mapping of what no slice maps, a `uml:Class`) is written as a free one, its values
+in Drillgram's extension. A profile box or a metaclass box with more than its name and stereotypes
+is written as the mappings write any box.

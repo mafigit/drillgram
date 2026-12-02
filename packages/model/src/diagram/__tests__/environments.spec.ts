@@ -245,7 +245,7 @@ describe('a deployment diagram written as Mermaid', () => {
     expect(text).toBe(
       [
         'C4Deployment',
-        '  title Overview: Live',
+        '  title Deployment View: Overview - Live',
         '  Deployment_Node(AmazonWebServices, "Amazon Web Services", "AWS") {',
         '    Deployment_Node(Fargate, "Fargate", "AWS Fargate") {',
         '      Container(Backend, "Backend", "Java")',

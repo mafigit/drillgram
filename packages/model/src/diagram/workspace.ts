@@ -2667,7 +2667,7 @@ export function deploymentDiagramOfView(ws: Workspace, viewId: string): Diagram 
       }
     }
   }
-  return { level: 'deployment', title: viewTitle(ws, viewId), elements, relationships }
+  return { level: 'deployment', title: diagramTitle(ws, viewId), elements, relationships }
 }
 
 /** Whether a diagram brought in is C4's deployment diagram: its nodes nest, and what is deployed in them is an instance (J91). */

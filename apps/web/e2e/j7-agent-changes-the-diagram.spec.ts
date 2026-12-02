@@ -204,6 +204,12 @@ test('J7 An agent reuses boxes, exports images and removes diagram content', asy
     expect(await call('read_diagram')).toMatchObject({ boxes: [] })
 
     const shop = await call('add_box', { name: 'Shop' })
+    // Into a workspace that has something, an example comes onto the visible diagram (J90).
+    await call('load_example', { example: 'aws-serverless' })
+    await expect(editor.element('Orders function')).toBeVisible()
+    await expect(editor.element('Shop')).toBeVisible()
+    await call('move_history', { action: 'undo' })
+    await expect(editor.element('Orders function')).toHaveCount(0)
     const bank = await call('add_box', { name: 'Bank' })
     expect(await call('search_icons', { query: 'postgres' })).toMatchObject({
       icons: expect.arrayContaining([expect.objectContaining({ name: 'postgresql' })]),

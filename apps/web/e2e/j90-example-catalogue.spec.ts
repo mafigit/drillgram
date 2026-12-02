@@ -69,52 +69,76 @@ test('J90 The catalogue offers whole sets of C4, AWS and Google Cloud; one comes
   expect(consoleErrors).toEqual([])
 })
 
-test('J90 An example comes into a workspace of its own when the open one has something', async ({ page, editor, consoleErrors }) => {
+test('J90 An example comes onto the open view, beside what is there, as one change', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   const workspace = editor.workspace
   await editor.addElement('Software System', 'Online Shop')
 
   let catalogue = await openCatalogue(page)
+  await expect(catalogue).toContainText('comes onto this diagram, beside what is there')
   await catalogue.getByRole('button', { name: 'Add Web app on Cloud Run' }).click()
   await expect(catalogue).toHaveCount(0)
-  await expect(workspace).toContainText('Web app on Cloud Run (Google Cloud)')
+  // The same workspace and the same view: what was there stays, the example stands beside it.
+  await expect(workspace).toContainText('My workspace')
+  await expect(editor.title).toHaveText('Overview')
+  await expect(editor.element('Online Shop')).toBeVisible()
   await expect(editor.element('Cloud Run web')).toBeVisible()
-  await expect(editor.element('Online Shop')).toHaveCount(0)
   for (const frame of ['shop-prod', 'europe-west3', 'shop-vpc', 'private-subnet']) await expect(editor.group(frame)).toBeVisible()
+  const shop = await editor.element('Online Shop').boundingBox()
+  const run = await editor.element('Cloud Run web').boundingBox()
+  expect(run!.x).toBeGreaterThan(shop!.x + shop!.width)
   await expect.poll(async () => editor.outOfSight([...(await editor.groups.all()), ...(await editor.cards.all())], over(page, editor))).toEqual([])
+  // Its flow comes along.
+  await expect(editor.views).toHaveText(['Structure', 'Page request'])
   await page.reload()
-  await expect(workspace).toContainText('Web app on Cloud Run (Google Cloud)')
+  await expect(editor.element('Online Shop')).toBeVisible()
   await expect(editor.element('Cloud Run web')).toBeVisible()
 
-  // Once more: another workspace, with a name of its own.
+  // Once more: a second copy beside the first, its frames and its flow named apart.
   catalogue = await openCatalogue(page)
   await catalogue.getByRole('button', { name: 'Add Web app on Cloud Run' }).click()
-  await expect(workspace).toContainText('Web app on Cloud Run (Google Cloud) 2')
-  await expect(editor.element('Cloud Run web')).toBeVisible()
+  await expect(catalogue).toHaveCount(0)
+  await expect(editor.element('Cloud Run web')).toHaveCount(2)
+  await expect(editor.group('shop-vpc 2')).toBeVisible()
+  await expect(editor.views).toHaveText(['Structure', 'Page request', 'Page request 2'])
 
-  // The workspace that was open keeps what it had.
-  await workspace.click()
-  await page.getByRole('menuitemradio', { name: 'My workspace' }).click()
-  await expect(workspace).toContainText('My workspace')
-  await expect(editor.element('Online Shop')).toBeVisible()
+  // Each was one change: undo takes them back, one after the other; what was there stays.
+  await editor.undo()
+  await expect(editor.element('Cloud Run web')).toHaveCount(1)
+  await editor.undo()
   await expect(editor.element('Cloud Run web')).toHaveCount(0)
+  await expect(editor.element('Online Shop')).toBeVisible()
+  await expect(editor.views).toHaveText(['Structure'])
+  expect(consoleErrors).toEqual([])
+})
+
+test('J90 An example goes onto no flow', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Browse examples' }).click()
+  await page.getByRole('dialog', { name: 'Examples' }).getByRole('button', { name: 'Add Serverless API' }).click()
+  await editor.views.filter({ hasText: 'Place an order' }).click()
+  await expect(editor.flowSteps.first()).toBeVisible()
+  const catalogue = await openCatalogue(page)
+  await catalogue.getByRole('button', { name: 'Add Data lake' }).click()
+  await expect(editor.errors.first()).toContainText('a flow shows its steps')
+  await expect(editor.element('Kinesis stream')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
 
 test('J90 Every example opens whole on the screen', async ({ page, editor, consoleErrors, browserName }) => {
   test.slow(browserName === 'webkit', 'Every example of the catalogue opened in turn: more than 30 seconds in WebKit on a CI runner.')
   await editor.open()
-  const workspace = editor.workspace
-  for (const [group, examples] of CATALOGUE) {
+  for (const [, examples] of CATALOGUE) {
     for (const name of examples) {
       const catalogue = await openCatalogue(page)
       await catalogue.getByRole('button', { name: `Add ${name}` }).click()
       await expect(catalogue).toHaveCount(0)
-      // The first comes into the empty workspace, each after it into one of its own.
-      if (name !== 'Bookshop') await expect(workspace).toContainText(`${name} (${group})`)
       await expect(editor.cards.first()).toBeVisible()
       await expect.poll(async () => editor.outOfSight([...(await editor.groups.all()), ...(await editor.cards.all())], over(page, editor)), name).toEqual([])
       await expect(editor.boundaryConnectors, name).toHaveCount(0)
+      // Each into the empty workspace: undo takes it out again.
+      await editor.undo()
+      await expect(editor.cards).toHaveCount(0)
     }
   }
   expect(consoleErrors).toEqual([])

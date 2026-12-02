@@ -2423,11 +2423,16 @@ export function diagramTitle(ws: Workspace, viewId: string): string {
 
 /**
  * The scope a typed title names after its type: the box (or the Overview), then the view's name
- * after a dash. A System Context view's is its box alone (J95), as the book titles one.
+ * after a dash. A System Context view's is its box alone (J95), as the book titles one; a
+ * Component diagram's names the box its container stands in first, as the book does ("Internet
+ * Banking System - API Application").
  */
 function diagramScope(ws: Workspace, view: View): string {
-  if (view.context !== undefined) return ws.model.objects.find((o) => o.id === view.context)?.name ?? ''
-  const about = view.scope === undefined ? OVERVIEW : (ws.model.objects.find((o) => o.id === view.scope)?.name ?? '')
+  const named = (id: string | undefined) => ws.model.objects.find((o) => o.id === id)
+  if (view.context !== undefined) return named(view.context)?.name ?? ''
+  const scope = named(view.scope)
+  const around = scope?.kind === 'container' ? named(scope.parent) : undefined
+  const about = view.scope === undefined ? OVERVIEW : `${around ? `${around.name} - ` : ''}${scope?.name ?? ''}`
   return view.name === undefined ? about : `${about} - ${view.name}`
 }
 

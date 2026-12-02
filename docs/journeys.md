@@ -2300,7 +2300,8 @@ Test: `apps/web/e2e/j93-title-says-type-and-scope.spec.ts`
 Expected: C4 titles a diagram with its type and its scope. The model keeps no diagram types
 (docs/agents/c4.md): the type is read off what a view shows (`viewType`). The Overview is a
 "System Landscape View: Overview"; inside a software system a "Container View: Online Shop",
-inside a container a "Component View: Web App", inside a component a "Code View: Orders"; a flow
+inside a container a "Component View: Online Shop - Web App" (its system first, as the book
+names "Internet Banking System - API Application"), inside a component a "Code View: Orders"; a flow
 is a "Dynamic View: Online Shop - Place an order"; the System Context view of a box (J95) a
 "System Context View: Online Shop", its box alone, its tab "Online Shop: System Context"; a view whose cards are deployment nodes, and
 the view inside a deployment node, a "Deployment View: Overview - Live" and "Deployment View:

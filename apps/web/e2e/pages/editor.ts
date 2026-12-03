@@ -708,6 +708,7 @@ export class DiagramEditor {
   async addPort(box: string, name: string, port: { type?: string; provided?: string; required?: string } = {}): Promise<Locator> {
     await this.cardAction(box, 'Add port')
     const form = this.page.getByRole('form', { name: 'New box' })
+    await this.expectCursorStaysIn(form.getByRole('textbox', { name: 'Title' }))
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
     if (port.type !== undefined) await form.getByRole('textbox', { name: 'Type', exact: true }).fill(port.type)
     if (port.provided !== undefined) await form.getByRole('textbox', { name: 'Provided interfaces' }).fill(port.provided)
@@ -1165,6 +1166,7 @@ export class DiagramEditor {
   async tag(element: string, group: string, tag: string): Promise<void> {
     await this.cardAction(element, 'Tags')
     const form = this.page.getByRole('form', { name: `Tags of ${element}` })
+    await this.expectCursorStaysIn(form.getByRole('combobox', { name: 'Tag group' }))
     await form.getByRole('combobox', { name: 'Tag group' }).fill(group)
     await form.getByRole('combobox', { name: 'Tag name' }).fill(tag)
     await this.page.keyboard.press('Enter')

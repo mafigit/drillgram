@@ -665,14 +665,15 @@ export class DiagramEditor {
 
   /**
    * Add a shape of a UML library by the words the library gives it (J110): a "Node" from "UML
-   * deployment", a "Package" from "UML".
+   * deployment", a "Package" from "UML"; `stereotypes` typed as the form takes them ("device").
    */
-  async addUmlShape(library: string, label: string, name: string): Promise<Locator> {
+  async addUmlShape(library: string, label: string, name: string, details: { stereotypes?: string } = {}): Promise<Locator> {
     await this.page.getByRole('button', { name: 'Add shape' }).click()
     await this.page.getByRole('tab', { name: library, exact: true }).click()
     await this.page.getByRole('button', { name: `Add ${label}`, exact: true }).click()
     const form = this.page.getByRole('form', { name: /^New / })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    if (details.stereotypes !== undefined) await form.getByRole('textbox', { name: 'Stereotypes' }).fill(details.stereotypes)
     await form.getByRole('button', { name: 'Add', exact: true }).click()
     return this.element(name)
   }
@@ -1064,7 +1065,7 @@ export class DiagramEditor {
 
   /** The magnifier on an element's card that opens it. */
   openButton(name: string): Locator {
-    return this.element(name).getByRole('button', { name: 'Open' })
+    return this.element(name).getByRole('button', { name: 'Open', exact: true })
   }
 
   /** Go back up by clicking a breadcrumb entry: "Overview", a system's name or "Containers". */

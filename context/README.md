@@ -249,7 +249,8 @@ Project started 2026-11-03.
   "Hints" with one line each (a press opens the view and selects the card, or opens the line's
   label), "Ignore here" per element (and view), a switch per rule set. Both are events
   (`hintIgnored`, `hintsSwitched`) kept in `Workspace.hints`: undone, kept, shared. Worked out in
-  a worker a moment after an edit. An agent asks `check_diagram`.
+  a worker a moment after an edit. An agent asks `check_diagram`. UML's rules (`UML_RULES`) and
+  OCL's register into the same engine; the hints of each UML diagram are in `docs/agents/uml.md`.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
   on "Close" or with the next change (`composables/useErrors.ts`, `ErrorCards.vue` in `App.vue`).
@@ -342,7 +343,9 @@ Project started 2026-11-03.
   (a part's port with `partWithPort`) and keeps the new parts in Drillgram's extension; an XMI
   import puts ports back on their boxes. Agents do all of it (`add_port`, also on the opened box's
   frame, `uml` with `type`, `multiplicity`, `provided`, `required`, a connector's `kind`;
-  `read_diagram` lists `on_frame`). Not yet: hints for ports and connectors; "Add port" on the
+  `read_diagram` lists `on_frame`). Hints (#42) say when a port is on what owns no ports, an
+  interface is named by a box that is no interface, a connector joins what is no part or port, an
+  assembly joins other interfaces or a delegation crosses no border. Not yet: "Add port" on the
   frame itself in the editor (add it on the component's card, or through MCP).
 - UML deployment, package and object diagrams (J110, 2026-12-02; UML 9/15, issue #34): three
   notations more. A UML node and an execution environment are C4's deployment node with `uml`
@@ -354,8 +357,10 @@ Project started 2026-11-03.
   a slot for each attribute of the class. A line's form has "Manifestation", "Deployment",
   "Communication path", "Package import", "Package access", "Package merge" and "Link" (with
   the name of its association). PlantUML writes each. Agents do all of it (`uml` with
-  `classifier`, `slots`, `visibility`, `association`). Not yet: hints for an object whose class
-  or attribute is not there, a node's technology and `«device»` in PlantUML, a mapping of its
+  `classifier`, `slots`, `visibility`, `association`). Hints (#42) say when an object's class, a
+  slot's attribute or a link's association is not there, a value is not of its attribute's type,
+  or «device» stands on what is no node (a node is a device with «device» in its field
+  "Stereotypes"). Not yet: a node's technology and `«device»` in PlantUML, a mapping of its
   own in XMI for a node, an artifact, an object and an import (kept in Drillgram's extension); a
   package is a `uml:Package` in XMI, with the profile applications of its «apply» lines.
 - UML profile diagram (J111, 2026-12-02; UML 15/15, issue #40): the library "UML profile" has a
@@ -414,7 +419,9 @@ Project started 2026-11-03.
   opened. A `ref` fragment of a sequence diagram names and opens an interaction the same way.
   PlantUML writes an activity with `:ref Checkout;` steps, an inline interaction's lines in its
   step; the SVG draws them in its frame (#42). Agents: `uml.interaction` on the box
-  tools, `open_view` on a node, `interaction_id` on the fragment tools.
+  tools, `open_view` on a node, `interaction_id` on the fragment tools. Hints (#42): a node that
+  names no interaction yet or one not there, a flow into an initial or out of a final node, more
+  than one into a fork or out of a join or merge, a decision with unguarded flows out.
 - UML in XMI, both ways (J108, J114, 2026-12-02; UML 11/15 and 12/15, issues #36 and #37): each
   diagram's boxes and lines are written as UML has them (an actor, a use case with its subject, a
   state machine, an activity with its lanes, a sequence diagram's interaction, a component with its

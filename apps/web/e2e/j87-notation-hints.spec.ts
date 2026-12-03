@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 
 // J87 Hints when a diagram breaks the rules of its notation: docs/journeys.md#j87-hints-when-a-diagram-breaks-the-rules-of-its-notation
@@ -167,5 +168,151 @@ test('J87 A cycle of generalizations gets a hint on each class in it, which brea
   await expect(editor.hintCount).toHaveAccessibleName('No hints')
   await expect(editor.hintMarks).toHaveCount(0)
   await expect(editor.hints).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+/** The hint that says this, in the panel: exactly one. */
+const hintSaying = (editor: { hints: Locator }, text: string) => editor.hints.filter({ hasText: text })
+
+test('J87 An association between two actors, and an include from an actor, get a hint on their lines', async ({ editor, page, consoleErrors }) => {
+  const ACTORS = "Association 'Clerk' to 'Manager' joins Actor 'Clerk' to Actor 'Manager': UML associates an actor with use cases, components and classes only"
+  const INCLUDE = "Include 'Clerk' to 'Pay' joins Actor 'Clerk', which is no use case: UML's include joins two use cases"
+  await editor.open()
+  await editor.setNotation('UML use case diagram')
+  await editor.addShape('UML', 'Actor', 'Clerk')
+  await editor.addShape('UML', 'Use Case', 'Pay')
+  await editor.addShape('UML', 'Actor', 'Manager')
+  await editor.connectAs('Clerk', 'Manager', 'Association')
+  await editor.connectAs('Clerk', 'Pay', 'Include')
+
+  // Nothing refused: both lines are there, each with its marker.
+  // The actors are C4's persons too: the line's marker says C4's hint beside UML's.
+  await expect(editor.umlRelationship('Association').getByRole('button', { name: ACTORS })).toBeVisible()
+  await expect(editor.umlRelationship('Include').getByRole('button', { name: INCLUDE })).toBeVisible()
+  await expect(editor.errors).toHaveCount(0)
+  await editor.openHints()
+  await expect(hintSaying(editor, ACTORS)).toHaveCount(1)
+  await expect(hintSaying(editor, INCLUDE)).toHaveCount(1)
+
+  // The include gone, its hint goes; the association's stays.
+  // The panel closed again (the count shuts it), the whole diagram in view.
+  await editor.hintCount.click()
+  await expect(editor.hintsPanel).toHaveCount(0)
+  await page.getByRole('button', { name: 'Fit to screen' }).click()
+  await editor.deleteRelationship('«include»')
+  await expect(editor.umlRelationship('Include')).toHaveCount(0)
+  await editor.openHints()
+  await expect(hintSaying(editor, INCLUDE)).toHaveCount(0)
+  await expect(hintSaying(editor, ACTORS)).toHaveCount(1)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J87 Ports and connectors that UML would not draw so get hints: a port on an interface, an interface that is a component, an assembly of other interfaces, a delegation across no border, a connector to an actor', async ({ editor, page, consoleErrors }) => {
+  // A component diagram drawn by hand: WebKit takes its time over each card and line.
+  test.slow()
+  const ON_INTERFACE = "Port 'plug' is on Interface 'IOrders': UML gives ports to classes, components and nodes, and shows them on parts"
+  const NO_INTERFACE = "Port 'api' provides 'Checkout', which is Component 'Checkout', no interface: UML provides and requires interfaces only"
+  const ASSEMBLY = "Connector 'out' to 'api' is an assembly of 'out', which requires 'IOrders', and 'api', which provides 'Checkout': UML's assembly joins an interface required to the same interface provided"
+  const DELEGATION = "Connector 'plug' to 'out' is a delegation that crosses no border: UML's delegation joins a port of a box to a part or port inside that box"
+  const TO_ACTOR = "Connector 'out' to 'Clerk' ends at Actor 'Clerk', which is no part or port: UML's connector joins parts and ports, or the components that stand for them"
+  await editor.open()
+  await editor.setNotation('UML component diagram')
+  await editor.addShape('UML component', 'Component', 'Checkout')
+  await editor.addShape('UML component', 'Component', 'Billing')
+  await editor.addShape('UML component', 'Interface', 'IOrders')
+  await editor.addShape('UML', 'Actor', 'Clerk')
+  await editor.addPort('Checkout', 'out', { required: 'IOrders' })
+  await editor.addPort('Billing', 'api', { provided: 'Checkout' })
+  await editor.addPort('IOrders', 'plug')
+  await editor.connectAs('out', 'api', 'AssemblyConnector')
+  await editor.connectAs('plug', 'out', 'DelegationConnector', { label: 'hands on' })
+  await editor.connectAs('out', 'Clerk', 'Connector')
+
+  await expect(editor.umlRelationship('Connector')).toHaveCount(3)
+  await expect(editor.hintMark('plug')).toBeVisible()
+  await expect(editor.errors).toHaveCount(0)
+  await editor.openHints()
+  for (const said of [ON_INTERFACE, NO_INTERFACE, ASSEMBLY, DELEGATION, TO_ACTOR]) await expect(hintSaying(editor, said)).toHaveCount(1)
+
+  // The delegation gone, its hint goes; the others stay.
+  // The panel closed again (the count shuts it), the whole diagram in view.
+  await editor.hintCount.click()
+  await expect(editor.hintsPanel).toHaveCount(0)
+  await page.getByRole('button', { name: 'Fit to screen' }).click()
+  await editor.deleteRelationship('hands on')
+  await expect(editor.umlRelationship('Connector')).toHaveCount(2)
+  await editor.openHints()
+  await expect(hintSaying(editor, DELEGATION)).toHaveCount(0)
+  await expect(hintSaying(editor, ASSEMBLY)).toHaveCount(1)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J87 An object of a class that is not there, a slot of another type and a link of no association get hints; so does «device» on an execution environment', async ({ editor, consoleErrors }) => {
+  test.slow()
+  const NOT_OF_TYPE = "Object 'order1' has 'total = 4.5', which is no Integer, the type of 'total': UML wants a value of the attribute's type"
+  const NO_CLASS = "Object 'ann' is of 'Customer', which the workspace has no classifier of: UML's object is an instance of a classifier"
+  const NO_ASSOCIATION = "Link 'ann' to 'order1' names no association: UML's link is an instance of an association"
+  const DEVICE = "Execution Environment 'JVM' has «device»: UML's device is a node of hardware, so «device» goes on a node only"
+  await editor.open()
+  await editor.setNotation('UML object diagram')
+  await editor.addClass('Order', { attributes: ['+total: Integer'] })
+  await editor.addObjectOf('order1', 'Order', { total: '4.5' })
+  await editor.addObjectOf('ann', 'Customer', {})
+  await editor.connectAs('ann', 'order1', 'Link')
+  await expect(editor.element('order1').getByRole('list', { name: 'Slots' }).getByRole('listitem')).toHaveText(['total = 4.5'])
+  await expect(editor.hintMark('order1')).toHaveAccessibleName(`Hint: ${NOT_OF_TYPE}`)
+  await expect(editor.hintMark('ann')).toHaveAccessibleName(`Hint: ${NO_CLASS}`)
+  await expect(editor.umlRelationship('Link').getByRole('button', { name: `Hint: ${NO_ASSOCIATION}` })).toBeVisible()
+  await expect(editor.errors).toHaveCount(0)
+
+  // The class the object names: its hint goes.
+  await editor.addClass('Customer', { attributes: ['+name: String'] })
+  await expect(editor.hintMark('ann')).toHaveCount(0)
+
+  // A deployment diagram: «device» goes on a node, not on an execution environment.
+  await editor.addView('Hardware', { empty: true })
+  await editor.setNotation('UML deployment diagram')
+  await editor.addUmlShape('UML deployment', 'Node', 'Till', { stereotypes: 'device' })
+  await editor.addUmlShape('UML deployment', 'Execution Environment', 'JVM', { stereotypes: 'device' })
+  await expect(editor.element('Till').getByTestId('uml-keywords')).toContainText('«device»')
+  await editor.openHints()
+  await expect(hintSaying(editor, DEVICE)).toHaveCount(1)
+  await expect(hintSaying(editor, "'Till' has «device»")).toHaveCount(0)
+  await expect(hintSaying(editor, NOT_OF_TYPE)).toHaveCount(1)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J87 An interaction overview gets hints: nodes that name no interaction yet, a decision without guards, a flow back into the initial node', async ({ editor, page, consoleErrors }) => {
+  test.slow()
+  const CHECKOUT = "Interaction Use 'Checkout' names no interaction yet: UML's node of an interaction overview stands for an interaction; opening it makes one"
+  const GUARDS = "Decision Node 'Paid' has 2 flows going out without a guard: UML then takes any of them; give each a guard, one of them else"
+  const INITIAL = "Initial Node 'Start' has a flow coming in: UML's initial node starts flows and takes none"
+  await editor.open()
+  await editor.setNotation('UML interaction overview diagram')
+  const library = 'UML interaction overview'
+  await editor.addUmlShape(library, 'Initial Node', 'Start')
+  await editor.addUmlShape(library, 'Decision Node', 'Paid')
+  await editor.addInteractionNode('Interaction Use', 'Checkout')
+  await editor.addInteractionNode('Interaction Use', 'Refund')
+  for (let step = 0; step < 2; step++) await page.getByRole('button', { name: 'Zoom out' }).click()
+  await editor.connectAs('Start', 'Paid', 'Control flow')
+  await editor.connectAs('Paid', 'Checkout', 'Control flow')
+  await editor.connectAs('Paid', 'Refund', 'Control flow')
+  await editor.connectAs('Refund', 'Start', 'Control flow', { label: 'again' })
+  await expect(editor.umlRelationship('ControlFlow')).toHaveCount(4)
+  await expect(editor.errors).toHaveCount(0)
+  await editor.openHints()
+  for (const said of [CHECKOUT, GUARDS, INITIAL]) await expect(hintSaying(editor, said)).toHaveCount(1)
+
+  // Opened, "Checkout" gets its interaction, and its hint goes; the flow back gone, so does the initial node's.
+  await editor.drillDown('Checkout')
+  await expect(page.getByRole('tab', { name: 'Checkout', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await editor.views.first().click()
+  await editor.deleteRelationship('again')
+  await expect(editor.umlRelationship('ControlFlow')).toHaveCount(3)
+  await expect(editor.hintsPanel).toBeVisible()
+  await expect(hintSaying(editor, CHECKOUT)).toHaveCount(0)
+  await expect(hintSaying(editor, INITIAL)).toHaveCount(0)
+  await expect(hintSaying(editor, GUARDS)).toHaveCount(1)
   expect(consoleErrors).toEqual([])
 })

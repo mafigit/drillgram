@@ -395,10 +395,17 @@ Project started 2026-11-03.
   duration and time constraints are written as `{t..t+3}`, a message is sent at a time (else at its
   row). All of it is the interaction's, so every view of it keeps it. On the canvas a state change
   or a message is dragged to another time (mouse or finger) and deleted with Delete, a card dragged
-  to another band. The picture and the key draw it; PlantUML writes its timing diagram. Agents:
+  to another band. The picture and the key draw it; PlantUML writes its timing diagram. Mermaid
+  and D2 have none: their export says so on a card and names PlantUML (issue #38). Agents:
   `create_view` with `notation: umlTiming`, `add_state_change`, `edit_state_change`,
   `delete_state_change`, `add_time_constraint`, `delete_time_constraint`, `set_timeline`, `at` on
   `add_message`.
+- UML in D2 (J109, 2026-12-03; issue #42): D2 keeps the UML data of every box and line. It draws
+  what it can as the canvas does (keywords and stereotypes over a name, a port's type, an object's
+  classifier and slots, a constraint's text, a line's keyword and a flow's guard, the arrowheads
+  and dashes of every relationship, a node in 3D) and keeps the rest in comments D2 does not draw
+  (`# UML <metaclass>`, `# UML {…}`, `# UML port of <box>`), so the file reads back as the view.
+  What it keeps and what not: [uml](../docs/agents/uml.md#d2-issue-42).
 - UML interaction overview diagram (J116, 2026-12-02; UML 14/15, issue #39): an activity whose
   nodes are interaction uses ("ref") and inline interactions ("sd", their messages a line each),
   in the library "UML interaction overview" with the activity's control nodes. A node names an

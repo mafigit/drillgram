@@ -30,6 +30,23 @@ func TestMigrateWaitsForAnotherInATransactionAndLeavesNoLock(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A server of another database of the same PostgreSQL in the middle of its migration, as the
+	// tests of another package migrate theirs beside this one: its lock is of its database, and
+	// neither holds up this Migrate nor is one this Migrate left.
+	neighbour, err := pgx.Connect(ctx, testdb.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer neighbour.Close(ctx)
+	migrating, err := neighbour.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = migrating.Rollback(ctx) }()
+	if _, err := migrating.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", int64(migrationLock)); err != nil {
+		t.Fatal(err)
+	}
+
 	db, err := store.Open(ctx, url)
 	if err != nil {
 		t.Fatal(err)

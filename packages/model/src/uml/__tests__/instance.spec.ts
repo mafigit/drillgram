@@ -5,6 +5,7 @@ import {
   ROOT_VIEW_ID,
   addObject,
   applyEvent,
+  callableOperations,
   classifierAttributes,
   connect,
   emptyWorkspace,
@@ -123,6 +124,29 @@ describe('an object: an instance specification of a class, with its slots (J110)
     // A cycle of generalizations is a hint, not a loop.
     const cycle = connect(ws, ROOT_VIEW_ID, 'Party', 'Customer', undefined, { metaclass: 'Generalization' })
     expect(classifierAttributes(cycle.model, 'Party').map((attribute) => attribute.name)).toEqual(['name', 'age', 'vip'])
+  })
+
+  it("says which operations a message to a lifeline calls: an object's are its class's, a class's its own, each with those inherited", () => {
+    let ws = orders()
+    const withOperations = (ws: Workspace, id: string, operations: string[]) => {
+      const box = ws.model.objects.find((o) => o.id === id)!
+      return applyEvent(ws, { type: 'objectEdited', object: id, name: box.name, details: { uml: { ...box.uml!, operations: operations.map((name) => ({ name })) } } })
+    }
+    ws = withOperations(ws, 'Party', ['rename', 'greet'])
+    ws = withOperations(ws, 'Customer', ['upgrade', 'greet'])
+    // Its class's own first, then what it inherits, nearest first, each name once.
+    expect(callableOperations(ws.model, 'ann')).toEqual(['upgrade', 'greet', 'rename'])
+    expect(callableOperations(ws.model, 'Customer')).toEqual(['upgrade', 'greet', 'rename'])
+    expect(callableOperations(ws.model, 'Party')).toEqual(['rename', 'greet'])
+    // None for an object of a class with none, of a class that is not there or of no class, a box of no UML, no box.
+    expect(callableOperations(ws.model, 'order1')).toEqual([])
+    ws = addObject(ws, ROOT_VIEW_ID, 'box', 'ghost', { uml: { metaclass: 'InstanceSpecification', classifier: 'Nothing' } })
+    ws = addObject(ws, ROOT_VIEW_ID, 'box', 'anon', { uml: { metaclass: 'InstanceSpecification' } })
+    ws = addObject(ws, ROOT_VIEW_ID, 'person', 'Clerk')
+    for (const id of ['ghost', 'anon', 'Clerk', 'missing']) expect(callableOperations(ws.model, id)).toEqual([])
+    // A cycle of generalizations is a hint, not a loop.
+    const cycle = connect(ws, ROOT_VIEW_ID, 'Party', 'Customer', undefined, { metaclass: 'Generalization' })
+    expect(callableOperations(cycle.model, 'Party')).toEqual(['rename', 'greet', 'upgrade'])
   })
 
   it('gives each object its class and the values of its slots, typed as their attributes are: what OCL is checked against', () => {

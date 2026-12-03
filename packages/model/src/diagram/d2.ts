@@ -297,9 +297,9 @@ const modifiers = (said: (string | false | undefined)[]) => {
 /** A class's fields and methods: its literals, attributes and operations. */
 function classFields(uml: UmlElement, indent: string): string[] {
   const attribute = (a: UmlAttribute) =>
-    `${quote(printAttribute({ ...a, type: undefined, isStatic: undefined, isReadOnly: undefined }, { marks: false }) + modifiers([a.isStatic && 'static', a.isReadOnly && 'readOnly']))}: ${quote(a.type ?? '')}`
+    `${quote(printAttribute({ ...a, type: undefined, isStatic: undefined, isReadOnly: undefined }, { marks: false, quoted: true }) + modifiers([a.isStatic && 'static', a.isReadOnly && 'readOnly']))}: ${quote(a.type ?? '')}`
   const operation = (o: UmlOperation) => {
-    const key = quote(printOperation({ ...o, returnType: undefined, isStatic: undefined, isAbstract: undefined, isQuery: undefined }, { marks: false }) + modifiers([o.isStatic && 'static', o.isAbstract && 'abstract', o.isQuery && 'query']))
+    const key = quote(printOperation({ ...o, returnType: undefined, isStatic: undefined, isAbstract: undefined, isQuery: undefined }, { marks: false, quoted: true }) + modifiers([o.isStatic && 'static', o.isAbstract && 'abstract', o.isQuery && 'query']))
     return o.returnType === undefined ? key : `${key}: ${quote(o.returnType)}`
   }
   return [...(uml.literals ?? []).map(quote), ...(uml.attributes ?? []).map(attribute), ...(uml.operations ?? []).map(operation)].map((line) => `${indent}${line}`)

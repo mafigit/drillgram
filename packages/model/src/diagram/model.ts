@@ -425,6 +425,13 @@ export interface Diagram {
    */
   inlineMessages?: Record<string, string[]>
   /**
+   * The interactions the diagram's nodes (an interaction overview's, J116) and refs (J107) name, by
+   * the ids they name them by, each whole (#42), and those their refs name in turn: what XMI writes
+   * of them, so that a node or a ref refers to a complete interaction, and reads back. Absent when
+   * the diagram names none that has lifelines or fragments.
+   */
+  referred?: Record<string, ReferredInteraction>
+  /**
    * The frames of the view around some of its elements (its groups), outer frames first: what a
    * writer of a notation needs of them (an activity's partitions and interruptible regions). Only
    * written; no format reads them back. Absent when the view has none.
@@ -435,6 +442,17 @@ export interface Diagram {
    * workspace (`profilesShown`): what XMI writes of them. Only written; no format reads them back.
    */
   profiles?: UmlProfile[]
+}
+
+/**
+ * An interaction a diagram names (`Diagram.referred`, #42): its name (that of the view that draws
+ * it), the boxes of its lifelines, which need not be on the diagram, and what happens in it by
+ * their ids.
+ */
+export interface ReferredInteraction {
+  name: string
+  boxes: { id: string; kind: ElementKind; name: string }[]
+  interaction: Interaction
 }
 
 /** A frame of a view around elements of its diagram (a group of the view). */
@@ -549,6 +567,17 @@ export function validateDiagram(diagram: Diagram): void {
   if (diagram.interaction !== undefined) {
     const problem = interactionProblem(diagram.interaction, ids)
     if (problem) throw new DiagramFormatError(`The interaction ${problem}`)
+  }
+  for (const [id, referred] of Object.entries(diagram.referred ?? {})) {
+    const boxes = new Set<string>()
+    for (const box of referred.boxes) {
+      if (!ELEMENT_ID.test(box.id) || boxes.has(box.id) || !(ELEMENT_KINDS as readonly string[]).includes(box.kind)) {
+        throw new DiagramFormatError(`The interaction ${id} has an invalid box: ${JSON.stringify(box.id)}`)
+      }
+      boxes.add(box.id)
+    }
+    const problem = interactionProblem(referred.interaction, boxes)
+    if (problem) throw new DiagramFormatError(`The interaction ${id} ${problem}`)
   }
   const boundary = diagram.boundary
   if (boundary) {

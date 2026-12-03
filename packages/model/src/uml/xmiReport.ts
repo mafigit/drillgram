@@ -8,12 +8,12 @@ import type { Diagram } from '../diagram/model'
 /** Where a box stood in the file's diagram, by its id in the read diagram. */
 export type XmiPlaces = Record<string, { x: number; y: number }>
 
-/** What the import read otherwise than as written, or skipped: "1 diagram skipped: timing not supported". */
+/** What the import read otherwise than as written, or skipped: "1 InformationFlow skipped: not supported". */
 export interface XmiNote {
   count: number
-  /** What, in the singular: `diagram`, `InformationFlow`, `junction`. */
+  /** What, in the singular: `InformationFlow`, `interaction`, `junction`. */
   what: string
-  /** What happened to it: `skipped: timing not supported`, `read as a choice`. */
+  /** What happened to it: `skipped: not supported`, `read as a choice`. */
   how: string
 }
 
@@ -34,7 +34,7 @@ export interface XmiRead {
   report: XmiReport
 }
 
-/** The report in words, for a person and an agent: "12 elements and 9 relationships read. 3 diagrams skipped: …". */
+/** The report in words, for a person and an agent: "12 elements and 9 relationships read. 3 InformationFlows skipped: …". */
 export function xmiReportText(report: XmiReport): string {
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
   const head = `${plural(report.elements, 'element')} and ${plural(report.relationships, 'relationship')} read${report.layout === 'none' ? '' : ', laid out as in the file'}.`

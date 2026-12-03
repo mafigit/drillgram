@@ -116,6 +116,15 @@ describe('XMI of an activity', () => {
     expect(groups[2]!.attributes.interruptingEdge).toBe('Take.to.End')
     expect(kept(node(file, 'Take.to.End'))).toBeUndefined()
   })
+
+  it('writes a call behavior action that names no behaviour as one of an activity of its name, as UML asks of it a behavior (16.3.4) (#43)', () => {
+    const file = read(SHIPPING)
+    const ship = node(file, 'Ship')
+    const behavior = node(file, ship.attributes.behavior!)
+    expect(behavior.attributes).toMatchObject({ 'xmi:type': 'uml:Activity', 'xmi:id': 'Ship-behavior', name: 'Ship' })
+    expect(where(behavior)).toEqual(['packagedElement', 'drillgram-model'])
+    expect(parts(behavior, 'node')).toEqual([])
+  })
 })
 
 describe('XMI of an interaction overview (J116)', () => {
@@ -309,6 +318,15 @@ describe('XMI of a sequence diagram', () => {
     const use = parts(interaction, 'fragment').find((one) => one.attributes['xmi:type'] === 'uml:InteractionUse')!
     expect(use.attributes).toMatchObject({ name: 'Refund', covered: `${lifelines[0]!.attributes['xmi:id']} ${lifelines[1]!.attributes['xmi:id']}` })
   })
+
+  it('writes a ref that names no interaction as one that refers to an interaction of its name, as UML asks of it refersTo (17.7.6) (#43)', () => {
+    const file = read(PAYING)
+    const use = [...file.byId.values()].find((one) => one.attributes['xmi:type'] === 'uml:InteractionUse')!
+    const refers = node(file, use.attributes.refersTo!)
+    expect(refers.attributes).toMatchObject({ 'xmi:type': 'uml:Interaction', 'xmi:id': `${use.attributes['xmi:id']}-refers`, name: 'Refund' })
+    expect(where(refers)).toEqual(['packagedElement', 'drillgram-model'])
+    expect(parts(refers, 'lifeline')).toEqual([])
+  })
 })
 
 describe('XMI of a component diagram and a composite structure', () => {
@@ -358,18 +376,28 @@ describe('XMI of a component diagram and a composite structure', () => {
     expect(kept(delegation)).toEqual({ kind: 'delegation' })
   })
 
-  it('writes a connector between the ports of two boxes as a connector of the box of its source, its ends the ports', () => {
+  it('writes a connector between the ports of two boxes in a class of the file\'s own whose parts the two boxes are, each port reached through its part (#43)', () => {
     const file = read(ORDERS)
     const between = node(file, 'bill.to.web')
     expect(between.attributes['xmi:type']).toBe('uml:Connector')
-    expect(where(between)).toEqual(['ownedConnector', 'Billing'])
+    // UML asks the owner of a connector to own its roles or the parts with their ports (11.8.10,
+    // `roles`): no box owns both ports, so a class of the file's own, named as the diagram, does,
+    // with a part for each box.
+    expect(where(between)).toEqual(['ownedConnector', 'drillgram-context'])
+    const context = node(file, 'drillgram-context')
+    expect(context.attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Orders' })
+    expect(kept(context)).toEqual({ role: 'context' })
+    expect(parts(context, 'ownedAttribute').map((one) => [one.attributes['xmi:type'], one.attributes['xmi:id'], one.attributes.name, one.attributes.type, one.attributes.aggregation])).toEqual([
+      ['uml:Property', 'drillgram-context-Billing', 'Billing', 'Billing', 'composite'],
+      ['uml:Property', 'drillgram-context-Orders', 'Orders', 'Orders', 'composite'],
+    ])
     expect(parts(between, 'end').map((end) => [end.attributes['xmi:type'], end.attributes.role, end.attributes.partWithPort])).toEqual([
-      ['uml:ConnectorEnd', 'bill', undefined],
-      ['uml:ConnectorEnd', 'web', undefined],
+      ['uml:ConnectorEnd', 'bill', 'drillgram-context-Billing'],
+      ['uml:ConnectorEnd', 'web', 'drillgram-context-Orders'],
     ])
   })
 
-  it('keeps a port of a part of no type as what no mapping takes, and its connector so', () => {
+  it('writes a port of a part of no type as a port of a class of its own, named as the part, and its connector with the part as its partWithPort (#43)', () => {
     const untyped: Diagram = {
       ...ORDERS,
       elements: ORDERS.elements.map((one) => (one.id === 'engine' ? { ...one, uml: { metaclass: 'Property' as const } } : one)),
@@ -377,8 +405,26 @@ describe('XMI of a component diagram and a composite structure', () => {
     const text = write(untyped)
     expect(xmiProblems(text)).toEqual([])
     const file = readXmi(text)
-    expect(node(file, 'shaft').attributes['xmi:type']).toBe('uml:Class')
-    expect(node(file, 'web.to.shaft').attributes['xmi:type']).toBe('uml:Dependency')
+    // In UML a port is a feature of a classifier (11.8.14): the part is typed by a class of the file's
+    // own that owns it, in "Types", named as the part; Drillgram's extension says it is no type of the part's.
+    const engine = node(file, 'engine')
+    const type = node(file, engine.attributes.type!)
+    expect(type.attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'engine' })
+    expect(type.parent!.attributes.name).toBe('Types')
+    expect(kept(type)).toEqual({ role: 'partType' })
+    expect(node(file, 'shaft').attributes['xmi:type']).toBe('uml:Port')
+    expect(where(node(file, 'shaft'))).toEqual(['ownedAttribute', type.attributes['xmi:id']])
+    const delegation = node(file, 'web.to.shaft')
+    expect(delegation.attributes['xmi:type']).toBe('uml:Connector')
+    expect(parts(delegation, 'end').map((end) => [end.attributes.role, end.attributes.partWithPort])).toEqual([
+      ['web', undefined],
+      ['shaft', 'engine'],
+    ])
+  })
+
+  it('writes every port composite, as UML asks of a port (port_aggregation, 11.8.14)', () => {
+    const file = read(ORDERS)
+    for (const port of ['web', 'shaft', 'bill']) expect(node(file, port).attributes.aggregation, port).toBe('composite')
   })
 })
 
@@ -478,6 +524,13 @@ describe('stereotypes on the metaclasses of the later diagrams', () => {
     expect(applied('Orders')).toMatchObject({ base_Component: 'Orders', team: 'sales' })
     expect(applied('Server')).toMatchObject({ base_Node: 'Server', team: 'sales' })
   })
+
+  it('refers to a metaclass of UML by an href that says it is a class, so a reader can make it before it reads UML.xmi (#43)', () => {
+    const text = write(CHECKOUT)
+    const hrefs = [...text.matchAll(/<(importedElement|type)([^>]*)href="[^"]*UML\.xmi#[^"]*"/g)]
+    expect(hrefs.length).toBeGreaterThan(0)
+    for (const [whole, , attributes] of hrefs) expect(attributes, whole).toContain('xmi:type="uml:Class"')
+  })
 })
 
 describe('the structural check of the later diagrams', () => {
@@ -516,5 +569,15 @@ describe('the structural check of the later diagrams', () => {
   it('finds a deployment of what is no artifact, and an import of what is no package', () => {
     expect(broken(PLATFORM, 'deployedArtifact="jar"', 'deployedArtifact="Server"')).toEqual(expect.arrayContaining([expect.stringMatching(/deployedArtifact must be a DeployedArtifact, not a Node \(Server\)/)]))
     expect(broken(SALES, 'importedPackage="Util"', 'importedPackage="Order"')).toContain('packageImport Billing.to.Util: importedPackage must be a Package, not a Class (Order)')
+  })
+
+  it('finds what Eclipse UML2 found (#43): a port not composite, a ref and a call of nothing, a connector whose owner owns no role, an href to a metaclass of no type', () => {
+    expect(broken(ORDERS, '"uml:Port" xmi:id="shaft" name="shaft" aggregation="composite"', '"uml:Port" xmi:id="shaft" name="shaft"')).toContain('ownedAttribute shaft: a Port is composite (port_aggregation), not none')
+    expect(broken(PAYING, ' refersTo="drillgram-interaction-f2-refers"', '')).toEqual(expect.arrayContaining([expect.stringMatching(/InteractionUse .*: refersTo is required/)]))
+    expect(broken(SHIPPING, ' behavior="Ship-behavior"', '')).toContain('node Ship: behavior is required')
+    expect(broken(ORDERS, 'role="bill" partWithPort="drillgram-context-Billing"', 'role="bill"')).toContain('ownedConnector bill.to.web: its owner drillgram-context owns no role bill, nor a part it is a port of (roles)')
+    expect(broken(CHECKOUT, 'xmi:type="uml:Class" href="http://www.omg.org/spec/UML/20161101/UML.xmi#Element"', 'href="http://www.omg.org/spec/UML/20161101/UML.xmi#Element"')).toEqual(
+      expect.arrayContaining([expect.stringMatching(/refers to the metaclass Element by href without xmi:type="uml:Class"/)]),
+    )
   })
 })

@@ -166,6 +166,11 @@ test('J108 Exported as XMI and imported into an empty workspace, the cards stand
   await editor.open()
   await editor.importMermaid(CLASSES)
   await expect(editor.notation).toHaveAccessibleName('Notation: UML class diagram')
+  // A card made larger by hand keeps its size (#43).
+  const card = async (name: string) => (await editor.element(name).boundingBox())!
+  const before = await card('Order')
+  await editor.resize('Order', 'bottom-right', { x: 60, y: 40 })
+  await expect.poll(async () => (await card('Order')).width).toBeGreaterThan(before.width)
   await editor.waitUntilSaved()
   const exported = async () => readFile(await (await editor.exportAs('XMI')).path(), 'utf8')
   const layoutOf = (xmi: string) => {
@@ -175,7 +180,7 @@ test('J108 Exported as XMI and imported into an empty workspace, the cards stand
     return { shapes: shapesOf(diagram), idOf: (wanted: string) => Object.keys(shapesOf(diagram)).find((id) => name(id) === wanted) }
   }
   const first = await exported()
-  const before = layoutOf(first)
+  const layoutBefore = layoutOf(first)
   const cards = async () => Promise.all(['Customer', 'Order', 'Party', 'Payable', 'Status'].map(async (name) => [name, await editor.element(name).boundingBox()] as const))
   const drawnBefore = await cards()
 
@@ -187,18 +192,66 @@ test('J108 Exported as XMI and imported into an empty workspace, the cards stand
 
   // The same places, the first card where the empty workspace starts: each shape where it was, from the first.
   const after = layoutOf(await exported())
-  const offsets = (layout: typeof before) => {
+  const offsets = (layout: typeof layoutBefore) => {
     const origin = layout.shapes[layout.idOf('Customer')!]!
     return Object.fromEntries(['Customer', 'Order', 'Party', 'Payable', 'Status'].map((name) => {
       const shape = layout.shapes[layout.idOf(name)!]!
       return [name, { x: shape.x - origin.x, y: shape.y - origin.y }]
     }))
   }
-  expect(offsets(after)).toEqual(offsets(before))
+  expect(offsets(after)).toEqual(offsets(layoutBefore))
   // And on the canvas the cards stand to each other as they did.
   await expectSameLayout(editor, after.shapes, after.idOf)
   const drawnAfter = await cards()
   const relative = (drawn: typeof drawnBefore) => drawn.map(([name, box]) => [name, Math.round((box!.x - drawn[0]![1]!.x) / drawn[0]![1]!.width * 10), Math.round((box!.y - drawn[0]![1]!.y) / drawn[0]![1]!.width * 10)])
   expect(relative(drawnAfter)).toEqual(relative(drawnBefore))
+  // And as large as they were: the card made larger too (#43).
+  const sizes = (drawn: typeof drawnBefore) => drawn.map(([name, box]) => [name, Math.round((box!.width / drawn[0]![1]!.width) * 100), Math.round((box!.height / drawn[0]![1]!.width) * 100)])
+  expect(sizes(drawnAfter)).toEqual(sizes(drawnBefore))
+  expect(drawnAfter.find(([name]) => name === 'Order')![1]!.width).toBeGreaterThan(drawnAfter[0]![1]!.width)
+  expect(consoleErrors).toEqual([])
+})
+
+test("J108 A part of no type with a port: written as UML has a port, of a class of the part's own, and its connector with the part; read back the same (#43)", async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.setNotation('UML component diagram')
+  await editor.addShape('UML component', 'Component', 'Checkout')
+  await editor.addPort('Checkout', 'orders')
+  await editor.drillDown('Checkout')
+  // A part with no type, and a port on it.
+  await page.getByRole('button', { name: 'Add shape' }).click()
+  await page.getByRole('tab', { name: 'UML component', exact: true }).click()
+  await page.getByRole('button', { name: 'Add Part', exact: true }).click()
+  const form = page.getByRole('form', { name: 'New box' })
+  await form.getByRole('textbox', { name: 'Title' }).fill('engine')
+  await form.getByRole('button', { name: 'Add', exact: true }).click()
+  await editor.addPort('engine', 'shaft')
+  await editor.connectAs('orders', 'shaft', 'DelegationConnector')
+  await expect(editor.umlRelationship('Connector')).toHaveCount(1)
+
+  const xmi = await readFile(await (await editor.exportAs('XMI')).path(), 'utf8')
+  expect(xmiProblems(xmi)).toEqual([])
+  const file = readXmi(xmi)
+  const all = [...file.byId.values()]
+  const named = (type: string, name: string) => all.find((one) => one.attributes['xmi:type'] === `uml:${type}` && one.attributes.name === name)!
+  // The part's port is a port of a class of the part's own, named as the part: in UML a port is a classifier's.
+  const shaft = named('Port', 'shaft')
+  expect(shaft.parent!.attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'engine' })
+  expect(named('Property', 'engine').attributes.type).toBe(shaft.parent!.attributes['xmi:id'])
+  // The delegation a connector, its end at the port reached through the part.
+  const connector = all.find((one) => one.attributes['xmi:type'] === 'uml:Connector')!
+  const ends = connector.children.filter((child) => child.local === 'end').map((end) => [file.byId.get(end.attributes.role!)?.attributes.name, file.byId.get(end.attributes.partWithPort ?? '')?.attributes.name])
+  expect(ends).toEqual([['orders', undefined], ['shaft', 'engine']])
+
+  // Read back into an empty workspace: the part has no type, its port is on it, the connector between them.
+  await editor.newWorkspace('Read back')
+  const report = await editor.importXmi(xmi)
+  await report.getByRole('button', { name: 'Close' }).click()
+  // The frame of the file is the component, with its parts inside it.
+  await editor.drillDown('Checkout')
+  await expect(editor.element('engine')).toBeVisible()
+  await expect(editor.element('engine').getByText('engine', { exact: true })).toBeVisible()
+  await expect(editor.element('shaft')).toBeVisible()
+  await expect(editor.umlRelationship('Connector')).toHaveCount(1)
   expect(consoleErrors).toEqual([])
 })

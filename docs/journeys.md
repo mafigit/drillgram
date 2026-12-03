@@ -735,7 +735,8 @@ Test: `apps/web/e2e/j21-start-from-an-example.spec.ts`
 Expected: the Overview shows a made-up bookshop with its people, its own software systems
 and external ones such as "Card Processor", all on screen: every card whole, with air to the
 edge of the canvas, and none under the toolbar, the minimap or the title. The diagram inside
-"Web Shop" shows "Shop API", its frame whole on the screen too. Once something is on the Overview, the example is no longer offered.
+"Web Shop" shows "Shop API", its frame whole on the screen too. The example is drawn in the
+notation C4 (J93): that diagram is titled "Container View: Web Shop". Once something is on the Overview, the example is no longer offered.
 "Shop API" has a flow (J13), "Checkout": five numbered steps along its connections, one of
 them a reply ("3. Starts the payment [HTTPS/JSON]"). The Overview has a second view,
 "Deployment" (J51), where the shop runs: the containers "Shop API" and "Product Database" in
@@ -2531,7 +2532,8 @@ Test: `apps/web/e2e/j93-title-says-type-and-scope.spec.ts`
 Expected: opening a box is no C4 level. In no notation a view is titled with its name alone:
 "Overview", "Online Shop". A view drawn in the notation C4 (`View.notation`, as J89's) is titled as
 C4 titles a diagram, with its type and its scope; the views inside its boxes that have no notation
-of their own take it on, the nearest notation up the boxes decides. The model keeps no diagram
+of their own take it on, the nearest notation up the boxes decides. The C4 example (J21, J90)
+is drawn in C4; the AWS and Google Cloud ones in none. The model keeps no diagram
 types (docs/agents/c4.md): the type is read off what a view shows (`viewType`). The Overview is a
 "System Landscape View: Overview"; inside a software system a "Container View: Online Shop",
 inside a container a "Component View: Online Shop - Web App" (its system first, as the book

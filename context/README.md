@@ -281,7 +281,8 @@ Project started 2026-11-03.
   notation is titled with its name ("Smart home"); the notation "C4 diagram" (`c4`, beside the UML
   ones) titles it "Container View: Smart home" and is taken on by the views inside its boxes that
   have none of their own. The export writes the inherited `c4` too, so the view it lands on is
-  titled the same.
+  titled the same. The Bookshop example (and so the tour) is drawn in C4, every edition; the cloud
+  examples in none.
 - UML class diagram (J89, 2026-12-01; the first of the UML slices, [uml](../docs/agents/uml.md)):
   UML is a typed layer on the boxes, not a model of its own. A box or a connection may carry
   `uml` data (a classifier with its attributes, operations and literals; a relationship with its

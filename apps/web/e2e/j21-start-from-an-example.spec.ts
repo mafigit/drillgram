@@ -28,6 +28,8 @@ test('J21 The example fills the landscape and can be drilled into', async ({ pag
 
   await editor.drillDown('Web Shop')
   await expect(editor.element('Shop API')).toBeVisible()
+  // A C4 example is drawn in C4: its views are titled with their C4 type (J93).
+  await expect(editor.heading).toHaveText('Container View: Web Shop')
   // Inside the box its frame is on the screen too, with its cards.
   await expect.poll(async () => editor.outOfSight([editor.boundary, ...(await editor.cards.all())], over)).toEqual([])
 
@@ -35,7 +37,7 @@ test('J21 The example fills the landscape and can be drilled into', async ({ pag
   await editor.drillDown('Shop API')
   await expect(editor.views).toHaveText(['Structure', 'Checkout'])
   await editor.views.filter({ hasText: 'Checkout' }).click()
-  await expect(editor.title).toHaveText('Shop API: Checkout')
+  await expect(editor.title).toHaveText('Web Shop - Shop API - Checkout')
   await expect(editor.flowSteps).toHaveCount(5)
   await expect(editor.relationship('3. Starts the payment [HTTPS/JSON]')).toBeVisible()
 

@@ -3,7 +3,7 @@ import { applyEvent, describeEvent } from '../events'
 import type { WorkspaceEvent } from '../events'
 import { EXAMPLES, exampleNamed, exampleWorkspace } from '../catalogue'
 import { EXAMPLE_EDITION, bookshopExample } from '../examples'
-import { CARD_GAP, ROOT_VIEW_ID, addObject, emptyWorkspace, flowLines, frameBoxes, isFlow, syncView, validateWorkspace } from '../workspace'
+import { CARD_GAP, ROOT_VIEW_ID, addObject, diagramTitle, emptyWorkspace, flowLines, frameBoxes, isFlow, syncView, validateWorkspace, viewType } from '../workspace'
 import type { View, Workspace } from '../workspace'
 
 // The catalogue of examples (J90): whole sets to build on, one for each kind of drawing.
@@ -22,6 +22,17 @@ const overlap = (a: { x: number; y: number; width: number; height: number }, b: 
   a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap
 
 describe('the catalogue of examples', () => {
+  it('draws the C4 example in the notation C4, every edition, and the cloud ones in none (J93)', () => {
+    for (const example of EXAMPLES) {
+      for (const edition of new Set([1, example.edition])) {
+        expect(viewType(example.build(edition), ROOT_VIEW_ID) !== undefined, `${example.name} ${edition}`).toBe(example.group === 'C4')
+      }
+    }
+    const ws = bookshopExample()
+    expect(diagramTitle(ws, ROOT_VIEW_ID)).toBe('System Landscape View: Overview')
+    expect(diagramTitle(ws, 'inside-WebShop')).toBe('Container View: Web Shop')
+  })
+
   it('has C4, AWS and Google Cloud, each example once', () => {
     expect(EXAMPLES.map((e) => [e.group, e.name])).toEqual([
       ['C4', 'Bookshop'],

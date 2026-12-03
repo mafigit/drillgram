@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T12:00:00Z",
+  "title": "Design System: Drillgram",
+  "extensions": {
+    "colorMeta": {
+      "chart-ink": { "role": "neutral", "displayName": "Chart Ink", "canonical": "oklch(0.145 0 0)", "tonalRamp": ["oklch(0.145 0 0)", "oklch(0.205 0 0)", "oklch(0.269 0 0)", "oklch(0.371 0 0)", "oklch(0.439 0 0)", "oklch(0.556 0 0)", "oklch(0.708 0 0)", "oklch(0.87 0 0)"] },
+      "chart-ink-strong": { "role": "primary", "displayName": "Chart Ink Strong", "canonical": "oklch(0.205 0 0)", "tonalRamp": ["oklch(0.145 0 0)", "oklch(0.205 0 0)", "oklch(0.269 0 0)", "oklch(0.371 0 0)", "oklch(0.556 0 0)", "oklch(0.708 0 0)", "oklch(0.87 0 0)", "oklch(0.97 0 0)"] },
+      "survey-paper": { "role": "neutral", "displayName": "Survey Paper", "canonical": "oklch(1 0 0)" },
+      "table-ground": { "role": "neutral", "displayName": "Table Ground", "canonical": "oklch(0.985 0 0)" },
+      "grid-dot": { "role": "neutral", "displayName": "Grid Dot", "canonical": "oklch(0.87 0 0)" },
+      "fold-grey": { "role": "neutral", "displayName": "Fold Grey", "canonical": "oklch(0.97 0 0)" },
+      "pencil-grey": { "role": "neutral", "displayName": "Pencil Grey", "canonical": "oklch(0.556 0 0)" },
+      "rule-line": { "role": "neutral", "displayName": "Rule Line", "canonical": "oklch(0.922 0 0)" },
+      "focus-grey": { "role": "neutral", "displayName": "Focus Grey", "canonical": "oklch(0.708 0 0)" },
+      "survey-red": { "role": "neutral", "displayName": "Survey Red", "canonical": "oklch(0.577 0.245 27.325)", "tonalRamp": ["oklch(0.3 0.1 27)", "oklch(0.4 0.15 27)", "oklch(0.5 0.2 27)", "oklch(0.577 0.245 27.325)", "oklch(0.66 0.2 27)", "oklch(0.75 0.14 27)", "oklch(0.85 0.08 27)", "oklch(0.95 0.03 27)"] },
+      "kind-person": { "role": "tertiary", "displayName": "Kind Person (sky blue)", "canonical": "oklch(0.62 0.17 240)", "tonalRamp": ["oklch(0.25 0.06 240)", "oklch(0.35 0.1 240)", "oklch(0.47 0.14 240)", "oklch(0.62 0.17 240)", "oklch(0.72 0.14 240)", "oklch(0.8 0.1 240)", "oklch(0.88 0.06 240)", "oklch(0.95 0.025 240)"] },
+      "kind-software-system": { "role": "tertiary", "displayName": "Kind Software System (indigo-violet)", "canonical": "oklch(0.55 0.22 275)", "tonalRamp": ["oklch(0.25 0.08 275)", "oklch(0.35 0.13 275)", "oklch(0.45 0.18 275)", "oklch(0.55 0.22 275)", "oklch(0.66 0.17 278)", "oklch(0.76 0.12 280)", "oklch(0.86 0.07 280)", "oklch(0.95 0.03 280)"] },
+      "kind-container": { "role": "tertiary", "displayName": "Kind Container (teal)", "canonical": "oklch(0.6 0.12 185)", "tonalRamp": ["oklch(0.25 0.05 185)", "oklch(0.35 0.07 185)", "oklch(0.47 0.1 185)", "oklch(0.6 0.12 185)", "oklch(0.7 0.11 185)", "oklch(0.8 0.08 185)", "oklch(0.88 0.05 185)", "oklch(0.95 0.02 185)"] },
+      "kind-component": { "role": "tertiary", "displayName": "Kind Component (amber)", "canonical": "oklch(0.68 0.16 60)", "tonalRamp": ["oklch(0.3 0.06 60)", "oklch(0.4 0.09 60)", "oklch(0.54 0.13 60)", "oklch(0.68 0.16 60)", "oklch(0.76 0.14 65)", "oklch(0.83 0.1 70)", "oklch(0.9 0.06 70)", "oklch(0.96 0.025 70)"] },
+      "kind-code": { "role": "tertiary", "displayName": "Kind Code (slate)", "canonical": "oklch(0.55 0.02 260)" },
+      "kind-infrastructure-node": { "role": "tertiary", "displayName": "Kind Infrastructure Node (leaf green)", "canonical": "oklch(0.58 0.14 150)", "tonalRamp": ["oklch(0.25 0.06 150)", "oklch(0.35 0.09 150)", "oklch(0.46 0.12 150)", "oklch(0.58 0.14 150)", "oklch(0.68 0.13 150)", "oklch(0.78 0.1 150)", "oklch(0.87 0.06 150)", "oklch(0.95 0.025 150)"] },
+      "kind-deployment-node": { "role": "tertiary", "displayName": "Kind Deployment Node (rust)", "canonical": "oklch(0.55 0.09 45)" },
+      "note-paper": { "role": "tertiary", "displayName": "Note Paper", "canonical": "oklch(0.924 0.12 95.746)" },
+      "note-ink": { "role": "tertiary", "displayName": "Note Ink", "canonical": "oklch(0.268 0.007 34.298)" }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "The view's title and dialog titles; the largest text in the app." },
+      "title": { "displayName": "Title", "purpose": "A card's name, at most two lines." },
+      "body": { "displayName": "Body", "purpose": "Menus, panels, dialogs, inputs." },
+      "label": { "displayName": "Label", "purpose": "Toolbar labels, the key, connector labels, hints." },
+      "card-text": { "displayName": "Card Text", "purpose": "A card's description." },
+      "kind-tag": { "displayName": "Kind Tag", "purpose": "Kind and technology under a card, badges, counts." }
+    },
+    "shadows": [
+      { "name": "resting-card", "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)", "purpose": "A card on the canvas (shadow-xs)." },
+      { "name": "hovered-card", "value": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)", "purpose": "The card under the pointer (shadow-md)." },
+      { "name": "floating-tool", "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)", "purpose": "Panels, menus, minimap, the add bar (shadow-lg, with backdrop blur)." },
+      { "name": "guide", "value": "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)", "purpose": "The tour card (shadow-xl)." },
+      { "name": "working-glow", "value": "0 0 0 2px color-mix(in oklch, var(--kind) 45%, transparent), 0 14px 28px -12px color-mix(in oklch, var(--kind) 55%, transparent)", "purpose": "A card while Arrange thinks; a working signal, not decoration." }
+    ],
+    "motion": [
+      { "name": "glide", "value": "600ms cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Cards moving to new places after Arrange and history steps, staggered 50ms." },
+      { "name": "shuffle", "value": "900ms ease-in-out infinite", "purpose": "Cards shuffling on the spot while the layout engine thinks." },
+      { "name": "connection-flow", "value": "700ms linear infinite", "purpose": "Dots running along the connectors of a selected card." },
+      { "name": "fade", "value": "120ms", "purpose": "Cards and lines stepping back when one card is focused." },
+      { "name": "edges-step-back", "value": "150ms / 250ms", "purpose": "Connectors hiding while cards move, returning after." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The action that finishes a dialog; one per dialog.",
+      "html": "<button class=\"ds-btn-primary\">Import</button>",
+      "css": ".ds-btn-primary { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 10px; background: var(--primary, oklch(0.205 0 0)); color: var(--primary-foreground, oklch(0.985 0 0)); font: 500 14px/1 'Geist Variable', sans-serif; cursor: pointer; transition: all 150ms; } .ds-btn-primary:hover { background: color-mix(in oklch, var(--primary, oklch(0.205 0 0)) 85%, transparent); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, oklch(0.708 0 0)) 50%, transparent); }"
+    },
+    {
+      "name": "Toolbar Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Icon-only ghost button of the header toolbar.",
+      "html": "<button class=\"ds-btn-ghost\" aria-label=\"Undo\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 0 11H11\"/></svg></button>",
+      "css": ".ds-btn-ghost { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--foreground, oklch(0.145 0 0)); cursor: pointer; transition: all 150ms; } .ds-btn-ghost:hover { background: var(--muted, oklch(0.97 0 0)); } .ds-btn-ghost:active { transform: translateY(1px); } .ds-btn-ghost:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, oklch(0.708 0 0)) 50%, transparent); }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Deleting or clearing: red text on a light red tint.",
+      "html": "<button class=\"ds-btn-destructive\">Delete</button>",
+      "css": ".ds-btn-destructive { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 10px; background: color-mix(in oklch, var(--destructive, oklch(0.577 0.245 27.325)) 10%, transparent); color: var(--destructive, oklch(0.577 0.245 27.325)); font: 500 14px/1 'Geist Variable', sans-serif; cursor: pointer; transition: all 150ms; } .ds-btn-destructive:hover { background: color-mix(in oklch, var(--destructive, oklch(0.577 0.245 27.325)) 20%, transparent); } .ds-btn-destructive:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--destructive, oklch(0.577 0.245 27.325)) 20%, transparent); }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A field of a form or dialog.",
+      "html": "<input class=\"ds-input\" placeholder=\"Name\" />",
+      "css": ".ds-input { height: 32px; width: 240px; padding: 4px 10px; border: 1px solid var(--input, oklch(0.922 0 0)); border-radius: 10px; background: transparent; color: var(--foreground, oklch(0.145 0 0)); font: 400 14px/1.4 'Geist Variable', sans-serif; transition: border-color 150ms, box-shadow 150ms; } .ds-input::placeholder { color: var(--muted-foreground, oklch(0.556 0 0)); } .ds-input:focus-visible { outline: none; border-color: var(--ring, oklch(0.708 0 0)); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, oklch(0.708 0 0)) 50%, transparent); }"
+    },
+    {
+      "name": "Object Card",
+      "kind": "card",
+      "refersTo": "object-card",
+      "description": "A box on the canvas: kind glyph, name, description, kind tag in mono.",
+      "html": "<div class=\"ds-card\"><span class=\"ds-card-chip\">&#9632;</span><span class=\"ds-card-name\">Shop API</span><span class=\"ds-card-text\">Serves the catalogue, the basket and checkout.</span><span class=\"ds-card-type\">Container: Node.js</span></div>",
+      "css": ".ds-card { --kind: oklch(0.6 0.12 185); width: 192px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 12px 8px; text-align: center; border: 1px solid var(--border, oklch(0.922 0 0)); border-radius: 14px; background: var(--card, oklch(1 0 0)); color: var(--card-foreground, oklch(0.145 0 0)); box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transition: box-shadow 100ms; font-family: 'Geist Variable', sans-serif; } .ds-card:hover { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); } .ds-card-chip { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; font-size: 10px; color: var(--kind); background: color-mix(in oklch, var(--kind) 14%, transparent); } .ds-card-name { font-size: 15px; font-weight: 600; line-height: 1.25; } .ds-card-text { font-size: 11px; line-height: 1.375; color: var(--muted-foreground, oklch(0.556 0 0)); } .ds-card-type { margin-top: 6px; font: 400 10px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted-foreground, oklch(0.556 0 0)); }"
+    },
+    {
+      "name": "Floating Panel",
+      "kind": "custom",
+      "refersTo": "floating-panel",
+      "description": "A tool that floats over the canvas: history, tags, hints, flows.",
+      "html": "<div class=\"ds-panel\"><strong class=\"ds-panel-title\">History</strong><span class=\"ds-panel-row\">Added Shop API</span><span class=\"ds-panel-row\">Renamed Basket Cache</span></div>",
+      "css": ".ds-panel { width: 288px; display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border, oklch(0.922 0 0)); border-radius: 18px; background: color-mix(in oklch, var(--popover, oklch(1 0 0)) 90%, transparent); color: var(--popover-foreground, oklch(0.145 0 0)); box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); backdrop-filter: blur(8px); font: 400 14px/1.43 'Geist Variable', sans-serif; } .ds-panel-title { font-weight: 600; font-size: 16px; letter-spacing: -0.025em; } .ds-panel-row { padding: 6px 8px; border-radius: 8px; } .ds-panel-row:hover { background: var(--muted, oklch(0.97 0 0)); }"
+    },
+    {
+      "name": "Breadcrumb",
+      "kind": "nav",
+      "refersTo": "breadcrumb",
+      "description": "The levels of the map, from the Overview to the open box.",
+      "html": "<nav class=\"ds-crumbs\"><a href=\"#\">Overview</a><span aria-hidden=\"true\">&rsaquo;</span><span aria-current=\"page\">Web Shop</span></nav>",
+      "css": ".ds-crumbs { display: flex; align-items: center; gap: 6px; font: 400 14px/1 'Geist Variable', sans-serif; color: var(--muted-foreground, oklch(0.556 0 0)); } .ds-crumbs a { color: inherit; text-decoration: none; border-radius: 4px; transition: color 150ms; } .ds-crumbs a:hover { color: var(--foreground, oklch(0.145 0 0)); } .ds-crumbs a:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, oklch(0.708 0 0)) 50%, transparent); } .ds-crumbs [aria-current] { color: var(--foreground, oklch(0.145 0 0)); }"
+    },
+    {
+      "name": "Decision Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "A small round badge on a card's edge (decisions, perspectives).",
+      "html": "<span class=\"ds-badge\">ADR 2</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border: 1px solid var(--border, oklch(0.922 0 0)); border-radius: 9999px; background: var(--card, oklch(1 0 0)); color: var(--card-foreground, oklch(0.145 0 0)); font: 500 10px/1 'Geist Variable', sans-serif; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; } .ds-badge:hover { background: var(--muted, oklch(0.97 0 0)); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Map Room",
+    "overview": "Drillgram is a room of maps at different scales. The canvas is the table: a pale ground with a fine grid of dots (24px apart). The maps are the diagrams, and each region on one opens into a more detailed map of its own. Everything around the table (the header, the breadcrumb, the panels, the key) is the room's furniture: grey, quiet, exact, and never louder than the map.\n\nColour belongs to the map. The app's own chrome is neutral grey in every theme; hue appears only where it says something about the diagram: what kind of thing a card is, the colour a person gave a line, a hint that a rule of the notation is broken. A key in the corner says what each mark means, as a map's legend does. Frames are dashed borders around regions, quieter than the cards inside them.\n\nThe density is that of a working tool: 32px controls, 12–14px text, small tags in mono. It must never turn into a whiteboard toy (no hand-drawn wobble, no sticky-note chaos as the default look), nor into an enterprise modeller (no ribbons, dense toolbars or grey property grids), and it carries no decorative gradients, glows or neon.",
+    "keyCharacteristics": [
+      "Neutral chrome, coloured map: hue only where it carries meaning on the canvas.",
+      "One fixed key for C4 kinds, kept in every theme.",
+      "Flat cards on the table; only tools that float over the table lift.",
+      "Six themes (Light, Dark, Solarized Light and Dark, Catppuccin Latte and Mocha) on the same tokens.",
+      "Motion says what work is doing (thinking, gliding, flowing), never decorates."
+    ],
+    "rules": [
+      { "name": "The Colour Belongs to the Map Rule", "body": "The app's own buttons, bars, tabs and panels carry no hue. If a colour appears on chrome, it must be a theme's focus ring or a mark that mirrors the canvas (a kind chip in a list, a line swatch in a form).", "section": "colors" },
+      { "name": "The Fixed Key Rule", "body": "A C4 kind keeps its hue family in every theme: Person is always blue, Container always teal. A theme may change tone and lightness, never the family.", "section": "colors" },
+      { "name": "The Tint, Not Fill Rule", "body": "A kind colour on a surface is a tint of 14% (`.kind-chip`), with the full colour for the glyph. Cards themselves stay Survey Paper.", "section": "colors" },
+      { "name": "The No Display Rule", "body": "There is no display size. The diagram is the hero; the chrome tops out at 16px.", "section": "typography" },
+      { "name": "The Mono Means Technical Rule", "body": "Mono marks machine words (kinds, technologies, code, counts). It is never used for emphasis or decoration.", "section": "typography" },
+      { "name": "The Room for the Map Rule", "body": "Nothing docks permanently over the canvas. A panel opens over it when asked and goes when done.", "section": "layout" },
+      { "name": "The Flat Table Rule", "body": "Shadows say \"this floats over the map\". A card never gets more than `shadow-md`, and a frame never gets one at all.", "section": "elevation" },
+      { "name": "The Dashed Region Rule", "body": "A region of the map (an opened box, a group, the box around the opened one) is a dashed line. A solid border means a thing, a dashed one means a region.", "section": "shapes" }
+    ],
+    "dos": [
+      "Do keep chrome neutral in every theme and let hue appear only on the canvas and its key.",
+      "Do keep each C4 kind in its hue family in every theme (Person blue, Software System violet, Container teal, Component amber, Infrastructure green, Deployment rust, Code slate).",
+      "Do use mono only for kinds, technologies, code and counts.",
+      "Do float tools over the canvas with `shadow-lg`, 90% Survey Paper and a backdrop blur.",
+      "Do answer every press at once (spinner, pressed state, `aria-busy`) and move results into place; with `prefers-reduced-motion`, keep the spinner and drop the movement.",
+      "Do draw regions as dashed lines and things as solid cards."
+    ],
+    "donts": [
+      "Don't put an accent or brand colour on the app's buttons, bars or tabs.",
+      "Don't make the look a whiteboard toy: no hand-drawn wobble, no sticky-note chaos as the default.",
+      "Don't make it an enterprise modeller: no ribbons, dense toolbars or grey property grids.",
+      "Don't use decorative gradients, glows or neon; the Arrange glow is a working signal only.",
+      "Don't set any text above 16px in the chrome.",
+      "Don't change the icons a card carries (`docs/icon-licences.md`)."
+    ]
+  }
+}

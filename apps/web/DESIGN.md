@@ -1,0 +1,335 @@
+---
+name: Drillgram
+description: Architecture diagrams you can drill into.
+colors:
+  chart-ink: "oklch(0.145 0 0)"
+  chart-ink-strong: "oklch(0.205 0 0)"
+  survey-paper: "oklch(1 0 0)"
+  table-ground: "oklch(0.985 0 0)"
+  grid-dot: "oklch(0.87 0 0)"
+  fold-grey: "oklch(0.97 0 0)"
+  pencil-grey: "oklch(0.556 0 0)"
+  rule-line: "oklch(0.922 0 0)"
+  focus-grey: "oklch(0.708 0 0)"
+  survey-red: "oklch(0.577 0.245 27.325)"
+  kind-person: "oklch(0.62 0.17 240)"
+  kind-software-system: "oklch(0.55 0.22 275)"
+  kind-container: "oklch(0.6 0.12 185)"
+  kind-component: "oklch(0.68 0.16 60)"
+  kind-code: "oklch(0.55 0.02 260)"
+  kind-infrastructure-node: "oklch(0.58 0.14 150)"
+  kind-deployment-node: "oklch(0.55 0.09 45)"
+  note-paper: "oklch(0.924 0.12 95.746)"
+  note-ink: "oklch(0.268 0.007 34.298)"
+typography:
+  headline:
+    fontFamily: "Geist Variable, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "-0.025em"
+  title:
+    fontFamily: "Geist Variable, sans-serif"
+    fontSize: "15px"
+    fontWeight: 600
+    lineHeight: 1.25
+  body:
+    fontFamily: "Geist Variable, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.43
+  label:
+    fontFamily: "Geist Variable, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 500
+    lineHeight: 1.33
+  card-text:
+    fontFamily: "Geist Variable, sans-serif"
+    fontSize: "11px"
+    fontWeight: 400
+    lineHeight: 1.375
+  kind-tag:
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace"
+    fontSize: "10px"
+    fontWeight: 400
+    lineHeight: 1.25
+rounded:
+  sm: "6px"
+  md: "8px"
+  lg: "10px"
+  xl: "14px"
+  2xl: "18px"
+  full: "9999px"
+spacing:
+  hair: "2px"
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  grid: "24px"
+components:
+  button-primary:
+    backgroundColor: "{colors.chart-ink-strong}"
+    textColor: "{colors.table-ground}"
+    rounded: "{rounded.lg}"
+    padding: "0 10px"
+    height: "32px"
+    typography: "{typography.body}"
+  button-outline:
+    backgroundColor: "{colors.survey-paper}"
+    textColor: "{colors.chart-ink}"
+    rounded: "{rounded.lg}"
+    padding: "0 10px"
+    height: "32px"
+  button-ghost:
+    backgroundColor: "transparent"
+    textColor: "{colors.chart-ink}"
+    rounded: "{rounded.lg}"
+    size: "32px"
+  button-ghost-hover:
+    backgroundColor: "{colors.fold-grey}"
+  button-destructive:
+    backgroundColor: "color-mix(in oklch, oklch(0.577 0.245 27.325) 10%, transparent)"
+    textColor: "{colors.survey-red}"
+    rounded: "{rounded.lg}"
+    height: "32px"
+  input:
+    backgroundColor: "transparent"
+    textColor: "{colors.chart-ink}"
+    rounded: "{rounded.lg}"
+    padding: "4px 10px"
+    height: "32px"
+  object-card:
+    backgroundColor: "{colors.survey-paper}"
+    textColor: "{colors.chart-ink}"
+    rounded: "{rounded.xl}"
+    padding: "16px 12px 8px"
+  floating-panel:
+    backgroundColor: "{colors.survey-paper}"
+    textColor: "{colors.chart-ink}"
+    rounded: "{rounded.2xl}"
+    padding: "12px"
+  kind-chip:
+    textColor: "{colors.kind-software-system}"
+    rounded: "{rounded.md}"
+  badge:
+    rounded: "{rounded.full}"
+    padding: "0 6px"
+    height: "20px"
+    typography: "{typography.kind-tag}"
+---
+
+# Design System: Drillgram
+
+## Overview
+
+**Creative North Star: "The Map Room"**
+
+Drillgram is a room of maps at different scales. The canvas is the table: a pale ground with a
+fine grid of dots (24px apart). The maps are the diagrams, and each region on one opens into a
+more detailed map of its own. Everything around the table (the header, the breadcrumb, the
+panels, the key) is the room's furniture: grey, quiet, exact, and never louder than the map.
+
+Colour belongs to the map. The app's own chrome is neutral grey in every theme; hue appears
+only where it says something about the diagram: what kind of thing a card is, the colour a
+person gave a line, a hint that a rule of the notation is broken. A key in the corner says what
+each mark means, as a map's legend does. Frames are dashed borders around regions, quieter than
+the cards inside them.
+
+The density is that of a working tool: 32px controls, 12–14px text, small tags in mono. It
+must never turn into a whiteboard toy (no hand-drawn wobble, no sticky-note chaos as the
+default look), nor into an enterprise modeller (no ribbons, dense toolbars or grey property
+grids), and it carries no decorative gradients, glows or neon.
+
+**Key Characteristics:**
+- Neutral chrome, coloured map: hue only where it carries meaning on the canvas.
+- One fixed key for C4 kinds, kept in every theme.
+- Flat cards on the table; only tools that float over the table lift.
+- Six themes (Light, Dark, Solarized Light and Dark, Catppuccin Latte and Mocha) on the same
+  tokens.
+- Motion says what work is doing (thinking, gliding, flowing), never decorates.
+
+## Colors
+
+A neutral grey ladder for everything the app owns, and a fixed set of kind hues for what the
+diagram holds. Values above are the Light theme; every theme redefines the same tokens in
+`src/assets/main.css` (`.dark`, `.solarized`, `.catppuccin`).
+
+### Primary
+- **Chart Ink Strong**: the primary button, the line being drawn, the selected state. It is
+  near-black in light themes and near-white in dark ones: the "accent" of the chrome is ink,
+  not a hue.
+
+### Neutral
+- **Chart Ink**: text and headings on every surface.
+- **Survey Paper**: cards, popovers, the page background.
+- **Table Ground**: the canvas under the cards, one step off white, so cards read as sheets
+  laid on it.
+- **Grid Dot**: the dot grid of the canvas.
+- **Fold Grey**: hover and pressed fills, secondary buttons, muted panels.
+- **Pencil Grey**: secondary text (descriptions, kind tags, labels), connector strokes, the
+  plain box kind.
+- **Rule Line**: borders and input strokes (in dark themes a 10–15% white line instead).
+- **Focus Grey**: the focus ring, at half strength around the control. Solarized and
+  Catppuccin give it their blue or lavender; that is the only place a theme's accent reaches
+  chrome.
+- **Survey Red**: destructive actions, error cards, and the line of a relationship that is not
+  yet a part ("Not yet to a part").
+
+### Tertiary: the kind key
+- **Kind Person** (sky blue), **Kind Software System** (indigo-violet), **Kind Container**
+  (teal), **Kind Component** (amber), **Kind Infrastructure Node** (leaf green), **Kind
+  Deployment Node** (rust), **Kind Code** (slate). Each marks a card's kind chip, its glow while
+  Arrange works, and its entry in the key.
+- **Line colours**: red, orange, yellow, green, teal, blue, purple, pink (`--line-*`), the
+  colours a person can give a connection, toned per theme.
+- **Note Paper / Note Ink**: a sticky note is the same yellow paper with dark ink in every
+  theme, with a Survey Red pin.
+
+### Named Rules
+**The Colour Belongs to the Map Rule.** The app's own buttons, bars, tabs and panels carry no
+hue. If a colour appears on chrome, it must be a theme's focus ring or a mark that mirrors the
+canvas (a kind chip in a list, a line swatch in a form).
+
+**The Fixed Key Rule.** A C4 kind keeps its hue family in every theme: Person is always blue,
+Container always teal. A theme may change tone and lightness, never the family.
+
+**The Tint, Not Fill Rule.** A kind colour on a surface is a tint of 14% (`.kind-chip`), with
+the full colour for the glyph. Cards themselves stay Survey Paper.
+
+## Typography
+
+**Body Font:** Geist Variable (with sans-serif), shipped with the app, no font service.
+**Label/Mono Font:** the system mono stack (ui-monospace, SFMono-Regular, Menlo).
+
+**Character:** one neutral grotesque for everything a person reads, and mono only for what is
+technical: kind tags ("Container: Vue 3"), code text, counts.
+
+### Hierarchy
+- **Headline** (600, 16px, 1.25, −0.025em): the view's title and dialog titles. Nothing in the
+  app is larger.
+- **Title** (600, 15px, 1.25): a card's name, at most two lines.
+- **Body** (400, 14px): menus, panels, dialogs, inputs (16px on phones, so iOS does not zoom).
+- **Label** (500, 12px): toolbar labels, the key, connector labels, form hints. The most used
+  size in the app.
+- **Card Text** (400, 11px, 1.375): a card's description, in Pencil Grey.
+- **Kind Tag** (400, 10px, mono): the kind and technology under a card, badges, counts.
+
+### Named Rules
+**The No Display Rule.** There is no display size. The diagram is the hero; the chrome tops
+out at 16px.
+
+**The Mono Means Technical Rule.** Mono marks machine words (kinds, technologies, code,
+counts). It is never used for emphasis or decoration.
+
+## Layout
+
+The app is one full-height screen: a 48px header with the breadcrumb (it wraps onto two rows
+below 640px), the view's title and tabs over the canvas, and the canvas filling the rest.
+Tools float over the canvas at its edges: the minimap top right, the key bottom left, zoom
+controls bottom right, the add bar bottom centre. Error cards stack in the top right.
+
+The page itself never scrolls (`overflow: clip`). Spacing steps by 2, 4, 6, 8 and 12px inside
+controls and panels; the canvas grid is 24px. Cards are laid out by the layout engine and keep
+the room their text needs (`canvas/cardRoom.ts`).
+
+**The Room for the Map Rule.** Nothing docks permanently over the canvas. A panel opens over it
+when asked and goes when done.
+
+## Elevation & Depth
+
+Flat on the table, lifted above it. Cards lie almost flat on the canvas with a faint shadow
+that deepens on hover. Everything that floats over the canvas (panels, popovers, the minimap,
+the add bar, the tour card) is lifted: a large soft shadow, Survey Paper at 90% with a
+backdrop blur, a 1px Rule Line border.
+
+### Shadow Vocabulary
+- **Resting card** (`shadow-xs`): a card on the canvas.
+- **Hovered card** (`shadow-md`): the card under the pointer.
+- **Floating tool** (`shadow-lg` + `backdrop-blur`): panels, menus, minimap, the add bar.
+- **Guide** (`shadow-xl`): the tour card, the one thing above the floating tools.
+- **Working glow**: while Arrange thinks, a card gets a 2px ring and a soft drop in its kind
+  colour (45% and 55% mixes). It is a working signal and goes when the work is done.
+
+### Named Rules
+**The Flat Table Rule.** Shadows say "this floats over the map". A card never gets more than
+`shadow-md`, and a frame never gets one at all.
+
+## Shapes
+
+Gently rounded, from small to large by role: inputs, buttons and menu items (10px), cards
+(14px), floating panels (18px), chips, badges and swatches fully round. Frames (the opened box,
+groups) are dashed 1px borders, the opened box's frame filled with a shade of the canvas. Shaped
+boxes (the 46 flowchart outlines, C4's person and database forms) draw their outline in SVG and
+drop the card's own border.
+
+**The Dashed Region Rule.** A region of the map (an opened box, a group, the box around the
+opened one) is a dashed line. A solid border means a thing, a dashed one means a region.
+
+## Components
+
+### Buttons
+Quiet and precise: small, grey, exact.
+- **Shape:** gently rounded (10px), 32px high (24px and 28px for small tools).
+- **Primary:** Chart Ink Strong with Survey Paper text, 10px side padding, 14px medium text. Used
+  once per dialog, for the action that finishes it.
+- **Outline / Ghost:** the toolbar is ghost buttons, icon only (32px square), Fold Grey on hover
+  and while their menu is open.
+- **Destructive:** Survey Red text on a 10% red tint, never a solid red block.
+- **Press:** moves down 1px; with work behind it, it shows a spinner at once, sets `aria-busy`,
+  and stays disabled until the work is done.
+- **Focus:** a 3px ring in Focus Grey at 50%.
+
+### Cards (the object card)
+- **Corner Style:** 14px.
+- **Background:** Survey Paper, 1px Rule Line border.
+- **Content:** centred: the kind glyph above, the name (Title), the description (Card Text), the
+  kind tag in mono at the foot.
+- **Tools:** edit and icon buttons appear only when the card is selected or under the pointer.
+- **Badges:** decisions and perspectives sit on the card's edge as small round badges.
+
+### Floating Panels
+- **Style:** 18px corners, Survey Paper at 90%, backdrop blur, `shadow-lg`, 12px padding, 14px
+  text, 8–12px gaps.
+- **Use:** history, tags, hints, flows, the key, the minimap frame.
+
+### Inputs / Fields
+- **Style:** transparent ground, 1px Rule Line stroke, 10px corners, 32px high.
+- **Focus:** the stroke turns Focus Grey with a 3px ring at 50%.
+- **Error:** Survey Red stroke and ring; what is wrong stands at the field.
+
+### Navigation
+- **Breadcrumb:** the levels of the map from the Overview to the open box, in the header; the
+  current level in Chart Ink, the ones above in Pencil Grey.
+- **View tabs:** next to the view's title, a segmented control: a Fold Grey track (10px
+  corners), the selected tab a Survey Paper chip with `shadow-xs`, the others in Pencil Grey.
+
+### Error Cards
+Top right, over the page, `role="alert"`: one sentence saying what happened and what to do. They
+go by themselves after 8 seconds and have a close button.
+
+### The Key
+Bottom left, a floating panel listing the kinds and line styles that are on the current map,
+each with its glyph or line sample. It is the map's legend and uses the same marks as the
+canvas.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** keep chrome neutral in every theme and let hue appear only on the canvas and its key.
+- **Do** keep each C4 kind in its hue family in every theme (Person blue, Software System
+  violet, Container teal, Component amber, Infrastructure green, Deployment rust, Code slate).
+- **Do** use mono only for kinds, technologies, code and counts.
+- **Do** float tools over the canvas with `shadow-lg`, 90% Survey Paper and a backdrop blur.
+- **Do** answer every press at once (spinner, pressed state, `aria-busy`) and move results into
+  place; with `prefers-reduced-motion`, keep the spinner and drop the movement.
+- **Do** draw regions as dashed lines and things as solid cards.
+
+### Don't:
+- **Don't** put an accent or brand colour on the app's buttons, bars or tabs.
+- **Don't** make the look a whiteboard toy: no hand-drawn wobble, no sticky-note chaos as the
+  default.
+- **Don't** make it an enterprise modeller: no ribbons, dense toolbars or grey property grids.
+- **Don't** use decorative gradients, glows or neon; the Arrange glow is a working signal only.
+- **Don't** set any text above 16px in the chrome.
+- **Don't** change the icons a card carries (`docs/icon-licences.md`).

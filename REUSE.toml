@@ -22,6 +22,7 @@ path = [
   "packages/viewer/**",
   "apps/server/**",
   "apps/web/*",
+  "apps/web/.impeccable/**",
   "apps/web/.vscode/**",
   "apps/web/e2e/**",
   "apps/web/public/**",

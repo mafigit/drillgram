@@ -220,7 +220,9 @@ test('J113 A definition gives the constraints of its class an attribute and may 
   await add(INIT)
   await editor.openHints()
   await expect(editor.hints).toHaveText([SOLVENT, SHADOWS, NOT_CREATED])
-  await page.keyboard.press('Escape')
+  // The hints hold the corner the sequence diagram's panel takes: closed first, by their count.
+  await editor.hintCount.click()
+  await expect(editor.hintsPanel).toBeHidden()
   await editor.newSequenceDiagram('Open')
   await editor.addClass('Clerk')
   await editor.addExisting('fresh')

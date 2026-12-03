@@ -14,7 +14,7 @@ import {
 } from '../../index'
 // Reading XMI is an entry of its own (J72): importing it puts the reader in place for `xmiFormat.parse`.
 import { readXmiDiagram } from '../../xmiReadEntry'
-import type { Diagram, DiagramElement, ElementKind, InteractionFragment, Relationship, UmlElement, UmlElementPart } from '../../index'
+import type { Diagram, DiagramElement, DiagramLayout, ElementKind, InteractionFragment, Relationship, UmlElement, UmlElementPart } from '../../index'
 import { CONTRACT_DIAGRAMS, runDiagramFormatContract } from '../contract'
 import { ACCOUNTS, CHECKOUT, MACHINE, ORDERS, OVERVIEW, OVERVIEW_CALLED, PAYING, PLATFORM, RULES, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'
 import { readXmi, xmiProblems } from '../../uml/testing/xmiSchema'
@@ -332,12 +332,50 @@ describe('XMI of any diagram read back', () => {
           referred: Object.keys(referred).length > 0 ? referred : undefined,
         }) as Diagram
       })
+      .chain((d) => fc.option(layoutOf(d), { nil: undefined }).map((layout) => (layout ? { ...d, layout } : d)))
   })
 
-  it('gives back any diagram it wrote, whatever it holds', () => {
+  // What the canvas draws (#42), as the editor gives it: every box and frame, some lines along
+  // their points, a sequence diagram's lifelines, messages and fragments.
+  const coordinate = fc.oneof(fc.integer({ min: -2000, max: 4000 }), fc.integer({ min: -200000, max: 400000 }).map((n) => n / 100))
+  const drawnBox = fc.record({ x: coordinate, y: coordinate, width: fc.integer({ min: 1, max: 60000 }).map((n) => n / 100), height: fc.integer({ min: 1, max: 60000 }).map((n) => n / 100) })
+  const drawnLine = fc.array(fc.record({ x: coordinate, y: coordinate }), { minLength: 2, maxLength: 3 })
+  const boxesFor = (ids: readonly string[]) => fc.tuple(...ids.map(() => drawnBox)).map((boxes) => Object.fromEntries(ids.map((id, at) => [id, boxes[at]!])))
+  const layoutOf = (d: Diagram): fc.Arbitrary<DiagramLayout> => {
+    const messages: string[] = []
+    const fragments: string[] = []
+    const walk = (all: readonly InteractionFragment[]) => {
+      for (const one of all) {
+        if (!('operator' in one)) messages.push(one.id)
+        else {
+          fragments.push(one.id)
+          for (const operand of one.operands) walk(operand.fragments)
+        }
+      }
+    }
+    walk(d.interaction?.fragments ?? [])
+    const lifelines = d.interaction?.lifelines.map((one) => one.object) ?? []
+    return fc
+      .record({
+        boxes: boxesFor([...d.elements.map((one) => one.id), ...(d.boundary ? [d.boundary.id] : []), ...(d.frames ?? []).map((one) => one.id)]),
+        lines: fc.subarray(d.relationships).chain((drawn) => fc.tuple(...drawn.map(() => drawnLine)).map((points) => drawn.map((one, at) => ({ from: one.from, to: one.to, points: points[at]! })))),
+        lifelines: boxesFor(lifelines),
+        messages: fc.tuple(...messages.map(() => drawnLine)).map((points) => Object.fromEntries(messages.map((id, at) => [id, points[at]!]))),
+        fragments: boxesFor(fragments),
+      })
+      .map(({ boxes, lines, ...interaction }) => ({ boxes, lines, ...(d.interaction && interaction) }))
+  }
+
+  it('gives back any diagram it wrote, whatever it holds, and its boxes where they were drawn', () => {
     fc.assert(
       fc.property(diagram, (d) => {
-        expect(roundTrip(d)).toEqual(d)
+        const text = xmiFormat.serialize(structuredClone(d))
+        // The layout is no part of the diagram read back (#42): the places beside it say it.
+        const { layout, ...bare } = d
+        expect(xmiFormat.parse(text)).toEqual(bare)
+        const { places } = readXmiDiagram(text)
+        for (const [id, place] of Object.entries(places)) expect(place, id).toEqual(layout?.boxes[id])
+        if (!layout || d.notation === 'umlTiming') expect(places).toEqual({})
       }),
       { numRuns: 300 },
     )

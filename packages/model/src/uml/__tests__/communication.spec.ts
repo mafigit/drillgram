@@ -6,6 +6,8 @@ import {
   addMessage,
   addObject,
   applyEvent,
+  communicationLabel,
+  communicationLines,
   connect,
   describeEvent,
   diagramOfView,
@@ -112,16 +114,16 @@ describe('one interaction, two views (J112)', () => {
     expect(interactionOfView(ws, sequence)).toBe(ws.interactions![id])
   })
 
-  it('draws the interaction as a communication diagram: its lifelines its cards, a line per pair and way round, numbered by nesting', () => {
+  it('draws the interaction as a communication diagram: its lifelines its cards, one link per pair, each message numbered by nesting and arrowed towards its receiver', () => {
     const { ws, links, interaction } = linked()
     const view = ws.views.find((v) => v.id === links)!
     expect(view).toMatchObject({ name: 'Links', notation: 'umlCommunication', interaction })
     expect(view.connections).toEqual([])
     expect(Object.keys(view.positions).sort()).toEqual(['Customer', 'Order', 'Shop'])
+    // A call and its replies travel along the one link between Customer and Shop (UML 2.5.1, 17.9).
     expect(lines(ws, links)).toEqual([
-      ['Customer', 'Shop', '1: placeOrder()'],
-      ['Shop', 'Order', '1.1: new'],
-      ['Shop', 'Customer', '1.2: confirmed / 1.3: refused'],
+      ['Customer', 'Shop', '1: placeOrder() → / 1.2: confirmed ← / 1.3: refused ←'],
+      ['Shop', 'Order', '1.1: new →'],
     ])
     expect(viewsOf(ws, links).at(-1)).toEqual({ id: links, name: 'Links', communication: true })
     expect(() => validateWorkspace(ws)).not.toThrow()
@@ -137,12 +139,9 @@ describe('one interaction, two views (J112)', () => {
     const { ws, sequence, links } = linked()
     const added = applyEvent(ws, { type: 'messageAdded', view: links, kind: 'async', from: 'Customer', to: 'Shop', text: 'track()' })
     expect(texts(added, sequence)).toEqual(['placeOrder()', 'new', 'confirmed', 'refused', 'track()'])
-    expect(lines(added, links)[0]).toEqual(['Customer', 'Shop', '1: placeOrder() / 2: track()'])
+    expect(lines(added, links)[0]).toEqual(['Customer', 'Shop', '1: placeOrder() → / 1.2: confirmed ← / 1.3: refused ← / 2: track() →'])
     const removed = applyEvent(added, { type: 'messageRemoved', view: sequence, message: 'm2' })
-    expect(lines(removed, links)).toEqual([
-      ['Customer', 'Shop', '1: placeOrder() / 2: track()'],
-      ['Shop', 'Customer', '1.1: confirmed / 1.2: refused'],
-    ])
+    expect(lines(removed, links)).toEqual([['Customer', 'Shop', '1: placeOrder() → / 1.1: confirmed ← / 1.2: refused ← / 2: track() →']])
     expect(describeEvent(ws, { type: 'messageAdded', view: links, kind: 'async', from: 'Customer', to: 'Shop', text: 'track()' })).toBe(
       'Added message 5 "track()" to the communication diagram "Links"',
     )
@@ -155,10 +154,7 @@ describe('one interaction, two views (J112)', () => {
     expect(Object.keys(banked.views.find((v) => v.id === sequence)!.positions)).toContain('Bank')
     const without = applyEvent(banked, { type: 'cardsRemoved', view: sequence, objects: ['Order'] })
     expect(Object.keys(without.views.find((v) => v.id === links)!.positions).sort()).toEqual(['Bank', 'Customer', 'Shop'])
-    expect(lines(without, links)).toEqual([
-      ['Customer', 'Shop', '1: placeOrder()'],
-      ['Shop', 'Customer', '1.1: confirmed / 1.2: refused'],
-    ])
+    expect(lines(without, links)).toEqual([['Customer', 'Shop', '1: placeOrder() → / 1.1: confirmed ← / 1.2: refused ←']])
     expect(() => validateWorkspace(without)).not.toThrow()
   })
 
@@ -167,7 +163,7 @@ describe('one interaction, two views (J112)', () => {
     const gone = applyEvent(ws, { type: 'viewRemoved', view: sequence })
     expect(gone.views.some((v) => v.id === sequence)).toBe(false)
     expect(Object.keys(gone.interactions!)).toEqual([interaction])
-    expect(lines(gone, links)).toHaveLength(3)
+    expect(lines(gone, links)).toHaveLength(2)
     expect(() => validateWorkspace(gone)).not.toThrow()
   })
 
@@ -201,6 +197,48 @@ describe('one interaction, two views (J112)', () => {
   })
 })
 
+describe('the links of a communication diagram (J112)', () => {
+  const link = () => {
+    const { ws, links } = linked()
+    return flowLines(ws, links)[0]!
+  }
+
+  it('lists the messages of both ways on the one link, in the order of the interaction', () => {
+    const line = link()
+    expect([line.from, line.to]).toEqual(['Customer', 'Shop'])
+    expect(line.messages!.map((m) => [m.number, m.message.from, m.message.to])).toEqual([
+      ['1', 'Customer', 'Shop'],
+      ['1.2', 'Shop', 'Customer'],
+      ['1.3', 'Shop', 'Customer'],
+    ])
+  })
+
+  it('points each arrow at the receiver where the link is drawn: right or left, down or up', () => {
+    const line = link()
+    // Customer left of Shop: as the label says it by itself.
+    expect(communicationLabel(line, { x: 0, y: 0 }, { x: 400, y: 40 })).toBe('1: placeOrder() → / 1.2: confirmed ← / 1.3: refused ←')
+    // Customer right of Shop: the arrows turn round.
+    expect(communicationLabel(line, { x: 400, y: 0 }, { x: 0, y: 40 })).toBe('1: placeOrder() ← / 1.2: confirmed → / 1.3: refused →')
+    // One under the other: down and up.
+    expect(communicationLabel(line, { x: 0, y: 0 }, { x: 40, y: 300 })).toBe('1: placeOrder() ↓ / 1.2: confirmed ↑ / 1.3: refused ↑')
+    expect(communicationLabel(line, { x: 0, y: 300 }, { x: 40, y: 0 })).toBe('1: placeOrder() ↑ / 1.2: confirmed ↓ / 1.3: refused ↓')
+  })
+
+  it('has one link per pair of lifelines, whichever way the messages go, and every message on one', () => {
+    const boxes = fc.constantFrom('Customer', 'Shop', 'Order')
+    fc.assert(
+      fc.property(fc.array(fc.record({ from: boxes, to: boxes, kind: fc.constantFrom('sync' as const, 'async' as const, 'reply' as const) }), { maxLength: 12 }), (sent) => {
+        let i = three()
+        for (const m of sent) i = addMessage(i, { ...m, text: 'm' })
+        const drawn = communicationLines(i, () => true)
+        const pairs = drawn.map((line) => [line.from, line.to].sort().join(' '))
+        expect(new Set(pairs).size).toBe(pairs.length)
+        expect(drawn.flatMap((line) => line.messages!.map((m) => m.message.id)).sort()).toEqual(interactionMessages(i).map((m) => m.id).sort())
+      }),
+    )
+  })
+})
+
 describe('a communication diagram written (J112)', () => {
   it('gives the formats its boxes and numbered links, as a flow drawn in collaboration does', () => {
     const { ws, links } = linked()
@@ -208,13 +246,12 @@ describe('a communication diagram written (J112)', () => {
     expect(diagram).toMatchObject({ title: 'sd Links', notation: 'umlCommunication' })
     expect(diagram.interaction).toBeUndefined()
     expect(diagram.relationships.map((r) => [r.from, r.to, r.label])).toEqual([
-      ['Customer', 'Shop', '1: placeOrder()'],
-      ['Shop', 'Order', '1.1: new'],
-      ['Shop', 'Customer', '1.2: confirmed / 1.3: refused'],
+      ['Customer', 'Shop', '1: placeOrder() → / 1.2: confirmed ← / 1.3: refused ←'],
+      ['Shop', 'Order', '1.1: new →'],
     ])
   })
 
-  it('writes PlantUML: a person as an actor, any other box as a rectangle, each link with its messages', () => {
+  it('writes PlantUML: a person as an actor, any other box as a rectangle, each link a plain line with its messages and their arrows', () => {
     const { ws, links } = linked()
     expect(plantumlWrites('umlCommunication')).toBe(true)
     expect(plantumlFormat.serialize(diagramOfView(ws, links))).toBe(
@@ -225,9 +262,8 @@ describe('a communication diagram written (J112)', () => {
         'actor Customer',
         'rectangle Shop',
         'rectangle Order',
-        'Customer --> Shop : 1: placeOrder()',
-        'Shop --> Order : 1.1: new',
-        'Shop --> Customer : 1.2: confirmed / 1.3: refused',
+        'Customer -- Shop : 1: placeOrder() → / 1.2: confirmed ← / 1.3: refused ←',
+        'Shop -- Order : 1.1: new →',
         '@enduml',
         '',
       ].join('\n'),

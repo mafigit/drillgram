@@ -961,16 +961,31 @@ test('J7 An agent draws a UML sequence diagram: lifelines, messages, an alt frag
     await expect(editor.relationship('2: placeOrder()')).toBeVisible()
     await expect(editor.relationship('2.1: confirmed')).toBeVisible()
     expect(await call('add_message', { from: customer.id, to: shop.id, kind: 'async', text: 'track()' })).toMatchObject({ number: 4, nested_number: '3' })
-    await expect(editor.relationship('2: placeOrder() / 3: track()')).toBeVisible()
+    await expect(editor.relationship('2: placeOrder() → / 2.1: confirmed ← / 3: track() →')).toBeVisible()
     expect(await call('read_diagram')).toMatchObject({
       view: { id: links.id, notation: 'umlCommunication' },
       interaction: { id: made.interaction_id, messages: [{ nested_number: '1' }, { nested_number: '2' }, { nested_number: '2.1' }, { text: 'track()', nested_number: '3' }] },
     })
-    expect((await call('export_diagram', { format: 'plantuml' })).text).toContain('Customer --> Shop : 2: placeOrder() / 3: track()')
+    expect((await call('export_diagram', { format: 'plantuml' })).text).toContain('Customer -- Shop : 2: placeOrder() → / 2.1: confirmed ← / 3: track() →')
     await call('open_view', { view_id: made.id })
     await expect(messages).toHaveText(['new(customer)', 'placeOrder()', 'confirmed', 'track()'])
     // An interaction that is not there is refused.
     expect((await client.callTool({ name: 'create_view', arguments: { name: 'Nothing', interaction_id: 'nothing' } })).isError).toBe(true)
+
+    // Another tool's sequence diagram imported on a view that is no sequence diagram (here the
+    // communication diagram) is a sequence diagram of its own, which opens: its participants the
+    // boxes of their names (#42).
+    await call('open_view', { view_id: links.id })
+    const imported = await call('import_diagram', { format: 'mermaid', text: 'sequenceDiagram\n  title Sign in\n  Customer->>Auth: login()\n  Auth-->>Customer: token' })
+    expect(imported.view_id).not.toBe(links.id)
+    await expect(page.getByRole('tab', { name: 'Sign in', exact: true })).toHaveAttribute('aria-selected', 'true')
+    expect(await call('read_diagram')).toMatchObject({
+      view: { id: imported.view_id, name: 'Sign in', kind: 'interaction', notation: 'umlSequence' },
+      interaction: { lifelines: [customer.id, expect.any(String)], messages: [{ text: 'login()', from: customer.id }, { text: 'token', kind: 'reply' }] },
+    })
+    // The communication diagram it was imported on draws what it drew.
+    await call('open_view', { view_id: links.id })
+    await expect(editor.relationship('2: placeOrder()')).toBeVisible()
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

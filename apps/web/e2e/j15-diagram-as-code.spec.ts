@@ -98,16 +98,17 @@ test('J15 A long text scrolls in its box: the button to import it stays on scree
   await expect(editor.element('System 29')).toHaveCount(1)
 })
 
-test('J15 A text that is another kind of diagram is said to be that', async ({ editor, page }) => {
+test('J15 A text that is another kind of diagram is read as that', async ({ editor, page }) => {
   await editor.open()
   await page.getByRole('button', { name: 'Import', exact: true }).click()
   await page.getByRole('menuitem', { name: 'D2' }).click()
   await page.getByRole('textbox', { name: 'D2', exact: true }).fill('sequenceDiagram\n    Customer->>Shop: Orders\n')
   await page.getByRole('button', { name: 'Import diagram' }).click()
-  // Since J107 a Mermaid sequence diagram is read, into a sequence diagram: the error says where.
-  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('This is a sequence diagram: open a sequence diagram')
-  await expect(page.getByRole('dialog').getByRole('alert')).not.toContainText('Line 1')
-  await expect(editor.canvas.getByRole('group')).toHaveCount(0)
+  // Since J107 a Mermaid sequence diagram is read, and since #42 from any view: a sequence
+  // diagram of its own, not a complaint about its first line.
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Sequence diagram', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.interactionMessages).toHaveText(['Orders'])
 })
 
 // A flowchart as people keep them: stacks as subgraphs, one inside another, a column that only

@@ -142,6 +142,36 @@ test('J107 A sequence diagram: lifelines, a call and its reply, an alt of two op
   expect(consoleErrors).toEqual([])
 })
 
+test('J107 Another tool\'s sequence diagram imported on any view is a sequence diagram of its own', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  // On the Overview, no sequence diagram open: Mermaid's sequence diagram, with its title.
+  await editor.importMermaid(['sequenceDiagram', '  title Sign in', '  Customer->>Auth: login()', '  Auth-->>Customer: token'].join('\n'))
+  const tab = page.getByRole('tab', { name: 'Sign in', exact: true })
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('complementary', { name: 'Sequence' })).toBeVisible()
+  await expect(editor.interactionMessages).toHaveText(['login()', 'token'])
+  await expect(editor.interactionMessages.nth(1)).toHaveAttribute('data-kind', 'reply')
+  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(2)
+  // "Customer" is the box there was, "Auth" a new one.
+  await expect(editor.cards).toHaveCount(2)
+
+  // From a communication diagram too: a sequence diagram beside it; the one it draws stays as it was.
+  await editor.newCommunicationDiagram('Sign in links')
+  await editor.importMermaid(['sequenceDiagram', '  Customer->>Auth: logout()'].join('\n'))
+  await expect(page.getByRole('tab', { name: 'Sequence diagram', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.interactionMessages).toHaveText(['logout()'])
+  await tab.click()
+  await expect(editor.interactionMessages).toHaveText(['login()', 'token'])
+
+  // Kept, each import one change.
+  await page.reload()
+  await expect(editor.interactionMessages).toHaveText(['login()', 'token'])
+  await editor.openHistory()
+  await expect(editor.changes.filter({ hasText: 'Imported the sequence diagram' })).toHaveText([/"Sign in"/, /"Sequence diagram"/])
+  expect(consoleErrors).toEqual([])
+})
+
 test('J107 A message is dragged and a lifeline reordered with a finger', async ({ editor, hasTouch, consoleErrors }) => {
   test.skip(!hasTouch, 'Touch runs on the tablet project only')
   await checkout(editor)

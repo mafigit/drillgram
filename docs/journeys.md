@@ -352,8 +352,12 @@ communication diagram (J112) of the same interaction (`notation: umlCommunicatio
 `interaction_id`), its lines numbered by nesting ("2: placeOrder()", "2.1: confirmed"); the message
 added there answers with its row and `nested_number` (4 and "3") and is the sequence diagram's
 fourth message; the diagram read there gives the interaction with its id and each message's
-`nested_number`; PlantUML writes `Customer --> Shop : 2: placeOrder() / 3: track()`. An
-interaction that is not there is an error.
+`nested_number`; one link between "Customer" and "Shop" says "2: placeOrder() → / 2.1: confirmed
+← / 3: track() →", which PlantUML writes as `Customer -- Shop : …`. An
+interaction that is not there is an error. `import_diagram` of a Mermaid sequence diagram on a view
+that is no sequence diagram (here the communication diagram) makes the sequence diagram "Sign in",
+which opens, and answers with its `view_id` (#42); `read_diagram` there gives its lifelines
+("Customer" the box there was) and messages; the communication diagram draws what it drew.
 
 An agent's timing diagram (J115) is a person's: `add_state_change` on a view of no interaction is
 refused, naming `create_interaction`; `create_view` with the `interaction_id` and `notation:
@@ -568,7 +572,8 @@ inside and shows one level up), and the diagram inside "Online Shop" holds "Web 
 "Customer" outside the frame with "Shops in"; one undo takes the whole import back. A text
 longer than the window scrolls inside its box, so the button to import it stays on screen. A
 text that is plainly another kind of diagram (a Mermaid sequence diagram) is said to be that,
-instead of a complaint about its first line.
+instead of a complaint about its first line: a Mermaid sequence diagram comes in as a sequence
+diagram of its own (J107, #42).
 
 A Mermaid flowchart (`flowchart` or `graph`) is read, whichever format was chosen: every node is
 a box named by its label, every subgraph a box with its nodes inside (a subgraph inside a
@@ -1613,12 +1618,13 @@ what they ask for, then press "End the tour". Also: open a workspace that has a 
 browser the tour was never shown to.
 
 Expected: a card in the middle of the screen welcomes and says how long the tour takes (about
-four minutes); the page behind it waits. "Start the tour" loads the example, and each of the 21
-steps that follow ("Step 1 of 21"; one more where the app shares a workspace with an agent,
+four minutes); the page behind it waits. "Start the tour" loads the example, and each of the 22
+steps that follow ("Step 1 of 22"; one more where the app shares a workspace with an agent,
 "Connect agent") says what a part of the app is
 for, with a frame of light around that part and the card beside it, never on it. After the
 views of "Web Shop" the tour opens the example's flow "Checkout" inside "Shop API" (J13), with
-its list of steps in the light; after the selection of several cards, the Overview's view
+its list of steps in the light, then goes back inside "Web Shop" to light "New sequence diagram"
+with the controls of the view (J107: no tab beside the views); after the selection of several cards, the Overview's view
 "Deployment", with a frame inside frames in the light (J77, J79), and goes back to the Overview
 for the step after it. Both are shown whole, as "Fit to screen" shows them, the flow's cards beside
 its list of steps, not under it. A step after "Add a shape"
@@ -2914,7 +2920,12 @@ Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
    "new", undo. Press the message "refused", press Delete, undo. Edit message 2: "new(customer)".
 6. Open the history; reload. Export SVG, D2, PlantUML and Mermaid.
 7. Press "New sequence diagram" again ("Checkout again") and import the Mermaid text.
-8. Second test, tablet only: drag a message onto another row and a lifeline to another column with
+8. Second test: on the Overview, with "Customer" on it and no sequence diagram open, import as
+   Mermaid the sequence diagram "Sign in" (`title Sign in`, `Customer->>Auth: login()`,
+   `Auth-->>Customer: token`). Draw it as the communication diagram "Sign in links" and import
+   there a sequence diagram without a title (`Customer->>Auth: logout()`). Open "Sign in",
+   reload, open the history.
+9. Third test, tablet only: drag a message onto another row and a lifeline to another column with
    a finger.
 
 Expected: a sequence diagram is an added view (`View.interaction`) in UML's notation, its tab
@@ -2937,6 +2948,14 @@ sequence diagram (`create Order`, `alt paid`, `activate`); Mermaid a `sequenceDi
 (`create participant Order`, `alt paid` … `else else` … `end`), which the import reads back into
 another sequence diagram as it was, its participants the boxes of the same names. On a tablet a
 finger drags a message and a lifeline as the mouse does.
+
+Another tool's sequence diagram imported on a view that is no sequence diagram (#42) is a
+sequence diagram of its own beside it, which opens: "Sign in", named after its title, its
+participants "Customer" (the box there was) and "Auth" (a new one), "login()" and the reply
+"token". From the communication diagram one without a title is "Sequence diagram", and "Sign in"
+keeps its two messages. Each import is one change in the history ("Imported the sequence diagram
+"Sign in""), kept over the reload. J15's Mermaid sequence diagram, pasted under "D2", comes in
+so too.
 
 ## J108 A UML class diagram as XMI
 
@@ -3067,23 +3086,28 @@ Test: `apps/web/e2e/j112-uml-communication-diagram.spec.ts`
    "placeOrder()", the create message "new", the replies "confirmed" and "refused" in an `alt`
    (`paid`, `else`).
 2. Press "New communication diagram" in the list beside the canvas; call it "Checkout links".
-3. Add there the asynchronous message "track()" from "Customer" to "Shop".
+3. Add there the asynchronous message "track()" from "Customer" to "Shop". Drag "Customer" under
+   "Shop", undo.
 4. Open the tab "Checkout"; delete message 2 there; open "Checkout links" again.
-5. Reload; export PlantUML.
+5. Reload; export SVG and PlantUML.
 
 Expected: the communication diagram is a view of its own beside the sequence diagram, its tab
 marked with its sign (`data-communication`), and shows the same interaction
 (`Workspace.interactions`, named by both views). Its lifelines are its three cards, placed as any
-cards are: no lifeline runs down, no row. One line per pair of lifelines and way round lists the
-messages by their numbers by nesting: "1: placeOrder()" from "Customer" to "Shop", "1.1: new" from
-"Shop" to "Order", "1.2: confirmed / 1.3: refused" back to "Customer" (each operand of the `alt`
-starts inside the call); the list beside the canvas says them so, with the operand they are in,
-and the key says "Link: its messages, numbered by nesting". "track()", sent by "Customer", who
-handles no call, is 2, on the line "1: placeOrder() / 2: track()". The sequence diagram shows it as
-its fifth message, asynchronous. Deleting "new" there leaves the communication diagram too: two
-lines, "1.1: confirmed / 1.2: refused". After the reload both views are as they were. PlantUML
-writes the diagram as boxes and numbered links: `title sd Checkout links`, `actor Customer`,
-`Customer --> Shop : 1: placeOrder() / 2: track()`.
+cards are: no lifeline runs down, no row. One link per pair of lifelines (#42; UML 2.5.1, 17.9),
+a plain line with no arrowhead, lists the messages that travel along it, both ways, by their
+numbers by nesting, each with an arrow towards its receiver: "1: placeOrder() → / 1.2: confirmed
+← / 1.3: refused ←" between "Customer" and "Shop" (the call and its replies share it; each
+operand of the `alt` starts inside the call), "1.1: new →" between "Shop" and "Order"; the list
+beside the canvas says them so, with the operand they are in, and the key says "Link: its
+messages, numbered by nesting". "track()", sent by "Customer", who handles no call, is 2, on the
+same link: "… / 2: track() →". With "Customer" under "Shop" the arrows point up and down
+("1: placeOrder() ↑ / 1.2: confirmed ↓ …"); undone, right and left again. The sequence diagram
+shows "track()" as its fifth message, asynchronous. Deleting "new" there leaves the communication
+diagram too: one link, "1: placeOrder() → / 1.1: confirmed ← / 1.2: refused ← / 2: track() →".
+After the reload both views are as they were. The SVG draws the link as the canvas does; PlantUML
+writes the diagram as boxes and numbered links, plain lines: `title sd Checkout links`, `actor
+Customer`, `Customer -- Shop : 1: placeOrder() → / 1.1: confirmed ← / 1.2: refused ← / 2: track() →`.
 
 ## J113 OCL constraints
 
@@ -3185,7 +3209,8 @@ Test: `apps/web/e2e/j116-uml-interaction-overview.spec.ts`
 6. Go back to "Order process" and open "Checkout" again. Reload on "Order process", open
    "Checkout"; export PlantUML from "Order process".
 7. A second test: draw "Refund" as the inline interaction "Refund inline" on an interaction
-   overview; add the message "receipt()" to "Refund"; open "Refund inline".
+   overview; add the message "receipt()" to "Refund"; export SVG and PlantUML; open "Refund
+   inline".
 
 Expected: "Add shape" opens on the library "UML interaction overview": the interaction use, the
 inline interaction and the control nodes of an activity. An interaction use is a frame with "ref"
@@ -3198,4 +3223,6 @@ PlantUML writes an activity whose steps are the interaction uses: `if (Paid?) th
 `:ref Checkout;`, `else ([else])`, `:ref Refund;`, `endif`, `stop`. An inline interaction is a
 frame with "sd" in its corner and a line per message of its interaction ("Shop → Customer:
 refund()"), which follows the interaction; the key says "Inline interaction: sd, its messages in
-its frame"; it opens into the sequence diagram "Refund".
+its frame"; the SVG draws its lines in its frame and PlantUML writes them as the lines of its
+step (`:sd Refund inline\nShop → Customer: refund()\n…;`, #42); it opens into the sequence diagram
+"Refund".

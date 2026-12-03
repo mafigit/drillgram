@@ -384,10 +384,14 @@ Project started 2026-11-03.
 - UML communication diagram (J112, 2026-12-02; UML 7/15, issue #32): an interaction is the
   workspace's (`Workspace.interactions`), and a view names it; "New communication diagram" beside
   a sequence diagram draws the same interaction again: its lifelines are cards, placed as any,
-  one line per pair and way round lists the messages numbered by nesting (1, 1.1, 1.2). A message
-  added, changed or deleted in either view is in both. A workspace saved before loads with the
-  interaction moved off its view. PlantUML writes boxes and numbered links. Agents: `create_view`
-  with an `interaction_id`; `read_diagram` gives each message's `nested_number`.
+  one link per pair of lifelines (a plain line: a call and its reply share it, #42) lists the
+  messages numbered by nesting (1, 1.1, 1.2), each with an arrow towards its receiver as the
+  cards stand. A message added, changed or deleted in either view is in both. A workspace saved
+  before loads with the interaction moved off its view. PlantUML writes boxes and numbered links.
+  Agents: `create_view` with an `interaction_id`; `read_diagram` gives each message's
+  `nested_number`. Another tool's sequence diagram (Mermaid's, or XMI of an interaction alone)
+  imported on a view that is no sequence diagram is a sequence diagram of its own, named after
+  its title, which opens (#42); `import_diagram` answers with that view.
 - UML timing diagram (J115, 2026-12-02; UML 13/15, issue #38): "New timing diagram" beside a
   sequence or communication diagram draws the same interaction as bands along a time axis, each
   card at the left of its band, in the order of the columns. A lifeline is a state line (a level
@@ -405,7 +409,8 @@ Project started 2026-11-03.
   interaction by its id (picked by its sequence diagram's name) and opens onto that sequence
   diagram; one that names none gets a new interaction and sequence diagram the first time it is
   opened. A `ref` fragment of a sequence diagram names and opens an interaction the same way.
-  PlantUML writes an activity with `:ref Checkout;` steps. Agents: `uml.interaction` on the box
+  PlantUML writes an activity with `:ref Checkout;` steps, an inline interaction's lines in its
+  step; the SVG draws them in its frame (#42). Agents: `uml.interaction` on the box
   tools, `open_view` on a node, `interaction_id` on the fragment tools.
 - UML in XMI, both ways (J108, J114, 2026-12-02; UML 11/15 and 12/15, issues #36 and #37): each
   diagram's boxes and lines are written as UML has them (an actor, a use case with its subject, a

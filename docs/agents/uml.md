@@ -297,9 +297,10 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   read in a worker (`apps/web` `workers/xmi.worker.ts`), as "Arrange" runs. The reader is
   `@drillgram/model/xmi-read` (`xmiReadEntry.ts`), apart from the model's index (J72): importing it
   puts it in place for `xmiFormat.parse`; the report is light (`uml/xmiReport.ts`).
-- **An interaction** (`interaction: true`, which the editor asks when a sequence diagram is open):
-  the file's first, its lifelines boxes of their names, its messages in the order of their sending
-  occurrences, its combined fragments and interaction uses.
+- **An interaction** (`interaction: true`, which the editor asks when a sequence diagram is open,
+  and without being asked from a file that holds nothing else, #42, which then comes in as a
+  sequence diagram of its own): the file's first, its lifelines boxes of their names, its messages
+  in the order of their sending occurrences, its combined fragments and interaction uses.
 - **MCP:** `import_diagram` with the format `xmi` answers with `report`.
 
 ## UML's rules as hints
@@ -381,6 +382,14 @@ with a new interaction by `interactionAdded` (`create_interaction`, which answer
   diagram, written only (`uml/d2Sequence.ts`, `uml/plantumlSequence.ts`). `Diagram.interaction`
   carries it, by the elements' ids; the import reads it into the sequence diagram that is open,
   its participants the boxes of their names (`importInteraction`).
+- **Imported from any view** (#42): another tool's interaction (Mermaid's `sequenceDiagram`, XMI
+  of an interaction and nothing else) imported on a view that is no sequence diagram is a
+  sequence diagram of its own beside it, a view of the box that view is about, named after the
+  file's title without UML's "sd " (else "Sequence diagram"), which opens
+  (`importInteractionAnywhere`, one `diagramImported`: "Imported the sequence diagram "Sign
+  in""). A communication or timing diagram open keeps its own interaction. `import_diagram`
+  answers with that view's `view_id`. XMI with more than an interaction keeps it for an open
+  sequence diagram, as before (`readXmiDiagram`, `interaction: true`).
 
 - **Its changes name a view**, any view of the interaction (`messageAdded`, … with `view`): the
   change is made to the interaction that view shows. So the tools take the visible view, and a log
@@ -407,9 +416,13 @@ UML 7/15: the interaction of a sequence diagram, drawn as boxes and links (UML 2
 - **The notation says the drawing**, as `Flow.style` says a flow's (J97): in `umlCommunication` a
   view of an interaction is a communication diagram, in any other a sequence diagram. The notation
   picker offers neither: an interaction is drawn by its views.
-- **Lines are `flowLines`**: one per pair of lifelines and way round, in the order of their first
-  message, listing the messages as `1.1: new`, joined by ` / ` (`communicationLines`). A line
-  is drawn the way its messages go, so a call and its reply are two lines.
+- **Lines are links, `flowLines`** (#42; UML 2.5.1, 17.9: messages travel along a link): one per
+  pair of lifelines, whichever way the messages go, in the order of their first message and from
+  its sender (`communicationLines`), so a call and its reply share one. It lists the messages as
+  `1.1: new →`, joined by ` / `, each arrow towards its receiver where the link is drawn
+  (`communicationLabel`, given the middles of the two cards: right or left when it runs more
+  across than down, else down or up; without places, as written left to right). The canvas and
+  the SVG draw it as a plain UML `Link`, no arrowhead of its own.
 - **Numbered by nesting** (`messageNumbers`, UML's sequence expression): a message its sender
   sends while it handles a synchronous call is numbered inside that call (1.1, 1.2; 1.1.1 deeper),
   any other is the next at the top (1, 2). Calls follow from the messages as the activations do: a
@@ -420,7 +433,8 @@ UML 7/15: the interaction of a sequence diagram, drawn as boxes and links (UML 2
 - **Written as boxes and lines.** `diagramOfView` gives its lines as relationships (no
   `Diagram.interaction`), so Mermaid and D2 write a flowchart; PlantUML writes it in its own
   writer (`uml/plantumlCommunication.ts`: an `actor` for a person, a `rectangle` for any other box,
-  `-->` with what the line says), checked with PlantUML 1.2025.4. The key says "Link: its
+  a link `--` with what it says, its arrows as written left to right, the direction it is laid
+  out in), checked with PlantUML 1.2025.4 (the one link, 2026-12-03). The key says "Link: its
   messages, numbered by nesting".
 - **Agents** read every message's `nested_number` in `read_diagram` and each view's
   `interaction_id`; `add_message` and the other tools of messages work on a communication diagram
@@ -554,12 +568,15 @@ they are first). The flows are the activity's `ControlFlow`, with their guards.
   corner: "ref" (an interaction use, its name in the middle), "sd" (an inline interaction, a line
   per message of its interaction under its name, "Shop → Customer: refund()", which follows the
   interaction: `inlineMessageLines`). The key says "Interaction use: ref, opens into its sequence
-  diagram" and "Inline interaction: sd, its messages in its frame"; the SVG draws the frame and
-  the pentagon, not an inline interaction's lines.
+  diagram" and "Inline interaction: sd, its messages in its frame"; the SVG draws the frame, the
+  pentagon and an inline interaction's lines (#42), under its name at the top, as many as the
+  frame has room for, each cut with "…", as the canvas cuts them.
 - **PlantUML writes an activity** (`uml/plantumlInteractionOverview.ts`): PlantUML has no
   interaction overview of its own, so `plantumlActivity.ts` writes it, each node a step that says
   `ref` or `sd` before the interaction (`:ref Checkout;`). An inline interaction's messages are
-  not written. Checked with PlantUML 1.2026.10.
+  the lines of its step under its name (#42: `:sd Refund\nShop → Customer: refund();`), from
+  `Diagram.inlineMessages`, which `diagramOfView` fills by the ids of the nodes. Checked with
+  PlantUML 1.2026.10 (the lines of a step with 1.2025.4, 2026-12-03).
 - **XMI** (`uml/xmiActivity.ts`): the overview is the `uml:Activity` an activity diagram is, a node
   a `uml:CallBehaviorAction` whose `behavior` is the interaction it names: a `uml:Interaction` of
   that name beside the activity, its id the workspace's (`drillgram-referred-<id>`,
@@ -571,7 +588,7 @@ they are first). The flows are the activity's `ControlFlow`, with their guards.
 - **Agents**: `uml.interaction` on `add_box` and `edit_box` (an interaction that is not there is
   refused, with the ones there are); `open_view` with `inside_box_id` opens a node as the editor
   does; `interaction_id` on `add_fragment` and `edit_fragment`, given back by `read_diagram`.
-- **Not yet**: an inline interaction's lines in the SVG and in PlantUML; hints (a node that names
+- **Not yet**: hints (a node that names
   no interaction, a ref whose text is not its interaction's name); the interactions a node or a ref
   names written whole in the XMI of the overview (only their names and ids are).
 

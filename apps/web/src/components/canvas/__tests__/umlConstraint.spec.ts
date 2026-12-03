@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { UmlElement } from '@drillgram/model'
 import { constraintProblem, umlFormOf, umlOfForm } from '../umlForm'
 import { keyList } from '../../../export/key'
+// The parser the form is given once it has loaded it (J72).
+import * as ocl from '@drillgram/model/ocl'
 
 // An OCL constraint (UML 10/15) in the editor: its form keeps its OCL as typed, over lines, and
 // says where it does not parse; the key names a constraint's note.
@@ -18,9 +20,9 @@ describe('the form of a constraint', () => {
   })
 
   it('says where what is typed does not parse, and nothing while it parses or is empty', () => {
-    expect(constraintProblem('inv: self.age >=')).toMatch(/^Does not parse at line 1, column 17: /)
-    expect(constraintProblem('inv: self.age >= 0')).toBeUndefined()
-    expect(constraintProblem('   ')).toBeUndefined()
+    expect(constraintProblem('inv: self.age >=', ocl)).toMatch(/^Does not parse at line 1, column 17: /)
+    expect(constraintProblem('inv: self.age >= 0', ocl)).toBeUndefined()
+    expect(constraintProblem('   ', ocl)).toBeUndefined()
   })
 })
 

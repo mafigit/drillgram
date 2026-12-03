@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import * as model from '../../index'
 import type { Diagram } from '../../index'
+// Reading XMI is an entry of its own (J72): with it in place every registered format reads.
+import '../../xmiReadEntry'
 
 // Issue #21: the editor (apps/web, later apps/mcp-server) reaches the converters through
 // `@drillgram/model` only, so the package entry must expose the registry and the Mermaid format.

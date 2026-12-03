@@ -4,6 +4,7 @@ import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, LibraryBigI
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { composeFormat, d2Format, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, xmiFormat } from '@drillgram/model'
 import { parseDiagramText } from '../lib/pastedKind'
+import { loadXmiReader } from '../lib/lazyModel'
 import type { Diagram } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -170,6 +171,8 @@ async function bring() {
   }
   let diagram: Diagram
   try {
+    // XMI read here, not in the editor's worker: its reader comes when it is needed (J72).
+    if (item.format.id === xmiFormat.id) await loadXmiReader()
     diagram = parseDiagramText(item.format.id, text.value)
   } catch (error) {
     problem.value = error instanceof Error ? error.message : String(error)

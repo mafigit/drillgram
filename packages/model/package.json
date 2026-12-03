@@ -5,7 +5,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./ocl": "./src/oclEntry.ts",
+    "./xmi-read": "./src/xmiReadEntry.ts"
   },
   "types": "./src/index.ts",
   "scripts": {

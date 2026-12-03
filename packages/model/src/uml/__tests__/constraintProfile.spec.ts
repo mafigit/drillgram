@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, addConstraint, addObject, applyEvent, checkWorkspace, emptyWorkspace, findViewInside, profilesOf } from '../../index'
 import type { UmlElement, Workspace } from '../../index'
+// OCL's parser and evaluator, an entry of their own (J72), in place for the profile's hints.
+import '../../oclEntry'
 
 // The constraints of a stereotype (UML 10/15 on UML 15/15's hook): a constraint on a stereotype's
 // box is its constraint (`UmlStereotype.constraints`), checked on each box the stereotype is applied

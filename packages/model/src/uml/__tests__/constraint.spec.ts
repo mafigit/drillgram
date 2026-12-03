@@ -5,7 +5,6 @@ import {
   addConstraint,
   addObject,
   applyEvent,
-  checkConstraints,
   checkWorkspace,
   connect,
   constraintName,
@@ -21,6 +20,8 @@ import {
   validateWorkspace,
 } from '../../index'
 import type { UmlElement, Workspace, WorkspaceEvent } from '../../index'
+// OCL's parser and evaluator are an entry of their own (J72): importing it puts them in place for the hints.
+import { checkConstraints } from '../../oclEntry'
 
 // OCL constraints (UML 10/15). A constraint is a sticky note with the metaclass Constraint: its OCL
 // is `uml.specification`, its context the box it stands in (`parent`), on whose card it is stuck.

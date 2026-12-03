@@ -1,6 +1,6 @@
 import { C4_RULES } from './c4Hints'
 import { UML_RULES } from '../uml/hints'
-import { OCL_RULES } from '../uml/oclHints'
+import { OCL_RULES } from '../uml/oclRuntime'
 import type { HintSettings, ModelObject, Workspace } from './workspace'
 
 // Hints (#24): like MagicDraw's model validation, but light. A rule set belongs to a shape

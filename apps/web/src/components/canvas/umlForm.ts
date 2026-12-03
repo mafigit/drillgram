@@ -1,4 +1,5 @@
-import { CLASSIFIER_KEYWORD, CONNECTION_PARTS, elementHas, isClassifier, isInstance, isOperationText, oclProblemText, parseAttribute, parseOcl, parseOperation, parseSlot, printAttribute, printOperation, printSlot, tidyTaggedValues, tidyUmlConnection } from '@drillgram/model'
+import { CLASSIFIER_KEYWORD, CONNECTION_PARTS, elementHas, isClassifier, isInstance, isOperationText, parseAttribute, parseOperation, parseSlot, printAttribute, printOperation, printSlot, tidyTaggedValues, tidyUmlConnection } from '@drillgram/model'
+import type { oclProblemText, parseOcl } from '@drillgram/model/ocl'
 import type { BoxShape, ConnectorKind, ElementKind, PseudostateKind, UmlAttribute, UmlClassifier, UmlConnection, UmlConnectionMetaclass, UmlElement, UmlEnd, UmlMetaclass, UmlOperation, UmlStateVertex } from '@drillgram/model'
 
 // What a box is in UML as its form holds it (AddObjectForm.vue, UmlMembersField.vue): every
@@ -123,11 +124,17 @@ export function umlFormOf(uml: UmlElement | undefined): UmlForm {
   }
 }
 
+/** OCL's parser, as `@drillgram/model/ocl` gives it: loaded when a constraint's form opens (J72). */
+export interface OclParser {
+  parseOcl: typeof parseOcl
+  oclProblemText: typeof oclProblemText
+}
+
 /** Where what is typed as a constraint (UML 10/15) does not parse, in a sentence; nothing while it parses or says nothing. */
-export function constraintProblem(text: string): string | undefined {
+export function constraintProblem(text: string, ocl: OclParser): string | undefined {
   if (text.trim() === '') return undefined
-  const parsed = parseOcl(text)
-  return parsed.ok ? undefined : `Does not parse at ${oclProblemText(parsed.error)}`
+  const parsed = ocl.parseOcl(text)
+  return parsed.ok ? undefined : `Does not parse at ${ocl.oclProblemText(parsed.error)}`
 }
 
 /**

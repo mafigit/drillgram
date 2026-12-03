@@ -10,6 +10,9 @@ import { isUmlNamespace, isXmiNamespace, parseXml, xmiChildren, xmiHref, xmiRef,
 import type { XmiElement } from './xmiDom'
 import { readXmiLayout } from './xmiReadLayout'
 import { readXmiInteraction } from './xmiReadInteraction'
+import { XmiNotes } from './xmiReport'
+import type { XmiPlaces, XmiRead } from './xmiReport'
+export * from './xmiReport'
 import { parseOcl } from './ocl'
 import { constraintName } from './constraint'
 
@@ -30,56 +33,6 @@ import { constraintName } from './constraint'
 //   arranges what comes in (xmiReadLayout.ts).
 // - An interaction (a sequence diagram) is read only when asked (`interaction: true`): into an
 //   open sequence diagram, its lifelines as boxes (xmiReadInteraction.ts).
-
-/** Where a box stood in the file's diagram, by its id in the read diagram. */
-export type XmiPlaces = Record<string, { x: number; y: number }>
-
-/** What the import read otherwise than as written, or skipped: "1 diagram skipped: timing not supported". */
-export interface XmiNote {
-  count: number
-  /** What, in the singular: `diagram`, `InformationFlow`, `junction`. */
-  what: string
-  /** What happened to it: `skipped: timing not supported`, `read as a choice`. */
-  how: string
-}
-
-export interface XmiReport {
-  /** The tool that wrote it, as far as the file says: `Drillgram`, `Enterprise Architect`, `MagicDraw`, `XMI 2.1`. */
-  flavour: string
-  /** How many boxes and relationships were read. */
-  elements: number
-  relationships: number
-  /** Where the places came from: UML's diagram interchange, the tool's own diagrams, or none (the editor arranges). */
-  layout: 'umldi' | 'tool' | 'none'
-  notes: XmiNote[]
-}
-
-export interface XmiRead {
-  diagram: Diagram
-  places: XmiPlaces
-  report: XmiReport
-}
-
-/** The report in words, for a person and an agent: "12 elements and 9 relationships read. 3 diagrams skipped: …". */
-export function xmiReportText(report: XmiReport): string {
-  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
-  const head = `${plural(report.elements, 'element')} and ${plural(report.relationships, 'relationship')} read${report.layout === 'none' ? '' : ', laid out as in the file'}.`
-  return [head, ...report.notes.map((note) => `${plural(note.count, note.what)} ${note.how}.`)].join(' ')
-}
-
-/** A tally of what was read otherwise or skipped, in the order first met. */
-export class XmiNotes {
-  private readonly counts = new Map<string, XmiNote>()
-  add(what: string, how: string): void {
-    const key = `${what}\n${how}`
-    const found = this.counts.get(key)
-    if (found) found.count++
-    else this.counts.set(key, { count: 1, what, how })
-  }
-  get list(): XmiNote[] {
-    return [...this.counts.values()]
-  }
-}
 
 /** The file read: its root, its model, its elements by id, the stereotypes applied at its root. */
 export interface XmiTree {

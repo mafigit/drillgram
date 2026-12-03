@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, ref, shallowRef, watch } from 'vue'
 import { BOX_SHAPES, PSEUDOSTATE_KINDS, canHaveShape, elementHas, extendsMetaclass, isClassifier, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
 import type { BoxShape, ElementKind, UmlStereotype } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,8 @@ import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
 import { PSEUDOSTATE_LABEL, constraintProblem } from './canvas/umlForm'
 import { CANVAS_STEREOTYPES } from './canvas/types'
-import type { UmlForm } from './canvas/umlForm'
+import type { OclParser, UmlForm } from './canvas/umlForm'
+import { loadOcl } from '@/lib/lazyModel'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON, KIND_LABEL, UML_METACLASS_GROUPS } from './canvas/kinds'
 import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT } from './canvas/shapes'
@@ -157,7 +158,13 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
 // parse said under the field as it is typed (design.md: what is wrong with a field stands at it).
 // It is kept as typed all the same: a constraint that does not parse is a hint, not a refusal.
 const isConstraint = computed(() => uml.value.metaclass === 'Constraint')
-const oclProblem = computed(() => (isConstraint.value ? constraintProblem(uml.value.specification ?? '') : undefined))
+// The parser is loaded when the form is a constraint's (J72: the page opens without it), at once,
+// before anything is typed; until it answers the field says nothing of it.
+const ocl = shallowRef<OclParser>()
+watch(isConstraint, (constraint) => {
+  if (constraint && !ocl.value) void loadOcl().then((loaded) => (ocl.value = loaded))
+}, { immediate: true })
+const oclProblem = computed(() => (isConstraint.value && ocl.value ? constraintProblem(uml.value.specification ?? '', ocl.value) : undefined))
 </script>
 
 <template>

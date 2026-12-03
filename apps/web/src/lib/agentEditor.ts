@@ -54,10 +54,11 @@ import {
   messageNumbers,
   stateDiagramOfView,
   profilesOf,
-  checkConstraints,
   constraintName,
-  parseOcl,
 } from '@drillgram/model'
+// OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
+// when an agent connects, and with them OCL, in place for `check_diagram` too.
+import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
 import type { Decision, Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */

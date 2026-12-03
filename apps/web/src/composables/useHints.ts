@@ -2,6 +2,13 @@ import { onScopeDispose, shallowRef, toRaw, watch } from 'vue'
 import type { ShallowRef } from 'vue'
 import { checkWorkspace } from '@drillgram/model'
 import type { Hint, Workspace } from '@drillgram/model'
+import { loadOcl } from '@/lib/lazyModel'
+
+/** The hints worked out on the page, OCL's parser and evaluator loaded first (J72). */
+async function checkHere(workspace: Workspace): Promise<Hint[]> {
+  await loadOcl()
+  return checkWorkspace(workspace)
+}
 
 type Answer = { id: number; hints: Hint[] } | { id: number; error: string }
 
@@ -32,7 +39,7 @@ let background: ((workspace: Workspace) => Promise<Hint[]>) | undefined
 
 /** The hints of a workspace, worked out in a worker, started at the first call; on the page where there is none. */
 function checkInBackground(workspace: Workspace): Promise<Hint[]> {
-  if (typeof Worker === 'undefined') return Promise.resolve(checkWorkspace(workspace))
+  if (typeof Worker === 'undefined') return checkHere(workspace)
   background ??= hintsThrough(new Worker(new URL('../workers/hints.worker.ts', import.meta.url), { type: 'module' }))
   return background(workspace)
 }
@@ -56,7 +63,7 @@ export function useHints(workspace: () => Workspace, check = checkInBackground, 
       found = await check(now)
     } catch {
       // Without its worker: the rules are pure, the page works them out itself.
-      found = checkWorkspace(now)
+      found = await checkHere(now)
     }
     if (id === asked) hints.value = found
   }

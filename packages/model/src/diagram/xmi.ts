@@ -13,7 +13,6 @@ import { xmiInteractionMapper } from '../uml/xmiInteraction'
 import { xmiStructureMapper } from '../uml/xmiStructure'
 import { xmiDeploymentMapper } from '../uml/xmiDeployment'
 import { xmiObjectMapper } from '../uml/xmiObject'
-import { readXmiDiagram } from '../uml/xmiRead'
 import { LOOSE_PROFILE_URI, planProfiles } from '../uml/xmiProfile'
 import type { ProfilePlan } from '../uml/xmiProfile'
 import {
@@ -364,6 +363,19 @@ export const xmiFormat: DiagramFormat = {
   name: 'XMI',
   fileExtension: 'xmi',
   serialize,
-  parse: (text) => readXmiDiagram(text).diagram,
+  parse: (text) => {
+    if (!reader) throw new DiagramFormatError('Reading XMI is not loaded yet: import `@drillgram/model/xmi-read` first.')
+    return reader(text)
+  },
+}
+
+// The reader (uml/xmiRead.ts, on fast-xml-parser) is heavy and needed only for an import of XMI:
+// importing `@drillgram/model/xmi-read` (xmiReadEntry.ts) puts it in place here. The import's
+// worker does so at its start; on the page what reads XMI loads it first (apps/web `lib/lazyModel.ts`).
+let reader: ((text: string) => Diagram) | undefined
+
+/** Put the reader of XMI in place: xmiReadEntry.ts does, when it is imported. */
+export function installXmiReader(read: (text: string) => Diagram): void {
+  reader = read
 }
 

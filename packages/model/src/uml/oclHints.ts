@@ -1,13 +1,15 @@
-import type { RuleHint, RuleSet } from '../diagram/hints'
+import type { RuleHint } from '../diagram/hints'
 import type { ModelObject, Workspace } from '../diagram/workspace'
-import { checkConstraints, constraintsOf } from './oclCheck'
+import { checkConstraints, checkStereotypeConstraint } from './oclCheck'
 import type { ConstraintCheck, ConstraintContext, ConstraintResult } from './oclCheck'
+import type { UmlStereotype } from './profile'
 
-// OCL's rule set (UML 10/15) in the engine of hints (#24, diagram/hints.ts): a constraint that an
-// element breaks is a hint on that element, one that cannot be decided for it a piece of
-// information, one that does not parse or has no context a hint on its note. Never refused. On
-// while the workspace has a constraint; any box can be what a constraint is about, so the set
-// owns every box. A stereotype's constraints are the profile's hints (profileHints.ts).
+// The hints of OCL's rule set (UML 10/15) in the engine of hints (#24, diagram/hints.ts): a
+// constraint that an element breaks is a hint on that element, one that cannot be decided for it a
+// piece of information, one that does not parse or has no context a hint on its note. Never
+// refused. The rule set itself (`OCL_RULES`, on while the workspace has a constraint) is
+// oclRuntime.ts's, light; these are what it runs once oclEntry.ts put them in place. A
+// stereotype's constraints are the profile's hints (profileHints.ts), checked here too.
 
 /** A box as the hints name it: `Object 'p1'`, `Component 'Billing'`, `Box 'Shop'`. */
 export function oclCalled(box: ModelObject | undefined, id: string): string {
@@ -59,10 +61,12 @@ export function constraintHints(ws: Workspace): RuleHint[] {
   return checkConstraints(ws).flatMap((check) => hintsOf(ws, check))
 }
 
-export const OCL_RULES: RuleSet = {
-  id: 'ocl',
-  name: 'OCL',
-  owns: () => true,
-  inUse: (ws) => constraintsOf(ws.model).length > 0,
-  rules: [constraintHints],
+/** The hints of a stereotype's constraint on a box it is applied to: UML's `uml.stereotype-constraint` (profileHints.ts). */
+export function stereotypeHints(ws: Workspace, objectId: string, stereotype: UmlStereotype, specification: string): RuleHint[] {
+  return checkStereotypeConstraint(ws, objectId, stereotype, specification).flatMap((result): RuleHint[] => {
+    const message = resultMessage(ws, `«${stereotype.name}»`, result)
+    return message === undefined
+      ? []
+      : [{ rule: 'uml.stereotype-constraint', severity: result.outcome === 'undecided' ? 'info' : 'warning', element: { kind: 'object', id: objectId }, message }]
+  })
 }

@@ -9,10 +9,11 @@ import {
   diagramFormats,
   elementHas,
   getDiagramFormat,
-  readXmiDiagram,
   xmiFormat,
   xmiReportText,
 } from '../../index'
+// Reading XMI is an entry of its own (J72): importing it puts the reader in place for `xmiFormat.parse`.
+import { readXmiDiagram } from '../../xmiReadEntry'
 import type { Diagram, DiagramElement, ElementKind, InteractionFragment, Relationship, UmlElement, UmlElementPart } from '../../index'
 import { CONTRACT_DIAGRAMS, runDiagramFormatContract } from '../contract'
 import { CHECKOUT, MACHINE, ORDERS, OVERVIEW, PAYING, PLATFORM, RULES, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'

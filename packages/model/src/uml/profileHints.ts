@@ -1,8 +1,7 @@
 import type { RuleHint } from '../diagram/hints'
 import type { ModelObject, Workspace } from '../diagram/workspace'
 import { extendsMetaclass, isUmlMetaclassName, profileAppliedAt, profilesOf, stereotypeFor, tagValueProblem } from './profile'
-import { checkStereotypeConstraint } from './oclCheck'
-import { resultMessage } from './oclHints'
+import { oclRuntime } from './oclRuntime'
 
 // The hints of a profile (UML 15/15), in UML's rule set (hints.ts, `UML_RULES`): a stereotype
 // applied where UML does not apply it, a tagged value that does not fit its tag, a profile not
@@ -102,15 +101,11 @@ export function profileMetaclass(ws: Workspace): RuleHint[] {
  * `base_<Metaclass>` (UML 2.5.1, 12.3.3).
  */
 export function stereotypeConstraint(ws: Workspace): RuleHint[] {
+  // The parser and the evaluator, where they are in place (oclRuntime.ts): in the hints' worker.
+  const ocl = oclRuntime()
+  if (!ocl) return []
   return applications(ws).applied.flatMap(({ object, stereotype }) =>
-    stereotype.constraints.flatMap((specification) =>
-      checkStereotypeConstraint(ws, object.id, stereotype, specification).flatMap((result): RuleHint[] => {
-        const message = resultMessage(ws, `«${stereotype.name}»`, result)
-        return message === undefined
-          ? []
-          : [{ rule: 'uml.stereotype-constraint', severity: result.outcome === 'undecided' ? 'info' : 'warning', element: { kind: 'object', id: object.id }, message }]
-      }),
-    ),
+    stereotype.constraints.flatMap((specification) => ocl.stereotypeHints(ws, object.id, stereotype, specification)),
   )
 }
 

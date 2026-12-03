@@ -46,7 +46,8 @@ The app opens on the Overview: the boxes that stand inside no other box.
 
 Expected: both elements and the labelled relationship are still there. In step 6 the form stays
 open with the technology kept, the title field is marked and says "Give it a name.", and the
-cursor is in it; with the title typed the mark goes, and Enter adds "Shop API".
+cursor is in it; with the title typed the mark goes, and Enter adds "Shop API", which then has
+the keyboard's focus.
 
 ## J3 Open a box and go back
 

@@ -50,3 +50,11 @@ describe('a pasted text that is not what was chosen', () => {
     expect(notWhatWasChosen('d2', '')).toBeUndefined()
   })
 })
+
+describe('a Mermaid text that does not start with a type it reads', () => {
+  it('names the types it reads and what the text starts with', () => {
+    expect(() => parseDiagramText('mermaid', 'Customer --> Shop')).toThrow(
+      'Line 1: A Mermaid diagram starts with its type, such as C4Container, flowchart TD, classDiagram, sequenceDiagram or stateDiagram-v2. This one starts with "Customer --> Shop".',
+    )
+  })
+})

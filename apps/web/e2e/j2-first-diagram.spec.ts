@@ -33,4 +33,6 @@ test('J2 A box without a title is not added, and the form says why', async ({ pa
   await expect(title).not.toHaveAttribute('aria-invalid', 'true')
   await page.keyboard.press('Enter')
   await expect(editor.element('Shop API')).toBeVisible()
+  // The keyboard goes on from the new card.
+  await expect(editor.element('Shop API')).toBeFocused()
 })

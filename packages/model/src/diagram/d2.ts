@@ -255,9 +255,10 @@ function relationshipLabel(relationship: Relationship): string | undefined {
 // its fields and methods. A field's key is the feature as UML writes it without its type
 // (`+total [0..1] = 0 {readOnly}`), its value the type or the return type; `{static}` and
 // `{abstract}` stand at its end, where D2 still sees the sign of its visibility. A literal is a
-// key alone. A UML relationship is a block: a comment says what it is in UML and which ends are
-// not navigable (D2 has no cross), its arrowheads draw the triangle, the arrow and the diamonds,
-// and their labels say the role over the multiplicity (a role alone ends in an empty line).
+// key alone. A UML relationship is a block: a comment says what it is in UML, its arrowheads draw
+// the triangle, the arrow, the diamonds and the cross of an end that is not navigable (#43; D2's
+// `cross`, checked with v0.7.1), and their labels say the role over the multiplicity (a role alone
+// ends in an empty line). A file written before says an end not navigable in the comment.
 
 /** The keyword each classifier has over its name, read back to its metaclass. */
 const CLASS_KEYWORD = new Map<string, UmlClassifier>(
@@ -307,7 +308,7 @@ function classFields(uml: UmlElement, indent: string): string[] {
 
 /**
  * What D2 draws at an end of a UML relationship, as the canvas draws it (`endMark`); nothing for an
- * end without a mark, nor for a cross or a flow's lightning, which D2 has not.
+ * end without a mark, nor for a flow's lightning, which D2 has not.
  */
 function arrowhead(uml: UmlConnection, side: 'source' | 'target'): string | undefined {
   if (side === 'target' && (uml.metaclass === 'Generalization' || uml.metaclass === 'Realization')) return '{shape: triangle; style.filled: false}'
@@ -323,7 +324,7 @@ function arrowhead(uml: UmlConnection, side: 'source' | 'target'): string | unde
   if (uml.metaclass !== 'Association') return undefined
   const end = uml[side]
   if (end?.aggregation) return `{shape: diamond; style.filled: ${end.aggregation === 'composite'}}`
-  return end?.navigable === true ? '{shape: arrow}' : undefined
+  return end?.navigable === true ? '{shape: arrow}' : end?.navigable === false ? '{shape: cross}' : undefined
 }
 
 /** The label at an end: its role over its multiplicity. */
@@ -353,7 +354,7 @@ function drawnOnLine(uml: UmlConnection): string[] {
 function endSaid(uml: UmlConnection, side: 'source' | 'target'): boolean {
   const end = uml[side]
   if (end === undefined || (end.navigable === undefined && end.aggregation === undefined)) return true
-  // An association says navigability by an arrow or its comment, aggregation by a diamond: not both.
+  // An association says navigability by an arrow or a cross, aggregation by a diamond: not both.
   return uml.metaclass === 'Association' && !(end.aggregation !== undefined && end.navigable !== undefined)
 }
 
@@ -371,7 +372,6 @@ function partsSaid(uml: UmlConnection): Set<string> {
 function umlRelationshipBlock(relationship: Relationship & { uml: UmlConnection }, from: string, to: string): string[] {
   const uml = tidyUmlConnection(relationship.uml) ?? relationship.uml
   const heads = { source: arrowhead(uml, 'source'), target: arrowhead(uml, 'target') }
-  const deaf = (['source', 'target'] as const).filter((side) => uml.metaclass === 'Association' && uml[side]?.navigable === false && !uml[side]?.aggregation)
   const own = relationshipLabel(relationship)
   const drawn = drawnOnLine(uml)
   const label = drawn.length > 0 || own !== undefined ? [...drawn, ...(own !== undefined ? [own] : [])].join('\n') : undefined
@@ -388,7 +388,7 @@ function umlRelationshipBlock(relationship: Relationship & { uml: UmlConnection 
   const dash = relationship.line ? STROKE_DASH[relationship.line] : umlDashed(uml.metaclass) ? UML_DASH : undefined
   return [
     `${from} ${heads.source ? (heads.target ? '<->' : '<-') : heads.target ? '->' : '--'} ${to}: ${label !== undefined ? `${quote(label)} ` : ''}{`,
-    `  # UML ${uml.metaclass}${deaf.length > 0 ? `, ${deaf.join(' and ')} not navigable` : ''}${uml.extensionPoint !== undefined ? `, extension point ${uml.extensionPoint}` : ''}`,
+    `  # UML ${uml.metaclass}${uml.extensionPoint !== undefined ? `, extension point ${uml.extensionPoint}` : ''}`,
     ...(Object.keys(parts).length > 0 ? [`  # UML ${JSON.stringify(parts)}`] : []),
     ...end('source'),
     ...end('target'),
@@ -886,7 +886,7 @@ interface EdgeRead {
   metaclass?: UmlConnectionMetaclass
   /** The parts its JSON comment says (issue #42). */
   parts?: Record<string, unknown>
-  /** The ends said not to be navigable. */
+  /** The ends said not to be navigable in its comment, as a file written before the cross says it. */
   deaf: ('source' | 'target')[]
   /** An extend's extension point (UML 3/15). */
   extensionPoint?: string
@@ -965,6 +965,7 @@ function relationshipOfEdge(edge: EdgeRead): Relationship {
       ...(second !== undefined ? { role: first, multiplicity: second } : { multiplicity: first }),
       ...(association && head?.shape === 'diamond' && { aggregation: head.filled ? ('composite' as const) : ('shared' as const) }),
       ...(association && head?.shape === 'arrow' && { navigable: true }),
+      ...(association && head?.shape === 'cross' && { navigable: false }),
       ...(association && edge.deaf.includes(side) && { navigable: false }),
     }
   }

@@ -1,11 +1,11 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
-import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
+import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, ReferredInteraction, Relationship, TableColumn } from './model'
 import { copyUml, isViewNotation, notationInside, opensOntoInteraction, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
 import { interactionViewOf } from '../uml/interactionOverviewEvents'
-import { inlineMessageLines } from '../uml/interactionOverview'
+import { inlineMessageLines, isInteractionNode, viewOfInteraction } from '../uml/interactionOverview'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
-import { interactionByIds } from '../uml/interaction'
+import { combinedFragments, interactionByIds } from '../uml/interaction'
 import { communicationLines, isCommunicationView } from '../uml/communication'
 import { interactionNotation } from '../uml/interactionViews'
 import type { InteractionNotation } from '../uml/interactionViews'
@@ -2873,6 +2873,8 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     ...(view.interaction !== undefined && !isCommunicationView(view) && ws.interactions?.[view.interaction] && { interaction: interactionByIds(ws.interactions[view.interaction]!, idOf) }),
     // An interaction overview (J116): the lines each inline interaction's frame shows, for PlantUML.
     ...withInlineMessages(ws, placed, idOf),
+    // The interactions its nodes and refs name, whole (#42), for XMI.
+    ...withReferred(ws, view, placed, idOf),
     ...(frames.length > 0 && { frames }),
     // The profiles it shows or whose stereotypes its boxes have (UML 15/15), for XMI.
     ...withProfiles(profilesShown(ws, [...(scope ? [scope.id] : []), ...placed.map((o) => o.id)], idOf)),
@@ -3853,4 +3855,42 @@ function withInlineMessages(ws: Workspace, boxes: readonly ModelObject[], idOf: 
     return said.length > 0 ? [[idOf(box.id), said] as const] : []
   })
   return lines.length > 0 ? { inlineMessages: Object.fromEntries(lines) } : {}
+}
+
+/**
+ * The interactions the boxes of a view (an overview's nodes, J116) and the refs of the interaction
+ * it draws name, and those their refs name in turn, each whole by its id (#42): named as the view
+ * that draws it as a sequence diagram (else any view of it, else as it is first named), the boxes
+ * of its lifelines by their ids in the diagram. One that is not there, or holds nothing, is left out.
+ */
+function withReferred(ws: Workspace, view: View, boxes: readonly ModelObject[], idOf: (id: string) => string): Pick<Diagram, 'referred'> {
+  const all = ws.interactions ?? {}
+  const there = (id: string) => (Object.hasOwn(all, id) ? all[id] : undefined)
+  const firstNamed = new Map<string, string>()
+  const name = (id: string, by: string) => {
+    if (!firstNamed.has(id)) firstNamed.set(id, by)
+  }
+  const refsOf = (interaction: Interaction) => {
+    for (const fragment of combinedFragments(interaction)) if (fragment.operator === 'ref' && fragment.interaction !== undefined) name(fragment.interaction, fragment.text ?? fragment.interaction)
+  }
+  for (const box of boxes) if (isInteractionNode(box.uml?.metaclass) && box.uml?.interaction !== undefined) name(box.uml.interaction, box.name)
+  const own = view.interaction !== undefined && !isCommunicationView(view) ? there(view.interaction) : undefined
+  if (own) refsOf(own)
+  const referred: Record<string, ReferredInteraction> = {}
+  // Those named in turn are named after the first ones, and taken up as they come.
+  for (const [id, by] of firstNamed) {
+    const interaction = there(id)
+    if (!interaction || (interaction.lifelines.length === 0 && interaction.fragments.length === 0)) continue
+    refsOf(interaction)
+    const drawn = ws.views.find((v) => v.id === viewOfInteraction(ws, id, 'umlSequence')) ?? ws.views.find((v) => v.interaction === id)
+    referred[id] = {
+      name: drawn?.name ?? by,
+      boxes: interaction.lifelines.map(({ object }) => {
+        const box = ws.model.objects.find((o) => o.id === object)
+        return { id: idOf(object), kind: box?.kind ?? 'box', name: box?.name ?? object }
+      }),
+      interaction: interactionByIds(interaction, idOf),
+    }
+  }
+  return Object.keys(referred).length > 0 ? { referred } : {}
 }

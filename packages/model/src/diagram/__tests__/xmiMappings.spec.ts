@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { xmiFormat } from '../../index'
 import type { Diagram, UmlProfile } from '../../index'
-import { CHECKOUT, MACHINE, ORDERS, OVERVIEW, PAYING, PLATFORM, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'
+import { CHECKOUT, MACHINE, ORDERS, OVERVIEW, OVERVIEW_CALLED, PAYING, PLATFORM, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'
 import { readXmi, xmiProblems } from '../../uml/testing/xmiSchema'
 import type { XmiFile, XmlElement } from '../../uml/testing/xmiSchema'
 
@@ -143,6 +143,132 @@ describe('XMI of an interaction overview (J116)', () => {
     const text = write({ ...both, interaction: { ...both.interaction!, stateChanges: undefined, timeConstraints: undefined } })
     expect(xmiProblems(text)).toEqual([])
     expect(text.match(/xmi:id="drillgram-referred-i2"/g)).toHaveLength(1)
+  })
+})
+
+describe('XMI of the interactions a diagram names (#42)', () => {
+  it('writes each interaction a node of an overview names whole: its lifelines, its messages between occurrences, its fragments', () => {
+    const text = write(OVERVIEW_CALLED)
+    expect(xmiProblems(text)).toEqual([])
+    const file = readXmi(text)
+    const checkout = node(file, 'drillgram-referred-i1')
+    expect(checkout.attributes).toMatchObject({ 'xmi:type': 'uml:Interaction', name: 'Checkout' })
+    expect(where(checkout)).toEqual(['packagedElement', 'drillgram-model'])
+    expect(parts(checkout, 'lifeline').map((one) => one.attributes.name)).toEqual(['Cart', 'Payments'])
+    // Each lifeline represents a property of the interaction, named as its box.
+    expect(parts(checkout, 'lifeline').map((one) => node(file, one.attributes.represents!).attributes.name)).toEqual(['Cart', 'Payments'])
+    const [pay, paid] = parts(checkout, 'message')
+    expect(pay!.attributes).toMatchObject({ name: 'pay()', messageSort: 'synchCall' })
+    expect(paid!.attributes).toMatchObject({ name: 'paid', messageSort: 'reply' })
+    const cart = parts(checkout, 'lifeline')[0]!.attributes['xmi:id']
+    expect(node(file, pay!.attributes.sendEvent!).attributes).toMatchObject({ 'xmi:type': 'uml:MessageOccurrenceSpecification', covered: cart, message: pay!.attributes['xmi:id'] })
+    // Its ref refers to the other interaction, written whole once.
+    const use = parts(checkout, 'fragment').find((one) => one.attributes['xmi:type'] === 'uml:InteractionUse')!
+    expect(use.attributes.refersTo).toBe('drillgram-referred-i2')
+    expect(text.match(/xmi:id="drillgram-referred-i2"/g)).toHaveLength(1)
+    const refund = node(file, 'drillgram-referred-i2')
+    expect(parts(refund, 'fragment').find((one) => one.attributes['xmi:type'] === 'uml:CombinedFragment')?.attributes.interactionOperator).toBe('alt')
+    expect(parts(refund, 'fragment').filter((one) => one.attributes['xmi:type'] === 'uml:StateInvariant')).toHaveLength(1)
+    // The node still calls it.
+    expect(node(file, 'Refund').attributes.behavior).toBe('drillgram-referred-i2')
+  })
+
+  it('writes an interaction a node names that the diagram does not carry by its name only', () => {
+    const file = readXmi(write(OVERVIEW))
+    expect(parts(node(file, 'drillgram-referred-i1'), 'lifeline')).toEqual([])
+  })
+})
+
+describe('XMI of a timing diagram (#42)', () => {
+  const file = () => readXmi(write(TIMED))
+  const all = (f: XmiFile, type: string) => [...f.byId.values()].filter((one) => one.attributes['xmi:type'] === `uml:${type}`)
+  const interaction = (f: XmiFile) => node(f, 'drillgram-interaction')
+  /** The time an element is fixed at: a time constraint of the interaction on it whose interval is one time expression of a number. */
+  const timeOf = (f: XmiFile, id: string) => {
+    const fixing = parts(interaction(f), 'ownedRule').filter((rule) => rule.attributes['xmi:type'] === 'uml:TimeConstraint' && rule.attributes.constrainedElement === id)
+    const at = fixing.flatMap((rule) => {
+      const interval = parts(rule, 'specification')[0]!
+      expect(interval.attributes['xmi:type']).toBe('uml:TimeInterval')
+      if (interval.attributes.min !== interval.attributes.max) return []
+      const expression = node(f, interval.attributes.min!)
+      expect(expression.attributes['xmi:type']).toBe('uml:TimeExpression')
+      const literal = parts(expression, 'expr')[0]!
+      return /^uml:Literal(Integer|Real)$/.test(literal.attributes['xmi:type'] ?? '') ? [Number(literal.attributes.value ?? 0)] : []
+    })
+    return at.length === 1 ? at[0] : undefined
+  }
+
+  it('is valid', () => {
+    expect(xmiProblems(write(TIMED))).toEqual([])
+  })
+
+  it('writes each state change as a state invariant of its lifeline, the state its invariant, at its time', () => {
+    const f = file()
+    const invariants = parts(interaction(f), 'fragment').filter((one) => one.attributes['xmi:type'] === 'uml:StateInvariant')
+    const lifeline = (id: string | undefined) => node(f, id!).attributes.name
+    const said = invariants.map((one) => {
+      const invariant = parts(one, 'invariant')[0]!
+      expect(invariant.attributes['xmi:type']).toBe('uml:Constraint')
+      const specification = parts(invariant, 'specification')[0]!
+      expect(specification.attributes['xmi:type']).toBe('uml:OpaqueExpression')
+      return [lifeline(one.attributes.covered), body(specification), timeOf(f, one.attributes['xmi:id']!)]
+    })
+    expect(said).toEqual([
+      ['Customer', 'Idle', 0],
+      ['Shop', 'Closed', 0],
+      ['Customer', 'Waiting', 3],
+    ])
+  })
+
+  it('stands the state invariants among the messages in the order of time, so a tool that knows no times reads them in order', () => {
+    const order = parts(interaction(file()), 'fragment').map((one) => one.attributes['xmi:type'])
+    // Idle and Closed at 0 before the message at 3; Waiting at 3 after it is sent.
+    expect(order.slice(0, 2)).toEqual(['uml:StateInvariant', 'uml:StateInvariant'])
+    expect(order.indexOf('uml:MessageOccurrenceSpecification')).toBeLessThan(order.lastIndexOf('uml:StateInvariant'))
+  })
+
+  it("writes a message's time as a time constraint on its sending; one without a time has none", () => {
+    const f = file()
+    const sent = (name: string) => parts(interaction(f), 'message').find((one) => one.attributes.name === name)!.attributes.sendEvent!
+    expect(timeOf(f, sent('order()'))).toBe(3)
+    expect(timeOf(f, sent('ok'))).toBeUndefined()
+  })
+
+  it('writes a duration constraint between two occurrences on its lifeline at its times, a time constraint on one, each its text as its interval', () => {
+    const f = file()
+    const [duration] = all(f, 'DurationConstraint')
+    expect(where(duration!)).toEqual(['ownedRule', 'drillgram-interaction'])
+    const [from, to] = duration!.attributes.constrainedElement!.split(' ').map((id) => node(f, id))
+    expect([from, to].map((one) => [one!.attributes['xmi:type'], node(f, one!.attributes.covered!).attributes.name, timeOf(f, one!.attributes['xmi:id']!)])).toEqual([
+      ['uml:OccurrenceSpecification', 'Customer', 0],
+      ['uml:OccurrenceSpecification', 'Customer', 3],
+    ])
+    const interval = parts(duration!, 'specification')[0]!
+    expect(interval.attributes['xmi:type']).toBe('uml:DurationInterval')
+    const bound = (id: string) => {
+      const one = node(f, id)
+      expect(one.attributes['xmi:type']).toBe('uml:Duration')
+      return body(parts(one, 'expr')[0]!)
+    }
+    expect([bound(interval.attributes.min!), bound(interval.attributes.max!)]).toEqual(['t', 't+3'])
+
+    // The time constraint {t = 4} of the shop at 4: its text the one bound of its interval.
+    const constraint = all(f, 'TimeConstraint').find((rule) => {
+      const interval = parts(rule, 'specification')[0]!
+      const expr = parts(node(f, interval.attributes.min!), 'expr')[0]!
+      return expr.attributes['xmi:type'] === 'uml:OpaqueExpression' && body(expr) === 't = 4'
+    })
+    expect(constraint).toBeDefined()
+    const on = node(f, constraint!.attributes.constrainedElement!)
+    expect([node(f, on.attributes.covered!).attributes.name, timeOf(f, on.attributes['xmi:id']!)]).toEqual(['Shop', 4])
+  })
+
+  it("keeps in Drillgram's extension only what UML has no place for: a value lifeline", () => {
+    const text = write(TIMED)
+    expect(text).not.toMatch(/<stateChange|<timeConstraint/)
+    const f = readXmi(text)
+    expect(parts(interaction(f), 'message').map((one) => kept(one)?.at)).toEqual([undefined, undefined])
+    expect(parts(interaction(f), 'lifeline').map((one) => kept(one)?.timeline)).toEqual([undefined, 'value'])
   })
 })
 

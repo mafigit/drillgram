@@ -107,7 +107,7 @@ export function readXmi(text: string): XmiFile {
 // The metamodel, as far as the export writes it (UML 2.5.1, its abstract syntax).
 
 type Property =
-  | { kind: 'string' | 'boolean' | 'integer' | 'unlimited' }
+  | { kind: 'string' | 'boolean' | 'integer' | 'unlimited' | 'real' }
   | { kind: 'enum'; values: readonly string[] }
   | { kind: 'ref'; type: string; many?: true }
   | { kind: 'part'; type: string; many?: true }
@@ -266,6 +266,7 @@ export const METACLASSES: Record<string, Metaclass> = {
   LiteralSpecification: { general: ['ValueSpecification'], abstract: true },
   LiteralInteger: { general: ['LiteralSpecification'], properties: { value: { kind: 'integer' } } },
   LiteralUnlimitedNatural: { general: ['LiteralSpecification'], properties: { value: { kind: 'unlimited' } } },
+  LiteralReal: { general: ['LiteralSpecification'], properties: { value: { kind: 'real' } } },
   LiteralString: { general: ['LiteralSpecification'], properties: { value: { kind: 'string' } } },
   LiteralBoolean: { general: ['LiteralSpecification'], properties: { value: { kind: 'boolean' } } },
   OpaqueExpression: { general: ['ValueSpecification'], properties: { body: { kind: 'text', many: true }, language: { kind: 'text', many: true } } },
@@ -370,7 +371,8 @@ export const METACLASSES: Record<string, Metaclass> = {
     },
   },
   MessageEnd: { general: ['NamedElement'], abstract: true },
-  OccurrenceSpecification: { general: ['InteractionFragment'], abstract: true },
+  // Concrete in UML 2.5.1 (17.12.23): a point in time on a lifeline that is no message's end, as a timing diagram has them (#42).
+  OccurrenceSpecification: { general: ['InteractionFragment'] },
   MessageOccurrenceSpecification: { general: ['OccurrenceSpecification', 'MessageEnd'], properties: { message: { kind: 'ref', type: 'Message' } } },
   DestructionOccurrenceSpecification: { general: ['MessageOccurrenceSpecification'] },
   CombinedFragment: {
@@ -383,6 +385,21 @@ export const METACLASSES: Record<string, Metaclass> = {
   InteractionOperand: { general: ['InteractionFragment', 'Namespace'], properties: { guard: { kind: 'part', type: 'InteractionConstraint' }, fragment: { kind: 'part', type: 'InteractionFragment', many: true } } },
   InteractionConstraint: { general: ['Constraint'] },
   InteractionUse: { general: ['InteractionFragment'], properties: { refersTo: { kind: 'ref', type: 'Interaction' } } },
+  // The timing diagram (UML 2.5.1, 17.12, #42): a state invariant on a lifeline; and what fixes when
+  // things happen (8.4): time and duration constraints, their intervals, time expressions and durations,
+  // the observations of a time or a duration.
+  StateInvariant: { general: ['InteractionFragment'], properties: { invariant: { kind: 'part', type: 'Constraint' } } },
+  IntervalConstraint: { general: ['Constraint'] },
+  TimeConstraint: { general: ['IntervalConstraint'], properties: { specification: { kind: 'part', type: 'TimeInterval' }, firstEvent: { kind: 'boolean' } } },
+  DurationConstraint: { general: ['IntervalConstraint'], properties: { specification: { kind: 'part', type: 'DurationInterval' } } },
+  Interval: { general: ['ValueSpecification'], properties: { min: { kind: 'ref', type: 'ValueSpecification' }, max: { kind: 'ref', type: 'ValueSpecification' } } },
+  TimeInterval: { general: ['Interval'], properties: { min: { kind: 'ref', type: 'TimeExpression' }, max: { kind: 'ref', type: 'TimeExpression' } } },
+  DurationInterval: { general: ['Interval'], properties: { min: { kind: 'ref', type: 'Duration' }, max: { kind: 'ref', type: 'Duration' } } },
+  TimeExpression: { general: ['ValueSpecification'], properties: { expr: { kind: 'part', type: 'ValueSpecification' }, observation: { kind: 'ref', type: 'Observation', many: true } } },
+  Duration: { general: ['ValueSpecification'], properties: { expr: { kind: 'part', type: 'ValueSpecification' }, observation: { kind: 'ref', type: 'Observation', many: true } } },
+  Observation: { general: ['PackageableElement'], abstract: true },
+  TimeObservation: { general: ['Observation'], properties: { event: { kind: 'ref', type: 'NamedElement' }, firstEvent: { kind: 'boolean' } } },
+  DurationObservation: { general: ['Observation'], properties: { event: { kind: 'ref', type: 'NamedElement', many: true } } },
   // The component diagram and the composite structure (J109): a component, its ports, parts and connectors.
   Component: { general: ['Class'] },
   Port: { general: ['Property'] },
@@ -483,6 +500,10 @@ export function xmiProblems(text: string): string[] {
         return
       case 'integer':
         if (!/^-?\d+$/.test(written)) problems.push(`${where} is no Integer: ${written}`)
+        return
+      case 'real':
+        // XML Schema's double, as XMI writes UML's Real.
+        if (!/^(-?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?|-?INF|NaN)$/.test(written)) problems.push(`${where} is no Real: ${written}`)
         return
       case 'unlimited':
         if (!/^(\d+|\*)$/.test(written)) problems.push(`${where} is no UnlimitedNatural: ${written}`)

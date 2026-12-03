@@ -257,6 +257,9 @@ in the Cloudflare build: the relay is the server, or the Worker.
     "p1" as a constraint.
 33. Through MCP, import as XMI the made-up file of Enterprise Architect of J114 into an empty
     workspace (`import_diagram`, format `xmi`); read the diagram; import `<nothing/>` as XMI.
+34. Through MCP, import as XMI the made-up interaction overview of MagicDraw of J116 (#42); read
+    the diagram and export it as XMI; import the made-up timing diagram of Papyrus of J115; read the
+    diagram and export it as XMI.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -397,8 +400,15 @@ level (`instances` for a class) and what each object says: "p1" with `age = -1` 
 An agent's import of XMI (J114, issue #37) is a person's: the classes and use cases come in where
 the file's diagram had them, the diagram it reads is a UML class diagram with "Customer" a class
 «entity», and the answer's `report` says "6 elements and 3 relationships read, laid out as in the
-file. 1 diagram skipped: timing not supported. 1 InformationFlow skipped: not supported." What is
-no XMI is refused in words ("no UML model").
+file. 1 InformationFlow skipped: not supported." What is no XMI is refused in words ("no UML
+model"). Another tool's interaction overview (#42) comes onto the visible view, which the answer
+names (`view_id`), with "4 elements and 3 relationships read, laid out as in the file.": the
+diagram is an interaction overview whose node "Checkout" is an interaction use naming an
+interaction `referred` calls "Checkout"; exported, that interaction is written whole, valid, with
+the lifelines "Cart" and "Payments" and the messages "pay()" and "paid". Another tool's timing
+diagram is a timing diagram of its own, which opens and which the answer names: its state changes
+"Idle" and "Closed" at 0, "Waiting" and "Open" at 3, its constraints `{t..t+3}` and `{t <= 5}`;
+exported, four state invariants.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -3248,7 +3258,7 @@ Test: `apps/web/e2e/j114-uml-xmi-import.spec.ts`
 3. Make the workspace "From EA"; import as XMI a made-up file of Enterprise Architect
    (`packages/model/src/uml/testing/xmiFlavours.ts`: XMI 2.1, its classes, an actor, use cases, a
    stereotype of its profile, an information flow, its diagrams with their geometry and a timing
-   diagram); close the report.
+   diagram that shows no interaction); close the report.
 4. Import `<nothing/>` as XMI.
 
 Expected: in the empty workspace the class diagram comes back as it was: its five classifiers
@@ -3257,9 +3267,9 @@ with their features, its four relationships, the notation "UML class diagram"; a
 same file, byte for byte. Enterprise Architect's file is read as far as Drillgram has the same
 (issue #37): its package around all is unwrapped, "Customer", "Order" and "Party" stand where its
 diagram had them ("Order" right of "Customer", "Party" under it), "Customer" has `-email: String`,
-and the report says "6 elements and 3 relationships read, laid out as in the file. 1 diagram
-skipped: timing not supported. 1 InformationFlow skipped: not supported." What is no XMI is said at
-the field ("no UML model") and nothing comes in.
+and the report says "6 elements and 3 relationships read, laid out as in the file. 1
+InformationFlow skipped: not supported." (its timing diagram is read as the interaction it shows,
+none, #42). What is no XMI is said at the field ("no UML model") and nothing comes in.
 
 ## J115 A UML timing diagram
 
@@ -3276,6 +3286,10 @@ Test: `apps/web/e2e/j115-uml-timing-diagram.spec.ts`
    "Mermaid" and "D2" under "Export".
 6. On a tablet: drag the state change "Waiting" one unit of time to the right with a finger, and
    the card of "Customer" under the card of "Shop".
+7. A second test: in "Import", "XMI", import a made-up timing diagram as Papyrus writes it
+   (`xmiFlavours.ts`, #42: state invariants, a time constraint fixing when "order()" is sent, a
+   duration and a time constraint); close the report; export it as XMI; make the workspace "From
+   XMI" and import that file.
 
 Expected: the timing diagram is a view of its own beside the sequence diagram, its tab marked with
 its sign (`data-timing`), and shows the same interaction. Its lifelines are bands, one under the
@@ -3292,8 +3306,13 @@ the reload the timing diagram is as it was. PlantUML writes `robust "Customer" a
 `@Customer` with `@0 <-> @3 : {t..t+3}`; the SVG draws the bands (`data-timeline`), the constraint
 and the message. Neither Mermaid nor D2 has a timing diagram (issue #38): each press puts a card up,
 "The Mermaid file could not be made. Mermaid has no timing diagram: export it as PlantUML.", and
-the same for D2; no file is saved. On the tablet the state change then happens at 4, and the band of "Shop" comes
-first.
+the same for D2; no file is saved. On the tablet the state change then happens at 4, and the band
+of "Shop" comes first. Papyrus's file says "2 elements and 0 relationships read." and nothing
+skipped (#42); it is the timing diagram "Ordering" of its own, which opens (`data-timing`):
+"Customer" with "Idle" and "Waiting", "Shop" with "Closed" and "Open", the constraints `{t..t+3}`
+and `{t <= 5}`, two messages. Exported, the file is valid, with four state invariants and a
+duration constraint and nothing of it only in Drillgram's extension; brought into the empty
+workspace it is the same timing diagram again.
 
 ## J116 A UML interaction overview diagram
 
@@ -3316,6 +3335,11 @@ Test: `apps/web/e2e/j116-uml-interaction-overview.spec.ts`
 7. A second test: draw "Refund" as the inline interaction "Refund inline" on an interaction
    overview; add the message "receipt()" to "Refund"; export SVG and PlantUML; open "Refund
    inline".
+8. A third test: in "Import", "XMI", import a made-up interaction overview as MagicDraw writes it
+   (`xmiFlavours.ts`, #42: an activity whose call behavior actions call "Checkout", packaged beside
+   it, and "Refund", which the activity owns; each interaction with its lifelines and messages; a
+   UMLDI diagram of the kind `overview`); close the report; export it as XMI; open "Checkout"; make
+   the workspace "From XMI", import that file and open "Checkout".
 
 Expected: "Add shape" opens on the library "UML interaction overview": the interaction use, the
 inline interaction and the control nodes of an activity. An interaction use is a frame with "ref"
@@ -3330,4 +3354,11 @@ frame with "sd" in its corner and a line per message of its interaction ("Shop �
 refund()"), which follows the interaction; the key says "Inline interaction: sd, its messages in
 its frame"; the SVG draws its lines in its frame and PlantUML writes them as the lines of its
 step (`:sd Refund inline\nShop → Customer: refund()\n…;`, #42); it opens into the sequence diagram
-"Refund".
+"Refund". MagicDraw's file says "4 elements and 3 relationships read, laid out as in the file." and
+nothing skipped (#42): the view is a UML interaction overview diagram, "Checkout" an interaction
+use, "Refund" an inline interaction showing "Shop → Customer: refund()", three control flows, and a
+sequence diagram "Checkout" and one "Refund" beside it. Exported, the interactions are written
+whole (valid): "Checkout" with the lifelines "Cart" and "Payments" and the messages "pay()" and
+"paid", "Refund" with "refund()". "Checkout" opens onto its sequence diagram with "pay()" and
+"paid"; brought into the empty workspace the file gives the same overview, flows and sequence
+diagrams.

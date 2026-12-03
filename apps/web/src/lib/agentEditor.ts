@@ -971,10 +971,11 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       }
     }
     case 'import_diagram': {
-      // Another tool's interaction imported where no sequence diagram is open is a sequence
-      // diagram of its own, which opens (#42): the answer names that view.
-      const before = new Set(workspace.views.map((v) => v.id))
-      const shown = () => editor.workspace().views.find((v) => !before.has(v.id) && v.interaction !== undefined)?.id ?? viewId
+      // Another tool's interaction imported where no view of its notation is open is a sequence or
+      // timing diagram of its own, which opens (#42): the answer names the view open after the
+      // import, the one the diagram came onto otherwise (an overview stays open beside the
+      // sequence diagrams of the interactions it names).
+      const shown = () => editor.view().id
       // XMI (#37) says what it read and what it left out.
       if (tool.args.format === 'xmi') {
         const report = await editor.importXmi(tool.args.text, signal)

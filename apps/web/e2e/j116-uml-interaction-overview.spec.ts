@@ -1,5 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
+import { CAMEO_OVERVIEW_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
+import { readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
+import type { XmlElement } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
 
 // J116 A UML interaction overview diagram: docs/journeys.md#j116-a-uml-interaction-overview-diagram
 
@@ -149,5 +152,51 @@ test('J116 An inline interaction shows its messages in its frame and opens into 
   await editor.drillDown('Refund inline')
   await expect(page.getByRole('tab', { name: 'Refund', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(editor.interactionMessages).toHaveText(['refund()', 'thanks', 'receipt()'])
+  expect(consoleErrors).toEqual([])
+})
+
+test("J116 Another tool's interaction overview imported from XMI: its nodes name the interactions it calls, each a sequence diagram; exported, each interaction is written whole (#42)", async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true })
+  // MagicDraw's file (made up, xmiFlavours.ts): an activity calling "Checkout" (packaged beside it) and "Refund" (its own).
+  const report = await editor.importXmi(CAMEO_OVERVIEW_XMI)
+  await expect(report).toContainText('4 elements and 3 relationships read, laid out as in the file.')
+  await expect(report).not.toContainText('skipped')
+  await report.getByRole('button', { name: 'Close' }).click()
+  await expect(editor.notation).toHaveAccessibleName('Notation: UML interaction overview diagram')
+  await expect(editor.interactionNode('Checkout')).toHaveAttribute('data-node', 'InteractionUse')
+  await expect(editor.interactionNode('Refund')).toHaveAttribute('data-node', 'Interaction')
+  await expect(editor.interactionNode('Refund').getByTestId('inline-message')).toHaveText(['Shop → Customer: refund()'])
+  await expect(editor.umlRelationship('ControlFlow')).toHaveCount(3)
+  // Each interaction it calls is a sequence diagram of its own beside it.
+  await expect(tab('Checkout')).toHaveCount(1)
+  await expect(tab('Refund')).toHaveCount(1)
+
+  // Exported: the interaction a node calls is written whole, its lifelines and its messages between occurrences.
+  const xmi = await readFile(await (await editor.exportAs('XMI')).path(), 'utf8')
+  expect(xmiProblems(xmi)).toEqual([])
+  const all = [...readXmi(xmi).byId.values()]
+  const interaction = (name: string) => all.find((one) => one.attributes['xmi:type'] === 'uml:Interaction' && one.attributes.name === name)!
+  const parts = (element: XmlElement, property: string) => element.children.filter((child) => child.local === property)
+  expect(parts(interaction('Checkout'), 'lifeline').map((one) => one.attributes.name)).toEqual(['Cart', 'Payments'])
+  expect(parts(interaction('Checkout'), 'message').map((one) => one.attributes.name)).toEqual(['pay()', 'paid'])
+  expect(parts(interaction('Refund'), 'message').map((one) => one.attributes.name)).toEqual(['refund()'])
+
+  // Opening "Checkout" opens its sequence diagram, with its messages.
+  for (let step = 0; step < 2; step++) await page.getByRole('button', { name: 'Zoom out' }).click()
+  await editor.drillDown('Checkout')
+  await expect(tab('Checkout')).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.interactionMessages).toHaveText(['pay()', 'paid'])
+
+  // The file exported comes back the same into an empty workspace: nodes, flows and sequence diagrams.
+  await editor.newWorkspace('From XMI')
+  const again = await editor.importXmi(xmi)
+  await again.getByRole('button', { name: 'Close' }).click()
+  await expect(editor.interactionNode('Checkout')).toHaveAttribute('data-node', 'InteractionUse')
+  await expect(editor.interactionNode('Refund').getByTestId('inline-message')).toHaveText(['Shop → Customer: refund()'])
+  await expect(editor.umlRelationship('ControlFlow')).toHaveCount(3)
+  for (let step = 0; step < 2; step++) await page.getByRole('button', { name: 'Zoom out' }).click()
+  await editor.drillDown('Checkout')
+  await expect(editor.interactionMessages).toHaveText(['pay()', 'paid'])
   expect(consoleErrors).toEqual([])
 })

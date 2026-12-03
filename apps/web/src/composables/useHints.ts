@@ -1,14 +1,8 @@
 import { onScopeDispose, shallowRef, toRaw, watch } from 'vue'
 import type { ShallowRef } from 'vue'
-import { checkWorkspace } from '@drillgram/model'
 import type { Hint, Workspace } from '@drillgram/model'
-import { loadOcl } from '@/lib/lazyModel'
-
-/** The hints worked out on the page, OCL's parser and evaluator loaded first (J72). */
-async function checkHere(workspace: Workspace): Promise<Hint[]> {
-  await loadOcl()
-  return checkWorkspace(workspace)
-}
+// The hints worked out on the page as in the worker: OCL's parser and evaluator loaded for a workspace with a constraint (J72).
+import { checkHints as checkHere } from '@/lib/lazyModel'
 
 type Answer = { id: number; hints: Hint[] } | { id: number; error: string }
 

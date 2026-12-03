@@ -856,6 +856,18 @@ function showAdded(before: Set<string>): string | undefined {
   return id
 }
 
+/** Give a card the keyboard focus once it is drawn (its node comes on the next turns). */
+async function focusCard(id: string) {
+  for (let turn = 0; turn < 3; turn++) {
+    await nextTick()
+    const node = [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].find((el) => el.dataset.id === id)
+    if (node) {
+      node.focus({ preventScroll: true })
+      return
+    }
+  }
+}
+
 const AgentConnectionDialog = agentSharingAvailable && !readOnly
   ? defineAsyncComponent(() => import('./AgentConnectionDialog.vue'))
   : undefined
@@ -1308,6 +1320,8 @@ function commitAdding() {
     const uml = umlOfForm(newDetails.value.uml) ?? undefined
     const event = addBoxEvent(kind, newName.value, { ...newDetails.value, uml, ...(icons && { icons }) }, addingAt.value, droppedAt.value)
     const id = addToView(event)
+    // Added by a person: the keyboard goes on from the new card, not from the top of the page.
+    if (id) void focusCard(id)
     // A note let go on a card sticks on it (J69), as one dragged there does.
     const to = event.type === 'objectAdded' ? event.at : undefined
     if (id && to && droppedAt.value && isNoteCard(id)) {
@@ -1334,8 +1348,9 @@ const existing = computed(() => {
 })
 
 function placeExisting(objectId: string) {
-  addToView({ type: 'objectPlaced', view: viewId.value, object: objectId, at: addingAt.value })
+  const id = addToView({ type: 'objectPlaced', view: viewId.value, object: objectId, at: addingAt.value })
   stopAdding()
+  if (id) void focusCard(id)
 }
 
 // Icons: the picker floats at the corner of the card it was opened from. Every press in it is

@@ -2176,7 +2176,9 @@ Test: `apps/web/e2e/j85-line-styles.spec.ts`
 4. Open the form again and press "Solid".
 
 Expected: the form of a connection has a row "Line" under its colours: solid, dashed and dotted,
-the one in use marked (C4: solid for synchronous, dashed for asynchronous, as the key says). A
+the one in use marked (C4: solid for synchronous, dashed for asynchronous, as the key says). The
+label lies under the row of the views' tabs at the top of the canvas, and nothing of that row
+covers its middle (the matrix and "New sequence diagram" stand with the controls of the view). A
 press draws the line so at once and the form stays open; each press is one change. The key lists
 "Relationship, dashed" or "Relationship, dotted" for a line drawn so, and only then. It is kept
 over a reload. The SVG export draws the dashes; D2 writes them as the line's `stroke-dash` and
@@ -2893,7 +2895,8 @@ subgraph, the guards as the labels of the arrows (`Paid -->|"[paid]"| Split`).
 
 Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
 
-1. Open the app and press "New sequence diagram" beside the tabs; call it "Checkout".
+1. Open the app and press "New sequence diagram" with the controls of the view, bottom right; call it
+   "Checkout".
 2. Add the person "Customer", the software system "Shop" and the container "Order" to it.
 3. Under "Add message" in the list beside the canvas, add a synchronous call "placeOrder()" from
    "Customer" to "Shop", a create message "new" from "Shop" to "Order", and the replies

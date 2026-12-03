@@ -400,6 +400,15 @@ Project started 2026-11-03.
   a line). XMI writes each clause as a `uml:Constraint` whose body is the expression alone, a pre-
   or postcondition its operation's `precondition` or `postcondition`, one on an association its
   rule; read back so, from other tools too.
+- OCL constraints, #43 (2026-12-03): the calls of a sequence diagram run in order, each on the
+  state the earlier ones left: after a call its receiver's attributes are what its postconditions
+  determine (`post: balance = balance@pre - amount`), the rest is not known and says why (a
+  precondition that does not hold, a combined fragment, an interaction use: docs/agents/uml.md has
+  the rule). An initial value (`init:`) is checked where a create message makes an object, against
+  its slot. A definition (`def:`) gives the objects of its class an attribute or an operation every
+  other constraint of the class reads; one that takes the name of a feature is a hint on its note.
+  `check_constraints` says what a postcondition `determines`, an initial value's outcome, and the
+  `conflicts`.
 - UML communication diagram (J112, 2026-12-02; UML 7/15, issue #32): an interaction is the
   workspace's (`Workspace.interactions`), and a view names it; "New communication diagram" beside
   a sequence diagram draws the same interaction again: its lifelines are cards, placed as any,

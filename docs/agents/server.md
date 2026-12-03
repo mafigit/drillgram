@@ -38,7 +38,9 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   server's part is who may append, and that nobody appends after an entry they have not seen
   (`after`, 409). The id tells entries sent again (a reload while they were on their way) from
   new ones: the entries the log holds right after `after`, the same ids in the same order, are
-  taken as the first time and answered with the head right after them, not added twice.
+  taken as the first time and answered with the head right after them, not added twice. When
+  they are the first of the batch and the log holds nothing beyond them, the rest of it (what
+  waited behind them) is appended, under the row lock of the workspace as any append.
 - **The log answers as the browser's database and a folder do** (`browserServer.ts`,
   `folderServer.ts` in the web app): a change is a scenario in `internal/api/testdata/log.json`
   first, which the web app's tests play on both.

@@ -1546,13 +1546,17 @@ Also: add "Online Shop"; add "Billing" and reload while it is on its way, so tha
 gets it only after the reloaded page read the log, and then once more from that page; add
 "Mail" and reload.
 
+Also: add "Online Shop"; add "Billing", and "Mail" while "Billing" is on its way, and reload,
+so that the server gets "Billing" only after the reloaded page read the log, and then both
+from that page; add "Payments" and reload.
+
 Expected: the second browser shows the two cards without the connection, and can redo it: the
 change log and the place in it came along. The first browser has the connection after its
 reload. A change made in a browser that has not seen what another one did is not kept: the
 workspace is shown as it is on the server (with "Billing", without "Mail"), and a card says
 that it was changed somewhere else. The next change works as ever. A change sent again after a
-reload, which the server has already, is taken without a word: each box is there once, and
-nothing is in the console. Not yet: seeing each other's
+reload, which the server has already, is taken without a word, and so are the changes that
+waited behind it: each box is there once, and nothing is in the console. Not yet: seeing each other's
 changes without a reload (J19 has it for the app without a server).
 
 ## J61 Bring the diagrams of this browser

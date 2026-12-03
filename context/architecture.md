@@ -59,9 +59,12 @@ The web app needs it: see "The web app and the server" below.
   the log holds already right after `after` (the same ids, in the same order) are sent again,
   because the answer to them got lost (a reload while they were on their way): they are taken
   without being added twice, and the answer is the head right after them, as the first time,
-  so the sender learns of what came since as ever (409 at its next append, or a read). Only
-  some of them there, or others, is a 409. `DELETE` removes every entry and leaves one that
-  says so, the numbers going on. The server keeps an entry as it came (`jsonb`) and reads
+  so the sender learns of what came since as ever (409 at its next append, or a read). The
+  changes that waited behind them come along in the same batch: when the log's entries after
+  `after` are the first of the batch and nothing else follows them, the rest is appended, under
+  the same lock as any append. Other ids, another order, something else after them, an entry
+  without an id or a "Start over" between are a 409. `DELETE` removes every entry and leaves
+  one that says so, the numbers going on. The server keeps an entry as it came (`jsonb`) and reads
   nothing of it but its id, and that only to know entries sent again. The browser's database
   and a folder answer alike: the scenarios in `apps/server/internal/api/testdata/log.json` are
   played by all three (`workspaces_test.go`, `logScenarios.spec.ts`).
@@ -107,7 +110,7 @@ The web app needs it: see "The web app and the server" below.
   `workspaces`, and `log` with every entry under `[workspace, seq]`). One transaction is one
   piece of work for all tabs, as the row lock of a workspace is on the server, so an append
   after an entry that is not the newest gets its 409 there too (and entries sent again are
-  taken, as by the server: `sentAgain`). It keeps what the server keeps
+  taken, as by the server: `heldAlready`). It keeps what the server keeps
   and nothing else: no users, no members. `/api/session` always names one user, who is no
   admin, so the router lets everybody in and nobody to `/users`; `AppHeader.vue` shows
   `AboutSite.vue` where the account menu is: where the diagrams are, and links to the imprint
@@ -156,8 +159,9 @@ The web app needs it: see "The web app and the server" below.
   500 in one. What waits is also in the browser's storage (`drillgram.outbox.<workspace>`), so a
   reload loses nothing. Every entry has an id of the browser's making: by it the browser knows
   its own entries again when a request's answer got lost, or a reload cut it off. A reload
-  sends again what was on its way; the server takes what it holds already as the first time,
-  so the page writes no 409 to the console for its own change. When the server refuses an append because the log moved on and the new entries are somebody else's,
+  sends again what was on its way, with what waited behind it; the server takes what it holds
+  already as the first time and appends the rest, so the page writes no 409 to the console for
+  its own changes. When the server refuses an append because the log moved on and the new entries are somebody else's,
   theirs win: the history is made again from the server's log, what waited is dropped, and a
   card says so.
 - **What the log cannot say** is said on a card (`WorkspacePage.vue`, `said`): the server does

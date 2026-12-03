@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { ActivityIcon, ChartNoAxesGanttIcon, LocateFixedIcon, NetworkIcon, PlusIcon, WorkflowIcon, XIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 // The views of the box that is open (of the Overview, on the Overview): one tab each, the first
@@ -154,7 +155,7 @@ function commitRenaming() {
       </PopoverTrigger>
       <PopoverContent align="start" class="w-64">
         <form aria-label="New view" class="flex flex-col gap-2.5" @submit.prevent="add">
-          <Input v-model="newName" aria-label="Title" placeholder="Deployment, Data flow, …" autocomplete="off" class="h-9" autofocus />
+          <Input v-model="newName" v-focus aria-label="Title" placeholder="Deployment, Data flow, …" autocomplete="off" class="h-9" />
           <label class="text-muted-foreground flex items-center gap-2 text-xs">
             <input v-model="copy" type="checkbox" class="size-3.5" />
             Start with the cards of this view
@@ -171,7 +172,7 @@ function commitRenaming() {
       </PopoverTrigger>
       <PopoverContent align="start" class="w-64">
         <form aria-label="New flow" class="flex flex-col gap-2.5" @submit.prevent="addFlow">
-          <Input v-model="flowName" aria-label="Title" placeholder="Place an order, Sign in, …" autocomplete="off" class="h-9" autofocus />
+          <Input v-model="flowName" v-focus aria-label="Title" placeholder="Place an order, Sign in, …" autocomplete="off" class="h-9" />
           <p class="text-muted-foreground text-xs">A view of its own: each step goes along a connection, numbered in order.</p>
           <Button type="submit" size="sm" :disabled="flowName.trim() === ''">Add flow</Button>
         </form>

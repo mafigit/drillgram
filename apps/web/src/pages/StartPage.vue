@@ -5,6 +5,7 @@ import { LoaderCircleIcon } from '@lucide/vue'
 import AppHeader from '../components/AppHeader.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import { useBusy } from '../composables/useBusy'
 import { showError } from '../composables/useErrors'
 import { useWorkspaces } from '../composables/useWorkspaces'
@@ -62,7 +63,7 @@ const make = () =>
         <p class="text-muted-foreground text-sm leading-snug">A workspace holds your diagrams. Give the first one a name.</p>
         <label class="flex flex-col gap-1.5 text-sm font-medium">
           Title
-          <Input v-model="name" required maxlength="200" autocomplete="off" autofocus class="h-9" />
+          <Input v-model="name" v-focus required maxlength="200" autocomplete="off" class="h-9" />
         </label>
         <Button type="submit" :disabled="busy || name.trim() === ''" :aria-busy="busy">
           <LoaderCircleIcon v-if="busy" class="animate-spin" aria-hidden="true" />

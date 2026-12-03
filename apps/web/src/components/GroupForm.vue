@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Trash2Icon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import { GROUP_STYLES, LINE_COLOURS } from '@drillgram/model'
 import type { FrameLook, GroupStyle, LineColour } from '@drillgram/model'
 import { GROUP_STYLE, GROUP_STYLE_CLOUDS } from './canvas/groupStyles'
@@ -65,7 +66,7 @@ function submit() {
       <option v-for="group in existing" :key="group.id" :value="group.name">{{ group.name }}</option>
     </select>
     <template v-if="!joining">
-      <Input v-model="name" aria-label="Title" placeholder="Title, e.g. prod-appsvc-shop" autocomplete="off" class="h-9" autofocus />
+      <Input v-model="name" v-focus aria-label="Title" placeholder="Title, e.g. prod-appsvc-shop" autocomplete="off" class="h-9" />
       <Input v-model="what" aria-label="What it is" placeholder="What it is, e.g. Deployment Node: Azure App Service" class="h-9" />
       <select v-model="style" aria-label="Style" class="border-input bg-background h-9 rounded-lg border px-2 text-sm outline-none">
         <option value="">Plain frame</option>

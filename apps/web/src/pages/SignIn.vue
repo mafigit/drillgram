@@ -5,6 +5,7 @@ import { LoaderCircleIcon } from '@lucide/vue'
 import AppHeader from '../components/AppHeader.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import { useBusy } from '../composables/useBusy'
 import { useSession } from '../composables/useSession'
 import { api, failureText } from '../lib/api'
@@ -55,7 +56,7 @@ const submit = () =>
         <form v-if="!ways || ways.password" aria-label="Sign in" class="flex flex-col gap-3" :aria-busy="busy" @submit.prevent="submit">
           <label class="flex flex-col gap-1.5 text-sm font-medium">
             E-mail
-            <Input v-model="email" type="email" name="email" autocomplete="username" required autofocus class="h-9" />
+            <Input v-model="email" v-focus type="email" name="email" autocomplete="username" required class="h-9" />
           </label>
           <label class="flex flex-col gap-1.5 text-sm font-medium">
             Password

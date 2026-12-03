@@ -5,6 +5,7 @@ import { INTERACTION_DIAGRAM, INTERACTION_NOTATIONS, INTERACTION_OPERATORS, MESS
 import type { InteractionNotation, InteractionOperator, MessageKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 
 // A UML sequence diagram's messages and combined fragments (J107), beside the canvas as a flow's
 // steps are (FlowSteps.vue): the messages in their rows, each said with its number, to change,
@@ -247,7 +248,7 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
               <option value="">No operation</option>
               <option v-for="op in operations[edited.to]" :key="op" :value="op">{{ op }}</option>
             </select>
-            <Input v-model="edited.text" aria-label="Message text" autocomplete="off" class="h-8" autofocus />
+            <Input v-model="edited.text" v-focus aria-label="Message text" autocomplete="off" class="h-8" />
             <Input v-if="timed" v-model.number="edited.at" type="number" min="0" step="any" aria-label="At" placeholder="At its row" class="h-8" />
             <div class="flex gap-1.5">
               <Button type="submit" size="sm" :disabled="edited.text.trim() === ''">Save message</Button>
@@ -423,7 +424,7 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
             @submit.prevent="drawAgain"
             @keydown.esc="drawingAs = undefined"
           >
-            <Input v-model="drawingName" aria-label="Title" placeholder="Checkout links, …" autocomplete="off" class="h-8" autofocus />
+            <Input v-model="drawingName" v-focus aria-label="Title" placeholder="Checkout links, …" autocomplete="off" class="h-8" />
             <div class="flex gap-1.5">
               <Button type="submit" size="sm" :disabled="drawingName.trim() === ''">Add {{ INTERACTION_DIAGRAM[notation] }}</Button>
               <Button type="button" size="sm" variant="ghost" @click="drawingAs = undefined">Cancel</Button>

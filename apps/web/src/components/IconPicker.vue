@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { CheckIcon, SearchIcon } from '@lucide/vue'
+import { vFocus } from '@/lib/focus'
 import { ICON_SETS, iconUrl, useTechIcons } from '../composables/useTechIcons'
 
 // The icon of one object: find one in the library by a part of its name and press it to put it
@@ -56,8 +57,6 @@ function toggle(name: string) {
   if (props.attached.includes(name)) emit('change', props.attached.filter((icon) => icon !== name))
   else emit('change', [name])
 }
-
-const vFocus = { mounted: (el: HTMLElement) => el.focus() }
 </script>
 
 <template>

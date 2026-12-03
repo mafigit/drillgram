@@ -18,6 +18,10 @@ Owner's rules for how the app behaves. They hold for every feature.
   "Arrange" and after a step in the history (undo, redo, the timeline).
 - When the work fails or its answer no longer fits, say so in words. A press never ends in
   nothing.
+- A field that should take the cursor takes it with `v-focus` (`src/lib/focus.ts`) the moment
+  it appears, never with the attribute `autofocus`: WebKit honours that a frame later, after
+  the next field had the cursor, and takes what was typed there (`lib/__tests__/focus.spec.ts`
+  checks every template).
 
 ## What went wrong is said on a card
 

@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import { useBusy } from '../composables/useBusy'
 import { showError } from '../composables/useErrors'
 import { useWorkspaces } from '../composables/useWorkspaces'
@@ -197,7 +198,7 @@ function importFile() {
           <DialogTitle>{{ asking === 'rename' ? 'Rename the workspace' : 'New workspace' }}</DialogTitle>
           <DialogDescription>{{ asking === 'rename' ? 'Its diagrams stay as they are.' : 'It starts empty, with diagrams of its own.' }}</DialogDescription>
         </DialogHeader>
-        <Input v-model="name" aria-label="Title" placeholder="Title" autocomplete="off" required maxlength="200" autofocus class="h-9" />
+        <Input v-model="name" v-focus aria-label="Title" placeholder="Title" autocomplete="off" required maxlength="200" class="h-9" />
         <DialogFooter>
           <Button type="button" variant="ghost" @click="asking = undefined">Cancel</Button>
           <Button type="submit" :disabled="busy || name.trim() === ''" :aria-busy="busy">

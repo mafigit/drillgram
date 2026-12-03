@@ -4,6 +4,7 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRi
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 // The steps of a flow (J13), C4's dynamic diagram: a list in their order, each said with its
@@ -194,7 +195,7 @@ const folded = ref(false)
           @submit.prevent="saveEditing"
           @keydown.esc="editing = undefined"
         >
-          <Input v-model="editText" aria-label="Step text" autocomplete="off" class="h-8" autofocus />
+          <Input v-model="editText" v-focus aria-label="Step text" autocomplete="off" class="h-8" />
           <Input v-model="editTechnology" aria-label="Step technology" placeholder="Technology" autocomplete="off" class="h-8" />
           <label class="text-muted-foreground flex items-center gap-2 text-xs">
             <input v-model="editReverse" type="checkbox" class="size-3.5" />

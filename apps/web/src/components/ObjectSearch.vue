@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { SearchIcon } from '@lucide/vue'
 import type { ElementKind } from '@drillgram/model'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { vFocus } from '@/lib/focus'
 import { KIND_ICON, KIND_LABEL } from './canvas/kinds'
 
 // The search: every object of the model, found by a part of its name. Picking one goes to it.
@@ -41,8 +42,6 @@ function pick(object: Found | undefined) {
   open.value = false
   emit('pick', object.id)
 }
-
-const vFocus = { mounted: (el: HTMLElement) => el.focus() }
 </script>
 
 <template>

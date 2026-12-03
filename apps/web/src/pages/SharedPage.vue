@@ -7,6 +7,7 @@ import AppHeader from '../components/AppHeader.vue'
 import OpenWorkspace from './OpenWorkspace.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import { keepName, keptName } from '../collab/name'
 import { JoinFailed } from '../collab/sharing'
 import { showError } from '../composables/useErrors'
@@ -95,7 +96,7 @@ useEventListener(window, 'pagehide', leave)
         <form aria-label="Join" class="flex flex-col gap-3" :aria-busy="joining" @submit.prevent="join">
           <label class="flex flex-col gap-1.5 text-sm font-medium">
             Your name
-            <Input v-model="name" required maxlength="40" autocomplete="nickname" autofocus placeholder="As the others see you" class="h-9" />
+            <Input v-model="name" v-focus required maxlength="40" autocomplete="nickname" placeholder="As the others see you" class="h-9" />
           </label>
           <Button type="submit" :disabled="joining || name.trim() === ''" :aria-busy="joining" :class="{ 'disabled:opacity-100': joining }">
             <LoaderCircleIcon v-if="joining" class="animate-spin" aria-hidden="true" />

@@ -13,6 +13,7 @@ import {
   moveObject,
   placeObject,
   setConnectionLabel,
+  setViewNotation,
 } from './workspace'
 import type { ObjectDetails, Point, StepDetails, Workspace } from './workspace'
 
@@ -100,6 +101,11 @@ export class Builder {
  * (J52, J77, J79), with an infrastructure node (J82).
  */
 export function bookshopExample(edition: number = EXAMPLE_EDITION): Workspace {
+  // A C4 example is drawn in C4 (J93), every edition: the views inside its boxes take it on.
+  return setViewNotation(bookshopViews(edition), ROOT_VIEW_ID, 'c4')
+}
+
+function bookshopViews(edition: number): Workspace {
   const b = new Builder()
   const L = ROOT_VIEW_ID
   const ours = (description: string): ObjectDetails => ({ description })

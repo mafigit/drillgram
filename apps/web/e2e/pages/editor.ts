@@ -157,6 +157,22 @@ export class DiagramEditor {
   }
 
   /**
+   * What lies over the middle of a connector's label, by its accessible name or text: nothing when
+   * the label itself is on top there (a press there reaches it), else what covers it.
+   */
+  async coverOfLabel(label: string): Promise<string | undefined> {
+    return this.relationship(label)
+      .getByText(label)
+      .evaluate((text) => {
+        const box = text.getBoundingClientRect()
+        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        if (!top || text.contains(top) || top.contains(text)) return undefined
+        const named = top.closest('[aria-label]')
+        return named?.getAttribute('aria-label') ?? top.textContent?.trim() ?? top.tagName
+      })
+  }
+
+  /**
    * Click the empty canvas: takes the focus off any object. In the top right corner, which stays
    * free even after the diagram was zoomed to fit (that leaves a margin all around).
    */

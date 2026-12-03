@@ -34,12 +34,16 @@ const readFile = async (page: Page, file: string): Promise<File> =>
     await page.evaluate(
       async ([name, file]) => {
         const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(name!)
-        // Read while the app writes it anew: read again.
-        for (;;) {
+        // Read while the app writes it anew: read again. Chromium says NotReadableError, or
+        // NotFoundError while it puts the new text in place of the old, though the file is never
+        // gone: a probe that wrote a file 400 times as the app does and read it meanwhile got
+        // both, and the next read found it within 1ms each time (2026-12-03).
+        for (let tried = 1; ; tried++) {
           try {
             return await (await (await folder.getFileHandle(file!)).getFile()).text()
           } catch (failure) {
-            if (!(failure instanceof DOMException && failure.name === 'NotReadableError')) throw failure
+            const anew = failure instanceof DOMException && (failure.name === 'NotReadableError' || failure.name === 'NotFoundError')
+            if (!anew || tried === 50) throw failure
           }
         }
       },

@@ -294,7 +294,9 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   Enterprise Architect's diagram geometry (`xmiReadLayout.ts`): the first diagram that shows a box
   places it. The editor puts each card there, spread until none lies on another, those without a
   place in a row under them; a file without layout is arranged by the layout engine. The file is
-  read in a worker (`apps/web` `workers/xmi.worker.ts`), as "Arrange" runs.
+  read in a worker (`apps/web` `workers/xmi.worker.ts`), as "Arrange" runs. The reader is
+  `@drillgram/model/xmi-read` (`xmiReadEntry.ts`), apart from the model's index (J72): importing it
+  puts it in place for `xmiFormat.parse`; the report is light (`uml/xmiReport.ts`).
 - **An interaction** (`interaction: true`, which the editor asks when a sequence diagram is open):
   the file's first, its lifelines boxes of their names, its messages in the order of their sending
   occurrences, its combined fragments and interaction uses.
@@ -785,6 +787,13 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   (a slot that says otherwise than the derivation), `ocl.undecided` (information, with the
   reason), `ocl.syntax` (on the note: "does not parse at line 1, column 17: …"), `ocl.context` (a
   context of nothing). A stereotype's are UML's `uml.stereotype-constraint`.
+- **Loaded when needed** (J72): the parser and the evaluator are `@drillgram/model/ocl`
+  (`oclEntry.ts`), apart from the model's index; importing it puts them in place for the hints
+  (`uml/oclRuntime.ts`: `OCL_RULES` is light, its rule and a stereotype's constraints ask the
+  runtime, which says nothing until then). The hints' worker loads it for the first workspace with a
+  constraint, the page for a constraint's form, for hints without a worker and with an agent's
+  tools (apps/web `lib/lazyModel.ts`). A constraint is named off its words (`constraintName`), as
+  the parser names it for every text it reads (a property test).
 - **Off the main thread, once per model**: the hints run in the worker of the hints;
   `checkConstraints` keeps its answer for the model (the object, and through the worker one
   alike, `modelVersion`), so moving cards asks nothing again; a text is parsed once.

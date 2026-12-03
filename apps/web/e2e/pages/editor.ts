@@ -707,6 +707,21 @@ export class DiagramEditor {
    */
   async addPort(box: string, name: string, port: { type?: string; provided?: string; required?: string } = {}): Promise<Locator> {
     await this.cardAction(box, 'Add port')
+    return this.fillPortForm(name, port)
+  }
+
+  /**
+   * Add a UML port to the frame of the opened box (J109): "Add port" in the frame's menu "More
+   * actions", as on its card, then the port's form. The port is the opened box's, on its frame.
+   */
+  async addPortOnFrame(name: string, port: { type?: string; provided?: string; required?: string } = {}): Promise<Locator> {
+    await this.boundary.getByRole('button', { name: 'More actions' }).click()
+    await this.page.getByRole('menuitem', { name: 'Add port', exact: true }).click()
+    return this.fillPortForm(name, port)
+  }
+
+  /** The form of a new port, its title with the cursor: filled in and added. */
+  private async fillPortForm(name: string, port: { type?: string; provided?: string; required?: string }): Promise<Locator> {
     const form = this.page.getByRole('form', { name: 'New box' })
     await this.expectCursorStaysIn(form.getByRole('textbox', { name: 'Title' }))
     await form.getByRole('textbox', { name: 'Title' }).fill(name)

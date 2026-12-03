@@ -158,6 +158,11 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   await expect(editor.umlRelationship('Connector')).toHaveCount(2)
   await expect(editor.element('api')).toBeVisible()
 
+  // One more port of the component, added on its frame from the frame's "More actions", as on its card.
+  const audit = await editor.addPortOnFrame('audit', { provided: 'IAudit' })
+  expect(onBorder(await offset(audit, editor.boundary))).toBe(true)
+  await expect(audit.getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IAudit')
+
   // The frame grows around its parts, and the port stays on it.
   await editor.move('engine', { x: 260, y: 200 })
   await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.boundary))).toBe(true)
@@ -166,6 +171,7 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.boundary))).toBe(true)
   await page.reload()
   await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.boundary))).toBe(true)
+  await expect.poll(async () => onBorder(await offset(editor.element('audit'), editor.boundary))).toBe(true)
 
   // The delegation is a connector of the component: its own port, and the part's port with the part.
   const insideXmi = await text(await editor.exportAs('XMI'))
@@ -175,6 +181,8 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
     { owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'api', undefined]] },
     { owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'shaft', 'engine']] },
   ])
+  // The port added on the frame is the component's own.
+  expect(named(inside, 'Port', 'audit').parent!.attributes).toMatchObject({ 'xmi:type': 'uml:Component', name: 'Checkout' })
   // A part's port is one of the part's type.
   expect(named(inside, 'Port', 'shaft').parent!.attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Engine' })
   expect(named(inside, 'Property', 'engine').attributes.type).toBe(named(inside, 'Class', 'Engine').attributes['xmi:id'])

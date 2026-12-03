@@ -1111,8 +1111,9 @@ test('J7 An agent draws a UML component diagram: ports with interfaces, an assem
     // In XMI a connector of the component: its own port, and the part's port with the part.
     const xmi = (await call('export_diagram', { format: 'xmi' })).text as string
     expect(xmiProblems(xmi)).toEqual([])
-    const connector = [...readXmi(xmi).byId.values()].find((one) => one.attributes['xmi:type'] === 'uml:Connector')!
-    expect(connector.children.filter((child) => child.local === 'end').map((end) => [end.attributes.role, end.attributes.partWithPort])).toEqual([
+    const ends = (one: { children: { local: string; attributes: Record<string, string> }[] }) => one.children.filter((child) => child.local === 'end')
+    const connector = [...readXmi(xmi).byId.values()].find((one) => one.attributes['xmi:type'] === 'uml:Connector' && ends(one).some((end) => end.attributes.role === shaft.id))!
+    expect(ends(connector).map((end) => [end.attributes.role, end.attributes.partWithPort])).toEqual([
       [orders.id, undefined],
       [shaft.id, engine.id],
     ])

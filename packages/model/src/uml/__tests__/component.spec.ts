@@ -186,7 +186,8 @@ describe('a port on the border of its box', () => {
     const inside = drillDown(ws, ROOT_VIEW_ID, 'Checkout')!
     ws = keptPorts(inside.workspace)
     expect(view(ws, inside.viewId).positions.orders).toBeDefined()
-    expect(view(ws, inside.viewId).attached).toBeUndefined()
+    // Stuck on no card: the Order Service around the frame has its own port stuck on it.
+    expect(view(ws, inside.viewId).attached).toEqual({ api: 'OrderService' })
     expect(() => validateWorkspace(ws)).not.toThrow()
   })
 
@@ -264,7 +265,7 @@ describe('a port on the frame of the view inside its box', () => {
   it('comes along when its box is opened, on the border of the frame, stuck on no card', () => {
     const { ws, inside } = opened()
     expect(framePorts(ws, inside)).toEqual(['orders'])
-    expect(view(ws, inside).attached).toBeUndefined()
+    expect(view(ws, inside).attached?.orders).toBeUndefined()
     expect(onBorder(box(ws, 'orders', inside), frame(ws, inside))).toBe(true)
     // The frame is around the box's cards but the ports on it; with none, where the first card goes.
     expect(frame(ws, inside)).toEqual({ x: 40 - FRAME.side, y: 40 - FRAME.top, width: CARD.width + 2 * FRAME.side, height: CARD.height + FRAME.top + FRAME.bottom })

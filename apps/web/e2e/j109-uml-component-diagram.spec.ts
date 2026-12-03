@@ -138,7 +138,9 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   await expect(editor.element('engine').getByText('engine : Engine', { exact: true })).toBeVisible()
   await editor.addPort('engine', 'shaft')
   await editor.connectAs('orders', 'shaft', 'DelegationConnector')
-  await expect(editor.umlRelationship('Connector')).toHaveCount(1)
+  // The Order Service stands around the frame, its port with it, joined to "orders" by the assembly.
+  await expect(editor.umlRelationship('Connector')).toHaveCount(2)
+  await expect(editor.element('api')).toBeVisible()
 
   // The frame grows around its parts, and the port stays on it.
   await editor.move('engine', { x: 260, y: 200 })
@@ -153,7 +155,10 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   const insideXmi = await text(await editor.exportAs('XMI'))
   expect(xmiProblems(insideXmi)).toEqual([])
   const inside = readXmi(insideXmi)
-  expect(connectorsOf(inside)).toEqual([{ owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'shaft', 'engine']] }])
+  expect(connectorsOf(inside)).toEqual([
+    { owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'api', undefined]] },
+    { owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'shaft', 'engine']] },
+  ])
   // A part's port is one of the part's type.
   expect(named(inside, 'Port', 'shaft').parent!.attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Engine' })
   expect(named(inside, 'Property', 'engine').attributes.type).toBe(named(inside, 'Class', 'Engine').attributes['xmi:id'])
@@ -185,6 +190,9 @@ test('J109 A component placed on another view brings its ports along, where they
 
   // A port is a point of its box's border: deleted, it is gone from the box on every view.
   await editor.delete('orders')
+  const asking = page.getByRole('dialog', { name: 'Delete "orders"?' })
+  await expect(asking).toContainText('Takes it off 1 view.')
+  await asking.getByRole('button', { name: 'Delete' }).click()
   await expect(editor.element('orders')).toHaveCount(0)
   await editor.views.nth(0).click()
   await expect(editor.element('Checkout')).toBeVisible()

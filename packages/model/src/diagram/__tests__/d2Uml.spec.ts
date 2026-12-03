@@ -128,8 +128,12 @@ describe('what D2 draws of UML', () => {
 
 describe('any UML data in D2', () => {
   const word = fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_ ]{0,6}[A-Za-z0-9_]$/)
-  // A feature's name as a class's field says it: no space (the fields of D2, Mermaid and PlantUML alike).
   const identifier = fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_]{0,7}$/)
+  // Any name of a feature, as the model keeps it: a field says one with a space or a bracket in quotes.
+  const anyName = fc
+    .string({ minLength: 1, maxLength: 10, unit: fc.constantFrom('a', 'Z', '_', '1', ' ', '(', ')', '[', ']', '{', '}', ':', '=', ',', '"', '\\', '+', '-', '#', '$', 'ä') })
+    .map((name) => name.trim())
+    .filter((name) => name !== '')
   const maybe = <T>(arbitrary: fc.Arbitrary<T>) => fc.option(arbitrary, { nil: undefined })
   const flag = fc.constantFrom(true as const, undefined)
   const multiplicity = maybe(fc.constantFrom('1', '0..1', '*', '1..*', '2'))
@@ -144,8 +148,8 @@ describe('any UML data in D2', () => {
           isAbstract: flag,
           stereotypes: fc.array(stereotype, { maxLength: 2 }),
           tag: maybe(fc.tuple(word, word)),
-          attributes: fc.array(fc.record({ name: identifier, type: maybe(identifier), multiplicity }), { maxLength: 2 }),
-          operations: fc.array(fc.record({ name: identifier, returnType: maybe(identifier) }), { maxLength: 1 }),
+          attributes: fc.array(fc.record({ name: anyName, type: maybe(identifier), multiplicity }), { maxLength: 2 }),
+          operations: fc.array(fc.record({ name: anyName, parameters: fc.array(fc.record({ name: anyName, type: maybe(identifier) }), { maxLength: 1 }), returnType: maybe(identifier) }), { maxLength: 1 }),
           kind: fc.constantFrom(...PSEUDOSTATE_KINDS),
           classifier: maybe(word),
           slots: fc.array(fc.record({ feature: word, value: maybe(word) }), { maxLength: 2 }),

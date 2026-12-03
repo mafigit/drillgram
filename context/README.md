@@ -454,7 +454,8 @@ Project started 2026-11-03.
   timing diagram as state invariants and time and duration constraints (J115, #42). Another
   tool's timing diagram comes in as a timing diagram, its interaction overview as one with a
   sequence diagram for each interaction it calls (#42). Agents: `import_diagram` with `xmi`,
-  answered with the report. Not yet: UMLDI written by the export.
+  answered with the report. The export writes the view's layout too, as UMLDI (positions and
+  sizes; no timing diagram), and Drillgram's own file comes back placed as it was drawn (#42).
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that

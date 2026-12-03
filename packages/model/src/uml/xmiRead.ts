@@ -8,7 +8,7 @@ import { isStateVertex } from './state'
 import { isActivityNode } from './activity'
 import { isUmlNamespace, isXmiNamespace, parseXml, xmiChildren, xmiHref, xmiRef, xmiRefs, xmiTypeOf, xmiWalk } from './xmiDom'
 import type { XmiElement } from './xmiDom'
-import { readXmiLayout } from './xmiReadLayout'
+import { readOwnLayout, readXmiLayout } from './xmiReadLayout'
 import { readXmiInteraction } from './xmiReadInteraction'
 import { XMI_INTERACTION_ID, referredInteraction } from './xmiInteraction'
 import { isInteractionNode } from './interactionOverview'
@@ -23,7 +23,8 @@ import { constraintName } from './constraint'
 // - **Drillgram's own file** (its model says so in Drillgram's extension) gives back the diagram it
 //   was written from, without loss: the boxes and relationships the model's extension names, in
 //   their order; each read from what UML says of it and what Drillgram kept beside (a box that is
-//   no UML element, its drawing, the frames). A relationship's ends are in its id.
+//   no UML element, its drawing, the frames). A relationship's ends are in its id. Where its boxes
+//   stood, with their sizes, is its diagram of UMLDI when it has one (#42, `readOwnLayout`).
 // - **Any other tool's file** (Enterprise Architect's XMI 2.1, Papyrus's Eclipse UML2, MagicDraw's
 //   and Cameo's XMI 2.5.1) is read as far as Drillgram has the same: every element of a metaclass
 //   it has is a box, standing in the box around it (a package, a component, a state's region);
@@ -325,7 +326,11 @@ function readOwn(tree: XmiTree): XmiRead {
     referred: Object.keys(referred).length > 0 ? referred : undefined,
   })
   validated(diagram)
-  return { diagram, places: {}, report: { flavour: 'Drillgram', elements: elements.length, relationships: relationships.length, layout: 'none', notes: [] } }
+  // Where its boxes stood, when the file has its layout (#42): those on the diagram, not those inside another.
+  const laidOut = readOwnLayout(tree)
+  const places: XmiPlaces = Object.fromEntries(elements.flatMap((box) => (box.inside === undefined && laidOut[box.id] ? [[box.id, laidOut[box.id]!]] : [])))
+  const layout = Object.keys(places).length > 0 ? ('umldi' as const) : ('none' as const)
+  return { diagram, places, report: { flavour: 'Drillgram', elements: elements.length, relationships: relationships.length, layout, notes: [] } }
 }
 
 /** A connection's UML data, from its element; what Drillgram kept, when it is its own file. */

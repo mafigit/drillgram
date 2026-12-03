@@ -186,6 +186,7 @@ drawn; the metamodel keeps it on the other member end, so the XMI export moves i
 | The structural check of a file, for the tests (`xmiProblems`, `readXmi`) | `uml/testing/xmiSchema.ts` |
 | The profiles: `uml:Profile`s, their stereotypes and extensions, the instances of a stereotype with their tagged values (`planProfiles`) | `uml/xmiProfile.ts` |
 | OCL constraints: a `uml:Constraint`, a namespace's `ownedRule` or the model's, its OCL a `uml:OpaqueExpression` | `uml/xmiConstraint.ts` |
+| The layout: the view as a diagram of UMLDI, its boxes shapes, its lines edges (`umlDiagramInterchange`, `DIAGRAM_KINDS`); what the editor draws (`Diagram.layout`, `diagramOfView(…, drawn)`) | `uml/xmiDiagramInterchange.ts`, `diagram/model.ts`, apps/web `drawnView` |
 
 How the file is made, so that it reads back (#37):
 
@@ -261,8 +262,42 @@ How the file is made, so that it reads back (#37):
   and timing, once. One it names but does not carry (not there, or empty) is written by its name
   only. A lifeline of one keeps the kind of its box (no box of the diagram) in Drillgram's
   extension.
-- **Not yet:** UMLDI written (the layout of `View.positions`, behind a switch): the import reads
-  it, the export does not write it yet.
+- **The layout** (#42) is UML's diagram interchange (UMLDI, UML 2.5.1 Annex B, on DI and DC of OMG's
+  Diagram Definition 1.1), positions and sizes only: no styles, no labels. The editor gives what it
+  draws (`drawnView` in `DiagramEditor.vue`, by the ids of the workspace) to `diagramOfView`, which
+  gives it by the diagram's ids as `Diagram.layout`; the export menu and MCP's `export_diagram`
+  both do, so a file of either has it. Without it (a diagram not from the canvas) no diagram is
+  written, as before. `umlDiagramInterchange` writes:
+  - the view as one diagram at the root, of the kind its notation is (`DIAGRAM_KINDS`): class (C4
+    and no notation too, which are classes with stereotypes), use case, state machine (showing the
+    `uml:StateMachine`), activity (the `uml:Activity`), sequence (`UMLInteractionDiagram`
+    `kind="sequence"`, the `uml:Interaction`), component, composite structure (the box the view is
+    inside), deployment, package, object, profile. A kind whose behaviour the file lacks takes the
+    next of its list, last a class diagram, which shows no element (`no_modelElement`): a
+    communication diagram is an object diagram while no file has its interaction, an interaction
+    overview the activity it is written as (the interactions its nodes call are in the file, each
+    as `drillgram-referred-<id>`, but none is its own). A timing diagram gets no layout.
+  - each box a `umldi:UMLShape` showing it with its `dc:Bounds` as drawn; the frame of the box the
+    view is inside and the box around that are shapes of those boxes, with the shapes of their
+    members inside; a port's shape is inside its box's, on its border where the canvas has it; a
+    partition of an activity (a frame UML has an element for) a shape of that partition.
+  - each line a `umldi:UMLEdge` showing its relationship, `source` and `target` the shapes of its
+    ends, its `dc:Point` waypoints the points it is drawn along (from outline to outline), else
+    from the middle of one box towards the other's.
+  - a sequence diagram's lifelines as shapes of the `uml:Lifeline`s (head and line down, no shape of
+    their boxes besides), each message an edge from lifeline to lifeline along its arrow, each
+    combined fragment and ref a shape.
+  - ids with a `-` (`drillgram-diagram`, `drillgram-shape-Order`, `drillgram-edge-A.to.B`).
+- **Namespaces**: `xmlns:umldi="http://www.omg.org/spec/UML/20161101/UMLDI"` and
+  `xmlns:dc="http://www.omg.org/spec/DD/20131001/DC"`, the `URI`s of the packages in OMG's files
+  (`https://www.omg.org/spec/UML/20161101/UMLDI.xmi`, `https://www.omg.org/spec/DD/20131001/DC.xmi`,
+  `…/DI.xmi`, read 2026-12-03), with the prefixes those files give (`org.omg.xmi.nsPrefix`). No
+  element of DI itself is written (`UMLShape` and `UMLEdge` are DI's `Shape` and `Edge` in UMLDI's
+  namespace), so `di` is not declared; a profile never takes `umldi`, `dc` or `di` as its prefix.
+  UMLDI is what MagicDraw and Cameo write in their XMI 2.5.1 (as the made-up file of the tests,
+  `CAMEO_XMI`); Papyrus keeps its own notation files and takes the model alone. No other tool has
+  opened one of these files yet: the structural check (`xmiProblems`) checks the diagrams by the
+  metaclasses and properties of OMG's files.
 
 ## An XMI mapping for a new diagram
 
@@ -286,6 +321,8 @@ writes them in XMI so:
 5. Its reading (`uml/xmiRead.ts`): a metaclass it writes otherwise than Drillgram names it in
    `READ_AS`; for other tools' files its metaclasses in `BOX_METACLASSES` or
    `RELATIONSHIP_METACLASSES`, and how a line finds its ends there.
+6. A new notation's diagram of UMLDI in `DIAGRAM_KINDS` (`uml/xmiDiagramInterchange.ts`, #42), with
+   the behaviour it shows when UMLDI asks for one, and its line in `xmiLayout.spec.ts`.
 
 ## Reading XMI (#37, J114)
 
@@ -294,8 +331,12 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
 
 - **Drillgram's own file** (its model says so in Drillgram's extension) comes back equal: the
   boxes and relationships the model's extension names, in their order, each from what UML says of
-  it and what Drillgram kept, a relationship's ends from its id, the frames whole. Not read back:
-  `Diagram.profiles` (written only; the workspace's profiles are read off its boxes).
+  it and what Drillgram kept, a relationship's ends from its id, the frames whole. Its layout (#42)
+  places the boxes: each where its shape stood, with its size (`readOwnLayout`), so the editor
+  spreads nothing that did not overlap (a card stuck on another, a port, is no reason to); the
+  report says "laid out as in the file". Not read back: `Diagram.profiles` (written only; the
+  workspace's profiles are read off its boxes) and `Diagram.layout` (its places come as
+  `XmiRead.places`).
 - **Other tools' files**, XMI 2.1 or 2.5 (`uml/xmiDom.ts` knows XMI's and UML's namespaces by their
   form, Eclipse's too, and a model at the root without `xmi:XMI`): every element of a metaclass
   Drillgram has is a box in the box around it (a package, a component, a state's region; a port is

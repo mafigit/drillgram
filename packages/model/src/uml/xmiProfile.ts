@@ -36,8 +36,8 @@ export const PROFILE_URI = 'https://github.com/mafigit/drillgram/xmi/profile/'
 export const LOOSE_PROFILE_URI = 'https://github.com/mafigit/drillgram/xmi/stereotypes'
 
 const XML_NAME = /^[A-Za-z_][A-Za-z0-9_.-]*$/
-/** The prefixes the file has already: of XMI, UML and the profile C4. */
-const TAKEN_PREFIXES = ['xmi', 'uml', 'C4', 'stereotypes']
+/** The prefixes the file has already: of XMI, UML, the profile C4, and of the layout (UMLDI, DC; DI's, which it may need). */
+const TAKEN_PREFIXES = ['xmi', 'uml', 'C4', 'stereotypes', 'umldi', 'dc', 'di']
 
 interface Extended {
   /** As written: a metaclass of UML, or `Element` for one UML does not have. */

@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { test, expect } from './fixtures.ts'
-import { readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
+import { UMLDI_NS, readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
 import { CAMEO_OVERVIEW_XMI, EA_XMI, PAPYRUS_TIMING_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
 
 // J7 Agent changes the diagram: docs/journeys.md#j7-agent-changes-the-diagram
@@ -829,6 +829,16 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
     expect(named('Party')?.attributes).toMatchObject({ 'xmi:type': 'uml:Class', isAbstract: 'true' })
     expect(named('Order')?.attributes['xmi:type']).toBe('uml:Class')
     expect(model.root.children.find((element) => element.attributes.base_Element === named('Order')?.attributes['xmi:id'])).toMatchObject({ local: 'Container', attributes: { technology: 'Go' } })
+    // With its layout (#42): a class diagram of UMLDI, each box a shape where the view has it, each line an edge.
+    const laidOut = model.root.children.find((element) => element.ns === UMLDI_NS)
+    expect(laidOut).toMatchObject({ local: 'UMLClassDiagram' })
+    const shapes = (laidOut?.children ?? []).filter((element) => element.attributes['xmi:type'] === 'umldi:UMLShape')
+    const { positions } = (await call('read_diagram')) as { positions: Record<string, { x: number; y: number }> }
+    expect(Object.fromEntries(shapes.map((shape) => {
+      const bounds = shape.children.find((child) => child.local === 'bounds')!.attributes
+      return [shape.attributes.modelElement, { x: Number(bounds.x), y: Number(bounds.y) }]
+    }))).toEqual(positions)
+    expect((laidOut?.children ?? []).filter((element) => element.attributes['xmi:type'] === 'umldi:UMLEdge').length).toBeGreaterThan(0)
 
     // Nothing in UML any more: a plain container again, the line a plain relationship.
     await call('edit_box', { box_id: order.id, uml: null })

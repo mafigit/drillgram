@@ -1,7 +1,42 @@
 import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
-import { readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
+import type { DiagramEditor } from './pages/editor.ts'
+import { UMLDI_NS as UMLDI, readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
 import type { XmlElement } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
+
+/** The diagram elements in an element of UMLDI, at any depth. */
+const owned = (element: XmlElement): XmlElement[] => element.children.filter((child) => child.local === 'ownedElement').flatMap((child) => [child, ...owned(child)])
+
+/** The bounds of each shape of a diagram, by the element it shows. */
+function shapesOf(diagram: XmlElement): Record<string, { x: number; y: number; width: number; height: number }> {
+  return Object.fromEntries(
+    owned(diagram)
+      .filter((element) => element.attributes['xmi:type'] === 'umldi:UMLShape')
+      .map((shape) => {
+        const bounds = shape.children.find((child) => child.local === 'bounds')!.attributes
+        return [shape.attributes.modelElement!, { x: Number(bounds.x), y: Number(bounds.y), width: Number(bounds.width), height: Number(bounds.height) }]
+      }),
+  )
+}
+
+/**
+ * The shapes stand to each other as the cards on the canvas do: each card's distance from the
+ * first, in widths of the first card, is its shape's, and so is its size.
+ */
+async function expectSameLayout(editor: DiagramEditor, shapes: Record<string, { x: number; y: number; width: number; height: number }>, idOf: (name: string) => string | undefined) {
+  const names = ['Customer', 'Order', 'Party', 'Payable', 'Status']
+  const cards = await Promise.all(names.map((name) => editor.element(name).boundingBox()))
+  const [first] = cards
+  const shape = shapes[idOf(names[0]!)!]!
+  names.forEach((name, at) => {
+    const card = cards[at]!
+    const drawn = shapes[idOf(name)!]!
+    expect((drawn.x - shape.x) / shape.width, name).toBeCloseTo((card.x - first!.x) / first!.width, 1)
+    expect((drawn.y - shape.y) / shape.width, name).toBeCloseTo((card.y - first!.y) / first!.width, 1)
+    expect(drawn.width / shape.width, name).toBeCloseTo(card.width / first!.width, 1)
+    expect(drawn.height / shape.width, name).toBeCloseTo(card.height / first!.width, 1)
+  })
+}
 
 /** The class diagram of J89, with an interface, an enumeration, a composition and a dependency (as J102). */
 const CLASSES = `classDiagram
@@ -102,10 +137,68 @@ test('J108 The class diagram of J89 exported as XMI 2.5.1, valid, with a C4 kind
   const stereotype = model.root.children.find((element) => element.attributes.base_Element === invoice.attributes['xmi:id'])
   expect(stereotype).toMatchObject({ ns: 'https://github.com/mafigit/drillgram/xmi/C4', local: 'Code', attributes: { technology: 'Go struct' } })
 
+  // The layout (#42): UML's diagram interchange, the view a class diagram, each card a shape with its
+  // place and size, each line an edge between two shapes along the points it is drawn through.
+  const [diagram, ...others] = model.root.children.filter((element) => element.ns === UMLDI)
+  expect(others).toEqual([])
+  expect(diagram).toMatchObject({ local: 'UMLClassDiagram' })
+  const drawn = shapesOf(diagram!)
+  expect(Object.keys(drawn).sort()).toEqual(['Customer', 'Invoice', 'Order', 'Party', 'Payable', 'Status'].map(idOf).sort())
+  // Where the canvas draws them: the shapes stand to each other as the cards do.
+  await expectSameLayout(editor, drawn, idOf)
+  const edges = owned(diagram!).filter((element) => element.attributes['xmi:type'] === 'umldi:UMLEdge')
+  expect(edges).toHaveLength(5)
+  const placesEdge = edges.find((edge) => edge.attributes.modelElement === places.attributes['xmi:id'])!
+  const shapeId = (name: string) => owned(diagram!).find((element) => element.attributes.modelElement === idOf(name))!.attributes['xmi:id']
+  expect(placesEdge.attributes).toMatchObject({ source: shapeId('Customer'), target: shapeId('Order') })
+  expect(placesEdge.children.filter((child) => child.local === 'waypoint').length).toBeGreaterThanOrEqual(2)
+
   // XMI is offered for a view in any notation: the boxes of C4 are classes with their stereotypes.
   await editor.setNotation('Any shapes')
   await editor.exportButton.click()
   await expect(page.getByRole('menuitem', { name: 'XMI' })).toBeVisible()
   await page.keyboard.press('Escape')
+  expect(consoleErrors).toEqual([])
+})
+
+// J108 A UML class diagram as XMI: docs/journeys.md#j108-a-uml-class-diagram-as-xmi
+test('J108 Exported as XMI and imported into an empty workspace, the cards stand where they stood', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.importMermaid(CLASSES)
+  await expect(editor.notation).toHaveAccessibleName('Notation: UML class diagram')
+  await editor.waitUntilSaved()
+  const exported = async () => readFile(await (await editor.exportAs('XMI')).path(), 'utf8')
+  const layoutOf = (xmi: string) => {
+    const file = readXmi(xmi)
+    const name = (id: string) => file.byId.get(id)?.attributes.name ?? id
+    const diagram = file.root.children.find((element) => element.ns === UMLDI)!
+    return { shapes: shapesOf(diagram), idOf: (wanted: string) => Object.keys(shapesOf(diagram)).find((id) => name(id) === wanted) }
+  }
+  const first = await exported()
+  const before = layoutOf(first)
+  const cards = async () => Promise.all(['Customer', 'Order', 'Party', 'Payable', 'Status'].map(async (name) => [name, await editor.element(name).boundingBox()] as const))
+  const drawnBefore = await cards()
+
+  await editor.newWorkspace('From XMI')
+  const report = await editor.importXmi(first)
+  await expect(report).toContainText('5 elements and 5 relationships read, laid out as in the file.')
+  await report.getByRole('button', { name: 'Close' }).click()
+  await expect(report).toBeHidden()
+
+  // The same places, the first card where the empty workspace starts: each shape where it was, from the first.
+  const after = layoutOf(await exported())
+  const offsets = (layout: typeof before) => {
+    const origin = layout.shapes[layout.idOf('Customer')!]!
+    return Object.fromEntries(['Customer', 'Order', 'Party', 'Payable', 'Status'].map((name) => {
+      const shape = layout.shapes[layout.idOf(name)!]!
+      return [name, { x: shape.x - origin.x, y: shape.y - origin.y }]
+    }))
+  }
+  expect(offsets(after)).toEqual(offsets(before))
+  // And on the canvas the cards stand to each other as they did.
+  await expectSameLayout(editor, after.shapes, after.idOf)
+  const drawnAfter = await cards()
+  const relative = (drawn: typeof drawnBefore) => drawn.map(([name, box]) => [name, Math.round((box!.x - drawn[0]![1]!.x) / drawn[0]![1]!.width * 10), Math.round((box!.y - drawn[0]![1]!.y) / drawn[0]![1]!.width * 10)])
+  expect(relative(drawnAfter)).toEqual(relative(drawnBefore))
   expect(consoleErrors).toEqual([])
 })

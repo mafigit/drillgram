@@ -28,9 +28,15 @@
           }
           loading = true
           var worker = navigator.serviceWorker
+          // A copy that answers pages (an active worker) is dropped before the page loads anew. One
+          // still being filled answers none and is dropped only once it is filled (its precache):
+          // the page does not wait for that.
           var dropped = worker
             ? worker.getRegistrations().then(function (all) {
-                return Promise.all(all.map(function (registration) { return registration.unregister() }))
+                return Promise.all(all.map(function (registration) {
+                  var done = registration.unregister()
+                  return registration.active ? done : undefined
+                }))
               })
             : Promise.resolve()
           dropped.catch(function () {}).then(function () { location.reload() })

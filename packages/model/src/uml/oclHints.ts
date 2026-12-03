@@ -3,6 +3,7 @@ import type { ModelObject, Workspace } from '../diagram/workspace'
 import { checkConstraints, checkStereotypeConstraint } from './oclCheck'
 import type { ConstraintCheck, ConstraintContext, ConstraintResult } from './oclCheck'
 import type { UmlStereotype } from './profile'
+import { metaclassName } from './hintParts'
 
 // The hints of OCL's rule set (UML 10/15) in the engine of hints (#24, diagram/hints.ts): a
 // constraint that an element breaks is a hint on that element (a box, or a connection: #42), one
@@ -12,20 +13,17 @@ import type { UmlStereotype } from './profile'
 // oclRuntime.ts's, light; these are what it runs once oclEntry.ts put them in place. A
 // stereotype's constraints are the profile's hints (profileHints.ts), checked here too.
 
-/** A metaclass in words: `Class`, `Instance Specification`. */
-const words = (metaclass: string) => metaclass.replace(/([a-z])([A-Z])/g, '$1 $2')
-
-/** A box as the hints name it: `Object 'p1'`, `Component 'Billing'`, `Box 'Shop'`. */
+/** A box as the hints name it, its metaclass as UML's other hints name it (hintParts.ts): `Object 'p1'`, `Component 'Billing'`, `Box 'Shop'`. */
 export function oclCalled(box: ModelObject | undefined, id: string): string {
   const metaclass = box?.uml?.metaclass
-  const what = metaclass === 'InstanceSpecification' ? 'Object' : metaclass === undefined ? 'Box' : words(metaclass)
+  const what = metaclass === undefined ? 'Box' : metaclassName(metaclass)
   return `${what} '${box?.name ?? id}'`
 }
 
 /** A box or a connection (#42) as the hints name it: `Object 'p1'`, `Association 'places'`. */
 function calledById(ws: Workspace, id: string): string {
   const connection = ws.model.connections.find((c) => c.id === id)
-  if (connection) return `${connection.uml ? words(connection.uml.metaclass) : 'Relationship'} '${connection.label ?? id}'`
+  if (connection) return `${connection.uml ? metaclassName(connection.uml.metaclass) : 'Relationship'} '${connection.label ?? id}'`
   return oclCalled(ws.model.objects.find((o) => o.id === id), id)
 }
 

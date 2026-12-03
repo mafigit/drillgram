@@ -99,6 +99,9 @@ test('J109 Two components with ports, one providing and one requiring an interfa
   await expect(editor.element('api').getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IOrders')
   await expect(editor.element('orders').getByTestId('uml-required')).toHaveAttribute('data-interface', 'IOrders')
   await expect(editor.umlRelationship('Connector').getByTestId('uml-assembly')).toHaveCount(1)
+  // D2 keeps the box a port is on (#43): the ports come back on their components' borders, as from XMI.
+  await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.element('Checkout')))).toBe(true)
+  await expect.poll(async () => onBorder(await offset(editor.element('api'), editor.element('Order Service')))).toBe(true)
   expect(consoleErrors).toEqual([])
 })
 

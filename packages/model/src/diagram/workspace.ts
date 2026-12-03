@@ -283,6 +283,11 @@ export function isStickyNote(object: { shape?: BoxShape } | undefined): boolean 
   return object?.shape === 'stickyNote'
 }
 
+/** The ids of the sticky notes of a workspace: they make no frame larger (`frameBoxes`). */
+export function stickyNotes(ws: Workspace): Set<string> {
+  return new Set(ws.model.objects.filter(isStickyNote).map((object) => object.id))
+}
+
 /**
  * The size a card has by what its box is, on any view: a sticky note's (J69), the sign alone of a
  * UML pseudostate or final state (J105, state.ts) or of a control node of an activity (J106,
@@ -1424,9 +1429,9 @@ export const GROUP_FRAME = { side: 14, top: 40, bottom: 14 }
  * frame before may stay there (frames can be made around cards that do not stand side by side),
  * so the cards of that frame still move.
  */
-export function groupFramesStayClear(view: View, changed: Readonly<Record<string, Point & Partial<Size>>>): boolean {
-  const before = framesInTheWay(view, {})
-  return [...framesInTheWay(view, changed)].every((pair) => before.has(pair))
+export function groupFramesStayClear(view: View, changed: Readonly<Record<string, Point & Partial<Size>>>, notes: ReadonlySet<string> = new Set()): boolean {
+  const before = framesInTheWay(view, {}, notes)
+  return [...framesInTheWay(view, changed, notes)].every((pair) => before.has(pair))
 }
 
 /** Where a card of a view is, and how large: where `changed` puts it, else where it stands. */
@@ -1440,10 +1445,15 @@ function cardBox(view: View, id: string, changed: Readonly<Record<string, Point 
 /**
  * The frame of each group of a view, by its id: around its cards and the frames that stand in
  * it (J79), with `GROUP_FRAME` at its sides, so an outer frame has room for its name above the
- * frames inside it. With `changed`, where the cards are then (a drag, a resize). A group with
- * nothing placed in it has none.
+ * frames inside it. With `changed`, where the cards are then (a drag, a resize). `notes`
+ * (`stickyNotes`) take no room in it, saved in it or not (J69). A group with nothing placed in it
+ * has none.
  */
-export function frameBoxes(view: View, changed: Readonly<Record<string, Point & Partial<Size>>> = {}): Map<string, Point & Size> {
+export function frameBoxes(
+  view: View,
+  changed: Readonly<Record<string, Point & Partial<Size>>> = {},
+  notes: ReadonlySet<string> = new Set(),
+): Map<string, Point & Size> {
   const groups = view.groups ?? []
   const boxes = new Map<string, Point & Size>()
   const seen = new Set<string>()
@@ -1453,7 +1463,7 @@ export function frameBoxes(view: View, changed: Readonly<Record<string, Point & 
     if (seen.has(group.id)) return undefined
     seen.add(group.id)
     const inside = [
-      ...group.members.filter((id) => view.positions[id] !== undefined).map((id) => cardBox(view, id, changed)),
+      ...group.members.filter((id) => view.positions[id] !== undefined && !notes.has(id)).map((id) => cardBox(view, id, changed)),
       ...groups.filter((g) => g.parent === group.id).flatMap((g) => frameOf(g) ?? []),
     ]
     if (inside.length === 0) return undefined
@@ -1491,14 +1501,14 @@ export function cardsWithin(groups: readonly ViewGroup[], id: string): string[] 
 }
 
 /** Each card in the way of a frame it does not stand in (at any depth), as `<group id> <card id>`. */
-function framesInTheWay(view: View, changed: Readonly<Record<string, Point & Partial<Size>>>): Set<string> {
+function framesInTheWay(view: View, changed: Readonly<Record<string, Point & Partial<Size>>>, notes: ReadonlySet<string>): Set<string> {
   // A note stuck on a card may lie over frames as over cards.
   const cards = Object.keys(view.positions)
     .filter((id) => view.attached?.[id] === undefined)
     .map((id) => ({ id, ...cardBox(view, id, changed) }))
   const groups = view.groups ?? []
   const found = new Set<string>()
-  for (const [id, frame] of frameBoxes(view, changed)) {
+  for (const [id, frame] of frameBoxes(view, changed, notes)) {
     const within = new Set(cardsWithin(groups, id))
     for (const card of cards) {
       if (!within.has(card.id) && !apart(card, card, frame, frame)) found.add(`${id} ${card.id}`)
@@ -1539,11 +1549,13 @@ function pruned(groups: readonly ViewGroup[]): ViewGroup[] {
 /**
  * The cards of a view that can stand in a frame there: on the view inside a box the cards inside
  * that box (what stands outside its frame is not this view's to group), else every card of it.
+ * No sticky note (J69): it makes no frame larger.
  */
 export function groupable(ws: Workspace, viewId: string, objectIds: readonly string[]): string[] {
   const view = findView(ws, viewId)
   if (!view) return []
-  return [...new Set(objectIds)].filter((id) => isPlaced(view, id) && (view.scope === undefined || holds(ws, view, id)))
+  const notes = stickyNotes(ws)
+  return [...new Set(objectIds)].filter((id) => isPlaced(view, id) && !notes.has(id) && (view.scope === undefined || holds(ws, view, id)))
 }
 
 /** How a frame is coloured (J86). `colour` `''` takes its colour off; left out, colour or opacity stays. */
@@ -2048,7 +2060,10 @@ export function setViewEnclosing(ws: Workspace, viewId: string, shown: boolean |
  * while it has none) and the cards it holds, with `ENCLOSING_FRAME` beyond them.
  */
 function enclosingFrame(ws: Workspace, view: View, members: readonly string[], changed: Readonly<Record<string, Point & Partial<Size>>>): Point & Size {
-  const own = Object.keys(view.positions).filter((id) => view.attached?.[id] === undefined && holds(ws, view, id) && !onFrame(view, ws.model.objects.find((o) => o.id === id))).map((id) => cardBox(view, id, changed))
+  const notes = stickyNotes(ws)
+  const own = Object.keys(view.positions)
+    .filter((id) => view.attached?.[id] === undefined && !notes.has(id) && holds(ws, view, id) && !onFrame(view, ws.model.objects.find((o) => o.id === id)))
+    .map((id) => cardBox(view, id, changed))
   const cards = own.length > 0 ? own : [{ x: 40, y: 40, ...CARD }]
   const frame = {
     x: Math.min(...cards.map((b) => b.x)) - FRAME.side,

@@ -1360,7 +1360,7 @@ Test: `apps/web/e2e/j52-groups.spec.ts`
 Expected: the selected cards stand in a dashed frame with its name and, in brackets, what it
 is ("[Deployment Node: Azure App Service]"). The frame is around its cards only and goes with a
 card that is moved. Frames belong to the view: the other views of the box have none. A card
-stands in one frame at most; a frame goes with its last card. A press on a frame's name selects
+stands in one frame at most, a sticky note in none (J69); a frame goes with its last card. A press on a frame's name selects
 its cards; a double-click changes the name, what it is, or deletes the frame (the cards stay),
 and the × on the frame deletes it at once. Inside a box only its own cards are grouped: a card
 from outside its frame is left out, and alone it cannot be grouped (Ctrl or Cmd with G says why).
@@ -1830,6 +1830,8 @@ Test: `apps/web/e2e/j69-sticky-notes.spec.ts`
 8. Import a Miro board through its access token, with a sticky note lying over a shape's corner
    and one lying by itself.
 9. Drag "Sticky note" onto the empty canvas and let go; drag it onto "Checkout" and let go.
+10. Open a software system "Shop" with "Checkout" and "Stock" inside, stick a note on "Checkout"
+    and move it far off, add a loose note, group "Stock" with the loose note.
 
 Expected: a sticky note is a square of yellow paper with its text alone, Markdown, no title,
 no "Open" and no "Icons"; "Colour" gives it other paper (J70). A double-click opens its text in
@@ -1850,7 +1852,9 @@ other items, not another note) comes in stuck on the shape it covers most, over 
 corner; from a paste or a token, not from a PDF. A sticky note is stuck per view:
 on another view the same note may be loose. Dragged from the toolbar, a note's text is asked where it is
 let go and the note lands with its middle there: on the empty canvas loose, on "Checkout" right
-there, stuck on it.
+there, stuck on it. A note makes no frame larger, stuck or loose: the frame of the opened box
+stays around its other cards, and a note stands in no group (grouped with "Stock", the frame is
+around "Stock" alone).
 
 ## J70 Colour a card
 

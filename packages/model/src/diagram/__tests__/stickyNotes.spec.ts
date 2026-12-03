@@ -18,6 +18,10 @@ import {
   editObject,
   emptyWorkspace,
   fitsOnView,
+  frameBoxes,
+  groupCards,
+  groupable,
+  stickyNotes,
   importDiagram,
   moveObject,
   noteTitle,
@@ -28,7 +32,7 @@ import {
   serializeWorkspace,
   validateWorkspace,
 } from '../workspace'
-import type { Workspace } from '../workspace'
+import type { View, Workspace } from '../workspace'
 
 const root = (ws: Workspace) => ws.views.find((view) => view.id === ROOT_VIEW_ID)!
 
@@ -185,6 +189,24 @@ describe('a note on a shape', () => {
     const ws = addView(stuck(), ROOT_VIEW_ID, 'Flow', true)
     expect(ws.views[1]!.attached).toEqual({ Todo: 'Shop' })
     expect(parseWorkspace(serializeWorkspace(ws))).toEqual(ws)
+  })
+})
+
+describe('a sticky note and the frames of groups', () => {
+  it('cannot be grouped: the frame takes the other cards', () => {
+    expect(groupable(shopAndNote(), ROOT_VIEW_ID, ['Shop', 'Todo'])).toEqual(['Shop'])
+    expect(root(groupCards(shopAndNote(), ROOT_VIEW_ID, ['Shop', 'Todo'], 'app')).groups).toEqual([{ id: 'g1', name: 'app', members: ['Shop'] }])
+  })
+
+  it('makes no frame larger, saved in one or not', () => {
+    const ws = shopAndNote()
+    const notes = stickyNotes(ws)
+    expect(notes).toEqual(new Set(['Todo']))
+    const view: View = { ...root(ws), groups: [{ id: 'g1', name: 'app', members: ['Shop', 'Todo'] }, { id: 'g2', name: 'idea', members: ['Todo'] }] }
+    const alone: View = { ...view, groups: [{ id: 'g1', name: 'app', members: ['Shop'] }] }
+    expect(frameBoxes(view, {}, notes).get('g1')).toEqual(frameBoxes(alone).get('g1'))
+    expect(frameBoxes(view, { Todo: { x: 900, y: 900 } }, notes).get('g1')).toEqual(frameBoxes(alone).get('g1'))
+    expect(frameBoxes(view, {}, notes).has('g2')).toBe(false)
   })
 })
 

@@ -75,6 +75,7 @@ import {
   groupFramesStayClear,
   cardsWithin,
   frameBoxes,
+  stickyNotes,
   holdsCard,
   importedLines,
   framesWithin,
@@ -865,7 +866,7 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
     arrange,
     fits: (id, size) => {
       const at = view.value.positions[id]
-      return at !== undefined && frameStaysClear(id, at, size) && groupFramesStayClear(view.value, { [id]: { ...at, ...size } })
+      return at !== undefined && frameStaysClear(id, at, size) && groupFramesStayClear(view.value, { [id]: { ...at, ...size } }, noteIds.value)
     },
     importDiagram: bringDiagram,
     importXmi: bringXmi,
@@ -1703,7 +1704,9 @@ const framed = computed(() => {
   const ws = workspace.value
   const viewOf = view.value.id
   const isInside = (id: string) => holdsCard(ws, viewOf, id)
-  return { about, isInside, parentOf: (id: string) => objects.get(id)?.parent }
+  // What the frame is drawn around: its cards, no sticky note (J69).
+  const sizes = (id: string) => isInside(id) && !isStickyNote(objects.get(id))
+  return { about, isInside, sizes, parentOf: (id: string) => objects.get(id)?.parent }
 })
 /**
  * What runs between two cards inside the frame is inside too: the connector's line (its points)
@@ -1733,10 +1736,10 @@ const boundary = computed(() => {
     const { about } = framed.value
     return around && { name: about.name, kind: about.kind, instances: about.instances, ...around }
   }
-  const { about, isInside } = framed.value
+  const { about, sizes } = framed.value
   // The box's own ports stand on its frame (J109), not in it: the frame is around the rest.
   const ports = onFrame.value
-  const within = (id: string) => isInside(id) && !ports.has(id)
+  const within = (id: string) => sizes(id) && !ports.has(id)
   const cards = nodes.value
     .filter((node) => within(node.id))
     .map((node) => ({
@@ -1812,7 +1815,7 @@ const groupFrames = computed(() => {
       },
     ]),
   )
-  const boxes = frameBoxes(view.value, now)
+  const boxes = frameBoxes(view.value, now, noteIds.value)
   const depth = (group: ViewGroup): number => {
     let found = 0
     for (let at = group.parent; at !== undefined && found < groups.length; at = groups.find((g) => g.id === at)?.parent) found++
@@ -2173,14 +2176,14 @@ const GUIDE_OVERSHOOT = 24
  */
 function frameStaysClear(objectId: string, place: Point, size?: Size): boolean {
   if (!framed.value) return true
-  const { isInside } = framed.value
+  const { isInside, sizes } = framed.value
   const all = Object.entries(view.value.positions).map(([id, p]) => ({
     id,
     ...(id === objectId ? place : p),
     ...(id === objectId && size ? size : cardSize(view.value, id)),
   }))
   // The ports on the frame stand on it, not in it (J109).
-  const own = all.filter((card) => isInside(card.id) && !onFrame.value.has(card.id))
+  const own = all.filter((card) => sizes(card.id) && !onFrame.value.has(card.id))
   if (own.length === 0) return true
   const left = Math.min(...own.map((card) => card.x)) - FRAME.side
   const top = Math.min(...own.map((card) => card.y)) - FRAME.top
@@ -2210,7 +2213,7 @@ function landingPlace(objectId: string, wanted: Point, alone = true): Point {
   const inside = framed.value?.isInside(objectId) ?? false
   const clear = (at: Point) =>
     (!inside || frameStaysClear(objectId, at)) &&
-    (!alone || groupFramesStayClear(view.value, { [objectId]: at })) &&
+    (!alone || groupFramesStayClear(view.value, { [objectId]: at }, noteIds.value)) &&
     (!alone || enclosingStaysClear(workspace.value, viewId.value, { [objectId]: at }))
   if (clear(place)) return place
   const fits = (at: Point) => fitsOnView(workspace.value, viewId.value, objectId, at) && clear(at)
@@ -2306,6 +2309,8 @@ const noteOver = ref<string>()
 provide(CANVAS_NOTE_TARGET, noteOver)
 
 const isNoteCard = (id: string) => isStickyNote(workspace.value.model.objects.find((object) => object.id === id))
+/** The sticky notes of the workspace: they make no frame of a group larger (J69). */
+const noteIds = computed(() => stickyNotes(workspace.value))
 const onTheGrid = (at: Point): Point => ({ x: Math.round(at.x / SNAP_GRID) * SNAP_GRID, y: Math.round(at.y / SNAP_GRID) * SNAP_GRID })
 
 /**
@@ -2401,7 +2406,7 @@ function onNodeDragStop({ nodes: moved }: NodeDragEvent) {
   // Several cards: where they all land, a group's frame must not run over a card outside it.
   // Then none of them moves, and a card says why.
   const landed = Object.fromEntries(moves.map((move) => [move.object, move.to]))
-  if (moves.length > 1 && !(groupFramesStayClear(view.value, landed) && enclosingStaysClear(workspace.value, viewId.value, landed))) {
+  if (moves.length > 1 && !(groupFramesStayClear(view.value, landed, noteIds.value) && enclosingStaysClear(workspace.value, viewId.value, landed))) {
     showError('A frame would run over a card that is not in it there, so the cards stay where they were.')
   } else {
     dispatch({ type: 'objectsMoved', view: viewId.value, moves })
@@ -2448,7 +2453,7 @@ function resizeCardTo(objectId: string, box: Point & Size) {
   const same = to.x === was.x && to.y === was.y && size.width === was.width && size.height === was.height
   if (!same) {
     const changed = { [objectId]: { ...to, ...size } }
-    if (frameStaysClear(objectId, to, size) && groupFramesStayClear(view.value, changed) && enclosingStaysClear(workspace.value, viewId.value, changed)) {
+    if (frameStaysClear(objectId, to, size) && groupFramesStayClear(view.value, changed, noteIds.value) && enclosingStaysClear(workspace.value, viewId.value, changed)) {
       dispatch({ type: 'cardResized', view: viewId.value, object: objectId, size, ...((to.x !== was.x || to.y !== was.y) && { to }) })
     }
     const now = { ...view.value.positions[objectId]!, ...cardSize(view.value, objectId) }
@@ -3084,11 +3089,11 @@ const routes = computed(() => {
     if (framed.value) {
       // The frame is drawn around the lines and labels inside it too: where they run is known
       // after routing. So once more where they took the frame further than its cards.
-      const { isInside } = framed.value
-      const inside = cards.filter((card) => isInside(card.id))
+      const { sizes } = framed.value
+      const inside = cards.filter((card) => sizes(card.id))
       const first = frameAround(inside, [])
       answer = route(first)
-      const drawn = frameAround(inside, linesInside(isInside, (link) => answer.get(link.id)))
+      const drawn = frameAround(inside, linesInside(sizes, (link) => answer.get(link.id)))
       if (drawn.x !== first.x || drawn.y !== first.y || drawn.width !== first.width || drawn.height !== first.height) answer = route(drawn)
     } else answer = route()
     for (const [id, drawn] of answer) found.set(id, drawn)
@@ -3137,7 +3142,7 @@ watch(framePortPlaces, (places) => {
  */
 function groupFramesAt(changed: Record<string, Point>): { frame: Box; name: Box; cards: Set<string> }[] {
   const groups = view.value.groups ?? []
-  const boxes = frameBoxes(view.value, changed)
+  const boxes = frameBoxes(view.value, changed, noteIds.value)
   return groups.flatMap((group) => {
     const frame = boxes.get(group.id)
     const style = group.style && GROUP_STYLE[group.style]

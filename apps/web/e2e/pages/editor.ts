@@ -27,7 +27,7 @@ export class DiagramEditor {
    * The title says the type of the diagram before it (J93), as `heading` has it.
    */
   readonly title: Locator
-  /** The title of the open diagram: its type and scope, "Container View: Online Shop" (J93). */
+  /** The title of the open diagram: in C4 its type and scope, "Container View: Online Shop" (J93), else its name. */
   readonly heading: Locator
   /** The key (legend) of the open diagram. */
   readonly key: Locator

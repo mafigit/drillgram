@@ -71,7 +71,7 @@ Project started 2026-11-03.
   the Overview makes C4's System Context diagram of it the first time and opens it after: an
   added view of the Overview focused on that box (`View.context`, the event `contextViewAdded`),
   one per box, with a sign on its tab, which says "<box>: System Context" and is not renamed;
-  its title is "System Context View: <box>" (J93). It fills
+  it starts in the notation C4, so its title is "System Context View: <box>" (J93). It fills
   itself and stays in sync (`syncView`): the box, and the box on the Overview for every other end
   of a connection of it or its parts; a card it brought goes when nothing brings it any more.
   A neighbour can be left off it, not shown for brevity (J94): Delete offers it, `withContext`
@@ -276,6 +276,11 @@ Project started 2026-11-03.
   interface, trait or protocol, and under a line its members: fixed-width, from the left, a
   `---` line between fields and methods. The SVG and PNG export draw the same. D2 keeps it;
   Mermaid writes a component.
+- C4 titles only in the notation C4 (J93, 2026-12-03): opening a box is no C4 level. A view in no
+  notation is titled with its name ("Smart home"); the notation "C4 diagram" (`c4`, beside the UML
+  ones) titles it "Container View: Smart home" and is taken on by the views inside its boxes that
+  have none of their own. The export writes the inherited `c4` too, so the view it lands on is
+  titled the same.
 - UML class diagram (J89, 2026-12-01; the first of the UML slices, [uml](../docs/agents/uml.md)):
   UML is a typed layer on the boxes, not a model of its own. A box or a connection may carry
   `uml` data (a classifier with its attributes, operations and literals; a relationship with its

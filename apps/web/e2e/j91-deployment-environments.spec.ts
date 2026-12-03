@@ -52,7 +52,7 @@ test('J91 The same containers are deployed in Development and in Live, each draw
   const tab = (name: string) => editor.views.filter({ hasText: name })
   const live = async () => {
     await tab('Live').click()
-    await expect(editor.heading).toHaveText('Deployment View: Overview - Live')
+    await expect(editor.heading).toHaveText('Overview: Live')
     await expect(editor.relationships).toHaveAccessibleName('Amazon Web Services to corebanking-live: Makes API requests to [XML/HTTPS]')
     await editor.drillDown('Amazon Web Services')
     // Around the frame what Live's instances are connected to; nothing of Development.
@@ -65,7 +65,7 @@ test('J91 The same containers are deployed in Development and in Live, each draw
   const development = async () => {
     await editor.backTo('Overview')
     await tab('Development').click()
-    await expect(editor.heading).toHaveText('Deployment View: Overview - Development')
+    await expect(editor.heading).toHaveText('Overview: Development')
     await expect(editor.relationships).toHaveAccessibleName('Developer Laptop to corebanking-dev: Makes API requests to [XML/HTTPS]')
     await editor.drillDown('Developer Laptop')
     await expect(editor.element('Backend')).toBeVisible()
@@ -111,8 +111,8 @@ test('J91 The same containers are deployed in Development and in Live, each draw
   await tab('Live').click()
   const mermaid = await readFile(await (await editor.exportAs('Mermaid')).path(), 'utf8')
   expect(mermaid).toMatch(/^C4Deployment\n/)
-  // Titled as every diagram is (J93): its type and scope.
-  expect(mermaid).toContain('title Deployment View: Overview - Live')
+  // Titled with its name: the workspace is drawn in no notation (J93).
+  expect(mermaid).toContain('title Overview: Live')
   expect(mermaid).toContain('  Deployment_Node(AmazonWebServices, "Amazon Web Services", "AWS") {\n    Deployment_Node(Fargate, "Fargate", "AWS Fargate") {\n      Container(Backend, "Backend", "Java")\n    }')
   expect(mermaid).toContain('    System_Ext(CoreBankingSystem, "Core Banking System")')
   expect(mermaid).toContain('  Rel(Backend, Database, "Reads from and writes to", "SQL")')

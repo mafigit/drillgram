@@ -1,7 +1,7 @@
 [
   {
     "name": "read_diagram",
-    "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. left_off lists the boxes the view leaves off, not shown for brevity; each box lists its tag IDs (tags). A box with architecture decisions names their numbers (decisions). title is the C4 title, type and scope (\"Container View: Shop\"); view.diagram_type the C4 diagram type read off what the view shows (none inside a plain box). key lists the entries of its key (every kind, shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.",
+    "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. left_off lists the boxes the view leaves off, not shown for brevity; each box lists its tag IDs (tags). A box with architecture decisions names their numbers (decisions). title is the title: in the notation c4 its C4 type and scope (\"Container View: Shop\"), else its name; view.diagram_type the C4 diagram type read off what the view shows, only in the notation c4 (none inside a plain box). key lists the entries of its key (every kind, shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3516,7 +3516,7 @@
   },
   {
     "name": "set_view_notation",
-    "description": "Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
+    "description": "Draw the visible view in a notation: c4 (C4: the view is titled with its C4 type, \"Container View: Shop\", and so are the views inside its boxes that have no notation of their own; in no notation a view is titled with its name alone), umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3524,6 +3524,7 @@
         "notation": {
           "type": "string",
           "enum": [
+            "c4",
             "umlClass",
             "umlUseCase",
             "umlSequence",

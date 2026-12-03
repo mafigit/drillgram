@@ -226,7 +226,7 @@ describe('a deployment diagram written as Mermaid', () => {
     expect(diagram).toEqual({
       level: 'deployment',
       // The C4 title, as every other diagram writes it (J93).
-      title: 'Deployment View: Overview - Live',
+      title: 'Overview: Live',
       elements: [
         { id: 'AmazonWebServices', kind: 'deploymentNode', name: 'Amazon Web Services', technology: 'AWS' },
         { id: 'Fargate', kind: 'deploymentNode', name: 'Fargate', technology: 'AWS Fargate', inside: 'AmazonWebServices' },
@@ -245,7 +245,7 @@ describe('a deployment diagram written as Mermaid', () => {
     expect(text).toBe(
       [
         'C4Deployment',
-        '  title Deployment View: Overview - Live',
+        '  title Overview: Live',
         '  Deployment_Node(AmazonWebServices, "Amazon Web Services", "AWS") {',
         '    Deployment_Node(Fargate, "Fargate", "AWS Fargate") {',
         '      Container(Backend, "Backend", "Java")',

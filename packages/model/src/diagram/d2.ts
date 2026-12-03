@@ -269,7 +269,7 @@ function serialize(diagram: Diagram): string {
         ? down(quote(id))
         : quote(id)
   const lines = [
-    `# ${diagram.notation ? NOTATION_LABEL[diagram.notation] : `C4 ${diagram.level} diagram`}`,
+    `# ${diagram.notation && diagram.notation !== 'c4' ? NOTATION_LABEL[diagram.notation] : `C4 ${diagram.level} diagram`}`,
     'vars: {',
     `  c4-level: ${diagram.level}`,
     // The notation of the view (J89), read back as the notation of the view it is brought onto.

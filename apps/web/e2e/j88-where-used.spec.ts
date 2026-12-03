@@ -48,10 +48,10 @@ test('J88 "Where used" lists the views, connections and flows of a box, and open
 
   // A click opens that view, with the box selected.
   await usages.getByRole('button', { name: /^Online Shop: Runtime/ }).click()
-  await expect(editor.title).toHaveText('Online Shop - Runtime')
+  await expect(editor.title).toHaveText('Online Shop: Runtime')
   await expect(editor.element('API')).toHaveClass(/selected/)
   await usages.getByRole('button', { name: /^Online Shop: Checkout/ }).click()
-  await expect(editor.title).toHaveText('Online Shop - Checkout')
+  await expect(editor.title).toHaveText('Online Shop: Checkout')
   await expect(editor.element('API')).toHaveClass(/selected/)
   await expect(editor.element('Database')).not.toHaveClass(/selected/)
 

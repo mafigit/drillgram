@@ -477,7 +477,7 @@ test('J7 An agent tells a flow as numbered steps along the model', async ({ edit
 
     // A flow inside a box opens there; the Overview says nothing of the steps.
     expect(await call('create_flow', { name: 'Checkout', inside_box_id: shop.id })).toMatchObject({ kind: 'flow', scope: shop.id, title: 'Shop: Checkout' })
-    await expect(editor.title).toHaveText('Shop - Checkout')
+    await expect(editor.title).toHaveText('Shop: Checkout')
     await call('open_view', { view_id: 'landscape' })
     const overview = await call('read_diagram')
     expect(overview).toMatchObject({ view: { kind: 'view' }, relationships: [expect.objectContaining({ label: 'Places orders in' })] })
@@ -521,7 +521,7 @@ test('J7 An agent finds where a box is used and reads the dependency matrix', as
       flows: [{ view_id: flow.id, title: 'Shop: Checkout', steps: [1] }],
       deployment: [],
     })
-    await expect(editor.title).toHaveText('Shop - Checkout')
+    await expect(editor.title).toHaveText('Shop: Checkout')
 
     expect(await call('read_dependency_matrix', { inside_box_id: shop.id })).toEqual({
       scope: { box_id: shop.id, title: 'Shop' },
@@ -1126,9 +1126,11 @@ test('J7 An agent reads a diagram\'s type, title and key, and says what an entry
     await call('set_box_color', { box_id: web.id, color: 'blue' })
     await call('add_relationship', { from: web.id, to: db.id, label: 'Reads from', technology: 'SQL' })
 
-    // The type and the full title (J93), and the key's entries with their IDs (J92).
+    // The type and the full title (J93), in C4 only, and the key's entries with their IDs (J92).
+    expect((await call('read_diagram')).view).toMatchObject({ title: 'Shop', diagram_title: 'Shop' })
+    await call('set_view_notation', { notation: 'c4' })
     const read = await call('read_diagram')
-    expect(read).toMatchObject({ title: 'Container View: Shop', view: { title: 'Shop', diagram_type: 'Container', diagram_title: 'Container View: Shop' } })
+    expect(read).toMatchObject({ title: 'Container View: Shop', view: { title: 'Shop', notation: 'c4', diagram_type: 'Container', diagram_title: 'Container View: Shop' } })
     expect(read.key).toEqual(expect.arrayContaining([
       { id: 'kind:container', label: 'Container' },
       { id: 'shape:container:cylinder', label: 'Container, Database shape' },

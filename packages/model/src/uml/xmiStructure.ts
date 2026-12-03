@@ -15,12 +15,12 @@ import type { XmiContext, XmiMapper, XmiNode } from './xmiWrite'
 //   owns, `aggregation="composite"`. Both are typed (`type`) and have their multiplicity. Their box
 //   must be one written as a class or a kind of it (`isStructured`); a port or a part of any other is
 //   left to the mapping of what no slice maps.
-// - A port stuck on a part is one of the part's type (UML 2.5.1 11.3.3: a part's ports are its
+// - A port stuck on a part is one of the part's type (in UML 2.5.1 a part's ports are its
 //   type's), a box of the diagram written as a structured classifier or a class of the file's own in
 //   "Types" (`classifierOf`). A part of no type has no such class: its ports are left to the mapping
 //   of what no slice maps.
 // - A connector is a `uml:Connector`, its ends `uml:ConnectorEnd`s whose `role` is the port or part
-//   at each end and, for a port of a part, `partWithPort` that part (11.8.2). The classifier whose
+//   at each end and, for a port of a part, `partWithPort` that part. The classifier whose
 //   roles its ends are owns it (`ownedConnector`): the box a part stands in, the box a port is
 //   stuck on or whose frame it is on. Between the ports of two boxes (two components on the
 //   Overview) no box has both as its roles, which UML asks; the box of its source owns it then.

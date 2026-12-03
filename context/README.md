@@ -334,13 +334,16 @@ Project started 2026-11-03.
   dragged or the box resized. A box or a port says the interfaces it provides (lollipops) and
   requires (sockets). A line's form has "Connector", "Assembly connector" (a ball and socket on
   the line) and "Delegation connector" (an arrow, «delegate»). A component opens onto its
-  composite structure: its parts with their ports, its own ports loose in the frame. The key, the
-  SVG and the PNG show all of it. PlantUML writes a component diagram (ports in their boxes,
-  lollipops, `-0)-`); XMI keeps the new parts in Drillgram's extension. Agents do all of it
-  (`add_port`, `uml` with `type`, `multiplicity`, `provided`, `required`, a connector's `kind`).
-  Not yet: the view inside a component draws its own ports on the frame's border; a component's
-  ports come along when it is placed on another view (place them as any box); hints for ports
-  and connectors; ports in an import.
+  composite structure: its parts with their ports, its own ports on the border of the frame
+  (2026-12-03, issue #42). A port is on every view its box is on: put on another view, a box
+  brings its ports where they are on its border elsewhere; Delete on a port deletes it. The key,
+  the SVG and the PNG show all of it. PlantUML writes a component diagram (ports in their boxes,
+  lollipops, `-0)-`); XMI writes a connector between ports, also of two boxes, as a UML connector
+  (a part's port with `partWithPort`) and keeps the new parts in Drillgram's extension; an XMI
+  import puts ports back on their boxes. Agents do all of it (`add_port`, also on the opened box's
+  frame, `uml` with `type`, `multiplicity`, `provided`, `required`, a connector's `kind`;
+  `read_diagram` lists `on_frame`). Not yet: hints for ports and connectors; "Add port" on the
+  frame itself in the editor (add it on the component's card, or through MCP).
 - UML deployment, package and object diagrams (J110, 2026-12-02; UML 9/15, issue #34): three
   notations more. A UML node and an execution environment are C4's deployment node with `uml`
   data (J83, J91), drawn as UML's 3D box (the shape `cube`); an artifact is a classifier with

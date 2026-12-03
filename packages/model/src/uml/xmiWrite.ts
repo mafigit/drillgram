@@ -142,8 +142,8 @@ export interface XmiContext {
    */
   typeOf(name: string | undefined): XmiTypeRef
   /**
-   * The classifier of that name as a type that owns ports (J109: a port of a part is one of the
-   * part's type, UML 2.5.1 11.3): the type `typeOf` gives, when it is a box written as a structured
+   * The classifier of that name as a type that owns ports (J109: in UML a port of a part is one of the
+   * part's type): the type `typeOf` gives, when it is a box written as a structured
    * classifier or a type of the file's own, which is then written as a class. `undefined` for no
    * name, a primitive type of UML, and a box that cannot own ports (an interface).
    */

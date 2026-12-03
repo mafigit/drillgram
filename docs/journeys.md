@@ -2999,7 +2999,8 @@ PlantUML writes a component diagram: `component Checkout {` with `port orders` i
 component opens onto its composite structure (the notation "UML composite structure diagram"):
 its parts, `engine : Engine [1]`, with their ports on their borders, its own ports on the border
 of its frame, as UML draws a composite structure: they come along by themselves, stay on the frame
-when it grows around a moved part, and a port dragged into the frame goes back onto its border.
+when it grows around a moved part, and a port dragged into the frame goes back onto its border;
+"Order Service" stands around the frame with its port "api", joined to "orders" by the assembly.
 In XMI the assembly between the ports of two components is a `uml:Connector` (owned by
 "Checkout", the box of its source, as no box holds both) whose `uml:ConnectorEnd`s have the ports
 as their `role`, no `uml:Dependency`; the delegation is a connector of "Checkout" from its own

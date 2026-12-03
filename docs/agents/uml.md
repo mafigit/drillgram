@@ -103,7 +103,7 @@ the third (J104) the use case diagram.
 | Mermaid `stateDiagram-v2` both ways; PlantUML's state diagram | `uml/mermaidState.ts`, `uml/plantumlState.ts` |
 | The library "UML state", the new outlines, the fields of a transition | `canvas/kinds.ts`, `canvas/shapes.ts` (`STATE_SHAPES`), `canvas/ConnectionEdge.vue` |
 | A component diagram and composite structure: the metaclasses, `ELEMENT_PARTS`, where a port goes on its box's border (J109) | `uml/component.ts` |
-| A port added and kept on its box's border on every view; its PlantUML | `uml/ports.ts`, `uml/plantumlComponent.ts` |
+| A port added and kept on its box's border on every view, on the frame inside its box (`withPorts`, `framePorts`, `frameOfView` in `diagram/workspace.ts`); its PlantUML | `uml/ports.ts`, `uml/plantumlComponent.ts` |
 | On the canvas: the component's icon, lollipops and sockets, the ball and socket, the key's signs | `canvas/componentNodes.ts`, `ObjectNode.vue` (`.is-port` in `main.css`), `ConnectionEdge.vue` |
 | The deployment, package and object diagrams (J110): their metaclasses, an object's slots, what OCL reads of the objects | `uml/deployment.ts`, `uml/packageDiagram.ts`, `uml/instance.ts`, `uml/instanceSpecifications.ts` |
 | Their PlantUML | `uml/plantumlDeployment.ts`, `uml/plantumlPackage.ts`, `uml/plantumlObject.ts` |
@@ -227,20 +227,19 @@ How the file is made, so that it reads back (#37):
   diagram's `uml:Interaction` with lifelines representing its properties, messages of their sort
   between occurrences, combined fragments, `ref` a `uml:InteractionUse` (that refers to the
   interaction it names, J116), a timing diagram's additions in the extension (J115); a `uml:Component`, ports
-  and parts owned by their box, a connector owned by the box of both ends (its kind, derived in
+  and parts owned by their box (a part's port by the part's type), a connector with its ends (its kind, derived in
   UML, kept); nodes nested, a manifestation in its artifact, a deployment in its node, a
   communication path; an object with its classifier and slots (`definingFeature`, the value an
   opaque expression as written), a link an instance of its association with a slot per end.
 - **What a mapping has no place for** (a use case with operations, a state with attributes, a port
-  of a box that owns none, a connector between ports of two boxes, an association of a port, a link
+  of a box that owns none or of a part of no type, an association of a port, a link
   of no association; any part a line's metaclass has not) is written by `xmiUnmappedMapper`
   (`uml/xmiUnmapped.ts`), last in `XMI_MAPPERS`: a box as a `uml:Class` with its features, a
   connection as a `uml:Dependency`, the metaclass and its parts in Drillgram's extension. A mapping
   asks `hasOnly`/`connectionHasOnly` (`uml/xmiParts.ts`) before it takes a box or a line. So no view
   makes the export fail, and nothing is lost.
 - **Not yet:** UMLDI written (the layout of `View.positions`, behind a switch): the import reads
-  it, the export does not write it yet. A connector between ports of two boxes as parts with
-  `partWithPort`.
+  it, the export does not write it yet.
 
 ## An XMI mapping for a new diagram
 
@@ -594,13 +593,30 @@ as sticky notes are stuck on cards.
   and `slots`, a profile's `applied`): see the rules above. A part's or a port's `type` is UML's
   `TypedElement::type`; an object's class is its `classifier` (`InstanceSpecification::classifier`),
   never a `type`, and no metaclass has both.
-- **A port on its box's border.** On a view that shows the port and its box, the port's card is
-  stuck on the box (`View.attached`; `sticksOn` allows a sticky note on any card and a port on
-  its own box): `moveObject` takes it along, `keptPorts` (after every change, in `applyEvent`,
-  last in the one chain of what is kept after a change, after the interactions' `keptInteractionsAfter`)
-  sticks it and puts its middle on the nearest point of the border (`portPlace`), so a dragged port
-  and a resized box need nothing else. "Arrange" lays it out with its box. On the view inside its
-  box (where the box is the frame) it is a loose card, as any part.
+- **A port is on every view its box is on** (`withPorts` in `diagram/workspace.ts`, which
+  `keptPorts` runs on every view after every change, in `applyEvent`, last in the one chain of
+  what is kept after a change, after the interactions' `keptInteractionsAfter`, and `syncView`
+  when a view opens). A port is a point of its box's border, so:
+  - **On a card.** On a view that shows its box, the port's card is stuck on the box
+    (`View.attached`; `sticksOn` allows a sticky note on any card and a port on its own box):
+    `moveObject` takes it along, `withPorts` puts its middle on the nearest point of the border
+    (`portPlace`), so a dragged port and a resized box need nothing else. "Arrange" lays it out
+    with its box.
+  - **On the frame.** On the view inside its box (where the box is the frame) it stands on the
+    border of the frame, as UML 2.5.1 draws a composite structure, stuck on no card
+    (`framePorts`). The frame goes around the other cards the box holds (`frameOfView`, the
+    model's; the editor's reaches around the lines between them too, `framePortPlaces` puts the
+    ports on that one, and the SVG has them there). A port there rides as a stuck one does: in
+    nobody's way, laid out with nothing, back onto the frame where it is let go.
+  - **It comes along.** A box put on a view (by hand, around the frame, in an import) brings its
+    ports where they are on its border on another view, as a part of its width and height
+    (`portElsewhere`), else at the next step (`nextPortPlace`); opened, a box brings its ports onto
+    its frame. A port the view leaves off (J94) stays off; none comes onto a flow or a view of an
+    interaction; a port whose box left a view goes too. "Add existing object" offers no port
+    alone, and a port never stands for its box around a frame (`withNeighbours`).
+  - **Delete deletes it**, from every view (`removeCards`): taking it off one view only would
+    bring it back at once. An import makes a port stuck on a box of the file (`attachedTo`) that
+    box's part, and places it where the file has it.
 - **Interfaces are names.** A lollipop or a socket each, the name beside it
   (`interfaceSigns`): out of a port on the side away from its box, out of the right (provided) and
   the left (required) of any other box. A name need not be an `Interface` box; PlantUML joins it to
@@ -614,15 +630,22 @@ as sticky notes are stuck on cards.
   `rectangle` blocks with their `port`s, the frame a `component` around its parts with its own
   ports, lollipops `() IOrders` joined with `--` and `--(`, an assembly `provider -0)- requirer`.
   Checked with PlantUML 1.2025.4.
-- **XMI** (#37): a `uml:Component`, its ports (`uml:Port`) and parts (`uml:Property`, composite)
-  owned by their box with their type and multiplicity, a connector owned by the box of both its
-  ends (`xmiStructure.ts`); the interfaces provided and required and a connector's kind are in
-  Drillgram's extension.
-- **Not yet:** the view inside a component drawing the component's own ports on its frame; a
-  component's ports coming along when it is placed on another view (place them as any box; they
-  stick there by themselves); hints (a port on a box that is no classifier, an assembly between
-  interfaces of other names, a delegation that does not cross the border); ports read back by an
-  import (they land loose).
+- **XMI** (#37, #42): a `uml:Component`, its ports (`uml:Port`) and parts (`uml:Property`,
+  composite) owned by their box with their type and multiplicity (`xmiStructure.ts`). A port
+  stuck on a part is a port of the part's type, as UML has a part's ports: the box of that name
+  when it is written as a structured classifier, else a `uml:Class` of the file's own in "Types"
+  (`XmiContext.classifierOf`; a type that owns no port stays a primitive type there); a part of
+  no type has none, and its ports go to what no mapping takes. A connector is a `uml:Connector`
+  whose `uml:ConnectorEnd`s have the port or part as their `role` and, at a part's port, the part
+  as `partWithPort`. The classifier whose roles its ends are owns it: the box a part stands in,
+  the box a port is on or whose frame it is on. Between the ports of two boxes (two components on
+  the Overview, J109) no classifier has both as its roles, which UML asks of a connector's owner;
+  the box of its source owns it then, its ends still the two ports. The interfaces provided and
+  required and a connector's kind are in Drillgram's extension. Read back, a port stands on its box
+  again (`attachedTo`); another tool's `partWithPort` is not read yet.
+- **Not yet:** hints (a port on a box that is no classifier, an assembly between interfaces of
+  other names, a delegation that does not cross the border); "Add port" on the frame in the
+  editor (`add_port` with the opened box puts one there).
 
 ## The deployment, package and object diagrams (J110)
 

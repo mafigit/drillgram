@@ -11,6 +11,7 @@ import { xmiStateMapper } from '../uml/xmiState'
 import { xmiActivityMapper } from '../uml/xmiActivity'
 import { xmiInteractionMapper } from '../uml/xmiInteraction'
 import { xmiStructureMapper } from '../uml/xmiStructure'
+import { STRUCTURED_METACLASSES } from '../uml/xmiParts'
 import { xmiDeploymentMapper } from '../uml/xmiDeployment'
 import { xmiObjectMapper } from '../uml/xmiObject'
 import { LOOSE_PROFILE_URI, planProfiles } from '../uml/xmiProfile'
@@ -185,8 +186,10 @@ function serialize(diagram: Diagram): string {
     linkIds.set(link, count === 1 ? base : `${base}.${count}`)
   }
 
-  // Types named by features that are no box of the diagram and no primitive of UML: one each.
+  // Types named by features that are no box of the diagram and no primitive of UML: one each. One
+  // that owns a port (the type of a part with a port, J109) is a class, else a primitive type.
   const madeTypes = new Map<string, string>()
+  const madeClasses = new Set<string>()
   const mapperOf = new Map<string, XmiMapper>()
   let plan: ProfilePlan | undefined
   // The box each box stands in: its own word (`inside`), else the frame it is a member of.
@@ -211,13 +214,21 @@ function serialize(diagram: Diagram): string {
       if (!madeTypes.has(name)) madeTypes.set(name, `drillgram-type-${madeTypes.size + 1}`)
       return { attribute: madeTypes.get(name), children: [] }
     },
+    classifierOf: (name) => {
+      const id = context.typeOf(name).attribute
+      if (name === undefined || id === undefined) return undefined
+      if (boxes.some((one) => one.id === id)) return STRUCTURED_METACLASSES.includes(context.metaclassOf(id) ?? '') ? id : undefined
+      madeClasses.add(name)
+      return id
+    },
   }
   // The profiles (UML 15/15, uml/xmiProfile.ts): the boxes and extensions of a profile are theirs.
   plan = planProfiles(diagram, boxes, context)
   const profiling = plan
 
-  // Who writes what.
-  for (const box of boxes) {
+  // Who writes what. Ports last: a port of a part belongs to the type of a box written as a part.
+  const isPortBox = (box: DiagramElement) => box.uml?.metaclass === 'Port'
+  for (const box of [...boxes.filter((one) => !isPortBox(one)), ...boxes.filter(isPortBox)]) {
     if (profiling.boxes.has(box.id)) continue
     const mapper = XMI_MAPPERS.find((candidate) => candidate.takesElement(box, context))
     if (!mapper) throw new DiagramFormatError(`XMI is not written for the box ${box.id} yet`)
@@ -291,6 +302,17 @@ function serialize(diagram: Diagram): string {
       node.children = [comment, ...(node.children ?? [])]
     }
   }
+  // The types of the file's own, before what they own (the ports of a part's type) goes in them.
+  const types: XmiNode | undefined =
+    madeTypes.size > 0
+      ? {
+          tag: 'packagedElement',
+          attributes: { 'xmi:type': 'uml:Package', 'xmi:id': 'drillgram-types', name: 'Types' },
+          drillgram: { role: 'types' },
+          children: [...madeTypes].map(([name, id]) => ({ tag: 'packagedElement', attributes: { 'xmi:type': madeClasses.has(name) ? 'uml:Class' : 'uml:PrimitiveType', 'xmi:id': id, name } })),
+        }
+      : undefined
+  for (const type of types?.children ?? []) byId.set(type.attributes!['xmi:id']!, type)
   // The relationships: what Drillgram keeps of them; those UML keeps in an end, in that end.
   const packaged: XmiNode[] = []
   for (const node of written) {
@@ -311,14 +333,7 @@ function serialize(diagram: Diagram): string {
     keep(node, { uml: link.uml ? undefined : 'none', colour: link.colour, line: link.line })
   }
 
-  if (madeTypes.size > 0) {
-    packaged.push({
-      tag: 'packagedElement',
-      attributes: { 'xmi:type': 'uml:Package', 'xmi:id': 'drillgram-types', name: 'Types' },
-      drillgram: { role: 'types' },
-      children: [...madeTypes].map(([name, id]) => ({ tag: 'packagedElement', attributes: { 'xmi:type': 'uml:PrimitiveType', 'xmi:id': id, name } })),
-    })
-  }
+  if (types) packaged.push(types)
   const applied = (id: string, profileId: string): XmiNode => ({ tag: 'profileApplication', attributes: { 'xmi:type': 'uml:ProfileApplication', 'xmi:id': id, appliedProfile: profileId } })
   // Each profile is applied to the model: C4's, the file's own ("Stereotypes"), and those of the workspace.
   const applicationId = (profileId: string) => (profileId === 'drillgram-stereotypes' ? 'drillgram-model-stereotypes' : `drillgram-model-profile-${profileId}`)

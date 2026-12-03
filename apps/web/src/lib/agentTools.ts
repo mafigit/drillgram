@@ -162,7 +162,8 @@ export const agentTools = {
   read_diagram: tool('Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. '
     + 'On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. '
     + 'left_off lists the boxes the view leaves off, not shown for brevity; each box lists its tag IDs (tags). '
-    + 'A box with architecture decisions names their numbers (decisions). '
+    + 'A box with architecture decisions names their numbers (decisions). attached names the box each sticky note and port is stuck on; on the view '
+    + 'inside a box, on_frame lists the IDs of that box\'s ports, which stand on its frame. '
     + 'title is the title: in the notation c4 its C4 type and scope ("Container View: Shop"), else its name; view.diagram_type '
     + 'the C4 diagram type read off what the view shows, only in the notation c4 (none inside a plain box). key lists the entries of its key (every kind, '
     + 'shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.', z.object({}), 'read'),
@@ -205,8 +206,9 @@ export const agentTools = {
     z.object({ note_id: id, box_id: id })),
   detach_note: tool('Take a sticky note off the box it is stuck on; it moves to the nearest free place if it lies over a card.',
     z.object({ note_id: id })),
-  add_port: tool('Add a UML port to a visible box: a small square box inside it, stuck on its border on this view (it moves '
-    + 'with the box), at the point of the border nearest to at, else at the next step clockwise from the middle of the right side. '
+  add_port: tool('Add a UML port to a visible box, or on the view inside a box to that box (box_id the opened box: the port goes on its frame): '
+    + 'a small square box inside it, stuck on its border on this view (it moves '
+    + 'with the box) and on every other view of the box, at the point of the border nearest to at, else at the next step clockwise from the middle of the right side. '
     + 'uml: its type and multiplicity and the interfaces it provides and requires. Connect ports with add_relationship (uml Connector).',
     z.object({ box_id: id, name, at: position.optional(), uml: z.object({
       type: umlText.optional(), multiplicity: multiplicity.optional(), provided: z.array(umlText).max(50).optional(), required: z.array(umlText).max(50).optional(),

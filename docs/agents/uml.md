@@ -512,9 +512,9 @@ What D2 kept of the UML data before issue #42, and keeps now:
 
 **Not kept**, as for any box in D2: an outline D2 has not (a filled circle, a final state's, a 3D
 box as an outline, a sticky note: written as a plain box), and so where a sticky note or a
-constraint is stuck; a box inside another but the boundary's (`inside`, a composite state's
-`region`); the frames of the view (an activity's partitions and interruptible regions); the
-workspace's profiles (`Diagram.profiles`). A sequence diagram is D2's `sequence_diagram`, written
+constraint is stuck, on a box or on a line (a line's `constraints`, J113); a box inside another
+but the boundary's (`inside`, a composite state's `region`); the frames of the view (an
+activity's partitions and interruptible regions); the workspace's profiles (`Diagram.profiles`). A sequence diagram is D2's `sequence_diagram`, written
 only (`uml/d2Sequence.ts`).
 
 

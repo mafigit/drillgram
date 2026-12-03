@@ -3,7 +3,7 @@ import fc from 'fast-check'
 import { d2Format } from '../d2'
 import type { Diagram, DiagramElement } from '../model'
 import { CONNECTOR_KINDS, ELEMENT_PARTS, PSEUDOSTATE_KINDS, UML_CONNECTION_METACLASSES, UML_METACLASSES, tidyUmlConnection, tidyUmlElement, transitionLabel } from '../../uml'
-import { CHECKOUT, MACHINE, ORDERS, OVERVIEW, PLATFORM, RULES, SALES, SHIPPING } from '../../uml/testing/xmiDiagrams'
+import { ACCOUNTS, CHECKOUT, MACHINE, ORDERS, OVERVIEW, PLATFORM, RULES, SALES, SHIPPING } from '../../uml/testing/xmiDiagrams'
 
 // What D2 keeps of the UML data (issue #42, "D2 loses some UML data"): it draws what it can (a
 // keyword or a stereotype over a name, a port's type, an object's classifier and slots, a
@@ -16,7 +16,8 @@ const D2_SHAPES = new Set(['cylinder', 'queue', 'document', 'hexagon', 'diamond'
 
 /**
  * A diagram as D2 keeps it: one frame only, the boundary (no box `inside` another, no region, no
- * frames of the view), no shape D2 has not, a box stuck on another only when it is a port.
+ * frames of the view), no shape D2 has not, a box stuck on another only when it is a port, no
+ * constraint on a line (`constraints`: where it is stuck, as for a box).
  */
 function asKept(diagram: Diagram): Diagram {
   const { frames: _frames, profiles: _profiles, ...rest } = diagram
@@ -27,6 +28,7 @@ function asKept(diagram: Diagram): Diagram {
       ...(shape !== undefined && D2_SHAPES.has(shape) && { shape }),
       ...(attachedTo !== undefined && element.uml?.metaclass === 'Port' && { attachedTo }),
     })),
+    relationships: diagram.relationships.map(({ constraints: _constraints, ...relationship }) => relationship),
   }
 }
 
@@ -41,6 +43,7 @@ describe('the diagrams of every UML slice in D2', () => {
     ['a deployment diagram with objects', { ...PLATFORM, level: 'context' } as Diagram],
     ['a package diagram', SALES],
     ['constraints and an object', RULES],
+    ['a constraint on an association', ACCOUNTS],
     ['an interaction overview', OVERVIEW],
   ])('reads back %s as it was written', (_what, diagram) => {
     const kept = asKept(diagram)
@@ -219,7 +222,8 @@ describe('any UML data in D2', () => {
 
   it('covers every part a box can have', () => {
     // A slice that adds a part to `ELEMENT_PARTS` adds it to the generator of the first property.
+    // But `connection`: in a diagram no box has it, its line names the constraint (`Relationship.constraints`).
     const parts = new Set(Object.values(ELEMENT_PARTS).flat())
-    expect([...parts].sort()).toEqual(['applied', 'classifier', 'interaction', 'kind', 'multiplicity', 'provided', 'required', 'slots', 'specification', 'type'])
+    expect([...parts].sort()).toEqual(['applied', 'classifier', 'connection', 'interaction', 'kind', 'multiplicity', 'provided', 'required', 'slots', 'specification', 'type'])
   })
 })

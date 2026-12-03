@@ -372,12 +372,16 @@ describe('XMI of any diagram read back', () => {
         const text = xmiFormat.serialize(structuredClone(d))
         // The layout is no part of the diagram read back (#42): the places beside it say it.
         const { layout, ...bare } = d
-        expect(xmiFormat.parse(text)).toEqual(bare)
-        const { places } = readXmiDiagram(text)
+        // Read once: `xmiFormat.parse` is this reading's diagram, and a second reading of every
+        // file made the test outrun its 5 s on CI's runner (#42).
+        const { diagram: read, places } = readXmiDiagram(text)
+        expect(read).toEqual(bare)
         for (const [id, place] of Object.entries(places)) expect(place, id).toEqual(layout?.boxes[id])
         if (!layout || d.notation === 'umlTiming') expect(places).toEqual({})
       }),
-      { numRuns: 300 },
+      // As the other round trips of XMI (xmi.spec, xmiLayout.spec): 300 took 5.9 s on CI with two
+      // readings of each file, over the 5 s a test has; 200 with one come to about 2.4 s there.
+      { numRuns: 200 },
     )
   })
 })

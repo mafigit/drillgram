@@ -385,8 +385,13 @@ function strayPartProblem(uml: Record<string, unknown>): string | undefined {
   return `only ${owners.map(metaclassInWords).join(' or ')} ${PART_SAID[stray]}`
 }
 
-/** The view notations: a hint that picks the palette, the rules and the export dialect, and never limits what a view holds. */
+/**
+ * The view notations: a hint that picks the palette, the rules and the export dialect, and never
+ * limits what a view holds. `c4` titles a view with its C4 type (J93) and is taken on by the views
+ * inside its boxes; the others are UML's.
+ */
 export const VIEW_NOTATIONS = [
+  'c4',
   'umlClass',
   'umlUseCase',
   'umlSequence',
@@ -405,6 +410,7 @@ export const VIEW_NOTATIONS = [
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
 export const NOTATION_LABEL: Record<ViewNotation, string> = {
+  c4: 'C4 diagram',
   umlClass: 'UML class diagram',
   umlUseCase: 'UML use case diagram',
   umlSequence: 'UML sequence diagram',

@@ -163,8 +163,8 @@ export const agentTools = {
     + 'On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. '
     + 'left_off lists the boxes the view leaves off, not shown for brevity; each box lists its tag IDs (tags). '
     + 'A box with architecture decisions names their numbers (decisions). '
-    + 'title is the C4 title, type and scope ("Container View: Shop"); view.diagram_type '
-    + 'the C4 diagram type read off what the view shows (none inside a plain box). key lists the entries of its key (every kind, '
+    + 'title is the title: in the notation c4 its C4 type and scope ("Container View: Shop"), else its name; view.diagram_type '
+    + 'the C4 diagram type read off what the view shows, only in the notation c4 (none inside a plain box). key lists the entries of its key (every kind, '
     + 'shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.', z.object({}), 'read'),
   read_workspace: tool('List all boxes, relationships and views in this workspace; a view of kind flow lists its steps. '
     + 'tag_groups lists the groups of tags with their tags; each box lists its tag IDs (tags); a view lists the box IDs it '
@@ -393,7 +393,9 @@ export const agentTools = {
   set_timeline: tool('On a timing diagram: draw the band of the lifeline of the box lifeline_id as a state line (state: a level for each '
     + 'state, the line on the level of the state it is in) or as a value lifeline (value: its value written between two crossings).',
     z.object({ lifeline_id: id, style: z.enum(TIMELINE_STYLES) })),
-  set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: '
+  set_view_notation: tool('Draw the visible view in a notation: c4 (C4: the view is titled with its C4 type, "Container View: Shop", '
+    + 'and so are the views inside its boxes that have no notation of their own; in no notation a view is titled with its name alone), '
+    + 'umlClass (a UML class diagram), umlUseCase (a UML use case diagram: '
     + 'its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), '
     + 'umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its '
     + 'parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their '

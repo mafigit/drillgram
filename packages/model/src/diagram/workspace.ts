@@ -1794,7 +1794,8 @@ export function contextViewOf(ws: Workspace, objectId: string): View | undefined
  */
 export function addContextView(ws: Workspace, objectId: string): Workspace {
   if (!contextable(ws.model.objects.find((o) => o.id === objectId)) || contextViewOf(ws, objectId)) return ws
-  const view: View = { id: nextViewId(ws), name: CONTEXT_VIEW_NAME, context: objectId, positions: {}, connections: [] }
+  // A System Context view is C4's own diagram: it starts in C4, whatever the views around it are drawn in.
+  const view: View = { id: nextViewId(ws), name: CONTEXT_VIEW_NAME, context: objectId, positions: {}, connections: [], notation: 'c4' }
   return syncView({ ...ws, views: [...ws.views, view] }, view.id)
 }
 
@@ -2481,13 +2482,30 @@ export function viewTitle(ws: Workspace, viewId: string): string {
 export type C4ViewType = 'System Landscape' | 'System Context' | 'Container' | 'Component' | 'Code' | 'Dynamic' | 'Deployment'
 
 /**
+ * Whether a view is drawn in C4: the nearest notation decides, its own, else that of its box's
+ * first view, else that of the view its box stands on, up to the Overview.
+ */
+function drawnInC4(ws: Workspace, view: View): boolean {
+  const first = (scope: string | undefined) => ws.views.find((v) => v.scope === scope && v.name === undefined)
+  let at: View | undefined = view
+  for (let step = 0; at && step <= ws.views.length; step++) {
+    if (at.notation !== undefined) return at.notation === 'c4'
+    if (at.name !== undefined) at = first(at.scope)
+    else if (at.scope === undefined) return false
+    else at = first(ws.model.objects.find((o) => o.id === at!.scope)?.parent)
+  }
+  return false
+}
+
+/**
  * The C4 diagram a view is, read off what it shows (J93). The model keeps no diagram types and
- * limits nothing by them (docs/agents/c4.md): this only names one, for the title. Undefined where
- * C4 has no diagram for it: inside a plain box, a person, a piece of code.
+ * limits nothing by them (docs/agents/c4.md): this only names one, for the title, and only where
+ * the view is drawn in C4 (`drawnInC4`): opening a box is no C4 level. Undefined where C4 has no
+ * diagram for it: inside a plain box, a person, a piece of code.
  */
 export function viewType(ws: Workspace, viewId: string): C4ViewType | undefined {
   const view = findView(ws, viewId)
-  if (!view) return undefined
+  if (!view || !drawnInC4(ws, view)) return undefined
   // A flow tells a feature or use case in numbered steps: C4's dynamic diagram.
   if (view.flow) return 'Dynamic'
   // A UML sequence diagram (J107) or communication diagram (J112) is none of C4's: its frame says `sd` and its name.
@@ -2679,9 +2697,9 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
 
   // The frames of the view (its groups), outer frames first, for the writers that draw them (an
   // activity's partitions): each with the elements it holds itself. Only on a view drawn in a
-  // notation, whose writers are the ones that draw them: the C4 formats read no frames back.
+  // UML notation, whose writers are the ones that draw them: the C4 formats read no frames back.
   const written = new Set(elements.map((e) => e.id))
-  const groups = view.notation !== undefined ? (view.groups ?? []) : []
+  const groups = view.notation !== undefined && view.notation !== 'c4' ? (view.groups ?? []) : []
   const depth = (group: ViewGroup): number => {
     let found = 0
     for (let at = group.parent; at !== undefined && found < groups.length; at = groups.find((g) => g.id === at)?.parent) found++
@@ -2702,7 +2720,8 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     title: diagramTitle(ws, viewId),
     elements,
     relationships: relationships.map((r) => ({ ...r, from: idOf(r.from), to: idOf(r.to) })),
-    ...(view.notation !== undefined && { notation: view.notation }),
+    // C4 taken on from a view up the boxes too, so the view it is brought onto is titled as this one.
+    ...(view.notation !== undefined ? { notation: view.notation } : drawnInC4(ws, view) && { notation: 'c4' as const }),
     // A sequence diagram (J107): its interaction, by the elements' ids. A communication diagram
     // (J112) gives its boxes and numbered lines, as a flow does.
     ...(view.interaction !== undefined && !isCommunicationView(view) && ws.interactions?.[view.interaction] && { interaction: interactionByIds(ws.interactions[view.interaction]!, idOf) }),

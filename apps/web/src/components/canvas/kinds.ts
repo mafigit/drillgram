@@ -167,6 +167,7 @@ const umlLibrary = (name: keyof typeof UML_LIBRARY_METACLASSES, about: string): 
 
 /** The library "Add shape" opens on for a view drawn in a notation (J89). */
 export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
+  c4: 'C4',
   umlClass: 'UML',
   umlUseCase: 'UML',
   // A lifeline of a sequence diagram (J107) is any box: the UML library's classes are the usual ones.

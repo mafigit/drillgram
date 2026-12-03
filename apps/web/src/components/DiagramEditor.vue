@@ -4016,11 +4016,11 @@ const activityKey = computed(() => {
                   size="sm"
                   class="text-muted-foreground h-7 gap-1 px-1.5 text-xs"
                   :aria-label="notation ? `Notation: ${NOTATION_LABEL[notation]}` : 'Notation'"
-                  :title="notation ? `Drawn as a ${NOTATION_LABEL[notation]}` : 'Notation: draw this view as a UML class diagram'"
+                  :title="notation ? `Drawn as a ${NOTATION_LABEL[notation]}` : 'Notation: draw this view in C4 or UML'"
                   :disabled="locked"
                 >
                   <PencilRulerIcon aria-hidden="true" />
-                  <span v-if="notation">UML</span>
+                  <span v-if="notation">{{ notation === 'c4' ? 'C4' : 'UML' }}</span>
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="start" class="flex w-64 flex-col gap-2">
@@ -4035,6 +4035,7 @@ const activityKey = computed(() => {
                 </select>
                 <p class="text-muted-foreground text-xs">
                   A hint: it picks the shapes "Add shape" offers first and how the export writes the view. Any shape still goes anywhere.
+                  C4 also titles the view with its C4 type, and the views inside its boxes that have no notation of their own.
                 </p>
                 <!-- Inside a box that stands in another (J96): that box as a boundary around this one. -->
                 <label v-if="enclosingShown" class="flex items-center gap-2 border-t pt-2 text-xs">

@@ -162,9 +162,12 @@ function interactionNode(xmiId: string, name: string | undefined, interaction: I
       }
       const covered = fragment.covers?.map(lifelineId).join(' ') || undefined
       if (fragment.operator === 'ref') {
-        const refersTo = fragment.interaction === undefined ? undefined : referredXmiId(fragment.interaction)
-        if (refersTo !== undefined && !referred.has(refersTo)) {
-          referred.set(refersTo, { tag: 'packagedElement', attributes: { 'xmi:type': 'uml:Interaction', 'xmi:id': refersTo, name: fragment.text } })
+        // UML asks every interaction use to refer to an interaction (17.7.6): one that names none of the
+        // workspace refers to one of its own, of its name only, which Drillgram's extension says is no
+        // interaction of the workspace (#43, found by Eclipse UML2).
+        const refersTo = fragment.interaction === undefined ? `${id}-refers` : referredXmiId(fragment.interaction)
+        if (!referred.has(refersTo)) {
+          referred.set(refersTo, { tag: 'packagedElement', attributes: { 'xmi:type': 'uml:Interaction', 'xmi:id': refersTo, name: fragment.text }, ...(fragment.interaction === undefined && { drillgram: { role: 'nameOnly' } }) })
         }
         return [
           {

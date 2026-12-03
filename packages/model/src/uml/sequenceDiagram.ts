@@ -158,20 +158,29 @@ export function importedInteractionName(diagram: Diagram): string {
  * read as a timing diagram), else into a view of its own in that notation beside it, named after
  * the file (`importedInteractionName`), a view of the box that view is about. A view that draws
  * its own interaction otherwise keeps it as it was. Refused, as one change, when nothing of it can
- * be brought in.
+ * be brought in. The interactions its refs refer to (`Diagram.referred`, #43) come as sequence
+ * diagrams of their own beside the view, its refs naming them (`importNamedInteractions`).
  */
 export function importInteractionAnywhere(ws: Workspace, viewId: string, diagram: Diagram): Workspace {
   if (!diagram.interaction) return ws
   const view = findView(ws, viewId)
   if (!view) return ws
   const notation = importedNotation(diagram)
-  if (view.interaction !== undefined && interactionNotation(view) === notation) return importInteraction(ws, viewId, diagram)
+  /** The refs it brought into the interaction of the view `target`, after those it had, named anew. */
+  const withNamed = (imported: Workspace, target: string, had: number) => {
+    const into = findView(imported, target)?.interaction
+    return into === undefined ? imported : importNamedInteractions(ws, imported, viewId, diagram, { interaction: into, from: had })
+  }
+  if (view.interaction !== undefined && interactionNotation(view) === notation) {
+    const imported = importInteraction(ws, viewId, diagram)
+    return imported === ws ? ws : withNamed(imported, viewId, ws.interactions?.[view.interaction]?.fragments.length ?? 0)
+  }
   const added = addInteraction(ws, viewId, importedInteractionName(diagram))
   if (added === ws) return ws
   const made = added.views.at(-1)!
   const drawn = notation === 'umlSequence' ? added : withView(added, { ...made, notation })
   const imported = importInteraction(drawn, made.id, diagram)
-  return imported === drawn ? ws : imported
+  return imported === drawn ? ws : withNamed(imported, made.id, 0)
 }
 
 /**
@@ -180,10 +189,12 @@ export function importInteractionAnywhere(ws: Workspace, viewId: string, diagram
  * named as the file names it, its lifelines the boxes of their names (`importInteraction`). The
  * boxes the import added (`imported` after `before`) and the refs of those interactions then name
  * them by their ids in the workspace; a ref that names one the file does not carry names none.
+ * `into`: the interaction the diagram's own was brought into (#43), whose fragments from `from` on
+ * are the file's, its refs named so too.
  */
-export function importNamedInteractions(before: Workspace, imported: Workspace, viewId: string, diagram: Diagram): Workspace {
+export function importNamedInteractions(before: Workspace, imported: Workspace, viewId: string, diagram: Diagram, into?: { interaction: string; from: number }): Workspace {
   const named = Object.entries(diagram.referred ?? {})
-  if (named.length === 0 || imported === before) return imported
+  if (imported === before || (named.length === 0 && into === undefined)) return imported
   let next = keptInteractionsAfter(before, imported)
   const made = new Map<string, string>()
   for (const [id, one] of named) {
@@ -201,7 +212,13 @@ export function importNamedInteractions(before: Workspace, imported: Workspace, 
       const now = interaction === undefined ? undefined : made.get(interaction)
       return { ...rest, ...(now !== undefined && { interaction: now }), operands: fragment.operands.map((operand) => ({ ...operand, fragments: renamed(operand.fragments) })) }
     })
-  const interactions = Object.fromEntries(Object.entries(next.interactions ?? {}).map(([id, one]) => [id, fresh.has(id) ? { ...one, fragments: renamed(one.fragments) } : one]))
+  const interactions = Object.fromEntries(
+    Object.entries(next.interactions ?? {}).map(([id, one]) => {
+      if (fresh.has(id)) return [id, { ...one, fragments: renamed(one.fragments) }]
+      if (id === into?.interaction) return [id, { ...one, fragments: [...one.fragments.slice(0, into.from), ...renamed(one.fragments.slice(into.from))] }]
+      return [id, one]
+    }),
+  )
   const objects = next.model.objects.map((object, at) => {
     const names = at >= before.model.objects.length && isInteractionNode(object.uml?.metaclass) ? object.uml?.interaction : undefined
     return names !== undefined && made.has(names) ? { ...object, uml: { ...object.uml!, interaction: made.get(names)! } } : object

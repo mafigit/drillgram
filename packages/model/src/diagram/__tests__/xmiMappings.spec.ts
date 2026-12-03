@@ -381,11 +381,11 @@ describe('XMI of a component diagram and a composite structure', () => {
     const between = node(file, 'bill.to.web')
     expect(between.attributes['xmi:type']).toBe('uml:Connector')
     // UML asks the owner of a connector to own its roles or the parts with their ports (11.8.10,
-    // `roles`): no box owns both ports, so a class of the file's own, named as the diagram, does,
+    // `roles`): no box owns both ports, so a class of the file's own, named after the diagram, does,
     // with a part for each box.
     expect(where(between)).toEqual(['ownedConnector', 'drillgram-context'])
     const context = node(file, 'drillgram-context')
-    expect(context.attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Orders' })
+    expect(context.attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Orders context' })
     expect(kept(context)).toEqual({ role: 'context' })
     expect(parts(context, 'ownedAttribute').map((one) => [one.attributes['xmi:type'], one.attributes['xmi:id'], one.attributes.name, one.attributes.type, one.attributes.aggregation])).toEqual([
       ['uml:Property', 'drillgram-context-Billing', 'Billing', 'Billing', 'composite'],
@@ -573,7 +573,7 @@ describe('the structural check of the later diagrams', () => {
 
   it('finds what Eclipse UML2 found (#43): a port not composite, a ref and a call of nothing, a connector whose owner owns no role, an href to a metaclass of no type', () => {
     expect(broken(ORDERS, '"uml:Port" xmi:id="shaft" name="shaft" aggregation="composite"', '"uml:Port" xmi:id="shaft" name="shaft"')).toContain('ownedAttribute shaft: a Port is composite (port_aggregation), not none')
-    expect(broken(PAYING, ' refersTo="drillgram-interaction-f2-refers"', '')).toEqual(expect.arrayContaining([expect.stringMatching(/InteractionUse .*: refersTo is required/)]))
+    expect(broken(PAYING, ' refersTo="drillgram-interaction-f2-refers"', '')).toContain('fragment drillgram-interaction-f2: refersTo is required')
     expect(broken(SHIPPING, ' behavior="Ship-behavior"', '')).toContain('node Ship: behavior is required')
     expect(broken(ORDERS, 'role="bill" partWithPort="drillgram-context-Billing"', 'role="bill"')).toContain('ownedConnector bill.to.web: its owner drillgram-context owns no role bill, nor a part it is a port of (roles)')
     expect(broken(CHECKOUT, 'xmi:type="uml:Class" href="http://www.omg.org/spec/UML/20161101/UML.xmi#Element"', 'href="http://www.omg.org/spec/UML/20161101/UML.xmi#Element"')).toEqual(

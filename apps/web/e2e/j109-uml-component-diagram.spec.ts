@@ -137,9 +137,9 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   expect(xmiProblems(overviewXmi)).toEqual([])
   const overview = readXmi(overviewXmi)
   // No component owns both ports: UML asks the owner of a connector to own its roles, or the parts
-  // whose ports they are (`roles`, 11.8.10). A class of the file's own, named as the diagram, has
+  // whose ports they are (`roles`, 11.8.10). A class of the file's own, named after the diagram, has
   // the two components as its parts, and each end reaches its port through its part (#43).
-  expect(connectorsOf(overview)).toEqual([{ owner: modelName(overview), ends: [['uml:ConnectorEnd', 'orders', 'Checkout'], ['uml:ConnectorEnd', 'api', 'Order Service']] }])
+  expect(connectorsOf(overview)).toEqual([{ owner: `${modelName(overview)} context`, ends: [['uml:ConnectorEnd', 'orders', 'Checkout'], ['uml:ConnectorEnd', 'api', 'Order Service']] }])
   expect([...overview.byId.values()].filter((one) => one.attributes['xmi:type'] === 'uml:Dependency')).toEqual([])
 
   // Opened, the component is the frame of its composite structure: its port sits on that frame.
@@ -178,8 +178,8 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   expect(xmiProblems(insideXmi)).toEqual([])
   const inside = readXmi(insideXmi)
   expect(connectorsOf(inside)).toEqual([
-    { owner: modelName(inside), ends: [['uml:ConnectorEnd', 'orders', 'Checkout'], ['uml:ConnectorEnd', 'api', 'Order Service']] },
     { owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'shaft', 'engine']] },
+    { owner: `${modelName(inside)} context`, ends: [['uml:ConnectorEnd', 'orders', 'Checkout'], ['uml:ConnectorEnd', 'api', 'Order Service']] },
   ])
   // A part's port is one of the part's type.
   expect(named(inside, 'Port', 'shaft').parent!.attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Engine' })

@@ -169,7 +169,7 @@ test('J108 Exported as XMI and imported into an empty workspace, the cards stand
   // A card made larger by hand keeps its size (#43).
   const card = async (name: string) => (await editor.element(name).boundingBox())!
   const before = await card('Order')
-  await editor.resize('Order', 'bottom-right', { x: 60, y: 40 })
+  await editor.resize('Order', 'bottom-right', { x: 60, y: 40 }, 1, 'card')
   await expect.poll(async () => (await card('Order')).width).toBeGreaterThan(before.width)
   await editor.waitUntilSaved()
   const exported = async () => readFile(await (await editor.exportAs('XMI')).path(), 'utf8')

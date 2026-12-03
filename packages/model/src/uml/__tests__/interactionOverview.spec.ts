@@ -359,7 +359,7 @@ describe('the interactions an overview names, written and brought in whole (#42)
     const nameOf = (id: string) => ws.model.objects.find((o) => o.id === id)!.name
     expect(inlineMessageLines(ws.interactions![pay], nameOf)).toEqual(['Cart → Bank: charge()', 'Bank → Cart: charged'])
     // The ref opens the one it names.
-    expect(interactionViewOf(ws, pay)?.id).toBe(made[1]!.id)
+    expect(viewOfInteraction(ws, pay, 'umlSequence')).toBe(made[1]!.id)
     expect(() => validateWorkspace(ws)).not.toThrow()
 
     // Into a sequence diagram that is open: into it, and the one its ref names beside it.

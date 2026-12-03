@@ -3,7 +3,7 @@ import { LOOSE_PROFILE_ID, LOOSE_PROFILE_NAME, isUmlMetaclassName, specializes }
 import type { UmlProfile } from './profile'
 import { xmiClassifier } from './xmiClass'
 import { connectionHasOnly, hasOnly } from './xmiParts'
-import { UML_METAMODEL, xmlName } from './xmiWrite'
+import { metaclassHref, xmlName } from './xmiWrite'
 import type { XmiContext, XmiNode } from './xmiWrite'
 
 // Profiles in XMI 2.5.1 (UML 15/15, on #36), what diagram/xmi.ts writes of them for every view:
@@ -287,7 +287,7 @@ export function planProfiles(diagram: Diagram, boxes: readonly DiagramElement[],
         ...profile.imports.map((one) => ({
           tag: 'metaclassReference',
           attributes: { 'xmi:type': 'uml:ElementImport', 'xmi:id': one.id, alias: one.alias },
-          children: [{ tag: 'importedElement', attributes: { href: `${UML_METAMODEL}${one.metaclass}` } }],
+          children: [metaclassHref('importedElement', one.metaclass)],
         })),
         ...profile.stereotypes.flatMap((stereotype): XmiNode[] => {
           const node = xmiClassifier(context, stereotype.element, 'Stereotype')
@@ -296,7 +296,7 @@ export function planProfiles(diagram: Diagram, boxes: readonly DiagramElement[],
           const bases = stereotype.extends.map((one) => ({
             tag: 'ownedAttribute',
             attributes: { 'xmi:type': 'uml:Property', 'xmi:id': one.base, name: one.baseName, association: one.extension },
-            children: [{ tag: 'type', attributes: { href: `${UML_METAMODEL}${one.metaclass}` } }],
+            children: [metaclassHref('type', one.metaclass)],
           }))
           node.children = [...bases, ...(node.children ?? [])]
           const extensions = stereotype.extends.map((one) => ({

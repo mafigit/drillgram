@@ -18,7 +18,7 @@ import { LOOSE_PROFILE_URI, planProfiles } from '../uml/xmiProfile'
 import { DC_NAMESPACE, UMLDI_NAMESPACE, umlDiagramInterchange } from '../uml/xmiDiagramInterchange'
 import type { ProfilePlan } from '../uml/xmiProfile'
 import {
-  UML_METAMODEL,
+  metaclassHref,
   UML_NAMESPACE,
   UML_PRIMITIVES,
   UML_PRIMITIVE_TYPES,
@@ -120,7 +120,7 @@ function profile(id: string, name: string, uri: string, stereotypes: Stereotype[
     tag: 'uml:Profile',
     attributes: { 'xmi:id': id, name, URI: uri },
     children: [
-      { tag: 'metaclassReference', attributes: { 'xmi:type': 'uml:ElementImport', 'xmi:id': `${id}-Element` }, children: [{ tag: 'importedElement', attributes: { href: `${UML_METAMODEL}Element` } }] },
+      { tag: 'metaclassReference', attributes: { 'xmi:type': 'uml:ElementImport', 'xmi:id': `${id}-Element` }, children: [metaclassHref('importedElement', 'Element')] },
       ...stereotypes.flatMap((stereotype): XmiNode[] => {
         const [base, extension, end] = [`${stereotype.id}-base_Element`, `${stereotype.id}-extension`, `${stereotype.id}-extension-end`]
         return [
@@ -129,7 +129,7 @@ function profile(id: string, name: string, uri: string, stereotypes: Stereotype[
             attributes: { 'xmi:type': 'uml:Stereotype', 'xmi:id': stereotype.id, name: stereotype.name },
             drillgram: { name: stereotype.given },
             children: [
-              { tag: 'ownedAttribute', attributes: { 'xmi:type': 'uml:Property', 'xmi:id': base, name: 'base_Element', association: extension }, children: [{ tag: 'type', attributes: { href: `${UML_METAMODEL}Element` } }] },
+              { tag: 'ownedAttribute', attributes: { 'xmi:type': 'uml:Property', 'xmi:id': base, name: 'base_Element', association: extension }, children: [metaclassHref('type', 'Element')] },
               ...stereotype.tags.map((tag) => {
                 const tagId = `${stereotype.id}-${tag.name}`
                 return { tag: 'ownedAttribute', attributes: { 'xmi:type': 'uml:Property', 'xmi:id': tagId, name: tag.name }, children: [{ tag: 'type', attributes: { href: `${UML_PRIMITIVES}${tag.type}` } }, optional(tagId)] }
@@ -194,6 +194,8 @@ function serialize(diagram: Diagram): string {
   // that owns a port (the type of a part with a port, J109) is a class, else a primitive type.
   const madeTypes = new Map<string, string>()
   const madeClasses = new Set<string>()
+  // The classes of the file's own that type parts of no type with ports (#43), by the part's id.
+  const partTypes = new Map<string, string>()
   const mapperOf = new Map<string, XmiMapper>()
   let plan: ProfilePlan | undefined
   // The box each box stands in: its own word (`inside`), else the frame it is a member of.
@@ -224,6 +226,10 @@ function serialize(diagram: Diagram): string {
       if (boxes.some((one) => one.id === id)) return STRUCTURED_METACLASSES.includes(context.metaclassOf(id) ?? '') ? id : undefined
       madeClasses.add(name)
       return id
+    },
+    partTypeOf: (part, make) => {
+      if (make && !partTypes.has(part)) partTypes.set(part, `drillgram-part-type-${part}`)
+      return partTypes.get(part)
     },
   }
   // The profiles (UML 15/15, uml/xmiProfile.ts): the boxes and extensions of a profile are theirs.
@@ -308,12 +314,15 @@ function serialize(diagram: Diagram): string {
   }
   // The types of the file's own, before what they own (the ports of a part's type) goes in them.
   const types: XmiNode | undefined =
-    madeTypes.size > 0
+    madeTypes.size + partTypes.size > 0
       ? {
           tag: 'packagedElement',
           attributes: { 'xmi:type': 'uml:Package', 'xmi:id': 'drillgram-types', name: 'Types' },
           drillgram: { role: 'types' },
-          children: [...madeTypes].map(([name, id]) => ({ tag: 'packagedElement', attributes: { 'xmi:type': madeClasses.has(name) ? 'uml:Class' : 'uml:PrimitiveType', 'xmi:id': id, name } })),
+          children: [
+            ...[...madeTypes].map(([name, id]): XmiNode => ({ tag: 'packagedElement', attributes: { 'xmi:type': madeClasses.has(name) ? 'uml:Class' : 'uml:PrimitiveType', 'xmi:id': id, name } })),
+            ...[...partTypes].map(([part, id]): XmiNode => ({ tag: 'packagedElement', attributes: { 'xmi:type': 'uml:Class', 'xmi:id': id, name: context.boxOf(part)?.name }, drillgram: { role: 'partType' } })),
+          ],
         }
       : undefined
   for (const type of types?.children ?? []) byId.set(type.attributes!['xmi:id']!, type)

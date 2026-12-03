@@ -79,12 +79,13 @@ test('J102 The class diagram of J89 as PlantUML, D2, SVG and PNG, with an end th
   expect(plantuml).toContain('Order *-- Status')
   expect(plantuml).toContain('Order ..> Party')
 
-  // D2: each class a class, its features fields and methods; the lines with their arrowheads and ends.
+  // D2: each class a class, its features fields and methods; the lines with their arrowheads and
+  // ends, an end that is not navigable with D2's cross.
   const d2 = await text(await editor.exportAs('D2'))
   expect(d2).toContain('"Order": "Order" {\n  shape: class\n  "-id": "UUID"\n  "+total [0..1]": "Money"\n  "+place()": "Boolean"\n  "+count() {static}": "int"\n')
   expect(d2).toContain('"Payable": "«interface»\\nPayable" {\n  shape: class\n')
   expect(d2).toContain('"Customer" -> "Party": {\n  # UML Generalization\n  target-arrowhead: {shape: triangle; style.filled: false}\n}')
-  expect(d2).toContain('"Customer" -> "Order": "places" {\n  # UML Association, source not navigable\n  source-arrowhead: "1"\n  target-arrowhead: "orders\\n1..*" {shape: arrow}\n}')
+  expect(d2).toContain('"Customer" <-> "Order": "places" {\n  # UML Association\n  source-arrowhead: "1" {shape: cross}\n  target-arrowhead: "orders\\n1..*" {shape: arrow}\n}')
 
   // SVG: what the canvas shows, the compartments and the ends of the lines.
   const svg = await text(await editor.exportAs('SVG'))

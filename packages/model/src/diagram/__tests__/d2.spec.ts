@@ -310,12 +310,17 @@ describe('a UML class diagram in D2 (issue #41)', () => {
     const text = d2Format.serialize(SHOP)
     expect(text).toContain('"Customer" -> "Party": {\n  # UML Generalization\n  target-arrowhead: {shape: triangle; style.filled: false}\n}\n')
     expect(text).toContain(
-      '"Customer" -> "Order": "places" {\n  # UML Association, source not navigable\n  source-arrowhead: "1"\n  target-arrowhead: "orders\\n1..*" {shape: arrow}\n}\n',
+      '"Customer" <-> "Order": "places" {\n  # UML Association\n  source-arrowhead: "1" {shape: cross}\n  target-arrowhead: "orders\\n1..*" {shape: arrow}\n}\n',
     )
     expect(text).toContain('"Order" <- "Status": {\n  # UML Association\n  source-arrowhead: "order\\n" {shape: diamond; style.filled: true}\n  target-arrowhead: "1"\n}\n')
     expect(text).toContain('"Status" -> "Order": {\n  # UML Association\n  target-arrowhead: {shape: diamond; style.filled: false}\n  style.stroke: "#dc2626"\n}\n')
     expect(text).toContain('"Order" -> "Payable": {\n  # UML Realization\n  target-arrowhead: {shape: triangle; style.filled: false}\n  style.stroke-dash: 5\n}\n')
     expect(text).toContain('"Customer" -> "Payable": "pays with\\n[HTTPS]" {\n  # UML Dependency\n  target-arrowhead: {shape: arrow}\n  style.stroke-dash: 5\n}\n')
+  })
+
+  it('reads an end said not navigable in a comment, as D2 files before the cross say it', () => {
+    const before = '# C4 context diagram\nvars: {\n  c4-level: context\n}\n"A": "A" {\n  shape: class\n}\n"B": "B" {\n  shape: class\n}\n"A" -> "B": {\n  # UML Association, source not navigable\n  target-arrowhead: {shape: arrow}\n}\n'
+    expect(d2Format.parse(before).relationships[0]!.uml).toEqual({ metaclass: 'Association', source: { navigable: false }, target: { navigable: true } })
   })
 
   it('reads back what it writes', () => {

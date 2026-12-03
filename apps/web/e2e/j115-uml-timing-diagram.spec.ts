@@ -82,7 +82,6 @@ test('J115 A timing diagram: two lifelines, three state changes, a duration cons
 
   // Kept: after a reload the timing diagram is as it was.
   await page.getByRole('tab', { name: 'Order timing' }).click()
-  await editor.waitUntilSaved()
   await page.reload()
   await expect(editor.stateChanges).toHaveCount(3)
   await expect(editor.timelines.nth(1)).toHaveAttribute('data-style', 'value')

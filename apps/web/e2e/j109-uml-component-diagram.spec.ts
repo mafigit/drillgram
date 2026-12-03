@@ -83,6 +83,22 @@ test('J109 Two components with ports, one providing and one requiring an interfa
   expect(plantuml).toContain(['component Checkout {', '  port orders', '}'].join('\n'))
   expect(plantuml).toContain(['component "Order Service" as OrderService {', '  port "api : OrdersApi" as api', '}'].join('\n'))
   expect(plantuml).toContain(['() IOrders', 'orders --( IOrders', 'api -- IOrders', 'api -0)- orders : IOrders'].join('\n'))
+
+  // D2 draws what it can (a component's keyword, a port with its type) and keeps in comments what
+  // it cannot draw: a port's interfaces, the box it is on, the kind of a connector (issue #42).
+  const d2 = await text(await editor.exportAs('D2'))
+  expect(d2).toContain('"Checkout": "«component»\\nCheckout" {\n  shape: class\n')
+  expect(d2).toMatch(/"api": "api : OrdersApi" \{\n {2}# UML Port\n {2}# UML \{"type":"OrdersApi","provided":\["IOrders"\]\}\n {2}# UML port of OrderService\w*\n/)
+  expect(d2).toContain('"orders" -- "api": "IOrders" {\n  # UML Connector\n  # UML {"kind":"assembly"}\n}')
+
+  // Read back onto a view of its own, it is the same component diagram.
+  await editor.addView('Read back', { empty: true })
+  await editor.importDiagram('D2', d2)
+  await expect(editor.element('Checkout').getByTestId('uml-keywords')).toHaveText('«component»')
+  await expect(editor.element('api').getByTestId('port-name')).toHaveText('api : OrdersApi')
+  await expect(editor.element('api').getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IOrders')
+  await expect(editor.element('orders').getByTestId('uml-required')).toHaveAttribute('data-interface', 'IOrders')
+  await expect(editor.umlRelationship('Connector').getByTestId('uml-assembly')).toHaveCount(1)
   expect(consoleErrors).toEqual([])
 })
 

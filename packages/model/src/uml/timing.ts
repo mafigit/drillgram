@@ -1,3 +1,4 @@
+import { DiagramFormatError } from '../diagram/model'
 import type { View } from '../diagram/workspace'
 import { interactionMessages } from './interaction'
 import type { Interaction, Lifeline } from './interaction'
@@ -216,4 +217,13 @@ export function timingProblem(value: Record<string, unknown>, lifelines: Readonl
     }
   }
   return undefined
+}
+
+/**
+ * Neither Mermaid nor D2 has a timing diagram (issue #38): a timing view is not written there as
+ * the sequence diagram of its interaction, it is refused in words that name the format that has one.
+ * Their writers ask this first; the export menu and `export_diagram` say what it says.
+ */
+export function refuseTimingDiagram(diagram: { notation?: string }, format: 'Mermaid' | 'D2'): void {
+  if (diagram.notation === 'umlTiming') throw new DiagramFormatError(`${format} has no timing diagram: export it as PlantUML`)
 }

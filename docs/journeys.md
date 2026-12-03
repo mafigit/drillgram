@@ -373,7 +373,8 @@ three entries of a timing diagram. `edit_state_change` moves "Waiting" to 4; ont
 another change of its lifeline it is refused, and so is a constraint that ends before it starts.
 PlantUML writes `robust "Customer" as Customer`, `concise "Shop" as Shop`, `@4` with `Customer is
 Waiting`, the message and the constraint. `delete_state_change` and `delete_time_constraint` take
-them off; the sequence diagram shows "order()".
+them off; the sequence diagram shows "order()". `export_diagram` as `mermaid` or `d2` is refused:
+"Mermaid has no timing diagram: export it as PlantUML", the same for D2 (issue #38).
 
 An agent's profile (UML 15/15) is a person's: `define_stereotype` makes in one change (one
 entry in the history) the profile on the Overview, drawn as a folder and applied to the
@@ -3030,12 +3031,14 @@ Test: `apps/web/e2e/j109-uml-component-diagram.spec.ts`
 3. On "Checkout" press "More actions", then "Add port": name it "orders", its required interfaces
    "IOrders". On "Order Service" add the port "api" of the type "OrdersApi" that provides "IOrders".
 4. Connect "orders" to "api", picking "Assembly connector" in the form of the line, labelled "IOrders".
-5. Move "Checkout" down. Reload, then export the diagram as PlantUML.
-6. Export the diagram as XMI. Open "Checkout"; from "UML component" add the part "engine" of the
-   type "Engine", give it the port "shaft" and connect "orders" to "shaft" as a delegation
-   connector. Move "engine" down and right, drag "orders" into the frame, reload; export as XMI.
-7. In a new workspace, import the first XMI file.
-8. In another test: add the component "Checkout" with the port "orders" on the Overview, add the
+5. Move "Checkout" down. Reload, then export the diagram as PlantUML and as D2.
+6. Add the empty view "Read back" and import that D2 onto it.
+7. In another test: export the diagram as XMI. Open "Checkout"; from "UML component" add the part
+   "engine" of the type "Engine", give it the port "shaft" and connect "orders" to "shaft" as a
+   delegation connector. Move "engine" down and right, drag "orders" into the frame, reload; export
+   as XMI.
+8. In a new workspace, import the first XMI file.
+9. In another test: add the component "Checkout" with the port "orders" on the Overview, add the
    empty view "Payments" and put "Checkout" there with "Add existing object". Reload, delete
    "orders" there and go back to the Overview.
 
@@ -3053,8 +3056,14 @@ of its box's border, and stays on it when its box is resized. The key lists the 
 port, the provided and required interfaces and the assembly connector. All is kept over a reload.
 PlantUML writes a component diagram: `component Checkout {` with `port orders` in it, `component
 "Order Service" as OrderService {` with `port "api : OrdersApi" as api`, the lollipop `() IOrders`,
-`orders --( IOrders`, `api -- IOrders` and the assembly as `api -0)- orders : IOrders`. A
-component opens onto its composite structure (the notation "UML composite structure diagram"):
+`orders --( IOrders`, `api -- IOrders` and the assembly as `api -0)- orders : IOrders`.
+D2 (issue #42) writes "Checkout" as a `shape: class` with «component» over its name, the port as
+`api : OrdersApi`, and keeps what it cannot draw in comments: `# UML Port`, the port's type and
+provided interface as `# UML {"type":"OrdersApi","provided":["IOrders"]}`, `# UML port of
+OrderService`, the assembly's `# UML {"kind":"assembly"}`. Imported onto "Read back" it is the
+same diagram: «component», `api : OrdersApi` with its lollipop, `orders` with its socket, the
+assembly's ball and socket.
+A component opens onto its composite structure (the notation "UML composite structure diagram"):
 its parts, `engine : Engine [1]`, with their ports on their borders, its own ports on the border
 of its frame, as UML draws a composite structure: they come along by themselves, stay on the frame
 when it grows around a moved part, and a port dragged into the frame goes back onto its border;
@@ -3263,7 +3272,8 @@ Test: `apps/web/e2e/j115-uml-timing-diagram.spec.ts`
    draw "Shop" as a value lifeline; add the constraint `{t..t+3}` over "Customer" from 0 to 3;
    add the asynchronous message "order()" from "Customer" to "Shop" at 3.
 4. Fold the list away, press the state change "Waiting" and press Delete; then Undo.
-5. Open the tab "Order", then "Order timing" again; reload; export PlantUML and SVG.
+5. Open the tab "Order", then "Order timing" again; reload; export PlantUML and SVG; then press
+   "Mermaid" and "D2" under "Export".
 6. On a tablet: drag the state change "Waiting" one unit of time to the right with a finger, and
    the card of "Customer" under the card of "Shop".
 
@@ -3280,7 +3290,9 @@ diagram "Order timing"`. The sequence diagram shows "order()" as its message, as
 the reload the timing diagram is as it was. PlantUML writes `robust "Customer" as Customer`,
 `concise "Shop" as Shop`, `@3` with `Customer is Waiting` and `Customer -> Shop : order()`, and
 `@Customer` with `@0 <-> @3 : {t..t+3}`; the SVG draws the bands (`data-timeline`), the constraint
-and the message. On the tablet the state change then happens at 4, and the band of "Shop" comes
+and the message. Neither Mermaid nor D2 has a timing diagram (issue #38): each press puts a card up,
+"The Mermaid file could not be made. Mermaid has no timing diagram: export it as PlantUML.", and
+the same for D2; no file is saved. On the tablet the state change then happens at 4, and the band of "Shop" comes
 first.
 
 ## J116 A UML interaction overview diagram

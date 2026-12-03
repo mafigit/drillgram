@@ -77,7 +77,7 @@ the third (J104) the use case diagram.
 | PlantUML, written only: a writer per notation, chosen by `View.notation` | `diagram/plantuml.ts` (`PLANTUML_WRITERS`) |
 | PlantUML's class diagram; what every PlantUML writer writes alike (names, notes, one-line text) | `uml/plantumlClass.ts`, `uml/plantumlText.ts` |
 | UML's rules as hints (`UML_RULES`, registered beside C4's); each later slice's in a file beside it, what they say alike | `uml/hints.ts`, `uml/structureHints.ts`, `uml/instanceHints.ts`, `uml/overviewHints.ts`, `uml/profileHints.ts`, `uml/hintParts.ts` |
-| D2: a classifier as `shape: class`, a relationship as a block with its arrowheads, both ways | `diagram/d2.ts` |
+| D2: a classifier as `shape: class`, a relationship as a block with its arrowheads, any other box's and line's UML drawn where D2 can and kept in comments (`# UML …`), both ways (issue #42, below) | `diagram/d2.ts` |
 | The SVG and PNG: a classifier's compartments, the ends of a relationship | `apps/web/src/export/svg.ts` (`umlCard`, `umlEndMarks`) |
 | The form's rows, the kinds a connection's form offers, each end's navigability | `apps/web/src/components/canvas/umlForm.ts`, `UmlRowsField.vue` |
 | A classifier's card, its measure | `canvas/ObjectNode.vue`, `canvas/cardRoom.ts` (`.object-card.is-uml` in `main.css`) |
@@ -381,6 +381,57 @@ deployment) writes it in PlantUML so:
 4. Its tests: the writer's exact text for a small diagram in `diagram/__tests__/plantuml.spec.ts`
    (or a spec of its own beside it), checked once with PlantUML itself, and its journey exports it.
 
+## D2 (issue #42)
+
+`d2Format` (`diagram/d2.ts`) writes any view's cards as D2 and reads back what it writes. D2 has no
+UML of its own beyond `shape: class`, so it **draws what it can and keeps the rest in comments**,
+which D2 does not draw:
+
+- `# UML <metaclass>` in the block of every box that is no D2 class, and of a class whose keywords
+  would say another metaclass (a class with the stereotype «interface»); in the block of a frame
+  (the boundary) the box it stands for (a package, a component).
+- `# UML {…}`: the parts of its `uml` data, as JSON, that the rest of the block does not say: all
+  of them for a box that is no class; for a class those its label and fields do not (its
+  visibility, tagged values, provided and required interfaces); for a line those its label,
+  arrowheads and first comment do not (a flow's guard and interrupting, a connector's kind, a
+  link's association, an import's visibility, an end its arrowhead cannot say whole).
+  `"technology":null` on a line says its label ends in brackets of its own (a transition's guard
+  alone, `[ready]`), which would otherwise be read as its technology.
+- `# UML port of <box>`: the box a port stands on (`attachedTo`).
+
+Reading, a box's or a line's UML is what those say over what its label, fields and arrowheads say,
+and its label without what it draws of that is the label of any box or line. What is drawn is drawn
+as the canvas draws it (`drawnUml`, `drawnOnLine`; `endMark`, `umlDashed` in the app).
+
+What D2 kept of the UML data before issue #42, and keeps now:
+
+| UML data | Before | Now |
+| --- | --- | --- |
+| A classifier with no outline of its own: keyword, stereotypes, name, `{abstract}`, its C4 kind | drawn and read back (`shape: class`) | the same |
+| Attributes, operations, literals: visibility, types, multiplicities, defaults, static, read-only, derived, query, abstract, parameters with direction | fields and methods, read back | the same; a feature whose name has a space is not read back (as in Mermaid) |
+| A classifier's visibility, tagged values, provided and required interfaces, a profile applied | lost | kept in the comment; not drawn (D2 has no lollipop, no compartment of tags) |
+| A class with the stereotype of another classifier's keyword («interface», «component») | read back as that classifier | `# UML Class` |
+| Every other box of UML: an actor drawn as a person, a use case, a classifier with an outline, a state, a pseudostate and its kind, a final state, an activity's nodes, a port, a part, a node, an execution environment, a package, a profile, an object, a constraint, an interaction use, an inline interaction | lost: a plain box | kept; drawn: keyword and stereotypes over the name, `name : Type [2]` of a port and a part, `name : Classifier` and the slots of an object, a constraint's `{…}` under its name, a node and an execution environment in 3D (`3d: true`) |
+| The box a port stands on | lost | kept in the comment; not drawn (D2 places by an object only in TALA, `near`) |
+| The box a frame stands for (a package, a component) | lost | kept in the comment |
+| Association ends: multiplicity, role, navigability, aggregation and composition | arrowheads, their labels, the comment for an end not navigable | the same; an end with a diamond that is also navigable or not: in the comment |
+| Generalization, realization, dependency | triangle, arrow, dashed | the same |
+| Include, extend (and its extension point) | arrow, dashed, the comment | and the keyword on the label: «include», «extend» (Discount) |
+| Manifestation, deployment, package import and merge, «apply» | the metaclass only: no arrow, not dashed | the arrow, dashed, the keyword; a private import «access» and kept |
+| A stereotype's extension of a metaclass | the metaclass only | a filled triangle |
+| A transition: trigger, guard, effect | its label | the same; one with a guard alone was refused, now written |
+| A flow: guard, interrupting | lost | the guard drawn `[paid]`, both kept; D2 has no lightning |
+| A connector: assembly, delegation | lost | kept; a delegation «delegate» with an arrow; D2 has no ball and socket |
+| A link: its association | lost | its label, kept |
+| A timing diagram (J115) | written as a sequence diagram | refused in words (issue #38, above) |
+
+**Not kept**, as for any box in D2: an outline D2 has not (a filled circle, a final state's, a 3D
+box as an outline, a sticky note: written as a plain box), and so where a sticky note or a
+constraint is stuck; a box inside another but the boundary's (`inside`, a composite state's
+`region`); the frames of the view (an activity's partitions and interruptible regions); the
+workspace's profiles (`Diagram.profiles`). A sequence diagram is D2's `sequence_diagram`, written
+only (`uml/d2Sequence.ts`).
+
 
 ## The sequence diagram (J107)
 
@@ -514,11 +565,16 @@ showing the state it is in over time (UML 2.5.1, 17.12).
   state line) or `concise` (a value lifeline) with its name in quotes `as` its id (PlantUML drops
   the name of one declared by a bare name), each time once (`@3`) with its states and messages, a
   reply `-->`, then the constraints under their lifelines (`@Customer`, `@0 <-> @3 : {t..t+3}`).
-  Checked with PlantUML 1.2026.10. `diagramOfView` gives it as `Diagram.interaction` (with the
-  state changes and constraints), so Mermaid and D2 write it as a sequence diagram. XMI writes the
+  Checked with PlantUML 1.2026.10. XMI writes the
   interaction as a sequence diagram's, and what a timing diagram adds in Drillgram's extension (a
   value lifeline's `timeline`, a message's `at`, the `stateChange` and `timeConstraint` parts of
   the interaction): it reads back as it was; other tools see a sequence diagram.
+- **Not in Mermaid or D2** (owner's call, issue #38): neither has a timing diagram, and a sequence
+  diagram of the interaction would drop what the view is about. Their writers refuse a diagram in
+  the notation `umlTiming` first (`refuseTimingDiagram`, `uml/timing.ts`): "Mermaid has no timing
+  diagram: export it as PlantUML", the same for D2. The export menu offers them as it offers D2 for
+  a deployment view, and the press ends on that sentence in an error card ("The Mermaid file could
+  not be made. …"); `export_diagram` answers it as its error.
 - **Agents**: `create_view` with `notation: umlTiming`; `add_state_change`, `edit_state_change`,
   `delete_state_change`, `add_time_constraint`, `delete_time_constraint`, `set_timeline`; `at` on
   `add_message` and `edit_message`; `read_diagram` gives the `timelines`, `state_changes`,

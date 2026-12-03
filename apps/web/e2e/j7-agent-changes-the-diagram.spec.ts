@@ -1696,6 +1696,12 @@ test('J7 An agent draws a UML timing diagram: state changes, a duration constrai
     expect(plantuml).toContain('@4\nCustomer is Waiting')
     expect(plantuml).toContain('Customer -> Shop : order()')
     expect(plantuml).toContain('@0 <-> @3 : {t..t+3}')
+    // Mermaid and D2 have no timing diagram (issue #38): the agent is told so, and which format has one.
+    for (const [format, name] of [['mermaid', 'Mermaid'], ['d2', 'D2']] as const) {
+      const refused = await client.callTool({ name: 'export_diagram', arguments: { format } })
+      expect(refused.isError).toBe(true)
+      expect(JSON.stringify(refused.content)).toContain(`${name} has no timing diagram: export it as PlantUML`)
+    }
     await call('delete_state_change', { state_change_id: idle.id })
     await call('delete_time_constraint', { constraint_id: window.id })
     await expect(editor.canvas.getByTestId('state-change')).toHaveCount(2)

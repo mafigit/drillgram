@@ -71,9 +71,7 @@ test('J114 A diagram exported as XMI comes back the same into an empty workspace
   await expect(editor.element('Customer').getByRole('list', { name: 'Attributes' })).toContainText('-email: String')
 
   // What is no XMI is said at the field, and nothing comes in.
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'XMI' }).click()
-  await page.getByRole('textbox', { name: 'XMI', exact: true }).fill('<nothing/>')
+  await (await editor.openImport('XMI')).fill('<nothing/>')
   await page.getByRole('button', { name: 'Import diagram' }).click()
   await expect(page.getByRole('dialog', { name: 'Import XMI' }).getByRole('alert')).toContainText('no UML model')
   expect(consoleErrors).toEqual([])

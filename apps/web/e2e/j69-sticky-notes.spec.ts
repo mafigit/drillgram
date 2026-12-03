@@ -175,12 +175,7 @@ test('J69 A sticky note that lies on a shape of a Miro board comes in stuck on i
     return route.fulfill({ json: { data, total: data.length, size: data.length, limit: 50, links: {}, type: 'cursor-list' } })
   })
   await editor.open()
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Miro' }).click()
-  await page.getByText('Or read a whole board, with an access token').click()
-  await page.getByRole('textbox', { name: 'Board link' }).fill('https://miro.com/app/board/uXjVMadeUp0=/')
-  await page.getByLabel('Access token').fill('made-up-token')
-  await page.getByRole('button', { name: 'Import from Miro' }).click()
+  await editor.importMiroBoard('https://miro.com/app/board/uXjVMadeUp0=/', 'made-up-token')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   await expect(editor.pinOf('Ask legal')).toHaveAccessibleName('Stuck on Orders DB')

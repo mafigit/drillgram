@@ -392,4 +392,18 @@ describe('XMI of other tools', () => {
     expect(diagram.notation).toBe('umlSequence')
     expect(report).toMatchObject({ elements: 2, relationships: 0 })
   })
+
+  it('reads the interaction of a file that holds nothing else without being asked: it becomes a sequence diagram of its own (#42)', () => {
+    // MagicDraw's file with its interaction alone: no component, class or activity, no diagrams.
+    const start = CAMEO_XMI.indexOf('    <packagedElement xmi:type="uml:Component"')
+    const interaction = CAMEO_XMI.indexOf('    <packagedElement xmi:type="uml:Interaction"')
+    const alone = CAMEO_XMI.slice(0, start) + CAMEO_XMI.slice(interaction, CAMEO_XMI.indexOf('  <umldi:')) + '</xmi:XMI>\n'
+    const { diagram, report } = readXmiDiagram(alone)
+    expect(diagram).toMatchObject({ title: 'Paying', notation: 'umlSequence' })
+    expect(diagram.elements.map((e) => e.name)).toEqual(['shop', 'bank'])
+    expect(diagram.interaction?.fragments).toHaveLength(2)
+    expect(xmiReportText(report)).not.toContain('interaction skipped')
+    // A file with more keeps its interaction for an open sequence diagram, and says so.
+    expect(readXmiDiagram(CAMEO_XMI).diagram.interaction).toBeUndefined()
+  })
 })

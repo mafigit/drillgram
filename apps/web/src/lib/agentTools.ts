@@ -414,12 +414,14 @@ export const agentTools = {
     z.object({ box_ids: ids.optional() })),
   load_example: tool(`Load an example of the catalogue as one undoable edit: a whole set of diagrams to build on. An empty workspace it fills; else its boxes come onto the visible diagram, to the right of what is there, and its other views come along. The examples: ${exampleList}. Without one, the C4 bookshop.`,
     z.object({ example: exampleId.optional() }), 'add'),
-  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, D2 text, a Docker Compose file or XMI into the visible diagram '
+  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, Mermaid sequence diagram, D2 text, a Docker Compose file or XMI into the visible diagram '
     + 'as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), '
     + 'depends_on and links are relationships "Depends on"; on the Overview they go in a new software system named after the project, '
     + 'in an open software system they become its containers. xmi: a UML model in XMI 2.1 or 2.5 (Drillgram\'s own export comes back without loss; '
     + 'Enterprise Architect, MagicDraw/Cameo and Papyrus as far as Drillgram has their elements), laid out as in the file when it has a layout (UMLDI), '
-    + 'else arranged; an open sequence diagram takes the file\'s first interaction. Answers with report: what was read and what was skipped.',
+    + 'else arranged; an open sequence diagram takes the file\'s first interaction. A sequence diagram (Mermaid\'s sequenceDiagram, or XMI of an '
+    + 'interaction and nothing else) imported on a view that is no sequence diagram becomes a sequence diagram of its own beside it, named after '
+    + 'its title, which opens: view_id is that view. Its participants are the boxes of their names. Answers with report (xmi): what was read and what was skipped.',
     z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi']), text: z.string().min(1).max(2_000_000) }), 'add'),
   gather_workspaces: tool('Gather a landscape (C4 system landscape) from other workspaces the user can open, by name or ID: the people and '
     + 'software systems on each Overview and the relationships between them come onto this Overview as boxes linked to their source, as one '

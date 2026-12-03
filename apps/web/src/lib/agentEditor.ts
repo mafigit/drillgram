@@ -970,11 +970,19 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         throw new Error(`${line !== undefined ? `Line ${line}: ` : ''}${error instanceof Error ? error.message : String(error)}`)
       }
     }
-    case 'import_diagram':
+    case 'import_diagram': {
+      // Another tool's interaction imported where no sequence diagram is open is a sequence
+      // diagram of its own, which opens (#42): the answer names that view.
+      const before = new Set(workspace.views.map((v) => v.id))
+      const shown = () => editor.workspace().views.find((v) => !before.has(v.id) && v.interaction !== undefined)?.id ?? viewId
       // XMI (#37) says what it read and what it left out.
-      if (tool.args.format === 'xmi') return { view_id: viewId, report: await editor.importXmi(tool.args.text, signal) }
+      if (tool.args.format === 'xmi') {
+        const report = await editor.importXmi(tool.args.text, signal)
+        return { view_id: shown(), report }
+      }
       await editor.importDiagram(parseDiagramText(tool.args.format, tool.args.text), signal)
-      return { view_id: viewId }
+      return { view_id: shown() }
+    }
     case 'export_diagram': {
       const { format } = tool.args
       const file_name = fileName(viewTitle(workspace, viewId), format)

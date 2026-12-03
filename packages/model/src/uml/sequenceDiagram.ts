@@ -6,7 +6,7 @@ import { tidyUmlElement } from './model'
 import { addMessage, combinedFragments, emptyInteraction, interactionMessages, isMessage, keptInteraction } from './interaction'
 import type { Interaction, InteractionFragment, MessageInput, MessagePlace } from './interaction'
 import { nextInteractionId } from './interactions'
-import { isInteractionNotation } from './interactionViews'
+import { interactionNotation, isInteractionNotation } from './interactionViews'
 import type { InteractionNotation } from './interactionViews'
 
 // The views of an interaction: a UML sequence diagram (J107) and a communication diagram (J112),
@@ -140,6 +140,31 @@ export function keptInteractionsAfter(before: Workspace, after: Workspace): Work
   return keptInteractions(carried)
 }
 
+/** What a sequence diagram read from a file is called: its title without UML's "sd " of a frame, else "Sequence diagram". */
+export function importedInteractionName(diagram: Diagram): string {
+  const title = diagram.title?.trim().replace(/^sd\s+/, '').trim()
+  return title || 'Sequence diagram'
+}
+
+/**
+ * Another tool's interaction (Mermaid's `sequenceDiagram`, XMI's) brought in on the view
+ * `viewId`, as a person would expect from any view (#42): into it when it is a sequence diagram
+ * (`importInteraction`), else into a sequence diagram of its own beside it, named after the file
+ * (`importedInteractionName`), a view of the box that view is about. A communication or a timing
+ * diagram draws its own interaction, which stays as it was. Refused, as one change, when nothing
+ * of it can be brought in.
+ */
+export function importInteractionAnywhere(ws: Workspace, viewId: string, diagram: Diagram): Workspace {
+  if (!diagram.interaction) return ws
+  const view = findView(ws, viewId)
+  if (!view) return ws
+  if (interactionNotation(view) === 'umlSequence') return importInteraction(ws, viewId, diagram)
+  const made = addInteraction(ws, viewId, importedInteractionName(diagram))
+  if (made === ws) return ws
+  const imported = importInteraction(made, made.views.at(-1)!.id, diagram)
+  return imported === made ? ws : imported
+}
+
 /**
  * A sequence diagram read from a file (Mermaid's `sequenceDiagram`) brought into the sequence
  * diagram `viewId`: each participant is the box of that name it can show, else a new box; its
@@ -167,10 +192,13 @@ export function importInteraction(ws: Workspace, viewId: string, diagram: Diagra
     }
     const before = new Set(next.model.objects.map((o) => o.id))
     const uml = tidyUmlElement(element.uml)
+    // addObject knows no interactions: they are carried over, as `applyEvent` carries them.
+    const had = next
     next = addObject(next, viewId, element.kind, name || element.id, {
       ...(element.description !== undefined && { description: element.description }),
       ...(uml && { uml }),
     })
+    if (!Object.hasOwn(next, 'interactions') && had.interactions !== undefined) next = { ...next, interactions: had.interactions }
     const made = next.model.objects.find((o) => !before.has(o.id))
     if (made) ids.set(element.id, made.id)
   }

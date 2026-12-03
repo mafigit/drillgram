@@ -8,10 +8,12 @@ import {
   addObject,
   applyEvent,
   describeEvent,
+  diagramOfView,
   drillDown,
   editFragment,
   elementHas,
   emptyWorkspace,
+  inlineMessageLines,
   interactionProblem,
   interactionViewOf,
   notationInside,
@@ -239,6 +241,26 @@ endif
 stop
 @enduml
 `)
+  })
+
+  it('writes an inline interaction\'s messages in its step, a line each under its name (#42)', () => {
+    const inline: Diagram = { ...ORDER, inlineMessages: { Refund: ['Shop → Customer: refund()', 'Customer → Shop: thanks; bye'] } }
+    expect(plantumlFormat.serialize(inline)).toContain('  :sd Refund\\nShop → Customer: refund()\\nCustomer → Shop: thanks, bye;\n')
+    // An interaction use is drawn elsewhere: its messages are not in its step.
+    expect(plantumlFormat.serialize({ ...ORDER, inlineMessages: { Checkout: ['A → B: x'] } })).toContain('  :ref Checkout;\n')
+  })
+
+  it('gives the writers each inline interaction\'s messages, by the id of its node, as its frame shows them (#42)', () => {
+    const { ws, refund, process } = overview()
+    const inline = applyEvent(ws, { type: 'objectAdded', view: process, kind: 'box', name: 'Refund inline', details: { uml: { metaclass: 'Interaction', interaction: refund } } })
+    const node = boxNamed(inline, 'Refund inline').id
+    const diagram = diagramOfView(inline, process)
+    expect(diagram.inlineMessages).toEqual({ [node]: ['Shop → Customer: refund()'] })
+    const nameOf = (id: string) => inline.model.objects.find((o) => o.id === id)!.name
+    expect(inlineMessageLines(inline.interactions![refund], nameOf)).toEqual(['Shop → Customer: refund()'])
+    expect(inlineMessageLines(undefined, nameOf)).toEqual([])
+    // An overview without one gives none.
+    expect(diagramOfView(ws, process)).not.toHaveProperty('inlineMessages')
   })
 })
 

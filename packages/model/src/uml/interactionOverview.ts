@@ -1,4 +1,6 @@
 import type { View, Workspace } from '../diagram/workspace'
+import { interactionMessages } from './interaction'
+import type { Interaction } from './interaction'
 import { interactionNotation } from './interactionViews'
 import type { InteractionNotation } from './interactionViews'
 
@@ -17,8 +19,8 @@ import type { InteractionNotation } from './interactionViews'
 // time (interactionOverviewEvents.ts). A `ref` fragment of a sequence diagram (J107) names its
 // interaction by the same id (`CombinedFragment.interaction`) and opens it the same way.
 //
-// Pure: the lists and where an interaction is drawn. Nothing here imports the model at run time,
-// so model.ts can take the lists.
+// Pure: the lists, where an interaction is drawn and the lines of an inline one. Nothing here
+// imports the model at run time, so model.ts can take the lists.
 
 /** The nodes of an interaction overview that stand for an interaction: an interaction use, an inline interaction. */
 export const UML_INTERACTION_NODES = ['InteractionUse', 'Interaction'] as const
@@ -26,6 +28,15 @@ export type UmlInteractionNode = (typeof UML_INTERACTION_NODES)[number]
 
 export function isInteractionNode(metaclass: unknown): metaclass is UmlInteractionNode {
   return typeof metaclass === 'string' && (UML_INTERACTION_NODES as readonly string[]).includes(metaclass)
+}
+
+/**
+ * An inline interaction drawn small: a line per message, top to bottom, by the names of the
+ * lifelines' boxes ("Shop → Customer: refund()"). The canvas, the SVG and PlantUML write these.
+ */
+export function inlineMessageLines(interaction: Interaction | undefined, nameOf: (object: string) => string): string[] {
+  if (!interaction) return []
+  return interactionMessages(interaction).map((message) => `${nameOf(message.from)} → ${nameOf(message.to)}: ${message.text}`)
 }
 
 /** The word in the corner of a node's frame: "ref" for an interaction use, "sd" for an inline interaction. */

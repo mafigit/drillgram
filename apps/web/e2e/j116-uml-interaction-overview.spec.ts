@@ -138,6 +138,13 @@ test('J116 An inline interaction shows its messages in its frame and opens into 
   await page.getByRole('tab', { name: 'Order process', exact: true }).click()
   await expect(editor.interactionNode('Refund inline').getByTestId('inline-message')).toHaveCount(3)
 
+  // The SVG and PlantUML write its lines too, as its frame shows them.
+  const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+  const lines = [...svg.matchAll(/<text [^>]*data-inline-message[^>]*>([^<]*)<\/text>/g)].map((found) => found[1])
+  expect(lines).toEqual(['Shop → Customer: refund()', 'Customer → Shop: thanks', 'Shop → Customer: receipt()'])
+  const plantuml = await readFile(await (await editor.exportAs('PlantUML')).path(), 'utf8')
+  expect(plantuml).toContain(':sd Refund inline\\nShop → Customer: refund()\\nCustomer → Shop: thanks\\nShop → Customer: receipt();')
+
   // It opens into its sequence diagram, as an interaction use does.
   await editor.drillDown('Refund inline')
   await expect(page.getByRole('tab', { name: 'Refund', exact: true })).toHaveAttribute('aria-selected', 'true')

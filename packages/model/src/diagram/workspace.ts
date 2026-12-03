@@ -3,6 +3,7 @@ import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KI
 import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
 import { copyUml, isViewNotation, notationInside, opensOntoInteraction, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
 import { interactionViewOf } from '../uml/interactionOverviewEvents'
+import { inlineMessageLines } from '../uml/interactionOverview'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { interactionByIds } from '../uml/interaction'
 import { communicationLines, isCommunicationView } from '../uml/communication'
@@ -2850,6 +2851,8 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     // A sequence diagram (J107): its interaction, by the elements' ids. A communication diagram
     // (J112) gives its boxes and numbered lines, as a flow does.
     ...(view.interaction !== undefined && !isCommunicationView(view) && ws.interactions?.[view.interaction] && { interaction: interactionByIds(ws.interactions[view.interaction]!, idOf) }),
+    // An interaction overview (J116): the lines each inline interaction's frame shows, for PlantUML.
+    ...withInlineMessages(ws, placed, idOf),
     ...(frames.length > 0 && { frames }),
     // The profiles it shows or whose stereotypes its boxes have (UML 15/15), for XMI.
     ...withProfiles(profilesShown(ws, [...(scope ? [scope.id] : []), ...placed.map((o) => o.id)], idOf)),
@@ -3806,3 +3809,15 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 /** A diagram's profiles (UML 15/15), when it has any. */
 const withProfiles = (profiles: Diagram['profiles'] & object) => (profiles.length > 0 ? { profiles } : {})
+
+/** The lines of each inline interaction among the boxes (J116, #42), by their ids in the diagram; nothing without one that has lines. */
+function withInlineMessages(ws: Workspace, boxes: readonly ModelObject[], idOf: (id: string) => string): Pick<Diagram, 'inlineMessages'> {
+  const nameOf = (id: string) => ws.model.objects.find((o) => o.id === id)?.name ?? id
+  const named = (id: string | undefined) => (id !== undefined && ws.interactions && Object.hasOwn(ws.interactions, id) ? ws.interactions[id] : undefined)
+  const lines = boxes.flatMap((box) => {
+    if (box.uml?.metaclass !== 'Interaction') return []
+    const said = inlineMessageLines(named(box.uml.interaction), nameOf)
+    return said.length > 0 ? [[idOf(box.id), said] as const] : []
+  })
+  return lines.length > 0 ? { inlineMessages: Object.fromEntries(lines) } : {}
+}

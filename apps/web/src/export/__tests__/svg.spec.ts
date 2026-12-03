@@ -722,3 +722,46 @@ describe('a UML class diagram (issue #41)', () => {
     expect(texts(doc())).toEqual(expect.arrayContaining(['Class: attributes, then operations', 'Abstract: its name slanted', 'Generalization', 'Composition', 'Realization']))
   })
 })
+
+describe('an interaction overview (J116)', () => {
+  const node = (more: Partial<Scene['cards'][number]>): Scene => ({
+    title: 'Order process',
+    cards: [{ x: 40, y: 40, width: 260, height: 120, name: 'Refund inline', kind: 'box', external: false, icons: [], uml: { metaclass: 'Interaction', interaction: 'interaction-1' }, ...more }],
+    connectors: [],
+    key: { kinds: [], external: false, relationships: false },
+  })
+
+  it('draws an inline interaction\'s messages in its frame, a line each under its name, as the canvas does (#42)', () => {
+    const doc = parse(diagramSvg(node({ inlineMessages: ['Shop → Customer: refund()', 'Customer → Shop: thanks'] }), { measure }))
+    const frame = doc.querySelector('[data-interaction-node="Interaction"]')!
+    const said = [...frame.getElementsByTagName('text')].map((t) => t.textContent)
+    expect(said).toEqual(['sd', 'Refund inline', 'Shop → Customer: refund()', 'Customer → Shop: thanks'])
+    const lines = [...frame.querySelectorAll('[data-inline-message]')]
+    expect(lines.map((t) => t.textContent)).toEqual(['Shop → Customer: refund()', 'Customer → Shop: thanks'])
+    // Inside the frame, top to bottom, under the name.
+    const ys = lines.map((t) => Number(t.getAttribute('y')))
+    expect(ys[0]).toBeGreaterThan(40 + 20)
+    expect(ys[1]).toBeGreaterThan(ys[0]!)
+    for (const t of lines) {
+      expect(Number(t.getAttribute('x'))).toBeGreaterThanOrEqual(40)
+      expect(Number(t.getAttribute('y'))).toBeLessThan(40 + 120)
+    }
+  })
+
+  it('cuts what the frame has no room for, as the canvas does: a line too long ends in "…", lines past the bottom are left out', () => {
+    const many = Array.from({ length: 20 }, (_, i) => `Shop → Customer: message${i}()`)
+    const doc = parse(diagramSvg(node({ inlineMessages: [`Shop → Customer: ${'x'.repeat(80)}`, ...many] }), { measure }))
+    const lines = [...doc.querySelectorAll('[data-inline-message]')]
+    expect(lines.length).toBeGreaterThan(2)
+    expect(lines.length).toBeLessThan(21)
+    expect(lines[0]!.textContent!.endsWith('…')).toBe(true)
+    expect(measure(lines[0]!.textContent!)).toBeLessThanOrEqual(260)
+    for (const t of lines) expect(Number(t.getAttribute('y'))).toBeLessThan(40 + 120)
+  })
+
+  it('draws an interaction use without lines, its name in its middle', () => {
+    const doc = parse(diagramSvg(node({ uml: { metaclass: 'InteractionUse' }, name: 'Checkout' }), { measure }))
+    expect(doc.querySelectorAll('[data-inline-message]')).toHaveLength(0)
+    expect(texts(doc)).toContain('Checkout')
+  })
+})

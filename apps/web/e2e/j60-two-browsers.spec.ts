@@ -48,3 +48,57 @@ test('J60 A change made on a workspace that has moved on elsewhere is not kept, 
   // The refused request is in the browser's console; nothing else is.
   expect(consoleErrors.filter((text) => !text.includes('409'))).toEqual([])
 })
+
+test.describe(() => {
+  // Requests through the app's service worker are out of Playwright's hands in WebKit: after
+  // the reload this test would see none of them.
+  test.use({ serviceWorkers: 'block' })
+
+  test('J60 A change whose answer was lost in a reload is sent again, taken without a word and kept once', async ({ editor, page, consoleErrors }) => {
+    await editor.open()
+    await editor.addElement('Software System', 'Online Shop')
+    await editor.waitUntilSaved()
+
+    // The page reloads while the next change is on its way, and the server gets that request
+    // only after the new page read the log. A browser may send it on as the page goes, outside
+    // Playwright's hands (WebKit does), so the request is played: the page before is answered
+    // here, the change waits in its outbox as an unanswered one does, and the server gets the
+    // request when the new page sends the change again, a moment before that.
+    const log = '**/api/workspaces/*/log'
+    const lost: { url: string; body: string }[] = []
+    let reloaded = false
+    let firstArrived: number | undefined
+    await page.route(log, async (route) => {
+      const request = route.request()
+      if (request.method() !== 'POST') return route.continue()
+      if (!reloaded) {
+        lost.push({ url: request.url(), body: request.postData() ?? '' })
+        const { after, entries } = JSON.parse(request.postData() ?? '') as { after: number; entries: unknown[] }
+        return route.fulfill({ json: { head: after + entries.length } })
+      }
+      if (firstArrived === undefined) firstArrived = (await route.fetch()).status()
+      await route.continue()
+    })
+    await editor.addElement('Software System', 'Billing')
+    await editor.waitUntilSaved()
+    expect(lost).toHaveLength(1)
+    const workspace = new URL(lost[0]!.url).pathname.split('/')[3]
+    await page.evaluate(([key, body]) => localStorage.setItem(key!, body!), [`drillgram.outbox.${workspace}`, lost[0]!.body])
+    reloaded = true
+    await page.reload()
+    await expect(editor.element('Billing')).toBeVisible()
+    await editor.waitUntilSaved()
+    expect(firstArrived).toBe(200)
+    await page.unroute(log)
+
+    // Once on the server, and the next change goes on from there.
+    await editor.addElement('Software System', 'Mail')
+    await editor.waitUntilSaved()
+    await page.reload()
+    await expect(editor.element('Online Shop')).toHaveCount(1)
+    await expect(editor.element('Billing')).toHaveCount(1)
+    await expect(editor.element('Mail')).toHaveCount(1)
+    await expect(editor.errors).toHaveCount(0)
+    expect(consoleErrors).toEqual([])
+  })
+})

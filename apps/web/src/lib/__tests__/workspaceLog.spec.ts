@@ -30,7 +30,13 @@ class FakeServer implements LogServer {
     if (this.gate) await this.gate
     const failure = this.failures.shift()
     if (failure !== undefined) throw failure
-    if (after !== this.head) return { ok: false as const, head: this.head }
+    if (after !== this.head) {
+      // Sent again, and the log holds them right after `after`: taken, and answered as the
+      // first time (apps/server/internal/api/testdata/log.json).
+      const held = this.entries.filter((kept) => kept.seq > after).slice(0, entries.length)
+      const again = held.length === entries.length && held.every((kept, at) => kept.entry.id !== undefined && kept.entry.id === entries[at]!.id)
+      return again ? { ok: true as const, head: after + entries.length } : { ok: false as const, head: this.head }
+    }
     this.write(entries)
     if (this.loseAnswers) throw new TypeError('Failed to fetch')
     return { ok: true as const, head: this.head }
@@ -259,6 +265,30 @@ describe('WorkspaceLog', () => {
     expect(server.entries.map((kept) => kept.entry.id)).toEqual(['before-reload', 'later'])
   })
 
+  it('writes what a reload interrupted that reached the server only after it was read, once, and then takes what came since', async () => {
+    const server = new FakeServer()
+    const sent: LogEntry = { id: 'before-reload', type: 'change', at: AT, event: add('Shop') }
+    const outbox = new FakeOutbox()
+    outbox.kept = { after: 0, entries: [sent] }
+    let arrive = () => {}
+    server.gate = new Promise((resolve) => (arrive = resolve))
+
+    const { log, names, problems } = await open(server, outbox)
+    // The request of the page before the reload reaches the server only now, and somebody
+    // else writes after it; then the entry is sent again.
+    server.write([sent, { id: 'theirs', type: 'change', at: AT, event: add('Theirs') }])
+    arrive()
+    await log.settled()
+    expect(server.entries.map((kept) => kept.entry.id)).toEqual(['before-reload', 'theirs'])
+    expect(problems).toEqual([])
+    expect(outbox.kept).toBeUndefined()
+    expect(names()).toEqual(['Shop'])
+
+    // The answer is the head right after the entry: what came since is still to be taken.
+    await log.pull()
+    expect(names()).toEqual(['Shop', 'Theirs'])
+  })
+
   it('drops what a reload interrupted when somebody else has changed the workspace since', async () => {
     const server = new FakeServer()
     server.write([{ id: 'theirs', type: 'change', at: AT, event: add('Theirs') }])
@@ -277,7 +307,7 @@ describe('WorkspaceLog', () => {
     const { log, server, names, problems } = await open()
     server.loseAnswers = true
     log.dispatch(add('Shop'), AT)
-    // The next try is refused: the log has moved on, by this browser's own entry.
+    // The next try sends it again, and the server takes it: it holds it already.
     await expect.poll(() => server.appends.length).toBeGreaterThanOrEqual(2)
     server.loseAnswers = false
     log.dispatch(add('Bank'), AT)

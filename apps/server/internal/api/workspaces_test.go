@@ -221,7 +221,8 @@ func TestAnAppendThatMissedEntriesIsRefused(t *testing.T) {
 	one := []obj{{"type": "change"}}
 
 	ada.post("/api/workspaces/"+id+"/log", obj{"after": 0, "entries": one}).is(http.StatusOK)
-	// Another tab still thinks the log is empty.
+	// Another tab still thinks the log is empty. Entries without an id are never taken for
+	// ones sent again (testdata/log.json): nobody can tell they are the same.
 	stale := ada.post("/api/workspaces/"+id+"/log", obj{"after": 0, "entries": one}).is(http.StatusConflict)
 	if stale.field("head") != float64(1) {
 		t.Fatalf("the refusal says %s", stale.body)
@@ -274,4 +275,84 @@ func TestClearingTheLogStartsTheWorkspaceAgain(t *testing.T) {
 	}
 	ben.post("/api/workspaces/"+id+"/log", obj{"after": 2, "entries": []obj{{"type": "change"}}}).is(http.StatusConflict)
 	ben.post("/api/workspaces/"+id+"/log", obj{"after": 3, "entries": []obj{{"type": "change"}}}).is(http.StatusOK)
+}
+
+// One step of a scenario of testdata/log.json.
+type logStep struct {
+	Append []string `json:"append"`
+	After  int64    `json:"after"`
+	Status int      `json:"status"`
+	Head   int64    `json:"head"`
+	Clear  *struct {
+		Head int64 `json:"head"`
+	} `json:"clear"`
+	Read *struct {
+		Head int64     `json:"head"`
+		IDs  []*string `json:"ids"`
+	} `json:"read"`
+}
+
+// The scenarios the browser's database and a folder play too, in the app without a server
+// (testdata/log.json).
+func TestTheLogIsTheLogOfTheAppWithoutAServer(t *testing.T) {
+	var file struct {
+		Scenarios []struct {
+			Name  string    `json:"name"`
+			Steps []logStep `json:"steps"`
+		} `json:"scenarios"`
+	}
+	fixture(t, "log.json", &file)
+
+	for _, scenario := range file.Scenarios {
+		t.Run(scenario.Name, func(t *testing.T) {
+			s := start(t)
+			ada := s.user("ada@example.org")
+			path := "/api/workspaces/" + workspaces(ada)[0].ID + "/log"
+			for at, step := range scenario.Steps {
+				switch {
+				case step.Append != nil:
+					entries := make([]obj, len(step.Append))
+					for i, id := range step.Append {
+						entries[i] = obj{"id": id, "type": "change", "at": "2026-01-01T09:00:00.000Z", "event": obj{"type": "objectAdded", "name": id}}
+					}
+					got := ada.post(path, obj{"after": step.After, "entries": entries})
+					if got.status != step.Status || got.field("head") != float64(step.Head) {
+						t.Fatalf("step %d: %d %s, want %d with head %d", at, got.status, got.body, step.Status, step.Head)
+					}
+				case step.Clear != nil:
+					if got := ada.delete(path).is(http.StatusOK); got.field("head") != float64(step.Clear.Head) {
+						t.Fatalf("step %d: clearing answers %s", at, got.body)
+					}
+				default:
+					var log logView
+					ada.get(path).is(http.StatusOK).into(&log)
+					ids := make([]*string, len(log.Entries))
+					for i, kept := range log.Entries {
+						var entry struct {
+							ID *string `json:"id"`
+						}
+						if err := json.Unmarshal(kept.Entry, &entry); err != nil {
+							t.Fatal(err)
+						}
+						ids[i] = entry.ID
+					}
+					if log.Head != step.Read.Head || fmt.Sprint(deref(ids)) != fmt.Sprint(deref(step.Read.IDs)) {
+						t.Fatalf("step %d: the log is %d %v, want %d %v", at, log.Head, deref(ids), step.Read.Head, deref(step.Read.IDs))
+					}
+				}
+			}
+		})
+	}
+}
+
+// deref: the ids as words, null as "null".
+func deref(ids []*string) []string {
+	words := make([]string, len(ids))
+	for i, id := range ids {
+		words[i] = "null"
+		if id != nil {
+			words[i] = *id
+		}
+	}
+	return words
 }

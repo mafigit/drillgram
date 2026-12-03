@@ -28,7 +28,7 @@ import {
   validateWorkspace,
   viewsOf,
 } from '../../index'
-import type { Interaction, Workspace, WorkspaceEvent } from '../../index'
+import type { Diagram, Interaction, Workspace, WorkspaceEvent } from '../../index'
 
 // A UML timing diagram (UML 13/15, J115): one more view of an interaction of the workspace, its
 // lifelines as bands along a time axis, each showing the state it is in over time; state changes
@@ -390,5 +390,69 @@ describe('a timing diagram written (J115)', () => {
         '',
       ].join('\n'),
     )
+  })
+})
+
+describe('a timing diagram brought in from a file (#42)', () => {
+  /** A timing diagram as XMI reads it: two lifelines, state changes, a value lifeline, constraints, a message at its time. */
+  const FILE: Diagram = {
+    level: 'context',
+    title: 'sd Ordering',
+    notation: 'umlTiming',
+    elements: [
+      { id: 'c', kind: 'person', name: 'Customer' },
+      { id: 's', kind: 'box', name: 'Shop' },
+    ],
+    relationships: [],
+    interaction: {
+      lifelines: [{ object: 'c' }, { object: 's', timeline: 'value' }],
+      fragments: [{ id: 'm1', kind: 'async', from: 'c', to: 's', text: 'order()', at: 3 }],
+      stateChanges: [
+        { id: 's1', lifeline: 'c', at: 0, state: 'Idle' },
+        { id: 's2', lifeline: 's', at: 0, state: 'Closed' },
+        { id: 's3', lifeline: 'c', at: 3, state: 'Waiting' },
+      ],
+      timeConstraints: [{ id: 'c1', lifeline: 'c', from: 0, to: 3, text: '{t..t+3}' }],
+    },
+  }
+
+  it('is a timing diagram of its own beside the view it is brought onto, named after the file, with all it says', () => {
+    const event: WorkspaceEvent = { type: 'diagramImported', view: ROOT_VIEW_ID, diagram: FILE }
+    const ws = applyEvent(emptyWorkspace(), event)
+    const view = ws.views.at(-1)!
+    expect(view).toMatchObject({ name: 'Ordering', notation: 'umlTiming' })
+    expect(isTimingView(view)).toBe(true)
+    const named = (name: string) => ws.model.objects.find((o) => o.name === name)!.id
+    const [customer, shop] = [named('Customer'), named('Shop')]
+    expect(interactionOfView(ws, view.id)).toEqual({
+      lifelines: [{ object: customer }, { object: shop, timeline: 'value' }],
+      fragments: [{ id: 'm1', kind: 'async', from: customer, to: shop, text: 'order()', at: 3 }],
+      stateChanges: [
+        { id: 's1', lifeline: customer, at: 0, state: 'Idle' },
+        { id: 's2', lifeline: shop, at: 0, state: 'Closed' },
+        { id: 's3', lifeline: customer, at: 3, state: 'Waiting' },
+      ],
+      timeConstraints: [{ id: 'c1', lifeline: customer, from: 0, to: 3, text: '{t..t+3}' }],
+    })
+    expect(describeEvent(emptyWorkspace(), event)).toBe('Imported the timing diagram "Ordering"')
+    expect(() => validateWorkspace(ws)).not.toThrow()
+  })
+
+  it('goes into the timing diagram that is open, after what it has; into a sequence diagram that is open with its timing kept', () => {
+    const { ws, timing, sequence } = timed()
+    const into = applyEvent(ws, { type: 'diagramImported', view: timing, diagram: FILE })
+    expect(into.views).toHaveLength(ws.views.length)
+    const interaction = interactionOfView(into, timing)!
+    // A state change at the time of one there gives it its state (here the same); a constraint the same as one there is not added twice.
+    expect(interaction.stateChanges!.map((one) => [one.id, one.state])).toEqual([
+      ['s1', 'Idle'],
+      ['s3', 'Closed'],
+      ['s2', 'Waiting'],
+    ])
+    expect(interaction.timeConstraints!.map((one) => one.id)).toEqual(['c1'])
+    expect(interaction.lifelines).toEqual([{ object: 'Customer' }, { object: 'Shop', timeline: 'value' }])
+    const onSequence = applyEvent(ws, { type: 'diagramImported', view: sequence, diagram: { ...FILE, notation: 'umlSequence' } })
+    expect(onSequence.views).toHaveLength(ws.views.length)
+    expect(interactionOfView(onSequence, sequence)!.stateChanges).toHaveLength(3)
   })
 })

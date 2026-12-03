@@ -2,7 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { test, expect } from './fixtures.ts'
 import { readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
-import { EA_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
+import { CAMEO_OVERVIEW_XMI, EA_XMI, PAPYRUS_TIMING_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
 
 // J7 Agent changes the diagram: docs/journeys.md#j7-agent-changes-the-diagram
 // The relay is the server, or without one the Cloudflare Worker (wrangler's local runtime).
@@ -1821,6 +1821,50 @@ test('J7 An agent puts an OCL constraint on an association: a note tied to the l
   }
 })
 
+test("J7 An agent imports another tool's interaction overview and timing diagram as XMI, and exports them whole (#42)", async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // The overview comes onto the visible view, which the answer names; each interaction it calls is a sequence diagram beside it.
+    const before = (await call('read_diagram')) as { view: { id: string } }
+    const overview = await call('import_diagram', { format: 'xmi', text: CAMEO_OVERVIEW_XMI })
+    expect(overview).toMatchObject({ view_id: before.view.id, report: '4 elements and 3 relationships read, laid out as in the file.' })
+    const read = (await call('read_diagram')) as { notation: string; boxes: { name: string; uml?: { metaclass: string; interaction?: string } }[]; referred: Record<string, { name: string }> }
+    expect(read.notation).toBe('umlInteractionOverview')
+    const checkout = read.boxes.find((one) => one.name === 'Checkout')!
+    expect(checkout.uml?.metaclass).toBe('InteractionUse')
+    expect(read.referred[checkout.uml!.interaction!]?.name).toBe('Checkout')
+    // Exported, the interaction a node calls is there whole: its lifelines and its messages.
+    const { text } = (await call('export_diagram', { format: 'xmi' })) as { text: string }
+    expect(xmiProblems(text)).toEqual([])
+    const all = [...readXmi(text).byId.values()]
+    const called = all.find((one) => one.attributes['xmi:type'] === 'uml:Interaction' && one.attributes.name === 'Checkout')!
+    expect(called.children.filter((one) => one.local === 'lifeline').map((one) => one.attributes.name)).toEqual(['Cart', 'Payments'])
+    expect(called.children.filter((one) => one.local === 'message').map((one) => one.attributes.name)).toEqual(['pay()', 'paid'])
+
+    // A timing diagram is a timing diagram of its own, which opens; the answer names it.
+    const timing = (await call('import_diagram', { format: 'xmi', text: PAPYRUS_TIMING_XMI })) as { view_id: string }
+    expect(timing.view_id).not.toBe(before.view.id)
+    const timed = (await call('read_diagram')) as { view: { id: string }; notation: string; interaction: { state_changes: { state: string; at: number }[]; time_constraints: { text: string }[] } }
+    expect(timed.view.id).toBe(timing.view_id)
+    expect(timed.notation).toBe('umlTiming')
+    expect(timed.interaction.state_changes.map((one) => [one.state, one.at])).toEqual([['Idle', 0], ['Closed', 0], ['Waiting', 3], ['Open', 3]])
+    expect(timed.interaction.time_constraints.map((one) => one.text)).toEqual(['{t..t+3}', '{t <= 5}'])
+    const { text: timingText } = (await call('export_diagram', { format: 'xmi' })) as { text: string }
+    expect(xmiProblems(timingText)).toEqual([])
+    expect([...readXmi(timingText).byId.values()].filter((one) => one.attributes['xmi:type'] === 'uml:StateInvariant')).toHaveLength(4)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent imports XMI of another tool and is told what was left out', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()
@@ -1834,7 +1878,7 @@ test('J7 An agent imports XMI of another tool and is told what was left out', as
     // Enterprise Architect's XMI 2.1 (made up): its classes and use cases come in where its diagram had them.
     const imported = await call('import_diagram', { format: 'xmi', text: EA_XMI })
     expect(imported).toMatchObject({
-      report: '6 elements and 3 relationships read, laid out as in the file. 1 diagram skipped: timing not supported. 1 InformationFlow skipped: not supported.',
+      report: '6 elements and 3 relationships read, laid out as in the file. 1 InformationFlow skipped: not supported.',
     })
     for (const name of ['Customer', 'Order', 'Party', 'Clerk', 'Pay', 'Log in']) await expect(editor.element(name)).toBeVisible()
     expect(await call('read_diagram')).toMatchObject({

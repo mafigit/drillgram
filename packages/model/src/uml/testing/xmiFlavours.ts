@@ -197,3 +197,147 @@ export const CAMEO_XMI = `<?xml version="1.0" encoding="UTF-8"?>
   <umldi:UMLInteractionDiagram xmi:id="_timing" name="Timing" kind="timing" modelElement="_paying"/>
 </xmi:XMI>
 `
+
+/**
+ * Papyrus, Eclipse UML2 5.0 (XMI 2.5), a timing diagram (UML 2.5.1, 17.12): the model is the root;
+ * one interaction whose lifelines have state invariants (UML 17.12.25), each its invariant a
+ * constraint whose specification says the state (an opaque expression, or a literal string);
+ * messages between occurrences; a time constraint (8.4, 17.7) that fixes when the first message is
+ * sent, its interval of one time expression (packaged in the model, as Papyrus keeps them); a
+ * duration constraint from one state invariant to another, its interval of two durations; a time
+ * constraint on the reply's receipt, its text an opaque expression; a time observation. No layout
+ * (Papyrus keeps it in a file of its own): the state invariants say it is a timing diagram.
+ */
+export const PAPYRUS_TIMING_XMI = `<?xml version="1.0" encoding="UTF-8"?>
+<uml:Model xmi:version="20131001" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.eclipse.org/uml2/5.0.0/UML" xmi:id="_model" name="Shop">
+  <packagedElement xmi:type="uml:Interaction" xmi:id="_ordering" name="Ordering">
+    <ownedRule xmi:type="uml:TimeConstraint" xmi:id="_idleAt" constrainedElement="_idle">
+      <specification xmi:type="uml:TimeInterval" xmi:id="_idleAtInterval" min="_zero" max="_zero"/>
+    </ownedRule>
+    <ownedRule xmi:type="uml:TimeConstraint" xmi:id="_orderAt" constrainedElement="_orderSend">
+      <specification xmi:type="uml:TimeInterval" xmi:id="_orderAtInterval" min="_three" max="_three"/>
+    </ownedRule>
+    <ownedRule xmi:type="uml:DurationConstraint" xmi:id="_window" constrainedElement="_idle _waiting">
+      <specification xmi:type="uml:DurationInterval" xmi:id="_windowInterval" min="_windowMin" max="_windowMax"/>
+    </ownedRule>
+    <ownedRule xmi:type="uml:TimeConstraint" xmi:id="_deadline" constrainedElement="_okReceive">
+      <specification xmi:type="uml:TimeInterval" xmi:id="_deadlineInterval" min="_deadlineTime" max="_deadlineTime"/>
+    </ownedRule>
+    <lifeline xmi:type="uml:Lifeline" xmi:id="_customer" name="Customer" coveredBy="_idle _orderSend _waiting _okReceive"/>
+    <lifeline xmi:type="uml:Lifeline" xmi:id="_shop" name="Shop" coveredBy="_closed _orderReceive _open _okSend"/>
+    <fragment xmi:type="uml:StateInvariant" xmi:id="_idle" covered="_customer">
+      <invariant xmi:type="uml:Constraint" xmi:id="_idleInvariant" constrainedElement="_customer">
+        <specification xmi:type="uml:OpaqueExpression" xmi:id="_idleSpec">
+          <body>Idle</body>
+        </specification>
+      </invariant>
+    </fragment>
+    <fragment xmi:type="uml:StateInvariant" xmi:id="_closed" covered="_shop">
+      <invariant xmi:type="uml:Constraint" xmi:id="_closedInvariant" constrainedElement="_shop">
+        <specification xmi:type="uml:LiteralString" xmi:id="_closedSpec" value="Closed"/>
+      </invariant>
+    </fragment>
+    <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_orderSend" covered="_customer" message="_order"/>
+    <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_orderReceive" covered="_shop" message="_order"/>
+    <fragment xmi:type="uml:StateInvariant" xmi:id="_waiting" covered="_customer">
+      <invariant xmi:type="uml:Constraint" xmi:id="_waitingInvariant" constrainedElement="_customer">
+        <specification xmi:type="uml:OpaqueExpression" xmi:id="_waitingSpec">
+          <body>Waiting</body>
+        </specification>
+      </invariant>
+    </fragment>
+    <fragment xmi:type="uml:StateInvariant" xmi:id="_open" covered="_shop">
+      <invariant xmi:type="uml:Constraint" xmi:id="_openInvariant" constrainedElement="_shop">
+        <specification xmi:type="uml:LiteralString" xmi:id="_openSpec" value="Open"/>
+      </invariant>
+    </fragment>
+    <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_okSend" covered="_shop" message="_ok"/>
+    <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_okReceive" covered="_customer" message="_ok"/>
+    <message xmi:type="uml:Message" xmi:id="_order" name="order()" messageSort="asynchCall" receiveEvent="_orderReceive" sendEvent="_orderSend"/>
+    <message xmi:type="uml:Message" xmi:id="_ok" name="ok" messageSort="reply" receiveEvent="_okReceive" sendEvent="_okSend"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:TimeExpression" xmi:id="_zero" name="zero">
+    <expr xmi:type="uml:LiteralInteger" xmi:id="_zeroValue"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:TimeExpression" xmi:id="_three" name="three">
+    <expr xmi:type="uml:LiteralInteger" xmi:id="_threeValue" value="3"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Duration" xmi:id="_windowMin" name="windowMin">
+    <expr xmi:type="uml:LiteralString" xmi:id="_windowMinValue" value="t"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Duration" xmi:id="_windowMax" name="windowMax">
+    <expr xmi:type="uml:LiteralString" xmi:id="_windowMaxValue" value="t+3"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:TimeExpression" xmi:id="_deadlineTime" name="deadline">
+    <expr xmi:type="uml:OpaqueExpression" xmi:id="_deadlineValue">
+      <body>t &lt;= 5</body>
+    </expr>
+  </packagedElement>
+  <packagedElement xmi:type="uml:TimeObservation" xmi:id="_t" name="t" event="_orderSend"/>
+</uml:Model>
+`
+
+/**
+ * MagicDraw / Cameo, XMI 2.5.1 with UMLDI, an interaction overview (UML 2.5.1, 17.10): an activity
+ * whose nodes are call behavior actions of interactions. One calls an interaction packaged beside
+ * the activity (an interaction use, "ref"), the other one the activity owns itself
+ * (`ownedBehavior`: an inline interaction, "sd"); each interaction whole, with its lifelines and
+ * messages; control flows, one guarded; a diagram of the kind `overview` (UMLDI's
+ * `UMLInteractionDiagramKind`) whose shapes place the nodes.
+ */
+export const CAMEO_OVERVIEW_XMI = `<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20131001" xmlns:umldi="http://www.omg.org/spec/UML/20131001/UMLDI" xmlns:dc="http://www.omg.org/spec/DD/20131001/DC">
+  <xmi:Documentation>
+    <xmi:exporter>MagicDraw Clean XMI Exporter</xmi:exporter>
+    <xmi:exporterVersion>2021x</xmi:exporterVersion>
+  </xmi:Documentation>
+  <uml:Model xmi:type="uml:Model" xmi:id="_model" name="Orders">
+    <packagedElement xmi:type="uml:Activity" xmi:id="_process" name="Order process">
+      <ownedBehavior xmi:type="uml:Interaction" xmi:id="_refunding" name="Refund">
+        <ownedAttribute xmi:type="uml:Property" xmi:id="_refundShopPart" name="shop"/>
+        <ownedAttribute xmi:type="uml:Property" xmi:id="_refundCustomerPart" name="customer"/>
+        <lifeline xmi:type="uml:Lifeline" xmi:id="_refundShop" name="Shop" represents="_refundShopPart"/>
+        <lifeline xmi:type="uml:Lifeline" xmi:id="_refundCustomer" name="Customer" represents="_refundCustomerPart"/>
+        <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_refundSend" covered="_refundShop" message="_refundMessage"/>
+        <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_refundReceive" covered="_refundCustomer" message="_refundMessage"/>
+        <message xmi:type="uml:Message" xmi:id="_refundMessage" name="refund()" messageSort="asynchCall" sendEvent="_refundSend" receiveEvent="_refundReceive"/>
+      </ownedBehavior>
+      <node xmi:type="uml:InitialNode" xmi:id="_start" name="Start"/>
+      <node xmi:type="uml:CallBehaviorAction" xmi:id="_checkout" name="Checkout" behavior="_checkingOut"/>
+      <node xmi:type="uml:CallBehaviorAction" xmi:id="_refund" name="Refund" behavior="_refunding"/>
+      <node xmi:type="uml:ActivityFinalNode" xmi:id="_done" name="Done"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="_flow1" source="_start" target="_checkout"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="_flow2" source="_checkout" target="_refund">
+        <guard xmi:type="uml:LiteralString" xmi:id="_flow2Guard" value="returned"/>
+      </edge>
+      <edge xmi:type="uml:ControlFlow" xmi:id="_flow3" source="_refund" target="_done"/>
+    </packagedElement>
+    <packagedElement xmi:type="uml:Interaction" xmi:id="_checkingOut" name="Checkout">
+      <ownedAttribute xmi:type="uml:Property" xmi:id="_cartPart" name="cart"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="_paymentsPart" name="payments"/>
+      <lifeline xmi:type="uml:Lifeline" xmi:id="_cart" name="Cart" represents="_cartPart"/>
+      <lifeline xmi:type="uml:Lifeline" xmi:id="_payments" name="Payments" represents="_paymentsPart"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_paySend" covered="_cart" message="_pay"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_payReceive" covered="_payments" message="_pay"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_paidSend" covered="_payments" message="_paid"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_paidReceive" covered="_cart" message="_paid"/>
+      <message xmi:type="uml:Message" xmi:id="_pay" name="pay()" messageSort="synchCall" sendEvent="_paySend" receiveEvent="_payReceive"/>
+      <message xmi:type="uml:Message" xmi:id="_paid" name="paid" messageSort="reply" sendEvent="_paidSend" receiveEvent="_paidReceive"/>
+    </packagedElement>
+  </uml:Model>
+  <umldi:UMLInteractionDiagram xmi:id="_overview" name="Order process" kind="overview" modelElement="_process">
+    <ownedElement xmi:type="umldi:UMLShape" xmi:id="_startShape" modelElement="_start">
+      <bounds xmi:type="dc:Bounds" x="40" y="40" width="30" height="30"/>
+    </ownedElement>
+    <ownedElement xmi:type="umldi:UMLShape" xmi:id="_checkoutShape" modelElement="_checkout">
+      <bounds xmi:type="dc:Bounds" x="40" y="160" width="200" height="100"/>
+    </ownedElement>
+    <ownedElement xmi:type="umldi:UMLShape" xmi:id="_refundShape" modelElement="_refund">
+      <bounds xmi:type="dc:Bounds" x="40" y="360" width="200" height="120"/>
+    </ownedElement>
+    <ownedElement xmi:type="umldi:UMLShape" xmi:id="_doneShape" modelElement="_done">
+      <bounds xmi:type="dc:Bounds" x="40" y="560" width="30" height="30"/>
+    </ownedElement>
+  </umldi:UMLInteractionDiagram>
+</xmi:XMI>
+`

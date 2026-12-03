@@ -255,3 +255,44 @@ export const TIMED: Diagram = {
     ],
   },
 }
+
+/**
+ * J116's overview with the interactions its nodes name, each whole (#42), as `diagramOfView` gives
+ * them: "Checkout" with a call, its reply and a ref to "Refund"; "Refund" with an alt, a state
+ * change and a constraint of a timing diagram, its lifelines boxes of the workspace.
+ */
+export const OVERVIEW_CALLED: Diagram = {
+  ...OVERVIEW,
+  referred: {
+    i1: {
+      name: 'Checkout',
+      boxes: [
+        { id: 'cart', kind: 'container', name: 'Cart' },
+        { id: 'payments', kind: 'box', name: 'Payments' },
+      ],
+      interaction: {
+        lifelines: [{ object: 'cart' }, { object: 'payments' }],
+        fragments: [
+          { id: 'm1', kind: 'sync', from: 'cart', to: 'payments', text: 'pay()' },
+          { id: 'm2', kind: 'reply', from: 'payments', to: 'cart', text: 'paid' },
+          { id: 'f1', operator: 'ref', operands: [], text: 'Refund', interaction: 'i2' },
+        ],
+      },
+    },
+    i2: {
+      name: 'Refund',
+      boxes: [
+        { id: 'shop', kind: 'softwareSystem', name: 'Shop' },
+        { id: 'customer', kind: 'person', name: 'Customer' },
+      ],
+      interaction: {
+        lifelines: [{ object: 'shop' }, { object: 'customer', timeline: 'value' }],
+        fragments: [
+          { id: 'f1', operator: 'alt', operands: [{ guard: 'returned', fragments: [{ id: 'm1', kind: 'async', from: 'shop', to: 'customer', text: 'refund()', at: 2 }] }, { fragments: [] }] },
+        ],
+        stateChanges: [{ id: 's1', lifeline: 'customer', at: 0, state: 'Waiting' }],
+        timeConstraints: [{ id: 'c1', lifeline: 'shop', from: 0, to: 2, text: '{0..2}' }],
+      },
+    },
+  },
+}

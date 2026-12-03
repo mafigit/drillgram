@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises'
 import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
+import { PAPYRUS_TIMING_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
+import { readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
 
 // J115 A UML timing diagram: docs/journeys.md#j115-a-uml-timing-diagram
 
@@ -100,6 +102,43 @@ test('J115 A timing diagram: two lifelines, three state changes, a duration cons
   expect(svg).toContain('data-timeline="value"')
   expect(svg).toContain('{t..t+3}')
   expect(svg).toContain('order()')
+  expect(consoleErrors).toEqual([])
+})
+
+test("J115 Another tool's timing diagram imported from XMI is a timing diagram, written back as UML's state invariants and time constraints (#42)", async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  // Papyrus's file (made up, xmiFlavours.ts): state invariants, a message fixed at 3, a duration and a time constraint.
+  const report = await editor.importXmi(PAPYRUS_TIMING_XMI)
+  await expect(report).toContainText('2 elements and 0 relationships read.')
+  await expect(report).not.toContainText('skipped')
+  await report.getByRole('button', { name: 'Close' }).click()
+  const tab = page.getByRole('tab', { name: 'Ordering', exact: true })
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await expect(tab).toHaveAttribute('data-timing', 'true')
+  await expect(editor.timelines).toHaveCount(2)
+  await expect(editor.timelines.nth(0).getByTestId('state-name')).toHaveText(['Idle', 'Waiting'])
+  await expect(editor.timelines.nth(1).getByTestId('state-name')).toHaveText(['Closed', 'Open'])
+  await expect(page.getByRole('button', { name: 'State Waiting of Customer at 3', exact: true })).toBeVisible()
+  await expect(editor.timeConstraints).toHaveText(['{t..t+3}', '{t <= 5}'])
+  await expect(editor.timingMessages).toHaveCount(2)
+
+  // Exported as XMI: each state change a state invariant of its lifeline, valid; nothing of it only in Drillgram's extension.
+  const xmi = await readFile(await (await editor.exportAs('XMI')).path(), 'utf8')
+  expect(xmiProblems(xmi)).toEqual([])
+  const all = [...readXmi(xmi).byId.values()]
+  const typed = (type: string) => all.filter((one) => one.attributes['xmi:type'] === `uml:${type}`)
+  expect(typed('StateInvariant')).toHaveLength(4)
+  expect(typed('DurationConstraint')).toHaveLength(1)
+  expect(xmi).not.toMatch(/<stateChange|<timeConstraint/)
+
+  // Into an empty workspace it comes back as it was.
+  await editor.newWorkspace('From XMI')
+  const again = await editor.importXmi(xmi)
+  await again.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('tab', { name: 'Ordering', exact: true })).toHaveAttribute('data-timing', 'true')
+  await expect(editor.stateChanges).toHaveCount(4)
+  await expect(editor.timeConstraints).toHaveText(['{t..t+3}', '{t <= 5}'])
+  await expect(editor.timingMessages).toHaveCount(2)
   expect(consoleErrors).toEqual([])
 })
 

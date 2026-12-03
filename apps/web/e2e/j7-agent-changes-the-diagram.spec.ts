@@ -1774,6 +1774,53 @@ test('J7 An agent puts an OCL invariant on a class, checks objects against it, b
   }
 })
 
+test('J7 An agent puts an OCL constraint on an association: a note tied to the line, checked against it', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const person = await call('add_box', { name: 'Person', uml: { metaclass: 'Class' } })
+    const order = await call('add_box', { name: 'Order', uml: { metaclass: 'Class' } })
+    const places = await call('add_relationship', { from: person.id, to: order.id, label: 'places', uml: { metaclass: 'Association', target: { multiplicity: '1' } } })
+    const many = 'inv: self.memberEnd->exists(upper > 1)'
+
+    // On the relationship: a note beside the line, a dashed line from it to the line.
+    const added = await call('add_constraint', { relationship_id: places.id, specification: many })
+    expect(added).toMatchObject({ changed: true, relationship_id: places.id, name: many, specification: many, parses: true })
+    await expect(editor.element(many).getByTestId('constraint-text')).toHaveText(`{${many}}`)
+    await expect(editor.tethers).toHaveCount(1)
+    // A box or a relationship, not both.
+    const both = await client.callTool({ name: 'add_constraint', arguments: { box_id: person.id, relationship_id: places.id, specification: 'inv: true' } })
+    expect(both.isError).toBe(true)
+
+    // Checked against the association as an element of the model: one to one breaks it.
+    expect(await call('check_constraints')).toEqual({
+      constraints: [{
+        id: added.id,
+        name: many,
+        specification: many,
+        context: { relationship_id: places.id, name: 'places', level: 'element' },
+        results: [{ relationship_id: places.id, name: 'places', clause: 'self.memberEnd->exists(upper > 1)', outcome: 'breaks' }],
+      }],
+    })
+    const hints = await call('check_diagram')
+    expect(hints.hints).toEqual([{ rule: 'ocl.invariant', rule_set: 'ocl', severity: 'warning', relationship_id: places.id, message: "Association 'places' breaks an invariant of Association 'places': self.memberEnd->exists(upper > 1)" }])
+
+    // It goes with its relationship.
+    await call('delete_relationships', { relationship_ids: [places.id] })
+    await expect(editor.element(many)).toHaveCount(0)
+    expect(await call('check_constraints')).toEqual({ constraints: [] })
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent imports XMI of another tool and is told what was left out', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

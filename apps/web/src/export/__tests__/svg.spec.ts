@@ -382,6 +382,22 @@ describe('sticky notes', () => {
     expect([...doc.getElementsByTagName('rect')].some((rect) => rect.getAttribute('fill') === '#bfdbfe')).toBe(true)
   })
 
+  it('draws an OCL constraint as UML does, its OCL in braces, not its name (#42)', () => {
+    const constraint: Scene = {
+      ...scene,
+      cards: [
+        scene.cards[0]!,
+        { ...scene.cards[1]!, name: 'adult', uml: { metaclass: 'Constraint', specification: 'inv adult:\n  self.age >= 18' } },
+      ],
+    }
+    const doc = parse(diagramSvg(constraint, { measure }))
+    const said = [...doc.querySelectorAll('[data-constraint] text')].map((t) => t.textContent)
+    // Its lines as written, in the monospaced font the canvas has.
+    expect(said).toEqual(['{inv adult:', '  self.age >= 18}'])
+    expect(doc.querySelector('[data-constraint] text')?.getAttribute('font-family')).toMatch(/mono/i)
+    expect(texts(doc)).not.toContain('adult')
+  })
+
   it('draws a note in its colour', () => {
     const green: Scene = { ...scene, cards: scene.cards.map((c) => (c.shape === 'stickyNote' ? { ...c, fill: 'green' as const } : c)) }
     const doc = parse(diagramSvg(green, { measure }))

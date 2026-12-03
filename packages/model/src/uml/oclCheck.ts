@@ -1,10 +1,13 @@
-import type { Model, ModelObject, Workspace } from '../diagram/workspace'
+import type { Connection, Model, ModelObject, Workspace } from '../diagram/workspace'
 import { isClassifier } from './model'
+import type { UmlOperation } from './model'
+import { interactionMessages } from './interaction'
+import type { Message } from './interaction'
 import { parseOcl } from './ocl'
-import type { OclClause, OclContext, OclDocument, OclParsed, OclSyntaxError } from './ocl'
-import { OclInvalid, evaluateOcl, oclTruth, printOcl } from './oclEvaluate'
+import type { OclClause, OclClauseKind, OclContext, OclDocument, OclParsed, OclSyntaxError, OclVariable } from './ocl'
+import { OclInvalid, afterCall, evaluateOcl, oclTruth, printOcl } from './oclEvaluate'
 import type { OclObject, OclValue, OclWorld } from './oclEvaluate'
-import { elementWorld, instanceWorld, isMetaclass, stereotypeInstance } from './oclModel'
+import { elementWorld, generalNames, instanceWorld, isMetaclass, literalValue, stereotypeInstance } from './oclModel'
 import { stereotypeFor } from './profile'
 import type { UmlStereotype } from './profile'
 
@@ -12,30 +15,51 @@ import type { UmlStereotype } from './profile'
 // element it is about says of each of its clauses: holds, breaks, or cannot be decided (and why).
 // What the hints say (oclHints.ts) and what an agent reads (`check_constraints`).
 //
-// Worked out once per model (design.md: long work runs off the main thread, here in the worker of
-// the hints, and not again): the answer is kept for the model it was worked out for, the very
-// object and, through the worker, one alike (`modelVersion`); a change of the views alone (a card
-// moved) asks nothing new.
+// - An invariant and a derivation against the elements of its context (the objects of a class,
+//   the boxes of a metaclass, one box, one connection: #42).
+// - A pre- and a postcondition and a body (#42) at each call of their operation in a sequence
+//   diagram whose receiver is an object of an object diagram (OCL 2.4, 7.3.4: a precondition holds
+//   when the operation starts, a postcondition when it ends). The object as the object diagram has
+//   it is the state before the call, the arguments of the message the parameters, the value its
+//   reply says `result`. The model has no state after the call: what a postcondition reads of it
+//   cannot be decided, and says so; what it reads with `@pre` can. Where nothing calls the
+//   operation, the constraint says it is not checked (`unchecked`).
+//
+// Worked out once per model and interactions (design.md: long work runs off the main thread, here
+// in the worker of the hints, and not again): the answer is kept for what it was worked out for,
+// the very objects and, through the worker, ones alike (`modelVersion`); a change of the views
+// alone (a card moved) asks nothing new.
 
-/** What a constraint is checked against: the objects of a class, the boxes of a metaclass, the boxes with a stereotype, one box. */
+/** What a constraint is checked against: the objects of a class, the boxes of a metaclass, the boxes with a stereotype, one box or connection. */
 export type ConstraintLevel = 'instances' | 'model' | 'stereotype' | 'element'
 
 export interface ConstraintContext {
-  /** The box of the context, when there is one: the class, the metaclass box, the stereotype, the box. */
+  /** The box of the context, when there is one: the class, the metaclass box, the stereotype, the box; or the connection (#42). */
   id?: string
-  /** The classifier's or metaclass's name: `Person`, `Component`. */
+  /** The classifier's or metaclass's name: `Person`, `Component`; a connection's label. */
   name: string
   level: ConstraintLevel
 }
 
+/** The call of an operation a pre- or postcondition was checked at: in which interaction, which message, what it says. */
+export interface ConstraintCall {
+  interaction: string
+  message: string
+  text: string
+}
+
 /** What one element says of one clause. */
 export interface ConstraintResult {
-  /** The box it is about: an object, a box of the model. */
+  /** The box it is about: an object, a box of the model; or a connection. */
   element: string
   /** The clause's expression, as written. */
   clause: string
   /** The clause's name, when it has one. */
   name?: string
+  /** Of a pre- or postcondition or a body (#42): which, of which operation, at which call. */
+  kind?: Extract<OclClauseKind, 'pre' | 'post' | 'body'>
+  operation?: string
+  call?: ConstraintCall
   outcome: 'holds' | 'breaks' | 'undecided'
   /** Why it cannot be decided. */
   reason?: string
@@ -52,6 +76,8 @@ export interface ConstraintCheck {
   /** Why it is not checked: where it does not parse (with its line and column), or a context of nothing. */
   problem?: { message: string; line?: number; column?: number }
   results: ConstraintResult[]
+  /** What of it is not checked, and why (#42): a precondition nothing calls, one with no operation. */
+  unchecked?: string[]
 }
 
 const parsedCache = new Map<string, OclParsed<OclDocument>>()
@@ -69,7 +95,13 @@ export function parsedConstraint(specification: string): OclParsed<OclDocument> 
 /** The boxes with the metaclass Constraint, in the order of the model. */
 export const constraintsOf = (model: Pick<Model, 'objects'>) => model.objects.filter((o) => o.uml?.metaclass === 'Constraint')
 
-/** The context of one declaration of a constraint: the classifier its text names, else the box the constraint stands in. */
+/** A connection's name in a context: its label, else its metaclass. */
+const connectionName = (connection: Connection) => connection.label ?? connection.uml?.metaclass ?? connection.id
+
+/**
+ * The context of one declaration of a constraint: the classifier its text names, else the
+ * connection it constrains (#42), else the box it stands in.
+ */
 function contextOf(model: Model, constraint: ModelObject, declared: OclContext): ConstraintContext | { problem: string } {
   const called = `Constraint '${constraint.name}'`
   if (declared.classifier !== undefined) {
@@ -78,6 +110,11 @@ function contextOf(model: Model, constraint: ModelObject, declared: OclContext):
     if (box) return levelOf(box)
     if (isMetaclass(name)) return { name, level: 'model' }
     return { problem: `${called} says context ${name}, which is neither a classifier of the workspace nor a metaclass of UML` }
+  }
+  const on = constraint.uml?.connection
+  if (on !== undefined) {
+    const connection = model.connections.find((c) => c.id === on)
+    return connection ? { id: connection.id, name: connectionName(connection), level: 'element' } : { problem: `${called} constrains a connection that is not there any more` }
   }
   const owner = constraint.parent === undefined ? undefined : model.objects.find((o) => o.id === constraint.parent)
   if (!owner) return { problem: `${called} has no context: stick it on its element with "Add constraint", or say context and the classifier` }
@@ -133,14 +170,18 @@ function check(ws: Workspace): ConstraintCheck[] {
     const parsed = parsedConstraint(specification)
     if (!parsed.ok) return { ...base, problem: syntaxProblem(parsed.error), results: [] }
     const results: ConstraintResult[] = []
+    const unchecked: string[] = []
     let context: ConstraintContext | undefined
     for (const declared of parsed.value.contexts) {
       const found = contextOf(model, constraint, declared)
       if ('problem' in found) return { ...base, problem: { message: found.problem }, results: [] }
       context ??= found
       results.push(...resultsOf(ws, found, declared, worlds))
+      const calls = callResults(ws, found, declared, worlds)
+      results.push(...calls.results)
+      for (const reason of calls.unchecked) if (!unchecked.includes(reason)) unchecked.push(reason)
     }
-    return { ...base, ...(context && { context }), results }
+    return { ...base, ...(context && { context }), results, ...(unchecked.length > 0 && { unchecked }) }
   })
 }
 
@@ -186,35 +227,184 @@ function resultsOf(ws: Workspace, context: ConstraintContext, declared: OclConte
   return results
 }
 
-/**
- * A version of a model: the same text for a model alike. What the checks read is the model alone
- * (its boxes and connections), never where cards stand.
- */
-export function modelVersion(model: Model): string {
-  return JSON.stringify(model)
+// Pre- and postconditions at calls (#42).
+
+type CallClause = OclClause & { kind: 'pre' | 'post' | 'body' }
+const CLAUSE_WORDS: Record<CallClause['kind'], string> = { pre: 'a precondition', post: 'a postcondition', body: 'a body' }
+
+/** The name of the operation a message calls: its operation, else its text's (`r = withdraw(30)` calls withdraw). */
+function calledOperation(message: Message): string | undefined {
+  if (message.operation !== undefined) return message.operation
+  return /^\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*=\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(|$)/.exec(message.text)?.[1]
 }
 
-const byModel = new WeakMap<Model, ConstraintCheck[]>()
+/** The parts of a list split at its commas that stand outside brackets and quotes. */
+function splitTopLevel(text: string, separator: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let quote: string | undefined
+  let from = 0
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at]!
+    if (quote) {
+      if (char === quote) quote = undefined
+      continue
+    }
+    if (char === "'" || char === '"') quote = char
+    else if ('([{'.includes(char)) depth++
+    else if (')]}'.includes(char)) depth--
+    else if (char === separator && depth === 0) {
+      parts.push(text.slice(from, at))
+      from = at + 1
+    }
+  }
+  parts.push(text.slice(from))
+  return parts
+}
+
+/** The arguments of a call as UML writes a message (`withdraw(30)`, `withdraw(amount = 30)`), bound to the parameters; `-` or none says nothing. */
+function argumentsOf(message: Message, parameters: readonly OclVariable[]): Record<string, OclValue> {
+  const inside = /\((.*)\)\s*$/s.exec(message.text)?.[1]
+  const said = inside === undefined || inside.trim() === '' ? [] : splitTopLevel(inside, ',').map((part) => part.trim())
+  const named = new Map<string, string>()
+  const positional: string[] = []
+  for (const part of said) {
+    const pair = /^([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*(.*)$/s.exec(part)
+    if (pair) named.set(pair[1]!, pair[2]!.trim())
+    else positional.push(part)
+  }
+  return Object.fromEntries(
+    parameters.map((parameter, at) => {
+      const value = named.get(parameter.name) ?? positional[at]
+      return [parameter.name, value === undefined || value === '-' || value === '' ? new OclInvalid(`the call does not say ${parameter.name}`) : literalValue(value, parameter.type)]
+    }),
+  )
+}
+
+/** What a reply says its call returns: after its colon (`withdraw: 70`, UML's reply message), or the reply alone when it is a literal (`70`). */
+function replyValue(reply: Message | undefined, returnType: string | undefined): OclValue {
+  const missing = new OclInvalid('the call has no reply that says its result')
+  if (!reply) return missing
+  const parts = splitTopLevel(reply.text, ':')
+  const said = parts.length > 1 ? parts.at(-1)!.trim() : reply.text.trim()
+  if (parts.length === 1 && !/^([+-]?\d+(\.\d+)?|'.*'|".*"|true|false|null)$/s.test(said)) return missing
+  return said === '' ? missing : literalValue(said, returnType)
+}
+
+/** One call of an operation: its message, its reply, and the box it is sent to. */
+interface Call {
+  interaction: string
+  message: Message
+  reply?: Message
+}
+
+/** Every call of an operation in the interactions of the workspace, each with its reply. */
+function callsOf(ws: Workspace, operation: string): Call[] {
+  const calls: Call[] = []
+  for (const [interaction, drawn] of Object.entries(ws.interactions ?? {})) {
+    const messages = interactionMessages(drawn)
+    messages.forEach((message, at) => {
+      if ((message.kind !== 'sync' && message.kind !== 'async') || calledOperation(message) !== operation) return
+      const reply = message.kind === 'sync' ? messages.slice(at + 1).find((later) => later.kind === 'reply' && later.from === message.to && later.to === message.from) : undefined
+      calls.push({ interaction, message, ...(reply && { reply }) })
+    })
+  }
+  return calls
+}
+
+/** The parameters of an operation: as its context declares them, else as the class has them. */
+function parametersOf(declared: NonNullable<OclContext['operation']>, own: UmlOperation | undefined): readonly OclVariable[] {
+  if (declared.parameters.length > 0 || !own) return declared.parameters
+  return (own.parameters ?? []).filter((parameter) => parameter.direction !== 'out').map((parameter) => ({ name: parameter.name, ...(parameter.type !== undefined && { type: parameter.type }) }))
+}
+
+/**
+ * What the pre- and postconditions and the body of an operation say at each call of it on an
+ * object of the context; what of them is not checked, and why.
+ */
+function callResults(ws: Workspace, context: ConstraintContext, declared: OclContext, worlds: ReturnType<typeof worldsOf>): { results: ConstraintResult[]; unchecked: string[] } {
+  const clauses = declared.clauses.filter((clause): clause is CallClause => clause.kind === 'pre' || clause.kind === 'post' || clause.kind === 'body')
+  if (clauses.length === 0) return { results: [], unchecked: [] }
+  const operation = declared.operation
+  if (!operation || context.level !== 'instances') {
+    const first = clauses[0]!.kind
+    return { results: [], unchecked: [`${CLAUSE_WORDS[first]} needs its operation, context ${context.level === 'instances' ? context.name : 'Class'}::op(…)`] }
+  }
+  const qualified = `${context.name}::${operation.name}`
+  const model = ws.model
+  const box = model.objects.find((o) => o.id === context.id)
+  const own = box?.uml?.operations?.find((one) => one.name === operation.name)
+  const parameters = parametersOf(operation, own)
+  const returnType = operation.returnType ?? own?.returnType
+  const { objects, world } = worlds.instances()
+  /** Whether a box is a class of the context: it or one that specializes it. */
+  const ofContext = (receiver: ModelObject) => isClassifier(receiver.uml?.metaclass) && generalNames(model, receiver.id).has(context.name)
+  const results: ConstraintResult[] = []
+  let called = false
+  for (const call of callsOf(ws, operation.name)) {
+    const object = objects.get(call.message.to)
+    const receiver = model.objects.find((o) => o.id === call.message.to)
+    if (!(object?.isKindOf(context.name) ?? false) && !(receiver && ofContext(receiver))) continue
+    called = true
+    const where = { operation: qualified, call: { interaction: call.interaction, message: call.message.id, text: call.message.text } }
+    for (const clause of clauses) {
+      const base = { element: call.message.to, clause: clause.source, ...(clause.name !== undefined && { name: clause.name }), ...where, kind: clause.kind }
+      if (!object) {
+        results.push({ ...base, outcome: 'undecided', reason: `${receiver?.name ?? call.message.to} is a class, not an object of an object diagram` })
+        continue
+      }
+      const variables = argumentsOf(call.message, parameters)
+      if (clause.kind === 'pre') {
+        results.push({ ...base, ...outcomeOf(judge(clause, object, world, object.id, variables)) })
+        continue
+      }
+      const result = replyValue(call.reply, returnType)
+      if (clause.kind === 'post') {
+        results.push({ ...base, ...outcomeOf(judge(clause, afterCall(object), world, object.id, { ...variables, result })) })
+        continue
+      }
+      // A body: the query's value, worked out on the object as it is, is what the reply says.
+      const value = evaluateOcl(clause.expression, { self: object, world, variables })
+      if (value instanceof OclInvalid || result instanceof OclInvalid) results.push({ ...base, outcome: 'undecided', reason: (value instanceof OclInvalid ? value : (result as OclInvalid)).reason })
+      else results.push({ ...base, outcome: printOcl(value) === printOcl(result) ? 'holds' : 'breaks' })
+    }
+  }
+  return { results, unchecked: called ? [] : [`no sequence diagram calls ${qualified}`] }
+}
+
+/** The outcome of a result alone, and its reason. */
+const outcomeOf = (result: ConstraintResult) => ({ outcome: result.outcome, ...(result.reason !== undefined && { reason: result.reason }) })
+
+/**
+ * A version of a model: the same text for a model alike. What the checks read is the model and
+ * the interactions (their calls, #42), never where cards stand.
+ */
+export function modelVersion(model: Model, interactions?: Workspace['interactions']): string {
+  return JSON.stringify(interactions === undefined ? model : [model, interactions])
+}
+
+const byModel = new WeakMap<Model, { interactions: Workspace['interactions']; checks: ConstraintCheck[] }>()
 let last: { version: string; checks: ConstraintCheck[] } | undefined
 
 /**
  * Every constraint of the workspace checked: its context, and what each element it is about says
- * of each invariant and derivation; where one does not parse or has no context, that. Kept for the
- * model: asked again for it, or for one alike, the very same answer.
+ * of each invariant and derivation, each call of each pre- and postcondition; where one does not
+ * parse or has no context, that; what is not checked. Kept for the model and the interactions:
+ * asked again for them, or for ones alike, the very same answer.
  */
 export function checkConstraints(ws: Workspace): ConstraintCheck[] {
   const kept = byModel.get(ws.model)
-  if (kept) return kept
-  if (constraintsOf(ws.model).length === 0) return remember(ws.model, [])
-  const version = modelVersion(ws.model)
-  if (last?.version === version) return remember(ws.model, last.checks)
+  if (kept && kept.interactions === ws.interactions) return kept.checks
+  if (constraintsOf(ws.model).length === 0) return remember(ws, [])
+  const version = modelVersion(ws.model, ws.interactions)
+  if (last?.version === version) return remember(ws, last.checks)
   const checks = check(ws)
   last = { version, checks }
-  return remember(ws.model, checks)
+  return remember(ws, checks)
 }
 
-function remember(model: Model, checks: ConstraintCheck[]): ConstraintCheck[] {
-  byModel.set(model, checks)
+function remember(ws: Workspace, checks: ConstraintCheck[]): ConstraintCheck[] {
+  byModel.set(ws.model, { interactions: ws.interactions, checks })
   return checks
 }
 
@@ -240,4 +430,3 @@ const elementsOf = (model: Model) => {
   if (!found) elementsByModel.set(model, (found = elementWorld(model)))
   return found
 }
-

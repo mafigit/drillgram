@@ -180,6 +180,35 @@ export const RULES: Diagram = {
   relationships: [],
 }
 
+/**
+ * A pre- and a postcondition of an operation, and a constraint on an association (#42): rules of
+ * the operation and of the association, read back as they were.
+ */
+export const ACCOUNTS: Diagram = {
+  level: 'context',
+  title: 'Accounts',
+  notation: 'umlClass',
+  elements: [
+    {
+      id: 'Account',
+      kind: 'box',
+      name: 'Account',
+      uml: { metaclass: 'Class', attributes: [{ name: 'balance', type: 'Integer' }], operations: [{ name: 'withdraw', parameters: [{ name: 'amount', type: 'Integer' }], returnType: 'Integer' }] },
+    },
+    { id: 'Person', kind: 'box', name: 'Person', uml: { metaclass: 'Class' } },
+    {
+      id: 'enough',
+      kind: 'box',
+      name: 'enough',
+      shape: 'stickyNote',
+      attachedTo: 'Account',
+      uml: { metaclass: 'Constraint', specification: 'context Account::withdraw(amount : Integer) : Integer\npre enough: amount <= balance\npost: result = balance@pre - amount' },
+    },
+    { id: 'many', kind: 'box', name: 'many', shape: 'stickyNote', uml: { metaclass: 'Constraint', specification: 'inv many: self.memberEnd->exists(upper > 1)' } },
+  ],
+  relationships: [{ from: 'Person', to: 'Account', label: 'holds', uml: { metaclass: 'Association', target: { multiplicity: '*' } }, constraints: ['many'] }],
+}
+
 /** An interaction overview (J116): an interaction use and an inline interaction, each naming its interaction by its id. */
 export const OVERVIEW: Diagram = {
   level: 'context',

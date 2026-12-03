@@ -326,6 +326,12 @@ function serialize(diagram: Diagram): string {
     const comments = children.filter((child) => child.tag === 'ownedComment').length
     const nested = children.filter((child, at) => at >= comments && child.owner !== undefined).length
     owner.children = [...children.slice(0, comments + nested), node, ...children.slice(comments + nested)]
+    const named = node.ownerAttribute
+    const id = node.attributes?.['xmi:id']
+    if (named !== undefined && id !== undefined) {
+      const before = owner.attributes?.[named]
+      owner.attributes = { ...owner.attributes, [named]: before === undefined ? id : `${before} ${id}` }
+    }
   }
   for (const link of diagram.relationships) {
     const node = byId.get(context.relationshipId(link))

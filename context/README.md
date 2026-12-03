@@ -387,8 +387,18 @@ Project started 2026-11-03.
   Worked out in the worker of the hints, once per model. Our own parser on Chevrotain and our own
   evaluator (the spike of `@stekoe/ocl.js` fell short: docs/agents/uml.md). XMI writes each as a
   `uml:Constraint`, its class's `ownedRule`, its OCL an opaque expression. Agents:
-  `add_constraint`, `edit_constraint`, `delete_constraint`, `check_constraints`. Not yet:
-  running pre- and postconditions, constraints on connections.
+  `add_constraint`, `edit_constraint`, `delete_constraint`, `check_constraints`.
+- OCL constraints, the gaps of #42 (2026-12-03): pre- and postconditions (and a body) are checked
+  at each call of their operation in a sequence diagram on an object of an object diagram: the
+  object as the state before, the message's arguments as the parameters, the reply's value as
+  `result`; what reads the state after the call cannot be decided and says so, and a note whose
+  operation nothing calls says it is not checked. A constraint on a connection: "Add constraint"
+  in a line's form (`add_constraint` with `relationship_id`), a note tied to the middle of the line
+  by a dashed line, checked against the relationship (an association's member ends), gone with
+  it. The SVG and PNG say a constraint in braces; PlantUML writes it as a note (`note on link` for
+  a line). XMI writes each clause as a `uml:Constraint` whose body is the expression alone, a pre-
+  or postcondition its operation's `precondition` or `postcondition`, one on an association its
+  rule; read back so, from other tools too.
 - UML communication diagram (J112, 2026-12-02; UML 7/15, issue #32): an interaction is the
   workspace's (`Workspace.interactions`), and a view names it; "New communication diagram" beside
   a sequence diagram draws the same interaction again: its lifelines are cards, placed as any,

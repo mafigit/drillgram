@@ -3187,11 +3187,46 @@ says "Constraint: {OCL} in a note". "p1" breaks it: the hint "Object 'p1' breaks
 Class 'Person': self.age >= 0" is on its card and in the hints, of the rule set "OCL", which is on;
 nothing is refused and no error card shows. With `age = 30` there are no hints. All is kept over a
 reload. The XMI is valid (J108's check): "Person" has an `ownedRule`, a `uml:Constraint` whose
-specification is a `uml:OpaqueExpression` with the body `inv: self.age >= 0` and the language
-`OCL`. A constraint that does not parse is kept as it was typed and says `{inv: self.age >=}`; its
+specification is a `uml:OpaqueExpression` with the body `self.age >= 0` (the expression alone, as
+other tools read it, #42) and the language `OCL`. The SVG says `{inv: self.age >= 0}` on the note,
+not its name. A constraint that does not parse is kept as it was typed and says `{inv: self.age >=}`; its
 hint, on its note, says "Constraint 'inv: self.age >=' does not parse at line 1, column 17:" and what
 was expected. An agent does it all through MCP (J7): `add_constraint`, `edit_constraint`,
 `delete_constraint` and `check_constraints`.
+
+**A constraint on an association** (#42), the second test:
+
+1. Add the classes "Person" and "Order", connect them as an association `places`, `1` to `1`.
+2. Double-click the label `places`, press "Add constraint", type `inv:
+   self.memberEnd->exists(upper > 1)` and add it.
+3. Open the form of `places` again, make its target multiplicity `*`, save. Reload.
+4. Export SVG and XMI. Make the workspace "From XMI" and import that XMI there.
+
+Expected: the constraint is a note beside the line, not stuck on a card (no pin), with a dashed
+line from it to the middle of `places`. One to one breaks it: the hint "Association 'places'
+breaks an invariant of Association 'places': self.memberEnd->exists(upper > 1)" is on the line;
+with `*` there are none. All is kept over a reload. The SVG says the note in braces and has the
+dashed line; in the XMI the association has an `ownedRule` that constrains it, its body
+`self.memberEnd->exists(upper > 1)`. Imported, the note is on the line again. An agent does it with
+`add_constraint` and `relationship_id` (J7); the constraint goes with its relationship.
+
+**Pre- and postconditions at the calls of a sequence diagram** (#42), the third test:
+
+1. Add the class "Account" with `+balance: Integer` and `+withdraw(amount: Integer): Integer`, and
+   on it the constraint `context Account::withdraw(amount : Integer) : Integer`, `pre enough:
+   amount <= balance`, `post: result = balance@pre - amount` (three lines).
+2. Add the object "savings" of "Account" with `balance = 100`.
+3. Make the sequence diagram "Withdraw": the class "Clerk", the existing "savings"; the call
+   `withdraw(30)` from Clerk to savings and its reply `withdraw: 70`.
+4. Add the call `withdraw(500)` and its reply `withdraw: 0`. Open the hints.
+
+Expected: while nothing calls `withdraw`, the note has the hint "Constraint 'enough' is not
+checked: no sequence diagram calls Account::withdraw". After step 3 there are no hints: the
+precondition holds for savings as the object diagram has it with `amount = 30`, the postcondition for
+the reply's value as `result` and the object as `@pre`. After step 4 the hints are "Object 'savings'
+breaks the precondition enough of Account::withdraw at the call withdraw(500): amount <= balance"
+and "Object 'savings' breaks a postcondition of Account::withdraw at the call withdraw(500): result =
+balance@pre - amount", both on savings; nothing is refused.
 
 ## J114 A UML model from XMI
 

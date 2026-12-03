@@ -282,6 +282,8 @@ function readOwn(tree: XmiTree): XmiRead {
     const keep = kept(node)?.attributes ?? {}
     const type = xmiTypeOf(node) ?? 'Dependency'
     const technology = tree.applications.find((one) => one.ns === C4_PROFILE_URI && one.attributes.base_Element === id)?.attributes.technology
+    // The constraints on it (#42): the boxes that are constraints of it, in their order.
+    const constraints = elements.filter((one) => one.uml?.metaclass === 'Constraint' && xmiRefs(element(one.id), 'constrainedElement').includes(id)).map((one) => one.id)
     return defined({
       from: ends[1]!,
       to: ends[2]!,
@@ -290,6 +292,7 @@ function readOwn(tree: XmiTree): XmiRead {
       colour: keep.colour as Relationship['colour'],
       line: keep.line as Relationship['line'],
       uml: keep.uml === 'none' ? undefined : connectionOf(node, tree, keep.metaclass ?? READ_AS[type] ?? (type === 'InstanceSpecification' ? 'Link' : type), true),
+      constraints: nonEmpty(constraints),
     }) as Relationship
   })
 
@@ -507,6 +510,30 @@ function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
   }
   const stereotyped = (id: string) => stereotypesOf(id, tree)
   const later: (() => void)[] = []
+  // OCL constraints (J113, #42): which are in OCL, their text, what they constrain.
+  const onRelationships: { relationship: string; constraint: string }[] = []
+  const isOcl = (node: XmiElement) => {
+    const said = node.children.find((child) => child.local === 'specification')
+    const language = said && (said.children.find((child) => child.local === 'language')?.text ?? said.attributes.language)
+    return language === undefined || /^ocl$/i.test(language.trim())
+  }
+  /** A constraint's OCL: its body when that says its clauses, else the body as a clause of that kind and its name. */
+  const oclOf = (node: XmiElement, kind: string) => {
+    const body = valueText(node.children.find((child) => child.local === 'specification'), tree) ?? ''
+    const name = node.attributes.name
+    return parseOcl(body).ok ? body : `${kind}${name ? ` ${name}` : ''}: ${body}`
+  }
+  /**
+   * The relationship a constraint constrains: the one it names, or, naming none, the association
+   * whose rule it is. A transition's or a flow's guard is its guard (J105), no constraint on it.
+   */
+  const constrainedRelationship = (node: XmiElement): string | undefined => {
+    const refs = xmiRefs(node, 'constrainedElement')
+    const parent = node.local === 'ownedRule' ? node.parent : undefined
+    if (parent && node.id !== undefined && xmiRefs(parent, 'guard').includes(node.id)) return undefined
+    const target = refs.length === 1 ? tree.byId.get(refs[0]!) : refs.length === 0 && parent && ['Association', 'CommunicationPath'].includes(xmiTypeOf(parent) ?? '') ? parent : undefined
+    return target && RELATIONSHIP_METACLASSES[xmiTypeOf(target) ?? ''] ? target.id : undefined
+  }
   const visit = (node: XmiElement) => {
     // What is XMI's, and a reference to an element of another file (`href`), is no element of the model.
     if (isXmiNamespace(node.ns) || node.attributes.href !== undefined) return
@@ -545,20 +572,33 @@ function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
       boxOf.set(node, box)
       metaclassOf.set(node, metaclass)
       elements.push(box)
+    } else if (type === 'Constraint' && constrainedRelationship(node) !== undefined && isOcl(node)) {
+      // A constraint of a relationship (#42): a constraint on it, its body an invariant of its name.
+      const specification = oclOf(node, 'inv')
+      const id = idOf(node.id ?? `constraint${elements.length + 1}`)
+      elements.push(defined({ id, kind: 'box' as const, name: node.attributes.name ?? constraintName(specification), shape: 'stickyNote' as const, uml: { metaclass: 'Constraint' as const, specification } }))
+      onRelationships.push({ relationship: constrainedRelationship(node)!, constraint: id })
+      return
     } else if (type === 'Constraint' && node.local === 'ownedRule' && around && !RELATIONSHIP_METACLASSES[xmiTypeOf(node.parent!) ?? '']) {
       // A constraint of a box: in OCL (UML 10/15, J113) a constraint stuck on it, its body an
-      // invariant of its name unless it says its clauses itself; in any other language a note.
+      // invariant of its name unless it says its clauses itself; in any other language a note. A
+      // rule of an operation (#42) is its precondition, postcondition or body, as the operation
+      // names it, of that operation in the class around it.
       const on = boxOf.get(around)!
       const said = node.children.find((child) => child.local === 'specification')
       const body = valueText(said, tree) ?? ''
       const name = node.attributes.name
-      const language = said && (said.children.find((child) => child.local === 'language')?.text ?? said.attributes.language)
       const id = idOf(node.id ?? `constraint${elements.length + 1}`)
-      if (language === undefined || /^ocl$/i.test(language.trim())) {
-        const specification = parseOcl(body).ok ? body : `inv${name ? ` ${name}` : ''}: ${body}`
+      if (isOcl(node)) {
+        const owner = node.parent!
+        const ofOperation = xmiTypeOf(owner) === 'Operation'
+        const role = (['postcondition', 'bodyCondition', 'precondition'] as const).find((one) => xmiRefs(owner, one).includes(node.id ?? ''))
+        const kind = !ofOperation ? 'inv' : role === 'postcondition' ? 'post' : role === 'bodyCondition' ? 'body' : 'pre'
+        const specification = ofOperation && !parseOcl(body).ok ? `${operationContext(on.name, operation(owner, tree))}\n${oclOf(node, kind)}` : oclOf(node, kind)
         elements.push(defined({ id, kind: 'box' as const, name: name ?? constraintName(specification), shape: 'stickyNote' as const, attachedTo: on.id, inside: on.inside, uml: { metaclass: 'Constraint' as const, specification } }))
         return
       }
+      const language = said && (said.children.find((child) => child.local === 'language')?.text ?? said.attributes.language)
       elements.push(defined({ id, kind: 'box' as const, name: name ? `${name}: {${body}}` : `{${body}}`, shape: 'stickyNote' as const, attachedTo: on.id, inside: on.inside }))
       notes.add('constraint', `read as a note: not OCL but ${language}`)
       return
@@ -659,7 +699,8 @@ function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
       continue
     }
     const uml = tidyUmlConnection(connectionOf(node, tree, metaclass, false))
-    relationships.push(defined({ from: from.id, to: to.id, label: NAMELESS.includes(type!) ? undefined : node.attributes.name, uml }) as Relationship)
+    const constraints = onRelationships.filter((one) => one.relationship === node.id).map((one) => one.constraint)
+    relationships.push(defined({ from: from.id, to: to.id, label: NAMELESS.includes(type!) ? undefined : node.attributes.name, uml, constraints: nonEmpty(constraints) }) as Relationship)
   }
 
   // The partitions and interruptible regions of activities: frames.
@@ -717,4 +758,10 @@ export function readXmiDiagram(text: string, options: { interaction?: boolean } 
   const tree = treeOf(text)
   if (kept(tree.model)?.attributes.version !== undefined) return readOwn(tree)
   return readForeign(tree, options.interaction === true)
+}
+
+/** The context of an operation's rule as OCL writes it: `context Account::withdraw(amount : Integer) : Integer`. */
+function operationContext(classifier: string, operation: UmlOperation): string {
+  const parameters = (operation.parameters ?? []).map((one) => (one.type === undefined ? one.name : `${one.name} : ${one.type}`)).join(', ')
+  return `context ${classifier}::${operation.name}(${parameters})${operation.returnType === undefined ? '' : ` : ${operation.returnType}`}`
 }

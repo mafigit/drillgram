@@ -37,7 +37,7 @@ export interface OclVariable {
 /** An expression of OCL, each node with its text as written. */
 export type OclExpression = { text: string } & (
   | { node: 'literal'; value: number | string | boolean | null; type: 'Integer' | 'Real' | 'String' | 'Boolean' | 'OclVoid' | 'OclInvalid' }
-  | { node: 'variable'; name: string }
+  | { node: 'variable'; name: string; pre?: true }
   | { node: 'enum'; path: string[] }
   | { node: 'property'; source: OclExpression; name: string; pre?: true }
   | { node: 'call'; source: OclExpression; name: string; args: OclExpression[]; pre?: true }
@@ -546,7 +546,15 @@ class OclParser extends EmbeddedActionsParser {
       {
         ALT: () => {
           const path = this.SUBRULE(this.pathName)
-          return this.ACTION(() => (path.length === 1 ? { node: 'variable' as const, name: path[0]!, text: this.span(start) } : { node: 'enum' as const, path, text: this.span(start) }))
+          // A name of self's in the state before the operation ran: `balance@pre` (a postcondition, #42).
+          const pre = this.OPTION(() => {
+            this.CONSUME(At)
+            this.CONSUME(Pre)
+            return true as const
+          })
+          return this.ACTION(() =>
+            path.length === 1 ? { node: 'variable' as const, name: path[0]!, ...(pre && { pre }), text: this.span(start) } : { node: 'enum' as const, path, text: this.span(start) },
+          )
         },
       },
     ])

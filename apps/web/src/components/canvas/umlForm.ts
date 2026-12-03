@@ -165,10 +165,10 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
     // The interaction an interaction overview's node names (J116), on such a node only.
     ...(elementHas(form.metaclass, 'interaction') && form.interaction?.trim() && { interaction: form.interaction.trim() }),
   }
-  // A constraint (UML 10/15) keeps its OCL as typed, its lines too.
+  // A constraint (UML 10/15) keeps its OCL as typed, its lines too, and the connection it constrains (#42).
   if (form.metaclass === 'Constraint') {
     const specification = form.specification?.trim()
-    return { metaclass: form.metaclass, stereotypes, ...(specification && { specification }) }
+    return { metaclass: form.metaclass, stereotypes, ...(specification && { specification }), ...(before?.connection !== undefined && { connection: before.connection }) }
   }
   // An object (J110) keeps the class it is an instance of and its slots, each as typed.
   if (isInstance(form.metaclass)) {

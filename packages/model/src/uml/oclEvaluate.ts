@@ -50,6 +50,11 @@ export interface OclObject {
   property(name: string): OclValue | undefined
   /** Whether it is of that type or one that specializes it. */
   isKindOf(type: string): boolean
+  /**
+   * Of an object after a call (#42, `afterCall`): the object as it was before, which `@pre` reads.
+   * Absent on any other: there `@pre` cannot be worked out.
+   */
+  readonly before?: OclObject
 }
 
 export type OclValue = number | string | boolean | null | OclInvalid | OclCollection | OclTuple | OclEnumLiteral | OclType | OclObject
@@ -178,12 +183,13 @@ function evaluate(expression: OclExpression, frame: Frame, world: OclWorld): Ocl
     case 'literal':
       return expression.type === 'OclInvalid' ? invalid('it says invalid') : expression.value
     case 'variable':
-      return lookUp(expression.name, frame, world)
+      return expression.pre ? lookUpBefore(expression, frame) : lookUp(expression.name, frame, world)
     case 'enum':
       return new OclEnumLiteral(expression.path.slice(0, -1).join('::'), expression.path.at(-1)!)
     case 'property': {
-      if (expression.pre) return invalid(`${expression.text}: @pre needs the operation to run`)
-      return property(recur(expression.source), expression.name, expression.source)
+      const source = recur(expression.source)
+      if (!expression.pre) return property(source, expression.name, expression.source)
+      return isObject(source) && source.before ? afterCallValue(property(source.before, expression.name, expression.source)) : invalid(`${expression.text}: @pre needs the operation to run`)
     }
     case 'call': {
       if (expression.pre) return invalid(`${expression.text}: @pre needs the operation to run`)
@@ -617,4 +623,40 @@ export function oclTruth(value: OclValue): { truth: boolean } | { truth: 'undeci
   if (value === null) return { truth: 'undecided', reason: 'it has no value' }
   if (value instanceof OclInvalid) return { truth: 'undecided', reason: value.reason }
   return { truth: 'undecided', reason: `it is no Boolean but ${printOcl(value)}` }
+}
+
+/**
+ * An object as a postcondition sees it after a call (#42): the model has no state after the call,
+ * so what it reads of its properties cannot be worked out; `@pre` reads the object as it was.
+ */
+export function afterCall(object: OclObject): OclObject {
+  if (object.before) return object
+  return {
+    type: object.type,
+    id: object.id,
+    before: object,
+    property: (name) => (object.property(name) === undefined ? undefined : invalid(`${name} after the call is not in the model`)),
+    isKindOf: (type) => object.isKindOf(type),
+  }
+}
+
+/** A value read with `@pre`: what it holds are the objects after the call again, which later steps read. */
+function afterCallValue(value: OclValue): OclValue {
+  if (isObject(value)) return afterCall(value)
+  if (value instanceof OclCollection) return new OclCollection(value.kind, value.items.map(afterCallValue))
+  return value
+}
+
+/** `name@pre`: a variable as it is (a parameter does not change), else a property of the implicit object before the call. */
+function lookUpBefore(expression: Extract<OclExpression, { node: 'variable' }>, frame: Frame): OclValue {
+  const { name } = expression
+  if (Object.hasOwn(frame.variables, name)) return frame.variables[name]!
+  for (const implicit of frame.implicit) {
+    if (!isObject(implicit)) continue
+    if (implicit.before) {
+      const value = implicit.before.property(name)
+      if (value !== undefined) return afterCallValue(value)
+    } else if (implicit.property(name) !== undefined) return invalid(`${expression.text}: @pre needs the operation to run`)
+  }
+  return invalid(`there is no variable, property or type ${name}`)
 }

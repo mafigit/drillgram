@@ -16,7 +16,7 @@ import {
 import { readXmiDiagram } from '../../xmiReadEntry'
 import type { Diagram, DiagramElement, ElementKind, InteractionFragment, Relationship, UmlElement, UmlElementPart } from '../../index'
 import { CONTRACT_DIAGRAMS, runDiagramFormatContract } from '../contract'
-import { CHECKOUT, MACHINE, ORDERS, OVERVIEW, PAYING, PLATFORM, RULES, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'
+import { ACCOUNTS, CHECKOUT, MACHINE, ORDERS, OVERVIEW, PAYING, PLATFORM, RULES, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'
 import { readXmi, xmiProblems } from '../../uml/testing/xmiSchema'
 import { CAMEO_XMI, EA_XMI, PAPYRUS_XMI } from '../../uml/testing/xmiFlavours'
 
@@ -68,7 +68,7 @@ describe('XMI read back', () => {
   })
 
   it('gives back each diagram it wrote, of every slice, as it was', () => {
-    for (const diagram of [SHOP, CHECKOUT, MACHINE, SHIPPING, PAYING, ORDERS, PLATFORM, SALES, RULES, OVERVIEW, TIMED, ...CONTRACT_DIAGRAMS]) {
+    for (const diagram of [SHOP, CHECKOUT, MACHINE, SHIPPING, PAYING, ORDERS, PLATFORM, SALES, RULES, ACCOUNTS, OVERVIEW, TIMED, ...CONTRACT_DIAGRAMS]) {
       expect(roundTrip(diagram), diagram.title ?? diagram.level).toEqual(diagram)
     }
   })

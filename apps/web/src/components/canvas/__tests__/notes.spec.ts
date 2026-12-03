@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import fc from 'fast-check'
-import { clearOfCards, noteTarget, tether } from '../notes'
+import { clearOfCards, noteTarget, tether, tetherToLine } from '../notes'
 
 describe('noteTarget', () => {
   const shop = { id: 'Shop', x: 0, y: 0, width: 220, height: 120 }
@@ -82,5 +82,17 @@ describe('clearOfCards', () => {
         }
       }),
     )
+  })
+})
+
+describe('tetherToLine', () => {
+  const note = { x: 300, y: 0, width: 160, height: 160 }
+
+  it('runs from the border of a constraint note to the middle of the line it constrains (#42), a dot there', () => {
+    expect(tetherToLine(note, { x: 100, y: 80 })).toEqual({ from: { x: 300, y: 80 }, to: { x: 100, y: 80 } })
+  })
+
+  it('is none while that middle is under the note', () => {
+    expect(tetherToLine(note, { x: 380, y: 80 })).toBeUndefined()
   })
 })

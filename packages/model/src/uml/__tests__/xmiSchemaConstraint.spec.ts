@@ -35,3 +35,27 @@ describe('the check of a constraint in XMI', () => {
     expect(broken('<ownedRule xmi:type="uml:Constraint"', '<ownedRule xmi:type="uml:Comment"')).toContain('packagedElement P: ownedRule must be a Constraint, not a Comment')
   })
 })
+
+describe("the check of an operation's rules", () => {
+  const RULED = `<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20161101">
+  <uml:Model xmi:id="m" name="Bank">
+    <packagedElement xmi:type="uml:Class" xmi:id="A" name="Account">
+      <ownedOperation xmi:type="uml:Operation" xmi:id="A.w" name="withdraw" precondition="A.w.pre" postcondition="A.w.post">
+        <ownedRule xmi:type="uml:Constraint" xmi:id="A.w.pre" constrainedElement="A.w">
+          <specification xmi:type="uml:OpaqueExpression" xmi:id="A.w.pre.s"><body>amount &gt; 0</body><language>OCL</language></specification>
+        </ownedRule>
+        <ownedRule xmi:type="uml:Constraint" xmi:id="A.w.post" constrainedElement="A.w">
+          <specification xmi:type="uml:OpaqueExpression" xmi:id="A.w.post.s"><body>result &gt;= 0</body><language>OCL</language></specification>
+        </ownedRule>
+      </ownedOperation>
+    </packagedElement>
+  </uml:Model>
+</xmi:XMI>
+`
+
+  it('passes a pre- and a postcondition the operation owns, and finds one that is no constraint', () => {
+    expect(xmiProblems(RULED)).toEqual([])
+    expect(xmiProblems(RULED.replace('precondition="A.w.pre"', 'precondition="A"'))).toContain('ownedOperation A.w: precondition must be a Constraint, not a Class (A)')
+  })
+})

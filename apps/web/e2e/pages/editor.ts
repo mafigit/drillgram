@@ -878,6 +878,19 @@ export class DiagramEditor {
     await this.relationship(label).getByText(label).dblclick({ force: true })
   }
 
+  /**
+   * An OCL constraint on a relationship (#42): "Add constraint" in the form of the line, then the
+   * OCL under "Constraint", added.
+   */
+  async addConstraintOnRelationship(label: string, specification: string): Promise<void> {
+    await this.dblclickLabel(label)
+    await this.page.getByRole('button', { name: 'Add constraint' }).click()
+    const form = this.page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Constraint' }).fill(specification)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(form).toHaveCount(0)
+  }
+
   /** Open a connector's label with a double-click on it, and give it another one. */
   async relabel(label: string, to: string, technology?: string): Promise<void> {
     await this.dblclickLabel(label)

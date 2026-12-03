@@ -6,7 +6,11 @@ import { readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xm
 // A constraint is a note on its element, `{inv: self.age >= 0}`; one an object breaks is a hint on
 // that object, never a refused edit. One that does not parse says where.
 
-const BROKEN = "Object 'p1' breaks an invariant of Class 'Person': self.age >= 0"
+/** What the notes of constraints say in an SVG: their lines (in XML, wrapped to the note), one after the other. */
+// Wrapped to the note's width, a line may break inside a word: compared without spaces.
+const constraintSaid = (svg: string) => [...svg.matchAll(/<text [^>]*xml:space="preserve"[^>]*>([^<]*)<\/text>/g)].map((line) => line[1]).join(' ')
+
+const BROKEN ="Object 'p1' breaks an invariant of Class 'Person': self.age >= 0"
 const UNPARSED = /^Constraint 'inv: self\.age >=' does not parse at line 1, column 17: /
 
 test('J113 An invariant on a class: an object that breaks it gets a hint, fixing its slot clears it, and one that does not parse says where', async ({ editor, page, consoleErrors }) => {
@@ -55,7 +59,8 @@ test('J113 An invariant on a class: an object that breaks it gets a hint, fixing
   await expect(editor.element('inv: self.age >= 0').getByTestId('constraint-text')).toHaveText('{inv: self.age >= 0}')
   await expect(editor.hintCount).toHaveAccessibleName('No hints')
 
-  // Written to XMI: an owned rule of the class, its OCL an opaque expression.
+  // Written to XMI: an owned rule of the class, its OCL an opaque expression, the body the
+  // expression alone, as other tools read it (#42).
   const xmi = await readFile(await (await editor.exportAs('XMI')).path(), 'utf8')
   expect(xmiProblems(xmi)).toEqual([])
   const person = [...readXmi(xmi).byId.values()].find((element) => element.attributes.name === 'Person' && element.attributes['xmi:type'] === 'uml:Class')!
@@ -63,7 +68,11 @@ test('J113 An invariant on a class: an object that breaks it gets a hint, fixing
   expect(rule?.attributes['xmi:type']).toBe('uml:Constraint')
   const specification = rule!.children.find((child) => child.local === 'specification')!
   expect(specification.attributes['xmi:type']).toBe('uml:OpaqueExpression')
-  expect(specification.children.map((child) => [child.local, child.text])).toEqual([['body', 'inv: self.age >= 0'], ['language', 'OCL']])
+  expect(specification.children.map((child) => [child.local, child.text])).toEqual([['body', 'self.age >= 0'], ['language', 'OCL']])
+
+  // The picture says the constraint in braces, as the canvas does, not its name (#42).
+  const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+  expect(constraintSaid(svg).replace(/\s/g, '')).toBe('{inv:self.age&gt;=0}')
 
   // Saved as it was typed when it does not parse: the hint on the note says where it fails.
   await editor.openEditForm('inv: self.age >= 0')
@@ -74,5 +83,98 @@ test('J113 An invariant on a class: an object that breaks it gets a hint, fixing
   await expect(editor.hintMark('inv: self.age >=')).toHaveAccessibleName(new RegExp(`^Hint: ${UNPARSED.source.slice(1)}`))
   await editor.openHints()
   await expect(editor.hints).toHaveText([UNPARSED])
+  expect(consoleErrors).toEqual([])
+})
+
+const MANY = 'inv: self.memberEnd->exists(upper > 1)'
+const ONE_TO_ONE = "Association 'places' breaks an invariant of Association 'places': self.memberEnd->exists(upper > 1)"
+
+test('J113 A constraint on an association: a note tied to the line, checked against it, in braces in the picture, the rule of the association in XMI and read back', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addClass('Person')
+  await editor.addClass('Order')
+  await editor.connectAs('Person', 'Order', 'Association', { source: '1', target: '1', label: 'places' })
+
+  // "Add constraint" in the form of the line: a note beside it, a dashed line from it to the line.
+  await editor.addConstraintOnRelationship('places', MANY)
+  await expect(editor.element(MANY).getByTestId('constraint-text')).toHaveText(`{${MANY}}`)
+  await expect(editor.tethers).toHaveCount(1)
+  await expect(editor.pinOf(MANY)).toHaveCount(0)
+
+  // One to one breaks it: the hint is on the line. Many orders hold it.
+  await expect(editor.relationship('places').getByRole('button', { name: `Hint: ${ONE_TO_ONE}` })).toBeVisible()
+  await expect(editor.hintCount).toHaveAccessibleName('1 hint')
+  await expect(editor.errors).toHaveCount(0)
+  await editor.openRelationshipForm('places')
+  await page.getByRole('textbox', { name: 'Target multiplicity' }).fill('*')
+  await page.getByRole('textbox', { name: 'Relationship label' }).press('Enter')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+
+  // Kept over a reload.
+  await editor.waitUntilSaved()
+  await page.reload()
+  await expect(editor.element(MANY).getByTestId('constraint-text')).toHaveText(`{${MANY}}`)
+  await expect(editor.tethers).toHaveCount(1)
+
+  // The picture: the note in braces, the dashed line to the line.
+  const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+  expect(constraintSaid(svg).replace(/\s/g, '')).toBe('{inv:self.memberEnd-&gt;exists(upper&gt;1)}')
+  expect(svg).toContain('data-tether=""')
+
+  // XMI: the rule of the association, which it constrains, the expression alone.
+  const xmi = await readFile(await (await editor.exportAs('XMI')).path(), 'utf8')
+  expect(xmiProblems(xmi)).toEqual([])
+  const association = [...readXmi(xmi).byId.values()].find((element) => element.attributes['xmi:type'] === 'uml:Association')!
+  const rule = association.children.find((child) => child.local === 'ownedRule')!
+  expect(rule.attributes).toMatchObject({ 'xmi:type': 'uml:Constraint', constrainedElement: association.attributes['xmi:id'] })
+  const body = rule.children.find((child) => child.local === 'specification')!.children.find((child) => child.local === 'body')
+  expect(body?.text).toBe('self.memberEnd->exists(upper > 1)')
+
+  // Read back into a workspace of its own: on the line again.
+  await editor.newWorkspace('From XMI')
+  const report = await editor.importXmi(xmi)
+  await report.getByRole('button', { name: 'Close' }).click()
+  await expect(editor.element(MANY).getByTestId('constraint-text')).toHaveText(`{${MANY}}`)
+  await expect(editor.tethers).toHaveCount(1)
+  expect(consoleErrors).toEqual([])
+})
+
+const WITHDRAW = 'context Account::withdraw(amount : Integer) : Integer\npre enough: amount <= balance\npost: result = balance@pre - amount'
+const UNCHECKED = "Constraint 'enough' is not checked: no sequence diagram calls Account::withdraw"
+const PRE_BROKEN = "Object 'savings' breaks the precondition enough of Account::withdraw at the call withdraw(500): amount <= balance"
+const POST_BROKEN = "Object 'savings' breaks a postcondition of Account::withdraw at the call withdraw(500): result = balance@pre - amount"
+
+test('J113 Pre- and postconditions run at the calls of a sequence diagram: what the object cannot pay and a wrong reply are hints; unchecked, the note says so', async ({ editor, page, consoleErrors, browserName }) => {
+  test.slow(browserName === 'webkit', 'A class, an object and a sequence diagram built by hand: long in WebKit on a CI runner.')
+  await editor.open()
+  await editor.addClass('Account', { attributes: ['+balance: Integer'], operations: ['+withdraw(amount: Integer): Integer'] })
+  await editor.cardAction('Account', 'Add constraint')
+  const form = page.getByRole('form', { name: 'New box' })
+  await form.getByRole('textbox', { name: 'Constraint' }).fill(WITHDRAW)
+  await form.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(editor.element('enough').getByTestId('constraint-text')).toContainText('pre enough: amount <= balance')
+
+  // Nothing calls withdraw: not checked, and the note says so.
+  await expect(editor.hintMark('enough')).toHaveAccessibleName(`Hint: ${UNCHECKED}`)
+  await editor.addObjectOf('savings', 'Account', { balance: '100' })
+
+  // A call the object can pay, its reply right: nothing to say.
+  await editor.newSequenceDiagram('Withdraw')
+  // The caller a class of UML, as the callee: a C4 person would bring C4's hints along.
+  await editor.addClass('Clerk')
+  await editor.addExisting('savings')
+  await editor.addMessage('Clerk', 'savings', 'Synchronous call', 'withdraw(30)')
+  await editor.addMessage('savings', 'Clerk', 'Reply', 'withdraw: 70')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+
+  // One it cannot pay, and a reply that says otherwise than the postcondition: a hint for each, on the object.
+  await editor.addMessage('Clerk', 'savings', 'Synchronous call', 'withdraw(500)')
+  await editor.addMessage('savings', 'Clerk', 'Reply', 'withdraw: 0')
+  await expect(editor.hintCount).toHaveAccessibleName('2 hints')
+  await expect(editor.errors).toHaveCount(0)
+  await editor.openHints()
+  await expect(editor.hints).toHaveText([PRE_BROKEN, POST_BROKEN])
+  await page.keyboard.press('Escape')
+  await expect(editor.hintMark('savings')).toHaveAccessibleName(/^2 hints: /)
   expect(consoleErrors).toEqual([])
 })

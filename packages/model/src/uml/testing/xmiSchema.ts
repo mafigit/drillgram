@@ -218,7 +218,16 @@ export const METACLASSES: Record<string, Metaclass> = {
     abstract: true,
     properties: { isAbstract: { kind: 'boolean' }, ownedParameter: { kind: 'part', type: 'Parameter', many: true } },
   },
-  Operation: { general: ['BehavioralFeature'], properties: { isQuery: { kind: 'boolean' } } },
+  // An operation's pre- and postconditions and body are its rules (UML 10/15, #42): constraints it owns.
+  Operation: {
+    general: ['BehavioralFeature'],
+    properties: {
+      isQuery: { kind: 'boolean' },
+      precondition: { kind: 'ref', type: 'Constraint', many: true },
+      postcondition: { kind: 'ref', type: 'Constraint', many: true },
+      bodyCondition: { kind: 'ref', type: 'Constraint' },
+    },
+  },
   Parameter: {
     general: ['TypedElement', 'MultiplicityElement'],
     properties: {

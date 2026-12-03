@@ -1,6 +1,6 @@
 import { readWorkspaceFile, WorkspaceFileError, workspaceFileName, writeWorkspaceFile } from '@drillgram/model'
 import type { LogEntry } from '@drillgram/model'
-import { sentAgain } from './browserServer'
+import { heldAlready } from './browserServer'
 import type { Answer } from './browserServer'
 
 // The server, in a folder of the device (J71): the app built without a server keeps its
@@ -256,15 +256,21 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
   const append = (id: string, body: unknown) =>
     withFile(id, async (file, kept) => {
       const { after, entries } = body as { after: number; entries: LogEntry[] }
+      let rest = entries
       if (head(kept) !== after) {
-        // Sent again: taken, and answered as the first time (the entry numbered `start` is the "cleared" one).
-        const held = entries.map((_, at) => (after + at >= kept.start ? kept.ids[after + at - kept.start] : undefined))
-        if (sentAgain(held, entries)) return { status: 200, data: { head: after + entries.length } }
-        return { status: 409, data: { error: 'The log has entries you have not seen.', head: head(kept) } }
+        // Sent again: what the file holds is taken, the rest appended, and the answer is as the
+        // first time. The ids of the entries after `after`, up to as many as were sent; the
+        // entry numbered `start` is the "cleared" one.
+        const seqs = Array.from({ length: Math.max(0, Math.min(entries.length, head(kept) - after)) }, (_, at) => after + 1 + at)
+        const held = heldAlready(seqs.map((seq) => (seq > kept.start ? kept.ids[seq - kept.start - 1] : undefined)), entries)
+        if (held === 0) return { status: 409, data: { error: 'The log has entries you have not seen.', head: head(kept) } }
+        rest = entries.slice(held)
       }
-      const all = [...file.entries, ...entries]
-      await writeFile(id, file.name, all)
-      await count({ ...kept, ids: all.map((entry) => entry.id ?? '') }, id)
+      if (rest.length > 0) {
+        const all = [...file.entries, ...rest]
+        await writeFile(id, file.name, all)
+        await count({ ...kept, ids: all.map((entry) => entry.id ?? '') }, id)
+      }
       return { status: 200, data: { head: after + entries.length } }
     })
 

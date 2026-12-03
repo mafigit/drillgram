@@ -1377,9 +1377,9 @@ export class DiagramEditor {
 
   /**
    * Wait until the server has every change of this browser: its outbox (lib/outbox.ts) is empty.
-   * A reload before then sends again what was on its way. The server takes what it holds already
-   * (J60); but with later changes waiting behind it, it holds only some of what comes, and
-   * refuses (409): the app copes, the browser's console notes it.
+   * A reload does not need it: it sends again what was on its way, with what waited behind it,
+   * and the server takes what it holds already and appends the rest without a word (J60). Wait
+   * when a step needs the server to have it: another browser reads it, or a request is played.
    */
   async waitUntilSaved(): Promise<void> {
     await expect.poll(() => this.page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('drillgram.outbox.')))).toEqual([])

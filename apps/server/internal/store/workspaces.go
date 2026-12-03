@@ -169,63 +169,81 @@ func (s *Store) Log(ctx context.Context, workspaceID string, after int64) (head 
 
 // Append adds entries to a workspace's log, after the entry numbered after. It gives the new
 // head. When the log has newer entries than that, it gives ErrStale with the log's head, unless
-// the entries are ones it holds already right after after: sent again, because the answer to
-// them got lost (a reload). Those it takes without adding them twice, and gives the head right
-// after them, as the first time: the sender then learns of what came since, as ever.
+// it holds the first of the entries already right after after, and nothing beyond those it
+// holds: sent again, because the answer to them got lost (a reload), maybe with more that
+// waited behind them. Those it holds it takes without adding them twice, the rest it appends,
+// and it gives the head right after all of them, as the first time: the sender then learns of
+// what came since, as ever.
 func (s *Store) Append(ctx context.Context, workspaceID, userID string, after int64, entries []json.RawMessage) (int64, error) {
 	var head int64
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The row of the workspace is the lock: appends to one log come one after the other.
 		err := tx.QueryRow(ctx, "UPDATE workspaces SET head = head + $3 WHERE id = $1 AND head = $2 RETURNING head", workspaceID, after, len(entries)).Scan(&head)
+		from, rest := after, entries
 		if errors.Is(err, pgx.ErrNoRows) {
-			if err := tx.QueryRow(ctx, "SELECT head FROM workspaces WHERE id = $1", workspaceID).Scan(&head); err != nil {
+			// Locked as well: what the log holds stays so until the rest is appended.
+			if err := tx.QueryRow(ctx, "SELECT head FROM workspaces WHERE id = $1 FOR UPDATE", workspaceID).Scan(&head); err != nil {
 				return notFound(err)
 			}
-			again, err := heldAfter(ctx, tx, workspaceID, after, entries)
+			held, err := heldAfter(ctx, tx, workspaceID, after, head, entries)
 			if err != nil {
 				return err
 			}
-			if !again {
+			if held == 0 {
 				return ErrStale
 			}
+			from, rest = after+held, entries[held:]
 			head = after + int64(len(entries))
-			return nil
-		}
-		if err != nil {
+			if len(rest) == 0 {
+				return nil
+			}
+			// The log holds nothing beyond the ones it has (from is its head): the rest goes on from there.
+			if _, err := tx.Exec(ctx, "UPDATE workspaces SET head = $2 WHERE id = $1", workspaceID, head); err != nil {
+				return err
+			}
+		} else if err != nil {
 			return err
 		}
 		batch := &pgx.Batch{}
-		for i, entry := range entries {
+		for i, entry := range rest {
 			// A string, not []byte: without prepared statements (a pooler in transaction mode)
 			// pgx sends []byte as bytea, which jsonb refuses.
-			batch.Queue("INSERT INTO workspace_log (workspace_id, seq, user_id, entry) VALUES ($1, $2, $3, $4)", workspaceID, after+int64(i)+1, userID, string(entry))
+			batch.Queue("INSERT INTO workspace_log (workspace_id, seq, user_id, entry) VALUES ($1, $2, $3, $4)", workspaceID, from+int64(i)+1, userID, string(entry))
 		}
 		return tx.SendBatch(ctx, batch).Close()
 	})
 	return head, err
 }
 
-// heldAfter says whether the log holds the entries right after the entry numbered after, in
-// that order, by their ids: the one thing of an entry the server reads. An entry without an id
-// is never one sent again; nobody can tell it is the same.
-func heldAfter(ctx context.Context, tx pgx.Tx, workspaceID string, after int64, entries []json.RawMessage) (bool, error) {
-	rows, err := tx.Query(ctx, "SELECT CASE WHEN jsonb_typeof(entry->'id') = 'string' THEN entry->>'id' END FROM workspace_log WHERE workspace_id = $1 AND seq > $2 AND seq <= $3 ORDER BY seq", workspaceID, after, after+int64(len(entries)))
+// heldAfter says how many of the entries the log holds already right after the entry numbered
+// after, by their ids, the one thing of an entry the server reads: its entries after that one,
+// all of them (up to head) or as many as were sent, must be the first of the entries, in that
+// order. 0: none, or not those. An entry without an id is never one sent again; nobody can tell
+// it is the same. The browser's database and a folder say the same (`heldAlready` in the web
+// app's browserServer.ts).
+func heldAfter(ctx context.Context, tx pgx.Tx, workspaceID string, after, head int64, entries []json.RawMessage) (int64, error) {
+	count := min(int64(len(entries)), head-after)
+	if count <= 0 {
+		return 0, nil
+	}
+	rows, err := tx.Query(ctx, "SELECT CASE WHEN jsonb_typeof(entry->'id') = 'string' THEN entry->>'id' END FROM workspace_log WHERE workspace_id = $1 AND seq > $2 AND seq <= $3 ORDER BY seq", workspaceID, after, after+count)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	held, err := pgx.CollectRows(rows, pgx.RowTo[*string])
-	if err != nil || len(held) != len(entries) {
-		return false, err
+	// Fewer: a "Start over" took them, and its entry has no id.
+	if err != nil || int64(len(held)) != count {
+		return 0, err
 	}
-	for i, entry := range entries {
+	for i, id := range held {
 		var sent struct {
 			ID *string `json:"id"`
 		}
-		if json.Unmarshal(entry, &sent) != nil || sent.ID == nil || held[i] == nil || *held[i] != *sent.ID {
-			return false, nil
+		if json.Unmarshal(entries[i], &sent) != nil || sent.ID == nil || id == nil || *id != *sent.ID {
+			return 0, nil
 		}
 	}
-	return true, nil
+	return count, nil
 }
 
 // ClearLog deletes every entry of a workspace's log and puts one in their place that says so.

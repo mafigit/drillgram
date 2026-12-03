@@ -43,13 +43,17 @@ const idOf = (entry: unknown) => {
 }
 
 /**
- * Entries sent again, because the answer to them got lost (a reload): `held` are the ids of
- * the log's entries right after the one the sender named, in order, and the entries are those,
- * by their ids. An entry without one is never sent again: nobody can tell it is the same.
- * The server says the same (internal/store/workspaces.go).
+ * How many of the entries the log holds already: sent again, because the answer to them got
+ * lost (a reload), maybe with more that waited behind them. `held` are the ids of the log's
+ * entries right after the one the sender named, in order: all of them, or as many as were
+ * sent. They must be the first of the entries, by their ids; then the log holds nothing beyond
+ * the ones it shares with the sender, or holds them all. 0: none, or not those. An entry
+ * without an id is never sent again: nobody can tell it is the same. The server says the same
+ * (internal/store/workspaces.go).
  */
-export function sentAgain(held: readonly (string | undefined)[], entries: readonly unknown[]): boolean {
-  return held.length === entries.length && entries.every((entry, at) => idOf(entry) !== undefined && idOf(entry) === held[at])
+export function heldAlready(held: readonly (string | undefined)[], entries: readonly unknown[]): number {
+  const same = held.length <= entries.length && held.every((id, at) => id !== undefined && idOf(entries[at]) === id)
+  return same ? held.length : 0
 }
 
 function got<T>(request: IDBRequest<T>): Promise<T> {
@@ -174,18 +178,20 @@ export function browserServer(
   async function append(id: string, body: unknown): Promise<Answer> {
     const { after, entries } = body as { after: number; entries: unknown[] }
     const answer = await withWorkspace('readwrite', id, async (workspace, workspaces, log) => {
+      let rest = entries
       if (workspace.head !== after) {
-        // Sent again: taken, and answered as the first time. The sender learns of what came since as ever.
+        // Sent again: what the log holds is taken, the rest appended, and the answer is as the
+        // first time. The sender learns of what came since as ever.
         const next = (await got(log.getAll(entriesAfter(id, after), entries.length))) as { seq: number; entry: unknown }[]
-        if (sentAgain(next.map(({ seq, entry }, at) => (seq === after + 1 + at ? idOf(entry) : undefined)), entries)) {
-          return { status: 200, data: { head: after + entries.length } }
-        }
+        const held = heldAlready(next.map(({ seq, entry }, at) => (seq === after + 1 + at ? idOf(entry) : undefined)), entries)
         // The sender reads what it missed and decides what to do with its own.
-        return { status: 409, data: { error: 'The log has entries you have not seen.', head: workspace.head } }
+        if (held === 0) return { status: 409, data: { error: 'The log has entries you have not seen.', head: workspace.head } }
+        rest = entries.slice(held)
       }
-      entries.forEach((entry, i) => log.add({ workspace: id, seq: after + i + 1, entry }))
+      // After the head: with entries sent again, the log holds nothing beyond the ones it has.
+      rest.forEach((entry, i) => log.add({ workspace: id, seq: workspace.head + i + 1, entry }))
       const head = after + entries.length
-      workspaces.put({ ...workspace, head })
+      if (rest.length > 0) workspaces.put({ ...workspace, head })
       return { status: 200, data: { head } }
     })
     if (answer.status === 200 && !kept) {

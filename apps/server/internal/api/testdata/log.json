@@ -33,11 +33,36 @@
       ]
     },
     {
-      "name": "entries sent again are refused when the log holds only some of them, other ones, or them in another order",
+      "name": "entries sent again with more behind them: the ones the log holds are taken, the rest appended, all of it once",
+      "steps": [
+        { "append": ["a"], "after": 0, "status": 200, "head": 1 },
+        { "append": ["b"], "after": 1, "status": 200, "head": 2 },
+        { "append": ["b", "c"], "after": 1, "status": 200, "head": 3 },
+        { "read": { "head": 3, "ids": ["a", "b", "c"] } },
+        { "append": ["b", "c", "d", "e"], "after": 1, "status": 200, "head": 5 },
+        { "append": ["a", "b", "c", "d", "e", "f"], "after": 0, "status": 200, "head": 6 },
+        { "append": ["g"], "after": 6, "status": 200, "head": 7 },
+        { "read": { "head": 7, "ids": ["a", "b", "c", "d", "e", "f", "g"] } }
+      ]
+    },
+    {
+      "name": "entries sent again with more behind them are refused when the log holds other ones, them in another order, or something else after them",
       "steps": [
         { "append": ["a", "b"], "after": 0, "status": 200, "head": 2 },
-        { "append": ["a", "b", "c"], "after": 0, "status": 409, "head": 2 },
-        { "append": ["b", "c"], "after": 1, "status": 409, "head": 2 },
+        { "append": ["x"], "after": 2, "status": 200, "head": 3 },
+        { "append": ["b", "c"], "after": 1, "status": 409, "head": 3 },
+        { "append": ["a", "b", "c"], "after": 0, "status": 409, "head": 3 },
+        { "append": ["a", "c", "x", "d"], "after": 0, "status": 409, "head": 3 },
+        { "append": ["b", "a", "x", "d"], "after": 0, "status": 409, "head": 3 },
+        { "append": ["x", "d"], "after": 1, "status": 409, "head": 3 },
+        { "append": ["d", "e"], "after": 4, "status": 409, "head": 3 },
+        { "read": { "head": 3, "ids": ["a", "b", "x"] } }
+      ]
+    },
+    {
+      "name": "entries sent again are refused when the log holds other ones, or them in another order",
+      "steps": [
+        { "append": ["a", "b"], "after": 0, "status": 200, "head": 2 },
         { "append": ["b", "a"], "after": 0, "status": 409, "head": 2 },
         { "append": ["a", "x"], "after": 0, "status": 409, "head": 2 },
         { "append": ["b"], "after": 0, "status": 409, "head": 2 },
@@ -55,6 +80,19 @@
         { "append": ["c"], "after": 3, "status": 200, "head": 4 },
         { "append": ["c"], "after": 3, "status": 200, "head": 4 },
         { "read": { "head": 4, "ids": [null, "c"] } }
+      ]
+    },
+    {
+      "name": "entries sent again with more behind them after the log was cleared are refused; after the clearing they are taken",
+      "steps": [
+        { "append": ["a", "b"], "after": 0, "status": 200, "head": 2 },
+        { "clear": { "head": 3 } },
+        { "append": ["b", "c"], "after": 1, "status": 409, "head": 3 },
+        { "append": ["a", "b", "c"], "after": 0, "status": 409, "head": 3 },
+        { "append": ["c", "d"], "after": 2, "status": 409, "head": 3 },
+        { "append": ["c"], "after": 3, "status": 200, "head": 4 },
+        { "append": ["c", "d", "e"], "after": 3, "status": 200, "head": 6 },
+        { "read": { "head": 6, "ids": [null, "c", "d", "e"] } }
       ]
     }
   ]

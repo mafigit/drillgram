@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -355,4 +356,90 @@ func deref(ids []*string) []string {
 		}
 	}
 	return words
+}
+
+// Entries sent again with more behind them are an append as any other: of two that go on from
+// the same entry at once, one tab's sent again and another tab's new one, one is taken and
+// the other refused, and the log holds each entry once.
+func TestEntriesSentAgainWithMoreBehindThemRaceAsAnyAppend(t *testing.T) {
+	s := start(t)
+	ada := s.user("ada@example.org")
+	other := s.signedIn("ada@example.org", "a long enough password")
+	path := "/api/workspaces/" + workspaces(ada)[0].ID + "/log"
+	entry := func(id string) obj { return obj{"id": id, "type": "change"} }
+
+	head := 0
+	for round := range 40 {
+		lost, behind, theirs := entry(fmt.Sprintf("a%d", round)), entry(fmt.Sprintf("b%d", round)), entry(fmt.Sprintf("x%d", round))
+		// The answer to `lost` got lost: the tab sends it again with `behind`, while the other
+		// tab, which read the log since, goes on after `lost`.
+		ada.post(path, obj{"after": head, "entries": []obj{lost}}).is(http.StatusOK)
+		var again, next *reply
+		var both sync.WaitGroup
+		set := make(chan struct{})
+		both.Add(2)
+		go func() {
+			defer both.Done()
+			<-set
+			again = ada.post(path, obj{"after": head, "entries": []obj{lost, behind}})
+		}()
+		go func() {
+			defer both.Done()
+			<-set
+			next = other.post(path, obj{"after": head + 1, "entries": []obj{theirs}})
+		}()
+		close(set)
+		both.Wait()
+
+		head += 2
+		won := behind["id"]
+		switch {
+		case again.status == http.StatusOK && next.status == http.StatusConflict:
+		case again.status == http.StatusConflict && next.status == http.StatusOK:
+			won = theirs["id"]
+		default:
+			t.Fatalf("round %d: sent again %d %s, the other tab %d %s", round, again.status, again.body, next.status, next.body)
+		}
+		for _, answer := range []*reply{again, next} {
+			if answer.field("head") != float64(head) {
+				t.Fatalf("round %d: %d %s, want head %d", round, answer.status, answer.body, head)
+			}
+		}
+		var log logView
+		ada.get(path).is(http.StatusOK).into(&log)
+		var last struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(log.Entries[len(log.Entries)-1].Entry, &last); err != nil {
+			t.Fatal(err)
+		}
+		if log.Head != int64(head) || len(log.Entries) != head || last.ID != won {
+			t.Fatalf("round %d: the log is %d with %d entries, the last %s; want %d, %s", round, log.Head, len(log.Entries), last.ID, head, won)
+		}
+	}
+}
+
+// Entries without an id are never taken for ones sent again: nobody can tell they are the same.
+// A folder of the app without a server keeps no entry without one, so this is not a scenario of
+// testdata/log.json; the browser's database says the same (browserServer.spec.ts).
+func TestEntriesWithoutAnIDAreNeverTakenForOnesSentAgain(t *testing.T) {
+	s := start(t)
+	ada := s.user("ada@example.org")
+	path := "/api/workspaces/" + workspaces(ada)[0].ID + "/log"
+	plain, named := obj{"type": "change"}, obj{"id": "a", "type": "change"}
+
+	ada.post(path, obj{"after": 0, "entries": []obj{plain}}).is(http.StatusOK)
+	if got := ada.post(path, obj{"after": 0, "entries": []obj{plain, named}}).is(http.StatusConflict); got.field("head") != float64(1) {
+		t.Fatalf("the refusal says %s", got.body)
+	}
+	ada.post(path, obj{"after": 1, "entries": []obj{named}}).is(http.StatusOK)
+	// Behind entries sent again, new ones are appended as any are, with an id or without.
+	if got := ada.post(path, obj{"after": 1, "entries": []obj{named, plain}}).is(http.StatusOK); got.field("head") != float64(3) {
+		t.Fatalf("the answer is %s", got.body)
+	}
+	var log logView
+	ada.get(path).is(http.StatusOK).into(&log)
+	if log.Head != 3 || len(log.Entries) != 3 {
+		t.Fatalf("the log is %+v", log)
+	}
 }

@@ -157,6 +157,30 @@ describe('browserServer', () => {
     expect(((await ask('GET', `${path}?after=0`)).data as Log).head).toBe(1)
   })
 
+  it('never takes entries without an id for ones sent again, and appends new ones behind those sent again as any', async () => {
+    const { ask } = browser()
+    const [first] = await workspaces(ask)
+    const path = `/workspaces/${first!.id}/log`
+    const plain = { type: 'change', at: '2026-01-01T09:00:00.000Z', event: { type: 'objectAdded', name: 'Shop' } }
+    await ask('POST', path, { after: 0, entries: [plain] })
+    expect(await ask('POST', path, { after: 0, entries: [plain, change('Bank')] })).toEqual({ status: 409, data: { error: 'The log has entries you have not seen.', head: 1 } })
+    await ask('POST', path, { after: 1, entries: [change('Bank')] })
+    expect(await ask('POST', path, { after: 1, entries: [change('Bank'), plain] })).toEqual({ status: 200, data: { head: 3 } })
+    expect((await ask('GET', `${path}?after=0`)).data).toEqual({ head: 3, entries: [{ seq: 1, entry: plain }, { seq: 2, entry: change('Bank') }, { seq: 3, entry: plain }] })
+  })
+
+  it('writes one of two appends that come at the same time from two tabs, when one sends again with more behind', async () => {
+    const { ask, tab } = browser()
+    const [first] = await workspaces(ask)
+    const path = `/workspaces/${first!.id}/log`
+    await ask('POST', path, { after: 0, entries: [change('Shop')] })
+    // This tab's answer got lost: it sends again, with a change behind; the other read the log since.
+    const answers = await Promise.all([ask('POST', path, { after: 0, entries: [change('Shop'), change('Bank')] }), tab()('POST', path, { after: 1, entries: [change('Mail')] })])
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409])
+    const { head, entries } = (await ask('GET', `${path}?after=0`)).data as Log
+    expect({ head, count: entries.length }).toEqual({ head: 2, count: 2 })
+  })
+
   it('clears a log for good: one entry says so, and the count goes on', async () => {
     const { ask } = browser()
     const [first] = await workspaces(ask)

@@ -80,6 +80,7 @@ test('J57 A user changes their own password', async ({ page, editor, account, co
   await page.getByRole('button', { name: 'Account' }).click()
   await page.getByRole('menuitem', { name: 'Change password' }).click()
   const dialog = page.getByRole('dialog', { name: 'Change your password' })
+  await editor.expectCursorStaysIn(dialog.getByLabel('Current password'))
   // What is wrong with what was typed is said at the form, and the form stays.
   await dialog.getByLabel('Current password').fill('not my password')
   await dialog.getByLabel('New password').fill('a much better password')

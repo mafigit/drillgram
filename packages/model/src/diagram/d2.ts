@@ -2,7 +2,7 @@ import type { C4Level } from '../index'
 import type { DiagramFormat } from './format'
 import { refuseTimingDiagram } from '../uml/timing'
 import { DiagramFormatError, ELEMENT_ID, LINE_COLOUR_HEX, canHaveShape, nearestLineColour, validateDiagram } from './model'
-import type { Boundary, BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, LineColour, LineStyle, Relationship } from './model'
+import type { Boundary, BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, LineColour, LinkedMessage, LineStyle, Relationship } from './model'
 import { isOperationText, parseAttribute, parseOperation, printAttribute, printOperation } from '../uml/members'
 import { CLASSIFIER_KEYWORD, CONNECTION_KEYWORD, NOTATION_LABEL, UML_CONNECTION_METACLASSES, UML_METACLASSES, isClassifier, isViewNotation, tidyAttribute, tidyUmlConnection, tidyUmlElement } from '../uml/model'
 import type { UmlAttribute, UmlClassifier, UmlConnection, UmlConnectionMetaclass, UmlElement, UmlEnd, UmlMetaclass, UmlOperation, ViewNotation } from '../uml/model'
@@ -510,6 +510,16 @@ function serialize(diagram: Diagram): string {
   for (const relationship of diagram.relationships) {
     if (relationship.uml) {
       lines.push(...umlRelationshipBlock(relationship as Relationship & { uml: UmlConnection }, path(relationship.from), path(relationship.to)))
+      continue
+    }
+    // A link of a communication diagram (J112, #43): a line each way it carries messages, its
+    // arrow at the receiver, a message a row. UML's arrow beside each message is the line's own.
+    if (relationship.messages !== undefined) {
+      const said = (messages: LinkedMessage[]) => quote(messages.map((m) => `${m.number}: ${m.text}`).join('\n'))
+      const ahead = relationship.messages.filter((m) => !m.back)
+      const back = relationship.messages.filter((m) => m.back)
+      if (ahead.length > 0) lines.push(`${path(relationship.from)} -> ${path(relationship.to)}: ${said(ahead)}`)
+      if (back.length > 0) lines.push(`${path(relationship.to)} -> ${path(relationship.from)}: ${said(back)}`)
       continue
     }
     // A line with constraints (#43) says them in a block, its style there too.

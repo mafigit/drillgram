@@ -479,7 +479,11 @@ export const agentTools = {
     + 'labels and technologies, descriptions, where nodes stand, what holds containers and components, what is '
     + 'directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, '
     + 'abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their '
-    + 'subject, actors with no association with a use case, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
+    + 'subject, actors with no association with a use case, an actor associated with another actor or an interface, two use cases of one subject associated, an include or extend '
+    + 'that does not join two use cases, ports on what owns none, provided or required interfaces that are no interface, connectors to what is no part or port, '
+    + 'assemblies of other interfaces, delegations that cross no border, objects of a classifier that is not there, slots of no attribute or not of its type, links of '
+    + 'no association or to what is no object, «device» on what is no node, interaction overview nodes that name no interaction, flows into an initial or out of a final '
+    + 'node, more than one flow into a fork or out of a join or merge, decisions with unguarded flows, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
     + 'relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say '
     + 'with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.',
     z.object({ view_id: id.optional() }), 'read'),

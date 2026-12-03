@@ -90,6 +90,11 @@ test('J109 Two components with ports, one providing and one requiring an interfa
   expect(d2).toContain('"Checkout": "«component»\\nCheckout" {\n  shape: class\n')
   expect(d2).toMatch(/"api": "api : OrdersApi" \{\n {2}# UML Port\n {2}# UML \{"type":"OrdersApi","provided":\["IOrders"\]\}\n {2}# UML port of OrderService\w*\n/)
   expect(d2).toContain('"orders" -- "api": "IOrders" {\n  # UML Connector\n  # UML {"kind":"assembly"}\n}')
+  // The interface the port provides is drawn as a lollipop beside it, a small circle with the
+  // interface's name under it (#43); D2 has no half circle for the one the other requires.
+  expect(d2).toContain('"api-provides-1": "IOrders" {\n  shape: circle\n')
+  expect(d2).toContain('"api" -- "api-provides-1": {\n  # UML drawn only\n}')
+  expect(d2).not.toContain('orders-requires')
 
   // Read back onto a view of its own, it is the same component diagram.
   await editor.addView('Read back', { empty: true })

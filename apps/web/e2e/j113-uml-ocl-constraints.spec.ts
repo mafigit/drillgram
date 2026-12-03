@@ -78,7 +78,7 @@ test('J113 An invariant on a class: an object that breaks it gets a hint, fixing
   // line, and the class it is stuck on is kept in a comment (#43).
   const d2 = await readFile(await (await editor.exportAs('D2')).path(), 'utf8')
   expect(d2).toMatch(/\{\n {2}shape: page\n {2}# UML Constraint\n {2}# UML \{"specification":"inv: self\.age >= 0"\}\n {2}# UML note on Person\w*\n/)
-  expect(d2).toMatch(/"\w+" -- "Person\w*": \{\n {2}# UML the line of a note\n/)
+  expect(d2).toMatch(/"\w+" -- "Person\w*": \{\n {2}# UML drawn only\n/)
 
   // Saved as it was typed when it does not parse: the hint on the note says where it fails.
   await editor.openEditForm('inv: self.age >= 0')

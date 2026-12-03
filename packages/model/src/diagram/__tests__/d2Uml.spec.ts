@@ -65,10 +65,11 @@ describe('what D2 draws of UML', () => {
     expect(d2Format.serialize(asKept(MACHINE))).toContain('"Start": "Start" {\n  # UML Pseudostate\n  # UML {"kind":"initial"}\n  style:')
   })
 
-  it("writes an activity's guard in brackets and keeps a flow that interrupts", () => {
+  it("writes an activity's guard in brackets, and a flow that interrupts with a lightning over its label (#43)", () => {
     const text = d2Format.serialize(SHIPPING)
     expect(text).toContain('"Paid" -> "Ship": "[paid]" {\n  # UML ControlFlow\n  # UML {"guard":"paid"}\n  target-arrowhead: {shape: arrow}\n}\n')
-    expect(text).toContain('"Take" -> "End": "cancel" {\n  # UML ControlFlow\n  # UML {"interrupting":true}\n  target-arrowhead: {shape: arrow}\n}\n')
+    expect(text).toContain('"Take" -> "End": "⚡\\ncancel" {\n  # UML ControlFlow\n  # UML {"interrupting":true}\n  target-arrowhead: {shape: arrow}\n}\n')
+    expect(roundTrip(SHIPPING).relationships.find((r) => r.from === 'Take')).toEqual({ from: 'Take', to: 'End', label: 'cancel', uml: { metaclass: 'ControlFlow', interrupting: true } })
     expect(text).toContain('"Ship" -> "Parcel": "parcel" {\n  # UML ObjectFlow\n  target-arrowhead: {shape: arrow}\n  style.stroke-dash: 5\n}\n')
   })
 
@@ -91,6 +92,17 @@ describe('what D2 draws of UML', () => {
     expect(text).toContain('"ann" -- "order1": "places" {\n  # UML Link\n  # UML {"association":"places"}\n}\n')
   })
 
+  it('draws an interface a box provides as a lollipop beside it, drawn only: a small circle, its name under it (#43)', () => {
+    const text = d2Format.serialize(ORDERS)
+    expect(text).toContain('"Orders"."web" -- "Orders"."web-provides-1": {\n  # UML drawn only\n}\n')
+    expect(text).toContain('  "web-provides-1": "IOrders" {\n    shape: circle\n    width: 16\n    height: 16\n    label.near: outside-bottom-center\n    # UML drawn only\n    style: {fill: "#ffffff"; stroke: "#666666"}\n  }\n')
+    // A port that provides it keeps it in its comment, which is what is read back.
+    expect(text).toContain('# UML {"type":"Http","provided":["IOrders"]}')
+    expect(roundTrip(ORDERS)).toEqual(ORDERS)
+    // Required, there is no half circle in D2: it is kept in the comment, not drawn.
+    expect(text).not.toContain('Billing-requires')
+  })
+
   it('writes a private import as «access», and a constraint in braces', () => {
     expect(d2Format.serialize(SALES)).toContain('"Billing" -> "Util": "«access»" {\n  # UML PackageImport\n  # UML {"visibility":"private"}\n  target-arrowhead: {shape: arrow}\n  style.stroke-dash: 5\n}\n')
     expect(d2Format.serialize(RULES)).toContain('"adult": "adult\\n{inv adult: self.age >= 0}" {\n  shape: page\n  # UML Constraint\n')
@@ -100,7 +112,7 @@ describe('what D2 draws of UML', () => {
     const text = d2Format.serialize(RULES)
     expect(text).toContain('"adult": "adult\\n{inv adult: self.age >= 0}" {\n  shape: page\n  # UML Constraint\n  # UML {"specification":"inv adult: self.age >= 0"}\n  # UML note on Person\n  style:')
     expect(text).toContain('"free": "context Person inv: self.age < 200\\n{context Person\\n  inv: self.age < 200}" {\n  shape: page\n  # UML Constraint\n  # UML {"specification":"context Person\\n  inv: self.age < 200"}\n  # UML note\n  style:')
-    expect(text).toContain('"adult" -- "Person": {\n  # UML the line of a note\n  style.stroke-dash: 5\n}\n')
+    expect(text).toContain('"adult" -- "Person": {\n  # UML drawn only\n  style.stroke-dash: 5\n}\n')
     expect(roundTrip(RULES)).toEqual(RULES)
   })
 
@@ -131,7 +143,7 @@ describe('what D2 draws of UML', () => {
     }
     const text = d2Format.serialize(diagram)
     expect(text).toContain('"todo": "Check the limits" {\n  shape: page\n  # UML note on Api\n  style:')
-    expect(text).toContain('"todo" -- "Api": {\n  # UML the line of a note\n')
+    expect(text).toContain('"todo" -- "Api": {\n  # UML drawn only\n')
     expect(roundTrip(diagram)).toEqual(diagram)
   })
 

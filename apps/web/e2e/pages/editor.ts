@@ -1012,6 +1012,11 @@ export class DiagramEditor {
     await this.page.getByRole('button', { name: 'History' }).click()
   }
 
+  /** The history panel: the timeline, the change log and what a change would drop. */
+  get history(): Locator {
+    return this.page.getByRole('complementary', { name: 'History' })
+  }
+
   /** The entries of the change log, oldest first. */
   get changes(): Locator {
     return this.page.getByRole('list', { name: 'Change log' }).getByRole('listitem')

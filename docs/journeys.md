@@ -41,8 +41,12 @@ The app opens on the Overview: the boxes that stand inside no other box.
 3. Add a software system "Online Shop".
 4. Connect "Customer" to "Online Shop" and label the relationship "Places orders in".
 5. Reload the page.
+6. In a fresh app: pick a container, type "Node.js" as its technology, leave the title empty and
+   press Add. Then type "Shop API" and press Enter.
 
-Expected: both elements and the labelled relationship are still there.
+Expected: both elements and the labelled relationship are still there. In step 6 the form stays
+open with the technology kept, the title field is marked and says "Give it a name.", and the
+cursor is in it; with the title typed the mark goes, and Enter adds "Shop API".
 
 ## J3 Open a box and go back
 
@@ -918,8 +922,9 @@ Test: `apps/web/e2e/j31-timeline.spec.ts`
    timeline, one notch up and one down.
 
 Expected: in step 2 the change log lists the three changes in order, each with what changed and
-when. In step 3 the diagram shows only "Online Shop", and still does after step 4. After step 5
-"Billing" and the connector are back. After step 6 the change log has two changes: the two that
+when. In step 3 the diagram shows only "Online Shop", and still does after step 4; the history
+says "A change now drops the 2 later changes." After step 5 "Billing" and the connector are back
+and that line is gone. After step 6 the change log has two changes: the two that
 were undone are dropped. In step 7 the change log still has its three changes after the reload,
 the connector is still undone, and redo brings it back. In step 8 the wheel takes the connector
 away and brings it back.

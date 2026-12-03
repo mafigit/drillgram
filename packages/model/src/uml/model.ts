@@ -22,7 +22,7 @@ import type { ConnectorKind, UmlComponentClassifier, UmlConnector, UmlStructureE
 import { UML_INTERACTION_NODES } from './interactionOverview'
 import type { UmlInteractionNode } from './interactionOverview'
 import { INTERACTION_ID } from './interaction'
-import { UML_CONSTRAINTS, specificationProblem, tidySpecification } from './constraint'
+import { UML_CONSTRAINTS, connectionProblem, specificationProblem, tidyConnection, tidySpecification } from './constraint'
 import type { UmlConstraint } from './constraint'
 
 /** Who may see a feature or a classifier: `+`, `-`, `#`, `~`. */
@@ -190,6 +190,11 @@ export interface UmlElement {
   interaction?: string
   /** Of a constraint (UML 10/15): its OCL as written, over lines if so (constraint.ts). */
   specification?: string
+  /**
+   * Of a constraint on a connection (#42): the connection it constrains, by its id. A constraint on a
+   * box has that box as its parent instead.
+   */
+  connection?: string
 }
 
 /** The relationships of UML: of a class diagram, then a use case diagram's include and extend (UML 3/15). */
@@ -324,7 +329,7 @@ export const CONNECTION_KEYWORD: Readonly<Partial<Record<UmlConnectionMetaclass,
 }
 
 /** A part of a box's `uml` data that only some metaclasses have. */
-export type UmlElementPart = 'kind' | 'classifier' | 'slots' | 'applied' | 'type' | 'multiplicity' | 'provided' | 'required' | 'interaction' | 'specification'
+export type UmlElementPart = 'kind' | 'classifier' | 'slots' | 'applied' | 'type' | 'multiplicity' | 'provided' | 'required' | 'interaction' | 'specification' | 'connection'
 
 /**
  * The parts of a box's `uml` data each metaclass has besides its metaclass, stereotypes and
@@ -349,7 +354,7 @@ export const ELEMENT_PARTS: Readonly<Partial<Record<UmlMetaclass, readonly UmlEl
   InteractionUse: ['interaction'],
   Interaction: ['interaction'],
   // An OCL constraint's text (UML 10/15).
-  Constraint: ['specification'],
+  Constraint: ['specification', 'connection'],
 }
 
 /** Whether a box of this metaclass has that part of `uml` data (`ELEMENT_PARTS`). */
@@ -369,6 +374,7 @@ const PART_SAID: Record<UmlElementPart, string> = {
   required: 'requires interfaces',
   interaction: 'names an interaction',
   specification: 'has a specification',
+  connection: 'constrains a connection',
 }
 
 /** A metaclass in words, with its article: "an instance specification". */
@@ -556,6 +562,7 @@ export function umlElementProblem(uml: unknown): string | undefined {
     (optional(uml.type) ? undefined : 'it has an empty type') ??
     (optional(uml.multiplicity) ? undefined : 'it has an empty multiplicity') ??
     specificationProblem(uml.specification) ??
+    connectionProblem(uml.connection) ??
     listProblem(uml.provided, 'provided interfaces', (name) => (said(name) ? undefined : 'a provided interface has no name')) ??
     listProblem(uml.required, 'required interfaces', (name) => (said(name) ? undefined : 'a required interface has no name')) ??
     (uml.interaction === undefined || (typeof uml.interaction === 'string' && INTERACTION_ID.test(uml.interaction)) ? undefined : `it names an interaction by an invalid id: ${String(uml.interaction)}`)
@@ -720,6 +727,7 @@ export function tidyUmlElement(value: unknown): UmlElement | undefined {
     // An interaction overview's node names its interaction by its id (J116); what is no id is none.
     interaction: has('interaction') && typeof value.interaction === 'string' && INTERACTION_ID.test(value.interaction.trim()) ? value.interaction.trim() : undefined,
     specification: has('specification') ? tidySpecification(value.specification) : undefined,
+    connection: has('connection') ? tidyConnection(value.connection) : undefined,
   })
 }
 

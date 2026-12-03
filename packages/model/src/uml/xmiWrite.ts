@@ -45,6 +45,11 @@ export interface XmiNode {
    * the id of that end, in whose node it is written.
    */
   owner?: string
+  /**
+   * With `owner`: the attribute of the owner that names this node besides holding it, its id added
+   * there (an operation's `precondition` names the rule it owns, #42).
+   */
+  ownerAttribute?: string
 }
 
 /** A text as XML has it in an attribute's value: no character XML 1.0 refuses, the rest escaped. */

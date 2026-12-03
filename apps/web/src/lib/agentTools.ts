@@ -506,21 +506,31 @@ export const agentTools = {
     + 'free text. Returns its stereotypes, tagged values and the hints about it (a stereotype applied to a metaclass it does not '
     + 'extend, a value that does not fit its tag, a profile not applied).',
     z.object({ box_id: id, stereotype: umlText, tagged_values: z.record(umlText, z.string().trim().max(200)).optional() })),
-  add_constraint: tool('Add an OCL constraint to a visible box: a note stuck on it, saying the OCL in braces, the box its context. '
+  add_constraint: tool('Add an OCL constraint to a visible box (box_id): a note stuck on it, saying the OCL in braces, the box its '
+    + 'context; or to a relationship shown on the current view (relationship_id): a note beside the line, tied to it by a dashed '
+    + 'line, the relationship its context (self is the relationship as UML has it: an association\'s memberEnd with name, type, '
+    + 'lower, upper, aggregation, isNavigable; endType; source and target). Give one of the two. '
     + 'specification: OCL 2.4 as written, over lines if needed. Without a context its clauses are about the box: on a class '
     + '"inv: self.age >= 0" is checked against each object of the class (InstanceSpecification boxes, their slots), on a '
     + 'Metaclass box (a profile\'s) against each box of that metaclass ("inv: self.provided->notEmpty()"), on a Stereotype '
     + 'against each box it is applied to (its tags, base_Class), on any other box against that box. "context X inv: ..." '
-    + 'names a classifier or a UML metaclass itself; pre, post and body are kept, not checked. A text that does not parse is '
+    + 'names a classifier or a UML metaclass itself. Pre- and postconditions and a body ("context Account::withdraw(amount : '
+    + 'Integer) : Integer pre: amount <= balance post: result = balance@pre - amount") are checked at each call of the '
+    + 'operation in a sequence diagram on an object of the class: the object\'s slots as the state before the call, the '
+    + 'message\'s arguments ("withdraw(30)") as the parameters, its reply\'s value ("withdraw: 70") as result; the state after '
+    + 'the call is not in the model. A text that does not parse is '
     + 'kept too: the answer says where (line, column). Returns its id, name, specification and whether it parses.',
-    z.object({ box_id: id, specification: z.string().trim().min(1).max(5_000), name: name.optional() }), 'add'),
+    z.object({ box_id: id.optional(), relationship_id: id.optional(), specification: z.string().trim().min(1).max(5_000), name: name.optional() })
+      .refine((args) => (args.box_id === undefined) !== (args.relationship_id === undefined), 'Supply a box_id or a relationship_id, not both.'), 'add'),
   edit_constraint: tool('Change an OCL constraint (add_constraint): its specification, its name, or both. Returns the same as add_constraint.',
     z.object({ constraint_id: id, specification: z.string().trim().min(1).max(5_000).optional(), name: name.optional() })
       .refine((args) => args.specification !== undefined || args.name !== undefined, 'Supply a specification or a name.')),
   delete_constraint: tool('Delete an OCL constraint and its note. The change can be undone.', z.object({ constraint_id: id })),
   check_constraints: tool('Check the OCL constraints of the workspace, or one (constraint_id): for each its id, name, specification, '
-    + 'context (box_id, name, level: instances, model, stereotype or element) and what each element it is about says of each '
-    + 'invariant and derivation: holds, breaks, or undecided with the reason; or, when it is not checked, the problem (where it '
+    + 'context (box_id or relationship_id, name, level: instances, model, stereotype or element) and what each element it is '
+    + 'about (box_id or relationship_id) says of each invariant and derivation, and of each pre- and postcondition and body at '
+    + 'each call (clause_kind, operation, call: interaction_id, message_id, text): holds, breaks, or undecided with the reason; '
+    + 'what of it is not checked (unchecked: no call of its operation); or, when it is not checked at all, the problem (where it '
     + 'does not parse: line and column). A constraint that breaks never blocks an edit: check_diagram has it as a hint.',
     z.object({ constraint_id: id.optional() }), 'read'),
 } as const

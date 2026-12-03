@@ -105,6 +105,8 @@ export interface CanvasActions {
   fillObject: (objectId: string, colour: FillColour | undefined) => void
   /** Delete the connection whose label is being typed. */
   removeLabelled: () => void
+  /** "Add constraint" in the form of a line (#42): its label saved, the form of an OCL constraint on that line. */
+  constrainLabelled: () => void
   /** Open the icons of an object, at a point of the screen. */
   pickIcons: (objectId: string, at: { x: number; y: number }) => void
   /** The label and technology being typed for the connection that was just drawn. */

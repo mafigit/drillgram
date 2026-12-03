@@ -3,7 +3,7 @@ import { computed, inject, ref } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { BaseEdge, EdgeLabelRenderer, EdgeText, storeToRefs, useInternalNode, useVueFlowStore } from '@xyflow/vue'
 import type { EdgeProps, InternalNode } from '@xyflow/vue'
-import { LightbulbIcon, Trash2Icon } from '@lucide/vue'
+import { BracesIcon, LightbulbIcon, Trash2Icon } from '@lucide/vue'
 import { LINE_COLOURS, LINE_STYLES } from '@drillgram/model'
 import type { Point } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
@@ -249,6 +249,19 @@ const formStyle = computed(() => {
             <option value="">Not UML</option>
             <option v-for="kind in RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ RELATIONSHIP_LABEL[kind] }}</option>
           </select>
+          <!-- An OCL constraint on the line (#42): a note beside it, tied to it by a dashed line. Next to
+               the kind, at the start of its row: at the end of a wide form it would leave a tablet's screen. -->
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            class="text-muted-foreground"
+            aria-label="Add constraint"
+            title="Add an OCL constraint on this relationship"
+            @click="actions.constrainLabelled()"
+          >
+            <BracesIcon aria-hidden="true" />
+          </Button>
           <!-- An association, and a communication path and a link (J110), which have ends as it has. -->
           <template v-if="hasEnds(actions.labelKind.value)">
             <Input v-model="actions.newEnds.value.sourceMultiplicity" aria-label="Source multiplicity" placeholder="1" title="Multiplicity at the source" class="h-7 w-14 px-1.5 text-xs" />

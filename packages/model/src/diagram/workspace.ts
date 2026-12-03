@@ -1098,12 +1098,24 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
 export function removeConnections(ws: Workspace, connectionIds: readonly string[]): Workspace {
   const gone = new Set(ws.model.connections.filter((c) => connectionIds.includes(c.id)).map((c) => c.id))
   if (gone.size === 0) return ws
-  return keptSteps({
-    model: { ...ws.model, connections: ws.model.connections.filter((c) => !gone.has(c.id)) },
-    views: ws.views.map((v) =>
-      v.connections.some((id) => gone.has(id)) ? { ...v, connections: v.connections.filter((id) => !gone.has(id)) } : v,
-    ),
-  })
+  return withoutOrphanedConstraints(
+    keptSteps({
+      model: { ...ws.model, connections: ws.model.connections.filter((c) => !gone.has(c.id)) },
+      views: ws.views.map((v) =>
+        v.connections.some((id) => gone.has(id)) ? { ...v, connections: v.connections.filter((id) => !gone.has(id)) } : v,
+      ),
+    }),
+  )
+}
+
+/**
+ * Without the constraints on connections that are gone (#42): a constraint goes with what it
+ * constrains, a connection's as a box's goes with its box.
+ */
+function withoutOrphanedConstraints(ws: Workspace): Workspace {
+  const connections = new Set(ws.model.connections.map((c) => c.id))
+  const orphans = ws.model.objects.filter((o) => o.uml?.metaclass === 'Constraint' && o.uml.connection !== undefined && !connections.has(o.uml.connection)).map((o) => o.id)
+  return orphans.length === 0 ? ws : removeObjects(ws, orphans)
 }
 
 /**
@@ -1139,7 +1151,7 @@ export function removeObjects(ws: Workspace, objectIds: readonly string[]): Work
   const views = ws.views
     .filter((v) => (v.scope === undefined || !gone.has(v.scope)) && (v.context === undefined || !gone.has(v.context)))
     .map((v) => withoutCards(v, gone, kept))
-  return keptSteps(keptAttached({ model: { objects: ws.model.objects.filter((o) => !gone.has(o.id)), connections }, views }))
+  return withoutOrphanedConstraints(keptSteps(keptAttached({ model: { objects: ws.model.objects.filter((o) => !gone.has(o.id)), connections }, views })))
 }
 
 /** A view without some cards: their places, sizes and places in frames, and with the connections of `kept` only. */
@@ -2638,11 +2650,18 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
 
   // A card stuck on another (a sticky note, a port: J109) says on which.
   const stuck = (id: string) => view.attached?.[id]
-  const element = ({ parent: _parent, icons: _icons, sources: _sources, ...rest }: ModelObject): DiagramElement => ({
-    ...rest,
-    id: idOf(rest.id),
-    ...(stuck(rest.id) !== undefined && { attachedTo: idOf(stuck(rest.id)!) }),
-  })
+  // A constraint on a connection (#42) is named by its relationship there, not by its id.
+  const element = ({ parent: _parent, icons: _icons, sources: _sources, ...rest }: ModelObject): DiagramElement => {
+    const { connection: _connection, ...uml } = rest.uml ?? { metaclass: 'Class' }
+    return {
+      ...rest,
+      id: idOf(rest.id),
+      ...(rest.uml?.connection !== undefined && { uml }),
+      ...(stuck(rest.id) !== undefined && { attachedTo: idOf(stuck(rest.id)!) }),
+    }
+  }
+  /** The constraints on a connection that stand on the view, by their ids in the diagram. */
+  const constraintsOf = (connection: string) => placed.filter((o) => o.uml?.metaclass === 'Constraint' && o.uml.connection === connection).map((o) => idOf(o.id))
   const members = boundaryKind ? placed.filter((o) => isInside(o.id)) : []
   const aroundMembers = around ? placed.filter((o) => around.members.includes(o.id)) : []
   // The members stand together, where the first of them is: those of the boundary around first,
@@ -2656,7 +2675,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
 
   const relationships: Relationship[] = []
   const seen = new Set<string>()
-  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle; uml?: UmlConnection }) => {
+  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle; uml?: UmlConnection; constraints?: string[] }) => {
     const relationship: Relationship = {
       from,
       to,
@@ -2665,6 +2684,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
       ...(connection.colour !== undefined && { colour: connection.colour }),
       ...(connection.line !== undefined && { line: connection.line }),
       ...(connection.uml !== undefined && { uml: connection.uml }),
+      ...(connection.constraints !== undefined && connection.constraints.length > 0 && { constraints: connection.constraints }),
     }
     const key = JSON.stringify(relationship)
     if (seen.has(key)) return
@@ -2672,7 +2692,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     relationships.push(relationship)
   }
   const shown = new Set(view.connections)
-  for (const c of ws.model.connections) if (shown.has(c.id)) add(c.from, c.to, c)
+  for (const c of ws.model.connections) if (shown.has(c.id)) add(c.from, c.to, { ...c, constraints: constraintsOf(c.id) })
   // One level up a line says its one connection, or how many it stands for (`liftedLabel`).
   for (const lifted of liftedConnections(ws, viewId)) add(lifted.from, lifted.to, liftedLabel(lifted))
   // A flow draws its numbered steps, and nothing else (J13).
@@ -3009,13 +3029,16 @@ export function importDiagram(
   }
   let next = ws.model.connections.length + 1
   const usedConnections = new Set(ws.model.connections.map((c) => c.id))
-  const connections: Connection[] = diagram.relationships.flatMap((r) => {
+  /** The connection made of each relationship, by its place in the file. */
+  const connectionAt = new Map<number, string>()
+  const connections: Connection[] = diagram.relationships.flatMap((r, at) => {
     const [from, to] = [ids.get(r.from)!, ids.get(r.to)!]
     // A card connected with itself is kept only where the file says so (J105), not where two ends fell together.
     if (from === to && r.from !== r.to) return []
     while (usedConnections.has(`c${next}`)) next++
     const id = `c${next++}`
     usedConnections.add(id)
+    connectionAt.set(at, id)
     return [
       {
         id,
@@ -3030,8 +3053,18 @@ export function importDiagram(
     ]
   })
 
+  // A constraint on a relationship (#42) names the connection made of it.
+  const constrained = new Map<string, string>()
+  diagram.relationships.forEach((r, at) => {
+    const made = connectionAt.get(at)
+    for (const note of r.constraints ?? []) if (made !== undefined && ids.has(note)) constrained.set(ids.get(note)!, made)
+  })
+  const placedObjects = objects.map((object) => {
+    const on = constrained.get(object.id)
+    return on !== undefined && object.uml?.metaclass === 'Constraint' ? { ...object, uml: { ...object.uml, connection: on } } : object
+  })
   let result: Workspace = {
-    model: { objects: [...ws.model.objects, ...objects], connections: [...ws.model.connections, ...connections] },
+    model: { objects: [...ws.model.objects, ...placedObjects], connections: [...ws.model.connections, ...connections] },
     views: ws.views,
   }
   const byNew = new Map([...ids].map(([file, id]) => [id, file]))

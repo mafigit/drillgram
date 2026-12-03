@@ -375,6 +375,12 @@ export interface Relationship {
   line?: LineStyle
   /** What it is in UML, when it is a UML relationship too: an association, a generalization. */
   uml?: UmlConnection
+  /**
+   * The OCL constraints on it (#42), by the ids of their elements: notes with the metaclass
+   * Constraint. In the workspace each names its connection (`uml.connection`); a diagram has no ids
+   * of relationships, so the relationship names them.
+   */
+  constraints?: string[]
 }
 
 /**
@@ -515,6 +521,21 @@ export function validateDiagram(diagram: Diagram): void {
     if (element.uml === undefined) continue
     const problem = umlElementProblem(element.uml)
     if (problem) throw new DiagramFormatError(`Element ${element.id}: ${problem}`)
+    // A diagram names a constraint's relationship there (#42): it has no ids of relationships.
+    if (element.uml.connection !== undefined) throw new DiagramFormatError(`Element ${element.id} names a connection: its relationship names it instead`)
+  }
+  const constraining = new Set<string>()
+  for (const relationship of diagram.relationships) {
+    if (relationship.constraints === undefined) continue
+    if (!Array.isArray(relationship.constraints) || relationship.constraints.length === 0) {
+      throw new DiagramFormatError(`The relationship ${relationship.from} -> ${relationship.to} has invalid constraints`)
+    }
+    for (const id of relationship.constraints) {
+      const note = diagram.elements.find((element) => element.id === id)
+      if (note?.uml?.metaclass !== 'Constraint') throw new DiagramFormatError(`The relationship ${relationship.from} -> ${relationship.to} names a constraint it has not: ${String(id)}`)
+      if (constraining.has(id)) throw new DiagramFormatError(`The constraint ${id} is on two relationships`)
+      constraining.add(id)
+    }
   }
   if (diagram.notation !== undefined && !isViewNotation(diagram.notation)) {
     throw new DiagramFormatError(`Unknown notation: ${String(diagram.notation)}`)

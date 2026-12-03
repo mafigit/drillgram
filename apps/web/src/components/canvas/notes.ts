@@ -36,6 +36,17 @@ export function tether(note: Box, card: Box): { from: Point; to: Point } | undef
 }
 
 /**
+ * The line that ties a constraint's note to the line it constrains (#42), as UML ties a note to
+ * an element: from the border of the note to the middle of that line. None while the middle is
+ * under the note.
+ */
+export function tetherToLine(note: Box, middle: Point): { from: Point; to: Point } | undefined {
+  const inside = middle.x >= note.x && middle.x <= note.x + note.width && middle.y >= note.y && middle.y <= note.y + note.height
+  if (inside) return undefined
+  return { from: leaving(note, centreOf(note), middle), to: middle }
+}
+
+/**
  * Sticky notes made clear of the cards after these were laid out without them ("Arrange"): each
  * note where it is wanted (beside its card, moved with it), else on the free place of the grid
  * nearest to that, clear of the cards and of the notes put before it. Nothing else moves.

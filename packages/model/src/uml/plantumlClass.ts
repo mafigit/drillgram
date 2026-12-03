@@ -4,6 +4,7 @@ import { CLASSIFIER_KEYWORD } from './model'
 import type { UmlConnection, UmlElement, UmlEnd } from './model'
 import { plantumlName, plantumlNote, plantumlText } from './plantumlText'
 import { umlLineKeyword } from './useCase'
+import { constraintText } from './constraint'
 
 // A UML class diagram in PlantUML (plantuml.com/class-diagram), written only (diagram/plantuml.ts):
 // what a view with the notation "UML class diagram" is written as.
@@ -16,7 +17,9 @@ import { umlLineKeyword } from './useCase'
 // visibility written as its sign, as UML draws them. A relationship is written with what stands at
 // each end (`--|>`, `..|>`, `..>`; an association's diamonds `*` and `o`, a navigable end `>`, one
 // that is not `x`) and the role and the multiplicity of each end in quotes beside it; its label
-// after the colon, its technology in brackets. A box's description is a note under it.
+// after the colon, its technology in brackets. A box's description is a note under it. An OCL
+// constraint (#42) is a note that says its OCL in braces (`note "{inv: …}" as id`), tied to the box
+// it is stuck on (`id .. Person`); one on a relationship is `note on link : {…}` right after it.
 //
 // Not written: the visibility of a classifier, colours and line styles, the C4 kind and
 // technology of a box that is a class too, a navigable end that also has a diamond (the diamond
@@ -54,6 +57,9 @@ function body(uml: UmlElement | undefined): string[] {
 
 /** A classifier as the class diagram writes it, with its body and its note; the package and object diagrams (J110) write theirs so too. */
 export function plantumlClassifier(element: DiagramElement): string[] {
+  // An OCL constraint (#42) is a note that says its OCL in braces, tied to the box it is stuck on.
+  const constraint = constraintText(element.uml)
+  if (constraint !== undefined) return [`note "${plantumlText(constraint)}" as ${element.id}`, ...(element.attachedTo !== undefined ? [`${element.id} .. ${element.attachedTo}`] : [])]
   const head = `${declaration(element.uml)} ${plantumlName(element)}${stereotypes(element.uml)}`
   const inside = body(element.uml)
   return [...(inside.length > 0 ? [`${head} {`, ...inside.map((line) => `  ${line}`), '}'] : [head]), ...plantumlNote(element)]
@@ -132,10 +138,17 @@ export function plantumlRelationship(relationship: Relationship): string {
 /** The lines of a UML class diagram in PlantUML, between `@startuml` (and its title) and `@enduml`. */
 export function plantumlClassDiagram(diagram: Diagram): string[] {
   const boundary = diagram.boundary?.id
+  // A constraint on a relationship (#42) is a note on that link, right after it.
+  const onLinks = new Set(diagram.relationships.flatMap((r) => (r.from !== boundary && r.to !== boundary ? (r.constraints ?? []) : [])))
+  const linkNotes = (r: Relationship) =>
+    (r.constraints ?? []).flatMap((id) => {
+      const said = constraintText(diagram.elements.find((element) => element.id === id)?.uml)
+      return said === undefined ? [] : [`note on link : ${plantumlText(said)}`]
+    })
   return [
     'hide circle',
     'skinparam classAttributeIconSize 0',
-    ...diagram.elements.flatMap(plantumlClassifier),
-    ...diagram.relationships.filter((r) => r.from !== boundary && r.to !== boundary).map(plantumlRelationship),
+    ...diagram.elements.filter((element) => !onLinks.has(element.id)).flatMap(plantumlClassifier),
+    ...diagram.relationships.filter((r) => r.from !== boundary && r.to !== boundary).flatMap((r) => [plantumlRelationship(r), ...linkNotes(r)]),
   ]
 }

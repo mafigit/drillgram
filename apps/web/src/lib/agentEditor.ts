@@ -263,7 +263,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     return {
       id: found.id,
       name: found.name,
-      ...(found.parent !== undefined && { box_id: found.parent }),
+      ...(found.uml?.connection !== undefined ? { relationship_id: found.uml.connection } : found.parent !== undefined && { box_id: found.parent }),
       specification,
       parses: parsed.ok,
       ...(!parsed.ok && { problem: { line: parsed.error.line, column: parsed.error.column, message: parsed.error.message } }),
@@ -1139,12 +1139,18 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       }
     }
     case 'add_constraint': {
-      // An OCL constraint (UML 10/15): a note stuck on the box, its context.
-      const { box_id: id, specification, name } = tool.args
-      visible(id)
-      if (box(id).shape === 'stickyNote') throw new Error('A constraint goes on a box that is no sticky note.')
+      // An OCL constraint (UML 10/15): a note stuck on the box, its context; or one beside a line, tied to it (#42).
+      const { box_id: id, relationship_id: line, specification, name } = tool.args
+      if (line !== undefined) {
+        relationship(line)
+        if (!view.connections.includes(line)) throw new Error(`Relationship ${line} is not shown on this view.`)
+      } else {
+        visible(id!)
+        if (box(id!).shape === 'stickyNote') throw new Error('A constraint goes on a box that is no sticky note.')
+      }
       const before = new Set(model.objects.map((object) => object.id))
-      const result = await commit({ type: 'constraintAdded', view: viewId, object: id, specification, ...(name && { name }) }, () => ({
+      const on = line !== undefined ? { connection: line } : { object: id! }
+      const result = await commit({ type: 'constraintAdded', view: viewId, ...on, specification, ...(name && { name }) }, () => ({
         changed: true,
         ...constraintNow(editor.workspace().model.objects.find((object) => !before.has(object.id) && object.uml?.metaclass === 'Constraint')?.id),
       }))
@@ -1165,7 +1171,10 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       const wanted = tool.args.constraint_id
       if (wanted !== undefined) constraintBox(wanted)
       const now = editor.workspace()
-      const named = (box: string) => now.model.objects.find((object) => object.id === box)?.name ?? box
+      const line = (id: string) => now.model.connections.find((connection) => connection.id === id)
+      const named = (id: string) => now.model.objects.find((object) => object.id === id)?.name ?? line(id)?.label ?? id
+      // A box or a relationship (#42), by the key an agent passes it with.
+      const which = (id: string) => (line(id) ? { relationship_id: id } : { box_id: id })
       return {
         constraints: checkConstraints(now)
           .filter((check) => wanted === undefined || check.id === wanted)
@@ -1173,14 +1182,18 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
             id: check.id,
             name: check.name,
             specification: check.specification,
-            ...(check.context && { context: { ...(check.context.id !== undefined && { box_id: check.context.id }), name: check.context.name, level: check.context.level } }),
+            ...(check.context && { context: { ...(check.context.id !== undefined && which(check.context.id)), name: check.context.name, level: check.context.level } }),
             ...(check.problem && { problem: check.problem }),
+            ...(check.unchecked && { unchecked: check.unchecked }),
             results: check.results.map((result) => ({
-              box_id: result.element,
+              ...which(result.element),
               name: named(result.element),
               clause: result.clause,
-              ...(result.name !== undefined && { invariant: result.name }),
+              ...(result.name !== undefined && result.kind === undefined && { invariant: result.name }),
               ...(result.derivation && { derives: result.derivation.property }),
+              // A pre- or postcondition or a body (#42): of which operation, at which call.
+              ...(result.kind !== undefined && { clause_kind: result.kind, ...(result.name !== undefined && { clause_name: result.name }), operation: result.operation }),
+              ...(result.call && { call: { interaction_id: result.call.interaction, message_id: result.call.message, text: result.call.text } }),
               outcome: result.outcome,
               ...(result.reason !== undefined && { reason: result.reason }),
               ...(result.derivation?.said !== undefined && { said: result.derivation.said, derived: result.derivation.value }),

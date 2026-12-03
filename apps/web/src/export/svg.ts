@@ -1,5 +1,5 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, instanceTitle, isControlNode, isInstance, isPort, printAttribute, printOperation, printSlot, typedName, vertexSize } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, printAttribute, printOperation, printSlot, typedName, vertexSize } from '@drillgram/model'
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
@@ -149,6 +149,7 @@ const FONT = {
   feature: `400 11px ${SANS}`,
   end: `400 11px ${SANS}`,
   badge: `600 10px ${MONO}`,
+  constraint: `400 11px ${MONO}`,
   label: `500 12px ${SANS}`,
   boundaryName: `600 14px ${SANS}`,
   groupName: `600 12px ${SANS}`,
@@ -619,6 +620,10 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
 
   // A pseudostate or a final state (J105) is its sign alone, as on the canvas.
   if (vertexSize(card.uml)) return `<g>${parts.join('')}</g>`
+  // An OCL constraint (UML 10/15, #42) says its OCL in braces, as UML draws one and the canvas
+  // does: its lines as written, in a monospaced font, from the top left; no name.
+  const constraint = constraintText(card.uml)
+  if (constraint !== undefined) return `<g data-constraint="">${parts.join('')}${constraintLines(card, constraint, inner, pad, options.measure)}</g>`
   const name = wrap(card.name, Math.max(inner - 2 * iconsRoom, 20), 2, FONT.name, measure)
   const nameHeight = Math.max(name.length, 1) * CARD.nameLine
   // The description is Markdown; a picture has nothing but text for it, so it is drawn as plain
@@ -697,6 +702,23 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
     }),
   )
   return `<g>${parts.join('')}</g>`
+}
+
+/** The lines of a constraint's note, wrapped to its width, their indents kept, as many as it has room for. */
+function constraintLines(card: SceneCard, said: string, width: number, pad: { left: number; top: number; bottom: number }, measure: SvgOptions['measure']): string {
+  const line = 15
+  const room = Math.max(1, Math.floor((card.height - pad.top - pad.bottom) / line))
+  const lines = said.split('\n').flatMap((written) => {
+    const indent = /^\s*/.exec(written)![0]
+    const pieces = wrap(written.trim(), Math.max(width - measure(indent, FONT.constraint), 20), Infinity, FONT.constraint, measure)
+    return pieces.length === 0 ? [''] : pieces.map((piece, at) => (at === 0 ? `${indent}${piece}` : piece))
+  })
+  const shown = lines.length <= room ? lines : [...lines.slice(0, room - 1), truncate(lines.slice(room - 1).join(' '), width, FONT.constraint, measure)]
+  return shown
+    .map((written, at) =>
+      text({ x: card.x + pad.left, y: card.y + pad.top + line * (at + 0.5), text: written, font: FONT.constraint, size: 11, weight: 400, family: MONO, fill: COLOURS.foreground, anchor: 'start', extra: ' xml:space="preserve"' }),
+    )
+    .join('')
 }
 
 /** Vue Flow's closed arrow, in the units of the line's stroke. */

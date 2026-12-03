@@ -254,7 +254,7 @@ import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
 import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
 import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
-import { clearOfCards, noteTarget, tether } from './canvas/notes'
+import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import { readXmiInBackground } from '../lib/xmiImport'
@@ -777,15 +777,28 @@ function startAddingPort(objectId: string) {
   addingPortOn.value = objectId
 }
 
-/** The box a constraint is being added to (UML 10/15): its form is open, and Add sticks the note on that box. */
-const addingConstraintOn = ref<string>()
+/**
+ * The box or the line a constraint is being added to (UML 10/15, #42): its form is open, and Add
+ * sticks the note on that box, or ties it to that line.
+ */
+const addingConstraintOn = ref<{ object: string } | { connection: string }>()
 
 /** "Add constraint" on a card (UML 10/15): the form of an OCL constraint, a note stuck on that card. */
 function startAddingConstraint(objectId: string) {
   if (locked.value) return
   notesHidden.value = false
   startAdding('box', undefined, '', 'stickyNote', undefined, 'Constraint')
-  addingConstraintOn.value = objectId
+  addingConstraintOn.value = { object: objectId }
+}
+
+/** "Add constraint" in the form of a line (#42): what was typed there is saved, then the form of a constraint on that line. */
+function constrainLabelled() {
+  const connection = labelling.value
+  if (locked.value || connection === null) return
+  commitLabel()
+  notesHidden.value = false
+  startAdding('box', undefined, '', 'stickyNote', undefined, 'Constraint')
+  addingConstraintOn.value = { connection }
 }
 
 function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) {
@@ -1264,7 +1277,7 @@ function commitAdding() {
   if (kind && constrained) {
     const specification = newDetails.value.uml.specification?.trim() ?? ''
     if (specification === '') return
-    addToView({ type: 'constraintAdded', view: viewId.value, object: constrained, specification })
+    addToView({ type: 'constraintAdded', view: viewId.value, ...constrained, specification })
     stopAdding()
     return
   }
@@ -1556,6 +1569,7 @@ provide(CANVAS_ACTIONS, {
     if (labelling.value !== null) dispatch({ type: 'connectionsRemoved', connections: [labelling.value] })
     labelling.value = null
   },
+  constrainLabelled,
   newLabel,
   newTechnology,
   commitLabel,
@@ -1831,13 +1845,34 @@ const tethers = computed(() => {
   )
   if (notesHidden.value) return []
   // A port (J109) stands on its box's border: no line.
-  return Object.entries(view.value.attached ?? {}).flatMap(([note, on]) => {
+  const stuck = Object.entries(view.value.attached ?? {}).flatMap(([note, on]) => {
     if (!isNoteCard(note)) return []
     const [a, b] = [boxes.get(note), boxes.get(on)]
     const line = a && b ? tether(a, b) : undefined
     return line ? [{ note, ...line }] : []
   })
+  // A constraint on a line (#42): from its note to the middle of the line, where the view shows both.
+  const onLines = nodes.value.flatMap((node) => {
+    const on = node.data.uml?.metaclass === 'Constraint' ? node.data.uml.connection : undefined
+    const link = on === undefined ? undefined : links.value.find((one) => one.id === on)
+    const [note, from, to] = [boxes.get(node.id), link && boxes.get(link.from), link && boxes.get(link.to)]
+    if (!link || !note || !from || !to) return []
+    const middle = routePath(courseOf(link, from, to))
+    const line = tetherToLine(note, { x: middle.labelX, y: middle.labelY })
+    return line ? [{ note: node.id, ...line }] : []
+  })
+  return [...stuck, ...onLines]
 })
+
+/**
+ * The points a connector runs through, from the outline of one card to the other's: along the
+ * route the engine laid when it fits the cards, else with one bend (canvas/ConnectionEdge.vue).
+ */
+function courseOf(link: { id: string; from: string; to: string }, from: Box, to: Box): Point[] {
+  const drawn = routes.value.get(link.id)
+  const shape = (id: string) => nodes.value.find((node) => node.id === id)?.data.shape
+  return toOutlines(drawn !== undefined && joins(drawn.route, from, to) ? drawn.route : elbow(from, to), { ...from, shape: shape(link.from) }, { ...to, shape: shape(link.to) })
+}
 
 /** The form that puts the selected cards in a frame is open (the toolbar's "Group"). */
 const grouping = ref(false)

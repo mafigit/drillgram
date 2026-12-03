@@ -134,6 +134,7 @@ import {
   fragmentName,
   interactionLayout,
   interactionOfView,
+  communicationLabel,
   isCommunicationView,
   interactionNotation,
   INTERACTION_DIAGRAM,
@@ -481,6 +482,8 @@ const interactionView = computed(() => interactionNotation(view.value) === 'umlS
 // the sequence diagram's, each message said by its number by nesting.
 /** Whether the open view is a communication diagram. */
 const communicationView = computed(() => isCommunicationView(view.value))
+/** A line of a communication diagram is a UML link: a plain line, its messages' arrows in its label. */
+const COMMUNICATION_LINK: UmlConnection = { metaclass: 'Link' }
 /** The interaction the open view shows, as a sequence diagram or a communication diagram. */
 const viewInteraction = computed(() => interactionOfView(workspace.value, viewId.value))
 // A timing diagram (J115): a view of an interaction too, its lifelines bands along a time axis
@@ -627,16 +630,19 @@ function dropLifeline(id: string, x: number) {
   const position = others.filter((line) => line.x < middle).length
   if (position !== laid.order.indexOf(id)) dispatch({ type: 'lifelineMoved', view: viewId.value, object: id, position })
 }
-/** A sequence diagram read from a file (J107): into the one that is open, else said why not. */
+/**
+ * A sequence diagram read from a file (J107): into the one that is open, else into a sequence
+ * diagram of its own beside the open view, which opens (#42), as from any view a person expects.
+ */
 async function bringInteraction(diagram: Diagram, signal?: AbortSignal) {
-  if (!interactionView.value) {
-    throw new Error('This is a sequence diagram: open a sequence diagram ("New sequence diagram" with the controls of the view, bottom right) and import it there.')
-  }
   const was = store.workspace.value
+  const before = new Set(workspace.value.views.map((v) => v.id))
   signal?.throwIfAborted()
   const event: WorkspaceEvent = { type: 'diagramImported', view: viewId.value, diagram }
   const saved = signal ? store.dispatchSaved(event) : dispatch(event)
   if (store.workspace.value === was) throw new Error('Nothing of this sequence diagram could be brought here.')
+  const made = workspace.value.views.find((v) => !before.has(v.id) && v.interaction !== undefined)
+  if (made) await router.push(viewPath(made.id, ROOT_VIEW_ID))
   if (saved && !(await saved)) throw new Error('Drillgram could not save the imported diagram.')
 }
 
@@ -2953,15 +2959,23 @@ const links = computed(() => {
     uml: undefined,
     lifted: true,
   }))
-  // A flow (J13): its steps, one line per pair of cards and way round, numbered.
+  // A flow (J13): its steps, one line per pair of cards and way round, numbered. A communication
+  // diagram (J112): one link per pair of lifelines, a plain line, each message on it with an
+  // arrow towards its receiver where the two cards stand.
+  const communicating = communicationView.value
+  const middle = (id: string): Point => {
+    const at = view.value.positions[id] ?? { x: 0, y: 0 }
+    const size = cardSize(view.value, id)
+    return { x: at.x + size.width / 2, y: at.y + size.height / 2 }
+  }
   const steps = (sequenceStyle.value ? [] : flowLines(workspace.value, viewId.value)).map((line) => ({
     id: `flow ${line.from} ${line.to}`,
     from: line.from,
     to: line.to,
-    label: line.label,
+    label: communicating ? communicationLabel(line, middle(line.from), middle(line.to)) : line.label,
     colour: undefined,
     line: undefined,
-    uml: undefined,
+    uml: communicating ? COMMUNICATION_LINK : undefined,
     lifted: false,
   }))
   // A box the reader's tags leave out goes with its lines (J12).

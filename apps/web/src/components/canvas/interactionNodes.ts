@@ -1,5 +1,5 @@
-import { INTERACTION_NODE_TAG, interactionMessages, isInteractionNode, viewOfInteraction } from '@drillgram/model'
-import type { Interaction, UmlInteractionNode, Workspace } from '@drillgram/model'
+import { INTERACTION_NODE_TAG, inlineMessageLines, isInteractionNode, viewOfInteraction } from '@drillgram/model'
+import type { UmlInteractionNode, Workspace } from '@drillgram/model'
 
 // The nodes of a UML interaction overview (J116) as the canvas, the form and the key draw them. Each
 // is a frame with a word in its top left corner, as UML frames a diagram: "ref" for an interaction
@@ -24,11 +24,8 @@ export function frameTag(metaclass: string | undefined): string | undefined {
   return isInteractionNode(metaclass) ? INTERACTION_NODE_TAG[metaclass] : undefined
 }
 
-/** An inline interaction drawn small: a line per message, top to bottom, by the names of the lifelines' boxes. */
-export function inlineMessageLines(interaction: Interaction | undefined, nameOf: (object: string) => string): string[] {
-  if (!interaction) return []
-  return interactionMessages(interaction).map((message) => `${nameOf(message.from)} → ${nameOf(message.to)}: ${message.text}`)
-}
+/** An inline interaction drawn small: the model's lines, which the SVG and PlantUML write too. */
+export { inlineMessageLines }
 
 /**
  * The interactions a node or a ref fragment can name, each by the name of the view that draws it

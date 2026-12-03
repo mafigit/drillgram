@@ -61,14 +61,14 @@ import { addDecision, adrName, nextDecisionNumber, editDecision, keptDecisions, 
 import type { DecisionStatus } from './decisions'
 import { applyInteractionEvent, describeInteractionEvent, isInteractionEvent } from '../uml/interactionEvents'
 import type { InteractionEvent } from '../uml/interactionEvents'
-import { importInteraction, keptInteractionsAfter, showInteraction } from '../uml/sequenceDiagram'
+import { importInteractionAnywhere, importedInteractionName, keptInteractionsAfter, showInteraction } from '../uml/sequenceDiagram'
 import { applyProfileEvent, describeProfileEvent, isProfileEvent } from '../uml/profileEvents'
 import type { ProfileEvent } from '../uml/profileEvents'
 import { applyInteractionOverviewEvent, describeInteractionOverviewEvent, isInteractionOverviewEvent } from '../uml/interactionOverviewEvents'
 import type { InteractionOverviewEvent } from '../uml/interactionOverviewEvents'
 import { applyTimingEvent, describeTimingEvent, isTimingEvent } from '../uml/timingEvents'
 import type { TimingEvent } from '../uml/timingEvents'
-import { INTERACTION_DIAGRAM } from '../uml/interactionViews'
+import { INTERACTION_DIAGRAM, interactionNotation } from '../uml/interactionViews'
 import type { InteractionNotation } from '../uml/interactionViews'
 import { applyConstraintEvent, describeConstraintEvent, isConstraintEvent } from '../uml/constraints'
 import type { ConstraintEvent } from '../uml/constraints'
@@ -434,8 +434,9 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'viewArranged':
       return onView(ws, event.view, (w) => arrangeView(w, event.view, event.cards))
     case 'diagramImported':
-      // A sequence diagram (J107) goes into the one that is open, its participants the boxes of their names.
-      if (event.diagram?.interaction) return onView(ws, event.view, (w) => importInteraction(w, event.view, event.diagram))
+      // A sequence diagram (J107) goes into the one that is open, else into one of its own beside
+      // the view (#42); its participants the boxes of their names.
+      if (event.diagram?.interaction) return onView(ws, event.view, (w) => importInteractionAnywhere(w, event.view, event.diagram))
       return onView(ws, event.view, (w) => importDiagram(w, event.view, event.diagram, event.places))
     case 'cardsLeftOff':
       return onView(ws, event.view, (w) => leaveOff(w, event.view, event.objects))
@@ -681,6 +682,9 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       return part ? `Arranged ${some(listed.map((card) => card.object))}` : 'Arranged the diagram'
     }
     case 'diagramImported': {
+      // An interaction imported where no sequence diagram is open is one of its own (#42).
+      const on = before.views.find((v) => v.id === event.view)
+      if (event.diagram.interaction && interactionNotation(on) !== 'umlSequence') return `Imported the sequence diagram "${importedInteractionName(event.diagram)}"`
       const count = event.diagram.elements.length
       return `Imported ${count === 1 ? '1 object' : `${count} objects`}`
     }

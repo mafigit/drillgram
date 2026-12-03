@@ -31,8 +31,9 @@ import { constraintName } from './constraint'
 //   language than OCL read as a note (one in OCL is a constraint, J113).
 //   The layout is UMLDI's when the file has it, else Enterprise Architect's; else the editor
 //   arranges what comes in (xmiReadLayout.ts).
-// - An interaction (a sequence diagram) is read only when asked (`interaction: true`): into an
-//   open sequence diagram, its lifelines as boxes (xmiReadInteraction.ts).
+// - An interaction (a sequence diagram) is read when asked (`interaction: true`): into an open
+//   sequence diagram, its lifelines as boxes (xmiReadInteraction.ts); and from a file that holds
+//   nothing else, which then becomes a sequence diagram of its own wherever it is imported (#42).
 
 /** The file read: its root, its model, its elements by id, the stereotypes applied at its root. */
 export interface XmiTree {
@@ -678,6 +679,9 @@ function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
     const box = boxById.get(id)
     if (box && box.inside === undefined) places[box.id] = at
   }
+  // A file of an interaction and nothing else is that interaction, wherever it is imported (#42):
+  // the editor brings it into a sequence diagram of its own.
+  if (elements.length === 0 && relationships.length === 0 && [...xmiWalk(tree.model)].some((one) => xmiTypeOf(one) === 'Interaction')) return readForeign(tree, true)
   const diagram: Diagram = defined({
     level: 'context' as const,
     title: tree.model.attributes.name,

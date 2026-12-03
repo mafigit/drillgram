@@ -413,6 +413,12 @@ export interface Diagram {
   /** A sequence diagram's interaction (J107): its lifelines and messages by the ids of the elements. */
   interaction?: Interaction
   /**
+   * An interaction overview's inline interactions (J116, #42): by the id of each such node, a line
+   * per message of the interaction it names, as its frame shows them (`inlineMessageLines`). Only
+   * written (PlantUML); no format reads them back. Absent when the diagram has none.
+   */
+  inlineMessages?: Record<string, string[]>
+  /**
    * The frames of the view around some of its elements (its groups), outer frames first: what a
    * writer of a notation needs of them (an activity's partitions and interruptible regions). Only
    * written; no format reads them back. Absent when the view has none.

@@ -56,6 +56,8 @@ export interface SceneCard {
   uml?: UmlElement
   /** A UML port stuck on its box (J109): the side of the box it stands on. */
   portSide?: BorderSide
+  /** An inline interaction of an interaction overview (J116): a line per message, drawn in its frame. */
+  inlineMessages?: readonly string[]
 }
 
 /** A connector, as the canvas draws it. */
@@ -505,17 +507,45 @@ function activityCard(shown: SceneCard, node: 'ObjectNode' | 'CallBehaviorAction
   return `<g data-activity-node="${node}">${node === 'ObjectNode' ? drawn.replace(`rx="${CARD.radius}"`, 'rx="2"') : drawn + rake}</g>`
 }
 
+/** Where an inline interaction's lines stand in its frame: `.inline-messages` in assets/main.css, in pixels. */
+const INLINE = { top: 38.4, side: 9.6, bottom: 6.4, size: 10, line: 13.5, nameLeft: 36, nameTop: 25 }
+
 /**
  * A node of an interaction overview (J116): a frame of square corners with UML's pentagon in its
  * top left corner, "ref" or "sd" in it, as the canvas draws it (ObjectNode.vue). An inline
- * interaction's messages are the canvas's only.
+ * interaction has its name at the top beside "sd" and a line per message under it (#42), as many
+ * as the frame has room for, each cut with "…" where it is too long, as the canvas cuts them.
  */
 function interactionCard(shown: SceneCard, tag: string, options: SvgOptions): string {
-  const drawn = card({ ...shown, uml: undefined }, options).replace(`rx="${CARD.radius}"`, 'rx="0"')
+  const lines = shown.inlineMessages
+  const drawn = card({ ...shown, uml: undefined, ...(lines && { name: '', description: undefined }) }, options).replace(`rx="${CARD.radius}"`, 'rx="0"')
   const ink = COLOURS.foreground
   const width = options.measure(tag, FONT.end) + 18
   const pentagon = `<path d="M${n(shown.x)} ${n(shown.y + 16)}H${n(shown.x + width - 6)}L${n(shown.x + width)} ${n(shown.y + 10)}V${n(shown.y)}" fill="none" stroke="${ink}"/>`
-  return `<g data-interaction-node="${escapeXml(shown.uml!.metaclass)}">${drawn}${pentagon}${text({ x: shown.x + 6, y: shown.y + 8, text: tag, font: FONT.end, size: 11, weight: 600, fill: ink, anchor: 'start' })}</g>`
+  const parts = [drawn, pentagon, text({ x: shown.x + 6, y: shown.y + 8, text: tag, font: FONT.end, size: 11, weight: 600, fill: ink, anchor: 'start' })]
+  if (lines) {
+    const font = `400 ${INLINE.size}px ${SANS}`
+    const inner = shown.width - 2 * INLINE.side
+    const name = truncate(shown.name, shown.width - INLINE.nameLeft - CARD.padX, FONT.name, options.measure)
+    parts.push(text({ x: shown.x + INLINE.nameLeft, y: shown.y + INLINE.nameTop, text: name, font: FONT.name, size: 15, weight: 600, fill: COLOURS['card-foreground'], anchor: 'start' }))
+    const room = Math.max(0, Math.floor((shown.height - INLINE.top - INLINE.bottom) / INLINE.line))
+    lines.slice(0, room).forEach((line, i) =>
+      parts.push(
+        text({
+          x: shown.x + INLINE.side,
+          y: shown.y + INLINE.top + INLINE.line * (i + 0.5),
+          text: truncate(line, inner, font, options.measure),
+          font,
+          size: INLINE.size,
+          weight: 400,
+          fill: COLOURS['card-foreground'],
+          anchor: 'start',
+          extra: ' data-inline-message=""',
+        }),
+      ),
+    )
+  }
+  return `<g data-interaction-node="${escapeXml(shown.uml!.metaclass)}">${parts.join('')}</g>`
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { FlowLine, View } from '../diagram/workspace'
+import type { FlowLine, Point, View } from '../diagram/workspace'
 import { isMessage } from './interaction'
 import type { Interaction, InteractionFragment, Message } from './interaction'
 
@@ -6,8 +6,9 @@ import type { Interaction, InteractionFragment, Message } from './interaction'
 // links instead of columns and rows. It is a view that shows an interaction of the workspace
 // (`View.interaction`, its id), as a sequence diagram is; the view's notation says which of the
 // two draws it (`isCommunicationView`). Its cards are the lifelines, placed as any cards are; each
-// pair of lifelines that exchange messages has a line, one way round as a flow's (`flowLines`),
-// listing those messages by their numbers.
+// pair of lifelines that exchange messages has one link (`flowLines`), a plain line along which
+// the messages travel both ways: a call and its reply share it, each listed by its number with an
+// arrow towards its receiver.
 //
 // The numbers say the nesting (UML's sequence expression, 17.9.3): a message its sender sends
 // while it handles a synchronous call is numbered inside that call, 1.1, 1.2, …; one sent by a
@@ -67,9 +68,11 @@ export function linkedMessageLabel(number: string, message: Message): string {
 }
 
 /**
- * The lines a communication diagram draws: one per pair of lifelines and way round, in the order
- * of their first message, each listing its messages by number ("1: placeOrder() / 2: track()").
- * Only between lifelines `shown` says are on the view.
+ * The lines a communication diagram draws: one link per pair of lifelines that exchange messages
+ * (UML 2.5.1, 17.9: messages travel along a link, whichever way they go), in the order of their
+ * first message, from the sender of that one. Each lists its messages by number, each with an
+ * arrow towards its receiver (`communicationLabel`). Only between lifelines `shown` says are on
+ * the view.
  */
 export function communicationLines(interaction: Interaction, shown: (lifeline: string) => boolean): FlowLine[] {
   const numbers = messageNumbers(interaction)
@@ -81,12 +84,27 @@ export function communicationLines(interaction: Interaction, shown: (lifeline: s
         continue
       }
       if (!shown(fragment.from) || !shown(fragment.to)) continue
-      const key = `${fragment.from} ${fragment.to}`
+      const key = [fragment.from, fragment.to].sort().join(' ')
       const line = lines.get(key) ?? { from: fragment.from, to: fragment.to, steps: [], messages: [] }
       line.messages.push({ number: numbers.get(fragment.id)!, message: fragment })
       lines.set(key, line)
     }
   }
   walk(interaction.fragments)
-  return [...lines.values()].map((line) => ({ ...line, label: line.messages.map((m) => linkedMessageLabel(m.number, m.message)).join(' / ') }))
+  return [...lines.values()].map((line) => ({ ...line, label: communicationLabel(line) }))
+}
+
+/**
+ * What a link says: its messages by number, joined by ` / `, each with an arrow towards its
+ * receiver ("1: placeOrder() → / 1.2: confirmed ←"). The arrows point where the link is drawn,
+ * from the middle of its `from` card to the middle of its `to` card: right and left when it runs
+ * more across than down, else down and up. Without places, as written left to right: `from`
+ * left of `to` (PlantUML's `left to right direction`).
+ */
+export function communicationLabel(line: Pick<FlowLine, 'from' | 'messages'>, from: Point = { x: 0, y: 0 }, to: Point = { x: 1, y: 0 }): string {
+  const [dx, dy] = [to.x - from.x, to.y - from.y]
+  const across = Math.abs(dx) >= Math.abs(dy)
+  const forward = across ? (dx >= 0 ? '→' : '←') : dy >= 0 ? '↓' : '↑'
+  const back = ({ '→': '←', '←': '→', '↓': '↑', '↑': '↓' } as const)[forward]
+  return (line.messages ?? []).map((m) => `${linkedMessageLabel(m.number, m.message)} ${m.message.from === line.from ? forward : back}`).join(' / ')
 }

@@ -97,7 +97,10 @@ const D2_KEY: Record<ColumnKey, string> = { primary: 'primary_key', foreign: 'fo
 const OUR_KEY = new Map(Object.entries(D2_KEY).map(([ours, d2]) => [d2, ours as ColumnKey]))
 const OUR_SHAPE = new Map(Object.entries(D2_SHAPE).map(([ours, d2]) => [d2, ours as BoxShape]))
 
-function elementBlock(element: DiagramElement, indent: string): string[] {
+/** A box's block, and the lollipops of the interfaces it provides beside it. */
+const elementBlock = (element: DiagramElement, indent: string): string[] => [...boxBlock(element, indent), ...lollipops(element, indent)]
+
+function boxBlock(element: DiagramElement, indent: string): string[] {
   const colour = element.external ? (element.kind === 'person' ? EXTERNAL_PERSON : EXTERNAL) : COLOURS[element.kind]
   if (isClass(element)) {
     return [
@@ -189,8 +192,33 @@ function noteComment(element: { shape?: BoxShape; attachedTo?: string }, indent:
   return element.shape === 'stickyNote' ? [`${indent}# UML note${element.attachedTo !== undefined ? ` on ${element.attachedTo}` : ''}`] : []
 }
 
-/** The comment of the line a note's block draws to the box it is stuck on: the line is drawn only. */
-const NOTE_LINE = '# UML the line of a note'
+/**
+ * The comment of what D2 draws only for the eye (#43): the line from a note to the box it is stuck
+ * on, the lollipop of an interface a box provides and its line. Its block is not read back; what it
+ * draws, the blocks of the note and the box say.
+ */
+const DRAWN_ONLY = '# UML drawn only'
+
+/** The key of the lollipop of the interface at `index` a box provides: no element's id, which has no hyphen. */
+const lollipopKey = (id: string, index: number) => `${id}-provides-${index + 1}`
+
+/**
+ * The lollipops of the interfaces a box provides (#43), beside it in its block's container: a small
+ * circle, the interface's name under it, as UML draws one. D2 has no half circle for an interface a
+ * box requires, nor for the socket of an assembly: those are kept in the comments only.
+ */
+function lollipops(element: DiagramElement, indent: string): string[] {
+  return (element.uml?.provided ?? []).flatMap((name, index) => [
+    `${indent}${quote(lollipopKey(element.id, index))}: ${quote(name)} {`,
+    `${indent}  shape: circle`,
+    `${indent}  width: 16`,
+    `${indent}  height: 16`,
+    `${indent}  label.near: outside-bottom-center`,
+    `${indent}  ${DRAWN_ONLY}`,
+    `${indent}  style: {fill: "#ffffff"; stroke: "#666666"}`,
+    `${indent}}`,
+  ])
+}
 
 /** The comments that keep a box's UML whole (or a frame's), and that it is a note, indented as its block. */
 function umlComments(element: { uml?: UmlElement; attachedTo?: string; shape?: BoxShape }, asClass: boolean, indent: string): string[] {
@@ -355,6 +383,9 @@ function endLabel(end: UmlEnd | undefined): string | undefined {
   return end?.multiplicity
 }
 
+/** What a flow that interrupts has over its label in D2. */
+const INTERRUPTING = '⚡'
+
 /** Whether a line is dashed for what it is in UML, as the canvas draws it (`umlDashed`). */
 const umlDashed = (metaclass: UmlConnectionMetaclass) =>
   metaclass === 'Realization' || metaclass === 'Dependency' || metaclass === 'ObjectFlow' || CONNECTION_KEYWORD[metaclass] !== undefined
@@ -368,8 +399,11 @@ const UML_DASH = STROKE_DASH.dashed
  */
 function drawnOnLine(uml: UmlConnection): string[] {
   const keyword = umlLineKeyword(uml)
-  const guard = (uml.metaclass === 'ControlFlow' || uml.metaclass === 'ObjectFlow') && uml.guard !== undefined ? `[${uml.guard}]` : undefined
-  return [keyword, guard].flatMap((said) => (said === undefined ? [] : [oneLine(said)]))
+  const flow = uml.metaclass === 'ControlFlow' || uml.metaclass === 'ObjectFlow'
+  const guard = flow && uml.guard !== undefined ? `[${uml.guard}]` : undefined
+  // A flow that interrupts (#43): UML's lightning, which D2 cannot draw on the line, over its label.
+  const lightning = flow && uml.interrupting ? INTERRUPTING : undefined
+  return [lightning, keyword, guard].flatMap((said) => (said === undefined ? [] : [oneLine(said)]))
 }
 
 /** Whether what a line's arrowheads, their labels and its first comment say of an end is all of it. */
@@ -505,7 +539,13 @@ function serialize(diagram: Diagram): string {
   // A note stuck on a box: a dashed line to it, as UML ties a note (#43).
   for (const note of diagram.elements) {
     if (note.shape !== 'stickyNote' || note.attachedTo === undefined) continue
-    lines.push(`${path(note.id)} -- ${path(note.attachedTo)}: {`, `  ${NOTE_LINE}`, `  style.stroke-dash: ${UML_DASH}`, '}')
+    lines.push(`${path(note.id)} -- ${path(note.attachedTo)}: {`, `  ${DRAWN_ONLY}`, `  style.stroke-dash: ${UML_DASH}`, '}')
+  }
+  // A box's lollipops: a plain line to each, beside it.
+  for (const element of diagram.elements) {
+    const at = path(element.id)
+    const beside = (key: string) => `${at.slice(0, at.length - quote(element.id).length)}${quote(key)}`
+    for (const [index] of (element.uml?.provided ?? []).entries()) lines.push(`${at} -- ${beside(lollipopKey(element.id, index))}: {`, `  ${DRAWN_ONLY}`, '}')
   }
   for (const relationship of diagram.relationships) {
     if (relationship.uml) {
@@ -645,7 +685,7 @@ function parse(text: string): Diagram {
   /** The boundary the boundary stands in (J96): D2 nests them. */
   let enclosing: Boundary | undefined
   /** What the open braces belong to, outermost first. */
-  const open: ('vars' | 'title' | 'boundary' | 'element' | 'edge')[] = []
+  const open: ('vars' | 'title' | 'boundary' | 'element' | 'edge' | 'drawn')[] = []
   /** The boundaries whose blocks are open, outermost first. */
   const opened: Boundary[] = []
   let notation: ViewNotation | undefined
@@ -665,10 +705,14 @@ function parse(text: string): Diagram {
     if (within === 'edge') {
       if (content === '}') {
         open.pop()
-        // The line of a note is drawn only: its block says the box the note is stuck on.
-        if (!edge!.noteLine) relationships.push(relationshipOfEdge(edge!))
+        relationships.push(relationshipOfEdge(edge!))
         edge = undefined
       } else readEdgeLine(edge!, content, line)
+      return
+    }
+    // What is drawn only for the eye (#43): its block says nothing of the model.
+    if (within === 'drawn') {
+      if (content === '}') open.pop()
       return
     }
     if (within === 'boundary' && readUmlComment(framesSaid.at(-1)!, content, line)) return
@@ -757,6 +801,10 @@ function parse(text: string): Diagram {
       return
     }
 
+    if (content.endsWith('{') && drawnOnly(lines, index)) {
+      open.push('drawn')
+      return
+    }
     const path = readPath(content, line)
     const rest = path.rest.trimStart()
     const operator = /^(<->|<-|->|--)/.exec(rest)?.[1]
@@ -859,6 +907,17 @@ function parse(text: string): Diagram {
   return diagram
 }
 
+/** Whether the block opened on line `index` is drawn only for the eye: it says so itself, not in a block inside it. */
+function drawnOnly(lines: readonly string[], index: number): boolean {
+  for (let at = index + 1, depth = 0; at < lines.length && depth >= 0; at++) {
+    const content = lines[at]!.trim()
+    if (depth === 0 && content === DRAWN_ONLY) return true
+    if (content === '}') depth--
+    else if (content.endsWith('{')) depth++
+  }
+  return false
+}
+
 /** Whether the block opened on line `index` is drawn dashed: the boundary's own style line. */
 function isDashed(lines: readonly string[], index: number): boolean {
   const next = lines[index + 1]?.trim() ?? ''
@@ -958,8 +1017,6 @@ interface EdgeRead {
   dash?: number
   /** The constraints its block names (#43). */
   constraints?: string[]
-  /** Whether it is the line of a note, drawn only. */
-  noteLine?: boolean
 }
 
 // Every metaclass a connection can have, so that what `serialize` writes is read back.
@@ -968,10 +1025,6 @@ const UML_RELATIONSHIP = new RegExp(`^# UML (${UML_CONNECTION_METACLASSES.join('
 /** A line of a UML relationship's block. */
 function readEdgeLine(edge: EdgeRead, content: string, line: number): void {
   if (content === '') return
-  if (content === NOTE_LINE) {
-    edge.noteLine = true
-    return
-  }
   const constrained = /^#\s*UML\s+constrained by\s+(.+)$/.exec(content)?.[1]
   if (constrained !== undefined) {
     edge.constraints = constrained.split(',').map((id) => parseId(id.trim(), line))

@@ -69,7 +69,7 @@ describe('what D2 draws of UML', () => {
     const text = d2Format.serialize(SHIPPING)
     expect(text).toContain('"Paid" -> "Ship": "[paid]" {\n  # UML ControlFlow\n  # UML {"guard":"paid"}\n  target-arrowhead: {shape: arrow}\n}\n')
     expect(text).toContain('"Take" -> "End": "⚡\\ncancel" {\n  # UML ControlFlow\n  # UML {"interrupting":true}\n  target-arrowhead: {shape: arrow}\n}\n')
-    expect(roundTrip(SHIPPING).relationships.find((r) => r.from === 'Take')).toEqual({ from: 'Take', to: 'End', label: 'cancel', uml: { metaclass: 'ControlFlow', interrupting: true } })
+    expect(roundTrip(SHIPPING).relationships.find((r) => r.from === 'Take' && r.to === 'End')).toEqual({ from: 'Take', to: 'End', label: 'cancel', uml: { metaclass: 'ControlFlow', interrupting: true } })
     expect(text).toContain('"Ship" -> "Parcel": "parcel" {\n  # UML ObjectFlow\n  target-arrowhead: {shape: arrow}\n  style.stroke-dash: 5\n}\n')
   })
 

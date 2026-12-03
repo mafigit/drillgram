@@ -58,6 +58,9 @@ Every change is test-driven. No production code without a failing test that dema
   which must answer alike: the cases and scenarios in `apps/server/internal/api/testdata/` are
   played by both (Go tests through HTTP and WebSockets; `agentRelay.spec.ts` and
   `roomScenarios.spec.ts` on the Worker's code). A change to one is a case there first.
+  So is the log of a workspace, which the server, the browser's database and a folder keep
+  alike: `log.json` there, played through HTTP and by `logScenarios.spec.ts` on
+  `browserServer.ts` and `folderServer.ts`.
 - A fourth project, `browser-only`, runs against the app built without a server
   (`e2e/serve-browser`): J62, J71 and the journeys named in `playwright.config.ts`. Wrangler runs
   the Cloudflare worker locally. There the option

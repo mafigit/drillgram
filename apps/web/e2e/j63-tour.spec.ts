@@ -36,8 +36,7 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await editor.expectTourPointsAt(editor.boundary)
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('Several views of one box')
-  // The views' row ends with "New sequence diagram" (J107), in the light with the rest.
-  await editor.expectTourPointsAt(page.getByRole('tablist', { name: 'Views' }), page.getByRole('button', { name: 'New view' }), page.getByRole('button', { name: 'New flow' }), page.getByRole('button', { name: 'New sequence diagram' }))
+  await editor.expectTourPointsAt(page.getByRole('tablist', { name: 'Views' }), page.getByRole('button', { name: 'New view' }), page.getByRole('button', { name: 'New flow' }))
   await expect(editor.tour).toContainText('New flow')
 
   // A flow of the example, shown whole and big enough to read, its steps in the light.

@@ -11,7 +11,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 // how it is deployed, a flow through it. "+" adds one; a view that was added is renamed with a
 // double-click on its tab and deleted with the button in it. A flow (J13) is such a view that
 // tells numbered steps: its tab has its sign, and "New flow" adds one. A UML sequence diagram
-// (J107) is one whose cards are lifelines with messages between them: "New sequence diagram". A
+// (J107) is one whose cards are lifelines with messages between them, its tab with its sign
+// ("New sequence diagram" stands with the controls of the view: NewSequenceDiagram.vue). A
 // communication diagram (J112) shows the interaction of one as boxes and numbered links, a timing
 // diagram (J115) as bands along a time axis.
 const props = defineProps<{
@@ -24,7 +25,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   add: [name: string, copy: boolean]
   addFlow: [name: string]
-  addInteraction: [name: string]
   rename: [viewId: string, name: string]
   remove: [viewId: string]
 }>()
@@ -55,17 +55,6 @@ function addFlow() {
   emit('addFlow', flowName.value)
   addingFlow.value = false
   flowName.value = ''
-}
-
-// A sequence diagram (J107): a name; its lifelines come as boxes are added to it.
-const addingInteraction = ref(false)
-const interactionName = ref('')
-
-function addInteraction() {
-  if (interactionName.value.trim() === '') return
-  emit('addInteraction', interactionName.value)
-  addingInteraction.value = false
-  interactionName.value = ''
 }
 
 // Renaming: in the tab itself. Enter or leaving the field saves, Escape does not.
@@ -185,26 +174,6 @@ function commitRenaming() {
           <Input v-model="flowName" aria-label="Title" placeholder="Place an order, Sign in, …" autocomplete="off" class="h-9" autofocus />
           <p class="text-muted-foreground text-xs">A view of its own: each step goes along a connection, numbered in order.</p>
           <Button type="submit" size="sm" :disabled="flowName.trim() === ''">Add flow</Button>
-        </form>
-      </PopoverContent>
-    </Popover>
-    <Popover v-if="!locked" v-model:open="addingInteraction">
-      <PopoverTrigger as-child>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          class="text-muted-foreground"
-          aria-label="New sequence diagram"
-          title="New sequence diagram: lifelines and the messages between them, top to bottom (UML)"
-        >
-          <ChartNoAxesGanttIcon aria-hidden="true" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" class="w-64">
-        <form aria-label="New sequence diagram" class="flex flex-col gap-2.5" @submit.prevent="addInteraction">
-          <Input v-model="interactionName" aria-label="Title" placeholder="Checkout, Sign in, …" autocomplete="off" class="h-9" autofocus />
-          <p class="text-muted-foreground text-xs">A view of its own: each box added to it is a lifeline, the messages go between them.</p>
-          <Button type="submit" size="sm" :disabled="interactionName.trim() === ''">Add sequence diagram</Button>
         </form>
       </PopoverContent>
     </Popover>

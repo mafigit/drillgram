@@ -161,15 +161,18 @@ export class DiagramEditor {
    * the label itself is on top there (a press there reaches it), else what covers it.
    */
   async coverOfLabel(label: string): Promise<string | undefined> {
-    return this.relationship(label)
-      .getByText(label)
-      .evaluate((text) => {
-        const box = text.getBoundingClientRect()
-        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
-        if (!top || text.contains(top) || top.contains(text)) return undefined
-        const named = top.closest('[aria-label]')
-        return named?.getAttribute('aria-label') ?? top.textContent?.trim() ?? top.tagName
-      })
+    const line = this.relationship(label)
+    const box = await line.getByText(label).boundingBox()
+    if (!box) throw new Error(`The label ${label} is not there`)
+    // What is on top there belongs to the connector itself (its label, its marks), or covers it.
+    // (Vue Flow wraps the connector in an element named "<from> to <to>: <label>".)
+    return line.evaluate((own, at) => {
+      const top = document.elementFromPoint(at.x, at.y)
+      if (!top || own.contains(top)) return undefined
+      const named = top.closest('[aria-label]')?.getAttribute('aria-label')
+      if (named?.endsWith(`: ${at.label}`)) return undefined
+      return named ?? top.textContent?.trim() ?? top.tagName
+    }, { x: box.x + box.width / 2, y: box.y + box.height / 2, label })
   }
 
   /**

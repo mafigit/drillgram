@@ -193,6 +193,7 @@ import ShapePicker from './ShapePicker.vue'
 import ShareMenu from './ShareMenu.vue'
 import TourGuide from './TourGuide.vue'
 import ViewTabs from './ViewTabs.vue'
+import NewSequenceDiagram from './NewSequenceDiagram.vue'
 import UsagesPanel from './UsagesPanel.vue'
 import type { ShownUsages } from './UsagesPanel.vue'
 import DependencyMatrix from './DependencyMatrix.vue'
@@ -629,7 +630,7 @@ function dropLifeline(id: string, x: number) {
 /** A sequence diagram read from a file (J107): into the one that is open, else said why not. */
 async function bringInteraction(diagram: Diagram, signal?: AbortSignal) {
   if (!interactionView.value) {
-    throw new Error('This is a sequence diagram: open a sequence diagram ("New sequence diagram" beside the tabs) and import it there.')
+    throw new Error('This is a sequence diagram: open a sequence diagram ("New sequence diagram" with the controls of the view, bottom right) and import it there.')
   }
   const was = store.workspace.value
   signal?.throwIfAborted()
@@ -4005,7 +4006,7 @@ const activityKey = computed(() => {
               >{{ heading.type }}<span class="sr-only">: </span></span>
               <span data-testid="view-scope">{{ heading.box }}<span v-if="heading.view" class="sr-only">{{ heading.view }}</span></span>
             </h2>
-            <ViewTabs :views="views" :current="viewId" :locked="locked" @add="addView" @add-flow="addFlow" @add-interaction="addInteraction" @rename="renameView" @remove="removeView" />
+            <ViewTabs :views="views" :current="viewId" :locked="locked" @add="addView" @add-flow="addFlow" @rename="renameView" @remove="removeView" />
             <!-- A flow tells steps, in no notation of its own. A button no wider than its icon
                  until a notation is picked: the row stays short and covers no more of the canvas. -->
             <Popover v-if="!flowView && !interactionView && !communicationView" v-model:open="notationOpen">
@@ -4087,6 +4088,9 @@ const activityKey = computed(() => {
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->
+            <!-- "New sequence diagram" (J107) here for the same reason (J37, J85); it changes the
+                 workspace, so not while locked nor in the viewer. -->
+            <NewSequenceDiagram v-if="!locked && !readOnly" @add="addInteraction" />
             <Button
               variant="ghost"
               size="icon"

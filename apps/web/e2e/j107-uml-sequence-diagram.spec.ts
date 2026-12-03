@@ -183,6 +183,46 @@ test('J107 A message is dragged and a lifeline reordered with a finger', async (
   expect(consoleErrors).toEqual([])
 })
 
+test('J107 On a tablet a sequence diagram has one camera: built, opened again and fitted, at the top beside the list of messages', async ({ page, editor, hasTouch, consoleErrors }) => {
+  test.skip(!hasTouch, 'The list beside the canvas covers half of it on the tablet project only')
+  await checkout(editor)
+  const panel = page.getByRole('complementary', { name: 'Sequence' })
+  const heads = ['Customer', 'Shop', 'Order']
+  /** The heads on the canvas, over the toolbar at its bottom, that the list of messages does not cover. */
+  const clear = async () => {
+    const [canvas, list, tools] = [await box(editor.canvas), await box(panel), await box(page.getByRole('toolbar', { name: 'Diagram tools' }))]
+    const shown = await Promise.all(heads.map(async (name) => box(editor.element(name))))
+    const onCanvas = (head: Awaited<ReturnType<typeof box>>) => head.x >= canvas.x && head.y >= canvas.y && head.y + head.height <= tools.y
+    return shown.filter((head) => onCanvas(head) && (head.x + head.width <= list.x || head.y >= list.y + list.height)).length
+  }
+  const customer = () => box(editor.element('Customer'))
+
+  // Built here, the diagram stands beside the list, its heads at the top: as "Fit to screen" shows it.
+  await expect.poll(clear).toBe(heads.length)
+  const built = await customer()
+  expect(built.y).toBeLessThan((await box(editor.canvas)).y + 150)
+  await editor.fitToScreen()
+  await expect.poll(customer).toEqual(built)
+
+  // Opened again with all of it in sight, it is shown as it was.
+  await editor.views.nth(0).click()
+  await expect(panel).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Checkout' }).click()
+  await expect(panel).toBeVisible()
+  await expect.poll(customer).toEqual(built)
+
+  // Opened again with its lifelines out of sight (the Overview was moved), it is fitted: once the
+  // list is measured, so beside it, as it was built.
+  await editor.views.nth(0).click()
+  await expect(panel).toHaveCount(0)
+  await editor.pan({ x: -600, y: 0 })
+  await page.getByRole('tab', { name: 'Checkout' }).click()
+  await expect(panel).toBeVisible()
+  await expect.poll(customer).toEqual(built)
+  expect(await clear()).toBe(heads.length)
+  expect(consoleErrors).toEqual([])
+})
+
 async function box(locator: Locator) {
   const found = await locator.boundingBox()
   if (!found) throw new Error('Not visible')

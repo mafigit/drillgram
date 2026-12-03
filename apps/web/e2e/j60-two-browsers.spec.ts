@@ -101,4 +101,57 @@ test.describe(() => {
     await expect(editor.errors).toHaveCount(0)
     expect(consoleErrors).toEqual([])
   })
+
+  test('J60 Changes made behind one whose answer was lost in a reload are sent with it again, taken without a word and kept once', async ({ editor, page, consoleErrors }) => {
+    await editor.open()
+    await editor.addElement('Software System', 'Online Shop')
+    await editor.waitUntilSaved()
+
+    // "Billing" is on its way and "Mail" waits behind it when the page reloads; the server
+    // gets "Billing" only after the new page read the log, a moment before that page sends
+    // both again. As above, the requests are played: the page before is answered here, its
+    // outbox is made what it is while a change is on its way and another waits behind it,
+    // and the request of "Billing" reaches the server just before the new page's.
+    const log = '**/api/workspaces/*/log'
+    const lost: { url: string; body: string }[] = []
+    let reloaded = false
+    let firstArrived: number | undefined
+    await page.route(log, async (route) => {
+      const request = route.request()
+      if (request.method() !== 'POST') return route.continue()
+      if (!reloaded) {
+        lost.push({ url: request.url(), body: request.postData() ?? '' })
+        const { after, entries } = JSON.parse(request.postData() ?? '') as { after: number; entries: unknown[] }
+        return route.fulfill({ json: { head: after + entries.length } })
+      }
+      if (firstArrived !== undefined) return route.continue()
+      await route.fetch({ postData: lost[0]!.body })
+      const response = await route.fetch()
+      firstArrived = response.status()
+      await route.fulfill({ response })
+    })
+    await editor.addElement('Software System', 'Billing')
+    await editor.waitUntilSaved()
+    await editor.addElement('Software System', 'Mail')
+    await editor.waitUntilSaved()
+    expect(lost).toHaveLength(2)
+    const [billing, mail] = lost.map(({ body }) => JSON.parse(body) as { after: number; entries: unknown[] })
+    const workspace = new URL(lost[0]!.url).pathname.split('/')[3]
+    const outbox = JSON.stringify({ after: billing!.after, entries: [...billing!.entries, ...mail!.entries] })
+    await page.evaluate(([key, body]) => localStorage.setItem(key!, body!), [`drillgram.outbox.${workspace}`, outbox])
+    reloaded = true
+    await page.reload()
+    await expect(editor.element('Mail')).toBeVisible()
+    await editor.waitUntilSaved()
+    expect(firstArrived).toBe(200)
+    await page.unroute(log)
+
+    // Each once on the server, and the next change goes on from there.
+    await editor.addElement('Software System', 'Payments')
+    await editor.waitUntilSaved()
+    await page.reload()
+    for (const name of ['Online Shop', 'Billing', 'Mail', 'Payments']) await expect(editor.element(name)).toHaveCount(1)
+    await expect(editor.errors).toHaveCount(0)
+    expect(consoleErrors).toEqual([])
+  })
 })

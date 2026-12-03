@@ -110,7 +110,8 @@ function elementBlock(element: DiagramElement, indent: string): string[] {
       `${indent}}`,
     ]
   }
-  const d2Shape = element.shape !== undefined ? D2_SHAPE[element.shape] : undefined
+  // A sticky note is a page, as UML draws a note (#43); a comment says it is a note.
+  const d2Shape = element.shape === 'stickyNote' ? 'page' : element.shape !== undefined ? D2_SHAPE[element.shape] : undefined
   // A node is UML's 3D box (J110): D2 draws a rectangle so.
   const solid = d2Shape === undefined && element.kind !== 'person' && (element.uml?.metaclass === 'Node' || element.uml?.metaclass === 'ExecutionEnvironment')
   return [
@@ -133,6 +134,11 @@ function elementBlock(element: DiagramElement, indent: string): string[] {
 // whole: `# UML <metaclass>`, `# UML {…}` with the parts the rest of the block does not say, and
 // `# UML port of <box>` for the box a port is on. A class says its metaclass only where its
 // keywords would say another, and its comment only the parts its label and fields do not.
+//
+// A sticky note (a constraint is one) is drawn as D2's page, UML's note, and says so in its block:
+// `# UML note on <box>` when it is stuck on a box, joined to it by a dashed line that is drawn
+// only (`# UML the line of a note`), else `# UML note` (#43). D2 joins no line to a line: the
+// constraints on a line are said in its block, `# UML constrained by <note>, …`.
 
 /** One line of text, for what a label draws of a part that could span lines: the comment keeps it as it is. */
 const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ')
@@ -178,9 +184,17 @@ const CLASS_SAYS = new Set(['metaclass', 'isAbstract', 'stereotypes', 'attribute
 /** The metaclass a class's keywords say: the first that is a classifier's, else a class. */
 const keywordsSay = (keywords: readonly string[]): UmlClassifier => CLASS_KEYWORD.get(keywords[0] ?? '') ?? 'Class'
 
-/** The comments that keep a box's UML whole (or a frame's), indented as its block. */
-function umlComments(element: { uml?: UmlElement; attachedTo?: string }, asClass: boolean, indent: string): string[] {
-  if (!element.uml) return []
+/** The comment that says a box is a sticky note, and the box it is stuck on. */
+function noteComment(element: { shape?: BoxShape; attachedTo?: string }, indent: string): string[] {
+  return element.shape === 'stickyNote' ? [`${indent}# UML note${element.attachedTo !== undefined ? ` on ${element.attachedTo}` : ''}`] : []
+}
+
+/** The comment of the line a note's block draws to the box it is stuck on: the line is drawn only. */
+const NOTE_LINE = '# UML the line of a note'
+
+/** The comments that keep a box's UML whole (or a frame's), and that it is a note, indented as its block. */
+function umlComments(element: { uml?: UmlElement; attachedTo?: string; shape?: BoxShape }, asClass: boolean, indent: string): string[] {
+  if (!element.uml) return noteComment(element, indent)
   const uml = tidyUmlElement(element.uml) ?? element.uml
   const keyword = CLASSIFIER_KEYWORD[uml.metaclass]
   const sayMetaclass = !asClass || keywordsSay([...(keyword ? [keyword] : []), ...(uml.stereotypes ?? [])]) !== uml.metaclass
@@ -189,6 +203,7 @@ function umlComments(element: { uml?: UmlElement; attachedTo?: string }, asClass
     ...(sayMetaclass ? [`${indent}# UML ${uml.metaclass}`] : []),
     ...(Object.keys(parts).length > 0 ? [`${indent}# UML ${JSON.stringify(parts)}`] : []),
     ...(element.attachedTo !== undefined && uml.metaclass === 'Port' ? [`${indent}# UML port of ${element.attachedTo}`] : []),
+    ...noteComment(element, indent),
   ]
 }
 
@@ -197,6 +212,8 @@ interface UmlSaid {
   metaclass?: UmlMetaclass
   parts?: Record<string, unknown>
   portOf?: string
+  /** That it is a sticky note, and the box it is stuck on. */
+  note?: { on?: string }
 }
 
 /** Reads a comment `# UML …` of a box's block into what it says; false when it is no such comment. */
@@ -212,6 +229,11 @@ function readUmlComment(said: UmlSaid, content: string, line: number): boolean {
     }
     if (typeof parts !== 'object' || parts === null || Array.isArray(parts)) throw new DiagramFormatError(`Not the UML of a box: ${comment}`, line)
     said.parts = parts as Record<string, unknown>
+    return true
+  }
+  const note = /^note(?: on (\S+))?$/.exec(comment)
+  if (note) {
+    said.note = note[1] === undefined ? {} : { on: parseId(note[1], line) }
     return true
   }
   const port = /^port of (\S+)$/.exec(comment)?.[1]
@@ -368,6 +390,9 @@ function partsSaid(uml: UmlConnection): Set<string> {
   ])
 }
 
+/** The comment of a line's block that names the constraints on it (#43). */
+const constrainedBy = (relationship: Relationship) => (relationship.constraints !== undefined ? [`  # UML constrained by ${relationship.constraints.join(', ')}`] : [])
+
 /** A UML relationship as a block: its line with its arrowheads, what it is in UML, its labels and style. */
 function umlRelationshipBlock(relationship: Relationship & { uml: UmlConnection }, from: string, to: string): string[] {
   const uml = tidyUmlConnection(relationship.uml) ?? relationship.uml
@@ -390,6 +415,7 @@ function umlRelationshipBlock(relationship: Relationship & { uml: UmlConnection 
     `${from} ${heads.source ? (heads.target ? '<->' : '<-') : heads.target ? '->' : '--'} ${to}: ${label !== undefined ? `${quote(label)} ` : ''}{`,
     `  # UML ${uml.metaclass}${uml.extensionPoint !== undefined ? `, extension point ${uml.extensionPoint}` : ''}`,
     ...(Object.keys(parts).length > 0 ? [`  # UML ${JSON.stringify(parts)}`] : []),
+    ...constrainedBy(relationship),
     ...end('source'),
     ...end('target'),
     ...(relationship.colour ? [`  style.stroke: "${LINE_COLOUR_HEX[relationship.colour]}"`] : []),
@@ -476,9 +502,26 @@ function serialize(diagram: Diagram): string {
     else if (element === first) lines.push(...(enclosing ? outerBlock() : boundaryBlock('')))
   }
   if (boundary && first === undefined) lines.push(...(enclosing ? outerBlock() : boundaryBlock('')))
+  // A note stuck on a box: a dashed line to it, as UML ties a note (#43).
+  for (const note of diagram.elements) {
+    if (note.shape !== 'stickyNote' || note.attachedTo === undefined) continue
+    lines.push(`${path(note.id)} -- ${path(note.attachedTo)}: {`, `  ${NOTE_LINE}`, `  style.stroke-dash: ${UML_DASH}`, '}')
+  }
   for (const relationship of diagram.relationships) {
     if (relationship.uml) {
       lines.push(...umlRelationshipBlock(relationship as Relationship & { uml: UmlConnection }, path(relationship.from), path(relationship.to)))
+      continue
+    }
+    // A line with constraints (#43) says them in a block, its style there too.
+    if (relationship.constraints !== undefined) {
+      const label = relationshipLabel(relationship)
+      lines.push(
+        `${path(relationship.from)} -> ${path(relationship.to)}: ${label !== undefined ? `${quote(label)} ` : ''}{`,
+        ...constrainedBy(relationship),
+        ...(relationship.colour ? [`  style.stroke: "${LINE_COLOUR_HEX[relationship.colour]}"`] : []),
+        ...(relationship.line ? [`  style.stroke-dash: ${STROKE_DASH[relationship.line]}`] : []),
+        '}',
+      )
       continue
     }
     const label = relationshipLabel(relationship)
@@ -602,6 +645,8 @@ function parse(text: string): Diagram {
   const framesSaid: UmlSaid[] = []
   /** Whether the element whose block is open is a class: its lines are its features. */
   let openClass = false
+  /** What the comments of the element whose block is open say of it as a note (#43). */
+  let openNote: UmlSaid['note']
 
   lines.forEach((raw, index) => {
     const line = index + 1
@@ -610,7 +655,8 @@ function parse(text: string): Diagram {
     if (within === 'edge') {
       if (content === '}') {
         open.pop()
-        relationships.push(relationshipOfEdge(edge!))
+        // The line of a note is drawn only: its block says the box the note is stuck on.
+        if (!edge!.noteLine) relationships.push(relationshipOfEdge(edge!))
         edge = undefined
       } else readEdgeLine(edge!, content, line)
       return
@@ -629,6 +675,12 @@ function parse(text: string): Diagram {
       // A class's features as the model keeps them.
       const element = elements.at(-1)
       if (closed === 'element' && element?.uml) element.uml = tidyUmlElement(element.uml)!
+      // A note: a page drawn, a sticky note kept, stuck where its comment says (#43).
+      if (closed === 'element' && element && openNote) {
+        element.shape = 'stickyNote'
+        if (openNote.on !== undefined) element.attachedTo = openNote.on
+      }
+      if (closed === 'element') openNote = undefined
       return
     }
     if (within === 'vars') {
@@ -775,6 +827,7 @@ function parse(text: string): Diagram {
     if (within !== undefined && within !== 'boundary') throw new DiagramFormatError(`Unsupported line: ${content}`, line)
     // What its comments say of it in UML (issue #42), which its label and fields draw.
     const said = umlCommentsOf(lines, index)
+    openNote = said.note
     openClass = isClassBlock(lines, index)
     elements.push(openClass ? parseClass(id, label, line, said) : parseUmlElement(id, label, line, said))
     if (within === 'boundary') opened.at(-1)!.members.push(id)
@@ -893,6 +946,10 @@ interface EdgeRead {
   heads: Partial<Record<'source' | 'target', { label?: string; shape?: string; filled?: boolean }>>
   colour?: LineColour
   dash?: number
+  /** The constraints its block names (#43). */
+  constraints?: string[]
+  /** Whether it is the line of a note, drawn only. */
+  noteLine?: boolean
 }
 
 // Every metaclass a connection can have, so that what `serialize` writes is read back.
@@ -901,6 +958,15 @@ const UML_RELATIONSHIP = new RegExp(`^# UML (${UML_CONNECTION_METACLASSES.join('
 /** A line of a UML relationship's block. */
 function readEdgeLine(edge: EdgeRead, content: string, line: number): void {
   if (content === '') return
+  if (content === NOTE_LINE) {
+    edge.noteLine = true
+    return
+  }
+  const constrained = /^#\s*UML\s+constrained by\s+(.+)$/.exec(content)?.[1]
+  if (constrained !== undefined) {
+    edge.constraints = constrained.split(',').map((id) => parseId(id.trim(), line))
+    return
+  }
   const said = UML_RELATIONSHIP.exec(content)
   if (said) {
     edge.metaclass = said[1] as UmlConnectionMetaclass
@@ -985,6 +1051,7 @@ function relationshipOfEdge(edge: EdgeRead): Relationship {
     ...(edge.colour !== undefined && { colour: edge.colour }),
     ...(dash !== undefined && { line: dash }),
     ...(uml && { uml }),
+    ...(edge.constraints !== undefined && { constraints: edge.constraints }),
   }
 }
 

@@ -105,7 +105,7 @@ describe('what D2 draws of UML', () => {
   })
 
   it('keeps the constraints on a line in its block, a line that is no UML too (#43)', () => {
-    expect(d2Format.serialize(ACCOUNTS)).toContain('"Person" -> "Account": "holds" {\n  # UML Association\n  # UML constrained by many\n  target-arrowhead: "*"\n}\n')
+    expect(d2Format.serialize(ACCOUNTS)).toContain('"Person" -- "Account": "holds" {\n  # UML Association\n  # UML constrained by many\n  target-arrowhead: "*"\n}\n')
     const plain: Diagram = {
       level: 'context',
       elements: [

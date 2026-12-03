@@ -145,7 +145,7 @@ test('J113 A constraint on an association: a note tied to the line, checked agai
 
   // D2 cannot join a line to a line: the line says its constraint in a comment (#43).
   const d2 = await readFile(await (await editor.exportAs('D2')).path(), 'utf8')
-  expect(d2).toMatch(/"Person\w*" -> "Order\w*": "places" \{\n {2}# UML Association\n {2}# UML constrained by \w+\n/)
+  expect(d2).toMatch(/"Person\w*" -- "Order\w*": "places" \{\n {2}# UML Association\n {2}# UML constrained by \w+\n/)
 
   // Read back into a workspace of its own: on the line again.
   await editor.newWorkspace('From XMI')

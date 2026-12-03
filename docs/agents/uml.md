@@ -76,7 +76,7 @@ the third (J104) the use case diagram.
 | Mermaid `classDiagram`, both ways (not in `diagramFormats`: chosen by the notation) | `uml/mermaidClass.ts` |
 | PlantUML, written only: a writer per notation, chosen by `View.notation` | `diagram/plantuml.ts` (`PLANTUML_WRITERS`) |
 | PlantUML's class diagram; what every PlantUML writer writes alike (names, notes, one-line text) | `uml/plantumlClass.ts`, `uml/plantumlText.ts` |
-| UML's rules as hints (`UML_RULES`, registered beside C4's) | `uml/hints.ts` |
+| UML's rules as hints (`UML_RULES`, registered beside C4's); each later slice's in a file beside it, what they say alike | `uml/hints.ts`, `uml/structureHints.ts`, `uml/instanceHints.ts`, `uml/overviewHints.ts`, `uml/profileHints.ts`, `uml/hintParts.ts` |
 | D2: a classifier as `shape: class`, a relationship as a block with its arrowheads, both ways | `diagram/d2.ts` |
 | The SVG and PNG: a classifier's compartments, the ends of a relationship | `apps/web/src/export/svg.ts` (`umlCard`, `umlEndMarks`) |
 | The form's rows, the kinds a connection's form offers, each end's navigability | `apps/web/src/components/canvas/umlForm.ts`, `UmlRowsField.vue` |
@@ -139,10 +139,11 @@ drawn; the metamodel keeps it on the other member end, so the XMI export moves i
   (`UmlConnection.extensionPoint`, kept on an extend only by `tidyUmlConnection`); it is a
   name, not checked against the use case. Generalization between actors and between use cases
   is the class diagram's.
-- **Its hints** (UML 2/15): a use case outside its subject (`uml.use-case-subject`) and an actor
-  with no association with a use case (`uml.actor-association`). Not yet: an association between
-  two actors or two use cases; an include or an extend that does not join two use cases; an
-  extension point on what is no extend (tidying drops it there).
+- **Its hints** (UML 2/15, #42): a use case outside its subject (`uml.use-case-subject`), an actor
+  with no association with a use case (`uml.actor-association`), an association of an actor with
+  another actor or an interface (`uml.actor-association-end`), between two use cases of one
+  subject (`uml.use-case-association`), an include or an extend that does not join two use cases
+  (`uml.include-extend`). An extension point on what is no extend needs none: tidying drops it.
 
 ## The state machine diagram (J105)
 
@@ -323,16 +324,42 @@ them, and never refuses anything. Each rule names the constraint of UML 2.5.1 it
 | `uml.profile-applied` | a stereotype's profile is applied neither to the workspace nor to the box or one it stands in (info) | the box |
 | `uml.profile-metaclass` | a metaclass box names no metaclass of UML 2.5.1 (`UML_METACLASS_GENERALS`) | the metaclass |
 | `uml.stereotype-constraint` | a box with a stereotype breaks one of the stereotype's OCL constraints (a warning), or it cannot be decided there (info, with the reason) | the box |
+| `uml.actor-association-end` | an association joins an actor to what is no use case, component or class: another actor, an interface (Actor `associations`) | the association |
+| `uml.use-case-association` | an association joins two use cases of one subject, the box both stand in (UseCase `no_association_to_use_case`) | the association |
+| `uml.include-extend` | an include or an extend joins what is no use case (its `addition` and `includingCase`, `extendedCase` and `extension`) | the include or extend |
+| `uml.port-owner` | a port stands in no box (info), or on a box with UML data that is no class or kind of one (a component, a node) and no part (Port `encapsulated_owner`) | the port |
+| `uml.provided-interface` | an interface a box provides or requires is named by a box of the workspace that is no interface, and none of that name is one | the box |
+| `uml.connector-end` | a connector ends at what is no part or port, nor a class or component drawn for its part (ConnectorEnd `role`) | the connector |
+| `uml.assembly-interfaces` | an assembly's end that requires names no interface its end that provides names (both say some) | the connector |
+| `uml.delegation-border` | a delegation joins no port of a box to a part or port inside that box (or a port of such a part), either way round | the connector |
+| `uml.instance-classifier` | an object names a classifier the workspace has not (info), or a box of that name that is no classifier (InstanceSpecification `classifier`) | the object |
+| `uml.slot-feature` | a slot names no attribute of the object's classifier or one it specializes (`defining_feature`), or two slots fill one attribute (`structural_feature`) | the object |
+| `uml.slot-value` | a slot's value is no literal of its attribute's primitive type (`slotValue`: Integer, Real, UnlimitedNatural, Boolean) | the object |
+| `uml.link-end` | a link ends at what is no object | the link |
+| `uml.link-association` | a link between objects names no association (info), one the workspace has not, or one that joins other classes than the objects' (or those they specialize) | the link |
+| `uml.device` | a box has «device» but is no node: UML's Device is a Node; a stereotype `device` of a profile of the workspace is the profile's | the box |
+| `uml.interaction-node` | an interaction use or inline interaction names no interaction yet (info), or one the workspace does not have (InteractionUse `refersTo`) | the node |
+| `uml.control-node-flows` | a flow comes into an initial node, goes out of a final node, more than one comes into a fork or goes out of a join or a merge (`no_incoming_edges`, `no_outgoing_edges`, `one_incoming_edge`, `one_outgoing_edge`) | the control node |
+| `uml.decision-guards` | more than one flow out of a decision has no guard: either may be taken (info) | the decision |
 
-A box is named by its metaclass in words, as the palette names it ("Use Case 'Pay'"). A person
-with no `uml` data is C4's: UML's rules say nothing of it, as of any box the rule set does not own.
+A box is named by its metaclass in words, as the palette names it ("Use Case 'Pay'", "Object
+'order1'", "Part 'engine'", "Inline Interaction 'Refund'": `metaclassName` in `uml/hintParts.ts`).
+A person with no `uml` data is C4's: UML's rules say nothing of it, as of any box the rule set
+does not own.
 
 - An overload (one name, other parameter types or directions) is no hint, nor an attribute and an
   operation of one name: UML tells those apart (`isDistinguishableFrom`).
 - One hint per offending feature, end or name: a rule can say two things of one box. "Ignore here"
   ignores the rule on that element (`hintKey`), so both.
-- A slice with a diagram of its own adds its rules as functions in `uml/hints.ts`, in
-  `UML_RULES.rules`, with their tests in `uml/__tests__/hints.spec.ts`.
+- A rule names the element or the constraint of UML 2.5.1 it stands for, and says only what the
+  form of the data shows: a name no box has is a name (an interface by its name alone, J109); what
+  the specification leaves open (an activity without an initial node, an unguarded flow beside
+  guarded ones) is no hint, and a missing thing the editor makes later (an interaction a node
+  opens into) is `info`.
+- A slice with a diagram of its own adds its rules as functions in `uml/hints.ts`, or in a file of
+  its own beside it (`profileHints.ts`; #42's `structureHints.ts`, `instanceHints.ts`,
+  `overviewHints.ts`, which name boxes and lines with `uml/hintParts.ts`), listed in
+  `UML_RULES.rules`, with their tests in `uml/__tests__/hints.spec.ts` and a J87 test that shows one.
 
 ## A PlantUML writer for a new diagram
 
@@ -571,9 +598,15 @@ they are first). The flows are the activity's `ControlFlow`, with their guards.
 - **Agents**: `uml.interaction` on `add_box` and `edit_box` (an interaction that is not there is
   refused, with the ones there are); `open_view` with `inside_box_id` opens a node as the editor
   does; `interaction_id` on `add_fragment` and `edit_fragment`, given back by `read_diagram`.
-- **Not yet**: an inline interaction's lines in the SVG and in PlantUML; hints (a node that names
-  no interaction, a ref whose text is not its interaction's name); the interactions a node or a ref
-  names written whole in the XMI of the overview (only their names and ids are).
+- **Its hints** (#42, `uml/overviewHints.ts`): a node that names no interaction yet (info) or one
+  not there (`uml.interaction-node`); the activity's control nodes with flows they take none of or
+  one of (`uml.control-node-flows`), a decision with more than one flow out without a guard
+  (`uml.decision-guards`), in an activity diagram too. A node needs no initial or final node to
+  reach it: UML 2.5.1 makes neither one a must.
+- **Not yet**: an inline interaction's lines in the SVG and in PlantUML; a hint for a ref whose
+  text is not its interaction's name (a fragment is no box or line, which the hints are about); the
+  interactions a node or a ref names written whole in the XMI of the overview (only their names and
+  ids are).
 
 ## The component diagram and the composite structure (J109)
 
@@ -618,11 +651,14 @@ as sticky notes are stuck on cards.
   owned by their box with their type and multiplicity, a connector owned by the box of both its
   ends (`xmiStructure.ts`); the interfaces provided and required and a connector's kind are in
   Drillgram's extension.
+- **Its hints** (#42, `uml/structureHints.ts`): a port in no box or on what owns no ports
+  (`uml.port-owner`), an interface named by a box that is no interface (`uml.provided-interface`),
+  a connector to what is no part or port (`uml.connector-end`; two components wired directly stand
+  for their parts, as UML's component diagram draws them), an assembly of other interfaces
+  (`uml.assembly-interfaces`), a delegation that crosses no border (`uml.delegation-border`).
 - **Not yet:** the view inside a component drawing the component's own ports on its frame; a
   component's ports coming along when it is placed on another view (place them as any box; they
-  stick there by themselves); hints (a port on a box that is no classifier, an assembly between
-  interfaces of other names, a delegation that does not cross the border); ports read back by an
-  import (they land loose).
+  stick there by themselves); ports read back by an import (they land loose).
 
 ## The deployment, package and object diagrams (J110)
 
@@ -675,9 +711,21 @@ layer: metaclasses in the tables, nothing new in the box model.
   stands in it), a class diagram with packages (a package with braces: PlantUML takes a bare
   `package` for a component diagram, and then no class), an object diagram (`object "order1 :
   Order" as order1 { total = 42 }`). Checked with PlantUML 1.2025.4.
-- **Not yet**: hints (an object of no class, a slot of no attribute, a link of no association);
-  `«device»` (the import reads a `uml:Device` as a node «device»). XMI (#37): `xmiDeployment.ts`,
-  `xmiObject.ts`, `xmiPackageImport.ts`, above.
+- **Hints** (#42, `uml/instanceHints.ts`): an object of a classifier the workspace has not
+  (`uml.instance-classifier`), a slot of no attribute or two of one (`uml.slot-feature`), a value
+  that is no literal of its attribute's type (`uml.slot-value`), a link to what is no object
+  (`uml.link-end`), of no association or of one that joins other classes (`uml.link-association`).
+  Read by names, as the model keeps them, with the attributes and generalizations
+  `instanceSpecifications` reads.
+- **«device» is a stereotype on a node, not a metaclass** (decided for #42 from UML
+  2.5.1, chapter 19): a Device is a Node of physical hardware, drawn as a node with «device»;
+  nothing else of UML's sets it apart. So the editor gives a node «device» with its field
+  "Stereotypes", as the import does for a `uml:Device`, and has no metaclass Device or library
+  entry: one more metaclass would need its own outline, mapping and parts for no new meaning.
+  `uml.device` says when «device» stands on what is no node (an execution environment, a class);
+  a stereotype `device` a profile of the workspace defines is that profile's.
+- **Not yet**: XMI (#37) writes a node «device» as a `uml:Node` with the stereotype, not as a
+  `uml:Device`: `xmiDeployment.ts`, `xmiObject.ts`, `xmiPackageImport.ts`, above.
 
 ## The profile diagram (J111)
 

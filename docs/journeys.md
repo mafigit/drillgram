@@ -2226,6 +2226,22 @@ Test: `apps/web/e2e/j87-notation-hints.spec.ts`
 6. In another: the UML classes "Party" and "Customer", "Customer" a generalization of "Party".
    Then "Party" a generalization of "Customer" too, labelled "loops back"; open the hints, then
    delete "loops back".
+7. In another: the notation "UML use case diagram", the actors "Clerk" and "Manager" and the use
+   case "Pay"; "Clerk" associated with "Manager", and an include from "Clerk" to "Pay". Then
+   delete the include and open the hints.
+8. In another: a component diagram, the components "Checkout" and "Billing", the interface
+   "IOrders" and the actor "Clerk"; the port "out" on "Checkout", requiring "IOrders", "api" on
+   "Billing", providing "Checkout", and "plug" on "IOrders". An assembly from "out" to "api", a
+   delegation from "plug" to "out" labelled "hands on", a connector from "out" to "Clerk"; open
+   the hints, then delete "hands on".
+9. In another: an object diagram, the class "Order" (`+total: Integer`), its object "order1" with
+   `total = 4.5`, the object "ann" of "Customer" and a link from "ann" to "order1"; then the class
+   "Customer". A view "Hardware" drawn as a deployment diagram, with the node "Till" and the
+   execution environment "JVM", both with the stereotype `device`; open the hints.
+10. In another: the Overview as an interaction overview, the initial node "Start", the decision
+   "Paid", the interaction uses "Checkout" and "Refund" naming no interaction; control flows from
+   "Start" to "Paid", from "Paid" to both uses, and from "Refund" back to "Start" ("again"). Open
+   the hints, open "Checkout", go back and delete "again".
 
 Expected: soft, like MagicDraw's model validation but light. A rule set belongs to a shape
 library (C4, UML; OCL constraints register into the same engine later), checks only the
@@ -2251,7 +2267,20 @@ generalizations ("Class 'Party' is its own ancestor, through 'Customer': UML all
 generalizations", on each class in it), a multiplicity that does not parse or makes no sense
 (`5..2`), an abstract operation in a class that is not abstract, an attribute of an interface
 neither static nor read-only, two attributes of one name or two operations of one name and the
-same parameters, a composite end of more than 1. Deleting a line of the cycle clears its hints. "Ignore here"
+same parameters, a composite end of more than 1. Deleting a line of the cycle clears its hints.
+UML's rules of the later diagrams (issue #42; each in `docs/agents/uml.md`) speak the same way,
+on the line or card they are about: an association of an actor with another actor ("Association
+'Clerk' to 'Manager' joins Actor 'Clerk' to Actor 'Manager': UML associates an actor with use
+cases, components and classes only"; the actors are C4's persons too, so the line's marker says
+C4's hint beside it), an include that starts at an actor (gone with the include); a port on an
+interface, an interface provided by the name of a component, an assembly of interfaces with no
+name in common, a delegation that crosses no border (gone with it), a connector to an actor; a
+slot's value that is no literal of its attribute's type ("Object 'order1' has 'total = 4.5',
+which is no Integer, the type of 'total'"), an object of a class the workspace does not have
+(gone when the class is added), a link that names no association, «device» on an execution
+environment but not on a node; in an interaction overview, a node that names no interaction yet
+(gone once opening it has made one), a decision with two flows out and no guard, a flow back into
+the initial node (gone with it). "Ignore here"
 takes a hint away for that element (and that view, for a hint about a place); the panel's switch
 turns a rule set off and on for the workspace. Both are changes of the workspace: in the history,
 undone like any, kept over a reload and seen by whoever shares it. Hints are worked out after an

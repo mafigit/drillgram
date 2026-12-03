@@ -8,10 +8,14 @@
     "directory": "./dist-browser",
     "binding": "ASSETS",
     "html_handling": "none",
-    "not_found_handling": "single-page-application",
-    // The rooms of shared sessions (`/signal/<room>`) are the Worker's, as the MCP relay is.
-    // A file of assets/ that is not there is the Worker's too: not found, never the app's page.
-    "run_worker_first": ["/mcp", "/api/agent/socket", "/signal/*", "/assets/*"]
+    // The app's page for a page of the app that is not a file (a navigation alone). Any other
+    // request for what is not a file goes to the Worker: the MCP relay (`/mcp`, the tab's
+    // socket), the rooms of shared sessions (`/signal/<room>`), and a file of assets/ that is
+    // not there, which the Worker answers 404, never with the app's page (J72).
+    // No `run_worker_first`: with it the app's page answers every request for what is not a
+    // file, and through it the app's files would each cost a request of the Worker
+    // (context/operations.md, "On Cloudflare").
+    "not_found_handling": "single-page-application"
   },
   "vars": {
     // The server that tells a browser of a shared session under which address it can be

@@ -162,11 +162,23 @@ requests do not count toward the Worker request limit.
   & Routes), not in `wrangler.jsonc`.
 - The name of the Worker is in `wrangler.jsonc`; another name is another Worker with its own
   address, and so with its own, empty storage in every browser.
-- A file of `assets/` that is not there is answered 404 by the Worker (it runs first for
-  `/assets/*`), never with the app's page: Cloudflare's `single-page-application` handling
-  would give `index.html`, and Chrome then refuses it as a script (J72). The page then drops the
-  browser's copy (the service worker) and loads anew; it waits only for a copy that answers pages,
-  not for one still being filled, which Chromium drops only once its precache is done.
+- Which request reaches the Worker, Cloudflare's router of the static assets decides, by
+  `wrangler.jsonc` (`src/lib/__tests__/cloudflareRouting.spec.ts` asks it, in wrangler's local
+  runtime): a file that is there goes out without the Worker; for what is not a file, a
+  navigation gets the app's page (`single-page-application`) and any other request the Worker.
+  So no `run_worker_first`: with that list, the app's page answers every request for what is
+  not a file, the Worker's addresses must be listed, and a file of `assets/` that is not there
+  could reach the Worker only if all of `/assets/*` did. Up to 2026-12-03 it did, and each
+  file of the app was a request of the Worker: on Cloudflare one more against the limit, in
+  wrangler's local runtime 13 ms instead of 1 and seconds on a busy machine, where the journeys
+  of `browser-only` found the page still white after 5 s (issue #42).
+- A file of `assets/` that is not there is answered 404 by the Worker, never with the app's
+  page: Cloudflare's `single-page-application` handling would give `index.html`, and Chrome
+  then refuses it as a script (J72). The page then drops the browser's copy (the service worker)
+  and loads anew; it waits only for a copy that answers pages, not for one still being filled,
+  which Chromium drops only once its precache is done.
+- A browser that opens `/mcp`, `/signal/<room>` or `/api/agent/socket` as a page gets the app's
+  page, not the Worker's answer: MCP clients and sockets are no navigation.
 
 #### Connect an MCP client
 

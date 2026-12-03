@@ -1858,7 +1858,7 @@ test('J7 An agent checks a definition, an initial value at a create message and 
     const first = await call('add_message', { from: clerk.id, to: acc.id, kind: 'sync', text: 'withdraw(30)' })
     const second = await call('add_message', { from: clerk.id, to: acc.id, kind: 'sync', text: 'withdraw(80)' })
 
-    const at = (message: { id: string }, text: string) => ({ interaction_id: expect.any(String), message_id: message.id, text })
+    const at = (message: Record<string, unknown>, text: string) => ({ interaction_id: expect.any(String), message_id: message.id, text })
     const shadows = "defines balance, which Class 'Account' has: a definition may not take the name of an attribute, an association end or an operation of its classifier (OCL 2.4, 7.4.4)"
     const context = { box_id: account.id, name: 'Account', level: 'instances' }
     const { constraints } = await call('check_constraints')

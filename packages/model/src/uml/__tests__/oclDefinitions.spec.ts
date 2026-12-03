@@ -83,7 +83,7 @@ describe('a definition, read by the other expressions of its context', () => {
   it('is an object of a class that specializes its context, and of any object reached by allInstances', () => {
     let ws = account('5')
     ws = box(ws, 'Savings', { metaclass: 'Class' })
-    ws = connect(ws, idOf(ws, 'Savings'), idOf(ws, 'Account'), { uml: { metaclass: 'Generalization' } })
+    ws = connect(ws, L, idOf(ws, 'Savings'), idOf(ws, 'Account'), undefined, { metaclass: 'Generalization' })
     ws = object(ws, 'rainy', 'Savings', { balance: '-1' })
     ws = constrain(ws, 'Account', 'def: overdrawn : Boolean = balance < 0')
     ws = constrain(ws, 'Savings', 'inv: not overdrawn')
@@ -134,8 +134,8 @@ describe('a definition that takes the name of a feature', () => {
     let ws = account()
     ws = box(ws, 'Savings', { metaclass: 'Class' })
     ws = box(ws, 'Person', { metaclass: 'Class' })
-    ws = connect(ws, idOf(ws, 'Savings'), idOf(ws, 'Account'), { uml: { metaclass: 'Generalization' } })
-    ws = connect(ws, idOf(ws, 'Savings'), idOf(ws, 'Person'), { uml: { metaclass: 'Association', target: { role: 'owner' } } })
+    ws = connect(ws, L, idOf(ws, 'Savings'), idOf(ws, 'Account'), undefined, { metaclass: 'Generalization' })
+    ws = connect(ws, L, idOf(ws, 'Savings'), idOf(ws, 'Person'), undefined, { metaclass: 'Association', target: { role: 'owner' } })
     ws = constrain(ws, 'Savings', 'def: withdraw : Integer = 1\ndef: balance : Integer = 2\ndef: owner : Integer = 3\ndef: rate : Integer = 4')
     ws = constrain(ws, 'Savings', 'def: rate : Integer = 5')
     expect(checkConstraints(ws).map((check) => check.conflicts)).toEqual([

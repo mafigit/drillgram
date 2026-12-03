@@ -91,7 +91,7 @@ describe('an initial value at a create message', () => {
   it('checks an object of a class that specializes its context too', () => {
     let ws = bank(INIT, { balance: '0' })
     ws = box(ws, 'Savings', { metaclass: 'Class' })
-    ws = connect(ws, idOf(ws, 'Savings'), idOf(ws, 'Account'), { uml: { metaclass: 'Generalization' } })
+    ws = connect(ws, L, idOf(ws, 'Savings'), idOf(ws, 'Account'), undefined, { metaclass: 'Generalization' })
     ws = object(ws, 'rainy', 'Savings', { balance: '7' })
     expect(said(create(ws, 'rainy'))).toEqual(["ocl.init rainy: Object 'rainy' has balance = 7 where new creates it, but Class 'Account' gives balance the initial value 0: 0"])
   })
@@ -109,7 +109,7 @@ describe('an initial value at a create message', () => {
   })
 
   it('needs its attribute: without one it is not checked, and the note says so', () => {
-    expect(said(create(bank('init: 0')))).toEqual(["ocl.unchecked init: 0: Constraint 'init: 0' is not checked: an initial value needs its attribute, context Account::balance : Type"])
+    expect(said(create(bank('init: 0')))).toEqual(["ocl.unchecked init: 0: Constraint 'init: 0' is not checked: an initial value needs its attribute, context Account::attribute : Type"])
   })
 })
 
@@ -148,28 +148,31 @@ describe('the calls of a sequence diagram, in order', () => {
     expect(said(ws)).toEqual([preBroken('withdraw(80)'), expect.stringMatching(/^ocl\.undecided acc: .*withdraw\(80\), balance = result: /)])
   })
 
-  it('leave unknown what no postcondition determines, and say why: no determining one, one that reads the state after, one on the right, an argument not said', () => {
+  it('leave unknown what no postcondition determines, and say why: no determining one, one that reads the state after, one on the right, a result not said', () => {
     const second = [{ kind: 'sync' as const, text: 'withdraw(30)' }, { kind: 'sync' as const, text: 'withdraw(10)' }]
     for (const post of ['balance <= balance@pre', 'balance = balance + 0', 'balance@pre - amount = balance', 'amount > 0 implies balance = balance@pre - amount']) {
       const ws = calls(bank(`context Account::withdraw(amount : Integer) : Integer\npre enough: amount <= balance\npost: ${post}`), second)
       expect(said(ws), post).toContain(preUndecided('withdraw(10)', 'balance after withdraw(30) is not known: no postcondition of Account::withdraw determines it'))
     }
-    const unsaid = calls(bank(), [{ kind: 'sync', text: 'take money', operation: 'withdraw' }, { kind: 'sync', text: 'withdraw(10)' }])
-    expect(said(unsaid)).toContain(preUndecided('withdraw(10)', 'balance after take money is not known: the call does not say amount'))
+    // Where the preconditions hold, but what the equation reads has no value: the reason is its.
+    const unsaid = calls(bank('context Account::withdraw(amount : Integer) : Integer\npre enough: amount <= balance\npost: balance = result'), second)
+    expect(said(unsaid)).toContain(preUndecided('withdraw(10)', 'balance after withdraw(30) is not known: the call has no reply that says its result'))
   })
 
   it('leave unknown the attributes after a call of an operation without postconditions, the attributes it does not determine, and its links', () => {
     let ws = bank()
     ws = constrain(ws, 'Account', 'context Account::withdraw(amount : Integer) : Integer\npre counted: count >= 0')
     ws = calls(ws, [{ kind: 'sync', text: 'deposit(5)' }, { kind: 'sync', text: 'withdraw(10)' }, { kind: 'sync', text: 'withdraw(10)' }])
+    // After deposit nothing of acc is known; the first withdraw's precondition cannot be decided, so
+    // nothing is known after it either, and the second says why.
+    const after = 'its precondition enough cannot be decided there, and a postcondition holds only where the preconditions held (UML 2.5.1, 9.6.3)'
     expect(said(ws)).toEqual([
       preUndecided('withdraw(10)', 'balance after deposit(5) is not known: no postcondition of Account::deposit determines it'),
-      expect.stringMatching(/^ocl\.undecided acc: .*a postcondition of Account::withdraw at the call withdraw\(10\), balance = balance@pre - amount: balance after deposit\(5\) is not known/),
-      // The second withdraw: balance still unknown (its precondition was undecided), count unknown after the first.
-      preUndecided('withdraw(10)', 'balance after withdraw(10) is not known: its precondition enough cannot be decided there, and a postcondition holds only where the preconditions held (UML 2.5.1, 9.6.3)'),
-      expect.stringMatching(/^ocl\.undecided acc: .*a postcondition of Account::withdraw at the call withdraw\(10\), balance = balance@pre - amount: /),
+      `ocl.undecided acc: Object 'acc' cannot be checked against a postcondition of Account::withdraw at the call withdraw(10), balance = balance@pre - amount: balance after withdraw(10) is not known: ${after}`,
+      preUndecided('withdraw(10)', `balance after withdraw(10) is not known: ${after}`),
+      `ocl.undecided acc: Object 'acc' cannot be checked against a postcondition of Account::withdraw at the call withdraw(10), balance = balance@pre - amount: balance after withdraw(10) is not known: ${after}`,
       "ocl.undecided acc: Object 'acc' cannot be checked against the precondition counted of Account::withdraw at the call withdraw(10), count >= 0: count after deposit(5) is not known: no postcondition of Account::deposit determines it",
-      "ocl.undecided acc: Object 'acc' cannot be checked against the precondition counted of Account::withdraw at the call withdraw(10), count >= 0: count after withdraw(10) is not known: no postcondition of Account::withdraw determines it",
+      `ocl.undecided acc: Object 'acc' cannot be checked against the precondition counted of Account::withdraw at the call withdraw(10), count >= 0: count after withdraw(10) is not known: ${after}`,
     ])
   })
 

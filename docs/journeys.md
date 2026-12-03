@@ -2848,7 +2848,8 @@ Expected: the end that is not navigable has a cross, the navigable one an open a
 draws them; both are kept over a reload and the form shows them again. The navigability of each
 end is "Unsaid", "Navigable" or "Not navigable" (`UmlEnd.navigable` absent, `true`, `false`),
 and saved with the label, as the multiplicities are. Mermaid writes the navigable end as an
-arrow (`Customer "1" --> "1..*" Order : places`); it has no cross. "PlantUML" is in the export
+arrow (`Customer "1" --> "1..*" Order : places`); it has no cross. D2 has one: the end that is
+not navigable has D2's `cross` arrowhead, the line written `<->` (#43). "PlantUML" is in the export
 menu for a view drawn in a UML notation only (not after "Any shapes"), and writes it in that notation's dialect
 (`@startuml` … `@enduml`, issue #41): each classifier with its keyword and its compartments
 (`abstract class Party`, `interface Payable <<interface>>`, `enum Status <<enumeration>>`, the
@@ -3085,9 +3086,11 @@ PlantUML writes a component diagram: `component Checkout {` with `port orders` i
 D2 (issue #42) writes "Checkout" as a `shape: class` with «component» over its name, the port as
 `api : OrdersApi`, and keeps what it cannot draw in comments: `# UML Port`, the port's type and
 provided interface as `# UML {"type":"OrdersApi","provided":["IOrders"]}`, `# UML port of
-OrderService`, the assembly's `# UML {"kind":"assembly"}`. Imported onto "Read back" it is the
+OrderService`, the assembly's `# UML {"kind":"assembly"}`. The interface "api" provides is drawn as a
+lollipop beside it (#43): a small circle `"api-provides-1": "IOrders"` joined by a plain line, both
+`# UML drawn only`; D2 has no half circle for the socket. Imported onto "Read back" it is the
 same diagram: «component», `api : OrdersApi` with its lollipop, `orders` with its socket, the
-assembly's ball and socket.
+assembly's ball and socket, and each port on its component's border.
 A component opens onto its composite structure (the notation "UML composite structure diagram"):
 its parts, `engine : Engine [1]`, with their ports on their borders, its own ports on the border
 of its frame, as UML draws a composite structure: they come along by themselves, stay on the frame
@@ -3181,7 +3184,7 @@ Test: `apps/web/e2e/j112-uml-communication-diagram.spec.ts`
 3. Add there the asynchronous message "track()" from "Customer" to "Shop". Drag "Customer" under
    "Shop", undo.
 4. Open the tab "Checkout"; delete message 2 there; open "Checkout links" again.
-5. Reload; export SVG and PlantUML.
+5. Reload; export SVG, PlantUML, Mermaid and D2.
 
 Expected: the communication diagram is a view of its own beside the sequence diagram, its tab
 marked with its sign (`data-communication`), and shows the same interaction
@@ -3200,6 +3203,10 @@ diagram too: one link, "1: placeOrder() → / 1.1: confirmed ← / 1.2: refused 
 After the reload both views are as they were. The SVG draws the link as the canvas does; PlantUML
 writes the diagram as boxes and numbered links, plain lines: `title sd Checkout links`, `actor
 Customer`, `Customer -- Shop : 1: placeOrder() → / 1.1: confirmed ← / 1.2: refused ← / 2: track() →`.
+Mermaid and D2 draw it as a graph (#43): a line each way the link carries messages, its arrow at
+the receiver, a message a row: a Mermaid flowchart (`flowchart LR`, `Customer -->|"1:
+placeOrder()<br>2: track()"| Shop`, `Shop -->|"1.1: confirmed<br>1.2: refused"| Customer`), D2's
+connections (`"Customer" -> "Shop": "1: placeOrder()\n2: track()"`).
 
 ## J113 OCL constraints
 
@@ -3210,8 +3217,9 @@ Test: `apps/web/e2e/j113-uml-ocl-constraints.spec.ts`
    "Constraint", then `inv: self.age >= 0`, and add it.
 3. Add from "UML" the object "p1", an instance of "Person", with `age = -1`. Open the hints.
 4. Open the form of "p1", change its slot to `age = 30` and save.
-5. Reload. Export XMI.
+5. Reload. Export XMI, SVG and D2.
 6. Open the form of the constraint, change it to `inv: self.age >=`, save, and open the hints.
+7. Make the workspace "From D2" and import the D2 there.
 
 Expected: while `inv: self.age >=` is typed, the field is marked wrong and says under it "Does not
 parse at line 1, column 17:" and that the text ended too soon; that goes when the text parses. The
@@ -3223,7 +3231,9 @@ nothing is refused and no error card shows. With `age = 30` there are no hints. 
 reload. The XMI is valid (J108's check): "Person" has an `ownedRule`, a `uml:Constraint` whose
 specification is a `uml:OpaqueExpression` with the body `self.age >= 0` (the expression alone, as
 other tools read it, #42) and the language `OCL`. The SVG says `{inv: self.age >= 0}` on the note,
-not its name. A constraint that does not parse is kept as it was typed and says `{inv: self.age >=}`; its
+not its name. D2 draws the constraint as a page (`shape: page`) with its braces, joined to "Person"
+by a dashed line (`# UML drawn only`), and keeps the class it is stuck on, `# UML note on Person`
+(#43); imported in "From D2" the note is stuck on "Person" again. A constraint that does not parse is kept as it was typed and says `{inv: self.age >=}`; its
 hint, on its note, says "Constraint 'inv: self.age >=' does not parse at line 1, column 17:" and what
 was expected. An agent does it all through MCP (J7): `add_constraint`, `edit_constraint`,
 `delete_constraint` and `check_constraints`.
@@ -3234,14 +3244,16 @@ was expected. An agent does it all through MCP (J7): `add_constraint`, `edit_con
 2. Double-click the label `places`, press "Add constraint", type `inv:
    self.memberEnd->exists(upper > 1)` and add it.
 3. Open the form of `places` again, make its target multiplicity `*`, save. Reload.
-4. Export SVG and XMI. Make the workspace "From XMI" and import that XMI there.
+4. Export SVG, XMI and D2. Make the workspace "From XMI" and import that XMI there; then the
+   workspace "From D2", and import the D2 there.
 
 Expected: the constraint is a note beside the line, not stuck on a card (no pin), with a dashed
 line from it to the middle of `places`. One to one breaks it: the hint "Association 'places'
 breaks an invariant of Association 'places': self.memberEnd->exists(upper > 1)" is on the line;
 with `*` there are none. All is kept over a reload. The SVG says the note in braces and has the
 dashed line; in the XMI the association has an `ownedRule` that constrains it, its body
-`self.memberEnd->exists(upper > 1)`. Imported, the note is on the line again. An agent does it with
+`self.memberEnd->exists(upper > 1)`. D2 joins no line to a line: the association's block says
+`# UML constrained by <note>` (#43). Imported, from XMI and from D2, the note is on the line again. An agent does it with
 `add_constraint` and `relationship_id` (J7); the constraint goes with its relationship.
 
 **Pre- and postconditions at the calls of a sequence diagram** (#42), the third test:

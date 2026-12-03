@@ -115,7 +115,11 @@ The web app needs it: see "The web app and the server" below.
   store `place`). A workspace is a file `<id>.drillgram.json` of J64's format; the files are the
   truth. `navigator.locks` is the row lock. The app counts entries by number and only forward:
   the store `logs` remembers how far each file was counted, a file that grew goes on, a file
-  written anew from outside is a "cleared" and its entries after it. `WorkspacePage.vue` pulls
+  written anew from outside is a "cleared" and its entries after it. Every read of the folder
+  goes through `textIn`: Chromium says NotFoundError or NotReadableError when a file's text is
+  read while the file is written anew, though the folder still has it, so the file is looked
+  up and read again (5 tries); only `getFileHandle` saying NotFoundError means the file is not
+  there, believed at once (probe, 2026-12-03). `WorkspacePage.vue` pulls
   every 2 s while the tab is shown, the workspace menu lists the folder again when it opens.
   Where the browser wants its user's word again, `FolderGate.vue` asks before anything is read.
   "Keep in a folder" (`AboutSite.vue`) copies the browser's workspaces with changes in; "Keep in

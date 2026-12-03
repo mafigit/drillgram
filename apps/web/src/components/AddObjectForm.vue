@@ -165,13 +165,29 @@ watch(isConstraint, (constraint) => {
   if (constraint && !ocl.value) void loadOcl().then((loaded) => (ocl.value = loaded))
 }, { immediate: true })
 const oclProblem = computed(() => (isConstraint.value && ocl.value ? constraintProblem(uml.value.specification ?? '', ocl.value) : undefined))
+
+// A box needs a name: without one the form stays open and says so at the field, keeping what
+// was typed (a note and a constraint go by their text).
+const nameMissing = ref(false)
+const titleField = ref<{ $el: HTMLInputElement }>()
+watch(name, (now) => {
+  if (now.trim() !== '') nameMissing.value = false
+})
+function add() {
+  if (!props.edit && !isNote.value && !isConstraint.value && props.linked === undefined && name.value.trim() === '') {
+    nameMissing.value = true
+    titleField.value?.$el.focus()
+    return
+  }
+  emit('add')
+}
 </script>
 
 <template>
   <form
     :aria-label="title"
     class="flex w-80 flex-col gap-2 p-1.5"
-    @submit.prevent="emit('add')"
+    @submit.prevent="add()"
     @keydown.esc.stop="emit('cancel')"
   >
     <p class="flex items-center gap-2 text-sm font-medium">
@@ -182,7 +198,20 @@ const oclProblem = computed(() => (isConstraint.value && ocl.value ? constraintP
     </p>
     <!-- "Title", not "Name": iOS Safari offers a contact for any field called "Name", whatever its
          autocomplete says, and the name of a box is no person's. -->
-    <Input v-if="!isNote" v-model="name" v-focus.select aria-label="Title" placeholder="Title" autocomplete="off" class="h-9" :readonly="linked !== undefined" />
+    <Input
+      v-if="!isNote"
+      ref="titleField"
+      v-model="name"
+      v-focus.select
+      aria-label="Title"
+      placeholder="Title"
+      autocomplete="off"
+      class="h-9"
+      :readonly="linked !== undefined"
+      :aria-invalid="nameMissing ? 'true' : undefined"
+      :aria-describedby="nameMissing ? 'title-missing' : undefined"
+    />
+    <p v-if="nameMissing" id="title-missing" class="text-destructive text-xs">Give it a name.</p>
     <template v-if="isConstraint">
       <!-- Enter makes a new line in OCL too; Ctrl or Cmd with Enter saves. -->
       <textarea
@@ -196,8 +225,8 @@ const oclProblem = computed(() => (isConstraint.value && ocl.value ? constraintP
         :aria-invalid="oclProblem ? 'true' : undefined"
         :aria-describedby="oclProblem ? 'constraint-problem' : undefined"
         class="border-input bg-background rounded-md border px-2 py-1.5 font-mono text-xs outline-none focus-visible:ring-2 aria-invalid:border-destructive"
-        @keydown.enter.ctrl.prevent="emit('add')"
-        @keydown.enter.meta.prevent="emit('add')"
+        @keydown.enter.ctrl.prevent="add()"
+        @keydown.enter.meta.prevent="add()"
         @keydown.esc="emit('cancel')"
       />
       <p v-if="oclProblem" id="constraint-problem" data-testid="constraint-problem" class="text-destructive text-xs">{{ oclProblem }}</p>
@@ -270,7 +299,7 @@ const oclProblem = computed(() => (isConstraint.value && ocl.value ? constraintP
         <input v-model="uml.applied" type="checkbox" class="accent-primary size-4" />
         Applied to the workspace
       </label>
-      <UmlRowsField v-if="uml.metaclass === 'Enumeration'" v-model="uml.literals" label="Literals" row="Literal" placeholder="RED" @save="emit('add')" />
+      <UmlRowsField v-if="uml.metaclass === 'Enumeration'" v-model="uml.literals" label="Literals" row="Literal" placeholder="RED" @save="add()" />
       <!-- An object (J110): its class, then its slots, a row each. -->
       <template v-if="isObject">
         <input
@@ -284,11 +313,11 @@ const oclProblem = computed(() => (isConstraint.value && ocl.value ? constraintP
         <datalist id="uml-classes-of-objects">
           <option v-for="known in classes ?? []" :key="known.name" :value="known.name" />
         </datalist>
-        <UmlRowsField v-model="uml.slots" label="Slots" row="Slot" placeholder="total = 42" @save="emit('add')" />
+        <UmlRowsField v-model="uml.slots" label="Slots" row="Slot" placeholder="total = 42" @save="add()" />
       </template>
       <template v-if="compartments">
-        <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="emit('add')" />
-        <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="emit('add')" />
+        <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="add()" />
+        <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="add()" />
       </template>
       <!-- A port's or a part's type and multiplicity; the interfaces a component, a class or a port
            provides and requires, by name (J109). -->
@@ -318,7 +347,7 @@ const oclProblem = computed(() => (isConstraint.value && ocl.value ? constraintP
         <option v-for="shape in NETWORK_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
       </optgroup>
     </select>
-    <ColumnsField v-if="isTable" v-model="details.columns" @save="emit('add')" />
+    <ColumnsField v-if="isTable" v-model="details.columns" @save="add()" />
     <div v-if="hasTechnology" class="flex gap-1.5">
       <Input
         v-model="details.technology"
@@ -346,7 +375,7 @@ const oclProblem = computed(() => (isConstraint.value && ocl.value ? constraintP
       :autofocus="isNote"
       :placeholder="isNote ? 'What to remember. Markdown works; Ctrl or Cmd with Enter adds it.' : isCode ? 'Fields, then --- on a line of its own, then methods. Markdown works.' : 'What it does. Markdown works.'"
       :class="isTable || uml.metaclass ? 'h-20 text-sm' : 'h-32 text-sm'"
-      @save="emit('add')"
+      @save="add()"
       @cancel="emit('cancel')"
     />
     <label v-if="canBeExternal" class="text-muted-foreground flex items-center gap-2 text-sm">

@@ -14,11 +14,11 @@ import {
 } from '../../index'
 // Reading XMI is an entry of its own (J72): importing it puts the reader in place for `xmiFormat.parse`.
 import { readXmiDiagram } from '../../xmiReadEntry'
-import type { Diagram, DiagramElement, ElementKind, InteractionFragment, Relationship, UmlElement, UmlElementPart } from '../../index'
+import type { Diagram, DiagramElement, DiagramLayout, ElementKind, InteractionFragment, Relationship, UmlElement, UmlElementPart } from '../../index'
 import { CONTRACT_DIAGRAMS, runDiagramFormatContract } from '../contract'
-import { CHECKOUT, MACHINE, ORDERS, OVERVIEW, PAYING, PLATFORM, RULES, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'
+import { ACCOUNTS, CHECKOUT, MACHINE, ORDERS, OVERVIEW, OVERVIEW_CALLED, PAYING, PLATFORM, RULES, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'
 import { readXmi, xmiProblems } from '../../uml/testing/xmiSchema'
-import { CAMEO_XMI, EA_XMI, PAPYRUS_XMI } from '../../uml/testing/xmiFlavours'
+import { CAMEO_OVERVIEW_XMI, CAMEO_XMI, EA_XMI, PAPYRUS_TIMING_XMI, PAPYRUS_XMI } from '../../uml/testing/xmiFlavours'
 
 // XMI read back (issue #37): Drillgram's own file without loss, then best effort what other tools
 // write (Enterprise Architect's XMI 2.1, Papyrus's Eclipse UML2, MagicDraw's XMI 2.5.1 with UMLDI),
@@ -68,7 +68,7 @@ describe('XMI read back', () => {
   })
 
   it('gives back each diagram it wrote, of every slice, as it was', () => {
-    for (const diagram of [SHOP, CHECKOUT, MACHINE, SHIPPING, PAYING, ORDERS, PLATFORM, SALES, RULES, OVERVIEW, TIMED, ...CONTRACT_DIAGRAMS]) {
+    for (const diagram of [SHOP, CHECKOUT, MACHINE, SHIPPING, PAYING, ORDERS, PLATFORM, SALES, RULES, ACCOUNTS, OVERVIEW, TIMED, ...CONTRACT_DIAGRAMS]) {
       expect(roundTrip(diagram), diagram.title ?? diagram.level).toEqual(diagram)
     }
   })
@@ -106,6 +106,34 @@ describe('XMI read back', () => {
     expect(read.stateChanges).toEqual(TIMED.interaction!.stateChanges)
     expect(read.timeConstraints).toEqual(TIMED.interaction!.timeConstraints)
     expect(read.fragments[0]).toMatchObject({ id: 'm1', at: 3 })
+  })
+
+  it('reads a timing diagram back from UML, its state invariants, times and constraints (#42)', () => {
+    // Nothing of it in Drillgram's extension: TIMED read back equal is read from UML alone.
+    expect(xmiFormat.serialize(TIMED)).not.toMatch(/<stateChange|<timeConstraint| at="/)
+    expect(roundTrip(TIMED)).toEqual(TIMED)
+  })
+
+  it("still reads a timing diagram's parts from Drillgram's extension, as files written before #42 have them", () => {
+    const plain: Diagram = { ...TIMED, interaction: { ...TIMED.interaction!, fragments: TIMED.interaction!.fragments.map((one) => ('at' in one ? { ...one, at: undefined } : one)), stateChanges: undefined, timeConstraints: undefined } }
+    const extension = (inside: string) => `<xmi:Extension extender="Drillgram" extenderID="https://github.com/mafigit/drillgram">${inside}</xmi:Extension>`
+    const old = xmiFormat
+      .serialize(structuredClone(plain))
+      .replace(/(<packagedElement xmi:type="uml:Interaction" xmi:id="drillgram-interaction"[^>]*>)/, `$1${extension('<drillgram><stateChange id="s1" lifeline="customer" at="0" state="Idle"/><timeConstraint id="c1" lifeline="customer" from="0" to="3" text="{t..t+3}"/></drillgram>')}`)
+      .replace(/(<message [^>]*name="order\(\)"[^>]*)\/>/, `$1>${extension('<drillgram at="3"/>')}</message>`)
+    const read = xmiFormat.parse(old).interaction!
+    expect(read.stateChanges).toEqual([{ id: 's1', lifeline: 'customer', at: 0, state: 'Idle' }])
+    expect(read.timeConstraints).toEqual([{ id: 'c1', lifeline: 'customer', from: 0, to: 3, text: '{t..t+3}' }])
+    expect(read.fragments[0]).toMatchObject({ text: 'order()', at: 3 })
+  })
+
+  it('gives back the interactions an overview names, each whole, and those a ref names (#42)', () => {
+    expect(roundTrip(OVERVIEW_CALLED)).toEqual(OVERVIEW_CALLED)
+    // A ref of a sequence diagram names one the same way.
+    const named: Diagram = { ...TIMED, referred: { i2: OVERVIEW_CALLED.referred!.i2! } }
+    expect(roundTrip(named)).toEqual(named)
+    // A node naming one the diagram does not carry still names it.
+    expect(roundTrip(OVERVIEW)).toEqual(OVERVIEW)
   })
 
   it('reads its own file without a report of anything left out, and with no layout', () => {
@@ -237,7 +265,7 @@ describe('XMI of any diagram read back', () => {
         stateChanges: fc.array(fc.record({ lifeline: fc.constantFrom(...lifelines), at: fc.nat(20), state: text }), { maxLength: 3 }),
         timeConstraints: fc.array(fc.record({ lifeline: fc.constantFrom(...lifelines), from: fc.nat(10), length: optional(fc.nat(10)), text }), { maxLength: 2 }),
       })
-    const interaction = fc.uniqueArray(fc.constantFrom(...ids), { minLength: 1, maxLength: 3 }).chain((lifelines) =>
+    const interactionOf = (pool: readonly string[]) => fc.uniqueArray(fc.constantFrom(...pool), { minLength: 1, maxLength: 3 }).chain((lifelines) =>
       fc
         .tuple(
           fc.array(message(0, lifelines), { maxLength: 2 }),
@@ -264,6 +292,18 @@ describe('XMI of any diagram read back', () => {
           })
         }),
     )
+    const interaction = interactionOf(ids)
+    // An interaction a node or a ref names (#42), whole: the boxes of its lifelines are its own.
+    const referredIds = ['r0', 'r1', 'r2']
+    const referred = fc.dictionary(
+      fc.stringMatching(/^[A-Za-z0-9_-]{1,8}$/),
+      fc.record({ name: text, kinds: fc.tuple(...referredIds.map(() => fc.constantFrom(...ELEMENT_KINDS))), names: fc.tuple(...referredIds.map(() => text)), interaction: interactionOf(referredIds) }).map(({ name, kinds, names, interaction }) => ({
+        name,
+        boxes: interaction.lifelines.map(({ object }) => ({ id: object, kind: kinds[referredIds.indexOf(object)]!, name: names[referredIds.indexOf(object)]! })),
+        interaction,
+      })),
+      { maxKeys: 2 },
+    )
     return fc
       .record({
         elements: fc.tuple(...ids.map(element)),
@@ -274,8 +314,9 @@ describe('XMI of any diagram read back', () => {
         frame: optional(fc.record({ kind: fc.constantFrom('softwareSystem', 'container' as const), name: text, uml: optional(uml), members: fc.subarray(ids) })),
         frames: fc.array(fc.record({ name: text, style: optional(fc.constantFrom(...GROUP_STYLES)), members: fc.subarray(ids) }), { maxLength: 2 }),
         interaction: optional(interaction),
+        referred,
       })
-      .map(({ elements, relationships, title, level, notation, frame, frames, interaction }) => {
+      .map(({ elements, relationships, title, level, notation, frame, frames, interaction, referred }) => {
         // What validateDiagram asks: a port stuck on another box, not one standing inside itself.
         const boxes = elements.map((one) => (one.attachedTo !== undefined && elements.find((other) => other.id === one.attachedTo)?.shape === 'stickyNote' ? { ...one, attachedTo: undefined } : one)).map((one) => defined(one))
         const ends = new Set([...boxes.map((one) => one.id), ...(frame ? ['frame'] : [])])
@@ -288,14 +329,53 @@ describe('XMI of any diagram read back', () => {
           boundary: frame && defined({ id: 'frame', kind: frame.kind, name: frame.name, members: frame.members, uml: frame.uml }),
           frames: frames.length > 0 ? frames.map((one, at) => defined({ id: `g-${at}`, name: one.name, style: one.style, parent: at === 1 ? 'g-0' : undefined, members: one.members })) : undefined,
           interaction,
+          referred: Object.keys(referred).length > 0 ? referred : undefined,
         }) as Diagram
       })
+      .chain((d) => fc.option(layoutOf(d), { nil: undefined }).map((layout) => (layout ? { ...d, layout } : d)))
   })
 
-  it('gives back any diagram it wrote, whatever it holds', () => {
+  // What the canvas draws (#42), as the editor gives it: every box and frame, some lines along
+  // their points, a sequence diagram's lifelines, messages and fragments.
+  const coordinate = fc.oneof(fc.integer({ min: -2000, max: 4000 }), fc.integer({ min: -200000, max: 400000 }).map((n) => n / 100))
+  const drawnBox = fc.record({ x: coordinate, y: coordinate, width: fc.integer({ min: 1, max: 60000 }).map((n) => n / 100), height: fc.integer({ min: 1, max: 60000 }).map((n) => n / 100) })
+  const drawnLine = fc.array(fc.record({ x: coordinate, y: coordinate }), { minLength: 2, maxLength: 3 })
+  const boxesFor = (ids: readonly string[]) => fc.tuple(...ids.map(() => drawnBox)).map((boxes) => Object.fromEntries(ids.map((id, at) => [id, boxes[at]!])))
+  const layoutOf = (d: Diagram): fc.Arbitrary<DiagramLayout> => {
+    const messages: string[] = []
+    const fragments: string[] = []
+    const walk = (all: readonly InteractionFragment[]) => {
+      for (const one of all) {
+        if (!('operator' in one)) messages.push(one.id)
+        else {
+          fragments.push(one.id)
+          for (const operand of one.operands) walk(operand.fragments)
+        }
+      }
+    }
+    walk(d.interaction?.fragments ?? [])
+    const lifelines = d.interaction?.lifelines.map((one) => one.object) ?? []
+    return fc
+      .record({
+        boxes: boxesFor([...d.elements.map((one) => one.id), ...(d.boundary ? [d.boundary.id] : []), ...(d.frames ?? []).map((one) => one.id)]),
+        lines: fc.subarray(d.relationships).chain((drawn) => fc.tuple(...drawn.map(() => drawnLine)).map((points) => drawn.map((one, at) => ({ from: one.from, to: one.to, points: points[at]! })))),
+        lifelines: boxesFor(lifelines),
+        messages: fc.tuple(...messages.map(() => drawnLine)).map((points) => Object.fromEntries(messages.map((id, at) => [id, points[at]!]))),
+        fragments: boxesFor(fragments),
+      })
+      .map(({ boxes, lines, ...interaction }) => ({ boxes, lines, ...(d.interaction && interaction) }))
+  }
+
+  it('gives back any diagram it wrote, whatever it holds, and its boxes where they were drawn', () => {
     fc.assert(
       fc.property(diagram, (d) => {
-        expect(roundTrip(d)).toEqual(d)
+        const text = xmiFormat.serialize(structuredClone(d))
+        // The layout is no part of the diagram read back (#42): the places beside it say it.
+        const { layout, ...bare } = d
+        expect(xmiFormat.parse(text)).toEqual(bare)
+        const { places } = readXmiDiagram(text)
+        for (const [id, place] of Object.entries(places)) expect(place, id).toEqual(layout?.boxes[id])
+        if (!layout || d.notation === 'umlTiming') expect(places).toEqual({})
       }),
       { numRuns: 300 },
     )
@@ -328,7 +408,8 @@ describe('XMI of other tools', () => {
     ])
     expect(places).toEqual({ EAID_CUSTOMER: { x: 100, y: 80 }, EAID_ORDER: { x: 360, y: 80 }, EAID_PARTY: { x: 100, y: 260 } })
     expect(report).toMatchObject({ flavour: 'Enterprise Architect', elements: 6, relationships: 3, layout: 'tool' })
-    expect(xmiReportText(report)).toBe('6 elements and 3 relationships read, laid out as in the file. 1 diagram skipped: timing not supported. 1 InformationFlow skipped: not supported.')
+    // Its timing diagram is no longer skipped (#42): a timing diagram is read as the interaction it shows, and this one shows none.
+    expect(xmiReportText(report)).toBe('6 elements and 3 relationships read, laid out as in the file. 1 InformationFlow skipped: not supported.')
   })
 
   it('reads Papyrus: the model at the root, a state machine with its parts, a composite state, a junction as a choice, an OCL constraint as one', () => {
@@ -372,7 +453,7 @@ describe('XMI of other tools', () => {
     expect(diagram.interaction).toBeUndefined()
     expect(places).toEqual({ _orders: { x: 40, y: 60 }, _api: { x: 420, y: 60 } })
     expect(report).toMatchObject({ flavour: 'MagicDraw', layout: 'umldi', elements: 8, relationships: 3 })
-    expect(xmiReportText(report)).toContain('1 diagram skipped: timing not supported')
+    expect(xmiReportText(report)).not.toContain('diagram skipped')
     expect(xmiReportText(report)).toContain('1 interaction skipped: open a sequence diagram to import it')
   })
 
@@ -391,5 +472,104 @@ describe('XMI of other tools', () => {
     })
     expect(diagram.notation).toBe('umlSequence')
     expect(report).toMatchObject({ elements: 2, relationships: 0 })
+  })
+
+  it('reads the interaction of a file that holds nothing else without being asked: it becomes a sequence diagram of its own (#42)', () => {
+    // MagicDraw's file with its interaction alone: no component, class or activity, no diagrams.
+    const start = CAMEO_XMI.indexOf('    <packagedElement xmi:type="uml:Component"')
+    const interaction = CAMEO_XMI.indexOf('    <packagedElement xmi:type="uml:Interaction"')
+    const alone = CAMEO_XMI.slice(0, start) + CAMEO_XMI.slice(interaction, CAMEO_XMI.indexOf('  <umldi:')) + '</xmi:XMI>\n'
+    const { diagram, report } = readXmiDiagram(alone)
+    expect(diagram).toMatchObject({ title: 'Paying', notation: 'umlSequence' })
+    expect(diagram.elements.map((e) => e.name)).toEqual(['shop', 'bank'])
+    expect(diagram.interaction?.fragments).toHaveLength(2)
+    expect(xmiReportText(report)).not.toContain('interaction skipped')
+    // A file with more keeps its interaction for an open sequence diagram, and says so.
+    expect(readXmiDiagram(CAMEO_XMI).diagram.interaction).toBeUndefined()
+  })
+
+  it("reads another tool's timing diagram as one (#42): state invariants as state changes, times from time constraints or the order, duration and time constraints", () => {
+    const { diagram, report } = readXmiDiagram(PAPYRUS_TIMING_XMI)
+    expect(diagram).toMatchObject({ title: 'Ordering', notation: 'umlTiming' })
+    expect(diagram.elements).toEqual([
+      { id: '_customer', kind: 'box', name: 'Customer' },
+      { id: '_shop', kind: 'box', name: 'Shop' },
+    ])
+    expect(diagram.interaction).toEqual({
+      lifelines: [{ object: '_customer' }, { object: '_shop' }],
+      // order() is sent at the time its constraint fixes; ok, of no time, one after it.
+      fragments: [
+        { id: 'm1', kind: 'async', from: '_customer', to: '_shop', text: 'order()', at: 3 },
+        { id: 'm2', kind: 'reply', from: '_shop', to: '_customer', text: 'ok', at: 4 },
+      ],
+      // Idle at the time its constraint fixes (a literal of no value is 0), Closed with it; Waiting
+      // and Open once order() is sent: a state invariant of no time is at the time of what is before it.
+      stateChanges: [
+        { id: 's1', lifeline: '_customer', at: 0, state: 'Idle' },
+        { id: 's2', lifeline: '_shop', at: 0, state: 'Closed' },
+        { id: 's3', lifeline: '_customer', at: 3, state: 'Waiting' },
+        { id: 's4', lifeline: '_shop', at: 3, state: 'Open' },
+      ],
+      timeConstraints: [
+        { id: 'c1', lifeline: '_customer', from: 0, to: 3, text: '{t..t+3}' },
+        { id: 'c2', lifeline: '_customer', from: 4, text: '{t <= 5}' },
+      ],
+    })
+    expect(report.notes).toEqual([])
+  })
+
+  it('reads an interaction a timing diagram of the file shows as a timing diagram; asked for a sequence diagram, as one with its timing kept (#42)', () => {
+    // MagicDraw's interaction alone, with its diagram of the kind timing (UMLDI).
+    const start = CAMEO_XMI.indexOf('    <packagedElement xmi:type="uml:Component"')
+    const interaction = CAMEO_XMI.indexOf('    <packagedElement xmi:type="uml:Interaction"')
+    const alone = CAMEO_XMI.slice(0, start) + CAMEO_XMI.slice(interaction, CAMEO_XMI.indexOf('  <umldi:UMLClassDiagram')) + CAMEO_XMI.slice(CAMEO_XMI.indexOf('  <umldi:UMLInteractionDiagram'))
+    expect(readXmiDiagram(alone).diagram.notation).toBe('umlTiming')
+    const asked = readXmiDiagram(PAPYRUS_TIMING_XMI, { interaction: true }).diagram
+    expect(asked.notation).toBe('umlSequence')
+    expect(asked.interaction?.stateChanges).toHaveLength(4)
+  })
+
+  it("reads another tool's interaction overview (#42): its calls of interactions as interaction uses and inline interactions, each interaction whole", () => {
+    const { diagram, places, report } = readXmiDiagram(CAMEO_OVERVIEW_XMI)
+    expect(diagram.notation).toBe('umlInteractionOverview')
+    expect(diagram.elements).toEqual([
+      { id: '_start', kind: 'box', name: 'Start', uml: { metaclass: 'InitialNode' } },
+      // One calls an interaction beside the activity: an interaction use; one the activity owns: an inline interaction.
+      { id: '_checkout', kind: 'box', name: 'Checkout', uml: { metaclass: 'InteractionUse', interaction: '_checkingOut' } },
+      { id: '_refund', kind: 'box', name: 'Refund', uml: { metaclass: 'Interaction', interaction: '_refunding' } },
+      { id: '_done', kind: 'box', name: 'Done', uml: { metaclass: 'ActivityFinalNode' } },
+    ])
+    expect(diagram.relationships).toEqual([
+      { from: '_start', to: '_checkout', uml: { metaclass: 'ControlFlow' } },
+      { from: '_checkout', to: '_refund', uml: { metaclass: 'ControlFlow', guard: 'returned' } },
+      { from: '_refund', to: '_done', uml: { metaclass: 'ControlFlow' } },
+    ])
+    expect(diagram.referred).toEqual({
+      _refunding: {
+        name: 'Refund',
+        boxes: [
+          { id: '_refundShop', kind: 'box', name: 'Shop' },
+          { id: '_refundCustomer', kind: 'box', name: 'Customer' },
+        ],
+        interaction: { lifelines: [{ object: '_refundShop' }, { object: '_refundCustomer' }], fragments: [{ id: 'm1', kind: 'async', from: '_refundShop', to: '_refundCustomer', text: 'refund()' }] },
+      },
+      _checkingOut: {
+        name: 'Checkout',
+        boxes: [
+          { id: '_cart', kind: 'box', name: 'Cart' },
+          { id: '_payments', kind: 'box', name: 'Payments' },
+        ],
+        interaction: {
+          lifelines: [{ object: '_cart' }, { object: '_payments' }],
+          fragments: [
+            { id: 'm1', kind: 'sync', from: '_cart', to: '_payments', text: 'pay()' },
+            { id: 'm2', kind: 'reply', from: '_payments', to: '_cart', text: 'paid' },
+          ],
+        },
+      },
+    })
+    // Laid out as its diagram of the kind overview has it.
+    expect(places).toEqual({ _start: { x: 40, y: 40 }, _checkout: { x: 40, y: 160 }, _refund: { x: 40, y: 360 }, _done: { x: 40, y: 560 } })
+    expect(report).toMatchObject({ elements: 4, relationships: 3, layout: 'umldi', notes: [] })
   })
 })

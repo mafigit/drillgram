@@ -375,6 +375,12 @@ export interface Relationship {
   line?: LineStyle
   /** What it is in UML, when it is a UML relationship too: an association, a generalization. */
   uml?: UmlConnection
+  /**
+   * The OCL constraints on it (#42), by the ids of their elements: notes with the metaclass
+   * Constraint. In the workspace each names its connection (`uml.connection`); a diagram has no ids
+   * of relationships, so the relationship names them.
+   */
+  constraints?: string[]
 }
 
 /**
@@ -413,6 +419,19 @@ export interface Diagram {
   /** A sequence diagram's interaction (J107): its lifelines and messages by the ids of the elements. */
   interaction?: Interaction
   /**
+   * An interaction overview's inline interactions (J116, #42): by the id of each such node, a line
+   * per message of the interaction it names, as its frame shows them (`inlineMessageLines`). Only
+   * written (PlantUML); no format reads them back. Absent when the diagram has none.
+   */
+  inlineMessages?: Record<string, string[]>
+  /**
+   * The interactions the diagram's nodes (an interaction overview's, J116) and refs (J107) name, by
+   * the ids they name them by, each whole (#42), and those their refs name in turn: what XMI writes
+   * of them, so that a node or a ref refers to a complete interaction, and reads back. Absent when
+   * the diagram names none that has lifelines or fragments.
+   */
+  referred?: Record<string, ReferredInteraction>
+  /**
    * The frames of the view around some of its elements (its groups), outer frames first: what a
    * writer of a notation needs of them (an activity's partitions and interruptible regions). Only
    * written; no format reads them back. Absent when the view has none.
@@ -423,6 +442,51 @@ export interface Diagram {
    * workspace (`profilesShown`): what XMI writes of them. Only written; no format reads them back.
    */
   profiles?: UmlProfile[]
+  /**
+   * Where the view draws what is on it (#42), as the canvas does: what XMI writes as UML's diagram
+   * interchange (UMLDI). Only written; reading XMI gives the places of the boxes beside the diagram
+   * (`XmiRead.places`). Absent unless the editor gives it (`diagramOfView` with what is drawn).
+   */
+  layout?: DiagramLayout
+}
+
+/** A card or a frame as drawn: its top-left corner and its size, in the pixels of the diagram. */
+export interface DrawnBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** A point of a line as drawn. */
+export interface DrawnPoint {
+  x: number
+  y: number
+}
+
+/** Where the view draws its boxes and lines (`Diagram.layout`). */
+export interface DiagramLayout {
+  /** Each box by its id: an element, the boundary, the box around it, a frame of `frames`. */
+  boxes: Record<string, DrawnBox>
+  /** The lines as drawn, each between the boxes of its ends, from outline to outline. A relationship of no line here runs from the middle of one box towards the other's. */
+  lines: { from: string; to: string; points: DrawnPoint[] }[]
+  /** A sequence diagram (J107): each lifeline, its head and its line down, by its box's id. */
+  lifelines?: Record<string, DrawnBox>
+  /** A sequence diagram's messages, by their ids in the interaction: the line each is drawn along. */
+  messages?: Record<string, DrawnPoint[]>
+  /** A sequence diagram's combined fragments and refs, by their ids in the interaction. */
+  fragments?: Record<string, DrawnBox>
+}
+
+/**
+ * An interaction a diagram names (`Diagram.referred`, #42): its name (that of the view that draws
+ * it), the boxes of its lifelines, which need not be on the diagram, and what happens in it by
+ * their ids.
+ */
+export interface ReferredInteraction {
+  name: string
+  boxes: { id: string; kind: ElementKind; name: string }[]
+  interaction: Interaction
 }
 
 /** A frame of a view around elements of its diagram (a group of the view). */
@@ -515,6 +579,21 @@ export function validateDiagram(diagram: Diagram): void {
     if (element.uml === undefined) continue
     const problem = umlElementProblem(element.uml)
     if (problem) throw new DiagramFormatError(`Element ${element.id}: ${problem}`)
+    // A diagram names a constraint's relationship there (#42): it has no ids of relationships.
+    if (element.uml.connection !== undefined) throw new DiagramFormatError(`Element ${element.id} names a connection: its relationship names it instead`)
+  }
+  const constraining = new Set<string>()
+  for (const relationship of diagram.relationships) {
+    if (relationship.constraints === undefined) continue
+    if (!Array.isArray(relationship.constraints) || relationship.constraints.length === 0) {
+      throw new DiagramFormatError(`The relationship ${relationship.from} -> ${relationship.to} has invalid constraints`)
+    }
+    for (const id of relationship.constraints) {
+      const note = diagram.elements.find((element) => element.id === id)
+      if (note?.uml?.metaclass !== 'Constraint') throw new DiagramFormatError(`The relationship ${relationship.from} -> ${relationship.to} names a constraint it has not: ${String(id)}`)
+      if (constraining.has(id)) throw new DiagramFormatError(`The constraint ${id} is on two relationships`)
+      constraining.add(id)
+    }
   }
   if (diagram.notation !== undefined && !isViewNotation(diagram.notation)) {
     throw new DiagramFormatError(`Unknown notation: ${String(diagram.notation)}`)
@@ -522,6 +601,17 @@ export function validateDiagram(diagram: Diagram): void {
   if (diagram.interaction !== undefined) {
     const problem = interactionProblem(diagram.interaction, ids)
     if (problem) throw new DiagramFormatError(`The interaction ${problem}`)
+  }
+  for (const [id, referred] of Object.entries(diagram.referred ?? {})) {
+    const boxes = new Set<string>()
+    for (const box of referred.boxes) {
+      if (!ELEMENT_ID.test(box.id) || boxes.has(box.id) || !(ELEMENT_KINDS as readonly string[]).includes(box.kind)) {
+        throw new DiagramFormatError(`The interaction ${id} has an invalid box: ${JSON.stringify(box.id)}`)
+      }
+      boxes.add(box.id)
+    }
+    const problem = interactionProblem(referred.interaction, boxes)
+    if (problem) throw new DiagramFormatError(`The interaction ${id} ${problem}`)
   }
   const boundary = diagram.boundary
   if (boundary) {

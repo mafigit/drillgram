@@ -1,5 +1,6 @@
 import type { C4Level } from '../index'
 import type { DiagramFormat } from './format'
+import { refuseTimingDiagram } from '../uml/timing'
 import { DiagramFormatError, ELEMENT_ID, tidyInstances, validateDiagram } from './model'
 import type { Boundary, Diagram, DiagramElement, ElementKind, Relationship } from './model'
 
@@ -139,6 +140,7 @@ function serializeDeployment(diagram: Diagram, header: string): string {
 
 function serialize(diagram: Diagram): string {
   validateDiagram(diagram)
+  refuseTimingDiagram(diagram, 'Mermaid')
   const header = HEADERS[diagram.level]
   if (!header) throw new DiagramFormatError('Mermaid has no C4 code diagram')
   checkText(diagram.title, 'the title')

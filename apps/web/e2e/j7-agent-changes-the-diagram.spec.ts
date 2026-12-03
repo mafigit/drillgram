@@ -1,8 +1,8 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { test, expect } from './fixtures.ts'
-import { readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
-import { EA_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
+import { UMLDI_NS, readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
+import { CAMEO_OVERVIEW_XMI, EA_XMI, PAPYRUS_TIMING_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
 
 // J7 Agent changes the diagram: docs/journeys.md#j7-agent-changes-the-diagram
 // The relay is the server, or without one the Cloudflare Worker (wrangler's local runtime).
@@ -829,6 +829,16 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
     expect(named('Party')?.attributes).toMatchObject({ 'xmi:type': 'uml:Class', isAbstract: 'true' })
     expect(named('Order')?.attributes['xmi:type']).toBe('uml:Class')
     expect(model.root.children.find((element) => element.attributes.base_Element === named('Order')?.attributes['xmi:id'])).toMatchObject({ local: 'Container', attributes: { technology: 'Go' } })
+    // With its layout (#42): a class diagram of UMLDI, each box a shape where the view has it, each line an edge.
+    const laidOut = model.root.children.find((element) => element.ns === UMLDI_NS)
+    expect(laidOut).toMatchObject({ local: 'UMLClassDiagram' })
+    const shapes = (laidOut?.children ?? []).filter((element) => element.attributes['xmi:type'] === 'umldi:UMLShape')
+    const { positions } = (await call('read_diagram')) as { positions: Record<string, { x: number; y: number }> }
+    expect(Object.fromEntries(shapes.map((shape) => {
+      const bounds = shape.children.find((child) => child.local === 'bounds')!.attributes
+      return [shape.attributes.modelElement, { x: Number(bounds.x), y: Number(bounds.y) }]
+    }))).toEqual(positions)
+    expect((laidOut?.children ?? []).filter((element) => element.attributes['xmi:type'] === 'umldi:UMLEdge').length).toBeGreaterThan(0)
 
     // Nothing in UML any more: a plain container again, the line a plain relationship.
     await call('edit_box', { box_id: order.id, uml: null })
@@ -961,16 +971,31 @@ test('J7 An agent draws a UML sequence diagram: lifelines, messages, an alt frag
     await expect(editor.relationship('2: placeOrder()')).toBeVisible()
     await expect(editor.relationship('2.1: confirmed')).toBeVisible()
     expect(await call('add_message', { from: customer.id, to: shop.id, kind: 'async', text: 'track()' })).toMatchObject({ number: 4, nested_number: '3' })
-    await expect(editor.relationship('2: placeOrder() / 3: track()')).toBeVisible()
+    await expect(editor.relationship('2: placeOrder() → / 2.1: confirmed ← / 3: track() →')).toBeVisible()
     expect(await call('read_diagram')).toMatchObject({
       view: { id: links.id, notation: 'umlCommunication' },
       interaction: { id: made.interaction_id, messages: [{ nested_number: '1' }, { nested_number: '2' }, { nested_number: '2.1' }, { text: 'track()', nested_number: '3' }] },
     })
-    expect((await call('export_diagram', { format: 'plantuml' })).text).toContain('Customer --> Shop : 2: placeOrder() / 3: track()')
+    expect((await call('export_diagram', { format: 'plantuml' })).text).toContain('Customer -- Shop : 2: placeOrder() → / 2.1: confirmed ← / 3: track() →')
     await call('open_view', { view_id: made.id })
     await expect(messages).toHaveText(['new(customer)', 'placeOrder()', 'confirmed', 'track()'])
     // An interaction that is not there is refused.
     expect((await client.callTool({ name: 'create_view', arguments: { name: 'Nothing', interaction_id: 'nothing' } })).isError).toBe(true)
+
+    // Another tool's sequence diagram imported on a view that is no sequence diagram (here the
+    // communication diagram) is a sequence diagram of its own, which opens: its participants the
+    // boxes of their names (#42).
+    await call('open_view', { view_id: links.id })
+    const imported = await call('import_diagram', { format: 'mermaid', text: 'sequenceDiagram\n  title Sign in\n  Customer->>Auth: login()\n  Auth-->>Customer: token' })
+    expect(imported.view_id).not.toBe(links.id)
+    await expect(page.getByRole('tab', { name: 'Sign in', exact: true })).toHaveAttribute('aria-selected', 'true')
+    expect(await call('read_diagram')).toMatchObject({
+      view: { id: imported.view_id, name: 'Sign in', kind: 'interaction', notation: 'umlSequence' },
+      interaction: { lifelines: [customer.id, expect.any(String)], messages: [{ text: 'login()', from: customer.id }, { text: 'token', kind: 'reply' }] },
+    })
+    // The communication diagram it was imported on draws what it drew.
+    await call('open_view', { view_id: links.id })
+    await expect(editor.relationship('2: placeOrder()')).toBeVisible()
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()
@@ -1095,7 +1120,12 @@ test('J7 An agent draws a UML component diagram: ports with interfaces, an assem
     const engine = await call('add_box', { name: 'engine', uml: { metaclass: 'Property', type: 'Engine', multiplicity: '1' } })
     await expect(editor.element('engine').getByText('engine : Engine [1]', { exact: true })).toBeVisible()
     const shaft = await call('add_port', { box_id: engine.id, name: 'shaft' })
-    await call('place_box', { box_id: orders.id })
+    // The component's own port came along: it sits on the frame. One more goes there by the box's ID.
+    expect(await call('read_diagram')).toMatchObject({ on_frame: [orders.id] })
+    const admin = await call('add_port', { box_id: checkout.id, name: 'admin', uml: { provided: ['IAdmin'] } })
+    expect(admin).toMatchObject({ name: 'admin', box_id: checkout.id, uml: { metaclass: 'Port', provided: ['IAdmin'] } })
+    expect(await call('read_diagram')).toMatchObject({ on_frame: [orders.id, admin.id] })
+    await expect(editor.element('admin').getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IAdmin')
     const delegation = await call('add_relationship', { from: orders.id, to: shaft.id, uml: { metaclass: 'Connector', kind: 'delegation' } })
     expect(delegation).toMatchObject({ uml: { metaclass: 'Connector', kind: 'delegation' } })
     // A delegation runs into an open arrow.
@@ -1103,6 +1133,15 @@ test('J7 An agent draws a UML component diagram: ports with interfaces, an assem
     const structure = await call('export_diagram', { format: 'plantuml' })
     expect(structure.text).toContain('  rectangle "engine : Engine [1]" as engine {\n    port shaft\n  }')
     expect(structure.text).toContain('orders --> shaft : <<delegate>>')
+    // In XMI a connector of the component: its own port, and the part's port with the part.
+    const xmi = (await call('export_diagram', { format: 'xmi' })).text as string
+    expect(xmiProblems(xmi)).toEqual([])
+    const ends = (one: { children: { local: string; attributes: Record<string, string> }[] }) => one.children.filter((child) => child.local === 'end')
+    const connector = [...readXmi(xmi).byId.values()].find((one) => one.attributes['xmi:type'] === 'uml:Connector' && ends(one).some((end) => end.attributes.role === shaft.id))!
+    expect(ends(connector).map((end) => [end.attributes.role, end.attributes.partWithPort])).toEqual([
+      [orders.id, undefined],
+      [shaft.id, engine.id],
+    ])
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()
@@ -1667,6 +1706,12 @@ test('J7 An agent draws a UML timing diagram: state changes, a duration constrai
     expect(plantuml).toContain('@4\nCustomer is Waiting')
     expect(plantuml).toContain('Customer -> Shop : order()')
     expect(plantuml).toContain('@0 <-> @3 : {t..t+3}')
+    // Mermaid and D2 have no timing diagram (issue #38): the agent is told so, and which format has one.
+    for (const [format, name] of [['mermaid', 'Mermaid'], ['d2', 'D2']] as const) {
+      const refused = await client.callTool({ name: 'export_diagram', arguments: { format } })
+      expect(refused.isError).toBe(true)
+      expect(JSON.stringify(refused.content)).toContain(`${name} has no timing diagram: export it as PlantUML`)
+    }
     await call('delete_state_change', { state_change_id: idle.id })
     await call('delete_time_constraint', { constraint_id: window.id })
     await expect(editor.canvas.getByTestId('state-change')).toHaveCount(2)
@@ -1745,6 +1790,97 @@ test('J7 An agent puts an OCL invariant on a class, checks objects against it, b
   }
 })
 
+test('J7 An agent puts an OCL constraint on an association: a note tied to the line, checked against it', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const person = await call('add_box', { name: 'Person', uml: { metaclass: 'Class' } })
+    const order = await call('add_box', { name: 'Order', uml: { metaclass: 'Class' } })
+    const places = await call('add_relationship', { from: person.id, to: order.id, label: 'places', uml: { metaclass: 'Association', target: { multiplicity: '1' } } })
+    const many = 'inv: self.memberEnd->exists(upper > 1)'
+
+    // On the relationship: a note beside the line, a dashed line from it to the line.
+    const added = await call('add_constraint', { relationship_id: places.id, specification: many })
+    expect(added).toMatchObject({ changed: true, relationship_id: places.id, name: many, specification: many, parses: true })
+    await expect(editor.element(many).getByTestId('constraint-text')).toHaveText(`{${many}}`)
+    await expect(editor.tethers).toHaveCount(1)
+    // A box or a relationship, not both.
+    const both = await client.callTool({ name: 'add_constraint', arguments: { box_id: person.id, relationship_id: places.id, specification: 'inv: true' } })
+    expect(both.isError).toBe(true)
+
+    // Checked against the association as an element of the model: one to one breaks it.
+    expect(await call('check_constraints')).toEqual({
+      constraints: [{
+        id: added.id,
+        name: many,
+        specification: many,
+        context: { relationship_id: places.id, name: 'places', level: 'element' },
+        results: [{ relationship_id: places.id, name: 'places', clause: 'self.memberEnd->exists(upper > 1)', outcome: 'breaks' }],
+      }],
+    })
+    const hints = await call('check_diagram')
+    expect(hints.hints).toEqual([{ rule: 'ocl.invariant', rule_set: 'ocl', severity: 'warning', relationship_id: places.id, message: "Association 'places' breaks an invariant of Association 'places': self.memberEnd->exists(upper > 1)" }])
+
+    // It goes with its relationship.
+    await call('delete_relationships', { relationship_ids: [places.id] })
+    await expect(editor.element(many)).toHaveCount(0)
+    expect(await call('check_constraints')).toEqual({ constraints: [] })
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test("J7 An agent imports another tool's interaction overview and timing diagram as XMI, and exports them whole (#42)", async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // The overview comes onto the visible view, which the answer names; each interaction it calls is a sequence diagram beside it.
+    const before = (await call('read_diagram')) as { view: { id: string } }
+    const overview = await call('import_diagram', { format: 'xmi', text: CAMEO_OVERVIEW_XMI })
+    expect(overview).toMatchObject({ view_id: before.view.id, report: '4 elements and 3 relationships read, laid out as in the file.' })
+    const read = (await call('read_diagram')) as { notation: string; boxes: { name: string; uml?: { metaclass: string; interaction?: string } }[]; referred: Record<string, { name: string }> }
+    expect(read.notation).toBe('umlInteractionOverview')
+    const checkout = read.boxes.find((one) => one.name === 'Checkout')!
+    expect(checkout.uml?.metaclass).toBe('InteractionUse')
+    expect(read.referred[checkout.uml!.interaction!]?.name).toBe('Checkout')
+    // Exported, the interaction a node calls is there whole: its lifelines and its messages.
+    const { text } = (await call('export_diagram', { format: 'xmi' })) as { text: string }
+    expect(xmiProblems(text)).toEqual([])
+    const all = [...readXmi(text).byId.values()]
+    const called = all.find((one) => one.attributes['xmi:type'] === 'uml:Interaction' && one.attributes.name === 'Checkout')!
+    expect(called.children.filter((one) => one.local === 'lifeline').map((one) => one.attributes.name)).toEqual(['Cart', 'Payments'])
+    expect(called.children.filter((one) => one.local === 'message').map((one) => one.attributes.name)).toEqual(['pay()', 'paid'])
+
+    // A timing diagram is a timing diagram of its own, which opens; the answer names it.
+    const timing = (await call('import_diagram', { format: 'xmi', text: PAPYRUS_TIMING_XMI })) as { view_id: string }
+    expect(timing.view_id).not.toBe(before.view.id)
+    const timed = (await call('read_diagram')) as { view: { id: string }; notation: string; interaction: { state_changes: { state: string; at: number }[]; time_constraints: { text: string }[] } }
+    expect(timed.view.id).toBe(timing.view_id)
+    expect(timed.notation).toBe('umlTiming')
+    expect(timed.interaction.state_changes.map((one) => [one.state, one.at])).toEqual([['Idle', 0], ['Closed', 0], ['Waiting', 3], ['Open', 3]])
+    expect(timed.interaction.time_constraints.map((one) => one.text)).toEqual(['{t..t+3}', '{t <= 5}'])
+    const { text: timingText } = (await call('export_diagram', { format: 'xmi' })) as { text: string }
+    expect(xmiProblems(timingText)).toEqual([])
+    expect([...readXmi(timingText).byId.values()].filter((one) => one.attributes['xmi:type'] === 'uml:StateInvariant')).toHaveLength(4)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent imports XMI of another tool and is told what was left out', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()
@@ -1758,7 +1894,7 @@ test('J7 An agent imports XMI of another tool and is told what was left out', as
     // Enterprise Architect's XMI 2.1 (made up): its classes and use cases come in where its diagram had them.
     const imported = await call('import_diagram', { format: 'xmi', text: EA_XMI })
     expect(imported).toMatchObject({
-      report: '6 elements and 3 relationships read, laid out as in the file. 1 diagram skipped: timing not supported. 1 InformationFlow skipped: not supported.',
+      report: '6 elements and 3 relationships read, laid out as in the file. 1 InformationFlow skipped: not supported.',
     })
     for (const name of ['Customer', 'Order', 'Party', 'Clerk', 'Pay', 'Log in']) await expect(editor.element(name)).toBeVisible()
     expect(await call('read_diagram')).toMatchObject({

@@ -170,7 +170,7 @@ in the Cloudflare build: the relay is the server, or the Worker.
     "Klass". Connect "Customer" to "Party" as a generalization and to "Order" as an association
     ("places", `1..*` at the target); then give that association `1` and a hollow diamond at the
     source and the role "orders" at the target. Give "Customer" the attribute `email: String`.
-    Read the diagram, export Mermaid and PlantUML, then make "Order" and the generalization
+    Read the diagram, export Mermaid, PlantUML and XMI, then make "Order" and the generalization
     nothing in UML; draw the Overview in no notation and export PlantUML.
 20. Through MCP, add the software systems "Online Shop" and "Logging", connected ("Logs to").
     Tag "Online Shop" "Team A" and "Logging" "Platform" in the group "Ownership"; read the
@@ -257,6 +257,9 @@ in the Cloudflare build: the relay is the server, or the Worker.
     "p1" as a constraint.
 33. Through MCP, import as XMI the made-up file of Enterprise Architect of J114 into an empty
     workspace (`import_diagram`, format `xmi`); read the diagram; import `<nothing/>` as XMI.
+34. Through MCP, import as XMI the made-up interaction overview of MagicDraw of J116 (#42); read
+    the diagram and export it as XMI; import the made-up timing diagram of Papyrus of J115; read the
+    diagram and export it as XMI.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -295,8 +298,9 @@ takes it off), `set_view_notation` for the view's notation; an unknown metaclass
 cards and lines are drawn as UML draws them, the diagram it reads has the `uml` data and the
 notation, and its Mermaid is a class diagram; `export_diagram` writes PlantUML (`plantuml`, issue #41)
 for a view in a UML notation, the roles Mermaid has no place for too, and refuses it, in words, for
-a view in none. Its use case diagram (J104) is a person's too: `Actor` and `UseCase` metaclasses,
-`Include` and `Extend` relationships with an `extensionPoint`, the notation `umlUseCase`; the lines
+a view in none. Its XMI (`xmi`, issue #36) is valid and holds the layout (#42): a UMLDI class
+diagram, each box a shape at the place `read_diagram` gives it, each line an edge. Its use case
+diagram (J104) is a person's too: `Actor` and `UseCase` metaclasses, `Include` and `Extend` relationships with an `extensionPoint`, the notation `umlUseCase`; the lines
 say «include» and «extend» (Discount), and PlantUML writes the use case diagram. Its activity (J106)
 is a person's too: the metaclasses of an activity's
 nodes and flows in `uml`, a flow's `guard` and `interrupting`, `group_boxes` with the styles
@@ -308,7 +312,10 @@ provides and requires (refused on a port), `uml` on the box tools makes a `Compo
 `Property`, a `Connector` on `add_relationship` has its `kind` (an assembly's ball and socket, a
 delegation's arrow); `read_diagram` says which box each port is stuck on (`attached`), a port
 moves with its box, PlantUML writes the component diagram, and `open_view` inside a component
-opens its composite structure, where its own port delegates to a part's port. An agent's
+opens its composite structure, where its own port is on the frame already (`read_diagram` lists
+it in `on_frame`), `add_port` with the component's ID puts one more there, and the own port
+delegates to a part's port: in XMI a `uml:Connector` whose end at the part's port has the part as
+its `partWithPort`. An agent's
 interaction overview (J116) is a person's: `uml.interaction` on `add_box` names a node's
 interaction (one that is not there is refused, with the ones there are), `read_diagram` gives it
 back, PlantUML writes `:ref Checkout;` in the decision's branch; `open_view` inside "Checkout"
@@ -352,8 +359,12 @@ communication diagram (J112) of the same interaction (`notation: umlCommunicatio
 `interaction_id`), its lines numbered by nesting ("2: placeOrder()", "2.1: confirmed"); the message
 added there answers with its row and `nested_number` (4 and "3") and is the sequence diagram's
 fourth message; the diagram read there gives the interaction with its id and each message's
-`nested_number`; PlantUML writes `Customer --> Shop : 2: placeOrder() / 3: track()`. An
-interaction that is not there is an error.
+`nested_number`; one link between "Customer" and "Shop" says "2: placeOrder() → / 2.1: confirmed
+← / 3: track() →", which PlantUML writes as `Customer -- Shop : …`. An
+interaction that is not there is an error. `import_diagram` of a Mermaid sequence diagram on a view
+that is no sequence diagram (here the communication diagram) makes the sequence diagram "Sign in",
+which opens, and answers with its `view_id` (#42); `read_diagram` there gives its lifelines
+("Customer" the box there was) and messages; the communication diagram draws what it drew.
 
 An agent's timing diagram (J115) is a person's: `add_state_change` on a view of no interaction is
 refused, naming `create_interaction`; `create_view` with the `interaction_id` and `notation:
@@ -366,7 +377,8 @@ three entries of a timing diagram. `edit_state_change` moves "Waiting" to 4; ont
 another change of its lifeline it is refused, and so is a constraint that ends before it starts.
 PlantUML writes `robust "Customer" as Customer`, `concise "Shop" as Shop`, `@4` with `Customer is
 Waiting`, the message and the constraint. `delete_state_change` and `delete_time_constraint` take
-them off; the sequence diagram shows "order()".
+them off; the sequence diagram shows "order()". `export_diagram` as `mermaid` or `d2` is refused:
+"Mermaid has no timing diagram: export it as PlantUML", the same for D2 (issue #38).
 
 An agent's profile (UML 15/15) is a person's: `define_stereotype` makes in one change (one
 entry in the history) the profile on the Overview, drawn as a folder and applied to the
@@ -389,8 +401,15 @@ level (`instances` for a class) and what each object says: "p1" with `age = -1` 
 An agent's import of XMI (J114, issue #37) is a person's: the classes and use cases come in where
 the file's diagram had them, the diagram it reads is a UML class diagram with "Customer" a class
 «entity», and the answer's `report` says "6 elements and 3 relationships read, laid out as in the
-file. 1 diagram skipped: timing not supported. 1 InformationFlow skipped: not supported." What is
-no XMI is refused in words ("no UML model").
+file. 1 InformationFlow skipped: not supported." What is no XMI is refused in words ("no UML
+model"). Another tool's interaction overview (#42) comes onto the visible view, which the answer
+names (`view_id`), with "4 elements and 3 relationships read, laid out as in the file.": the
+diagram is an interaction overview whose node "Checkout" is an interaction use naming an
+interaction `referred` calls "Checkout"; exported, that interaction is written whole, valid, with
+the lifelines "Cart" and "Payments" and the messages "pay()" and "paid". Another tool's timing
+diagram is a timing diagram of its own, which opens and which the answer names: its state changes
+"Idle" and "Closed" at 0, "Waiting" and "Open" at 3, its constraints `{t..t+3}` and `{t <= 5}`;
+exported, four state invariants.
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -568,7 +587,8 @@ inside and shows one level up), and the diagram inside "Online Shop" holds "Web 
 "Customer" outside the frame with "Shops in"; one undo takes the whole import back. A text
 longer than the window scrolls inside its box, so the button to import it stays on screen. A
 text that is plainly another kind of diagram (a Mermaid sequence diagram) is said to be that,
-instead of a complaint about its first line.
+instead of a complaint about its first line: a Mermaid sequence diagram comes in as a sequence
+diagram of its own (J107, #42).
 
 A Mermaid flowchart (`flowchart` or `graph`) is read, whichever format was chosen: every node is
 a box named by its label, every subgraph a box with its nodes inside (a subgraph inside a
@@ -1543,11 +1563,21 @@ A workspace is kept on the server, with its change log.
 Also: with the workspace open in two browsers, add "Billing" in the second, then "Mail" in the
 first, then "Mail" in the first again.
 
+Also: add "Online Shop"; add "Billing" and reload while it is on its way, so that the server
+gets it only after the reloaded page read the log, and then once more from that page; add
+"Mail" and reload.
+
+Also: add "Online Shop"; add "Billing", and "Mail" while "Billing" is on its way, and reload,
+so that the server gets "Billing" only after the reloaded page read the log, and then both
+from that page; add "Payments" and reload.
+
 Expected: the second browser shows the two cards without the connection, and can redo it: the
 change log and the place in it came along. The first browser has the connection after its
 reload. A change made in a browser that has not seen what another one did is not kept: the
 workspace is shown as it is on the server (with "Billing", without "Mail"), and a card says
-that it was changed somewhere else. The next change works as ever. Not yet: seeing each other's
+that it was changed somewhere else. The next change works as ever. A change sent again after a
+reload, which the server has already, is taken without a word, and so are the changes that
+waited behind it: each box is there once, and nothing is in the console. Not yet: seeing each other's
 changes without a reload (J19 has it for the app without a server).
 
 ## J61 Bring the diagrams of this browser
@@ -1614,12 +1644,13 @@ what they ask for, then press "End the tour". Also: open a workspace that has a 
 browser the tour was never shown to.
 
 Expected: a card in the middle of the screen welcomes and says how long the tour takes (about
-four minutes); the page behind it waits. "Start the tour" loads the example, and each of the 21
-steps that follow ("Step 1 of 21"; one more where the app shares a workspace with an agent,
+four minutes); the page behind it waits. "Start the tour" loads the example, and each of the 22
+steps that follow ("Step 1 of 22"; one more where the app shares a workspace with an agent,
 "Connect agent") says what a part of the app is
 for, with a frame of light around that part and the card beside it, never on it. After the
 views of "Web Shop" the tour opens the example's flow "Checkout" inside "Shop API" (J13), with
-its list of steps in the light; after the selection of several cards, the Overview's view
+its list of steps in the light, then goes back inside "Web Shop" to light "New sequence diagram"
+with the controls of the view (J107: no tab beside the views); after the selection of several cards, the Overview's view
 "Deployment", with a frame inside frames in the light (J77, J79), and goes back to the Overview
 for the step after it. Both are shown whole, as "Fit to screen" shows them, the flow's cards beside
 its list of steps, not under it. A step after "Add a shape"
@@ -2227,6 +2258,22 @@ Test: `apps/web/e2e/j87-notation-hints.spec.ts`
 6. In another: the UML classes "Party" and "Customer", "Customer" a generalization of "Party".
    Then "Party" a generalization of "Customer" too, labelled "loops back"; open the hints, then
    delete "loops back".
+7. In another: the notation "UML use case diagram", the actors "Clerk" and "Manager" and the use
+   case "Pay"; "Clerk" associated with "Manager", and an include from "Clerk" to "Pay". Then
+   delete the include and open the hints.
+8. In another: a component diagram, the components "Checkout" and "Billing", the interface
+   "IOrders" and the actor "Clerk"; the port "out" on "Checkout", requiring "IOrders", "api" on
+   "Billing", providing "Checkout", and "plug" on "IOrders". An assembly from "out" to "api", a
+   delegation from "plug" to "out" labelled "hands on", a connector from "out" to "Clerk"; open
+   the hints, then delete "hands on".
+9. In another: an object diagram, the class "Order" (`+total: Integer`), its object "order1" with
+   `total = 4.5`, the object "ann" of "Customer" and a link from "ann" to "order1"; then the class
+   "Customer". A view "Hardware" drawn as a deployment diagram, with the node "Till" and the
+   execution environment "JVM", both with the stereotype `device`; open the hints.
+10. In another: the Overview as an interaction overview, the initial node "Start", the decision
+   "Paid", the interaction uses "Checkout" and "Refund" naming no interaction; control flows from
+   "Start" to "Paid", from "Paid" to both uses, and from "Refund" back to "Start" ("again"). Open
+   the hints, open "Checkout", go back and delete "again".
 
 Expected: soft, like MagicDraw's model validation but light. A rule set belongs to a shape
 library (C4, UML; OCL constraints register into the same engine later), checks only the
@@ -2252,7 +2299,20 @@ generalizations ("Class 'Party' is its own ancestor, through 'Customer': UML all
 generalizations", on each class in it), a multiplicity that does not parse or makes no sense
 (`5..2`), an abstract operation in a class that is not abstract, an attribute of an interface
 neither static nor read-only, two attributes of one name or two operations of one name and the
-same parameters, a composite end of more than 1. Deleting a line of the cycle clears its hints. "Ignore here"
+same parameters, a composite end of more than 1. Deleting a line of the cycle clears its hints.
+UML's rules of the later diagrams (issue #42; each in `docs/agents/uml.md`) speak the same way,
+on the line or card they are about: an association of an actor with another actor ("Association
+'Clerk' to 'Manager' joins Actor 'Clerk' to Actor 'Manager': UML associates an actor with use
+cases, components and classes only"; the actors are C4's persons too, so the line's marker says
+C4's hint beside it), an include that starts at an actor (gone with the include); a port on an
+interface, an interface provided by the name of a component, an assembly of interfaces with no
+name in common, a delegation that crosses no border (gone with it), a connector to an actor; a
+slot's value that is no literal of its attribute's type ("Object 'order1' has 'total = 4.5',
+which is no Integer, the type of 'total'"), an object of a class the workspace does not have
+(gone when the class is added), a link that names no association, «device» on an execution
+environment but not on a node; in an interaction overview, a node that names no interaction yet
+(gone once opening it has made one), a decision with two flows out and no guard, a flow back into
+the initial node (gone with it). "Ignore here"
 takes a hint away for that element (and that view, for a hint about a place); the panel's switch
 turns a rule set off and on for the workspace. Both are changes of the workspace: in the history,
 undone like any, kept over a reload and seen by whoever shares it. Hints are worked out after an
@@ -2916,7 +2976,12 @@ Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
    "new", undo. Press the message "refused", press Delete, undo. Edit message 2: "new(customer)".
 6. Open the history; reload. Export SVG, D2, PlantUML and Mermaid.
 7. Press "New sequence diagram" again ("Checkout again") and import the Mermaid text.
-8. Second test, tablet only: drag a message onto another row and a lifeline to another column with
+8. Second test: on the Overview, with "Customer" on it and no sequence diagram open, import as
+   Mermaid the sequence diagram "Sign in" (`title Sign in`, `Customer->>Auth: login()`,
+   `Auth-->>Customer: token`). Draw it as the communication diagram "Sign in links" and import
+   there a sequence diagram without a title (`Customer->>Auth: logout()`). Open "Sign in",
+   reload, open the history.
+9. Third test, tablet only: drag a message onto another row and a lifeline to another column with
    a finger.
 
 Expected: a sequence diagram is an added view (`View.interaction`) in UML's notation, its tab
@@ -2940,6 +3005,14 @@ sequence diagram (`create Order`, `alt paid`, `activate`); Mermaid a `sequenceDi
 another sequence diagram as it was, its participants the boxes of the same names. On a tablet a
 finger drags a message and a lifeline as the mouse does.
 
+Another tool's sequence diagram imported on a view that is no sequence diagram (#42) is a
+sequence diagram of its own beside it, which opens: "Sign in", named after its title, its
+participants "Customer" (the box there was) and "Auth" (a new one), "login()" and the reply
+"token". From the communication diagram one without a title is "Sequence diagram", and "Sign in"
+keeps its two messages. Each import is one change in the history ("Imported the sequence diagram
+"Sign in""), kept over the reload. J15's Mermaid sequence diagram, pasted under "D2", comes in
+so too.
+
 ## J108 A UML class diagram as XMI
 
 Test: `apps/web/e2e/j108-uml-xmi-export.spec.ts`
@@ -2949,6 +3022,8 @@ Test: `apps/web/e2e/j108-uml-xmi-export.spec.ts`
    the attribute `+number: String`.
 3. Export the diagram as XMI.
 4. Pick "Any shapes" under "Notation" and open "Export".
+5. Open the app afresh, import J102's class diagram and export it as XMI; make the workspace
+   "From XMI", import that file there as XMI, close the report and export as XMI again.
 
 Expected: the file (`.xmi`) is XMI 2.5.1 of a UML 2.5.1 model, valid as the structural check of
 the tests says (`packages/model/src/uml/testing/xmiSchema.ts`, issue #36: OMG's schema files may
@@ -2959,8 +3034,14 @@ its attributes and operations, their visibility, `isStatic` and multiplicities a
 typed by "Customer" and "Order" with `1` and `1..*`, "Order" realizes "Payable" as an
 `interfaceRealization`, the composition's part end is `composite`, the dependency runs from
 "Order" to "Party". "Invoice" is a `uml:Class` with its attribute, and its C4 kind a stereotype
-`Code` of the profile C4 with its technology ("Go struct"). "XMI" is in the export menu for a view
-in any notation.
+`Code` of the profile C4 with its technology ("Go struct"). The file holds the layout too (#42),
+as UML's diagram interchange (UMLDI, UML 2.5.1 Annex B), positions and sizes only: one
+`umldi:UMLClassDiagram`, a `umldi:UMLShape` of each of the six classifiers whose `dc:Bounds` stand
+to each other as the cards on the canvas do, a `umldi:UMLEdge` of each of the five relationships,
+"places" from the shape of "Customer" to that of "Order" along two points or more. "XMI" is in the
+export menu for a view in any notation. Imported into the empty workspace, the report says "5
+elements and 5 relationships read, laid out as in the file.", each shape of the file exported again
+stands where it stood from the first, and the cards stand to each other as before.
 
 ## J109 A UML component diagram
 
@@ -2971,7 +3052,16 @@ Test: `apps/web/e2e/j109-uml-component-diagram.spec.ts`
 3. On "Checkout" press "More actions", then "Add port": name it "orders", its required interfaces
    "IOrders". On "Order Service" add the port "api" of the type "OrdersApi" that provides "IOrders".
 4. Connect "orders" to "api", picking "Assembly connector" in the form of the line, labelled "IOrders".
-5. Move "Checkout" down. Reload, then export the diagram as PlantUML.
+5. Move "Checkout" down. Reload, then export the diagram as PlantUML and as D2.
+6. Add the empty view "Read back" and import that D2 onto it.
+7. In another test: export the diagram as XMI. Open "Checkout"; from "UML component" add the part
+   "engine" of the type "Engine", give it the port "shaft" and connect "orders" to "shaft" as a
+   delegation connector. Move "engine" down and right, drag "orders" into the frame, reload; export
+   as XMI.
+8. In a new workspace, import the first XMI file.
+9. In another test: add the component "Checkout" with the port "orders" on the Overview, add the
+   empty view "Payments" and put "Checkout" there with "Add existing object". Reload, delete
+   "orders" there and go back to the Overview.
 
 Expected: the library "UML component" has Component, Interface and Part (a `Property`); the UML
 library stays the class and use case diagrams'. A component is drawn as a classifier with
@@ -2987,10 +3077,25 @@ of its box's border, and stays on it when its box is resized. The key lists the 
 port, the provided and required interfaces and the assembly connector. All is kept over a reload.
 PlantUML writes a component diagram: `component Checkout {` with `port orders` in it, `component
 "Order Service" as OrderService {` with `port "api : OrdersApi" as api`, the lollipop `() IOrders`,
-`orders --( IOrders`, `api -- IOrders` and the assembly as `api -0)- orders : IOrders`. A
-component opens onto its composite structure (the notation "UML composite structure diagram"):
-its parts, `engine : Engine [1]`, with their ports on their borders, its own ports loose in the
-frame (J7).
+`orders --( IOrders`, `api -- IOrders` and the assembly as `api -0)- orders : IOrders`.
+D2 (issue #42) writes "Checkout" as a `shape: class` with «component» over its name, the port as
+`api : OrdersApi`, and keeps what it cannot draw in comments: `# UML Port`, the port's type and
+provided interface as `# UML {"type":"OrdersApi","provided":["IOrders"]}`, `# UML port of
+OrderService`, the assembly's `# UML {"kind":"assembly"}`. Imported onto "Read back" it is the
+same diagram: «component», `api : OrdersApi` with its lollipop, `orders` with its socket, the
+assembly's ball and socket.
+A component opens onto its composite structure (the notation "UML composite structure diagram"):
+its parts, `engine : Engine [1]`, with their ports on their borders, its own ports on the border
+of its frame, as UML draws a composite structure: they come along by themselves, stay on the frame
+when it grows around a moved part, and a port dragged into the frame goes back onto its border;
+"Order Service" stands around the frame with its port "api", joined to "orders" by the assembly.
+In XMI the assembly between the ports of two components is a `uml:Connector` (owned by
+"Checkout", the box of its source, as no box holds both) whose `uml:ConnectorEnd`s have the ports
+as their `role`, no `uml:Dependency`; the delegation is a connector of "Checkout" from its own
+port to "shaft" with `partWithPort` "engine", and "shaft" is a `uml:Port` of the class "Engine",
+the part's type. Read in, the ports stand on their components' borders again, joined by the
+assembly. A component put on another view brings its ports, where they are on its border on the
+view it came from, also after a reload. Deleted, a port is gone from its box on every view.
 
 ## J110 UML deployment, package and object diagrams
 
@@ -3069,23 +3174,28 @@ Test: `apps/web/e2e/j112-uml-communication-diagram.spec.ts`
    "placeOrder()", the create message "new", the replies "confirmed" and "refused" in an `alt`
    (`paid`, `else`).
 2. Press "New communication diagram" in the list beside the canvas; call it "Checkout links".
-3. Add there the asynchronous message "track()" from "Customer" to "Shop".
+3. Add there the asynchronous message "track()" from "Customer" to "Shop". Drag "Customer" under
+   "Shop", undo.
 4. Open the tab "Checkout"; delete message 2 there; open "Checkout links" again.
-5. Reload; export PlantUML.
+5. Reload; export SVG and PlantUML.
 
 Expected: the communication diagram is a view of its own beside the sequence diagram, its tab
 marked with its sign (`data-communication`), and shows the same interaction
 (`Workspace.interactions`, named by both views). Its lifelines are its three cards, placed as any
-cards are: no lifeline runs down, no row. One line per pair of lifelines and way round lists the
-messages by their numbers by nesting: "1: placeOrder()" from "Customer" to "Shop", "1.1: new" from
-"Shop" to "Order", "1.2: confirmed / 1.3: refused" back to "Customer" (each operand of the `alt`
-starts inside the call); the list beside the canvas says them so, with the operand they are in,
-and the key says "Link: its messages, numbered by nesting". "track()", sent by "Customer", who
-handles no call, is 2, on the line "1: placeOrder() / 2: track()". The sequence diagram shows it as
-its fifth message, asynchronous. Deleting "new" there leaves the communication diagram too: two
-lines, "1.1: confirmed / 1.2: refused". After the reload both views are as they were. PlantUML
-writes the diagram as boxes and numbered links: `title sd Checkout links`, `actor Customer`,
-`Customer --> Shop : 1: placeOrder() / 2: track()`.
+cards are: no lifeline runs down, no row. One link per pair of lifelines (#42; UML 2.5.1, 17.9),
+a plain line with no arrowhead, lists the messages that travel along it, both ways, by their
+numbers by nesting, each with an arrow towards its receiver: "1: placeOrder() → / 1.2: confirmed
+← / 1.3: refused ←" between "Customer" and "Shop" (the call and its replies share it; each
+operand of the `alt` starts inside the call), "1.1: new →" between "Shop" and "Order"; the list
+beside the canvas says them so, with the operand they are in, and the key says "Link: its
+messages, numbered by nesting". "track()", sent by "Customer", who handles no call, is 2, on the
+same link: "… / 2: track() →". With "Customer" under "Shop" the arrows point up and down
+("1: placeOrder() ↑ / 1.2: confirmed ↓ …"); undone, right and left again. The sequence diagram
+shows "track()" as its fifth message, asynchronous. Deleting "new" there leaves the communication
+diagram too: one link, "1: placeOrder() → / 1.1: confirmed ← / 1.2: refused ← / 2: track() →".
+After the reload both views are as they were. The SVG draws the link as the canvas does; PlantUML
+writes the diagram as boxes and numbered links, plain lines: `title sd Checkout links`, `actor
+Customer`, `Customer -- Shop : 1: placeOrder() → / 1.1: confirmed ← / 1.2: refused ← / 2: track() →`.
 
 ## J113 OCL constraints
 
@@ -3107,11 +3217,46 @@ says "Constraint: {OCL} in a note". "p1" breaks it: the hint "Object 'p1' breaks
 Class 'Person': self.age >= 0" is on its card and in the hints, of the rule set "OCL", which is on;
 nothing is refused and no error card shows. With `age = 30` there are no hints. All is kept over a
 reload. The XMI is valid (J108's check): "Person" has an `ownedRule`, a `uml:Constraint` whose
-specification is a `uml:OpaqueExpression` with the body `inv: self.age >= 0` and the language
-`OCL`. A constraint that does not parse is kept as it was typed and says `{inv: self.age >=}`; its
+specification is a `uml:OpaqueExpression` with the body `self.age >= 0` (the expression alone, as
+other tools read it, #42) and the language `OCL`. The SVG says `{inv: self.age >= 0}` on the note,
+not its name. A constraint that does not parse is kept as it was typed and says `{inv: self.age >=}`; its
 hint, on its note, says "Constraint 'inv: self.age >=' does not parse at line 1, column 17:" and what
 was expected. An agent does it all through MCP (J7): `add_constraint`, `edit_constraint`,
 `delete_constraint` and `check_constraints`.
+
+**A constraint on an association** (#42), the second test:
+
+1. Add the classes "Person" and "Order", connect them as an association `places`, `1` to `1`.
+2. Double-click the label `places`, press "Add constraint", type `inv:
+   self.memberEnd->exists(upper > 1)` and add it.
+3. Open the form of `places` again, make its target multiplicity `*`, save. Reload.
+4. Export SVG and XMI. Make the workspace "From XMI" and import that XMI there.
+
+Expected: the constraint is a note beside the line, not stuck on a card (no pin), with a dashed
+line from it to the middle of `places`. One to one breaks it: the hint "Association 'places'
+breaks an invariant of Association 'places': self.memberEnd->exists(upper > 1)" is on the line;
+with `*` there are none. All is kept over a reload. The SVG says the note in braces and has the
+dashed line; in the XMI the association has an `ownedRule` that constrains it, its body
+`self.memberEnd->exists(upper > 1)`. Imported, the note is on the line again. An agent does it with
+`add_constraint` and `relationship_id` (J7); the constraint goes with its relationship.
+
+**Pre- and postconditions at the calls of a sequence diagram** (#42), the third test:
+
+1. Add the class "Account" with `+balance: Integer` and `+withdraw(amount: Integer): Integer`, and
+   on it the constraint `context Account::withdraw(amount : Integer) : Integer`, `pre enough:
+   amount <= balance`, `post: result = balance@pre - amount` (three lines).
+2. Add the object "savings" of "Account" with `balance = 100`.
+3. Make the sequence diagram "Withdraw": the class "Clerk", the existing "savings"; the call
+   `withdraw(30)` from Clerk to savings and its reply `withdraw: 70`.
+4. Add the call `withdraw(500)` and its reply `withdraw: 0`. Open the hints.
+
+Expected: while nothing calls `withdraw`, the note has the hint "Constraint 'enough' is not
+checked: no sequence diagram calls Account::withdraw". After step 3 there are no hints: the
+precondition holds for savings as the object diagram has it with `amount = 30`, the postcondition for
+the reply's value as `result` and the object as `@pre`. After step 4 the hints are "Object 'savings'
+breaks the precondition enough of Account::withdraw at the call withdraw(500): amount <= balance"
+and "Object 'savings' breaks a postcondition of Account::withdraw at the call withdraw(500): result =
+balance@pre - amount", both on savings; nothing is refused.
 
 ## J114 A UML model from XMI
 
@@ -3124,18 +3269,18 @@ Test: `apps/web/e2e/j114-uml-xmi-import.spec.ts`
 3. Make the workspace "From EA"; import as XMI a made-up file of Enterprise Architect
    (`packages/model/src/uml/testing/xmiFlavours.ts`: XMI 2.1, its classes, an actor, use cases, a
    stereotype of its profile, an information flow, its diagrams with their geometry and a timing
-   diagram); close the report.
+   diagram that shows no interaction); close the report.
 4. Import `<nothing/>` as XMI.
 
 Expected: in the empty workspace the class diagram comes back as it was: its five classifiers
 with their features, its four relationships, the notation "UML class diagram"; a dialog
-"Imported from XMI" says "5 elements and 4 relationships read." The XMI exported again is the
-same file, byte for byte. Enterprise Architect's file is read as far as Drillgram has the same
+"Imported from XMI" says "5 elements and 4 relationships read, laid out as in the file." (its
+layout, #42). The XMI exported again is the same file, byte for byte, its layout too. Enterprise Architect's file is read as far as Drillgram has the same
 (issue #37): its package around all is unwrapped, "Customer", "Order" and "Party" stand where its
 diagram had them ("Order" right of "Customer", "Party" under it), "Customer" has `-email: String`,
-and the report says "6 elements and 3 relationships read, laid out as in the file. 1 diagram
-skipped: timing not supported. 1 InformationFlow skipped: not supported." What is no XMI is said at
-the field ("no UML model") and nothing comes in.
+and the report says "6 elements and 3 relationships read, laid out as in the file. 1
+InformationFlow skipped: not supported." (its timing diagram is read as the interaction it shows,
+none, #42). What is no XMI is said at the field ("no UML model") and nothing comes in.
 
 ## J115 A UML timing diagram
 
@@ -3148,9 +3293,14 @@ Test: `apps/web/e2e/j115-uml-timing-diagram.spec.ts`
    draw "Shop" as a value lifeline; add the constraint `{t..t+3}` over "Customer" from 0 to 3;
    add the asynchronous message "order()" from "Customer" to "Shop" at 3.
 4. Fold the list away, press the state change "Waiting" and press Delete; then Undo.
-5. Open the tab "Order", then "Order timing" again; reload; export PlantUML and SVG.
+5. Open the tab "Order", then "Order timing" again; reload; export PlantUML and SVG; then press
+   "Mermaid" and "D2" under "Export".
 6. On a tablet: drag the state change "Waiting" one unit of time to the right with a finger, and
    the card of "Customer" under the card of "Shop".
+7. A second test: in "Import", "XMI", import a made-up timing diagram as Papyrus writes it
+   (`xmiFlavours.ts`, #42: state invariants, a time constraint fixing when "order()" is sent, a
+   duration and a time constraint); close the report; export it as XMI; make the workspace "From
+   XMI" and import that file.
 
 Expected: the timing diagram is a view of its own beside the sequence diagram, its tab marked with
 its sign (`data-timing`), and shows the same interaction. Its lifelines are bands, one under the
@@ -3165,8 +3315,15 @@ diagram "Order timing"`. The sequence diagram shows "order()" as its message, as
 the reload the timing diagram is as it was. PlantUML writes `robust "Customer" as Customer`,
 `concise "Shop" as Shop`, `@3` with `Customer is Waiting` and `Customer -> Shop : order()`, and
 `@Customer` with `@0 <-> @3 : {t..t+3}`; the SVG draws the bands (`data-timeline`), the constraint
-and the message. On the tablet the state change then happens at 4, and the band of "Shop" comes
-first.
+and the message. Neither Mermaid nor D2 has a timing diagram (issue #38): each press puts a card up,
+"The Mermaid file could not be made. Mermaid has no timing diagram: export it as PlantUML.", and
+the same for D2; no file is saved. On the tablet the state change then happens at 4, and the band
+of "Shop" comes first. Papyrus's file says "2 elements and 0 relationships read." and nothing
+skipped (#42); it is the timing diagram "Ordering" of its own, which opens (`data-timing`):
+"Customer" with "Idle" and "Waiting", "Shop" with "Closed" and "Open", the constraints `{t..t+3}`
+and `{t <= 5}`, two messages. Exported, the file is valid, with four state invariants and a
+duration constraint and nothing of it only in Drillgram's extension; brought into the empty
+workspace it is the same timing diagram again.
 
 ## J116 A UML interaction overview diagram
 
@@ -3187,7 +3344,13 @@ Test: `apps/web/e2e/j116-uml-interaction-overview.spec.ts`
 6. Go back to "Order process" and open "Checkout" again. Reload on "Order process", open
    "Checkout"; export PlantUML from "Order process".
 7. A second test: draw "Refund" as the inline interaction "Refund inline" on an interaction
-   overview; add the message "receipt()" to "Refund"; open "Refund inline".
+   overview; add the message "receipt()" to "Refund"; export SVG and PlantUML; open "Refund
+   inline".
+8. A third test: in "Import", "XMI", import a made-up interaction overview as MagicDraw writes it
+   (`xmiFlavours.ts`, #42: an activity whose call behavior actions call "Checkout", packaged beside
+   it, and "Refund", which the activity owns; each interaction with its lifelines and messages; a
+   UMLDI diagram of the kind `overview`); close the report; export it as XMI; open "Checkout"; make
+   the workspace "From XMI", import that file and open "Checkout".
 
 Expected: "Add shape" opens on the library "UML interaction overview": the interaction use, the
 inline interaction and the control nodes of an activity. An interaction use is a frame with "ref"
@@ -3200,4 +3363,13 @@ PlantUML writes an activity whose steps are the interaction uses: `if (Paid?) th
 `:ref Checkout;`, `else ([else])`, `:ref Refund;`, `endif`, `stop`. An inline interaction is a
 frame with "sd" in its corner and a line per message of its interaction ("Shop → Customer:
 refund()"), which follows the interaction; the key says "Inline interaction: sd, its messages in
-its frame"; it opens into the sequence diagram "Refund".
+its frame"; the SVG draws its lines in its frame and PlantUML writes them as the lines of its
+step (`:sd Refund inline\nShop → Customer: refund()\n…;`, #42); it opens into the sequence diagram
+"Refund". MagicDraw's file says "4 elements and 3 relationships read, laid out as in the file." and
+nothing skipped (#42): the view is a UML interaction overview diagram, "Checkout" an interaction
+use, "Refund" an inline interaction showing "Shop → Customer: refund()", three control flows, and a
+sequence diagram "Checkout" and one "Refund" beside it. Exported, the interactions are written
+whole (valid): "Checkout" with the lifelines "Cart" and "Payments" and the messages "pay()" and
+"paid", "Refund" with "refund()". "Checkout" opens onto its sequence diagram with "pay()" and
+"paid"; brought into the empty workspace the file gives the same overview, flows and sequence
+diagrams.

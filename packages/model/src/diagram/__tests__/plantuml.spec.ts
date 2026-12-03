@@ -192,3 +192,30 @@ describe('a UML class diagram in PlantUML (issue #41)', () => {
     )
   })
 })
+
+describe('an OCL constraint in PlantUML (#42)', () => {
+  const RULED: Diagram = {
+    level: 'context',
+    title: 'Rules',
+    notation: 'umlClass',
+    elements: [
+      { id: 'Person', kind: 'box', name: 'Person', uml: { metaclass: 'Class' } },
+      { id: 'Order', kind: 'box', name: 'Order', uml: { metaclass: 'Class' } },
+      { id: 'adult', kind: 'box', name: 'adult', shape: 'stickyNote', attachedTo: 'Person', uml: { metaclass: 'Constraint', specification: 'inv adult:\n  self.age >= 18' } },
+      { id: 'many', kind: 'box', name: 'many', shape: 'stickyNote', uml: { metaclass: 'Constraint', specification: 'inv many: self.memberEnd->exists(upper > 1)' } },
+      { id: 'loose', kind: 'box', name: 'loose', shape: 'stickyNote', uml: { metaclass: 'Constraint', specification: 'context Person inv: true' } },
+    ],
+    relationships: [{ from: 'Person', to: 'Order', label: 'places', uml: { metaclass: 'Association' }, constraints: ['many'] }],
+  }
+
+  it('writes a constraint as a note that says its OCL in braces, tied to the box it is stuck on, not as a class', () => {
+    const text = write(RULED)
+    expect(text).toContain('note "{inv adult: self.age >= 18}" as adult\nadult .. Person\n')
+    expect(text).toContain('note "{context Person inv: true}" as loose\n')
+    expect(text).not.toMatch(/class .*adult/)
+  })
+
+  it('writes a constraint on a relationship as a note on that link, right after it', () => {
+    expect(write(RULED)).toContain('Person -- Order : places\nnote on link : {inv many: self.memberEnd->exists(upper > 1)}\n')
+  })
+})

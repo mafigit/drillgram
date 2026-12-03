@@ -1,4 +1,4 @@
-import type { Boundary, Diagram, DiagramElement, DiagramFrame, ElementKind, Relationship } from '../diagram/model'
+import type { Boundary, Diagram, DiagramElement, DiagramFrame, ElementKind, ReferredInteraction, Relationship } from '../diagram/model'
 import { DiagramFormatError, isGroupStyle, validateDiagram } from '../diagram/model'
 import { C4_PROFILE_URI, C4_STEREOTYPES } from '../diagram/xmi'
 import { isViewNotation, tidyUmlConnection, tidyUmlElement } from './model'
@@ -8,8 +8,10 @@ import { isStateVertex } from './state'
 import { isActivityNode } from './activity'
 import { isUmlNamespace, isXmiNamespace, parseXml, xmiChildren, xmiHref, xmiRef, xmiRefs, xmiTypeOf, xmiWalk } from './xmiDom'
 import type { XmiElement } from './xmiDom'
-import { readXmiLayout } from './xmiReadLayout'
+import { readOwnLayout, readXmiLayout } from './xmiReadLayout'
 import { readXmiInteraction } from './xmiReadInteraction'
+import { XMI_INTERACTION_ID, referredInteraction } from './xmiInteraction'
+import { isInteractionNode } from './interactionOverview'
 import { XmiNotes } from './xmiReport'
 import type { XmiPlaces, XmiRead } from './xmiReport'
 export * from './xmiReport'
@@ -21,18 +23,22 @@ import { constraintName } from './constraint'
 // - **Drillgram's own file** (its model says so in Drillgram's extension) gives back the diagram it
 //   was written from, without loss: the boxes and relationships the model's extension names, in
 //   their order; each read from what UML says of it and what Drillgram kept beside (a box that is
-//   no UML element, its drawing, the frames). A relationship's ends are in its id.
+//   no UML element, its drawing, the frames). A relationship's ends are in its id. Where its boxes
+//   stood, with their sizes, is its diagram of UMLDI when it has one (#42, `readOwnLayout`).
 // - **Any other tool's file** (Enterprise Architect's XMI 2.1, Papyrus's Eclipse UML2, MagicDraw's
 //   and Cameo's XMI 2.5.1) is read as far as Drillgram has the same: every element of a metaclass
 //   it has is a box, standing in the box around it (a package, a component, a state's region);
 //   every relationship between two boxes a relationship. What it skips or reads otherwise is
-//   counted in the report (`XmiReport.notes`): an element of a metaclass it has not, a diagram of a
-//   kind it has not (a timing diagram), a junction read as a choice, a constraint in another
-//   language than OCL read as a note (one in OCL is a constraint, J113).
+//   counted in the report (`XmiReport.notes`): an element of a metaclass it has not, a junction
+//   read as a choice, a constraint in another language than OCL read as a note (one in OCL is a
+//   constraint, J113). An activity whose call behavior actions call interactions is an interaction
+//   overview (#42), each interaction it calls read whole (`Diagram.referred`).
 //   The layout is UMLDI's when the file has it, else Enterprise Architect's; else the editor
 //   arranges what comes in (xmiReadLayout.ts).
-// - An interaction (a sequence diagram) is read only when asked (`interaction: true`): into an
-//   open sequence diagram, its lifelines as boxes (xmiReadInteraction.ts).
+// - An interaction (a sequence diagram) is read when asked (`interaction: true`): into an open
+//   sequence diagram, its lifelines as boxes (xmiReadInteraction.ts); and from a file that holds
+//   nothing else, which then becomes a sequence diagram of its own wherever it is imported (#42),
+//   a timing diagram when its lifelines have state invariants or a timing diagram shows it.
 
 /** The file read: its root, its model, its elements by id, the stereotypes applied at its root. */
 export interface XmiTree {
@@ -281,6 +287,8 @@ function readOwn(tree: XmiTree): XmiRead {
     const keep = kept(node)?.attributes ?? {}
     const type = xmiTypeOf(node) ?? 'Dependency'
     const technology = tree.applications.find((one) => one.ns === C4_PROFILE_URI && one.attributes.base_Element === id)?.attributes.technology
+    // The constraints on it (#42): the boxes that are constraints of it, in their order.
+    const constraints = elements.filter((one) => one.uml?.metaclass === 'Constraint' && xmiRefs(element(one.id), 'constrainedElement').includes(id)).map((one) => one.id)
     return defined({
       from: ends[1]!,
       to: ends[2]!,
@@ -289,13 +297,22 @@ function readOwn(tree: XmiTree): XmiRead {
       colour: keep.colour as Relationship['colour'],
       line: keep.line as Relationship['line'],
       uml: keep.uml === 'none' ? undefined : connectionOf(node, tree, keep.metaclass ?? READ_AS[type] ?? (type === 'InstanceSpecification' ? 'Link' : type), true),
+      constraints: nonEmpty(constraints),
     }) as Relationship
   })
 
   const frames = (kept(tree.model)?.parts ?? [])
     .filter((part) => part.local === 'frame')
     .map((part): DiagramFrame => defined({ id: part.attributes.id ?? '', name: part.attributes.name ?? '', style: part.attributes.style as DiagramFrame['style'], parent: part.attributes.parent, members: ids(part.attributes.members) }))
-  const interactionNode = [...xmiWalk(tree.model)].find((one) => xmiTypeOf(one) === 'Interaction' && one.id === 'drillgram-interaction')
+  const interactionNode = [...xmiWalk(tree.model)].find((one) => xmiTypeOf(one) === 'Interaction' && one.id === XMI_INTERACTION_ID)
+  // The interactions it names, whole (#42): those written with lifelines or fragments, not by their names only.
+  const referred: Record<string, ReferredInteraction> = {}
+  for (const node of xmiWalk(tree.model)) {
+    const id = xmiTypeOf(node) === 'Interaction' ? referredInteraction(node.id) : undefined
+    if (id === undefined || xmiChildren(node, 'lifeline').length + xmiChildren(node, 'fragment').length === 0) continue
+    const read = readXmiInteraction(node, tree, { own: true, prefix: node.id })
+    referred[id] = { name: node.attributes.name ?? '', boxes: read.boxes, interaction: read.interaction }
+  }
   const diagram: Diagram = defined({
     level: (model.level ?? 'context') as Diagram['level'],
     title: tree.model.attributes.name,
@@ -306,9 +323,14 @@ function readOwn(tree: XmiTree): XmiRead {
     notation: model.notation as ViewNotation | undefined,
     interaction: interactionNode ? readXmiInteraction(interactionNode, tree, { own: true }).interaction : undefined,
     frames: nonEmpty(frames),
+    referred: Object.keys(referred).length > 0 ? referred : undefined,
   })
   validated(diagram)
-  return { diagram, places: {}, report: { flavour: 'Drillgram', elements: elements.length, relationships: relationships.length, layout: 'none', notes: [] } }
+  // Where its boxes stood, when the file has its layout (#42): those on the diagram, not those inside another.
+  const laidOut = readOwnLayout(tree)
+  const places: XmiPlaces = Object.fromEntries(elements.flatMap((box) => (box.inside === undefined && laidOut[box.id] ? [[box.id, laidOut[box.id]!]] : [])))
+  const layout = Object.keys(places).length > 0 ? ('umldi' as const) : ('none' as const)
+  return { diagram, places, report: { flavour: 'Drillgram', elements: elements.length, relationships: relationships.length, layout, notes: [] } }
 }
 
 /** A connection's UML data, from its element; what Drillgram kept, when it is its own file. */
@@ -423,7 +445,7 @@ const BOX_METACLASSES: Record<string, string> = {
 
 /** What is no box and no relationship but holds or serves them: read through, never reported. */
 const CONTAINERS = ['StateMachine', 'Region', 'Activity', 'Interaction', 'OpaqueBehavior', 'Collaboration']
-const SERVING = /Event$|^(PrimitiveType|Comment|Constraint|Trigger|ExtensionPoint|Profile|Stereotype|ProfileApplication|ElementImport|Lifeline|Message|Slot|InputPin|OutputPin|ValuePin|ActionInputPin|ConnectorEnd|InteractionOperand|ActivityPartition|InterruptibleActivityRegion)$|Specification$|^Literal|Expression$|Value$|Fragment$|Use$/
+const SERVING = /Event$|^(PrimitiveType|Comment|Constraint|Trigger|ExtensionPoint|Profile|Stereotype|ProfileApplication|ElementImport|Lifeline|Message|Slot|InputPin|OutputPin|ValuePin|ActionInputPin|ConnectorEnd|InteractionOperand|ActivityPartition|InterruptibleActivityRegion)$|Specification$|^Literal|Expression$|Value$|Fragment$|Use$|Observation$|Interval$|^Duration$|^(Time|Duration|Interval)Constraint$/
 /** The relationships read, and what each is in Drillgram. */
 const RELATIONSHIP_METACLASSES: Record<string, string> = {
   Association: 'Association',
@@ -482,16 +504,16 @@ function flavourOf(tree: XmiTree): string {
 const isPart = (element: XmiElement, owner: string | undefined) =>
   xmiTypeOf(element) === 'Property' && element.attributes.aggregation === 'composite' && element.attributes.association === undefined && ['Class', 'Component', 'Node', 'ExecutionEnvironment'].includes(owner ?? '')
 
-function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
+function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRead {
   const notes = new XmiNotes()
-  const layout = readXmiLayout(tree, notes)
+  const layout = readXmiLayout(tree)
   const idOf = idsFor()
   if (interaction) {
     const found = [...xmiWalk(tree.model)].filter((one) => xmiTypeOf(one) === 'Interaction')
     if (found.length === 0) throw new DiagramFormatError('This file has no interaction to bring into the sequence diagram.')
     for (const _other of found.slice(1)) notes.add('interaction', 'skipped: one is read at a time')
     const read = readXmiInteraction(found[0]!, tree, { own: false, idOf })
-    const diagram: Diagram = defined({ level: 'context' as const, title: found[0]!.attributes.name, notation: 'umlSequence' as const, elements: read.elements, relationships: [], interaction: read.interaction })
+    const diagram: Diagram = defined({ level: 'context' as const, title: found[0]!.attributes.name, notation: alone && isTimingInteraction(found[0]!, tree) ? ('umlTiming' as const) : ('umlSequence' as const), elements: read.elements, relationships: [], interaction: read.interaction })
     validated(diagram)
     return { diagram, places: {}, report: { flavour: flavourOf(tree), elements: read.elements.length, relationships: 0, layout: 'none', notes: notes.list } }
   }
@@ -506,6 +528,45 @@ function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
   }
   const stereotyped = (id: string) => stereotypesOf(id, tree)
   const later: (() => void)[] = []
+  // An interaction overview (UML 2.5.1, 17.10; #42): a call behavior action of an interaction is
+  // its node, an inline interaction when its activity owns the interaction, else an interaction use.
+  // The interactions called (each has an id: a call names it) are read whole, in the order they are first called.
+  const calls = new Map<XmiElement, XmiElement>()
+  for (const one of xmiWalk(tree.model)) {
+    const behavior = xmiTypeOf(one) === 'CallBehaviorAction' ? tree.byId.get(xmiRef(one, 'behavior') ?? '') : undefined
+    if (behavior && xmiTypeOf(behavior) === 'Interaction') calls.set(one, behavior)
+  }
+  const called = new Set(calls.values())
+  const callOf = (node: XmiElement) => {
+    const behavior = calls.get(node)
+    if (!behavior) return undefined
+    const inline = behavior.local === 'ownedBehavior' && behavior.parent !== undefined && behavior.parent === node.parent
+    return { metaclass: inline ? 'Interaction' : 'InteractionUse', interaction: idOf(behavior.id!) }
+  }
+  // OCL constraints (J113, #42): which are in OCL, their text, what they constrain.
+  const onRelationships: { relationship: string; constraint: string }[] = []
+  const isOcl = (node: XmiElement) => {
+    const said = node.children.find((child) => child.local === 'specification')
+    const language = said && (said.children.find((child) => child.local === 'language')?.text ?? said.attributes.language)
+    return language === undefined || /^ocl$/i.test(language.trim())
+  }
+  /** A constraint's OCL: its body when that says its clauses, else the body as a clause of that kind and its name. */
+  const oclOf = (node: XmiElement, kind: string) => {
+    const body = valueText(node.children.find((child) => child.local === 'specification'), tree) ?? ''
+    const name = node.attributes.name
+    return parseOcl(body).ok ? body : `${kind}${name ? ` ${name}` : ''}: ${body}`
+  }
+  /**
+   * The relationship a constraint constrains: the one it names, or, naming none, the association
+   * whose rule it is. A transition's or a flow's guard is its guard (J105), no constraint on it.
+   */
+  const constrainedRelationship = (node: XmiElement): string | undefined => {
+    const refs = xmiRefs(node, 'constrainedElement')
+    const parent = node.local === 'ownedRule' ? node.parent : undefined
+    if (parent && node.id !== undefined && xmiRefs(parent, 'guard').includes(node.id)) return undefined
+    const target = refs.length === 1 ? tree.byId.get(refs[0]!) : refs.length === 0 && parent && ['Association', 'CommunicationPath'].includes(xmiTypeOf(parent) ?? '') ? parent : undefined
+    return target && RELATIONSHIP_METACLASSES[xmiTypeOf(target) ?? ''] ? target.id : undefined
+  }
   const visit = (node: XmiElement) => {
     // What is XMI's, and a reference to an element of another file (`href`), is no element of the model.
     if (isXmiNamespace(node.ns) || node.attributes.href !== undefined) return
@@ -516,6 +577,8 @@ function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
     if (type === 'InstanceSpecification' && tree.byId.get(xmiRef(node, 'classifier') ?? '')?.type === 'Association') metaclass = undefined
     if (type !== undefined && metaclass === undefined && /Action$/.test(type)) metaclass = 'Action'
     if (type === 'Property' && node.local === 'ownedAttribute' && isPart(node, aroundMetaclass)) metaclass = 'Property'
+    const call = callOf(node)
+    if (call) metaclass = call.metaclass
     if (metaclass !== undefined && node !== tree.model) {
       const id = idOf(node.id ?? `${type}${elements.length + 1}`)
       const port = metaclass === 'Port'
@@ -538,31 +601,45 @@ function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
       const known = metaclass
       later.push(() => {
         const uml = umlOf(node, known, tree, new Set(boxOf.keys()), {}, [])
-        const tidy = tidyUmlElement({ ...uml, ...(junction && { kind: 'choice' }), stereotypes: [...(type === 'Device' ? ['device'] : []), ...names], taggedValues: tagged })
+        const tidy = tidyUmlElement({ ...uml, ...(junction && { kind: 'choice' }), ...(call && { interaction: call.interaction }), stereotypes: [...(type === 'Device' ? ['device'] : []), ...names], taggedValues: tagged })
         if (tidy) box.uml = tidy
       })
       boxOf.set(node, box)
       metaclassOf.set(node, metaclass)
       elements.push(box)
+    } else if (type === 'Constraint' && constrainedRelationship(node) !== undefined && isOcl(node)) {
+      // A constraint of a relationship (#42): a constraint on it, its body an invariant of its name.
+      const specification = oclOf(node, 'inv')
+      const id = idOf(node.id ?? `constraint${elements.length + 1}`)
+      elements.push(defined({ id, kind: 'box' as const, name: node.attributes.name ?? constraintName(specification), shape: 'stickyNote' as const, uml: { metaclass: 'Constraint' as const, specification } }))
+      onRelationships.push({ relationship: constrainedRelationship(node)!, constraint: id })
+      return
     } else if (type === 'Constraint' && node.local === 'ownedRule' && around && !RELATIONSHIP_METACLASSES[xmiTypeOf(node.parent!) ?? '']) {
       // A constraint of a box: in OCL (UML 10/15, J113) a constraint stuck on it, its body an
-      // invariant of its name unless it says its clauses itself; in any other language a note.
+      // invariant of its name unless it says its clauses itself; in any other language a note. A
+      // rule of an operation (#42) is its precondition, postcondition or body, as the operation
+      // names it, of that operation in the class around it.
       const on = boxOf.get(around)!
       const said = node.children.find((child) => child.local === 'specification')
       const body = valueText(said, tree) ?? ''
       const name = node.attributes.name
-      const language = said && (said.children.find((child) => child.local === 'language')?.text ?? said.attributes.language)
       const id = idOf(node.id ?? `constraint${elements.length + 1}`)
-      if (language === undefined || /^ocl$/i.test(language.trim())) {
-        const specification = parseOcl(body).ok ? body : `inv${name ? ` ${name}` : ''}: ${body}`
+      if (isOcl(node)) {
+        const owner = node.parent!
+        const ofOperation = xmiTypeOf(owner) === 'Operation'
+        const role = (['postcondition', 'bodyCondition', 'precondition'] as const).find((one) => xmiRefs(owner, one).includes(node.id ?? ''))
+        const kind = !ofOperation ? 'inv' : role === 'postcondition' ? 'post' : role === 'bodyCondition' ? 'body' : 'pre'
+        const specification = ofOperation && !parseOcl(body).ok ? `${operationContext(on.name, operation(owner, tree))}\n${oclOf(node, kind)}` : oclOf(node, kind)
         elements.push(defined({ id, kind: 'box' as const, name: name ?? constraintName(specification), shape: 'stickyNote' as const, attachedTo: on.id, inside: on.inside, uml: { metaclass: 'Constraint' as const, specification } }))
         return
       }
+      const language = said && (said.children.find((child) => child.local === 'language')?.text ?? said.attributes.language)
       elements.push(defined({ id, kind: 'box' as const, name: name ? `${name}: {${body}}` : `{${body}}`, shape: 'stickyNote' as const, attachedTo: on.id, inside: on.inside }))
       notes.add('constraint', `read as a note: not OCL but ${language}`)
       return
     } else if (type === 'Interaction' && MODEL_PROPERTIES.includes(node.local)) {
-      notes.add('interaction', 'skipped: open a sequence diagram to import it')
+      // One a node of an overview calls is read whole below (#42).
+      if (!called.has(node)) notes.add('interaction', 'skipped: open a sequence diagram to import it')
       return
     } else if (type !== undefined && MODEL_PROPERTIES.includes(node.local) && !RELATIONSHIP_METACLASSES[type] && !CONTAINERS.includes(type) && !SERVING.test(type) && !(type === 'InstanceSpecification')) {
       notes.add(type, 'skipped: not supported')
@@ -658,7 +735,8 @@ function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
       continue
     }
     const uml = tidyUmlConnection(connectionOf(node, tree, metaclass, false))
-    relationships.push(defined({ from: from.id, to: to.id, label: NAMELESS.includes(type!) ? undefined : node.attributes.name, uml }) as Relationship)
+    const constraints = onRelationships.filter((one) => one.relationship === node.id).map((one) => one.constraint)
+    relationships.push(defined({ from: from.id, to: to.id, label: NAMELESS.includes(type!) ? undefined : node.attributes.name, uml, constraints: nonEmpty(constraints) }) as Relationship)
   }
 
   // The partitions and interruptible regions of activities: frames.
@@ -678,6 +756,15 @@ function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
     const box = boxById.get(id)
     if (box && box.inside === undefined) places[box.id] = at
   }
+  // A file of an interaction and nothing else is that interaction, wherever it is imported (#42):
+  // the editor brings it into a sequence diagram of its own, a timing diagram when it is one.
+  if (elements.length === 0 && relationships.length === 0 && [...xmiWalk(tree.model)].some((one) => xmiTypeOf(one) === 'Interaction')) return readForeign(tree, true, true)
+  // The interactions the nodes of an overview call, whole (#42).
+  const referred: Record<string, ReferredInteraction> = {}
+  for (const interaction of called) {
+    const read = readXmiInteraction(interaction, tree, { own: false, idOf })
+    referred[idOf(interaction.id!)] = { name: interaction.attributes.name ?? '', boxes: read.boxes, interaction: read.interaction }
+  }
   const diagram: Diagram = defined({
     level: 'context' as const,
     title: tree.model.attributes.name,
@@ -685,6 +772,7 @@ function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
     elements,
     relationships,
     frames: nonEmpty(frames),
+    referred: Object.keys(referred).length > 0 ? referred : undefined,
   })
   validated(diagram)
   return {
@@ -694,11 +782,22 @@ function readForeign(tree: XmiTree, interaction: boolean): XmiRead {
   }
 }
 
+/**
+ * Whether another tool's interaction is a timing diagram's (UML 2.5.1, 17.12; #42): its lifelines
+ * have state invariants, or a diagram of the kind `timing` shows it (UMLDI).
+ */
+function isTimingInteraction(interaction: XmiElement, tree: XmiTree): boolean {
+  if ([...xmiWalk(interaction)].some((one) => xmiTypeOf(one) === 'StateInvariant')) return true
+  return [...xmiWalk(tree.root)].some((one) => /UMLDI/i.test(one.ns) && one.local === 'UMLInteractionDiagram' && one.attributes.kind === 'timing' && xmiRef(one, 'modelElement') === interaction.id)
+}
+
 /** The notation the boxes ask for: a state machine's or an activity's when they are all of one, else a class diagram's. */
 function notationOf(elements: readonly DiagramElement[]): ViewNotation | undefined {
   const uml = elements.flatMap((one) => (one.uml ? [one.uml.metaclass] : []))
   if (uml.length === 0) return undefined
   if (uml.every(isStateVertex)) return 'umlState'
+  // An activity whose nodes call interactions is an interaction overview (J116, #42).
+  if (uml.some(isInteractionNode) && uml.every((one) => isActivityNode(one) || isInteractionNode(one))) return 'umlInteractionOverview'
   if (uml.every(isActivityNode)) return 'umlActivity'
   const notation = 'umlClass'
   return isViewNotation(notation) ? notation : undefined
@@ -713,4 +812,10 @@ export function readXmiDiagram(text: string, options: { interaction?: boolean } 
   const tree = treeOf(text)
   if (kept(tree.model)?.attributes.version !== undefined) return readOwn(tree)
   return readForeign(tree, options.interaction === true)
+}
+
+/** The context of an operation's rule as OCL writes it: `context Account::withdraw(amount : Integer) : Integer`. */
+function operationContext(classifier: string, operation: UmlOperation): string {
+  const parameters = (operation.parameters ?? []).map((one) => (one.type === undefined ? one.name : `${one.name} : ${one.type}`)).join(', ')
+  return `context ${classifier}::${operation.name}(${parameters})${operation.returnType === undefined ? '' : ` : ${operation.returnType}`}`
 }

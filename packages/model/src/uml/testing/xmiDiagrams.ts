@@ -98,7 +98,11 @@ export const PAYING: Diagram = {
   },
 }
 
-/** A composite structure inside a component: its port, its parts, a delegation and an assembly. */
+/**
+ * A composite structure inside a component: its port on its frame, its parts, a part's port, a
+ * delegation to a part and to a part's port, an assembly, and a connector between the ports of two
+ * boxes.
+ */
 export const ORDERS: Diagram = {
   level: 'container',
   title: 'Orders',
@@ -106,16 +110,18 @@ export const ORDERS: Diagram = {
   elements: [
     { id: 'web', kind: 'box', name: 'web', uml: { metaclass: 'Port', type: 'Http', provided: ['IOrders'] } },
     { id: 'engine', kind: 'box', name: 'engine', uml: { metaclass: 'Property', type: 'Engine', multiplicity: '2' } },
+    { id: 'shaft', kind: 'box', name: 'shaft', attachedTo: 'engine', uml: { metaclass: 'Port' } },
     { id: 'store', kind: 'box', name: 'store', uml: { metaclass: 'Property', type: 'Store' } },
     { id: 'Billing', kind: 'box', name: 'Billing', uml: { metaclass: 'Component', required: ['IOrders'] } },
     { id: 'bill', kind: 'box', name: 'bill', attachedTo: 'Billing', uml: { metaclass: 'Port' } },
   ],
   relationships: [
     { from: 'web', to: 'engine', uml: { metaclass: 'Connector', kind: 'delegation' } },
+    { from: 'web', to: 'shaft', uml: { metaclass: 'Connector', kind: 'delegation' } },
     { from: 'engine', to: 'store', label: 'stores', uml: { metaclass: 'Connector', kind: 'assembly' } },
     { from: 'bill', to: 'web', uml: { metaclass: 'Connector' } },
   ],
-  boundary: { id: 'Orders', kind: 'container', name: 'Orders', members: ['web', 'engine', 'store'], uml: { metaclass: 'Component', provided: ['IOrders'] } },
+  boundary: { id: 'Orders', kind: 'container', name: 'Orders', members: ['web', 'engine', 'shaft', 'store'], uml: { metaclass: 'Component', provided: ['IOrders'] } },
 }
 
 /** A deployment diagram with objects: nodes, an artifact deployed and manifesting, a path, a link. */
@@ -174,6 +180,35 @@ export const RULES: Diagram = {
   relationships: [],
 }
 
+/**
+ * A pre- and a postcondition of an operation, and a constraint on an association (#42): rules of
+ * the operation and of the association, read back as they were.
+ */
+export const ACCOUNTS: Diagram = {
+  level: 'context',
+  title: 'Accounts',
+  notation: 'umlClass',
+  elements: [
+    {
+      id: 'Account',
+      kind: 'box',
+      name: 'Account',
+      uml: { metaclass: 'Class', attributes: [{ name: 'balance', type: 'Integer' }], operations: [{ name: 'withdraw', parameters: [{ name: 'amount', type: 'Integer' }], returnType: 'Integer' }] },
+    },
+    { id: 'Person', kind: 'box', name: 'Person', uml: { metaclass: 'Class' } },
+    {
+      id: 'enough',
+      kind: 'box',
+      name: 'enough',
+      shape: 'stickyNote',
+      attachedTo: 'Account',
+      uml: { metaclass: 'Constraint', specification: 'context Account::withdraw(amount : Integer) : Integer\npre enough: amount <= balance\npost: result = balance@pre - amount' },
+    },
+    { id: 'many', kind: 'box', name: 'many', shape: 'stickyNote', uml: { metaclass: 'Constraint', specification: 'inv many: self.memberEnd->exists(upper > 1)' } },
+  ],
+  relationships: [{ from: 'Person', to: 'Account', label: 'holds', uml: { metaclass: 'Association', target: { multiplicity: '*' } }, constraints: ['many'] }],
+}
+
 /** An interaction overview (J116): an interaction use and an inline interaction, each naming its interaction by its id. */
 export const OVERVIEW: Diagram = {
   level: 'context',
@@ -218,5 +253,46 @@ export const TIMED: Diagram = {
       { id: 'c1', lifeline: 'customer', from: 0, to: 3, text: '{t..t+3}' },
       { id: 'c2', lifeline: 'shop', from: 4, text: '{t = 4}' },
     ],
+  },
+}
+
+/**
+ * J116's overview with the interactions its nodes name, each whole (#42), as `diagramOfView` gives
+ * them: "Checkout" with a call, its reply and a ref to "Refund"; "Refund" with an alt, a state
+ * change and a constraint of a timing diagram, its lifelines boxes of the workspace.
+ */
+export const OVERVIEW_CALLED: Diagram = {
+  ...OVERVIEW,
+  referred: {
+    i1: {
+      name: 'Checkout',
+      boxes: [
+        { id: 'cart', kind: 'container', name: 'Cart' },
+        { id: 'payments', kind: 'box', name: 'Payments' },
+      ],
+      interaction: {
+        lifelines: [{ object: 'cart' }, { object: 'payments' }],
+        fragments: [
+          { id: 'm1', kind: 'sync', from: 'cart', to: 'payments', text: 'pay()' },
+          { id: 'm2', kind: 'reply', from: 'payments', to: 'cart', text: 'paid' },
+          { id: 'f1', operator: 'ref', operands: [], text: 'Refund', interaction: 'i2' },
+        ],
+      },
+    },
+    i2: {
+      name: 'Refund',
+      boxes: [
+        { id: 'shop', kind: 'softwareSystem', name: 'Shop' },
+        { id: 'customer', kind: 'person', name: 'Customer' },
+      ],
+      interaction: {
+        lifelines: [{ object: 'shop' }, { object: 'customer', timeline: 'value' }],
+        fragments: [
+          { id: 'f1', operator: 'alt', operands: [{ guard: 'returned', fragments: [{ id: 'm1', kind: 'async', from: 'shop', to: 'customer', text: 'refund()', at: 2 }] }, { fragments: [] }] },
+        ],
+        stateChanges: [{ id: 's1', lifeline: 'customer', at: 0, state: 'Waiting' }],
+        timeConstraints: [{ id: 'c1', lifeline: 'shop', from: 0, to: 2, text: '{0..2}' }],
+      },
+    },
   },
 }

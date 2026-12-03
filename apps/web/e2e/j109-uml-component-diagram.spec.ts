@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { Download, Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
+import { readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
 
 const text = async (download: Download) => readFile(await download.path(), 'utf8')
 
@@ -82,5 +83,135 @@ test('J109 Two components with ports, one providing and one requiring an interfa
   expect(plantuml).toContain(['component Checkout {', '  port orders', '}'].join('\n'))
   expect(plantuml).toContain(['component "Order Service" as OrderService {', '  port "api : OrdersApi" as api', '}'].join('\n'))
   expect(plantuml).toContain(['() IOrders', 'orders --( IOrders', 'api -- IOrders', 'api -0)- orders : IOrders'].join('\n'))
+
+  // D2 draws what it can (a component's keyword, a port with its type) and keeps in comments what
+  // it cannot draw: a port's interfaces, the box it is on, the kind of a connector (issue #42).
+  const d2 = await text(await editor.exportAs('D2'))
+  expect(d2).toContain('"Checkout": "«component»\\nCheckout" {\n  shape: class\n')
+  expect(d2).toMatch(/"api": "api : OrdersApi" \{\n {2}# UML Port\n {2}# UML \{"type":"OrdersApi","provided":\["IOrders"\]\}\n {2}# UML port of OrderService\w*\n/)
+  expect(d2).toContain('"orders" -- "api": "IOrders" {\n  # UML Connector\n  # UML {"kind":"assembly"}\n}')
+
+  // Read back onto a view of its own, it is the same component diagram.
+  await editor.addView('Read back', { empty: true })
+  await editor.importDiagram('D2', d2)
+  await expect(editor.element('Checkout').getByTestId('uml-keywords')).toHaveText('«component»')
+  await expect(editor.element('api').getByTestId('port-name')).toHaveText('api : OrdersApi')
+  await expect(editor.element('api').getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IOrders')
+  await expect(editor.element('orders').getByTestId('uml-required')).toHaveAttribute('data-interface', 'IOrders')
+  await expect(editor.umlRelationship('Connector').getByTestId('uml-assembly')).toHaveCount(1)
+  expect(consoleErrors).toEqual([])
+})
+
+/** The element of the XMI of a type with a name. */
+function named(file: ReturnType<typeof readXmi>, type: string, name: string) {
+  const found = [...file.byId.values()].find((one) => one.attributes['xmi:type'] === `uml:${type}` && one.attributes.name === name)
+  if (!found) throw new Error(`No uml:${type} ${name} in the XMI`)
+  return found
+}
+
+/** The connectors of an XMI file, each with the box that owns it and its ends: [role, partWithPort], by name. */
+function connectorsOf(file: ReturnType<typeof readXmi>) {
+  const name = (id: string | undefined) => (id === undefined ? undefined : file.byId.get(id)?.attributes.name)
+  return [...file.byId.values()]
+    .filter((one) => one.attributes['xmi:type'] === 'uml:Connector')
+    .map((one) => ({
+      owner: one.parent?.attributes.name,
+      ends: one.children.filter((child) => child.local === 'end').map((end) => [end.attributes['xmi:type'], name(end.attributes.role), name(end.attributes.partWithPort)]),
+    }))
+}
+
+test('J109 The view inside a component draws its ports on its frame, a delegation runs to a part\'s port; XMI writes both connectors with their ends', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.setNotation('UML component diagram')
+  await editor.addShape('UML component', 'Component', 'Checkout')
+  await editor.addShape('UML component', 'Component', 'Order Service')
+  await editor.addPort('Checkout', 'orders', { required: 'IOrders' })
+  await editor.addPort('Order Service', 'api', { provided: 'IOrders' })
+  await editor.connectAs('orders', 'api', 'AssemblyConnector', { label: 'IOrders' })
+
+  // Between ports of two components the assembly is a UML connector, its ends the two ports.
+  const overviewXmi = await text(await editor.exportAs('XMI'))
+  expect(xmiProblems(overviewXmi)).toEqual([])
+  const overview = readXmi(overviewXmi)
+  expect(connectorsOf(overview)).toEqual([{ owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'api', undefined]] }])
+  expect([...overview.byId.values()].filter((one) => one.attributes['xmi:type'] === 'uml:Dependency')).toEqual([])
+
+  // Opened, the component is the frame of its composite structure: its port sits on that frame.
+  await editor.drillDown('Checkout')
+  await expect(editor.notation).toHaveAccessibleName('Notation: UML composite structure diagram')
+  await expect(editor.element('orders')).toBeVisible()
+  expect(onBorder(await offset(editor.element('orders'), editor.boundary))).toBe(true)
+  await expect(editor.element('orders').getByTestId('uml-required')).toHaveAttribute('data-interface', 'IOrders')
+
+  // A part with a port; the component's port delegates to it.
+  await page.getByRole('button', { name: 'Add shape' }).click()
+  await page.getByRole('tab', { name: 'UML component', exact: true }).click()
+  await page.getByRole('button', { name: 'Add Part', exact: true }).click()
+  const form = page.getByRole('form', { name: 'New box' })
+  await form.getByRole('textbox', { name: 'Title' }).fill('engine')
+  await form.getByRole('textbox', { name: 'Type', exact: true }).fill('Engine')
+  await form.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(editor.element('engine').getByText('engine : Engine', { exact: true })).toBeVisible()
+  await editor.addPort('engine', 'shaft')
+  await editor.connectAs('orders', 'shaft', 'DelegationConnector')
+  // The Order Service stands around the frame, its port with it, joined to "orders" by the assembly.
+  await expect(editor.umlRelationship('Connector')).toHaveCount(2)
+  await expect(editor.element('api')).toBeVisible()
+
+  // The frame grows around its parts, and the port stays on it.
+  await editor.move('engine', { x: 260, y: 200 })
+  await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.boundary))).toBe(true)
+  // Dragged into the frame, it goes back onto the frame's border.
+  await editor.move('orders', { x: 120, y: 40 })
+  await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.boundary))).toBe(true)
+  await page.reload()
+  await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.boundary))).toBe(true)
+
+  // The delegation is a connector of the component: its own port, and the part's port with the part.
+  const insideXmi = await text(await editor.exportAs('XMI'))
+  expect(xmiProblems(insideXmi)).toEqual([])
+  const inside = readXmi(insideXmi)
+  expect(connectorsOf(inside)).toEqual([
+    { owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'api', undefined]] },
+    { owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'shaft', 'engine']] },
+  ])
+  // A part's port is one of the part's type.
+  expect(named(inside, 'Port', 'shaft').parent!.attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Engine' })
+  expect(named(inside, 'Property', 'engine').attributes.type).toBe(named(inside, 'Class', 'Engine').attributes['xmi:id'])
+
+  // Read in elsewhere, the ports come back on their components' borders, joined as before.
+  await editor.newWorkspace('Read back')
+  const report = await editor.importXmi(overviewXmi)
+  await report.getByRole('button', { name: 'Close' }).click()
+  await expect(editor.element('orders')).toBeVisible()
+  await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.element('Checkout')))).toBe(true)
+  await expect.poll(async () => onBorder(await offset(editor.element('api'), editor.element('Order Service')))).toBe(true)
+  await expect(editor.umlRelationship('Connector').getByTestId('uml-assembly')).toHaveCount(1)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J109 A component placed on another view brings its ports along, where they are on its border; Delete takes a port away', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.setNotation('UML component diagram')
+  await editor.addShape('UML component', 'Component', 'Checkout')
+  await editor.addPort('Checkout', 'orders', { required: 'IOrders' })
+  const where = await offset(editor.element('orders'), editor.element('Checkout'))
+
+  await editor.addView('Payments', { empty: true })
+  await editor.addExisting('Checkout')
+  await expect(editor.element('orders')).toBeVisible()
+  await expect.poll(() => offset(editor.element('orders'), editor.element('Checkout'))).toEqual(where)
+  await page.reload()
+  await expect.poll(() => offset(editor.element('orders'), editor.element('Checkout'))).toEqual(where)
+
+  // A port is a point of its box's border: deleted, it is gone from the box on every view.
+  await editor.delete('orders')
+  const asking = page.getByRole('dialog', { name: 'Delete "orders"?' })
+  await expect(asking).toContainText('Takes it off 1 view.')
+  await asking.getByRole('button', { name: 'Delete' }).click()
+  await expect(editor.element('orders')).toHaveCount(0)
+  await editor.views.nth(0).click()
+  await expect(editor.element('Checkout')).toBeVisible()
+  await expect(editor.element('orders')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })

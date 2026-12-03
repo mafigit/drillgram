@@ -3,57 +3,93 @@ import type { ModelObject, Workspace } from '../diagram/workspace'
 import { checkConstraints, checkStereotypeConstraint } from './oclCheck'
 import type { ConstraintCheck, ConstraintContext, ConstraintResult } from './oclCheck'
 import type { UmlStereotype } from './profile'
+import { metaclassName } from './hintParts'
 
 // The hints of OCL's rule set (UML 10/15) in the engine of hints (#24, diagram/hints.ts): a
-// constraint that an element breaks is a hint on that element, one that cannot be decided for it a
-// piece of information, one that does not parse or has no context a hint on its note. Never
-// refused. The rule set itself (`OCL_RULES`, on while the workspace has a constraint) is
+// constraint that an element breaks is a hint on that element (a box, or a connection: #42), one
+// that cannot be decided for it a piece of information, one that does not parse or has no context
+// a hint on its note, and so is what of it is not checked (a precondition nothing calls, #42).
+// Never refused. The rule set itself (`OCL_RULES`, on while the workspace has a constraint) is
 // oclRuntime.ts's, light; these are what it runs once oclEntry.ts put them in place. A
 // stereotype's constraints are the profile's hints (profileHints.ts), checked here too.
 
-/** A box as the hints name it: `Object 'p1'`, `Component 'Billing'`, `Box 'Shop'`. */
+/** A box as the hints name it, its metaclass as UML's other hints name it (hintParts.ts): `Object 'p1'`, `Component 'Billing'`, `Box 'Shop'`. */
 export function oclCalled(box: ModelObject | undefined, id: string): string {
   const metaclass = box?.uml?.metaclass
-  const what = metaclass === 'InstanceSpecification' ? 'Object' : metaclass === undefined ? 'Box' : metaclass.replace(/([a-z])([A-Z])/g, '$1 $2')
+  const what = metaclass === undefined ? 'Box' : metaclassName(metaclass)
   return `${what} '${box?.name ?? id}'`
 }
 
-/** The context as the hints name it: `Class 'Person'`, `Metaclass 'Component'`, `Class` (a metaclass of UML), `«Entity»`. */
+/** A box or a connection (#42) as the hints name it: `Object 'p1'`, `Association 'places'`. */
+function calledById(ws: Workspace, id: string): string {
+  const connection = ws.model.connections.find((c) => c.id === id)
+  if (connection) return `${connection.uml ? metaclassName(connection.uml.metaclass) : 'Relationship'} '${connection.label ?? id}'`
+  return oclCalled(ws.model.objects.find((o) => o.id === id), id)
+}
+
+/** The context as the hints name it: `Class 'Person'`, `Metaclass 'Component'`, `Class` (a metaclass of UML), `«Entity»`, `Association 'places'`. */
 export function contextCalled(ws: Workspace, context: ConstraintContext): string {
   if (context.level === 'stereotype') return `«${context.name}»`
   if (context.id === undefined) return context.name
-  return oclCalled(ws.model.objects.find((o) => o.id === context.id), context.id)
+  return calledById(ws, context.id)
+}
+
+/** A clause in words: `the invariant adult`, `a postcondition`, `the derivation of isAdult`. */
+function clauseCalled(result: ConstraintResult): string {
+  if (result.derivation) return `the derivation of ${result.derivation.property}`
+  if (result.kind === 'body') return 'the body'
+  const kind = result.kind === 'pre' ? 'precondition' : result.kind === 'post' ? 'postcondition' : 'invariant'
+  return result.name !== undefined ? `the ${kind} ${result.name}` : `${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}`
 }
 
 /** What a result says, in a sentence; nothing for one that holds. */
 export function resultMessage(ws: Workspace, context: string, result: ConstraintResult): string | undefined {
   if (result.outcome === 'holds') return undefined
-  const element = oclCalled(ws.model.objects.find((o) => o.id === result.element), result.element)
-  const clause = result.derivation ? `the derivation of ${result.derivation.property}` : result.name !== undefined ? `the invariant ${result.name}` : 'an invariant'
-  if (result.outcome === 'undecided') return `${element} cannot be checked against ${clause} of ${context}, ${result.clause}: ${result.reason}`
+  const element = calledById(ws, result.element)
+  // A pre- or postcondition says of which operation and at which call (#42).
+  const of = result.call ? `${result.operation} at the call ${result.call.text}` : context
+  const clause = clauseCalled(result)
+  if (result.outcome === 'undecided') return `${element} cannot be checked against ${clause} of ${of}, ${result.clause}: ${result.reason}`
   if (result.derivation) return `${element} says ${result.derivation.property} = ${result.derivation.said}, but ${context} derives ${result.derivation.value}: ${result.clause}`
-  return `${element} breaks ${clause} of ${context}: ${result.clause}`
+  return `${element} breaks ${clause} of ${of}: ${result.clause}`
 }
 
-/** The hints of one constraint: on its note when it is not checked, else on each element that breaks it or cannot be checked. */
+/** The rule a result is a hint of. */
+function ruleOf(result: ConstraintResult): string {
+  if (result.outcome === 'undecided') return 'ocl.undecided'
+  if (result.derivation) return 'ocl.derive'
+  if (result.kind === 'pre') return 'ocl.precondition'
+  if (result.kind === 'post' || result.kind === 'body') return 'ocl.postcondition'
+  return 'ocl.invariant'
+}
+
+/**
+ * The hints of one constraint: on its note when it is not checked (or a part of it is not), else
+ * on each element that breaks it or cannot be checked.
+ */
 function hintsOf(ws: Workspace, check: ConstraintCheck): RuleHint[] {
+  const note = { kind: 'object' as const, id: check.id }
   if (check.problem) {
     const syntax = check.problem.line !== undefined
     return [{
       rule: syntax ? 'ocl.syntax' : 'ocl.context',
       severity: 'warning',
-      element: { kind: 'object', id: check.id },
+      element: note,
       message: syntax ? `Constraint '${check.name}' does not parse at line ${check.problem.line}, column ${check.problem.column}: ${check.problem.message}` : check.problem.message,
     }]
   }
-  if (!check.context || check.context.level === 'stereotype') return []
+  const unchecked = (check.unchecked ?? []).map((reason): RuleHint => ({ rule: 'ocl.unchecked', severity: 'info', element: note, message: `Constraint '${check.name}' is not checked: ${reason}` }))
+  if (!check.context || check.context.level === 'stereotype') return unchecked
   const context = contextCalled(ws, check.context)
-  return check.results.flatMap((result): RuleHint[] => {
-    const message = resultMessage(ws, context, result)
-    if (message === undefined) return []
-    const rule = result.outcome === 'undecided' ? 'ocl.undecided' : result.derivation ? 'ocl.derive' : 'ocl.invariant'
-    return [{ rule, severity: result.outcome === 'undecided' ? 'info' : 'warning', element: { kind: 'object', id: result.element }, message }]
-  })
+  return [
+    ...check.results.flatMap((result): RuleHint[] => {
+      const message = resultMessage(ws, context, result)
+      if (message === undefined) return []
+      const on = ws.model.connections.some((c) => c.id === result.element) ? ('connection' as const) : ('object' as const)
+      return [{ rule: ruleOf(result), severity: result.outcome === 'undecided' ? 'info' : 'warning', element: { kind: on, id: result.element }, message }]
+    }),
+    ...unchecked,
+  ]
 }
 
 /** Every hint of the workspace's constraints. */

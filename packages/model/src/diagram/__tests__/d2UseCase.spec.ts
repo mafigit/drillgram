@@ -3,6 +3,7 @@ import { d2Format } from '../d2'
 import type { Diagram } from '../model'
 
 // D2 draws an include and an extend (UML 3/15) as UML does: dashed, an open arrow at the target,
+// their keyword as their label (as the canvas says it, issue #42),
 // and says what they are in their block's comment, so they are read back as what they were.
 
 const USE_CASES: Diagram = {
@@ -27,10 +28,10 @@ describe('a use case diagram in D2 (UML 3/15)', () => {
     expect(text).not.toContain('shape: class')
   })
 
-  it('writes an include and an extend dashed, with an open arrow at the target, and reads them back', () => {
+  it('writes an include and an extend dashed, with an open arrow at the target and their keyword, and reads them back', () => {
     const text = d2Format.serialize(USE_CASES)
-    expect(text).toContain('"Placeorder" -> "Pay": {\n  # UML Include\n  target-arrowhead: {shape: arrow}\n  style.stroke-dash: 5\n}\n')
-    expect(text).toContain('"Voucher" -> "Pay": {\n  # UML Extend, extension point Discount\n  target-arrowhead: {shape: arrow}\n  style.stroke-dash: 5\n}\n')
+    expect(text).toContain('"Placeorder" -> "Pay": "«include»" {\n  # UML Include\n  target-arrowhead: {shape: arrow}\n  style.stroke-dash: 5\n}\n')
+    expect(text).toContain('"Voucher" -> "Pay": "«extend» (Discount)" {\n  # UML Extend, extension point Discount\n  target-arrowhead: {shape: arrow}\n  style.stroke-dash: 5\n}\n')
     expect(d2Format.parse(text).relationships.map((r) => r.uml)).toEqual([{ metaclass: 'Include' }, { metaclass: 'Extend', extensionPoint: 'Discount' }])
   })
 })

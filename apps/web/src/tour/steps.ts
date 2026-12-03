@@ -124,6 +124,15 @@ export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[
       at: 'flow',
       whole: true,
     },
+    // "New sequence diagram" is no tab beside the views: it is with the controls of the view (J107).
+    {
+      id: 'sequence',
+      title: 'A UML sequence diagram',
+      text: '"New sequence diagram", with the controls of the view, makes a UML sequence diagram of the box: each box added to it is a lifeline, the messages go between them. It can be drawn again as a communication or a timing diagram, and a sequence diagram from Mermaid comes in as one of its own.',
+      target: [button('New sequence diagram')],
+      side: 'top',
+      at: 'inside',
+    },
     {
       id: 'back',
       title: 'The way back',

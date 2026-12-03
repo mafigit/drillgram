@@ -665,14 +665,15 @@ export class DiagramEditor {
 
   /**
    * Add a shape of a UML library by the words the library gives it (J110): a "Node" from "UML
-   * deployment", a "Package" from "UML".
+   * deployment", a "Package" from "UML"; `stereotypes` typed as the form takes them ("device").
    */
-  async addUmlShape(library: string, label: string, name: string): Promise<Locator> {
+  async addUmlShape(library: string, label: string, name: string, details: { stereotypes?: string } = {}): Promise<Locator> {
     await this.page.getByRole('button', { name: 'Add shape' }).click()
     await this.page.getByRole('tab', { name: library, exact: true }).click()
     await this.page.getByRole('button', { name: `Add ${label}`, exact: true }).click()
     const form = this.page.getByRole('form', { name: /^New / })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    if (details.stereotypes !== undefined) await form.getByRole('textbox', { name: 'Stereotypes' }).fill(details.stereotypes)
     await form.getByRole('button', { name: 'Add', exact: true }).click()
     return this.element(name)
   }
@@ -878,6 +879,19 @@ export class DiagramEditor {
     await this.relationship(label).getByText(label).dblclick({ force: true })
   }
 
+  /**
+   * An OCL constraint on a relationship (#42): "Add constraint" in the form of the line, then the
+   * OCL under "Constraint", added.
+   */
+  async addConstraintOnRelationship(label: string, specification: string): Promise<void> {
+    await this.dblclickLabel(label)
+    await this.page.getByRole('button', { name: 'Add constraint' }).click()
+    const form = this.page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Constraint' }).fill(specification)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(form).toHaveCount(0)
+  }
+
   /** Open a connector's label with a double-click on it, and give it another one. */
   async relabel(label: string, to: string, technology?: string): Promise<void> {
     await this.dblclickLabel(label)
@@ -1064,7 +1078,7 @@ export class DiagramEditor {
 
   /** The magnifier on an element's card that opens it. */
   openButton(name: string): Locator {
-    return this.element(name).getByRole('button', { name: 'Open' })
+    return this.element(name).getByRole('button', { name: 'Open', exact: true })
   }
 
   /** Go back up by clicking a breadcrumb entry: "Overview", a system's name or "Containers". */
@@ -1377,7 +1391,9 @@ export class DiagramEditor {
 
   /**
    * Wait until the server has every change of this browser: its outbox (lib/outbox.ts) is empty.
-   * A reload before then sends again what was on its way, and the server refuses what it has (409).
+   * A reload does not need it: it sends again what was on its way, with what waited behind it,
+   * and the server takes what it holds already and appends the rest without a word (J60). Wait
+   * when a step needs the server to have it: another browser reads it, or a request is played.
    */
   async waitUntilSaved(): Promise<void> {
     await expect.poll(() => this.page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('drillgram.outbox.')))).toEqual([])

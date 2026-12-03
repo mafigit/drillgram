@@ -18,6 +18,17 @@ import { XMLParser, XMLValidator } from 'fast-xml-parser'
 // - A stereotype is applied by an element named as it is, in its profile's namespace (`URI`), with
 //   `base_` the element it is applied to, and its tags of their types; the profile is applied.
 // - `xmi:Extension` holds what a tool keeps for itself and says which tool (`extender`); not checked.
+// - The layout (#42) is UML's diagram interchange (UMLDI, UML 2.5.1 Annex B, on DI and DC of OMG's
+//   Diagram Definition 1.1, formal/15-06-02): each diagram at the root, a concrete diagram of UMLDI's
+//   namespace, its `modelElement` what its kind asks (none for a class diagram, the interaction of an
+//   interaction diagram); its shapes and edges its `ownedElement`s, nested, each a `umldi:UMLShape`
+//   with at most one `dc:Bounds` of real numbers, no size below zero, or a `umldi:UMLEdge` with one
+//   `source` and one `target` among the diagram's elements and `dc:Point`s as its `waypoint`s. Each
+//   `modelElement` is an element of the model. Prefixes are resolved: what counts is the namespace.
+//
+// The namespaces of UMLDI, DI and DC are the `URI`s of their packages in OMG's files
+// (https://www.omg.org/spec/UML/20161101/UMLDI.xmi, https://www.omg.org/spec/DD/20131001/DI.xmi,
+// .../DC.xmi; read 2026-12-03), and so are the names of the metaclasses and properties below.
 //
 // Only the metaclasses the export writes are known; anything else is a problem, so a new mapping
 // (UML 3/15 and on) adds its metaclasses here with its tests.
@@ -27,6 +38,45 @@ export const UML_NS = 'http://www.omg.org/spec/UML/20161101'
 export const UML_HREF = `${UML_NS}/UML.xmi#`
 export const PRIMITIVES_HREF = `${UML_NS}/PrimitiveTypes.xmi#`
 const PRIMITIVE_TYPES = ['Boolean', 'Integer', 'Real', 'String', 'UnlimitedNatural']
+export const UMLDI_NS = `${UML_NS}/UMLDI`
+export const DI_NS = 'http://www.omg.org/spec/DD/20131001/DI'
+export const DC_NS = 'http://www.omg.org/spec/DD/20131001/DC'
+
+/**
+ * The concrete diagrams of UMLDI and what each takes as its `modelElement`: nothing (a class
+ * diagram, `no_modelElement`), one element of a metaclass (`required`: exactly one), or any
+ * number of any elements. Besides each diagram's own attributes, every one has those of
+ * `UMLDiagram`, `DI::Diagram` and `UMLDiagramElement`.
+ */
+const UMLDI_DIAGRAMS: Record<string, { modelElement: 'none' | 'any' | { type: string; required: boolean }; attributes?: Record<string, Property> }> = {
+  UMLClassDiagram: { modelElement: 'none' },
+  UMLPackageDiagram: { modelElement: 'any' },
+  UMLComponentDiagram: { modelElement: 'any' },
+  UMLDeploymentDiagram: { modelElement: 'any' },
+  UMLObjectDiagram: { modelElement: 'any' },
+  UMLProfileDiagram: { modelElement: 'any' },
+  UMLCompositeStructureDiagram: { modelElement: 'any' },
+  UMLUseCaseDiagram: { modelElement: { type: 'Behavior', required: false } },
+  UMLActivityDiagram: { modelElement: { type: 'Activity', required: true }, attributes: { isActivityFrame: { kind: 'boolean' } } },
+  UMLStateMachineDiagram: {
+    modelElement: { type: 'StateMachine', required: true },
+    attributes: { isCollapseStateIcon: { kind: 'boolean' }, isInheritedDashed: { kind: 'boolean' }, isTransitionOriented: { kind: 'boolean' } },
+  },
+  UMLInteractionDiagram: {
+    modelElement: { type: 'Interaction', required: true },
+    attributes: { kind: { kind: 'enum', values: ['sequence', 'communication', 'overview', 'timing', 'table'] }, isLifelineDashed: { kind: 'boolean' } },
+  },
+}
+const DIAGRAM_ATTRIBUTES: Record<string, Property> = {
+  name: { kind: 'string' },
+  documentation: { kind: 'string' },
+  resolution: { kind: 'real' },
+  isFrame: { kind: 'boolean' },
+  isIso: { kind: 'boolean' },
+  isInheritedLighter: { kind: 'boolean' },
+  isIcon: { kind: 'boolean' },
+}
+const REAL = /^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/
 
 /** An element of the file, its names and those of its attributes resolved to their namespaces. */
 export interface XmlElement {
@@ -107,7 +157,7 @@ export function readXmi(text: string): XmiFile {
 // The metamodel, as far as the export writes it (UML 2.5.1, its abstract syntax).
 
 type Property =
-  | { kind: 'string' | 'boolean' | 'integer' | 'unlimited' }
+  | { kind: 'string' | 'boolean' | 'integer' | 'unlimited' | 'real' }
   | { kind: 'enum'; values: readonly string[] }
   | { kind: 'ref'; type: string; many?: true }
   | { kind: 'part'; type: string; many?: true }
@@ -218,7 +268,16 @@ export const METACLASSES: Record<string, Metaclass> = {
     abstract: true,
     properties: { isAbstract: { kind: 'boolean' }, ownedParameter: { kind: 'part', type: 'Parameter', many: true } },
   },
-  Operation: { general: ['BehavioralFeature'], properties: { isQuery: { kind: 'boolean' } } },
+  // An operation's pre- and postconditions and body are its rules (UML 10/15, #42): constraints it owns.
+  Operation: {
+    general: ['BehavioralFeature'],
+    properties: {
+      isQuery: { kind: 'boolean' },
+      precondition: { kind: 'ref', type: 'Constraint', many: true },
+      postcondition: { kind: 'ref', type: 'Constraint', many: true },
+      bodyCondition: { kind: 'ref', type: 'Constraint' },
+    },
+  },
   Parameter: {
     general: ['TypedElement', 'MultiplicityElement'],
     properties: {
@@ -257,6 +316,7 @@ export const METACLASSES: Record<string, Metaclass> = {
   LiteralSpecification: { general: ['ValueSpecification'], abstract: true },
   LiteralInteger: { general: ['LiteralSpecification'], properties: { value: { kind: 'integer' } } },
   LiteralUnlimitedNatural: { general: ['LiteralSpecification'], properties: { value: { kind: 'unlimited' } } },
+  LiteralReal: { general: ['LiteralSpecification'], properties: { value: { kind: 'real' } } },
   LiteralString: { general: ['LiteralSpecification'], properties: { value: { kind: 'string' } } },
   LiteralBoolean: { general: ['LiteralSpecification'], properties: { value: { kind: 'boolean' } } },
   OpaqueExpression: { general: ['ValueSpecification'], properties: { body: { kind: 'text', many: true }, language: { kind: 'text', many: true } } },
@@ -361,7 +421,8 @@ export const METACLASSES: Record<string, Metaclass> = {
     },
   },
   MessageEnd: { general: ['NamedElement'], abstract: true },
-  OccurrenceSpecification: { general: ['InteractionFragment'], abstract: true },
+  // Concrete in UML 2.5.1 (17.12.23): a point in time on a lifeline that is no message's end, as a timing diagram has them (#42).
+  OccurrenceSpecification: { general: ['InteractionFragment'] },
   MessageOccurrenceSpecification: { general: ['OccurrenceSpecification', 'MessageEnd'], properties: { message: { kind: 'ref', type: 'Message' } } },
   DestructionOccurrenceSpecification: { general: ['MessageOccurrenceSpecification'] },
   CombinedFragment: {
@@ -374,6 +435,21 @@ export const METACLASSES: Record<string, Metaclass> = {
   InteractionOperand: { general: ['InteractionFragment', 'Namespace'], properties: { guard: { kind: 'part', type: 'InteractionConstraint' }, fragment: { kind: 'part', type: 'InteractionFragment', many: true } } },
   InteractionConstraint: { general: ['Constraint'] },
   InteractionUse: { general: ['InteractionFragment'], properties: { refersTo: { kind: 'ref', type: 'Interaction' } } },
+  // The timing diagram (UML 2.5.1, 17.12, #42): a state invariant on a lifeline; and what fixes when
+  // things happen (8.4): time and duration constraints, their intervals, time expressions and durations,
+  // the observations of a time or a duration.
+  StateInvariant: { general: ['InteractionFragment'], properties: { invariant: { kind: 'part', type: 'Constraint' } } },
+  IntervalConstraint: { general: ['Constraint'] },
+  TimeConstraint: { general: ['IntervalConstraint'], properties: { specification: { kind: 'part', type: 'TimeInterval' }, firstEvent: { kind: 'boolean' } } },
+  DurationConstraint: { general: ['IntervalConstraint'], properties: { specification: { kind: 'part', type: 'DurationInterval' } } },
+  Interval: { general: ['ValueSpecification'], properties: { min: { kind: 'ref', type: 'ValueSpecification' }, max: { kind: 'ref', type: 'ValueSpecification' } } },
+  TimeInterval: { general: ['Interval'], properties: { min: { kind: 'ref', type: 'TimeExpression' }, max: { kind: 'ref', type: 'TimeExpression' } } },
+  DurationInterval: { general: ['Interval'], properties: { min: { kind: 'ref', type: 'Duration' }, max: { kind: 'ref', type: 'Duration' } } },
+  TimeExpression: { general: ['ValueSpecification'], properties: { expr: { kind: 'part', type: 'ValueSpecification' }, observation: { kind: 'ref', type: 'Observation', many: true } } },
+  Duration: { general: ['ValueSpecification'], properties: { expr: { kind: 'part', type: 'ValueSpecification' }, observation: { kind: 'ref', type: 'Observation', many: true } } },
+  Observation: { general: ['PackageableElement'], abstract: true },
+  TimeObservation: { general: ['Observation'], properties: { event: { kind: 'ref', type: 'NamedElement' }, firstEvent: { kind: 'boolean' } } },
+  DurationObservation: { general: ['Observation'], properties: { event: { kind: 'ref', type: 'NamedElement', many: true } } },
   // The component diagram and the composite structure (J109): a component, its ports, parts and connectors.
   Component: { general: ['Class'] },
   Port: { general: ['Property'] },
@@ -455,6 +531,7 @@ export function xmiProblems(text: string): string[] {
   const typed = new Map<XmlElement, string>()
   const references: { from: XmlElement; property: string; id: string; type: string }[] = []
   const applications: XmlElement[] = []
+  const diagrams: XmlElement[] = []
 
   const identify = (element: XmlElement) => {
     const id = element.attributes['xmi:id']
@@ -475,8 +552,15 @@ export function xmiProblems(text: string): string[] {
       case 'integer':
         if (!/^-?\d+$/.test(written)) problems.push(`${where} is no Integer: ${written}`)
         return
+      case 'real':
+        // XML Schema's double, as XMI writes UML's Real.
+        if (!/^(-?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?|-?INF|NaN)$/.test(written)) problems.push(`${where} is no Real: ${written}`)
+        return
       case 'unlimited':
         if (!/^(\d+|\*)$/.test(written)) problems.push(`${where} is no UnlimitedNatural: ${written}`)
+        return
+      case 'real':
+        if (!REAL.test(written)) problems.push(`${where} is no Real: ${written}`)
         return
       case 'enum':
         if (!property.values.includes(written)) problems.push(`${where} is none of ${property.values.join(', ')}: ${written}`)
@@ -589,6 +673,14 @@ export function xmiProblems(text: string): string[] {
       check(child, child.local)
       continue
     }
+    if (child.ns === UMLDI_NS) {
+      diagrams.push(child)
+      continue
+    }
+    if (child.ns === DI_NS || child.ns === DC_NS) {
+      problems.push(`xmi:XMI holds ${child.local} of ${child.ns}, which is no diagram`)
+      continue
+    }
     applications.push(child)
   }
 
@@ -597,6 +689,123 @@ export function xmiProblems(text: string): string[] {
     const target = ids.get(id)
     if (!target) problems.push(`${said(from)}: ${property} refers to an unknown id: ${id}`)
     else if (!conforms(typed.get(target) ?? '', type)) problems.push(`${said(from)}: ${property} must be a ${type}, not a ${typed.get(target)} (${id})`)
+  }
+
+  // The diagrams (UMLDI): their attributes, shapes and edges, and what they show.
+  const drawn = new Set<string>()
+  const ends: { edge: XmlElement; property: string; id: string }[] = []
+  const shown: { from: XmlElement; id: string; type?: string }[] = []
+  const realOf = (element: XmlElement, owner: XmlElement, name: string, required: boolean) => {
+    const written = element.attributes[name]
+    if (written === undefined) {
+      if (required) problems.push(`${said(owner)}: ${element.local} has no ${name}`)
+      return undefined
+    }
+    if (!REAL.test(written)) problems.push(`${said(owner)}: ${name} is no Real: ${written}`)
+    return Number(written)
+  }
+  /** The namespace and the name an `xmi:type` value says, its prefix resolved where it is written. */
+  const typeOf = (element: XmlElement) => {
+    const written = element.attributes['xmi:type']
+    if (written === undefined) return undefined
+    const [prefix, local] = written.includes(':') ? (written.split(':', 2) as [string, string]) : ['', written]
+    for (let at: XmlElement | undefined = element; at; at = at.parent) {
+      const ns = at.attributes[prefix === '' ? 'xmlns' : `xmlns:${prefix}`]
+      if (ns !== undefined) return { ns, local }
+    }
+    return { ns: `unbound prefix ${prefix}`, local }
+  }
+  const dataValue = (element: XmlElement, owner: XmlElement, type: 'Bounds' | 'Point') => {
+    const said_ = typeOf(element)
+    if (said_ && (said_.ns !== DC_NS || said_.local !== type)) problems.push(`${said(owner)}: ${element.local} must be a dc:${type} of ${DC_NS}, not ${said_.local} of ${said_.ns}`)
+    const names = type === 'Bounds' ? ['x', 'y', 'width', 'height'] : ['x', 'y']
+    for (const name of Object.keys(element.attributes)) if (!names.includes(name) && name !== 'xmi:type' && !name.startsWith('xmlns')) problems.push(`${said(owner)}: a dc:${type} has no ${name}`)
+    if (element.children.length > 0) problems.push(`${said(owner)}: a dc:${type} holds no elements`)
+    realOf(element, owner, 'x', false)
+    realOf(element, owner, 'y', false)
+    if (type === 'Bounds') {
+      for (const name of ['width', 'height']) {
+        const size = realOf(element, owner, name, true)
+        if (size !== undefined && size < 0) problems.push(`${said(owner)}: the ${name} of its bounds is below zero (non_negative_size)`)
+      }
+    }
+  }
+  const attributesOf = (element: XmlElement, allowed: Record<string, Property>) => {
+    for (const [name, written] of Object.entries(element.attributes)) {
+      if (name.startsWith('xmlns')) continue
+      if (name.includes(':')) {
+        if (element.attributeNs[name] !== XMI_NS || !['xmi:id', 'xmi:type', 'xmi:uuid'].includes(name)) problems.push(`${said(element)} has an attribute it may not have: ${name}`)
+        continue
+      }
+      if (name === 'modelElement') {
+        for (const id of written.split(/\s+/).filter(Boolean)) shown.push({ from: element, id })
+        continue
+      }
+      const property = allowed[name]
+      if (!property) problems.push(`a ${element.attributes['xmi:type'] ?? element.local} has no property ${name} (${said(element)})`)
+      else if (property.kind === 'ref') for (const id of written.split(/\s+/).filter(Boolean)) ends.push({ edge: element, property: name, id })
+      else value(element, name, property, written)
+    }
+  }
+  const diagramElement = (element: XmlElement) => {
+    identify(element)
+    const id = element.attributes['xmi:id']
+    if (id !== undefined) drawn.add(id)
+    const type = typeOf(element)
+    if (!type) return problems.push(`${said(element)}: ownedElement says no xmi:type`)
+    if (type.ns !== UMLDI_NS || (type.local !== 'UMLShape' && type.local !== 'UMLEdge')) {
+      return problems.push(`${said(element)}: ownedElement must be a umldi:UMLShape or umldi:UMLEdge of ${UMLDI_NS}, not ${type.local} of ${type.ns}`)
+    }
+    const edge = type.local === 'UMLEdge'
+    attributesOf(element, edge ? { isIcon: { kind: 'boolean' }, source: { kind: 'ref', type: 'UMLDiagramElement' }, target: { kind: 'ref', type: 'UMLDiagramElement' } } : { isIcon: { kind: 'boolean' } })
+    if (edge) {
+      for (const end of ['source', 'target']) {
+        const list = (element.attributes[end] ?? '').split(/\s+/).filter(Boolean)
+        if (list.length !== 1) problems.push(`${said(element)}: ${end} refers to ${list.length} diagram elements, not one`)
+      }
+    }
+    let bounds = 0
+    for (const child of element.children) {
+      if (child.ns === XMI_NS && child.local === 'Extension') extension(child)
+      else if (child.ns !== '') problems.push(`${said(element)} holds ${child.local} of ${child.ns}`)
+      else if (child.local === 'ownedElement') diagramElement(child)
+      else if (!edge && child.local === 'bounds') {
+        bounds++
+        dataValue(child, element, 'Bounds')
+      } else if (edge && child.local === 'waypoint') dataValue(child, element, 'Point')
+      else problems.push(`a ${type.local} has no property ${child.local} (${said(element)})`)
+    }
+    if (bounds > 1) problems.push(`${said(element)}: bounds is given ${bounds} times but holds one`)
+  }
+  for (const diagram of diagrams) {
+    const kind = UMLDI_DIAGRAMS[diagram.local]
+    if (!kind) {
+      problems.push(`${said(diagram)} is no concrete diagram of UMLDI: ${diagram.local}`)
+      continue
+    }
+    identify(diagram)
+    const id = diagram.attributes['xmi:id']
+    if (id !== undefined) drawn.add(id)
+    const type = typeOf(diagram)
+    if (type && (type.ns !== UMLDI_NS || type.local !== diagram.local)) problems.push(`${said(diagram)} says another type than its tag: ${diagram.attributes['xmi:type']}`)
+    attributesOf(diagram, { ...DIAGRAM_ATTRIBUTES, ...kind.attributes })
+    const elements = (diagram.attributes.modelElement ?? '').split(/\s+/).filter(Boolean)
+    if (kind.modelElement === 'none' && elements.length > 0) problems.push(`${said(diagram)}: a ${diagram.local} shows no modelElement (no_modelElement)`)
+    if (typeof kind.modelElement === 'object') {
+      if (elements.length > 1 || (kind.modelElement.required && elements.length === 0)) problems.push(`${said(diagram)}: a ${diagram.local} shows ${kind.modelElement.required ? 'exactly' : 'at most'} one ${kind.modelElement.type} as its modelElement, not ${elements.length}`)
+      for (const entry of shown) if (entry.from === diagram) entry.type = kind.modelElement.type
+    }
+    for (const child of diagram.children) {
+      if (child.ns === XMI_NS && child.local === 'Extension') extension(child)
+      else if (child.ns === '' && child.local === 'ownedElement') diagramElement(child)
+      else problems.push(`a ${diagram.local} has no property ${child.local} (${said(diagram)})`)
+    }
+  }
+  for (const { edge, property, id } of ends) if (!drawn.has(id)) problems.push(`${said(edge)}: ${property} refers to no element of a diagram: ${id}`)
+  for (const { from, id, type } of shown) {
+    const target = ids.get(id)
+    if (!target || !typed.has(target)) problems.push(`${said(from)}: modelElement refers to no element of the model: ${id}`)
+    else if (type !== undefined && !conforms(typed.get(target)!, type)) problems.push(`${said(from)}: modelElement must be a ${type}, not a ${typed.get(target)} (${id})`)
   }
 
   const refs = (element: XmlElement, name: string) => (element.attributes[name] ?? '').split(/\s+/).filter(Boolean)

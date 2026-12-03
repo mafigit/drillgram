@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -221,7 +222,8 @@ func TestAnAppendThatMissedEntriesIsRefused(t *testing.T) {
 	one := []obj{{"type": "change"}}
 
 	ada.post("/api/workspaces/"+id+"/log", obj{"after": 0, "entries": one}).is(http.StatusOK)
-	// Another tab still thinks the log is empty.
+	// Another tab still thinks the log is empty. Entries without an id are never taken for
+	// ones sent again (testdata/log.json): nobody can tell they are the same.
 	stale := ada.post("/api/workspaces/"+id+"/log", obj{"after": 0, "entries": one}).is(http.StatusConflict)
 	if stale.field("head") != float64(1) {
 		t.Fatalf("the refusal says %s", stale.body)
@@ -274,4 +276,170 @@ func TestClearingTheLogStartsTheWorkspaceAgain(t *testing.T) {
 	}
 	ben.post("/api/workspaces/"+id+"/log", obj{"after": 2, "entries": []obj{{"type": "change"}}}).is(http.StatusConflict)
 	ben.post("/api/workspaces/"+id+"/log", obj{"after": 3, "entries": []obj{{"type": "change"}}}).is(http.StatusOK)
+}
+
+// One step of a scenario of testdata/log.json.
+type logStep struct {
+	Append []string `json:"append"`
+	After  int64    `json:"after"`
+	Status int      `json:"status"`
+	Head   int64    `json:"head"`
+	Clear  *struct {
+		Head int64 `json:"head"`
+	} `json:"clear"`
+	Read *struct {
+		Head int64     `json:"head"`
+		IDs  []*string `json:"ids"`
+	} `json:"read"`
+}
+
+// The scenarios the browser's database and a folder play too, in the app without a server
+// (testdata/log.json).
+func TestTheLogIsTheLogOfTheAppWithoutAServer(t *testing.T) {
+	var file struct {
+		Scenarios []struct {
+			Name  string    `json:"name"`
+			Steps []logStep `json:"steps"`
+		} `json:"scenarios"`
+	}
+	fixture(t, "log.json", &file)
+
+	for _, scenario := range file.Scenarios {
+		t.Run(scenario.Name, func(t *testing.T) {
+			s := start(t)
+			ada := s.user("ada@example.org")
+			path := "/api/workspaces/" + workspaces(ada)[0].ID + "/log"
+			for at, step := range scenario.Steps {
+				switch {
+				case step.Append != nil:
+					entries := make([]obj, len(step.Append))
+					for i, id := range step.Append {
+						entries[i] = obj{"id": id, "type": "change", "at": "2026-01-01T09:00:00.000Z", "event": obj{"type": "objectAdded", "name": id}}
+					}
+					got := ada.post(path, obj{"after": step.After, "entries": entries})
+					if got.status != step.Status || got.field("head") != float64(step.Head) {
+						t.Fatalf("step %d: %d %s, want %d with head %d", at, got.status, got.body, step.Status, step.Head)
+					}
+				case step.Clear != nil:
+					if got := ada.delete(path).is(http.StatusOK); got.field("head") != float64(step.Clear.Head) {
+						t.Fatalf("step %d: clearing answers %s", at, got.body)
+					}
+				default:
+					var log logView
+					ada.get(path).is(http.StatusOK).into(&log)
+					ids := make([]*string, len(log.Entries))
+					for i, kept := range log.Entries {
+						var entry struct {
+							ID *string `json:"id"`
+						}
+						if err := json.Unmarshal(kept.Entry, &entry); err != nil {
+							t.Fatal(err)
+						}
+						ids[i] = entry.ID
+					}
+					if log.Head != step.Read.Head || fmt.Sprint(deref(ids)) != fmt.Sprint(deref(step.Read.IDs)) {
+						t.Fatalf("step %d: the log is %d %v, want %d %v", at, log.Head, deref(ids), step.Read.Head, deref(step.Read.IDs))
+					}
+				}
+			}
+		})
+	}
+}
+
+// deref: the ids as words, null as "null".
+func deref(ids []*string) []string {
+	words := make([]string, len(ids))
+	for i, id := range ids {
+		words[i] = "null"
+		if id != nil {
+			words[i] = *id
+		}
+	}
+	return words
+}
+
+// Entries sent again with more behind them are an append as any other: of two that go on from
+// the same entry at once, one tab's sent again and another tab's new one, one is taken and
+// the other refused, and the log holds each entry once.
+func TestEntriesSentAgainWithMoreBehindThemRaceAsAnyAppend(t *testing.T) {
+	s := start(t)
+	ada := s.user("ada@example.org")
+	other := s.signedIn("ada@example.org", "a long enough password")
+	path := "/api/workspaces/" + workspaces(ada)[0].ID + "/log"
+	entry := func(id string) obj { return obj{"id": id, "type": "change"} }
+
+	head := 0
+	for round := range 40 {
+		lost, behind, theirs := entry(fmt.Sprintf("a%d", round)), entry(fmt.Sprintf("b%d", round)), entry(fmt.Sprintf("x%d", round))
+		// The answer to `lost` got lost: the tab sends it again with `behind`, while the other
+		// tab, which read the log since, goes on after `lost`.
+		ada.post(path, obj{"after": head, "entries": []obj{lost}}).is(http.StatusOK)
+		var again, next *reply
+		var both sync.WaitGroup
+		set := make(chan struct{})
+		both.Add(2)
+		go func() {
+			defer both.Done()
+			<-set
+			again = ada.post(path, obj{"after": head, "entries": []obj{lost, behind}})
+		}()
+		go func() {
+			defer both.Done()
+			<-set
+			next = other.post(path, obj{"after": head + 1, "entries": []obj{theirs}})
+		}()
+		close(set)
+		both.Wait()
+
+		head += 2
+		won := behind["id"]
+		switch {
+		case again.status == http.StatusOK && next.status == http.StatusConflict:
+		case again.status == http.StatusConflict && next.status == http.StatusOK:
+			won = theirs["id"]
+		default:
+			t.Fatalf("round %d: sent again %d %s, the other tab %d %s", round, again.status, again.body, next.status, next.body)
+		}
+		for _, answer := range []*reply{again, next} {
+			if answer.field("head") != float64(head) {
+				t.Fatalf("round %d: %d %s, want head %d", round, answer.status, answer.body, head)
+			}
+		}
+		var log logView
+		ada.get(path).is(http.StatusOK).into(&log)
+		var last struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(log.Entries[len(log.Entries)-1].Entry, &last); err != nil {
+			t.Fatal(err)
+		}
+		if log.Head != int64(head) || len(log.Entries) != head || last.ID != won {
+			t.Fatalf("round %d: the log is %d with %d entries, the last %s; want %d, %s", round, log.Head, len(log.Entries), last.ID, head, won)
+		}
+	}
+}
+
+// Entries without an id are never taken for ones sent again: nobody can tell they are the same.
+// A folder of the app without a server keeps no entry without one, so this is not a scenario of
+// testdata/log.json; the browser's database says the same (browserServer.spec.ts).
+func TestEntriesWithoutAnIDAreNeverTakenForOnesSentAgain(t *testing.T) {
+	s := start(t)
+	ada := s.user("ada@example.org")
+	path := "/api/workspaces/" + workspaces(ada)[0].ID + "/log"
+	plain, named := obj{"type": "change"}, obj{"id": "a", "type": "change"}
+
+	ada.post(path, obj{"after": 0, "entries": []obj{plain}}).is(http.StatusOK)
+	if got := ada.post(path, obj{"after": 0, "entries": []obj{plain, named}}).is(http.StatusConflict); got.field("head") != float64(1) {
+		t.Fatalf("the refusal says %s", got.body)
+	}
+	ada.post(path, obj{"after": 1, "entries": []obj{named}}).is(http.StatusOK)
+	// Behind entries sent again, new ones are appended as any are, with an id or without.
+	if got := ada.post(path, obj{"after": 1, "entries": []obj{named, plain}}).is(http.StatusOK); got.field("head") != float64(3) {
+		t.Fatalf("the answer is %s", got.body)
+	}
+	var log logView
+	ada.get(path).is(http.StatusOK).into(&log)
+	if log.Head != 3 || len(log.Entries) != 3 {
+		t.Fatalf("the log is %+v", log)
+	}
 }

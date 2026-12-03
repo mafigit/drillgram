@@ -45,7 +45,8 @@ test('J114 A diagram exported as XMI comes back the same into an empty workspace
   await editor.newWorkspace('From XMI')
   await expect(editor.element('Order')).toHaveCount(0)
   const report = await editor.importXmi(first)
-  await expect(report).toContainText('5 elements and 4 relationships read.')
+  // Its own layout with it (#42): the cards where they stood.
+  await expect(report).toContainText('5 elements and 4 relationships read, laid out as in the file.')
   await report.getByRole('button', { name: 'Close' }).click()
   await expect(report).toBeHidden()
   for (const name of ['Party', 'Customer', 'Order', 'Payable', 'Status']) await expect(editor.element(name)).toBeVisible()
@@ -58,7 +59,8 @@ test('J114 A diagram exported as XMI comes back the same into an empty workspace
   await editor.newWorkspace('From EA')
   const told = await editor.importXmi(EA_XMI)
   await expect(told).toContainText('6 elements and 3 relationships read, laid out as in the file.')
-  await expect(told).toContainText('1 diagram skipped: timing not supported.')
+  // Its timing diagram is read as the interaction it shows (#42): it shows none, so nothing is said of it.
+  await expect(told).not.toContainText('diagram skipped')
   await expect(told).toContainText('1 InformationFlow skipped: not supported.')
   await told.getByRole('button', { name: 'Close' }).click()
   for (const name of ['Customer', 'Order', 'Party', 'Clerk', 'Pay', 'Log in']) await expect(editor.element(name)).toBeVisible()

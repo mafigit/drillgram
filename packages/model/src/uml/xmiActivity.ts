@@ -21,8 +21,8 @@ import type { XmiContext, XmiMapper, XmiNode } from './xmiWrite'
 //   model's extension besides (diagram/xmi.ts), as the frames of any view are.
 // - An interaction overview (J116) is an activity too: its interaction use and inline interaction
 //   are what UML makes of them, a `uml:CallBehaviorAction` whose `behavior` is the interaction it
-//   names (`referredXmiId`, written once by xmiInteraction.ts); which of the two, and the
-//   interaction's id, are in Drillgram's extension.
+//   names (`referredXmiId`, written once, whole when the diagram carries it, #42); which of the
+//   two, and the interaction's id, are in Drillgram's extension.
 // - A node with what UML has no place for on it, and a flow from or to what is no node, are left to
 //   the mapping of what no slice maps.
 
@@ -118,8 +118,9 @@ export const xmiActivityMapper: XmiMapper = {
       }
     })
     // The interactions the nodes of an overview call, once each, named as the first node that names
-    // it; those a ref of the diagram's own interaction names too are xmiInteraction.ts's.
-    const byRefs = referredByRefs(context.diagram.interaction)
+    // it, when the diagram does not carry it whole (#42); those it carries and those a ref names are
+    // xmiInteraction.ts's.
+    const byRefs = referredByRefs(context.diagram)
     const called = new Map<string, XmiNode>()
     for (const element of elements) {
       const interaction = isInteractionNode(element.uml!.metaclass) ? element.uml!.interaction : undefined

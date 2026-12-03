@@ -14,14 +14,21 @@ type Log = { head: number; entries: { seq: number; entry: unknown }[] }
 /** A folder in memory, as the browser hands one out. */
 function folder(name = 'diagrams') {
   const files = new Map<string, string>()
-  /** Reads that find the file being written anew by another program. */
-  const busy = { reads: 0 }
+  /**
+   * Reads that find the file being written anew, as Chromium answers them: its text cannot be
+   * read (`reads`), or is not found (`replaced`), though the folder still has the file. A probe
+   * that wrote a file 400 times as the app does and read it meanwhile got both, from `text()`
+   * alone, never from `getFileHandle` (2026-12-03). `removed`: another program deletes the file
+   * while it is read. `lookups` counts the times a file was looked up in the folder.
+   */
+  const busy = { reads: 0, replaced: 0, removed: false, lookups: 0 }
   const handle: FolderHandle = {
     name,
     async *keys() {
       yield* [...files.keys()]
     },
     async getFileHandle(file, options) {
+      busy.lookups++
       if (file.includes('/')) throw new TypeError('Name is not allowed.')
       if (!files.has(file)) {
         if (!options?.create) throw new DOMException('A requested file or directory could not be found.', 'NotFoundError')
@@ -31,6 +38,8 @@ function folder(name = 'diagrams') {
         getFile: async () => ({
           async text() {
             if (busy.reads > 0 && busy.reads--) throw new DOMException('The requested file could not be read.', 'NotReadableError')
+            if (busy.replaced > 0 && busy.replaced--) throw new DOMException('A requested file or directory could not be found.', 'NotFoundError')
+            if (busy.removed && files.delete(file)) throw new DOMException('A requested file or directory could not be found.', 'NotFoundError')
             return files.get(file) ?? ''
           },
         }),
@@ -218,6 +227,44 @@ describe('folderServer', () => {
     files.set('shop.drillgram.json', fileOf('Shop', [change('Customer')]))
     busy.reads = 2
     expect(((await ask('GET', '/workspaces/shop/log?after=0')).data as Log).head).toBe(1)
+  })
+
+  it('reads a file again that is being written anew, though Chromium says it is not found', async () => {
+    const { ask, files, busy } = setUp()
+    files.set('shop.drillgram.json', fileOf('Shop', [change('Customer')]))
+    busy.replaced = 2
+    expect(((await ask('GET', '/workspaces/shop/log?after=0')).data as Log).head).toBe(1)
+    // The list keeps it.
+    busy.replaced = 1
+    busy.reads = 1
+    expect((await workspaces(ask)).map((kept) => kept.id)).toEqual(['shop'])
+    // And it is renamed, not refused.
+    busy.replaced = 1
+    expect((await ask('PATCH', '/workspaces/shop', { name: 'Bookshop' })).status).toBe(200)
+    expect(readWorkspaceFile(files.get('shop.drillgram.json')!).name).toBe('Bookshop')
+  })
+
+  it('says at once that a workspace is not there when the folder has no file of it', async () => {
+    const { ask, busy } = setUp()
+    expect((await ask('GET', '/workspaces/none/log?after=0')).status).toBe(404)
+    expect(busy.lookups).toBe(1)
+  })
+
+  it('says that a workspace is not there whose file another program deletes while it is read', async () => {
+    const { ask, files, busy } = setUp()
+    files.set('shop.drillgram.json', fileOf('Shop', [change('Customer')]))
+    busy.removed = true
+    expect((await ask('GET', '/workspaces/shop/log?after=0')).status).toBe(404)
+    // Looked up once more and not found: not read again and again.
+    expect(busy.lookups).toBe(2)
+  })
+
+  it('stops reading again a file that never stops being written anew', async () => {
+    const { ask, files, busy } = setUp()
+    files.set('shop.drillgram.json', fileOf('Shop', [change('Customer')]))
+    busy.replaced = 1000
+    await expect(ask('GET', '/workspaces/shop/log?after=0')).rejects.toThrow(DOMException)
+    expect(busy.lookups).toBeLessThanOrEqual(10)
   })
 
   it('answers for a file that is no workspace in words', async () => {

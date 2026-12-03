@@ -1,5 +1,6 @@
 import { readWorkspaceFile, WorkspaceFileError, workspaceFileName, writeWorkspaceFile } from '@drillgram/model'
 import type { LogEntry } from '@drillgram/model'
+import { heldAlready } from './browserServer'
 import type { Answer } from './browserServer'
 
 // The server, in a folder of the device (J71): the app built without a server keeps its
@@ -92,15 +93,37 @@ function nameOf(body: unknown): string | undefined {
 
 const isMissing = (failure: unknown) => failure instanceof DOMException && (failure.name === 'NotFoundError' || failure.name === 'TypeMismatchError')
 
+/**
+ * Reads of a file that is being written anew. A probe that wrote a file 400 times as the app
+ * does (`createWritable`, `close`) and read it meanwhile, from the same tab and from another,
+ * at 2 KB, 200 KB and 2 MB, failed at most twice in a row (2026-12-03).
+ */
 const READ_TRIES = 5
 
-/** A file's text. Written anew by another program while it is read, it is read again. */
-async function textOf(handle: FileHandle): Promise<string> {
+/** What Chromium says when a file is written anew while its text is read. */
+const isWrittenAnew = (failure: unknown) => failure instanceof DOMException && (failure.name === 'NotReadableError' || failure.name === 'NotFoundError')
+
+/**
+ * The text of a file: undefined when the folder has no such file. Chromium says NotFoundError
+ * (or NotReadableError) when the text is read while the file is written anew, though the file
+ * is never gone: then it is looked up and read again. Only the folder's own answer, from
+ * `getFileHandle`, means the file is not there: in the probe above it never said so while a
+ * file was written anew (the name stayed listed), so a file that is not there is not there at
+ * the first look.
+ */
+async function textIn(folder: FolderHandle, file: string): Promise<string | undefined> {
   for (let tried = 1; ; tried++) {
+    let handle: FileHandle
+    try {
+      handle = await folder.getFileHandle(file)
+    } catch (failure) {
+      if (isMissing(failure) || failure instanceof TypeError) return undefined
+      throw failure
+    }
     try {
       return await (await handle.getFile()).text()
     } catch (failure) {
-      if (!(failure instanceof DOMException && failure.name === 'NotReadableError') || tried === READ_TRIES) throw failure
+      if (!isWrittenAnew(failure) || tried === READ_TRIES) throw failure
     }
   }
 }
@@ -130,14 +153,8 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
 
   /** The file of a workspace: undefined when there is none. Throws `WorkspaceFileError`. */
   async function readFile(id: string): Promise<{ name: string; entries: LogEntry[] } | undefined> {
-    let handle: FileHandle
-    try {
-      handle = await folder.getFileHandle(`${id}${SUFFIX}`)
-    } catch (failure) {
-      if (isMissing(failure) || failure instanceof TypeError) return undefined
-      throw failure
-    }
-    return readWorkspaceFile(await textOf(handle))
+    const text = await textIn(folder, `${id}${SUFFIX}`)
+    return text === undefined ? undefined : readWorkspaceFile(text)
   }
 
   async function writeFile(id: string, name: string, entries: readonly LogEntry[], create = false): Promise<void> {
@@ -239,10 +256,21 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
   const append = (id: string, body: unknown) =>
     withFile(id, async (file, kept) => {
       const { after, entries } = body as { after: number; entries: LogEntry[] }
-      if (head(kept) !== after) return { status: 409, data: { error: 'The log has entries you have not seen.', head: head(kept) } }
-      const all = [...file.entries, ...entries]
-      await writeFile(id, file.name, all)
-      await count({ ...kept, ids: all.map((entry) => entry.id ?? '') }, id)
+      let rest = entries
+      if (head(kept) !== after) {
+        // Sent again: what the file holds is taken, the rest appended, and the answer is as the
+        // first time. The ids of the entries after `after`, up to as many as were sent; the
+        // entry numbered `start` is the "cleared" one.
+        const seqs = Array.from({ length: Math.max(0, Math.min(entries.length, head(kept) - after)) }, (_, at) => after + 1 + at)
+        const held = heldAlready(seqs.map((seq) => (seq > kept.start ? kept.ids[seq - kept.start - 1] : undefined)), entries)
+        if (held === 0) return { status: 409, data: { error: 'The log has entries you have not seen.', head: head(kept) } }
+        rest = entries.slice(held)
+      }
+      if (rest.length > 0) {
+        const all = [...file.entries, ...rest]
+        await writeFile(id, file.name, all)
+        await count({ ...kept, ids: all.map((entry) => entry.id ?? '') }, id)
+      }
       return { status: 200, data: { head: after + entries.length } }
     })
 

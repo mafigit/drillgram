@@ -7,9 +7,11 @@ import { plantumlName, plantumlNote, plantumlText } from './plantumlText'
 // pair that exchange messages, the messages on it by their numbers.
 //
 // Laid out from left to right. A person (or a box with the metaclass Actor) is an `actor`, any
-// other box a `rectangle`. Each line of the diagram is an arrow the way its messages go, its label
-// what the line says ("1: placeOrder() / 2: track()", `flowLines`). A box's description is a note
-// under it. Written from the boxes and lines alone, so any view in this notation is written so.
+// other box a `rectangle`. Each link of the diagram is a plain line (`--`): its messages go both
+// ways along it, each with its arrow in the label ("1: placeOrder() → / 1.2: confirmed ←",
+// `flowLines`), written for a link drawn from left to right, as this direction draws it. A box's
+// description is a note under it. Written from the boxes and lines alone, so any view in this
+// notation is written so.
 //
 // Not written: the kinds of the messages (a reply's dashed arrow), the guards of the operands.
 
@@ -26,7 +28,7 @@ export function plantumlCommunicationDiagram(diagram: Diagram): string[] {
     ...diagram.elements.flatMap(plantumlNote),
     ...diagram.relationships.map((r) => {
       const label = plantumlText(r.label ?? '')
-      return `${r.from} --> ${r.to}${label ? ` : ${label}` : ''}`
+      return `${r.from} -- ${r.to}${label ? ` : ${label}` : ''}`
     }),
   ]
 }

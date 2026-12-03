@@ -19,6 +19,7 @@ import {
   interactionOfView,
   interactionProblem,
   keptInteraction,
+  mermaidSequenceFormat,
   moveLifeline,
   moveMessage,
   parseWorkspace,
@@ -273,5 +274,77 @@ describe('a sequence diagram on a view (J107)', () => {
 
   it('starts empty', () => {
     expect(emptyInteraction()).toEqual({ lifelines: [], fragments: [] })
+  })
+})
+
+describe('another tool\'s sequence diagram imported (J107, #42)', () => {
+  const SIGN_IN = ['sequenceDiagram', '  title Sign in', '  Customer->>Auth: login()', '  Auth-->>Customer: token'].join('\n')
+  const imported = (ws: Workspace, view: string, text = SIGN_IN) => applyEvent(ws, { type: 'diagramImported', view, diagram: mermaidSequenceFormat.parse(text) })
+
+  it('on a view that is no sequence diagram makes a sequence diagram of its own, named after the file, the boxes of the same names its lifelines', () => {
+    const ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'person', 'Customer')
+    const after = imported(ws, ROOT_VIEW_ID)
+    expect(after.views).toHaveLength(2)
+    const made = after.views.at(-1)!
+    expect(made).toMatchObject({ name: 'Sign in', notation: 'umlSequence' })
+    expect(made.scope).toBeUndefined()
+    const interaction = interactionOfView(after, made.id)!
+    const customer = after.model.objects.find((o) => o.name === 'Customer')!
+    const auth = after.model.objects.find((o) => o.name === 'Auth')!
+    expect(after.model.objects).toHaveLength(2)
+    expect(interaction.lifelines.map((l) => l.object)).toEqual([customer.id, auth.id])
+    expect(interactionMessages(interaction).map((m) => [m.kind, m.from, m.to, m.text])).toEqual([
+      ['sync', customer.id, auth.id, 'login()'],
+      ['reply', auth.id, customer.id, 'token'],
+    ])
+    // The view it was imported on stays as it was.
+    expect(Object.keys(after.views[0]!.positions)).toEqual([customer.id])
+    expect(() => validateWorkspace(after)).not.toThrow()
+    expect(describeEvent(ws, { type: 'diagramImported', view: ROOT_VIEW_ID, diagram: mermaidSequenceFormat.parse(SIGN_IN) })).toBe('Imported the sequence diagram "Sign in"')
+  })
+
+  it('names one without a title "Sequence diagram", and one written as a frame by its name', () => {
+    const untitled = imported(emptyWorkspace(), ROOT_VIEW_ID, 'sequenceDiagram\n  A->>B: go')
+    expect(untitled.views.at(-1)).toMatchObject({ name: 'Sequence diagram', notation: 'umlSequence' })
+    const framed = imported(emptyWorkspace(), ROOT_VIEW_ID, 'sequenceDiagram\n  title sd Checkout\n  A->>B: go')
+    expect(framed.views.at(-1)!.name).toBe('Checkout')
+  })
+
+  it('makes one beside a communication diagram, a timing diagram, a flow and the view inside a box too; into a sequence diagram it goes', () => {
+    const { ws, view } = shopping()
+    const interaction = ws.views.find((v) => v.id === view)!.interaction!
+    const links = applyEvent(ws, { type: 'viewAdded', view, name: 'Links', copy: false, interaction })
+    const linksView = links.views.at(-1)!.id
+    const fromLinks = imported(links, linksView)
+    expect(fromLinks.views).toHaveLength(links.views.length + 1)
+    expect(fromLinks.views.at(-1)).toMatchObject({ name: 'Sign in', notation: 'umlSequence' })
+    expect(texts(interactionOfView(fromLinks, linksView)!)).toEqual(['placeOrder()', 'new', 'confirmed', 'refused'])
+    // Into the sequence diagram that is open, as before.
+    const into = imported(ws, view)
+    expect(into.views).toHaveLength(ws.views.length)
+    expect(texts(interactionOfView(into, view)!)).toEqual(['placeOrder()', 'new', 'confirmed', 'refused', 'login()', 'token'])
+    // Inside a box, opened by the import as by any edit: a view of that box.
+    const inside = imported(ws, 'inside-Shop')
+    expect(inside.views.some((v) => v.id === 'inside-Shop')).toBe(true)
+    expect(inside.views.at(-1)).toMatchObject({ name: 'Sign in', scope: 'Shop', notation: 'umlSequence' })
+  })
+
+  it('refuses a file of no interaction there and anything it cannot read, leaving the workspace as it was', () => {
+    const ws = emptyWorkspace()
+    const broken = { ...mermaidSequenceFormat.parse(SIGN_IN), elements: [] }
+    expect(applyEvent(ws, { type: 'diagramImported', view: ROOT_VIEW_ID, diagram: broken })).toBe(ws)
+    expect(applyEvent(ws, { type: 'diagramImported', view: 'nothing', diagram: mermaidSequenceFormat.parse(SIGN_IN) })).toBe(ws)
+  })
+
+  it('stays a workspace the editor can load, whatever view it is imported on', () => {
+    const { ws } = shopping()
+    fc.assert(
+      fc.property(fc.constantFrom(...ws.views.map((v) => v.id)), fc.integer({ min: 1, max: 3 }), (view, times) => {
+        let now = ws
+        for (let at = 0; at < times; at++) now = imported(now, view)
+        validateWorkspace(now)
+        expect(parseWorkspace(serializeWorkspace(now))).toEqual(now)
+      }),
+    )
   })
 })

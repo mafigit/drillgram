@@ -1,10 +1,11 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
-import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
+import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramLayout, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, ReferredInteraction, Relationship, TableColumn } from './model'
 import { copyUml, isViewNotation, notationInside, opensOntoInteraction, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
 import { interactionViewOf } from '../uml/interactionOverviewEvents'
+import { inlineMessageLines, isInteractionNode, viewOfInteraction } from '../uml/interactionOverview'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
-import { interactionByIds } from '../uml/interaction'
+import { combinedFragments, interactionByIds } from '../uml/interaction'
 import { communicationLines, isCommunicationView } from '../uml/communication'
 import { interactionNotation } from '../uml/interactionViews'
 import type { InteractionNotation } from '../uml/interactionViews'
@@ -15,7 +16,7 @@ import { transitionLabel, vertexSize } from '../uml/state'
 import { controlNodeSize } from '../uml/activity'
 import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
-import { isPort, portSize } from '../uml/component'
+import { PORT_SIZE, isPort, nextPortPlace, portPlace, portSize } from '../uml/component'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
 import { validateDecisions } from './decisions'
@@ -299,6 +300,124 @@ export function sticksOn(card: ModelObject | undefined, on: ModelObject | undefi
   if (!card || !on || card === on) return false
   if (isStickyNote(card)) return !isStickyNote(on)
   return isPort(card) && card.parent === on.id
+}
+
+// The ports of a box on the views (J109). A port is a point of its box's border: it is on every
+// view its box is on, as a card stuck on the box's border, and on the view inside its box on the
+// border of the frame (UML's composite structure draws a component's ports there), where it is
+// stuck on no card. Where its box is not, it is not either. `withPorts` keeps a view so; the event
+// chain runs it on every view after every change (`keptPorts`), and opening a view (`syncView`).
+
+/** Whether a card is a port of the box the view is inside: it stands on that view's frame. */
+function onFrame(view: View, object: ModelObject | undefined): boolean {
+  return view.scope !== undefined && isPort(object) && object!.parent === view.scope
+}
+
+/** The ports on the frame of the view inside their box, in the model's order; none on a view of no box. */
+export function framePorts(ws: Workspace, viewId: string): string[] {
+  const view = findView(ws, viewId)
+  if (!view) return []
+  return ws.model.objects.filter((object) => onFrame(view, object) && isPlaced(view, object.id)).map((object) => object.id)
+}
+
+/**
+ * The frame of the box a view is inside, as the model knows it: around the cards that box holds
+ * but the ports on the frame, with `FRAME`'s room; while it holds none, where the first card goes.
+ * The editor's frame reaches around the lines between them too. `undefined` on a view of no box.
+ */
+export function frameOfView(ws: Workspace, viewId: string): (Point & Size) | undefined {
+  const view = findView(ws, viewId)
+  return view?.scope === undefined ? undefined : frameOf(ws, view)
+}
+
+function frameOf(ws: Workspace, view: View, changed: Readonly<Record<string, Point & Partial<Size>>> = {}): Point & Size {
+  const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
+  const own = Object.keys(view.positions).filter((id) => holds(ws, view, id) && !onFrame(view, objects.get(id))).map((id) => cardBox(view, id, changed))
+  const cards = own.length > 0 ? own : [{ x: 40, y: 40, ...CARD }]
+  const x = Math.min(...cards.map((card) => card.x)) - FRAME.side
+  const y = Math.min(...cards.map((card) => card.y)) - FRAME.top
+  const right = Math.max(...cards.map((card) => card.x + card.width)) + FRAME.side
+  const bottom = Math.max(...cards.map((card) => card.y + card.height)) + FRAME.bottom
+  return { x, y, width: right - x, height: bottom - y }
+}
+
+/**
+ * Where a port that comes onto a view is wanted on its box there (`box`, a card or the frame):
+ * where it is on its box on another view, as a part of the box's width and height. `undefined`
+ * when no view shows it stuck on its box.
+ */
+function portElsewhere(ws: Workspace, portId: string, ownerId: string, box: Point & Size, size: Size): Point | undefined {
+  const other = ws.views.find((v) => v.attached?.[portId] === ownerId && isPlaced(v, portId) && isPlaced(v, ownerId))
+  if (!other) return undefined
+  const [port, owner] = [{ ...other.positions[portId]!, ...cardSize(other, portId) }, { ...other.positions[ownerId]!, ...cardSize(other, ownerId) }]
+  const across = (port.x + port.width / 2 - owner.x) / owner.width
+  const down = (port.y + port.height / 2 - owner.y) / owner.height
+  return { x: box.x + across * box.width - size.width / 2, y: box.y + down * box.height - size.height / 2 }
+}
+
+/**
+ * A view with the ports of its boxes where they belong (J109): each port of a box that stands on
+ * it as a card stuck on that box's border (`portPlace`), each port of the box the view is inside on
+ * its frame. One that is not there yet comes: where `wanted` says (a file's layout), else where it
+ * is on its box on another view, else at the next step of the border (`nextPortPlace`); one the
+ * view leaves off (J94) stays off. A port whose box is on neither goes, with its connections. No
+ * port comes onto a flow or a view of an interaction. The same view when nothing changes.
+ */
+export function withPorts(ws: Workspace, view: View, wanted: (id: string) => Point | undefined = () => undefined): View {
+  if (view.flow || view.interaction !== undefined) return view
+  const ports = ws.model.objects.filter((object) => isPort(object) && object.parent !== undefined)
+  if (ports.length === 0) return view
+  let shown = view
+  const arrive = (port: ModelObject, box: Point & Size, index: number) => {
+    const size = ownSize(port) ?? PORT_SIZE
+    const at = wanted(port.id) ?? portElsewhere(ws, port.id, port.parent!, box, size) ?? nextPortPlace(box, size, index)
+    shown = place(shown, port.id, portPlace(box, size, at), size)
+  }
+  const coming = (port: ModelObject) => !isPlaced(shown, port.id) && !shown.leftOff?.includes(port.id)
+  // On the cards of their boxes first: a port of a part counts to the frame around that part.
+  const stuck = new Map<string, number>()
+  for (const [id, on] of Object.entries(view.attached ?? {})) if (isPort(ws.model.objects.find((o) => o.id === id))) stuck.set(on, (stuck.get(on) ?? 0) + 1)
+  let attached = shown.attached
+  for (const port of ports) {
+    const owner = port.parent!
+    if (!isPlaced(shown, owner)) continue
+    const box = { ...shown.positions[owner]!, ...cardSize(shown, owner) }
+    if (coming(port)) {
+      arrive(port, box, stuck.get(owner) ?? 0)
+      stuck.set(owner, (stuck.get(owner) ?? 0) + 1)
+    }
+    if (!isPlaced(shown, port.id)) continue
+    if (attached?.[port.id] !== owner) attached = { ...attached, [port.id]: owner }
+    const at = shown.positions[port.id]!
+    const kept = portPlace(box, cardSize(shown, port.id), at)
+    if (kept.x !== at.x || kept.y !== at.y) shown = { ...shown, positions: { ...shown.positions, [port.id]: kept } }
+  }
+  if (attached !== shown.attached) shown = { ...shown, ...(attached && { attached }) }
+  // Then on the frame, around the cards now.
+  const own = ports.filter((port) => port.parent === view.scope)
+  if (own.length > 0) {
+    const frame = frameOf(ws, shown)
+    let index = own.filter((port) => isPlaced(shown, port.id)).length
+    for (const port of own) {
+      if (coming(port)) arrive(port, frame, index++)
+      if (!isPlaced(shown, port.id)) continue
+      const at = shown.positions[port.id]!
+      const kept = portPlace(frame, cardSize(shown, port.id), at)
+      if (kept.x !== at.x || kept.y !== at.y) shown = { ...shown, positions: { ...shown.positions, [port.id]: kept } }
+    }
+  }
+  // A port whose box is not here: it goes.
+  const gone = new Set(ports.filter((port) => isPlaced(shown, port.id) && !isPlaced(shown, port.parent!) && port.parent !== view.scope).map((port) => port.id))
+  if (gone.size > 0) {
+    const kept = new Set(shown.connections.filter((id) => {
+      const c = ws.model.connections.find((connection) => connection.id === id)
+      return c !== undefined && !gone.has(c.from) && !gone.has(c.to)
+    }))
+    const { attached: was, ...rest } = withoutCards(shown, gone, kept)
+    const left = Object.entries(was ?? {}).filter(([id]) => !gone.has(id))
+    shown = withAttached(rest, Object.fromEntries(left))
+  }
+  return shown
 }
 
 /** The Overview: the view every workspace starts with. (Its id is from when it was C4's landscape.) */
@@ -752,7 +871,8 @@ export function placeableObjects(ws: Workspace, viewId: string): ModelObject[] {
   const view = findView(ws, viewId)
   if (!view) return []
   const deployable = (o: ModelObject) => isPlaced(view, o.id) && !view.deployed?.includes(o.id) && deploys(ws, view, o.id)
-  return ws.model.objects.filter((o) => (!isPlaced(view, o.id) && canShow(ws, view, o)) || deployable(o))
+  // A port comes with its box (J109), never by itself.
+  return ws.model.objects.filter((o) => (!isPlaced(view, o.id) && canShow(ws, view, o) && !(isPort(o) && o.parent !== undefined)) || deployable(o))
 }
 
 /** The boxes an object stands inside, the outermost first; none for an object of the Overview. */
@@ -1098,12 +1218,24 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
 export function removeConnections(ws: Workspace, connectionIds: readonly string[]): Workspace {
   const gone = new Set(ws.model.connections.filter((c) => connectionIds.includes(c.id)).map((c) => c.id))
   if (gone.size === 0) return ws
-  return keptSteps({
-    model: { ...ws.model, connections: ws.model.connections.filter((c) => !gone.has(c.id)) },
-    views: ws.views.map((v) =>
-      v.connections.some((id) => gone.has(id)) ? { ...v, connections: v.connections.filter((id) => !gone.has(id)) } : v,
-    ),
-  })
+  return withoutOrphanedConstraints(
+    keptSteps({
+      model: { ...ws.model, connections: ws.model.connections.filter((c) => !gone.has(c.id)) },
+      views: ws.views.map((v) =>
+        v.connections.some((id) => gone.has(id)) ? { ...v, connections: v.connections.filter((id) => !gone.has(id)) } : v,
+      ),
+    }),
+  )
+}
+
+/**
+ * Without the constraints on connections that are gone (#42): a constraint goes with what it
+ * constrains, a connection's as a box's goes with its box.
+ */
+function withoutOrphanedConstraints(ws: Workspace): Workspace {
+  const connections = new Set(ws.model.connections.map((c) => c.id))
+  const orphans = ws.model.objects.filter((o) => o.uml?.metaclass === 'Constraint' && o.uml.connection !== undefined && !connections.has(o.uml.connection)).map((o) => o.id)
+  return orphans.length === 0 ? ws : removeObjects(ws, orphans)
 }
 
 /**
@@ -1139,7 +1271,7 @@ export function removeObjects(ws: Workspace, objectIds: readonly string[]): Work
   const views = ws.views
     .filter((v) => (v.scope === undefined || !gone.has(v.scope)) && (v.context === undefined || !gone.has(v.context)))
     .map((v) => withoutCards(v, gone, kept))
-  return keptSteps(keptAttached({ model: { objects: ws.model.objects.filter((o) => !gone.has(o.id)), connections }, views }))
+  return withoutOrphanedConstraints(keptSteps(keptAttached({ model: { objects: ws.model.objects.filter((o) => !gone.has(o.id)), connections }, views })))
 }
 
 /** A view without some cards: their places, sizes and places in frames, and with the connections of `kept` only. */
@@ -1184,10 +1316,12 @@ export function removeCards(ws: Workspace, viewId: string, objectIds: readonly s
   // The first Overview shows every box that stands in no other, also before it was opened again.
   const elsewhere = (id: string) =>
     view.scope === undefined || ws.views.some((v) => v !== view && v.scope === view.scope && isPlaced(v, id))
+  // A port is a point of its box's border, on every view its box is on (J109): it is deleted.
+  const isBordering = (id: string) => isPort(objectOf(id)) && (isPlaced(view, objectOf(id)!.parent ?? '') || objectOf(id)!.parent === view.scope)
   const deleted = cards.filter((id) =>
     isInfrastructureNode(objectOf(id))
       ? !ws.views.some((v) => v !== view && isPlaced(v, id))
-      : objectOf(id)?.parent === view.scope && (view.name === undefined || !elsewhere(id)),
+      : isBordering(id) || (objectOf(id)?.parent === view.scope && (view.name === undefined || !elsewhere(id))),
   )
   const pruned = removeObjects(ws, deleted)
   const left = findView(pruned, viewId)
@@ -1623,7 +1757,8 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
       // deployment node comes around a structure diagram; around a deployment node's diagram the
       // node an infrastructure node stands in stands for it (J83).
       if (deployment ? !reachesCard(ws, other, shown) : upTo.some((o) => isInfrastructureNode(o) || isDeploymentNode(o))) continue
-      const standing = upTo.find((object) => isPlaced(view, object.id))
+      // A port stands for nothing: it is on its box, the card that stands there (J109).
+      const standing = upTo.find((object) => isPlaced(view, object.id) && !isPort(object))
       // A card the view leaves off, not shown for brevity, it never brings again (J94).
       if (!standing && view.leftOff?.includes(shown)) continue
       wanted.add(standing?.id ?? shown)
@@ -1641,7 +1776,8 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
   const cleaned = stale.size > 0 ? withoutCards(view, stale, kept) : view
   if (above.length === 0 && below.length === 0) return { ...ws, views: replaceView(ws, cleaned) }
   // The cards of the object itself; with none yet, the place the first one will take.
-  const own = Object.keys(view.positions).filter(inside)
+  // The ports on the frame stand on it, not in it (J109).
+  const own = Object.keys(view.positions).filter((id) => inside(id) && !onFrame(view, ws.model.objects.find((o) => o.id === id)))
   const boxes = own.length > 0 ? own.map((id) => ({ ...view.positions[id]!, ...cardSize(view, id) })) : [{ ...gridSlot(0), ...CARD }]
   const left = Math.min(...boxes.map((box) => box.x))
   const top = Math.min(...boxes.map((box) => box.y)) - FRAME.top - FRAME.gap - CARD.height
@@ -1912,7 +2048,7 @@ export function setViewEnclosing(ws: Workspace, viewId: string, shown: boolean |
  * while it has none) and the cards it holds, with `ENCLOSING_FRAME` beyond them.
  */
 function enclosingFrame(ws: Workspace, view: View, members: readonly string[], changed: Readonly<Record<string, Point & Partial<Size>>>): Point & Size {
-  const own = Object.keys(view.positions).filter((id) => view.attached?.[id] === undefined && holds(ws, view, id)).map((id) => cardBox(view, id, changed))
+  const own = Object.keys(view.positions).filter((id) => view.attached?.[id] === undefined && holds(ws, view, id) && !onFrame(view, ws.model.objects.find((o) => o.id === id))).map((id) => cardBox(view, id, changed))
   const cards = own.length > 0 ? own : [{ x: 40, y: 40, ...CARD }]
   const frame = {
     x: Math.min(...cards.map((b) => b.x)) - FRAME.side,
@@ -2261,6 +2397,8 @@ export function syncView(ws: Workspace, viewId: string): Workspace {
   } else {
     synced = findView(withNeighbours(ws, view), view.id) ?? view
   }
+  // The ports of its boxes come with them, and those of the box it is inside onto its frame (J109).
+  synced = withPorts(ws, synced)
   const own = (id: string) => view.scope === undefined || holds(ws, view, id)
   const shown = new Set(synced.connections)
   const missing = ws.model.connections.filter(
@@ -2611,10 +2749,11 @@ export function viewToDiagram(ws: Workspace, viewId: string): Diagram {
  * diagram) that object is the boundary around its parts; a connector that stands for connections
  * of objects inside its cards is written as those connections, between the cards; the object's
  * own connections run to the boundary, unless one to a card inside says it more exactly. Icons
- * and the places of the cards are left out. Ids are made unique also without regard to case, as
- * D2 reads them.
+ * and the places of the cards are left out, unless the editor gives what it draws (`drawn`, #42: by the
+ * ids of the workspace): then they are the diagram's `layout`, by its ids. Ids are made unique also
+ * without regard to case, as D2 reads them.
  */
-export function diagramOfView(ws: Workspace, viewId: string): Diagram {
+export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayout): Diagram {
   const view = findView(ws, viewId)
   if (!view) throw new DiagramFormatError(`Unknown view: ${viewId}`)
   const placed = ws.model.objects.filter((o) => isPlaced(view, o.id))
@@ -2638,11 +2777,18 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
 
   // A card stuck on another (a sticky note, a port: J109) says on which.
   const stuck = (id: string) => view.attached?.[id]
-  const element = ({ parent: _parent, icons: _icons, sources: _sources, ...rest }: ModelObject): DiagramElement => ({
-    ...rest,
-    id: idOf(rest.id),
-    ...(stuck(rest.id) !== undefined && { attachedTo: idOf(stuck(rest.id)!) }),
-  })
+  // A constraint on a connection (#42) is named by its relationship there, not by its id.
+  const element = ({ parent: _parent, icons: _icons, sources: _sources, ...rest }: ModelObject): DiagramElement => {
+    const { connection: _connection, ...uml } = rest.uml ?? { metaclass: 'Class' }
+    return {
+      ...rest,
+      id: idOf(rest.id),
+      ...(rest.uml?.connection !== undefined && { uml }),
+      ...(stuck(rest.id) !== undefined && { attachedTo: idOf(stuck(rest.id)!) }),
+    }
+  }
+  /** The constraints on a connection that stand on the view, by their ids in the diagram. */
+  const constraintsOf = (connection: string) => placed.filter((o) => o.uml?.metaclass === 'Constraint' && o.uml.connection === connection).map((o) => idOf(o.id))
   const members = boundaryKind ? placed.filter((o) => isInside(o.id)) : []
   const aroundMembers = around ? placed.filter((o) => around.members.includes(o.id)) : []
   // The members stand together, where the first of them is: those of the boundary around first,
@@ -2656,7 +2802,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
 
   const relationships: Relationship[] = []
   const seen = new Set<string>()
-  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle; uml?: UmlConnection }) => {
+  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle; uml?: UmlConnection; constraints?: string[] }) => {
     const relationship: Relationship = {
       from,
       to,
@@ -2665,6 +2811,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
       ...(connection.colour !== undefined && { colour: connection.colour }),
       ...(connection.line !== undefined && { line: connection.line }),
       ...(connection.uml !== undefined && { uml: connection.uml }),
+      ...(connection.constraints !== undefined && connection.constraints.length > 0 && { constraints: connection.constraints }),
     }
     const key = JSON.stringify(relationship)
     if (seen.has(key)) return
@@ -2672,7 +2819,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     relationships.push(relationship)
   }
   const shown = new Set(view.connections)
-  for (const c of ws.model.connections) if (shown.has(c.id)) add(c.from, c.to, c)
+  for (const c of ws.model.connections) if (shown.has(c.id)) add(c.from, c.to, { ...c, constraints: constraintsOf(c.id) })
   // One level up a line says its one connection, or how many it stands for (`liftedLabel`).
   for (const lifted of liftedConnections(ws, viewId)) add(lifted.from, lifted.to, liftedLabel(lifted))
   // A flow draws its numbered steps, and nothing else (J13).
@@ -2725,6 +2872,10 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     // A sequence diagram (J107): its interaction, by the elements' ids. A communication diagram
     // (J112) gives its boxes and numbered lines, as a flow does.
     ...(view.interaction !== undefined && !isCommunicationView(view) && ws.interactions?.[view.interaction] && { interaction: interactionByIds(ws.interactions[view.interaction]!, idOf) }),
+    // An interaction overview (J116): the lines each inline interaction's frame shows, for PlantUML.
+    ...withInlineMessages(ws, placed, idOf),
+    // The interactions its nodes and refs name, whole (#42), for XMI.
+    ...withReferred(ws, view, placed, idOf),
     ...(frames.length > 0 && { frames }),
     // The profiles it shows or whose stereotypes its boxes have (UML 15/15), for XMI.
     ...withProfiles(profilesShown(ws, [...(scope ? [scope.id] : []), ...placed.map((o) => o.id)], idOf)),
@@ -2740,6 +2891,19 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
         ...(around.box.uml && { uml: around.box.uml }),
       },
     }),
+    ...(drawn && { layout: layoutByIds(drawn, idOf) }),
+  }
+}
+
+/** What the editor draws (#42), by the ids of the workspace, given by the ids of the diagram (`diagramOfView`). */
+function layoutByIds(drawn: DiagramLayout, idOf: (id: string) => string): DiagramLayout {
+  const byIds = <T>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).map(([id, value]) => [idOf(id), value]))
+  return {
+    boxes: byIds(drawn.boxes),
+    lines: drawn.lines.map((line) => ({ ...line, from: idOf(line.from), to: idOf(line.to) })),
+    ...(drawn.lifelines && { lifelines: byIds(drawn.lifelines) }),
+    ...(drawn.messages && { messages: drawn.messages }),
+    ...(drawn.fragments && { fragments: drawn.fragments }),
   }
 }
 
@@ -2991,7 +3155,9 @@ export function importDiagram(
   // Every element its id first: one may stand inside one that comes after it.
   for (const element of diagram.elements) ids.set(element.id, fresh(element.name.trim() || element.id))
   for (const element of diagram.elements) {
-    const parent = element.inside !== undefined ? ids.get(element.inside) : members.has(element.id) ? frame : outside
+    // A port stuck on a box of the file is a part of that box (J109), and stands on it.
+    const stuck = element.uml?.metaclass === 'Port' && element.attachedTo !== undefined ? ids.get(element.attachedTo) : undefined
+    const parent = element.inside !== undefined ? ids.get(element.inside) : (stuck ?? (members.has(element.id) ? frame : outside))
     const id = ids.get(element.id)!
     objects.push({
       id,
@@ -3009,13 +3175,16 @@ export function importDiagram(
   }
   let next = ws.model.connections.length + 1
   const usedConnections = new Set(ws.model.connections.map((c) => c.id))
-  const connections: Connection[] = diagram.relationships.flatMap((r) => {
+  /** The connection made of each relationship, by its place in the file. */
+  const connectionAt = new Map<number, string>()
+  const connections: Connection[] = diagram.relationships.flatMap((r, at) => {
     const [from, to] = [ids.get(r.from)!, ids.get(r.to)!]
     // A card connected with itself is kept only where the file says so (J105), not where two ends fell together.
     if (from === to && r.from !== r.to) return []
     while (usedConnections.has(`c${next}`)) next++
     const id = `c${next++}`
     usedConnections.add(id)
+    connectionAt.set(at, id)
     return [
       {
         id,
@@ -3030,12 +3199,22 @@ export function importDiagram(
     ]
   })
 
+  // A constraint on a relationship (#42) names the connection made of it.
+  const constrained = new Map<string, string>()
+  diagram.relationships.forEach((r, at) => {
+    const made = connectionAt.get(at)
+    for (const note of r.constraints ?? []) if (made !== undefined && ids.has(note)) constrained.set(ids.get(note)!, made)
+  })
+  const placedObjects = objects.map((object) => {
+    const on = constrained.get(object.id)
+    return on !== undefined && object.uml?.metaclass === 'Constraint' ? { ...object, uml: { ...object.uml, connection: on } } : object
+  })
   let result: Workspace = {
-    model: { objects: [...ws.model.objects, ...objects], connections: [...ws.model.connections, ...connections] },
+    model: { objects: [...ws.model.objects, ...placedObjects], connections: [...ws.model.connections, ...connections] },
     views: ws.views,
   }
   const byNew = new Map([...ids].map(([file, id]) => [id, file]))
-  /** Each sticky note of the file stuck on a card, to that card, by their new ids. A port (J109) lands loose. */
+  /** Each sticky note of the file stuck on a card, to that card, by their new ids. A port (J109) is its box's part, placed by `withPorts`. */
   const stuckOn = new Map(
     diagram.elements.flatMap((element) => (element.attachedTo === undefined || element.shape !== 'stickyNote' ? [] : [[ids.get(element.id)!, ids.get(element.attachedTo)!] as const])),
   )
@@ -3056,6 +3235,8 @@ export function importDiagram(
       const at = wanted(object.id) ?? { x: card.x + card.width - STICKY_NOTE.width / 2, y: card.y - STICKY_NOTE.height / 2 }
       shown = withAttached(place(shown, object.id, at, STICKY_NOTE), { ...shown.attached, [object.id]: on })
     }
+    // A port on its box's border where the file has it, or on the frame (J109).
+    shown = withPorts(result, shown, wanted)
     // A flow shows no connection of the model (J13).
     const added = connections
       .filter((c) => !shown.flow && isPlaced(shown, c.from) && isPlaced(shown, c.to))
@@ -3677,3 +3858,53 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 /** A diagram's profiles (UML 15/15), when it has any. */
 const withProfiles = (profiles: Diagram['profiles'] & object) => (profiles.length > 0 ? { profiles } : {})
+
+/** The lines of each inline interaction among the boxes (J116, #42), by their ids in the diagram; nothing without one that has lines. */
+function withInlineMessages(ws: Workspace, boxes: readonly ModelObject[], idOf: (id: string) => string): Pick<Diagram, 'inlineMessages'> {
+  const nameOf = (id: string) => ws.model.objects.find((o) => o.id === id)?.name ?? id
+  const named = (id: string | undefined) => (id !== undefined && ws.interactions && Object.hasOwn(ws.interactions, id) ? ws.interactions[id] : undefined)
+  const lines = boxes.flatMap((box) => {
+    if (box.uml?.metaclass !== 'Interaction') return []
+    const said = inlineMessageLines(named(box.uml.interaction), nameOf)
+    return said.length > 0 ? [[idOf(box.id), said] as const] : []
+  })
+  return lines.length > 0 ? { inlineMessages: Object.fromEntries(lines) } : {}
+}
+
+/**
+ * The interactions the boxes of a view (an overview's nodes, J116) and the refs of the interaction
+ * it draws name, and those their refs name in turn, each whole by its id (#42): named as the view
+ * that draws it as a sequence diagram (else any view of it, else as it is first named), the boxes
+ * of its lifelines by their ids in the diagram. One that is not there, or holds nothing, is left out.
+ */
+function withReferred(ws: Workspace, view: View, boxes: readonly ModelObject[], idOf: (id: string) => string): Pick<Diagram, 'referred'> {
+  const all = ws.interactions ?? {}
+  const there = (id: string) => (Object.hasOwn(all, id) ? all[id] : undefined)
+  const firstNamed = new Map<string, string>()
+  const name = (id: string, by: string) => {
+    if (!firstNamed.has(id)) firstNamed.set(id, by)
+  }
+  const refsOf = (interaction: Interaction) => {
+    for (const fragment of combinedFragments(interaction)) if (fragment.operator === 'ref' && fragment.interaction !== undefined) name(fragment.interaction, fragment.text ?? fragment.interaction)
+  }
+  for (const box of boxes) if (isInteractionNode(box.uml?.metaclass) && box.uml?.interaction !== undefined) name(box.uml.interaction, box.name)
+  const own = view.interaction !== undefined && !isCommunicationView(view) ? there(view.interaction) : undefined
+  if (own) refsOf(own)
+  const referred: Record<string, ReferredInteraction> = {}
+  // Those named in turn are named after the first ones, and taken up as they come.
+  for (const [id, by] of firstNamed) {
+    const interaction = there(id)
+    if (!interaction || (interaction.lifelines.length === 0 && interaction.fragments.length === 0)) continue
+    refsOf(interaction)
+    const drawn = ws.views.find((v) => v.id === viewOfInteraction(ws, id, 'umlSequence')) ?? ws.views.find((v) => v.interaction === id)
+    referred[id] = {
+      name: drawn?.name ?? by,
+      boxes: interaction.lifelines.map(({ object }) => {
+        const box = ws.model.objects.find((o) => o.id === object)
+        return { id: idOf(object), kind: box?.kind ?? 'box', name: box?.name ?? object }
+      }),
+      interaction: interactionByIds(interaction, idOf),
+    }
+  }
+  return Object.keys(referred).length > 0 ? { referred } : {}
+}

@@ -8,10 +8,12 @@ import {
   addObject,
   applyEvent,
   describeEvent,
+  diagramOfView,
   drillDown,
   editFragment,
   elementHas,
   emptyWorkspace,
+  inlineMessageLines,
   interactionProblem,
   interactionViewOf,
   notationInside,
@@ -29,6 +31,9 @@ import {
 } from '../../index'
 import { xmiProblems } from '../testing/xmiSchema'
 import type { Diagram, DiagramElement, Interaction, Relationship, UmlConnection, Workspace, WorkspaceEvent } from '../../index'
+import { OVERVIEW_CALLED } from '../testing/xmiDiagrams'
+// Reading XMI is an entry of its own (J72): importing it puts the reader in place for `xmiFormat.parse`.
+import '../../xmiReadEntry'
 
 // A UML interaction overview (UML 14/15, J116): an activity whose nodes are interaction uses and
 // inline interactions, each naming an interaction of the workspace by its id. Opening one opens a
@@ -240,6 +245,26 @@ stop
 @enduml
 `)
   })
+
+  it('writes an inline interaction\'s messages in its step, a line each under its name (#42)', () => {
+    const inline: Diagram = { ...ORDER, inlineMessages: { Refund: ['Shop → Customer: refund()', 'Customer → Shop: thanks; bye'] } }
+    expect(plantumlFormat.serialize(inline)).toContain('  :sd Refund\\nShop → Customer: refund()\\nCustomer → Shop: thanks, bye;\n')
+    // An interaction use is drawn elsewhere: its messages are not in its step.
+    expect(plantumlFormat.serialize({ ...ORDER, inlineMessages: { Checkout: ['A → B: x'] } })).toContain('  :ref Checkout;\n')
+  })
+
+  it('gives the writers each inline interaction\'s messages, by the id of its node, as its frame shows them (#42)', () => {
+    const { ws, refund, process } = overview()
+    const inline = applyEvent(ws, { type: 'objectAdded', view: process, kind: 'box', name: 'Refund inline', details: { uml: { metaclass: 'Interaction', interaction: refund } } })
+    const node = boxNamed(inline, 'Refund inline').id
+    const diagram = diagramOfView(inline, process)
+    expect(diagram.inlineMessages).toEqual({ [node]: ['Shop → Customer: refund()'] })
+    const nameOf = (id: string) => inline.model.objects.find((o) => o.id === id)!.name
+    expect(inlineMessageLines(inline.interactions![refund], nameOf)).toEqual(['Shop → Customer: refund()'])
+    expect(inlineMessageLines(undefined, nameOf)).toEqual([])
+    // An overview without one gives none.
+    expect(diagramOfView(ws, process)).not.toHaveProperty('inlineMessages')
+  })
 })
 
 describe('an interaction overview in XMI (J116)', () => {
@@ -248,5 +273,74 @@ describe('an interaction overview in XMI (J116)', () => {
     const xmi = xmiFormat.serialize(diagram)
     expect(xmiProblems(xmi)).toEqual([])
     expect(xmi).toMatch(/<drillgram [^>]*metaclass="InteractionUse"[^>]*interaction="interaction-2"/)
+  })
+})
+
+describe('the interactions an overview names, written and brought in whole (#42)', () => {
+  it('gives the writers each interaction a node or a ref names, whole, by its id: its name, the boxes of its lifelines, what happens in it', () => {
+    const { ws, refund, process } = overview()
+    const diagram = diagramOfView(ws, process)
+    const shop = boxNamed(ws, 'Shop').id
+    const customer = boxNamed(ws, 'Customer').id
+    expect(diagram.referred).toEqual({
+      [refund]: {
+        name: 'Refund',
+        boxes: [
+          { id: customer, kind: 'person', name: 'Customer' },
+          { id: shop, kind: 'softwareSystem', name: 'Shop' },
+        ],
+        interaction: { lifelines: [{ object: customer }, { object: shop }], fragments: [{ id: 'm1', kind: 'async', from: shop, to: customer, text: 'refund()' }] },
+      },
+    })
+    // A ref names one the same way, and what that one refers to comes along: Checkout's ref names Refund.
+    const opened = applyEvent(ws, { type: 'interactionOpened', view: process, object: boxNamed(ws, 'Checkout').id, name: 'Checkout' })
+    const checkout = opened.views.at(-1)!
+    const withRef = applyEvent(
+      applyEvent(opened, { type: 'objectPlaced', view: checkout.id, object: shop }),
+      { type: 'fragmentAdded', view: checkout.id, operator: 'ref', operands: [], text: 'Refund', interaction: refund },
+    )
+    expect(Object.keys(diagramOfView(withRef, checkout.id).referred ?? {})).toEqual([refund])
+    // One that names no interaction, or an empty one, gives none.
+    expect(diagramOfView(opened, process).referred).toEqual(diagramOfView(ws, process).referred)
+  })
+
+  it('brings in an overview read from a file with each interaction it names as a sequence diagram beside it, its nodes naming them', () => {
+    let ws = applyEvent(emptyWorkspace(), { type: 'viewAdded', view: ROOT_VIEW_ID, name: 'Process', copy: false })
+    const process = ws.views.at(-1)!.id
+    ws = applyEvent(ws, { type: 'diagramImported', view: process, diagram: OVERVIEW_CALLED })
+    const view = ws.views.find((v) => v.id === process)!
+    expect(view.notation).toBe('umlInteractionOverview')
+    const made = ws.views.filter((v) => v.interaction !== undefined)
+    expect(made.map((v) => [v.name, v.notation])).toEqual([
+      ['Checkout', 'umlSequence'],
+      ['Refund', 'umlSequence'],
+    ])
+    const [checkout, refund] = made.map((v) => v.interaction!)
+    expect(boxNamed(ws, 'Checkout').uml).toEqual({ metaclass: 'InteractionUse', interaction: checkout })
+    expect(boxNamed(ws, 'Refund').uml).toEqual({ metaclass: 'Interaction', interaction: refund })
+    // Each whole: its lifelines boxes of their names, its messages, its ref naming the other one, a timing diagram's parts.
+    const nameOf = (id: string) => ws.model.objects.find((o) => o.id === id)!.name
+    expect(inlineMessageLines(ws.interactions![checkout], nameOf)).toEqual(['Cart → Payments: pay()', 'Payments → Cart: paid'])
+    expect(ws.interactions![checkout]!.fragments.at(-1)).toMatchObject({ operator: 'ref', text: 'Refund', interaction: refund })
+    expect(ws.interactions![refund]).toMatchObject({ stateChanges: [{ state: 'Waiting' }], timeConstraints: [{ text: '{0..2}' }] })
+    expect(drillDown(ws, process, boxNamed(ws, 'Checkout').id)?.viewId).toBe(made[0]!.id)
+    expect(describeEvent(emptyWorkspace(), { type: 'diagramImported', view: ROOT_VIEW_ID, diagram: OVERVIEW_CALLED })).toBe('Imported 4 objects and 2 sequence diagrams')
+    expect(() => validateWorkspace(ws)).not.toThrow()
+    expect(parseWorkspace(serializeWorkspace(ws))).toEqual(ws)
+    // Written again, the overview names them whole.
+    expect(Object.values(diagramOfView(ws, process).referred ?? {}).map((one) => one.name)).toEqual(['Checkout', 'Refund'])
+  })
+
+  it('round-trips an overview through XMI into another workspace: the same nodes, flows and sequence diagrams', () => {
+    const { ws, process } = overview()
+    const text = xmiFormat.serialize(diagramOfView(ws, process))
+    let other = applyEvent(emptyWorkspace(), { type: 'viewAdded', view: ROOT_VIEW_ID, name: 'Copy', copy: false })
+    const copy = other.views.at(-1)!.id
+    other = applyEvent(other, { type: 'diagramImported', view: copy, diagram: xmiFormat.parse(text) })
+    expect(boxNamed(other, 'Refunding').uml?.metaclass).toBe('InteractionUse')
+    const refunding = other.views.find((v) => v.interaction === boxNamed(other, 'Refunding').uml?.interaction)!
+    expect(refunding).toMatchObject({ name: 'Refund', notation: 'umlSequence' })
+    expect(other.interactions![refunding.interaction!]!.fragments).toMatchObject([{ kind: 'async', text: 'refund()' }])
+    expect(() => validateWorkspace(other)).not.toThrow()
   })
 })

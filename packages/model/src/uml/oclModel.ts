@@ -1,6 +1,6 @@
 import type { Model, ModelObject } from '../diagram/workspace'
 import { isClassifier } from './model'
-import type { UmlAttribute, UmlOperation } from './model'
+import type { UmlAttribute, UmlEnd, UmlOperation } from './model'
 import { instanceSpecifications } from './instanceSpecifications'
 import type { InstanceSpecificationOf } from './instanceSpecifications'
 import { isUmlMetaclassName, specializes } from './profile'
@@ -64,7 +64,7 @@ function enumerationsOf(model: Pick<Model, 'objects'>): Map<string, readonly str
 }
 
 /** The names of a classifier and of those it specializes, by Generalization, however far up. */
-function generalNames(model: Pick<Model, 'objects' | 'connections'>, id: string | undefined): Set<string> {
+export function generalNames(model: Pick<Model, 'objects' | 'connections'>, id: string | undefined): Set<string> {
   const names = new Set<string>()
   const seen = new Set<string>()
   let level = id === undefined ? [] : [id]
@@ -234,6 +234,43 @@ export function elementWorld(model: Pick<Model, 'objects' | 'connections'>): { e
       id: box.id,
       property: (name) => (Object.hasOwn(properties, name) ? properties[name]!() : undefined),
       isKindOf: (type) => kindOf(box, type),
+    })
+  }
+  // The connections with UML data (#42): a constraint on one reads it as an instance of its
+  // metaclass, by UML's names: an association's `memberEnd` and `endType`, a relationship's
+  // `source` and `target`, a generalization's `general` and `specific`, any other's `client` and
+  // `supplier`.
+  const endOf = (box: string): OclValue => elements.get(box) ?? model.objects.find((o) => o.id === box)?.name ?? null
+  const end = (at: string, said: UmlEnd | undefined) =>
+    feature('Property', {
+      name: said?.role ?? null,
+      type: endOf(at),
+      multiplicity: said?.multiplicity ?? null,
+      ...bounds(said?.multiplicity),
+      aggregation: said?.aggregation ?? 'none',
+      isNavigable: said?.navigable === true,
+    })
+  for (const connection of model.connections) {
+    const uml = connection.uml
+    if (!uml) continue
+    const [from, to] = [endOf(connection.from), endOf(connection.to)]
+    const generalization = uml.metaclass === 'Generalization'
+    const properties: Record<string, () => OclValue> = {
+      name: () => connection.label ?? null,
+      memberEnd: () => new OclCollection('OrderedSet', [end(connection.from, uml.source), end(connection.to, uml.target)]),
+      endType: () => new OclCollection('Sequence', [from, to]),
+      relatedElement: () => new OclCollection('Set', unique([from, to])),
+      source: () => new OclCollection('Set', [from]),
+      target: () => new OclCollection('Set', [to]),
+      ...(generalization
+        ? { general: () => to, specific: () => from }
+        : { client: () => new OclCollection('Set', [from]), supplier: () => new OclCollection('Set', [to]) }),
+    }
+    elements.set(connection.id, {
+      type: uml.metaclass,
+      id: connection.id,
+      property: (name) => (Object.hasOwn(properties, name) ? properties[name]!() : undefined),
+      isKindOf: (type) => type === 'OclAny' || type === 'Element' || type === 'Relationship' || type === uml.metaclass,
     })
   }
   const world: OclWorld = {

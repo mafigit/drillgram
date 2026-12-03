@@ -6,7 +6,9 @@ import { tidyUmlElement } from './model'
 import { addMessage, combinedFragments, emptyInteraction, interactionMessages, isMessage, keptInteraction } from './interaction'
 import type { Interaction, InteractionFragment, MessageInput, MessagePlace } from './interaction'
 import { nextInteractionId } from './interactions'
-import { isInteractionNotation } from './interactionViews'
+import { interactionNotation, isInteractionNotation } from './interactionViews'
+import { isInteractionNode } from './interactionOverview'
+import { addStateChange, addTimeConstraint, setTimelineStyle, timeConstraintText } from './timing'
 import type { InteractionNotation } from './interactionViews'
 
 // The views of an interaction: a UML sequence diagram (J107) and a communication diagram (J112),
@@ -140,10 +142,78 @@ export function keptInteractionsAfter(before: Workspace, after: Workspace): Work
   return keptInteractions(carried)
 }
 
+/** The notation an interaction read from a file is drawn in: a timing diagram's (#42), else a sequence diagram's. */
+const importedNotation = (diagram: Diagram): InteractionNotation => (diagram.notation === 'umlTiming' ? 'umlTiming' : 'umlSequence')
+
+/** What an interaction read from a file is called: its title without UML's "sd " of a frame, else "Sequence diagram" ("Timing diagram" for one). */
+export function importedInteractionName(diagram: Diagram): string {
+  const title = diagram.title?.trim().replace(/^sd\s+/, '').trim()
+  return title || (importedNotation(diagram) === 'umlTiming' ? 'Timing diagram' : 'Sequence diagram')
+}
+
 /**
- * A sequence diagram read from a file (Mermaid's `sequenceDiagram`) brought into the sequence
- * diagram `viewId`: each participant is the box of that name it can show, else a new box; its
- * messages and fragments come after those it has. Refused on a view that is no sequence diagram.
+ * Another tool's interaction (Mermaid's `sequenceDiagram`, XMI's) brought in on the view
+ * `viewId`, as a person would expect from any view (#42): into it when it draws an interaction in
+ * the notation of the file (`importInteraction`: a sequence diagram, or a timing diagram for one
+ * read as a timing diagram), else into a view of its own in that notation beside it, named after
+ * the file (`importedInteractionName`), a view of the box that view is about. A view that draws
+ * its own interaction otherwise keeps it as it was. Refused, as one change, when nothing of it can
+ * be brought in.
+ */
+export function importInteractionAnywhere(ws: Workspace, viewId: string, diagram: Diagram): Workspace {
+  if (!diagram.interaction) return ws
+  const view = findView(ws, viewId)
+  if (!view) return ws
+  const notation = importedNotation(diagram)
+  if (view.interaction !== undefined && interactionNotation(view) === notation) return importInteraction(ws, viewId, diagram)
+  const added = addInteraction(ws, viewId, importedInteractionName(diagram))
+  if (added === ws) return ws
+  const made = added.views.at(-1)!
+  const drawn = notation === 'umlSequence' ? added : withView(added, { ...made, notation })
+  const imported = importInteraction(drawn, made.id, diagram)
+  return imported === drawn ? ws : imported
+}
+
+/**
+ * The interactions a diagram read from a file names (`Diagram.referred`, an overview's nodes, #42),
+ * brought in with it on the view `viewId`: each a sequence diagram of its own beside that view,
+ * named as the file names it, its lifelines the boxes of their names (`importInteraction`). The
+ * boxes the import added (`imported` after `before`) and the refs of those interactions then name
+ * them by their ids in the workspace; a ref that names one the file does not carry names none.
+ */
+export function importNamedInteractions(before: Workspace, imported: Workspace, viewId: string, diagram: Diagram): Workspace {
+  const named = Object.entries(diagram.referred ?? {})
+  if (named.length === 0 || imported === before) return imported
+  let next = keptInteractionsAfter(before, imported)
+  const made = new Map<string, string>()
+  for (const [id, one] of named) {
+    const added = addInteraction(next, viewId, one.name.trim() || 'Sequence diagram')
+    if (added === next) continue
+    const view = added.views.at(-1)!
+    next = importInteraction(added, view.id, { level: 'context', elements: one.boxes, relationships: [], interaction: one.interaction })
+    made.set(id, view.interaction!)
+  }
+  const fresh = new Set(made.values())
+  const renamed = (fragments: readonly InteractionFragment[]): InteractionFragment[] =>
+    fragments.map((fragment) => {
+      if (isMessage(fragment)) return fragment
+      const { interaction, ...rest } = fragment
+      const now = interaction === undefined ? undefined : made.get(interaction)
+      return { ...rest, ...(now !== undefined && { interaction: now }), operands: fragment.operands.map((operand) => ({ ...operand, fragments: renamed(operand.fragments) })) }
+    })
+  const interactions = Object.fromEntries(Object.entries(next.interactions ?? {}).map(([id, one]) => [id, fresh.has(id) ? { ...one, fragments: renamed(one.fragments) } : one]))
+  const objects = next.model.objects.map((object, at) => {
+    const names = at >= before.model.objects.length && isInteractionNode(object.uml?.metaclass) ? object.uml?.interaction : undefined
+    return names !== undefined && made.has(names) ? { ...object, uml: { ...object.uml!, interaction: made.get(names)! } } : object
+  })
+  return { ...next, model: { ...next.model, objects }, interactions }
+}
+
+/**
+ * An interaction read from a file (Mermaid's `sequenceDiagram`, XMI's) brought into the view of an
+ * interaction `viewId`: each participant is the box of that name it can show, else a new box; its
+ * messages and fragments come after those it has, and what a timing diagram says (#42). Refused on
+ * a view of no interaction.
  */
 export function importInteraction(ws: Workspace, viewId: string, diagram: Diagram): Workspace {
   const view = findView(ws, viewId)
@@ -167,10 +237,13 @@ export function importInteraction(ws: Workspace, viewId: string, diagram: Diagra
     }
     const before = new Set(next.model.objects.map((o) => o.id))
     const uml = tidyUmlElement(element.uml)
+    // addObject knows no interactions: they are carried over, as `applyEvent` carries them.
+    const had = next
     next = addObject(next, viewId, element.kind, name || element.id, {
       ...(element.description !== undefined && { description: element.description }),
       ...(uml && { uml }),
     })
+    if (!Object.hasOwn(next, 'interactions') && had.interactions !== undefined) next = { ...next, interactions: had.interactions }
     const made = next.model.objects.find((o) => !before.has(o.id))
     if (made) ids.set(element.id, made.id)
   }
@@ -196,9 +269,22 @@ export function importInteraction(ws: Workspace, viewId: string, diagram: Diagra
       }
     })
   const ordered = diagram.interaction.lifelines.map((l) => lifeline(l.object))
-  // What a timing diagram adds (J115) stays: how a lifeline is drawn, its state changes.
+  // What a timing diagram adds (J115) stays: how a lifeline is drawn, its state changes. The file's
+  // comes after it (#42): a lifeline it draws as a value lifeline is one, a state change at the time
+  // of one there gives that one its state, a constraint the same as one there is not added twice.
   const lifelines = [...here.lifelines.filter((l) => !ordered.includes(l.object)), ...ordered.map((object) => here.lifelines.find((l) => l.object === object) ?? { object })]
-  const imported = onInteraction(next, viewId, (interaction) => ({ ...interaction, lifelines, fragments: [...interaction.fragments, ...fresh(diagram.interaction!.fragments)] }))
+  const timed = (interaction: Interaction): Interaction => {
+    let result = interaction
+    for (const one of diagram.interaction!.lifelines) if (one.timeline === 'value') result = setTimelineStyle(result, lifeline(one.object), 'value')
+    for (const change of diagram.interaction!.stateChanges ?? []) result = addStateChange(result, { lifeline: lifeline(change.lifeline), at: change.at, state: change.state })
+    for (const constraint of diagram.interaction!.timeConstraints ?? []) {
+      const input = { ...constraint, lifeline: lifeline(constraint.lifeline), text: timeConstraintText(constraint.text) }
+      const same = (result.timeConstraints ?? []).some((one) => one.lifeline === input.lifeline && one.from === input.from && one.to === input.to && one.text === input.text)
+      if (!same) result = addTimeConstraint(result, input)
+    }
+    return result
+  }
+  const imported = onInteraction(next, viewId, (interaction) => timed({ ...interaction, lifelines, fragments: [...interaction.fragments, ...fresh(diagram.interaction!.fragments)] }))
   return keptInteractions(imported)
 }
 

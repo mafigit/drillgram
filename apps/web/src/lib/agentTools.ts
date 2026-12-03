@@ -162,7 +162,8 @@ export const agentTools = {
   read_diagram: tool('Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. '
     + 'On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. '
     + 'left_off lists the boxes the view leaves off, not shown for brevity; each box lists its tag IDs (tags). '
-    + 'A box with architecture decisions names their numbers (decisions). '
+    + 'A box with architecture decisions names their numbers (decisions). attached names the box each sticky note and port is stuck on; on the view '
+    + 'inside a box, on_frame lists the IDs of that box\'s ports, which stand on its frame. '
     + 'title is the title: in the notation c4 its C4 type and scope ("Container View: Shop"), else its name; view.diagram_type '
     + 'the C4 diagram type read off what the view shows, only in the notation c4 (none inside a plain box). key lists the entries of its key (every kind, '
     + 'shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.', z.object({}), 'read'),
@@ -205,8 +206,9 @@ export const agentTools = {
     z.object({ note_id: id, box_id: id })),
   detach_note: tool('Take a sticky note off the box it is stuck on; it moves to the nearest free place if it lies over a card.',
     z.object({ note_id: id })),
-  add_port: tool('Add a UML port to a visible box: a small square box inside it, stuck on its border on this view (it moves '
-    + 'with the box), at the point of the border nearest to at, else at the next step clockwise from the middle of the right side. '
+  add_port: tool('Add a UML port to a visible box, or on the view inside a box to that box (box_id the opened box: the port goes on its frame): '
+    + 'a small square box inside it, stuck on its border on this view (it moves '
+    + 'with the box) and on every other view of the box, at the point of the border nearest to at, else at the next step clockwise from the middle of the right side. '
     + 'uml: its type and multiplicity and the interfaces it provides and requires. Connect ports with add_relationship (uml Connector).',
     z.object({ box_id: id, name, at: position.optional(), uml: z.object({
       type: umlText.optional(), multiplicity: multiplicity.optional(), provided: z.array(umlText).max(50).optional(), required: z.array(umlText).max(50).optional(),
@@ -412,12 +414,14 @@ export const agentTools = {
     z.object({ box_ids: ids.optional() })),
   load_example: tool(`Load an example of the catalogue as one undoable edit: a whole set of diagrams to build on. An empty workspace it fills; else its boxes come onto the visible diagram, to the right of what is there, and its other views come along. The examples: ${exampleList}. Without one, the C4 bookshop.`,
     z.object({ example: exampleId.optional() }), 'add'),
-  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, D2 text, a Docker Compose file or XMI into the visible diagram '
+  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, Mermaid sequence diagram, D2 text, a Docker Compose file or XMI into the visible diagram '
     + 'as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), '
     + 'depends_on and links are relationships "Depends on"; on the Overview they go in a new software system named after the project, '
     + 'in an open software system they become its containers. xmi: a UML model in XMI 2.1 or 2.5 (Drillgram\'s own export comes back without loss; '
     + 'Enterprise Architect, MagicDraw/Cameo and Papyrus as far as Drillgram has their elements), laid out as in the file when it has a layout (UMLDI), '
-    + 'else arranged; an open sequence diagram takes the file\'s first interaction. Answers with report: what was read and what was skipped.',
+    + 'else arranged; an open sequence diagram takes the file\'s first interaction. A sequence diagram (Mermaid\'s sequenceDiagram, or XMI of an '
+    + 'interaction and nothing else) imported on a view that is no sequence diagram becomes a sequence diagram of its own beside it, named after '
+    + 'its title, which opens: view_id is that view. Its participants are the boxes of their names. Answers with report (xmi): what was read and what was skipped.',
     z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi']), text: z.string().min(1).max(2_000_000) }), 'add'),
   gather_workspaces: tool('Gather a landscape (C4 system landscape) from other workspaces the user can open, by name or ID: the people and '
     + 'software systems on each Overview and the relationships between them come onto this Overview as boxes linked to their source, as one '
@@ -436,7 +440,7 @@ export const agentTools = {
     + 'umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, '
     + 'umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). '
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
-    + 'A communication diagram as PlantUML boxes with numbered links. A timing diagram as PlantUML\'s timing diagram. '
+    + 'A communication diagram as PlantUML boxes with numbered links. A timing diagram as PlantUML\'s timing diagram; Mermaid and D2 have none and refuse it, naming PlantUML. '
     + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
@@ -479,7 +483,11 @@ export const agentTools = {
     + 'labels and technologies, descriptions, where nodes stand, what holds containers and components, what is '
     + 'directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, '
     + 'abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their '
-    + 'subject, actors with no association with a use case, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
+    + 'subject, actors with no association with a use case, an actor associated with another actor or an interface, two use cases of one subject associated, an include or extend '
+    + 'that does not join two use cases, ports on what owns none, provided or required interfaces that are no interface, connectors to what is no part or port, '
+    + 'assemblies of other interfaces, delegations that cross no border, objects of a classifier that is not there, slots of no attribute or not of its type, links of '
+    + 'no association or to what is no object, «device» on what is no node, interaction overview nodes that name no interaction, flows into an initial or out of a final '
+    + 'node, more than one flow into a fork or out of a join or merge, decisions with unguarded flows, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
     + 'relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say '
     + 'with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.',
     z.object({ view_id: id.optional() }), 'read'),
@@ -506,21 +514,31 @@ export const agentTools = {
     + 'free text. Returns its stereotypes, tagged values and the hints about it (a stereotype applied to a metaclass it does not '
     + 'extend, a value that does not fit its tag, a profile not applied).',
     z.object({ box_id: id, stereotype: umlText, tagged_values: z.record(umlText, z.string().trim().max(200)).optional() })),
-  add_constraint: tool('Add an OCL constraint to a visible box: a note stuck on it, saying the OCL in braces, the box its context. '
+  add_constraint: tool('Add an OCL constraint to a visible box (box_id): a note stuck on it, saying the OCL in braces, the box its '
+    + 'context; or to a relationship shown on the current view (relationship_id): a note beside the line, tied to it by a dashed '
+    + 'line, the relationship its context (self is the relationship as UML has it: an association\'s memberEnd with name, type, '
+    + 'lower, upper, aggregation, isNavigable; endType; source and target). Give one of the two. '
     + 'specification: OCL 2.4 as written, over lines if needed. Without a context its clauses are about the box: on a class '
     + '"inv: self.age >= 0" is checked against each object of the class (InstanceSpecification boxes, their slots), on a '
     + 'Metaclass box (a profile\'s) against each box of that metaclass ("inv: self.provided->notEmpty()"), on a Stereotype '
     + 'against each box it is applied to (its tags, base_Class), on any other box against that box. "context X inv: ..." '
-    + 'names a classifier or a UML metaclass itself; pre, post and body are kept, not checked. A text that does not parse is '
+    + 'names a classifier or a UML metaclass itself. Pre- and postconditions and a body ("context Account::withdraw(amount : '
+    + 'Integer) : Integer pre: amount <= balance post: result = balance@pre - amount") are checked at each call of the '
+    + 'operation in a sequence diagram on an object of the class: the object\'s slots as the state before the call, the '
+    + 'message\'s arguments ("withdraw(30)") as the parameters, its reply\'s value ("withdraw: 70") as result; the state after '
+    + 'the call is not in the model. A text that does not parse is '
     + 'kept too: the answer says where (line, column). Returns its id, name, specification and whether it parses.',
-    z.object({ box_id: id, specification: z.string().trim().min(1).max(5_000), name: name.optional() }), 'add'),
+    z.object({ box_id: id.optional(), relationship_id: id.optional(), specification: z.string().trim().min(1).max(5_000), name: name.optional() })
+      .refine((args) => (args.box_id === undefined) !== (args.relationship_id === undefined), 'Supply a box_id or a relationship_id, not both.'), 'add'),
   edit_constraint: tool('Change an OCL constraint (add_constraint): its specification, its name, or both. Returns the same as add_constraint.',
     z.object({ constraint_id: id, specification: z.string().trim().min(1).max(5_000).optional(), name: name.optional() })
       .refine((args) => args.specification !== undefined || args.name !== undefined, 'Supply a specification or a name.')),
   delete_constraint: tool('Delete an OCL constraint and its note. The change can be undone.', z.object({ constraint_id: id })),
   check_constraints: tool('Check the OCL constraints of the workspace, or one (constraint_id): for each its id, name, specification, '
-    + 'context (box_id, name, level: instances, model, stereotype or element) and what each element it is about says of each '
-    + 'invariant and derivation: holds, breaks, or undecided with the reason; or, when it is not checked, the problem (where it '
+    + 'context (box_id or relationship_id, name, level: instances, model, stereotype or element) and what each element it is '
+    + 'about (box_id or relationship_id) says of each invariant and derivation, and of each pre- and postcondition and body at '
+    + 'each call (clause_kind, operation, call: interaction_id, message_id, text): holds, breaks, or undecided with the reason; '
+    + 'what of it is not checked (unchecked: no call of its operation); or, when it is not checked at all, the problem (where it '
     + 'does not parse: line and column). A constraint that breaks never blocks an edit: check_diagram has it as a hint.',
     z.object({ constraint_id: id.optional() }), 'read'),
 } as const

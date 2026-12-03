@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import {
+  CARD,
   CONNECTOR_KINDS,
+  FRAME,
   PORT_SIZE,
   ROOT_VIEW_ID,
+  addFlow,
   addObject,
   addPort,
   applyEvent,
@@ -12,11 +15,14 @@ import {
   diagramOfView,
   drillDown,
   emptyWorkspace,
+  frameOfView,
+  framePorts,
   isClassifier,
   keptPorts,
   moveObject,
   nextPortPlace,
   notationInside,
+  openView,
   parseWorkspace,
   placeObject,
   portPlace,
@@ -170,17 +176,18 @@ describe('a port on the border of its box', () => {
     expect(() => validateWorkspace(ws)).not.toThrow()
   })
 
-  it('is stuck on its box on any view that shows both, and a loose part on the view inside its box', () => {
+  it('is stuck on its box on any view that shows both, and on no card on the view inside its box', () => {
     let ws = shop()
     ws = addView(ws, ROOT_VIEW_ID, 'Wiring', false)
     const wiring = ws.views.at(-1)!.id
-    ws = placeObject(ws, wiring, 'Checkout', { x: 600, y: 600 })
-    ws = keptPorts(placeObject(ws, wiring, 'orders', { x: 0, y: 0 }))
+    ws = keptPorts(placeObject(ws, wiring, 'Checkout', { x: 600, y: 600 }))
     expect(view(ws, wiring).attached).toEqual({ orders: 'Checkout' })
     expect(onBorder(box(ws, 'orders', wiring), box(ws, 'Checkout', wiring))).toBe(true)
     const inside = drillDown(ws, ROOT_VIEW_ID, 'Checkout')!
-    ws = keptPorts(placeObject(inside.workspace, inside.viewId, 'orders'))
-    expect(view(ws, inside.viewId).attached).toBeUndefined()
+    ws = keptPorts(inside.workspace)
+    expect(view(ws, inside.viewId).positions.orders).toBeDefined()
+    // Stuck on no card: the Order Service around the frame has its own port stuck on it.
+    expect(view(ws, inside.viewId).attached).toEqual({ api: 'OrderService' })
     expect(() => validateWorkspace(ws)).not.toThrow()
   })
 
@@ -244,5 +251,117 @@ describe('a port on the border of its box', () => {
   it('keeps a resized box\'s ports where they are on the model\'s own resize too', () => {
     const ws = keptPorts(resizeCard(shop(), ROOT_VIEW_ID, 'Checkout', { width: 320, height: 240 }))
     expect(onBorder(box(ws, 'orders'), box(ws, 'Checkout'))).toBe(true)
+  })
+})
+
+describe('a port on the frame of the view inside its box', () => {
+  /** Checkout opened: its port comes along onto the frame. */
+  function opened(): { ws: Workspace; inside: string } {
+    const { workspace, viewId } = drillDown(shop(), ROOT_VIEW_ID, 'Checkout')!
+    return { ws: keptPorts(workspace), inside: viewId }
+  }
+  const frame = (ws: Workspace, inside: string) => frameOfView(ws, inside)!
+
+  it('comes along when its box is opened, on the border of the frame, stuck on no card', () => {
+    const { ws, inside } = opened()
+    expect(framePorts(ws, inside)).toEqual(['orders'])
+    expect(view(ws, inside).attached?.orders).toBeUndefined()
+    expect(onBorder(box(ws, 'orders', inside), frame(ws, inside))).toBe(true)
+    // The frame is around the box's cards but the ports on it; with none, where the first card goes.
+    expect(frame(ws, inside)).toEqual({ x: 40 - FRAME.side, y: 40 - FRAME.top, width: CARD.width + 2 * FRAME.side, height: CARD.height + FRAME.top + FRAME.bottom })
+    expect(() => validateWorkspace(ws)).not.toThrow()
+  })
+
+  it('stays on the frame when it grows around a moved part, and goes back onto it when dragged anywhere (property)', () => {
+    let { ws, inside } = opened()
+    ws = applyEvent(ws, { type: 'objectAdded', view: inside, kind: 'box', name: 'engine', details: { uml: { metaclass: 'Property', type: 'Engine' } }, at: { x: 40, y: 40 } })
+    fc.assert(
+      fc.property(fc.array(fc.record({ card: fc.constantFrom('engine', 'orders'), x: fc.integer({ min: -600, max: 1200 }), y: fc.integer({ min: -600, max: 1200 }) }), { maxLength: 6 }), (moves) => {
+        let now = ws
+        for (const { card, x, y } of moves) now = applyEvent(now, { type: 'objectsMoved', view: inside, moves: [{ object: card, to: { x, y } }] })
+        expect(onBorder(box(now, 'orders', inside), frame(now, inside))).toBe(true)
+        expect(() => validateWorkspace(now)).not.toThrow()
+      }),
+    )
+  })
+
+  it('is added there with the opened box as its box, and comes onto the views of that box', () => {
+    const { ws, inside } = opened()
+    const added = applyEvent(ws, { type: 'portAdded', view: inside, object: 'Checkout', name: 'admin', uml: { provided: ['IAdmin'] } })
+    expect(added.model.objects.at(-1)).toMatchObject({ id: 'admin', parent: 'Checkout', uml: { metaclass: 'Port', provided: ['IAdmin'] } })
+    expect(framePorts(added, inside)).toEqual(['orders', 'admin'])
+    expect(onBorder(box(added, 'admin', inside), frame(added, inside))).toBe(true)
+    expect(view(added).attached).toMatchObject({ admin: 'Checkout' })
+    expect(onBorder(box(added, 'admin'), box(added, 'Checkout'))).toBe(true)
+  })
+
+  it('is a member of the frame in the diagram, stuck on no card', () => {
+    const { ws, inside } = opened()
+    const diagram = diagramOfView(ws, inside)
+    expect(diagram.boundary?.members).toContain('orders')
+    expect(diagram.elements.find((one) => one.id === 'orders')?.attachedTo).toBeUndefined()
+  })
+})
+
+describe('a port that comes along with its box', () => {
+  it('onto any view its box is put on, where it is on its box\'s border on the view it came from', () => {
+    let ws = addView(shop(), ROOT_VIEW_ID, 'Wiring', false)
+    const wiring = ws.views.at(-1)!.id
+    ws = applyEvent(ws, { type: 'objectPlaced', view: wiring, object: 'Checkout', at: { x: 600, y: 600 } })
+    ws = applyEvent(ws, { type: 'objectPlaced', view: wiring, object: 'OrderService', at: { x: 1000, y: 600 } })
+    expect(view(ws, wiring).attached).toEqual({ orders: 'Checkout', api: 'OrderService' })
+    const relative = (on: string, port: string, owner: string) => ({ x: box(ws, port, on).x - box(ws, owner, on).x, y: box(ws, port, on).y - box(ws, owner, on).y })
+    expect(relative(wiring, 'orders', 'Checkout')).toEqual(relative(ROOT_VIEW_ID, 'orders', 'Checkout'))
+    expect(relative(wiring, 'api', 'OrderService')).toEqual(relative(ROOT_VIEW_ID, 'api', 'OrderService'))
+    // Its connections come too, as any card's.
+    expect(view(openView(ws, wiring), wiring).connections).toEqual(shop().model.connections.map((c) => c.id))
+    expect(() => validateWorkspace(ws)).not.toThrow()
+  })
+
+  it('onto the view inside another box, around the frame with its box, and not again where it is left off', () => {
+    let { workspace: ws, viewId: inside } = drillDown(shop(), ROOT_VIEW_ID, 'Checkout')!
+    ws = keptPorts(ws)
+    // The Order Service is brought by the assembly, and its port with it.
+    expect(view(ws, inside).attached).toEqual({ api: 'OrderService' })
+    ws = applyEvent(ws, { type: 'cardsLeftOff', view: inside, objects: ['api'] })
+    expect(view(ws, inside).positions.api).toBeUndefined()
+    ws = applyEvent(ws, { type: 'objectsMoved', view: inside, moves: [{ object: 'OrderService', to: { x: 900, y: 900 } }] })
+    expect(view(ws, inside).positions.api).toBeUndefined()
+  })
+
+  it('onto no flow and no sequence diagram', () => {
+    let ws = addFlow(shop(), ROOT_VIEW_ID, 'Pay')
+    const flow = ws.views.at(-1)!.id
+    ws = applyEvent(ws, { type: 'objectPlaced', view: flow, object: 'Checkout' })
+    expect(view(ws, flow).positions.Checkout).toBeDefined()
+    expect(view(ws, flow).positions.orders).toBeUndefined()
+  })
+
+  it('is deleted from its box on every view when it is deleted on one, as it is a point of that box', () => {
+    for (const on of ['wiring', ROOT_VIEW_ID]) {
+      let ws = addView(shop(), ROOT_VIEW_ID, 'Wiring', false)
+      const wiring = ws.views.at(-1)!.id
+      ws = applyEvent(ws, { type: 'objectPlaced', view: wiring, object: 'Checkout' })
+      ws = applyEvent(ws, { type: 'cardsRemoved', view: on === 'wiring' ? wiring : on, objects: ['orders'] })
+      expect(ws.model.objects.map((o) => o.id)).toEqual(['Checkout', 'OrderService', 'api'])
+      expect(ws.model.connections).toEqual([])
+      for (const v of ws.views) expect(v.positions.orders).toBeUndefined()
+    }
+  })
+
+  it('stands on its box when a diagram is imported: stuck on its border, where the file has it, and on the frame inside its box', () => {
+    const diagram = diagramOfView(shop(), ROOT_VIEW_ID)
+    let ws = setViewNotation(emptyWorkspace(), ROOT_VIEW_ID, 'umlComponent')
+    // The file has the port at the left of its box.
+    ws = applyEvent(ws, { type: 'diagramImported', view: ROOT_VIEW_ID, diagram, places: { Checkout: { x: 0, y: 0 }, OrderService: { x: 400, y: 0 }, orders: { x: -30, y: 40 } } })
+    expect(ws.model.objects.find((o) => o.id === 'orders')).toMatchObject({ parent: 'Checkout', uml: { metaclass: 'Port' } })
+    expect(view(ws).attached).toEqual({ orders: 'Checkout', api: 'OrderService' })
+    expect(portSide(box(ws, 'Checkout'), box(ws, 'orders'))).toBe('left')
+    expect(onBorder(box(ws, 'orders'), box(ws, 'Checkout'))).toBe(true)
+    expect(onBorder(box(ws, 'api'), box(ws, 'OrderService'))).toBe(true)
+    expect(view(ws).connections).toHaveLength(1)
+    const { workspace, viewId } = drillDown(ws, ROOT_VIEW_ID, 'Checkout')!
+    expect(framePorts(keptPorts(workspace), viewId)).toEqual(['orders'])
+    expect(() => validateWorkspace(ws)).not.toThrow()
   })
 })

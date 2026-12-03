@@ -1,44 +1,20 @@
 import type { HintElement, RuleHint, RuleSet } from '../diagram/hints'
 import { viewTitle } from '../diagram/workspace'
-import type { Connection, ModelObject, Workspace } from '../diagram/workspace'
+import type { Workspace } from '../diagram/workspace'
 import type { UmlEnd, UmlOperation } from './model'
 import { parseMultiplicity } from './multiplicity'
 import { PROFILE_RULES } from './profileHints'
+import { specializes } from './profile'
+import { box, called, generalsOf, line, lineCalled, listed, names, umlOf } from './hintParts'
+import type { UmlObject } from './hintParts'
+import { STRUCTURE_RULES } from './structureHints'
+import { INSTANCE_RULES } from './instanceHints'
+import { OVERVIEW_RULES } from './overviewHints'
 
 // UML's rules as hints (UML 2/15, on the engine of #24): the well-formedness rules of UML 2.5.1
 // that a class diagram breaks most, said and never refused (docs/agents/uml.md: "Nothing is
 // refused for UML's rules"). They look at the boxes that carry `uml` data only, and at the
 // connections between two of them that carry it too.
-
-/** A metaclass as the palette names it, its words apart: `Data Type`, `Use Case`, `Call Behavior Action`. */
-const metaclassName = (metaclass: string) => metaclass.replace(/([a-z])([A-Z])/g, '$1 $2')
-
-type UmlObject = ModelObject & { uml: NonNullable<ModelObject['uml']> }
-type UmlLine = Connection & { uml: NonNullable<Connection['uml']> }
-
-const isUml = (object: ModelObject | undefined): object is UmlObject => object?.uml !== undefined
-const called = (object: UmlObject) => `${metaclassName(object.uml.metaclass)} '${object.name}'`
-const box = (id: string): HintElement => ({ kind: 'object', id })
-const line = (id: string): HintElement => ({ kind: 'connection', id })
-/** `'A'`, `'A' and 'B'`, `'A', 'B' and 'C'`. */
-const names = (list: readonly string[]) => {
-  const quoted = list.map((name) => `'${name}'`)
-  return quoted.length < 2 ? (quoted[0] ?? '') : `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)}`
-}
-
-/** The boxes with UML data, and the UML connections between two of them, with their ends. */
-function umlOf(ws: Workspace): { objects: UmlObject[]; lines: { line: UmlLine; from: UmlObject; to: UmlObject }[] } {
-  const objects = ws.model.objects.filter(isUml)
-  const byId = new Map(objects.map((o) => [o.id, o]))
-  const lines = ws.model.connections.flatMap((c) => {
-    const [from, to] = [byId.get(c.from), byId.get(c.to)]
-    return c.uml !== undefined && from && to ? [{ line: c as UmlLine, from, to }] : []
-  })
-  return { objects, lines }
-}
-
-/** A connection as the hints name it: `Association 'Order' to 'Line'`. */
-const lineCalled = (l: UmlLine, from: UmlObject, to: UmlObject) => `${l.uml.metaclass} '${from.name}' to '${to.name}'`
 
 /**
  * 1. A cycle of generalizations (UML 2.5.1, Classifier `no_cycles_in_generalization`): no
@@ -46,8 +22,7 @@ const lineCalled = (l: UmlLine, from: UmlObject, to: UmlObject) => `${l.uml.meta
  */
 function generalizationCycle(ws: Workspace): RuleHint[] {
   const { objects, lines } = umlOf(ws)
-  const general = new Map<string, string[]>()
-  for (const { line: l } of lines) if (l.uml.metaclass === 'Generalization') general.set(l.from, [...(general.get(l.from) ?? []), l.to])
+  const general = generalsOf(lines)
   const byId = new Map(objects.map((o) => [o.id, o]))
   return objects.flatMap((start): RuleHint[] => {
     // Breadth first along the generalizations, back to where it started: the shortest way round.
@@ -239,8 +214,7 @@ function actorAssociation(ws: Workspace): RuleHint[] {
     if (from.uml.metaclass === 'UseCase') taking.add(to.id)
     if (to.uml.metaclass === 'UseCase') taking.add(from.id)
   }
-  const general = new Map<string, string[]>()
-  for (const { line: l } of lines) if (l.uml.metaclass === 'Generalization') general.set(l.from, [...(general.get(l.from) ?? []), l.to])
+  const general = generalsOf(lines)
   /** Whether an actor or one it specializes, however far up, has an association with a use case. */
   const takesPart = (id: string, seen = new Set<string>()): boolean =>
     taking.has(id) || (!seen.has(id) && (general.get(id) ?? []).some((up) => takesPart(up, seen.add(id))))
@@ -256,10 +230,87 @@ function actorAssociation(ws: Workspace): RuleHint[] {
   )
 }
 
+/** Whether a box may be at the other end of an actor's association: a use case, a class or a kind of one (a component, a node). */
+const actorPartner = (metaclass: string) => metaclass === 'UseCase' || specializes(metaclass, 'Class')
+
+/**
+ * 9. An association of an actor with what is no use case, component or class (UML 2.5.1, 18:
+ * Actor `associations`, "An Actor can only have Associations to UseCases, Components, and
+ * Classes"): another actor, an interface. Said on the association, once.
+ */
+function actorAssociationEnd(ws: Workspace): RuleHint[] {
+  return umlOf(ws).lines.flatMap(({ line: l, from, to }): RuleHint[] => {
+    if (l.uml.metaclass !== 'Association') return []
+    const actorTo = (actor: UmlObject, other: UmlObject) => actor.uml.metaclass === 'Actor' && !actorPartner(other.uml.metaclass)
+    if (!actorTo(from, to) && !actorTo(to, from)) return []
+    return [{
+      rule: 'uml.actor-association-end',
+      severity: 'warning',
+      element: line(l.id),
+      message: `${lineCalled(l, from, to)} joins ${called(from)} to ${called(to)}: UML associates an actor with use cases, components and classes only`,
+    }]
+  })
+}
+
+/**
+ * 10. An association between two use cases of one subject (UML 2.5.1, 18: UseCase
+ * `no_association_to_use_case`, "Two UseCases specifying the same subject cannot be associated
+ * with each other"): an include or an extend joins them. The subject is the box both stand in.
+ */
+function useCaseAssociation(ws: Workspace): RuleHint[] {
+  const byId = new Map(ws.model.objects.map((o) => [o.id, o]))
+  return umlOf(ws).lines.flatMap(({ line: l, from, to }): RuleHint[] => {
+    if (l.uml.metaclass !== 'Association' || from.uml.metaclass !== 'UseCase' || to.uml.metaclass !== 'UseCase') return []
+    if (from.parent === undefined || from.parent !== to.parent) return []
+    return [{
+      rule: 'uml.use-case-association',
+      severity: 'warning',
+      element: line(l.id),
+      message: `${lineCalled(l, from, to)} joins two use cases of the subject '${byId.get(from.parent)?.name ?? from.parent}': UML associates no use cases of one subject; an include or an extend joins them`,
+    }]
+  })
+}
+
+/**
+ * 11. An include or an extend that does not join two use cases (UML 2.5.1, 18: an
+ * include's `addition` and `includingCase`, an extend's `extendedCase` and `extension` are use
+ * cases). The ends that are none are named.
+ */
+function includeExtend(ws: Workspace): RuleHint[] {
+  return umlOf(ws).lines.flatMap(({ line: l, from, to }): RuleHint[] => {
+    if (l.uml.metaclass !== 'Include' && l.uml.metaclass !== 'Extend') return []
+    const stray = [from, to].filter((end) => end.uml.metaclass !== 'UseCase')
+    if (stray.length === 0) return []
+    const which = stray.length === 1 ? 'which is no use case' : 'which are no use cases'
+    return [{
+      rule: 'uml.include-extend',
+      severity: 'warning',
+      element: line(l.id),
+      message: `${lineCalled(l, from, to)} joins ${listed(stray.map(called))}, ${which}: UML's ${l.uml.metaclass.toLowerCase()} joins two use cases`,
+    }]
+  })
+}
+
 /** UML's rule set: on while a box of the workspace carries UML data. */
 export const UML_RULES: RuleSet = {
   id: 'uml',
   name: 'UML',
   owns: (object) => object.uml !== undefined,
-  rules: [generalizationCycle, multiplicity, abstractOperation, interfaceAttribute, duplicateFeature, compositeMultiplicity, useCaseSubject, actorAssociation, ...PROFILE_RULES],
+  rules: [
+    generalizationCycle,
+    multiplicity,
+    abstractOperation,
+    interfaceAttribute,
+    duplicateFeature,
+    compositeMultiplicity,
+    useCaseSubject,
+    actorAssociation,
+    actorAssociationEnd,
+    useCaseAssociation,
+    includeExtend,
+    ...STRUCTURE_RULES,
+    ...INSTANCE_RULES,
+    ...OVERVIEW_RULES,
+    ...PROFILE_RULES,
+  ],
 }

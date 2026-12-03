@@ -141,10 +141,11 @@ describe('instance invariants (M1)', () => {
     expect(said(ws)).toEqual(["ocl.derive g2: Object 'g2' says isAdult = true, but Class 'Grown' derives false: self.age >= 18"])
   })
 
-  it('check no pre- or postcondition, which need the operation to run, but say when they do not parse', () => {
+  it('check no pre- or postcondition against the objects alone: they run at a call (constraintRun.spec.ts), and the note says none calls it', () => {
     let ws = constrain(people(), 'Person', 'context Person::grow(years : Integer) pre: years > 0 post: self.age = self.age@pre + years')
     ws = object(ws, 'p1', 'Person', { age: '-1' })
-    expect(said(ws)).toEqual([])
+    const note = ws.model.objects.find((o) => o.uml?.metaclass === 'Constraint')!
+    expect(said(ws)).toEqual([`ocl.unchecked ${note.name}: Constraint '${note.name}' is not checked: no sequence diagram calls Person::grow`])
   })
 })
 

@@ -1,5 +1,5 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, instanceTitle, isControlNode, isInstance, isPort, printAttribute, printOperation, printSlot, typedName, vertexSize } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, printAttribute, printOperation, printSlot, typedName, vertexSize } from '@drillgram/model'
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
@@ -56,6 +56,8 @@ export interface SceneCard {
   uml?: UmlElement
   /** A UML port stuck on its box (J109): the side of the box it stands on. */
   portSide?: BorderSide
+  /** An inline interaction of an interaction overview (J116): a line per message, drawn in its frame. */
+  inlineMessages?: readonly string[]
 }
 
 /** A connector, as the canvas draws it. */
@@ -149,6 +151,7 @@ const FONT = {
   feature: `400 11px ${SANS}`,
   end: `400 11px ${SANS}`,
   badge: `600 10px ${MONO}`,
+  constraint: `400 11px ${MONO}`,
   label: `500 12px ${SANS}`,
   boundaryName: `600 14px ${SANS}`,
   groupName: `600 12px ${SANS}`,
@@ -505,17 +508,45 @@ function activityCard(shown: SceneCard, node: 'ObjectNode' | 'CallBehaviorAction
   return `<g data-activity-node="${node}">${node === 'ObjectNode' ? drawn.replace(`rx="${CARD.radius}"`, 'rx="2"') : drawn + rake}</g>`
 }
 
+/** Where an inline interaction's lines stand in its frame: `.inline-messages` in assets/main.css, in pixels. */
+const INLINE = { top: 38.4, side: 9.6, bottom: 6.4, size: 10, line: 13.5, nameLeft: 36, nameTop: 25 }
+
 /**
  * A node of an interaction overview (J116): a frame of square corners with UML's pentagon in its
  * top left corner, "ref" or "sd" in it, as the canvas draws it (ObjectNode.vue). An inline
- * interaction's messages are the canvas's only.
+ * interaction has its name at the top beside "sd" and a line per message under it (#42), as many
+ * as the frame has room for, each cut with "…" where it is too long, as the canvas cuts them.
  */
 function interactionCard(shown: SceneCard, tag: string, options: SvgOptions): string {
-  const drawn = card({ ...shown, uml: undefined }, options).replace(`rx="${CARD.radius}"`, 'rx="0"')
+  const lines = shown.inlineMessages
+  const drawn = card({ ...shown, uml: undefined, ...(lines && { name: '', description: undefined }) }, options).replace(`rx="${CARD.radius}"`, 'rx="0"')
   const ink = COLOURS.foreground
   const width = options.measure(tag, FONT.end) + 18
   const pentagon = `<path d="M${n(shown.x)} ${n(shown.y + 16)}H${n(shown.x + width - 6)}L${n(shown.x + width)} ${n(shown.y + 10)}V${n(shown.y)}" fill="none" stroke="${ink}"/>`
-  return `<g data-interaction-node="${escapeXml(shown.uml!.metaclass)}">${drawn}${pentagon}${text({ x: shown.x + 6, y: shown.y + 8, text: tag, font: FONT.end, size: 11, weight: 600, fill: ink, anchor: 'start' })}</g>`
+  const parts = [drawn, pentagon, text({ x: shown.x + 6, y: shown.y + 8, text: tag, font: FONT.end, size: 11, weight: 600, fill: ink, anchor: 'start' })]
+  if (lines) {
+    const font = `400 ${INLINE.size}px ${SANS}`
+    const inner = shown.width - 2 * INLINE.side
+    const name = truncate(shown.name, shown.width - INLINE.nameLeft - CARD.padX, FONT.name, options.measure)
+    parts.push(text({ x: shown.x + INLINE.nameLeft, y: shown.y + INLINE.nameTop, text: name, font: FONT.name, size: 15, weight: 600, fill: COLOURS['card-foreground'], anchor: 'start' }))
+    const room = Math.max(0, Math.floor((shown.height - INLINE.top - INLINE.bottom) / INLINE.line))
+    lines.slice(0, room).forEach((line, i) =>
+      parts.push(
+        text({
+          x: shown.x + INLINE.side,
+          y: shown.y + INLINE.top + INLINE.line * (i + 0.5),
+          text: truncate(line, inner, font, options.measure),
+          font,
+          size: INLINE.size,
+          weight: 400,
+          fill: COLOURS['card-foreground'],
+          anchor: 'start',
+          extra: ' data-inline-message=""',
+        }),
+      ),
+    )
+  }
+  return `<g data-interaction-node="${escapeXml(shown.uml!.metaclass)}">${parts.join('')}</g>`
 }
 
 /**
@@ -619,6 +650,10 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
 
   // A pseudostate or a final state (J105) is its sign alone, as on the canvas.
   if (vertexSize(card.uml)) return `<g>${parts.join('')}</g>`
+  // An OCL constraint (UML 10/15, #42) says its OCL in braces, as UML draws one and the canvas
+  // does: its lines as written, in a monospaced font, from the top left; no name.
+  const constraint = constraintText(card.uml)
+  if (constraint !== undefined) return `<g data-constraint="">${parts.join('')}${constraintLines(card, constraint, inner, pad, options.measure)}</g>`
   const name = wrap(card.name, Math.max(inner - 2 * iconsRoom, 20), 2, FONT.name, measure)
   const nameHeight = Math.max(name.length, 1) * CARD.nameLine
   // The description is Markdown; a picture has nothing but text for it, so it is drawn as plain
@@ -697,6 +732,23 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
     }),
   )
   return `<g>${parts.join('')}</g>`
+}
+
+/** The lines of a constraint's note, wrapped to its width, their indents kept, as many as it has room for. */
+function constraintLines(card: SceneCard, said: string, width: number, pad: { left: number; top: number; bottom: number }, measure: SvgOptions['measure']): string {
+  const line = 15
+  const room = Math.max(1, Math.floor((card.height - pad.top - pad.bottom) / line))
+  const lines = said.split('\n').flatMap((written) => {
+    const indent = /^\s*/.exec(written)![0]
+    const pieces = wrap(written.trim(), Math.max(width - measure(indent, FONT.constraint), 20), Infinity, FONT.constraint, measure)
+    return pieces.length === 0 ? [''] : pieces.map((piece, at) => (at === 0 ? `${indent}${piece}` : piece))
+  })
+  const shown = lines.length <= room ? lines : [...lines.slice(0, room - 1), truncate(lines.slice(room - 1).join(' '), width, FONT.constraint, measure)]
+  return shown
+    .map((written, at) =>
+      text({ x: card.x + pad.left, y: card.y + pad.top + line * (at + 0.5), text: written, font: FONT.constraint, size: 11, weight: 400, family: MONO, fill: COLOURS.foreground, anchor: 'start', extra: ' xml:space="preserve"' }),
+    )
+    .join('')
 }
 
 /** Vue Flow's closed arrow, in the units of the line's stroke. */

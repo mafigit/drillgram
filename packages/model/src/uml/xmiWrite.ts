@@ -45,6 +45,11 @@ export interface XmiNode {
    * the id of that end, in whose node it is written.
    */
   owner?: string
+  /**
+   * With `owner`: the attribute of the owner that names this node besides holding it, its id added
+   * there (an operation's `precondition` names the rule it owns, #42).
+   */
+  ownerAttribute?: string
 }
 
 /** A text as XML has it in an attribute's value: no character XML 1.0 refuses, the rest escaped. */
@@ -141,6 +146,13 @@ export interface XmiContext {
    * package "Types" (one per name).
    */
   typeOf(name: string | undefined): XmiTypeRef
+  /**
+   * The classifier of that name as a type that owns ports (J109: in UML a port of a part is one of the
+   * part's type): the type `typeOf` gives, when it is a box written as a structured
+   * classifier or a type of the file's own, which is then written as a class. `undefined` for no
+   * name, a primitive type of UML, and a box that cannot own ports (an interface).
+   */
+  classifierOf(name: string | undefined): string | undefined
   /** The box with this id: an element of the diagram or one of its frames. */
   boxOf(id: string | undefined): DiagramElement | undefined
   /**

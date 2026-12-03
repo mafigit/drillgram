@@ -249,7 +249,8 @@ Project started 2026-11-03.
   "Hints" with one line each (a press opens the view and selects the card, or opens the line's
   label), "Ignore here" per element (and view), a switch per rule set. Both are events
   (`hintIgnored`, `hintsSwitched`) kept in `Workspace.hints`: undone, kept, shared. Worked out in
-  a worker a moment after an edit. An agent asks `check_diagram`.
+  a worker a moment after an edit. An agent asks `check_diagram`. UML's rules (`UML_RULES`) and
+  OCL's register into the same engine; the hints of each UML diagram are in `docs/agents/uml.md`.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
   on "Close" or with the next change (`composables/useErrors.ts`, `ErrorCards.vue` in `App.vue`).
@@ -335,13 +336,18 @@ Project started 2026-11-03.
   dragged or the box resized. A box or a port says the interfaces it provides (lollipops) and
   requires (sockets). A line's form has "Connector", "Assembly connector" (a ball and socket on
   the line) and "Delegation connector" (an arrow, «delegate»). A component opens onto its
-  composite structure: its parts with their ports, its own ports loose in the frame. The key, the
-  SVG and the PNG show all of it. PlantUML writes a component diagram (ports in their boxes,
-  lollipops, `-0)-`); XMI keeps the new parts in Drillgram's extension. Agents do all of it
-  (`add_port`, `uml` with `type`, `multiplicity`, `provided`, `required`, a connector's `kind`).
-  Not yet: the view inside a component draws its own ports on the frame's border; a component's
-  ports come along when it is placed on another view (place them as any box); hints for ports
-  and connectors; ports in an import.
+  composite structure: its parts with their ports, its own ports on the border of the frame
+  (2026-12-03, issue #42). A port is on every view its box is on: put on another view, a box
+  brings its ports where they are on its border elsewhere; Delete on a port deletes it. The key,
+  the SVG and the PNG show all of it. PlantUML writes a component diagram (ports in their boxes,
+  lollipops, `-0)-`); XMI writes a connector between ports, also of two boxes, as a UML connector
+  (a part's port with `partWithPort`) and keeps the new parts in Drillgram's extension; an XMI
+  import puts ports back on their boxes. Agents do all of it (`add_port`, also on the opened box's
+  frame, `uml` with `type`, `multiplicity`, `provided`, `required`, a connector's `kind`;
+  `read_diagram` lists `on_frame`). Hints (#42) say when a port is on what owns no ports, an
+  interface is named by a box that is no interface, a connector joins what is no part or port, an
+  assembly joins other interfaces or a delegation crosses no border. Not yet: "Add port" on the
+  frame itself in the editor (add it on the component's card, or through MCP).
 - UML deployment, package and object diagrams (J110, 2026-12-02; UML 9/15, issue #34): three
   notations more. A UML node and an execution environment are C4's deployment node with `uml`
   data (J83, J91), drawn as UML's 3D box (the shape `cube`); an artifact is a classifier with
@@ -352,8 +358,10 @@ Project started 2026-11-03.
   a slot for each attribute of the class. A line's form has "Manifestation", "Deployment",
   "Communication path", "Package import", "Package access", "Package merge" and "Link" (with
   the name of its association). PlantUML writes each. Agents do all of it (`uml` with
-  `classifier`, `slots`, `visibility`, `association`). Not yet: hints for an object whose class
-  or attribute is not there, a node's technology and `«device»` in PlantUML, a mapping of its
+  `classifier`, `slots`, `visibility`, `association`). Hints (#42) say when an object's class, a
+  slot's attribute or a link's association is not there, a value is not of its attribute's type,
+  or «device» stands on what is no node (a node is a device with «device» in its field
+  "Stereotypes"). Not yet: a node's technology and `«device»` in PlantUML, a mapping of its
   own in XMI for a node, an artifact, an object and an import (kept in Drillgram's extension); a
   package is a `uml:Package` in XMI, with the profile applications of its «apply» lines.
 - UML profile diagram (J111, 2026-12-02; UML 15/15, issue #40): the library "UML profile" has a
@@ -380,15 +388,29 @@ Project started 2026-11-03.
   Worked out in the worker of the hints, once per model. Our own parser on Chevrotain and our own
   evaluator (the spike of `@stekoe/ocl.js` fell short: docs/agents/uml.md). XMI writes each as a
   `uml:Constraint`, its class's `ownedRule`, its OCL an opaque expression. Agents:
-  `add_constraint`, `edit_constraint`, `delete_constraint`, `check_constraints`. Not yet:
-  running pre- and postconditions, constraints on connections.
+  `add_constraint`, `edit_constraint`, `delete_constraint`, `check_constraints`.
+- OCL constraints, the gaps of #42 (2026-12-03): pre- and postconditions (and a body) are checked
+  at each call of their operation in a sequence diagram on an object of an object diagram: the
+  object as the state before, the message's arguments as the parameters, the reply's value as
+  `result`; what reads the state after the call cannot be decided and says so, and a note whose
+  operation nothing calls says it is not checked. A constraint on a connection: "Add constraint"
+  in a line's form (`add_constraint` with `relationship_id`), a note tied to the middle of the line
+  by a dashed line, checked against the relationship (an association's member ends), gone with
+  it. The SVG and PNG say a constraint in braces; PlantUML writes it as a note (`note on link` for
+  a line). XMI writes each clause as a `uml:Constraint` whose body is the expression alone, a pre-
+  or postcondition its operation's `precondition` or `postcondition`, one on an association its
+  rule; read back so, from other tools too.
 - UML communication diagram (J112, 2026-12-02; UML 7/15, issue #32): an interaction is the
   workspace's (`Workspace.interactions`), and a view names it; "New communication diagram" beside
   a sequence diagram draws the same interaction again: its lifelines are cards, placed as any,
-  one line per pair and way round lists the messages numbered by nesting (1, 1.1, 1.2). A message
-  added, changed or deleted in either view is in both. A workspace saved before loads with the
-  interaction moved off its view. PlantUML writes boxes and numbered links. Agents: `create_view`
-  with an `interaction_id`; `read_diagram` gives each message's `nested_number`.
+  one link per pair of lifelines (a plain line: a call and its reply share it, #42) lists the
+  messages numbered by nesting (1, 1.1, 1.2), each with an arrow towards its receiver as the
+  cards stand. A message added, changed or deleted in either view is in both. A workspace saved
+  before loads with the interaction moved off its view. PlantUML writes boxes and numbered links.
+  Agents: `create_view` with an `interaction_id`; `read_diagram` gives each message's
+  `nested_number`. Another tool's sequence diagram (Mermaid's, or XMI of an interaction alone)
+  imported on a view that is no sequence diagram is a sequence diagram of its own, named after
+  its title, which opens (#42); `import_diagram` answers with that view.
 - UML timing diagram (J115, 2026-12-02; UML 13/15, issue #38): "New timing diagram" beside a
   sequence or communication diagram draws the same interaction as bands along a time axis, each
   card at the left of its band, in the order of the columns. A lifeline is a state line (a level
@@ -396,18 +418,28 @@ Project started 2026-11-03.
   duration and time constraints are written as `{t..t+3}`, a message is sent at a time (else at its
   row). All of it is the interaction's, so every view of it keeps it. On the canvas a state change
   or a message is dragged to another time (mouse or finger) and deleted with Delete, a card dragged
-  to another band. The picture and the key draw it; PlantUML writes its timing diagram. Agents:
+  to another band. The picture and the key draw it; PlantUML writes its timing diagram. Mermaid
+  and D2 have none: their export says so on a card and names PlantUML (issue #38). Agents:
   `create_view` with `notation: umlTiming`, `add_state_change`, `edit_state_change`,
   `delete_state_change`, `add_time_constraint`, `delete_time_constraint`, `set_timeline`, `at` on
   `add_message`.
+- UML in D2 (J109, 2026-12-03; issue #42): D2 keeps the UML data of every box and line. It draws
+  what it can as the canvas does (keywords and stereotypes over a name, a port's type, an object's
+  classifier and slots, a constraint's text, a line's keyword and a flow's guard, the arrowheads
+  and dashes of every relationship, a node in 3D) and keeps the rest in comments D2 does not draw
+  (`# UML <metaclass>`, `# UML {…}`, `# UML port of <box>`), so the file reads back as the view.
+  What it keeps and what not: [uml](../docs/agents/uml.md#d2-issue-42).
 - UML interaction overview diagram (J116, 2026-12-02; UML 14/15, issue #39): an activity whose
   nodes are interaction uses ("ref") and inline interactions ("sd", their messages a line each),
   in the library "UML interaction overview" with the activity's control nodes. A node names an
   interaction by its id (picked by its sequence diagram's name) and opens onto that sequence
   diagram; one that names none gets a new interaction and sequence diagram the first time it is
   opened. A `ref` fragment of a sequence diagram names and opens an interaction the same way.
-  PlantUML writes an activity with `:ref Checkout;` steps. Agents: `uml.interaction` on the box
-  tools, `open_view` on a node, `interaction_id` on the fragment tools.
+  PlantUML writes an activity with `:ref Checkout;` steps, an inline interaction's lines in its
+  step; the SVG draws them in its frame (#42). Agents: `uml.interaction` on the box
+  tools, `open_view` on a node, `interaction_id` on the fragment tools. Hints (#42): a node that
+  names no interaction yet or one not there, a flow into an initial or out of a final node, more
+  than one into a fork or out of a join or merge, a decision with unguarded flows out.
 - UML in XMI, both ways (J108, J114, 2026-12-02; UML 11/15 and 12/15, issues #36 and #37): each
   diagram's boxes and lines are written as UML has them (an actor, a use case with its subject, a
   state machine, an activity with its lanes, a sequence diagram's interaction, a component with its
@@ -416,13 +448,15 @@ Project started 2026-11-03.
   "XMI" reads a file back: Drillgram's own comes back equal (exported again it is the same file),
   another tool's (Enterprise Architect's XMI 2.1, MagicDraw/Cameo's and Papyrus's XMI 2.5) as far
   as Drillgram has the same, laid out as in the file when it has a layout (UMLDI, Enterprise
-  Architect's diagrams), and a dialog says what was read and what skipped ("1 diagram skipped:
-  timing not supported": another tool's timing diagram). The later slices go both ways too: an
-  OCL constraint (J113; another tool's OCL constraint of a box comes in as one), an interaction
-  overview's nodes as actions that call their interactions (J116), a ref that refers to the
-  interaction it names, what a timing diagram adds (J115, in Drillgram's extension). Agents:
-  `import_diagram` with `xmi`, answered with the report. Not yet: UMLDI written by the export;
-  another tool's timing diagram or interaction overview.
+  Architect's diagrams), and a dialog says what was read and what skipped ("1 InformationFlow
+  skipped: not supported"). The later slices go both ways too: an OCL constraint (J113; another
+  tool's OCL constraint of a box comes in as one), an interaction overview's nodes as actions that
+  call their interactions (J116), each interaction a node or a ref names written whole (#42), a
+  timing diagram as state invariants and time and duration constraints (J115, #42). Another
+  tool's timing diagram comes in as a timing diagram, its interaction overview as one with a
+  sequence diagram for each interaction it calls (#42). Agents: `import_diagram` with `xmi`,
+  answered with the report. The export writes the view's layout too, as UMLDI (positions and
+  sizes; no timing diagram), and Drillgram's own file comes back placed as it was drawn (#42).
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that
@@ -726,11 +760,12 @@ Project started 2026-11-03.
   Cloudflare (Workers static assets, the free plan; `operations.md`, "Without a server").
 - A tour on the first visit (J63, 2026-11-26): on a workspace nothing was ever done in, in a
   browser the tour was never shown to, a card welcomes and offers a tour. It loads the example
-  and goes through 21 steps, each with a frame of light around the part of the editor it is
+  and goes through 22 steps, each with a frame of light around the part of the editor it is
   about (`TourGuide.vue` in `DiagramEditor.vue`), working together among them, with a server and
   without one; and one more where the app can share a workspace with an agent ("Connect agent": the flag
   `agentSharingAvailable` in `lib/agentSharing.ts`, which the button and the tour both go by).
-  Besides the Overview and the inside of "Web Shop" it opens the example's flow "Checkout" and
+  Besides the Overview and the inside of "Web Shop" (where it shows "New sequence diagram" with
+  the controls of the view, J107) it opens the example's flow "Checkout" and
   its view "Deployment", and shows them whole (`whole`: the canvas keeps the zoom of the diagram
   before, too small for a small one). The page under it stays the app: seven steps
   ask for something (open a box, go back, add a shape, connect, move, arrange, open the

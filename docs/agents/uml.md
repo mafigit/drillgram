@@ -115,9 +115,9 @@ the third (J104) the use case diagram.
 | OCL (J113): the parser on Chevrotain, positions by line and column (`parseOcl`, `oclProblemText`) | `uml/ocl.ts` |
 | OCL's evaluator: its values, three-valued logic, collections, iterators (`evaluateOcl`, `oclTruth`) | `uml/oclEvaluate.ts` |
 | What OCL reads of a workspace: the objects (M1), the boxes as instances of their metaclasses (M2), a stereotype's instance | `uml/oclModel.ts` |
-| A constraint: the metaclass, its name and its text in braces; adding one (`addConstraint`, `constraintAdded`) | `uml/constraint.ts`, `uml/constraints.ts` |
-| The checks, kept per model (`checkConstraints`); OCL's rule set (`OCL_RULES`); a constraint in XMI | `uml/oclCheck.ts`, `uml/oclHints.ts`, `uml/xmiConstraint.ts` |
-| On the canvas: "Add constraint", the note's text, the form's field and where it does not parse | `ObjectNode.vue`, `AddObjectForm.vue`, `canvas/umlForm.ts` (`constraintProblem`) |
+| A constraint: the metaclass, its name and its text in braces, its clauses read off its words (`constraintClauses`); adding one to a box or a connection (`addConstraint`, `addConnectionConstraint`, `constraintAdded`) | `uml/constraint.ts`, `uml/constraints.ts` |
+| The checks, kept per model and interactions (`checkConstraints`), pre- and postconditions at calls; OCL's rule set (`OCL_RULES`); a constraint in XMI | `uml/oclCheck.ts`, `uml/oclHints.ts`, `uml/xmiConstraint.ts` |
+| On the canvas: "Add constraint" on a card and in a line's form, the note's text, the dashed line to a line, the form's field and where it does not parse | `ObjectNode.vue`, `ConnectionEdge.vue`, `canvas/notes.ts` (`tetherToLine`), `AddObjectForm.vue`, `canvas/umlForm.ts` (`constraintProblem`) |
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
 drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.
@@ -284,7 +284,11 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   types (`EAJava_String`) by their name; an unlimited bound `-1` is `*`.
 - **A constraint of a box** (`ownedRule`) in OCL, or in no language said, is a constraint (J113)
   stuck on it: its body, an invariant of its name (`inv positive: watts > 0`) unless it says its
-  clauses itself. **Read otherwise, and said:** a constraint in another language as a note stuck
+  clauses itself. A rule of an operation (#42) is its precondition, postcondition or body, as the
+  operation names it, under the operation's context (`context Account::withdraw(amount :
+  Integer) : Integer` then `pre enough: amount <= balance`), stuck on its class. A constraint of a
+  relationship (one that names it, or an association's rule) is a constraint on that
+  relationship. A transition's guard stays its guard. **Read otherwise, and said:** a constraint in another language as a note stuck
   on it, a junction as a choice, a device as a node «device». **Skipped, and
   said:** an element of a metaclass Drillgram has not ("1 InformationFlow skipped: not supported"),
   a relationship whose end is no box read, an association of more than two ends, a diagram of a
@@ -766,8 +770,44 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   provides an interface" is `inv: self.provided->notEmpty()` on the metaclass box `Component`); on
   a stereotype, each box it is applied to (`stereotype`, a profile's hint); on any other box, that
   box (`element`). A derivation (`context Person::isAdult : Boolean derive: …`) is checked
-  against each object that gives the attribute a slot. Pre- and postconditions, bodies,
-  initial values and definitions are kept, parsed and written to XMI, not run.
+  against each object that gives the attribute a slot. On a connection (#42), that connection
+  (`element`): an association as UML has it (below). Initial values and definitions are kept,
+  parsed and written to XMI, not run; pre- and postconditions and bodies run at calls (below).
+- **Pre- and postconditions at calls** (#42; OCL 2.4, 7.3.4: a precondition holds when the
+  operation starts, a postcondition when it ends). The model has no running system, but a
+  sequence diagram's message to an object of an object diagram is a call with its state: each
+  call of the operation of `context Account::withdraw(amount : Integer) : Integer` (a sync or async
+  message whose `operation`, else its text's name, is `withdraw`) on an object of `Account` (or a
+  class that specializes it) checks the clauses there. The object as the object diagram has it is
+  the state before the call; the message's arguments (`withdraw(30)`, `withdraw(amount = 30)`; `-`
+  says nothing) are the parameters, read as their types; the value its reply says (UML's reply
+  syntax `withdraw: 70`, or a literal alone, `70`; the first reply back after the call) is
+  `result`. A precondition is evaluated on that state; a postcondition on the object after the
+  call (`afterCall`, `uml/oclEvaluate.ts`), where what reads a property is `invalid` ("balance
+  after the call is not in the model": the model has no later state) and `@pre` (`balance@pre`,
+  `self.balance@pre`) reads the state before; a body is the query's value on that state against
+  `result`. Each call is checked against the object diagram as it is, not against what an earlier
+  call left. Hints: `ocl.precondition`, `ocl.postcondition` (a postcondition or a body) on the
+  object, `ocl.undecided` with the reason (a lifeline of the class itself: no state; no reply: no
+  result; an argument not said). **Not checked, and said** (`ocl.unchecked`, information on the
+  note, `ConstraintCheck.unchecked`): a pre- or postcondition with no operation in its context
+  ("a precondition needs its operation, context Account::op(…)"), and one whose operation no
+  sequence diagram calls ("no sequence diagram calls Account::withdraw").
+- **On a connection** (#42): a note whose `uml.connection` names the connection (`ELEMENT_PARTS`;
+  `connection` only on a constraint), standing where any card of the view does, stuck on nothing.
+  UML 7.6.4 draws a constraint on one element as its text near it or as a note tied to it by a
+  dashed line; a note is what a constraint is here, so the canvas and the SVG draw a dashed line
+  from it to the middle of the line where the view shows both (`tetherToLine`,
+  `canvas/notes.ts`). "Add constraint" in the form of a line, or `add_constraint` with
+  `relationship_id`, adds one (`addConnectionConstraint`, the event `constraintAdded` with
+  `connection`). It goes with its connection (`removeConnections`, `removeObjects`). `self` is the
+  connection as an instance of its metaclass (`elementWorld`): `name` (its label), `memberEnd`
+  (each end's `name` (role), `type`, `multiplicity`, `lower`, `upper`, `aggregation`,
+  `isNavigable`), `endType`, `relatedElement`, `source`, `target`, and a generalization's `general`
+  and `specific`, any other's `client` and `supplier`. A diagram has no ids of relationships: the
+  relationship names its constraints (`Relationship.constraints`), and `importDiagram` gives each
+  the connection made of it. `{ordered}` is no OCL: such a text is kept and has the hint that it
+  does not parse.
 - **What `self` has** (`uml/oclModel.ts`): an object its slots, read as their attributes' types
   (an attribute of no type by the literal's form, an enumeration's literal as `Colour::red`), an
   attribute with no slot `null`, its links by the role at the other end (or the class's name,
@@ -783,10 +823,12 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   invalid` is false, `true or invalid` true. A clause is true, false or undecided (`oclTruth`).
 - **Hints** (`OCL_RULES`, `uml/oclHints.ts`, on while the workspace has a constraint; it owns
   every box, since a constraint can be about any): `ocl.invariant` (a warning on the element that
-  breaks one: "Object 'p1' breaks an invariant of Class 'Person': self.age >= 0"), `ocl.derive`
-  (a slot that says otherwise than the derivation), `ocl.undecided` (information, with the
-  reason), `ocl.syntax` (on the note: "does not parse at line 1, column 17: …"), `ocl.context` (a
-  context of nothing). A stereotype's are UML's `uml.stereotype-constraint`.
+  breaks one, a box or a connection: "Object 'p1' breaks an invariant of Class 'Person': self.age
+  >= 0"), `ocl.derive` (a slot that says otherwise than the derivation), `ocl.precondition` and
+  `ocl.postcondition` (at a call, above), `ocl.undecided` (information, with the reason),
+  `ocl.unchecked` (information on the note: what of it is not checked), `ocl.syntax` (on the note:
+  "does not parse at line 1, column 17: …"), `ocl.context` (a context of nothing, a connection
+  that is gone). A stereotype's are UML's `uml.stereotype-constraint`.
 - **Loaded when needed** (J72): the parser and the evaluator are `@drillgram/model/ocl`
   (`oclEntry.ts`), apart from the model's index; importing it puts them in place for the hints
   (`uml/oclRuntime.ts`: `OCL_RULES` is light, its rule and a stereotype's constraints ask the
@@ -800,18 +842,36 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
 - **The form** of a constraint has one field, "Constraint", OCL in a monospaced font; what does not
   parse is said under it as it is typed ("Does not parse at line 1, column 17: …") and kept as
   typed when saved, its hint on the note. The key says "Constraint: {OCL} in a note".
-- **MCP**: `add_constraint`, `edit_constraint`, `delete_constraint` and `check_constraints` (per
-  constraint its context and level, and what each element says). `check_diagram` has the hints.
-- **XMI** (`uml/xmiConstraint.ts`, among the slices' mappings in `XMI_MAPPERS`): a
-  `uml:Constraint` whose specification is a `uml:OpaqueExpression` with its text as `body` and
-  `OCL` as `language`; the `ownedRule` of the box it is stuck on when that is written as a
-  namespace, constraining it (`constrainedElement`), else a packaged element of the model. It takes
+- **MCP**: `add_constraint` (`box_id` or `relationship_id`), `edit_constraint`,
+  `delete_constraint` and `check_constraints` (per constraint its context and level, what each
+  element says, at a call its `clause_kind`, `operation` and `call`, and what is `unchecked`).
+  `check_diagram` has the hints.
+- **The picture**: the SVG (and the PNG made of it) draws a constraint's note as the canvas does,
+  its OCL in braces in a monospaced font, its lines kept, no name (`constraintLines` in
+  `export/svg.ts`), and the dashed line to a line it constrains. PlantUML writes a constraint as a
+  note in braces (`note "{inv: …}" as adult`, tied with `adult .. Person`), one on a relationship
+  as `note on link : {…}` after it (`uml/plantumlClass.ts`). Mermaid and D2 have no notes: a
+  constraint is left as the box it is there.
+- **XMI** (`uml/xmiConstraint.ts`, among the slices' mappings in `XMI_MAPPERS`; #42): each clause
+  a `uml:Constraint` (the first with the box's id, the others `<id>.2`, …) whose specification is a
+  `uml:OpaqueExpression` with `OCL` as `language` and the expression alone as `body`
+  (`self.age >= 0`, not `inv: self.age >= 0`, which other tools read as an invalid expression).
+  The clauses are read off the words (`constraintClauses`, `uml/constraint.ts`: the parser is not
+  loaded to write), the same the parser reads (a property test). A pre- or postcondition and a
+  body are the `ownedRule`s of their operation (`<class>.operation.<n>`), which names them its
+  `precondition`, `postcondition`, `bodyCondition` (`XmiNode.ownerAttribute`) and which they
+  constrain; one on a connection constrains the relationship, the rule of an association, a
+  packaged element beside any other; any other the `ownedRule` of the box it is stuck on when that
+  is written as a namespace, else a packaged element of the model, constraining the classifier
+  its context names, else that box. The whole text is in Drillgram's extension (`specification`),
+  the kind of a clause UML has no place for (`clause`: an initial value, a pre- or postcondition
+  of an operation the class has not), the other clauses' box (`clauseOf`). It takes
   a box only when it writes all of it (`hasOnly`, as every mapping): one with features or abstract,
   or one an association, a generalization or a realization touches, is what no slice maps, its OCL
   in Drillgram's extension (`specification`). Read back (`uml/xmiRead.ts`): Drillgram's own file
   as it was, another tool's OCL constraint of a box as a constraint stuck on it (Reading XMI,
   above).
-- **Not yet**: pre- and postconditions run against a sequence diagram's messages; a constraint on
-  a connection (an association's `{ordered}`); a constraint's note in the picture (SVG, PNG) says
-  its name, not its braces; `def` adds no property others can read; the XMI writes a pre- or
-  postcondition as a rule of its class, not as its operation's `precondition`.
+- **Not yet**: `def` adds no property others can read; an initial value is not checked against
+  a `create` message; a call is checked against the object diagram, not against the state earlier
+  calls left (the model has no states between calls); a constraint in another language than OCL
+  (`{ordered}`) is kept as OCL that does not parse.

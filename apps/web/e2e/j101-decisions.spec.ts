@@ -16,7 +16,35 @@ async function shop(editor: DiagramEditor) {
   await editor.connect('API', 'Database', 'Reads from', 'SQL')
 }
 
-test('J101 A decision says why, next to the boxes it is about, and is kept like any change', async ({ page, editor, consoleErrors }, testInfo) => {
+/** Select "API" and "Database", open "Decisions" and add ADR-001 "Use PostgreSQL for orders" with its three sections. Ends with it open. */
+async function firstDecision(editor: DiagramEditor) {
+  await editor.element('API').click()
+  await editor.selectAlso('Database')
+  await editor.openDecisions()
+  await editor.newDecision('Use PostgreSQL for orders', {
+    context: 'Orders need transactions.',
+    decision: 'We use **PostgreSQL**.',
+    consequences: 'We run a database server.',
+  })
+}
+
+/** ADR-001 accepted, then superseded by ADR-002 "Use a managed database", which is about "Database". Ends with the list of all decisions. */
+async function superseded(editor: DiagramEditor) {
+  await firstDecision(editor)
+  const panel = editor.decisionsPanel
+  await editor.decision.getByRole('combobox', { name: 'Status' }).selectOption('accepted')
+  await panel.getByRole('button', { name: 'All decisions' }).click()
+  await editor.clickCanvas()
+  await editor.newDecision('Use a managed database')
+  await editor.decision.getByRole('combobox', { name: 'Link a box' }).selectOption({ label: 'Database' })
+  await editor.openDecision('ADR-001')
+  await editor.decision.getByRole('combobox', { name: 'Status' }).selectOption('superseded')
+  await editor.decision.getByRole('combobox', { name: 'Superseded by' }).selectOption({ label: 'ADR-002: Use a managed database' })
+  await panel.getByRole('button', { name: 'All decisions' }).click()
+  await expect(editor.decisions).toHaveText([/ADR-001.*Superseded by ADR-002/, /ADR-002.*Use a managed database/])
+}
+
+test('J101 A new decision is about the cards that are selected, proposed, dated today, and its boxes show it', async ({ editor, consoleErrors }) => {
   await shop(editor)
   const panel = editor.decisionsPanel
 
@@ -45,6 +73,14 @@ test('J101 A decision says why, next to the boxes it is about, and is kept like 
   await expect(editor.decisionBadge('API')).toHaveText('1 decision')
   await expect(editor.decisionBadge('Database')).toHaveText('1 decision')
   await expect(editor.key).toContainText('Decisions about the box')
+  expect(consoleErrors).toEqual([])
+})
+
+test('J101 A decision is accepted, then superseded by a second one, listed with its status', async ({ editor, consoleErrors }) => {
+  await shop(editor)
+  await firstDecision(editor)
+  const panel = editor.decisionsPanel
+  const first = editor.decision
 
   // Accepted; then superseded by a second one.
   await first.getByRole('combobox', { name: 'Status' }).selectOption('accepted')
@@ -78,13 +114,20 @@ test('J101 A decision says why, next to the boxes it is about, and is kept like 
   await expect(editor.decision.getByRole('heading', { name: 'ADR-002: Use a managed database' })).toBeVisible()
   await expect(editor.decision.getByRole('button', { name: 'Supersedes ADR-001' })).toBeVisible()
 
-  // The list, with number, title and status; filtered by status.
+  // The list, with number, title and status.
   await panel.getByRole('button', { name: 'All decisions' }).click()
   await expect(editor.decisions).toHaveText([/ADR-001.*Use PostgreSQL for orders.*Superseded by ADR-002/, /ADR-002.*Use a managed database.*Proposed/])
+  expect(consoleErrors).toEqual([])
+})
+
+test('J101 A badge opens the decisions of its box, filtered by status, and a box of a decision opens where it stands', async ({ editor, consoleErrors }) => {
+  await shop(editor)
+  await superseded(editor)
+  const panel = editor.decisionsPanel
   await panel.getByRole('button', { name: 'Close' }).click()
   await expect(panel).toHaveCount(0)
 
-  // The badge opens the decisions of its box alone.
+  // The badge opens the decisions of its box alone; filtered by status.
   await editor.decisionBadge('Database').click()
   await expect(panel).toBeVisible()
   await expect(panel).toContainText('About Database')
@@ -104,6 +147,13 @@ test('J101 A decision says why, next to the boxes it is about, and is kept like 
   await editor.decision.getByRole('list', { name: 'About' }).getByRole('button', { name: 'API', exact: true }).click()
   await expect(editor.title).toHaveText('Online Shop')
   await expect(editor.element('API')).toHaveClass(/selected/)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J101 A decision is edited, undone and redone as any change, a deleted number is never given again, and all is kept', async ({ page, editor, consoleErrors }) => {
+  await shop(editor)
+  await superseded(editor)
+  const panel = editor.decisionsPanel
 
   // Edited; the history says it; undo and redo.
   await editor.openDecision('ADR-002')
@@ -142,6 +192,13 @@ test('J101 A decision says why, next to the boxes it is about, and is kept like 
   await expect(editor.decisionBadge('Database')).toHaveText('2 decisions')
   await editor.openDecisions()
   await expect(editor.decisions).toHaveText([/ADR-001.*Superseded by ADR-002/, /ADR-002.*Use a managed PostgreSQL/])
+  expect(consoleErrors).toEqual([])
+})
+
+test('J101 The decisions export as one Markdown document, and locked they show and open but nothing changes', async ({ page, editor, consoleErrors }, testInfo) => {
+  await shop(editor)
+  await superseded(editor)
+  const panel = editor.decisionsPanel
 
   // One Markdown document with every decision.
   const saving = page.waitForEvent('download')
@@ -156,7 +213,7 @@ test('J101 A decision says why, next to the boxes it is about, and is kept like 
   expect(text).toContain('- Date: 2026-01-01')
   expect(text).toContain('- About: API (Container), Database (Container)')
   expect(text).toContain('### Context\n\nOrders need transactions.')
-  expect(text).toContain('## ADR-002: Use a managed PostgreSQL')
+  expect(text).toContain('## ADR-002: Use a managed database')
 
   // Locked: everything shows and opens, nothing changes.
   await editor.lockButton.click()

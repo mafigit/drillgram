@@ -39,6 +39,7 @@ test('J58 A user has several workspaces, each with diagrams of its own', async (
   await page.getByRole('menuitem', { name: 'Rename' }).click()
   const renaming = page.getByRole('dialog', { name: 'Rename the workspace' })
   await expect(renaming.getByLabel('Title')).toHaveValue('My workspace')
+  await editor.expectCursorStaysIn(renaming.getByLabel('Title'))
   await renaming.getByLabel('Title').fill('Shop landscape')
   await renaming.getByRole('button', { name: 'Rename' }).click()
   await expect(workspace).toContainText('Shop landscape')

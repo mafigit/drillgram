@@ -1504,12 +1504,22 @@ export class DiagramEditor {
     return report
   }
 
-  /** Make a workspace in the workspace menu (J58); it opens at once. */
+  /**
+   * The cursor is in this field of a dialog a menu opened, and stays there: the timers the
+   * closing menu left have run (on the test's clock), and what the user types goes into it.
+   */
+  async expectCursorStaysIn(field: Locator): Promise<void> {
+    await this.page.clock.runFor(100)
+    await expect(field).toBeFocused()
+  }
+
+  /** Make a workspace in the workspace menu (J58), typing its title at once; it opens at once. */
   async newWorkspace(name: string): Promise<void> {
     await this.workspace.click()
     await this.page.getByRole('menuitem', { name: 'New workspace' }).click()
     const naming = this.page.getByRole('dialog', { name: 'New workspace' })
-    await naming.getByLabel('Title').fill(name)
+    await this.expectCursorStaysIn(naming.getByLabel('Title'))
+    await this.page.keyboard.type(name)
     await naming.getByRole('button', { name: 'Create' }).click()
     await expect(this.workspace).toContainText(name)
   }

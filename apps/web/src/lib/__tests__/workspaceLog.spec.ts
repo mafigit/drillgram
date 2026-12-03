@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { ROOT_VIEW_ID, emptyWorkspace, goTo, record, startHistory } from '@drillgram/model'
 import type { LogEntry, WorkspaceEvent } from '@drillgram/model'
+import { heldAlready } from '../browserServer'
 import { WorkspaceLog } from '../workspaceLog'
 import type { LogServer, Problem, ServerEntry } from '../workspaceLog'
 
@@ -30,14 +31,16 @@ class FakeServer implements LogServer {
     if (this.gate) await this.gate
     const failure = this.failures.shift()
     if (failure !== undefined) throw failure
+    let rest = entries
     if (after !== this.head) {
-      // Sent again, and the log holds them right after `after`: taken, and answered as the
-      // first time (apps/server/internal/api/testdata/log.json).
-      const held = this.entries.filter((kept) => kept.seq > after).slice(0, entries.length)
-      const again = held.length === entries.length && held.every((kept, at) => kept.entry.id !== undefined && kept.entry.id === entries[at]!.id)
-      return again ? { ok: true as const, head: after + entries.length } : { ok: false as const, head: this.head }
+      // Sent again, and the log holds the first of them right after `after`: those taken, the
+      // rest appended, and answered as the first time (apps/server/internal/api/testdata/log.json).
+      const held = heldAlready(this.entries.filter((kept) => kept.seq > after).slice(0, entries.length).map((kept) => kept.entry.id), entries)
+      if (held === 0) return { ok: false as const, head: this.head }
+      rest = entries.slice(held)
+      if (rest.length === 0) return { ok: true as const, head: after + entries.length }
     }
-    this.write(entries)
+    this.write(rest)
     if (this.loseAnswers) throw new TypeError('Failed to fetch')
     return { ok: true as const, head: this.head }
   }

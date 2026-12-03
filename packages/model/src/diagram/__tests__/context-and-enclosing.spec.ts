@@ -194,6 +194,12 @@ describe('the boundary of the box around the opened one (J96)', () => {
     expect(enclosingStaysClear(setViewEnclosing(ws, 'inside-WebApp', false), 'inside-WebApp', { Payments: { x: at('Orders').x + CARD.width + 30, y: at('Orders').y } })).toBe(true)
   })
 
+  it('is sized by no sticky note: one far out inside the box takes it over no card (J69)', () => {
+    const ws = addObject(opened(), 'inside-WebApp', 'box', 'Todo', { shape: 'stickyNote' })
+    const at = viewOf(ws, 'inside-WebApp').positions.Payments!
+    expect(enclosingStaysClear(ws, 'inside-WebApp', { Todo: { x: at.x + 2000, y: at.y } })).toBe(true)
+  })
+
   it('is written by the export: around the frame and the siblings, nested in Mermaid and D2', () => {
     const diagram = diagramOfView(opened(), 'inside-WebApp')
     expect(diagram.boundary).toMatchObject({ id: 'WebApp', kind: 'container', members: ['Checkout'] })

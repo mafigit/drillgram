@@ -290,3 +290,39 @@ test('J69 A sticky note dragged from the toolbar lands where it is let go; on a 
   expect(overlap(await boxOf(editor.element('Ask legal')), await boxOf(checkout))).toBe(true)
   expect(consoleErrors).toEqual([])
 })
+
+test('J69 A sticky note makes no frame larger: not the opened box\'s, not a group\'s', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Shop')
+  await editor.drillDown('Shop')
+  await editor.addElement('Container', 'Checkout')
+  await editor.addElement('Container', 'Stock')
+  // In pixels of the diagram, whatever the zoom: a card is 220 wide.
+  const size = async (frame: Locator) => {
+    const [{ width, height }, card] = [await boxOf(frame), await boxOf(editor.element('Stock'))]
+    const scale = card.width / 220
+    return { width: Math.round(width / scale), height: Math.round(height / scale) }
+  }
+  const framed = await size(editor.boundary)
+
+  // Stuck on a card and moved off it, and loose: the frame of the opened box stays as it was.
+  await addNote(page, 'Ask legal')
+  // Clear of the title above and the toolbars below.
+  await editor.pan({ x: -150, y: 60 })
+  await editor.dropOnto('Ask legal', 'Checkout')
+  await expect(editor.pinOf('Ask legal')).toBeVisible()
+  await editor.move('Ask legal', { x: 0, y: 300 })
+  await expect(editor.tethers).toHaveCount(1)
+  await addNote(page, 'Loose idea')
+  await expect(editor.element('Loose idea')).toBeVisible()
+  await expect.poll(async () => size(editor.boundary)).toEqual(framed)
+
+  // Grouped with a card, a note stays out of the frame: it is around the card alone.
+  await editor.groupCards(['Stock', 'Loose idea'], 'prod-data')
+  const group = editor.group('prod-data')
+  await expect(group).toBeVisible()
+  const [frame, stock, note] = [await boxOf(group), await boxOf(editor.element('Stock')), await boxOf(editor.element('Loose idea'))]
+  expect(frame.x <= stock.x && frame.x + frame.width >= stock.x + stock.width).toBe(true)
+  expect(frame.x <= note.x && frame.y <= note.y && frame.x + frame.width >= note.x + note.width && frame.y + frame.height >= note.y + note.height).toBe(false)
+  expect(consoleErrors).toEqual([])
+})

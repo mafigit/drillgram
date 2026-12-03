@@ -5,8 +5,11 @@ import type { Diagram } from '../diagram/model'
 // while the reader itself (xmiRead.ts, fast-xml-parser) is loaded only for an import of XMI
 // (`@drillgram/model/xmi-read`, xmiReadEntry.ts).
 
-/** Where a box stood in the file's diagram, by its id in the read diagram. */
-export type XmiPlaces = Record<string, { x: number; y: number }>
+/**
+ * Where a box stood in the file's diagram, by its id in the read diagram; its size too where the file
+ * is Drillgram's own (#42), whose sizes are its cards'.
+ */
+export type XmiPlaces = Record<string, { x: number; y: number; width?: number; height?: number }>
 
 /** What the import read otherwise than as written, or skipped: "1 diagram skipped: timing not supported". */
 export interface XmiNote {

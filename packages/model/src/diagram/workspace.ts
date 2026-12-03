@@ -1,6 +1,6 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
-import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
+import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramLayout, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
 import { copyUml, isViewNotation, notationInside, opensOntoInteraction, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
 import { interactionViewOf } from '../uml/interactionOverviewEvents'
 import { inlineMessageLines } from '../uml/interactionOverview'
@@ -2749,10 +2749,11 @@ export function viewToDiagram(ws: Workspace, viewId: string): Diagram {
  * diagram) that object is the boundary around its parts; a connector that stands for connections
  * of objects inside its cards is written as those connections, between the cards; the object's
  * own connections run to the boundary, unless one to a card inside says it more exactly. Icons
- * and the places of the cards are left out. Ids are made unique also without regard to case, as
- * D2 reads them.
+ * and the places of the cards are left out, unless the editor gives what it draws (`drawn`, #42: by the
+ * ids of the workspace): then they are the diagram's `layout`, by its ids. Ids are made unique also
+ * without regard to case, as D2 reads them.
  */
-export function diagramOfView(ws: Workspace, viewId: string): Diagram {
+export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayout): Diagram {
   const view = findView(ws, viewId)
   if (!view) throw new DiagramFormatError(`Unknown view: ${viewId}`)
   const placed = ws.model.objects.filter((o) => isPlaced(view, o.id))
@@ -2888,6 +2889,19 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
         ...(around.box.uml && { uml: around.box.uml }),
       },
     }),
+    ...(drawn && { layout: layoutByIds(drawn, idOf) }),
+  }
+}
+
+/** What the editor draws (#42), by the ids of the workspace, given by the ids of the diagram (`diagramOfView`). */
+function layoutByIds(drawn: DiagramLayout, idOf: (id: string) => string): DiagramLayout {
+  const byIds = <T>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).map(([id, value]) => [idOf(id), value]))
+  return {
+    boxes: byIds(drawn.boxes),
+    lines: drawn.lines.map((line) => ({ ...line, from: idOf(line.from), to: idOf(line.to) })),
+    ...(drawn.lifelines && { lifelines: byIds(drawn.lifelines) }),
+    ...(drawn.messages && { messages: drawn.messages }),
+    ...(drawn.fragments && { fragments: drawn.fragments }),
   }
 }
 

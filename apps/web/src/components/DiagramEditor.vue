@@ -151,7 +151,7 @@ import {
   xmiReportText,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
 import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
@@ -870,6 +870,7 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
     importDiagram: bringDiagram,
     importXmi: bringXmi,
     exportScene,
+    drawnView,
     diagramKey: () => diagramKey.value,
     travel: async (position) => (await travel(position, true)) ?? false,
     otherWorkspaces: async () => (await loadWorkspaces()).filter((known) => known.id !== workspaceKey).map(({ id, name }) => ({ id, name })),
@@ -2057,15 +2058,18 @@ const boundaryLinks = computed(() => {
     if (!card || overlaps(card, frame)) return []
     const [from, to] = link.inwards ? [card, frame] : [frame, card]
     const drawn = frameRoutes.value.get(link.key)
-    let line = routePath(elbow(from, to))
+    let points: readonly Point[] = elbow(from, to)
+    let line = routePath(points)
     if (drawn && joins(drawn.route, from, to)) {
-      line = routePath(drawn.route)
+      points = drawn.route
+      line = routePath(points)
       if (drawn.labelAt && link.label) {
         const size = labelSize(link.label)
         line = { ...line, labelX: drawn.labelAt.x + size.width / 2, labelY: drawn.labelAt.y + size.height / 2 }
       }
     }
-    return [{ key: link.key, ...line, label: link.label, says: link.says }]
+    // The card and the way round, and the points it runs through, for the layout in XMI (#42).
+    return [{ key: link.key, ...line, label: link.label, says: link.says, other: link.other, inwards: link.inwards, points }]
   })
 })
 
@@ -2804,7 +2808,7 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
 // Import: a diagram written as text comes onto the open one as one change. The layout engine lays
 // it out on its own first (in the background, as "Arrange"), and the block goes right of the cards
 // that are there, on the first free place.
-async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Readonly<Record<string, Point>> = {}) {
+async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Readonly<Record<string, Point & Partial<Size>>> = {}) {
   // A sequence diagram (J107) goes into the one that is open: its participants are boxes, its messages its own.
   if (diagram.interaction) return bringInteraction(diagram, signal)
   const asked = { workspace: workspace.value, view: viewId.value }
@@ -2817,7 +2821,7 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Reado
   const inFile = new Set(cardElements.map((element) => element.id))
   // Where the file had them (XMI's layout, J114), spread as far as the cards need; those it has no
   // place for in a row under them. The layout engine arranges a file with no layout.
-  const placed = laidOut(cardElements.map((element) => element.id), given)
+  const placed = laidOut(cardElements.map((element) => element.id), given, new Set(cardElements.flatMap((element) => (element.attachedTo !== undefined ? [element.id] : []))))
   let laid = placed ?? cardElements.map((element, i) => ({
     id: element.id,
     x: (i % 4) * (CARD.width + 100),
@@ -2888,15 +2892,25 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Reado
 /**
  * The cards at the places a file gives them, spread until none lies on another (the file's boxes may
  * be smaller than cards), and those it gives none in a row under them; none when it gives no place.
+ * A card is as large as the file says where it says (Drillgram's own file, #42), else a card's
+ * usual size; one stuck on another (a port on its box's border) lies on it, and is no reason to spread.
  */
-function laidOut(ids: readonly string[], given: Readonly<Record<string, Point>>): (Box & { id: string })[] | undefined {
+function laidOut(ids: readonly string[], given: Readonly<Record<string, Point & Partial<Size>>>, stuck: ReadonlySet<string> = new Set()): (Box & { id: string })[] | undefined {
   const placed = ids.filter((id) => given[id] !== undefined)
   if (placed.length === 0) return undefined
-  const clear = (k: number) =>
-    placed.every((a, i) => placed.slice(i + 1).every((b) => Math.abs(given[a]!.x - given[b]!.x) * k >= CARD.width + CARD_GAP || Math.abs(given[a]!.y - given[b]!.y) * k >= CARD.height + CARD_GAP))
+  const sizeOf = (id: string): Size => {
+    const { width, height } = given[id]!
+    return width !== undefined && height !== undefined ? { width, height } : CARD
+  }
+  const apart = (a: string, b: string, k: number) => {
+    const [dx, dy] = [(given[b]!.x - given[a]!.x) * k, (given[b]!.y - given[a]!.y) * k]
+    return dx >= sizeOf(a).width + CARD_GAP || -dx >= sizeOf(b).width + CARD_GAP || dy >= sizeOf(a).height + CARD_GAP || -dy >= sizeOf(b).height + CARD_GAP
+  }
+  const loose = placed.filter((id) => !stuck.has(id))
+  const clear = (k: number) => loose.every((a, i) => loose.slice(i + 1).every((b) => apart(a, b, k)))
   let k = 1
   while (!clear(k) && k < 4) k += 0.25
-  const cards = placed.map((id) => ({ id, x: given[id]!.x * k, y: given[id]!.y * k, ...CARD }))
+  const cards = placed.map((id) => ({ id, x: given[id]!.x * k, y: given[id]!.y * k, ...sizeOf(id) }))
   const left = Math.min(...cards.map((card) => card.x))
   const under = Math.max(...cards.map((card) => card.y + card.height)) + 2 * CARD_GAP
   const rest = ids.filter((id) => given[id] === undefined).map((id, i) => ({ id, x: left + i * (CARD.width + CARD_GAP), y: under, ...CARD }))
@@ -3602,20 +3616,51 @@ function viewerFile(): DiagramFile {
   return { name, view: viewId.value, workspace: workspace.value }
 }
 
+/**
+ * A card where the canvas draws it: a sequence diagram's where the sequence puts it (J97), a port
+ * of the opened box on its frame (J109).
+ */
+function drawnCard(id: string): Box {
+  return { ...(sequence.value?.cards[id] ?? interactionLaid.value?.cards[id] ?? timingLaid.value?.cards[id] ?? framePortPlaces.value.get(id)?.at ?? view.value.positions[id]!), ...cardSize(view.value, id) }
+}
+
+/** A connector as the canvas draws it: along its route, else with one bend, to the cards' outlines; the route when it has one. */
+function drawnConnector(link: { id: string; from: string; to: string }): { points: Point[]; routed?: { route: readonly Point[]; labelAt?: Point } } {
+  const [from, to] = [drawnCard(link.from), drawnCard(link.to)]
+  const drawn = routes.value.get(link.id)
+  const routed = drawn !== undefined && joins(drawn.route, from, to)
+  const shape = (id: string) => nodes.value.find((node) => node.id === id)?.data.shape
+  const points = toOutlines(routed ? drawn.route : elbow(from, to), { ...from, shape: shape(link.from) }, { ...to, shape: shape(link.to) })
+  return { points, ...(routed && { routed: drawn }) }
+}
+
+/** The points a message of a sequence diagram (J107) runs through: one to itself a loop. */
+function messagePoints(message: { direction: 'left' | 'right' | 'self'; x1: number; x2: number; y: number }): Point[] {
+  return (
+    message.direction === 'self'
+      ? [
+          { x: message.x1, y: message.y },
+          { x: message.x1 + SELF_MESSAGE.width, y: message.y },
+          { x: message.x1 + SELF_MESSAGE.width, y: message.y + SELF_MESSAGE.height },
+          { x: message.x1, y: message.y + SELF_MESSAGE.height },
+        ]
+      : [
+          { x: message.x1, y: message.y },
+          { x: message.x2, y: message.y },
+        ]
+  )
+}
+
 function exportScene(): Scene {
-  // As the canvas draws it: a sequence diagram's cards where the sequence puts them (J97).
-  // A port of the opened box where the canvas draws it, on its frame (J109).
-  const box = (id: string): Box => ({ ...(sequence.value?.cards[id] ?? interactionLaid.value?.cards[id] ?? timingLaid.value?.cards[id] ?? framePortPlaces.value.get(id)?.at ?? view.value.positions[id]!), ...cardSize(view.value, id) })
+  // As the canvas draws it (`drawnCard`, `drawnConnector`).
+  const box = drawnCard
   const told = sequence.value
   const laid = interactionLaid.value
   const timed = timingLaid.value
   const connectors = links.value.flatMap((link): SceneConnector[] => {
     if (!Object.hasOwn(view.value.positions, link.from) || !Object.hasOwn(view.value.positions, link.to)) return []
-    const [from, to] = [box(link.from), box(link.to)]
-    const drawn = routes.value.get(link.id)
-    const routed = drawn !== undefined && joins(drawn.route, from, to)
-    const shape = (id: string) => nodes.value.find((node) => node.id === id)?.data.shape
-    const points = toOutlines(routed ? drawn.route : elbow(from, to), { ...from, shape: shape(link.from) }, { ...to, shape: shape(link.to) })
+    const { points, routed: drawn } = drawnConnector(link)
+    const routed = drawn !== undefined
     const line = routePath(points)
     const corner = routed ? drawn.labelAt : undefined
     const labelAt =
@@ -3639,18 +3684,7 @@ function exportScene(): Scene {
   }
   // A UML sequence diagram's messages (J107): a reply and a create dashed; one to itself a loop.
   for (const message of laid?.messages ?? []) {
-    const points =
-      message.direction === 'self'
-        ? [
-            { x: message.x1, y: message.y },
-            { x: message.x1 + SELF_MESSAGE.width, y: message.y },
-            { x: message.x1 + SELF_MESSAGE.width, y: message.y + SELF_MESSAGE.height },
-            { x: message.x1, y: message.y + SELF_MESSAGE.height },
-          ]
-        : [
-            { x: message.x1, y: message.y },
-            { x: message.x2, y: message.y },
-          ]
+    const points = messagePoints(message)
     connectors.push({
       path: `M ${points.map((p) => `${p.x} ${p.y}`).join(' L ')}`,
       points,
@@ -3705,6 +3739,38 @@ function exportScene(): Scene {
     // The picture draws classifiers and the ends of UML relationships as the canvas does (issue #41).
     key: { ...diagramKey.value, decisions: undefined, relationships: links.value.some((link) => !link.uml) && !flowView.value },
     meanings: keyMeanings.value,
+  }
+}
+
+/**
+ * What the canvas draws, by the ids of the workspace (#42): every card, the frame of the opened box
+ * and the box around it, the frames of the groups, every line as `exportScene` draws it; a sequence
+ * diagram's lifelines, messages and fragments. XMI writes it as UML's diagram interchange.
+ */
+function drawnView(): DiagramLayout {
+  const size = ({ x, y, width, height }: Box): DrawnBox => ({ x, y, width, height })
+  const boxes: Record<string, DrawnBox> = Object.fromEntries(nodes.value.map((node) => [node.id, size(drawnCard(node.id))]))
+  const about = framed.value?.about
+  if (about && boundary.value) boxes[about.id] = size(boundary.value)
+  const around = enclosure.value && enclosingOf(workspace.value, viewId.value)
+  if (around && enclosure.value) boxes[around.box.id] = size(enclosure.value)
+  for (const group of groupFrames.value) boxes[group.id] = size(group)
+  const placed = (id: string) => Object.hasOwn(view.value.positions, id)
+  const lines = [
+    ...links.value.filter((link) => placed(link.from) && placed(link.to)).map((link) => ({ from: link.from, to: link.to, points: drawnConnector(link).points })),
+    ...(about ? boundaryLinks.value.map((link) => ({ from: link.inwards ? link.other : about.id, to: link.inwards ? about.id : link.other, points: [...link.points] })) : []),
+  ]
+  const laid = interactionLaid.value
+  if (!laid) return { boxes, lines }
+  return {
+    boxes,
+    lines,
+    lifelines: Object.fromEntries(laid.lifelines.flatMap((lifeline) => {
+      const head = laid.cards[lifeline.id]
+      return head ? [[lifeline.id, { x: head.x, y: head.y, width: head.width, height: Math.max(head.height, lifeline.bottom - head.y) }]] : []
+    })),
+    messages: Object.fromEntries(laid.messages.map((message) => [message.id, messagePoints(message)])),
+    fragments: Object.fromEntries(laid.fragments.map((fragment) => [fragment.id, size(fragment.box)])),
   }
 }
 
@@ -3994,7 +4060,7 @@ const activityKey = computed(() => {
         <FullScreenButton v-if="readOnly" />
         <ExportMenu
           :scene="exportScene"
-          :diagram="() => diagramOfView(workspace, viewId)"
+          :diagram="() => diagramOfView(workspace, viewId, drawnView())"
           :viewer="viewerFile"
           :sequence="() => flowSequence(workspace, viewId)"
           :deployment="() => deploymentDiagramOfView(workspace, viewId)"

@@ -435,6 +435,40 @@ export interface Diagram {
    * workspace (`profilesShown`): what XMI writes of them. Only written; no format reads them back.
    */
   profiles?: UmlProfile[]
+  /**
+   * Where the view draws what is on it (#42), as the canvas does: what XMI writes as UML's diagram
+   * interchange (UMLDI). Only written; reading XMI gives the places of the boxes beside the diagram
+   * (`XmiRead.places`). Absent unless the editor gives it (`diagramOfView` with what is drawn).
+   */
+  layout?: DiagramLayout
+}
+
+/** A card or a frame as drawn: its top-left corner and its size, in the pixels of the diagram. */
+export interface DrawnBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** A point of a line as drawn. */
+export interface DrawnPoint {
+  x: number
+  y: number
+}
+
+/** Where the view draws its boxes and lines (`Diagram.layout`). */
+export interface DiagramLayout {
+  /** Each box by its id: an element, the boundary, the box around it, a frame of `frames`. */
+  boxes: Record<string, DrawnBox>
+  /** The lines as drawn, each between the boxes of its ends, from outline to outline. A relationship of no line here runs from the middle of one box towards the other's. */
+  lines: { from: string; to: string; points: DrawnPoint[] }[]
+  /** A sequence diagram (J107): each lifeline, its head and its line down, by its box's id. */
+  lifelines?: Record<string, DrawnBox>
+  /** A sequence diagram's messages, by their ids in the interaction: the line each is drawn along. */
+  messages?: Record<string, DrawnPoint[]>
+  /** A sequence diagram's combined fragments and refs, by their ids in the interaction. */
+  fragments?: Record<string, DrawnBox>
 }
 
 /** A frame of a view around elements of its diagram (a group of the view). */

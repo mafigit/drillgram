@@ -15,6 +15,7 @@ import { STRUCTURED_METACLASSES } from '../uml/xmiParts'
 import { xmiDeploymentMapper } from '../uml/xmiDeployment'
 import { xmiObjectMapper } from '../uml/xmiObject'
 import { LOOSE_PROFILE_URI, planProfiles } from '../uml/xmiProfile'
+import { DC_NAMESPACE, UMLDI_NAMESPACE, umlDiagramInterchange } from '../uml/xmiDiagramInterchange'
 import type { ProfilePlan } from '../uml/xmiProfile'
 import {
   UML_METAMODEL,
@@ -54,6 +55,9 @@ import type { XmiContext, XmiMapper, XmiNode, XmiTypeRef } from '../uml/xmiWrite
 //     relationships; of a box, that it is no UML element (`uml="none"`), its shape, fill, columns,
 //     the box it stands in or is stuck on; of a relationship, that it is no UML one, its colour and
 //     line; the frame and the box around it (`role`, `members`); the package of types (`role="types"`).
+// - The layout of the view, when the editor gives what it draws (`Diagram.layout`, #42), is UML's
+//   diagram interchange: a diagram of UMLDI at the root, a shape of each box, an edge of each line
+//   (uml/xmiDiagramInterchange.ts). The import reads it back as the places of the boxes.
 // - Ids stay from one export to the next: a box's is its id, a relationship's its ends'
 //   (`context.relationshipId`), a feature's its box's and its place (`Order.attribute.2`); what the
 //   file needs besides has an id with a `-`, which none of those has (`drillgram-model`).
@@ -362,6 +366,8 @@ function serialize(diagram: Diagram): string {
       ...packaged,
     ],
   }
+  // The layout, as UML's diagram interchange (#42, uml/xmiDiagramInterchange.ts), when the editor gave it.
+  const laidOut = umlDiagramInterchange(diagram, context, byId)
   const root: XmiNode = {
     tag: 'xmi:XMI',
     attributes: {
@@ -369,8 +375,10 @@ function serialize(diagram: Diagram): string {
       'xmlns:uml': UML_NAMESPACE,
       'xmlns:C4': usesC4 ? C4_PROFILE_URI : undefined,
       ...Object.fromEntries(Object.entries(profiles.namespaces).map(([prefix, uri]) => [`xmlns:${prefix}`, uri])),
+      'xmlns:umldi': laidOut ? UMLDI_NAMESPACE : undefined,
+      'xmlns:dc': laidOut ? DC_NAMESPACE : undefined,
     },
-    children: [model, ...(usesC4 ? [C4_PROFILE] : []), ...profiles.profiles, ...applications],
+    children: [model, ...(usesC4 ? [C4_PROFILE] : []), ...profiles.profiles, ...applications, ...(laidOut ? [laidOut] : [])],
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n${writeXmiNode(root).join('\n')}\n`
 }

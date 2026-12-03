@@ -55,6 +55,7 @@ import {
   stateDiagramOfView,
   profilesOf,
   constraintName,
+  framePorts,
 } from '@drillgram/model'
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
@@ -386,6 +387,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         sizes: view.sizes ?? {},
         groups: view.groups ?? [],
         attached: view.attached ?? {},
+        // The ports of the box the view is inside, on its frame (J109).
+        ...(view.scope !== undefined && { on_frame: framePorts(workspace, viewId) }),
         connections: model.connections.filter(({ id }) => connections.has(id)),
         ...(view.flow && { flow: { style: flowStyle(view), steps: stepsOf(view, workspace) } }),
         // A UML sequence diagram (J107).
@@ -509,9 +512,9 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return commit({ type: 'noteAttached', view: viewId, note: noteId, object: id })
     }
     case 'add_port': {
-      // A UML port (J109): a box inside the box, stuck on its border on this view.
+      // A UML port (J109): a box inside the box, stuck on its border on this view; on the view inside the box, on its frame.
       const { box_id: id, name, at, uml } = tool.args
-      visible(id)
+      if (id !== view.scope) visible(id)
       const owner = box(id)
       if (owner.shape === 'stickyNote' || owner.uml?.metaclass === 'Port') throw new Error('A port goes on a box that is no sticky note and no port.')
       const before = new Set(Object.keys(view.positions))

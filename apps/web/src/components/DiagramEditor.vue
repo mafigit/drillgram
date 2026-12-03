@@ -46,7 +46,9 @@ import {
   STICKY_NOTE,
   isStickyNote,
   isPort,
+  portPlace,
   portSide,
+  framePorts,
   noteTitle,
   constraintName,
   isConstraint,
@@ -148,7 +150,7 @@ import {
   xmiReportText,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
 import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
@@ -1700,6 +1702,8 @@ function linesInside(
   return found
 }
 
+/** The ports of the opened box, which stand on its frame (J109; placed there below, `framePortPlaces`). */
+const onFrame = computed(() => new Set(framePorts(workspace.value, viewId.value)))
 const boundary = computed(() => {
   if (!framed.value) return undefined
   // As a sequence diagram (J97): around the participants inside the box and their lifelines; none without any.
@@ -1709,14 +1713,17 @@ const boundary = computed(() => {
     return around && { name: about.name, kind: about.kind, instances: about.instances, ...around }
   }
   const { about, isInside } = framed.value
+  // The box's own ports stand on its frame (J109), not in it: the frame is around the rest.
+  const ports = onFrame.value
+  const within = (id: string) => isInside(id) && !ports.has(id)
   const cards = nodes.value
-    .filter((node) => isInside(node.id))
+    .filter((node) => within(node.id))
     .map((node) => ({
       ...node.position,
       width: typeof node.width === 'number' ? node.width : CARD.width,
       height: typeof node.height === 'number' ? node.height : CARD.height,
     }))
-  return { name: about.name, kind: about.kind, instances: about.instances, ...frameAround(cards, linesInside(isInside, (link) => routes.value.get(link.id))) }
+  return { name: about.name, kind: about.kind, instances: about.instances, ...frameAround(cards, linesInside(within, (link) => routes.value.get(link.id))) }
 })
 
 /**
@@ -2127,7 +2134,8 @@ function frameStaysClear(objectId: string, place: Point, size?: Size): boolean {
     ...(id === objectId ? place : p),
     ...(id === objectId && size ? size : cardSize(view.value, id)),
   }))
-  const own = all.filter((card) => isInside(card.id))
+  // The ports on the frame stand on it, not in it (J109).
+  const own = all.filter((card) => isInside(card.id) && !onFrame.value.has(card.id))
   if (own.length === 0) return true
   const left = Math.min(...own.map((card) => card.x)) - FRAME.side
   const top = Math.min(...own.map((card) => card.y)) - FRAME.top
@@ -2255,9 +2263,12 @@ provide(CANVAS_NOTE_TARGET, noteOver)
 const isNoteCard = (id: string) => isStickyNote(workspace.value.model.objects.find((object) => object.id === id))
 const onTheGrid = (at: Point): Point => ({ x: Math.round(at.x / SNAP_GRID) * SNAP_GRID, y: Math.round(at.y / SNAP_GRID) * SNAP_GRID })
 
-/** A sticky note stuck on a card: it may lie over anything and is in nobody's way. */
+/**
+ * A sticky note stuck on a card, a port stuck on its box or on the frame of the opened box (J109):
+ * it may lie over anything and is in nobody's way.
+ */
 function isAttached(id: string): boolean {
-  return view.value.attached?.[id] !== undefined
+  return view.value.attached?.[id] !== undefined || onFrame.value.has(id)
 }
 
 /** The card a sticky note at a place would be stuck on, were it let go there. */
@@ -3025,6 +3036,38 @@ const routes = computed(() => {
   return found
 })
 
+// The ports of the opened box (J109): on the border of its frame, as UML draws a composite
+// structure, stuck on no card. The model keeps them on its own frame, around the cards
+// (`frameOfView`); the one drawn here reaches around the lines too and goes with a dragged card,
+// so each is put on the nearest point of this frame's border, from where the model has it.
+const framePortPlaces = computed(() => {
+  const frame = boundary.value
+  const found = new Map<string, { at: Point; side: BorderSide }>()
+  if (!frame || sequence.value) return found
+  for (const id of onFrame.value) {
+    const wanted = view.value.positions[id]
+    if (!wanted) continue
+    const size = cardSize(view.value, id)
+    const at = portPlace(frame, size, wanted)
+    found.set(id, { at, side: portSide(frame, { ...at, ...size }) })
+  }
+  return found
+})
+watch(framePortPlaces, (places) => {
+  if (places.size === 0) return
+  let changed = false
+  const next = nodes.value.map((node) => {
+    const place = places.get(node.id)
+    // A port being dragged goes where the hand takes it; let go, back onto the frame.
+    if (!place || drag.value?.id === node.id) return node
+    if (node.position.x === place.at.x && node.position.y === place.at.y && node.data.portSide === place.side) return node
+    changed = true
+    return { ...node, position: { ...place.at }, data: { ...node.data, portSide: place.side } }
+  })
+  // A new list, where only the ports are new: Vue Flow takes a list, not a change inside one.
+  if (changed) nodes.value = next
+}, { immediate: true })
+
 /**
  * The frames around cards (groups) with the cards where `changed` puts them: each frame, where
  * its name is drawn, and the cards it holds at any depth (J79).
@@ -3512,7 +3555,8 @@ function viewerFile(): DiagramFile {
 
 function exportScene(): Scene {
   // As the canvas draws it: a sequence diagram's cards where the sequence puts them (J97).
-  const box = (id: string): Box => ({ ...(sequence.value?.cards[id] ?? interactionLaid.value?.cards[id] ?? timingLaid.value?.cards[id] ?? view.value.positions[id]!), ...cardSize(view.value, id) })
+  // A port of the opened box where the canvas draws it, on its frame (J109).
+  const box = (id: string): Box => ({ ...(sequence.value?.cards[id] ?? interactionLaid.value?.cards[id] ?? timingLaid.value?.cards[id] ?? framePortPlaces.value.get(id)?.at ?? view.value.positions[id]!), ...cardSize(view.value, id) })
   const told = sequence.value
   const laid = interactionLaid.value
   const timed = timingLaid.value

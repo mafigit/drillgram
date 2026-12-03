@@ -103,10 +103,13 @@ describe('pre- and postconditions at the calls of a sequence diagram', () => {
     expect(said(calls(bank(), [{ kind: 'sync', text: 'withdraw(amount = 30)' }, { kind: 'reply', text: '70' }]))).toEqual([])
   })
 
-  it('cannot decide what the state after the call says, which the model has not: said as information', () => {
-    const ws = calls(bank('context Account::withdraw(amount : Integer) : Integer\npost: balance = balance@pre - amount'), [{ kind: 'sync', text: 'withdraw(30)' }])
+  it('take the state after the call from what its postconditions determine (#43); what none determines cannot be decided: said as information', () => {
+    const determined = calls(bank('context Account::withdraw(amount : Integer) : Integer\npost: balance = balance@pre - amount'), [{ kind: 'sync', text: 'withdraw(30)' }])
+    expect(said(determined)).toEqual([])
+    expect(checkConstraints(determined)[0]!.results).toEqual([expect.objectContaining({ kind: 'post', outcome: 'holds', determines: { balance: '70' } })])
+    const ws = calls(bank('context Account::withdraw(amount : Integer) : Integer\npost: balance >= 0'), [{ kind: 'sync', text: 'withdraw(30)' }])
     expect(said(ws)).toEqual([
-      "ocl.undecided acc: Object 'acc' cannot be checked against a postcondition of Account::withdraw at the call withdraw(30), balance = balance@pre - amount: balance after the call is not in the model",
+      "ocl.undecided acc: Object 'acc' cannot be checked against a postcondition of Account::withdraw at the call withdraw(30), balance >= 0: balance after withdraw(30) is not known: no postcondition of Account::withdraw determines it",
     ])
   })
 

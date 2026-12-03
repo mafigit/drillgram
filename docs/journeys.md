@@ -398,6 +398,17 @@ level (`instances` for a class) and what each object says: "p1" with `age = -1` 
 `check_constraints` says too, and "p1" has no hint then; edited back, the hint is there again.
 `delete_constraint` takes the note away, and with it the hint.
 
+`check_constraints` says what #43 adds as the hints do: on "Account" the constraints `def:
+overdrawn : Boolean = balance < 0`, `def: balance : Integer = 1`, `inv solvent: not overdrawn`; the
+initial value `context Account::balance : Integer init: 0`; and `withdraw` with `pre enough: amount
+<= balance` and `post: balance = balance@pre - amount`. A sequence diagram creates "acc" (`balance
+= 100`) with `new`, then calls `withdraw(30)` and `withdraw(80)`. The first constraint has
+`conflicts` (it defines balance, which the class has) and "acc" holds `solvent`; the initial value
+is `clause_kind: init` at `new` and breaks (`said: 100`, `initial_value: 0`); at `withdraw(30)` the
+precondition holds and the postcondition holds with `determines: {balance: 70}`, at `withdraw(80)`
+the precondition breaks and the postcondition is undecided, with the reason. `check_diagram` has
+`ocl.definition` on the note, `ocl.init` and `ocl.precondition` on "acc".
+
 An agent's import of XMI (J114, issue #37) is a person's: the classes and use cases come in where
 the file's diagram had them, the diagram it reads is a UML class diagram with "Customer" a class
 «entity», and the answer's `report` says "6 elements and 3 relationships read, laid out as in the
@@ -3244,23 +3255,52 @@ dashed line; in the XMI the association has an `ownedRule` that constrains it, i
 `self.memberEnd->exists(upper > 1)`. Imported, the note is on the line again. An agent does it with
 `add_constraint` and `relationship_id` (J7); the constraint goes with its relationship.
 
-**Pre- and postconditions at the calls of a sequence diagram** (#42), the third test:
+**Pre- and postconditions at the calls of a sequence diagram, in order** (#42, #43), the third test:
 
 1. Add the class "Account" with `+balance: Integer` and `+withdraw(amount: Integer): Integer`, and
    on it the constraint `context Account::withdraw(amount : Integer) : Integer`, `pre enough:
-   amount <= balance`, `post: result = balance@pre - amount` (three lines).
+   amount <= balance`, `post: result = balance@pre - amount`, `post: balance = balance@pre -
+   amount` (four lines).
 2. Add the object "savings" of "Account" with `balance = 100`.
 3. Make the sequence diagram "Withdraw": the class "Clerk", the existing "savings"; the call
    `withdraw(30)` from Clerk to savings and its reply `withdraw: 70`.
-4. Add the call `withdraw(500)` and its reply `withdraw: 0`. Open the hints.
+4. Add the call `withdraw(50)` and its reply `withdraw: 20`.
+5. Add the call `withdraw(500)` and its reply `withdraw: 0`. Open the hints.
 
 Expected: while nothing calls `withdraw`, the note has the hint "Constraint 'enough' is not
 checked: no sequence diagram calls Account::withdraw". After step 3 there are no hints: the
-precondition holds for savings as the object diagram has it with `amount = 30`, the postcondition for
-the reply's value as `result` and the object as `@pre`. After step 4 the hints are "Object 'savings'
-breaks the precondition enough of Account::withdraw at the call withdraw(500): amount <= balance"
-and "Object 'savings' breaks a postcondition of Account::withdraw at the call withdraw(500): result =
-balance@pre - amount", both on savings; nothing is refused.
+precondition holds for savings as the object diagram has it with `amount = 30`, the postconditions
+for the reply's value as `result` and the object as `@pre`. After step 4 there are none either:
+the second call sees the balance the first left, 70, as the last postcondition determines it, not
+the object diagram's 100. After step 5 the hints are "Object 'savings' breaks the precondition
+enough of Account::withdraw at the call withdraw(500): amount <= balance", "Object 'savings' breaks
+a postcondition of Account::withdraw at the call withdraw(500): result = balance@pre - amount" and
+the information "Object 'savings' cannot be checked against a postcondition of Account::withdraw at
+the call withdraw(500), balance = balance@pre - amount: balance after withdraw(500) is not known:
+its precondition enough does not hold, and a postcondition holds only where the preconditions held
+(UML 2.5.1, 9.6.3)", all on savings; nothing is refused.
+
+**Definitions and initial values** (#43), the fourth test:
+
+1. Add the class "Account" with `+balance: Integer`, on it the constraint `def: overdrawn : Boolean
+   = balance < 0` and `inv solvent: not overdrawn` (two lines), and the object "fresh" of
+   "Account" with `balance = -5`.
+2. Add on "Account" the constraint `def: balance : Integer = 1`.
+3. Add on "Account" the constraint `context Account::balance : Integer` and `init: 0`. Open the
+   hints.
+4. Make the sequence diagram "Open": the class "Clerk", the existing "fresh", and the create
+   message `new` from Clerk to fresh. Open the hints.
+5. Open the form of "fresh" and change its slot to `balance = 0`.
+
+Expected: "fresh" breaks the invariant through the definition: "Object 'fresh' breaks the invariant
+solvent of Class 'Account': not overdrawn". The definition of balance has, on its note, "Constraint
+'balance' defines balance, which Class 'Account' has: a definition may not take the name of an
+attribute, an association end or an operation of its classifier (OCL 2.4, 7.4.4)". While nothing
+creates an Account, the initial value's note says it is not checked: "no sequence diagram creates
+an object of Account". At the create message it is checked against the slot the object diagram
+gives "fresh": "Object 'fresh' has balance = -5 where new creates it, but Class 'Account' gives
+balance the initial value 0: 0". With `balance = 0` only the hint on the definition of balance is
+left. Nothing is refused, no error card shows.
 
 ## J114 A UML model from XMI
 

@@ -1,0 +1,45 @@
+import type { View, Workspace } from '../diagram/workspace'
+import { interactionNotation } from './interactionViews'
+import type { InteractionNotation } from './interactionViews'
+
+// UML's interaction overview diagram (UML 2.5.1, 17.10; issue "UML 14/15", J116): an activity
+// (J106) whose nodes are interactions. Its control nodes and flows are the activity's; its own
+// nodes are boxes that stand for an interaction of the workspace (`Workspace.interactions`), each
+// naming it by its id (`UmlElement.interaction`, a part of `ELEMENT_PARTS`):
+//
+// - an interaction use (`InteractionUse`), drawn as a frame with "ref" in its corner and the
+//   interaction's name in it;
+// - an inline interaction (`Interaction`), drawn as a frame with "sd" in its corner and the
+//   interaction drawn small in it: a line per message.
+//
+// Either opens as any box does, but onto a view of the interaction it names, in the notation
+// `OPENS_AS` gives its metaclass (a sequence diagram): the view there is, else one made the first
+// time (interactionOverviewEvents.ts). A `ref` fragment of a sequence diagram (J107) names its
+// interaction by the same id (`CombinedFragment.interaction`) and opens it the same way.
+//
+// Pure: the lists and where an interaction is drawn. Nothing here imports the model at run time,
+// so model.ts can take the lists.
+
+/** The nodes of an interaction overview that stand for an interaction: an interaction use, an inline interaction. */
+export const UML_INTERACTION_NODES = ['InteractionUse', 'Interaction'] as const
+export type UmlInteractionNode = (typeof UML_INTERACTION_NODES)[number]
+
+export function isInteractionNode(metaclass: unknown): metaclass is UmlInteractionNode {
+  return typeof metaclass === 'string' && (UML_INTERACTION_NODES as readonly string[]).includes(metaclass)
+}
+
+/** The word in the corner of a node's frame: "ref" for an interaction use, "sd" for an inline interaction. */
+export const INTERACTION_NODE_TAG: Record<UmlInteractionNode, string> = {
+  InteractionUse: 'ref',
+  Interaction: 'sd',
+}
+
+/**
+ * The first view that draws an interaction in a notation (a sequence diagram: `umlSequence`), as
+ * the editor draws it (`interactionNotation`: a view of an interaction in no notation of one is a
+ * sequence diagram); none when no view does, or when there is no such interaction.
+ */
+export function viewOfInteraction(ws: Workspace, interactionId: string, notation: InteractionNotation): string | undefined {
+  if (!Object.hasOwn(ws.interactions ?? {}, interactionId)) return undefined
+  return ws.views.find((view: View) => view.interaction === interactionId && interactionNotation(view) === notation)?.id
+}

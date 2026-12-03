@@ -144,9 +144,9 @@ describe('connect', () => {
     expect(ws.model.connections.map((c) => c.id)).toEqual(['c1', 'c2', 'c3'])
   })
 
-  it('ignores self links and objects that are not on the view', () => {
+  it('links an object with itself (J105), and ignores objects that are not on the view', () => {
     const ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'person', 'A')
-    expect(connect(ws, ROOT_VIEW_ID, 'A', 'A')).toBe(ws)
+    expect(connect(ws, ROOT_VIEW_ID, 'A', 'A').model.connections).toEqual([{ id: 'c1', from: 'A', to: 'A' }])
     expect(connect(ws, ROOT_VIEW_ID, 'A', 'Nope')).toBe(ws)
     expect(connect(ws, 'nope', 'A', 'A')).toBe(ws)
   })
@@ -1632,9 +1632,9 @@ describe('connect, on the diagram inside a box', () => {
     expect(connect(ws, ROOT_VIEW_ID, 'Customer', 'PaymentService', 'Pays').model.connections).toHaveLength(3)
   })
 
-  it('says of a self link and of objects that are not on the view that they cannot be connected', () => {
+  it('says of objects that are not on the view that they cannot be connected; a card with itself can be (J105)', () => {
     const ws = opened()
-    expect(connectable(ws, ROOT_VIEW_ID, 'Customer', 'Customer')).toBe(false)
+    expect(connectable(ws, ROOT_VIEW_ID, 'Customer', 'Customer')).toBe(true)
     expect(connectable(ws, ROOT_VIEW_ID, 'Customer', 'Nobody')).toBe(false)
     expect(connectable(ws, 'nope', 'Customer', 'OnlineShop')).toBe(false)
   })

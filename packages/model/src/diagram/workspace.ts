@@ -1,8 +1,21 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
-import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
-import { copyUml, isViewNotation, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem } from '../uml/model'
+import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, Relationship, TableColumn } from './model'
+import { copyUml, isViewNotation, notationInside, opensOntoInteraction, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
+import { interactionViewOf } from '../uml/interactionOverviewEvents'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
+import { interactionByIds } from '../uml/interaction'
+import { communicationLines, isCommunicationView } from '../uml/communication'
+import { interactionNotation } from '../uml/interactionViews'
+import type { InteractionNotation } from '../uml/interactionViews'
+import type { Message } from '../uml/interaction'
+import { interactionsApart, validateInteractionView, validateInteractions } from '../uml/interactions'
+import type { Interaction } from '../uml/interaction'
+import { transitionLabel, vertexSize } from '../uml/state'
+import { controlNodeSize } from '../uml/activity'
+import { isArtifact } from '../uml/deployment'
+import { profilesShown } from '../uml/profile'
+import { isPort, portSize } from '../uml/component'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
 import { validateDecisions } from './decisions'
@@ -111,9 +124,10 @@ export interface View {
    */
   around?: string[]
   /**
-   * The sticky notes of this view that are stuck on another card, which they go along with: the
-   * note's id to the card's. Both stand on the view; the card is no sticky note. Absent when no
-   * note is stuck on anything.
+   * The cards of this view that are stuck on another card, which they go along with: the stuck
+   * card's id to the other's. A sticky note on any card that is no sticky note (J69), a UML port
+   * on the border of its own box (J109, `sticksOn`). Both stand on the view. Absent when nothing
+   * is stuck on anything.
    */
   attached?: Record<string, string>
   /**
@@ -148,6 +162,16 @@ export interface View {
    * a container). Absent: as its kind says (`enclosingOf`): drawn around C4's shapes.
    */
   enclosing?: boolean
+  /**
+   * A view of an interaction of the workspace, by its id (`Workspace.interactions`): an added view
+   * whose cards are the interaction's lifelines. In the notation `umlCommunication` it is a
+   * communication diagram (J112), its messages numbered on lines between the cards
+   * (uml/communication.ts); in `umlTiming` a timing diagram (J115), the cards bands along a time
+   * axis (uml/timing.ts); else a sequence diagram (J107), the cards side by side with the
+   * messages and combined fragments under them (uml/interaction.ts). Shows no connection of the
+   * model. Absent on any other view.
+   */
+  interaction?: string
 }
 
 /** What a flow tells: its steps, in their order. */
@@ -213,6 +237,12 @@ export interface Workspace {
    * after its decision is deleted, as Nygard numbers ADRs. Absent in a workspace without one.
    */
   lastDecision?: number
+  /**
+   * The interactions (UML 2.5.1, ch. 17) by their ids: what a sequence diagram (J107) and a
+   * communication diagram (J112) show, model data as the boxes are (uml/interactions.ts). Absent
+   * while there is none.
+   */
+  interactions?: Record<string, Interaction>
 }
 
 /**
@@ -250,6 +280,25 @@ export const STICKY_NOTE: Size = { width: 160, height: 160 }
 /** Whether an object is a sticky note, which can be stuck on another card (`attachNote`). */
 export function isStickyNote(object: { shape?: BoxShape } | undefined): boolean {
   return object?.shape === 'stickyNote'
+}
+
+/**
+ * The size a card has by what its box is, on any view: a sticky note's (J69), the sign alone of a
+ * UML pseudostate or final state (J105, state.ts) or of a control node of an activity (J106,
+ * activity.ts) or a port (J109, component.ts); `undefined` for a card sized by its text.
+ */
+export function ownSize(object: { shape?: BoxShape; uml?: UmlElement } | undefined): Size | undefined {
+  return isStickyNote(object) ? STICKY_NOTE : (vertexSize(object?.uml) ?? controlNodeSize(object?.uml) ?? portSize(object?.uml))
+}
+
+/**
+ * Whether a card may be stuck on another (`View.attached`): a sticky note on any card that is no
+ * sticky note (J69), a UML port on the box it is a port of (J109).
+ */
+export function sticksOn(card: ModelObject | undefined, on: ModelObject | undefined): boolean {
+  if (!card || !on || card === on) return false
+  if (isStickyNote(card)) return !isStickyNote(on)
+  return isPort(card) && card.parent === on.id
 }
 
 /** The Overview: the view every workspace starts with. (Its id is from when it was C4's landscape.) */
@@ -291,8 +340,11 @@ export function isDeploymentNode(object: { kind: ElementKind } | undefined): boo
   return object?.kind === 'deploymentNode'
 }
 
-/** The kinds that are deployed (c4model.com: container instances and software system instances). */
-const isDeployable = (object: ModelObject | undefined) => object?.kind === 'container' || object?.kind === 'softwareSystem'
+/**
+ * What is deployed in a deployment node: c4model.com's container instances and software system
+ * instances, and a UML artifact (J110), deployed in a UML node as a container is.
+ */
+const isDeployable = (object: ModelObject | undefined) => object?.kind === 'container' || object?.kind === 'softwareSystem' || isArtifact(object?.uml?.metaclass)
 
 /**
  * Whether an object is deployed in a deployment node: a container or software system of the
@@ -627,10 +679,12 @@ export function addObject(
   const description = details.description?.trim()
   const technology = hasTechnology(kind) ? details.technology?.trim() : undefined
   const instances = kind === 'deploymentNode' ? tidyInstances(details.instances) : undefined
-  const shape = canHaveShape(kind) && isBoxShape(details.shape) ? details.shape : undefined
-  const room = isSize(size) ? size : shape === 'stickyNote' ? STICKY_NOTE : undefined
-  const columns = shape === 'table' ? tidyColumns(details.columns) : []
   const uml = tidyUmlElement(details.uml)
+  // A pseudostate or a final state (J105), a node or a package (J110) is drawn as UML draws it, unless another outline was asked for.
+  const asked = isBoxShape(details.shape) ? details.shape : umlShape(uml)
+  const shape = canHaveShape(kind) ? asked : undefined
+  const room = isSize(size) ? size : ownSize({ shape, uml })
+  const columns = shape === 'table' ? tidyColumns(details.columns) : []
   // A sticky note is its text alone: no icons.
   const icons = shape !== 'stickyNote' && validIcons(details.icons) ? details.icons : []
   const object: ModelObject = {
@@ -714,7 +768,7 @@ export function placeObject(ws: Workspace, viewId: string, objectId: string, at?
   const view = findView(ws, viewId)
   if (!view || !placeableObjects(ws, viewId).some((o) => o.id === objectId)) return ws
   const object = ws.model.objects.find((o) => o.id === objectId)
-  const size = isStickyNote(object) ? STICKY_NOTE : undefined
+  const size = ownSize(object)
   // What is deployed in a deployment node goes among its parts, and is written down as deployed (J83).
   const deployed = deploys(ws, view, objectId)
   // A card around the frame that is deployed now leaves its place there.
@@ -952,7 +1006,7 @@ function keptAttached(ws: Workspace): Workspace {
     if (!view.attached) return view
     const kept = Object.entries(view.attached).filter(
       ([note, on]) =>
-        isPlaced(view, note) && isPlaced(view, on) && isStickyNote(objects.get(note)) && objects.has(on) && !isStickyNote(objects.get(on)),
+        isPlaced(view, note) && isPlaced(view, on) && sticksOn(objects.get(note), objects.get(on)),
     )
     if (kept.length === Object.keys(view.attached).length) return view
     changed = true
@@ -1125,7 +1179,7 @@ export function removeCards(ws: Workspace, viewId: string, objectIds: readonly s
   const objectOf = (id: string) => ws.model.objects.find((o) => o.id === id)
   // On a flow (J13) any card comes off: what it holds are the ends of its steps.
   const cards = [...new Set(objectIds)].filter(
-    (id) => isPlaced(view, id) && (view.scope === undefined || view.flow !== undefined || holds(ws, view, id) || isInfrastructureNode(objectOf(id))),
+    (id) => isPlaced(view, id) && (view.scope === undefined || view.flow !== undefined || view.interaction !== undefined || holds(ws, view, id) || isInfrastructureNode(objectOf(id))),
   )
   // The first Overview shows every box that stands in no other, also before it was opened again.
   const elsewhere = (id: string) =>
@@ -1145,6 +1199,19 @@ export function removeCards(ws: Workspace, viewId: string, objectIds: readonly s
 }
 
 /**
+ * Take cards off a view and nothing else: their places, sizes, frames and connections, a note
+ * stuck on one. The objects stay in the model. For what keeps a view to something else (the
+ * cards of a view of an interaction to its lifelines, J112), not for "Delete" (`removeCards`).
+ */
+export function takeCardsOff(ws: Workspace, viewId: string, objectIds: readonly string[]): Workspace {
+  const view = findView(ws, viewId)
+  const gone = new Set(objectIds.filter((id) => view && isPlaced(view, id)))
+  if (!view || gone.size === 0) return ws
+  const kept = new Set(ws.model.connections.filter((c) => !gone.has(c.from) && !gone.has(c.to)).map((c) => c.id))
+  return keptAttached({ ...ws, views: replaceView(ws, withoutCards(view, gone, kept)) })
+}
+
+/**
  * Whether a card can be left off a view, not shown for brevity (J94): a card the diagram brings by
  * itself. On the Overview's first view a box that stands in no other (but an infrastructure or a
  * deployment node, which nothing brings, J82, J83); on any view inside a box a card from outside
@@ -1154,7 +1221,7 @@ export function removeCards(ws: Workspace, viewId: string, objectIds: readonly s
 export function canLeaveOff(ws: Workspace, viewId: string, objectId: string): boolean {
   const view = findView(ws, viewId)
   const object = ws.model.objects.find((o) => o.id === objectId)
-  if (!view || !object || view.flow || !isPlaced(view, objectId)) return false
+  if (!view || !object || view.flow || view.interaction || !isPlaced(view, objectId)) return false
   // A System Context view (J95): any card but its own box, which the view is about.
   if (view.context !== undefined) return objectId !== view.context
   if (view.scope === undefined) {
@@ -1631,11 +1698,18 @@ function firstViewName(ws: Workspace, scope: string | undefined): string {
   return isDeploymentNode(ws.model.objects.find((o) => o.id === scope)) ? DEPLOYMENT_VIEW_NAME : FIRST_VIEW_NAME
 }
 
+/** How a tab says which drawing of an interaction its view is. */
+const INTERACTION_TAB: Record<InteractionNotation, { interaction: true } | { communication: true } | { timing: true }> = {
+  umlSequence: { interaction: true },
+  umlCommunication: { communication: true },
+  umlTiming: { timing: true },
+}
+
 /**
  * The views of the same box as a view (of the Overview, for a view of that), the first one first.
  * A flow (J13) says it is one.
  */
-export function viewsOf(ws: Workspace, viewId: string): { id: string; name: string; flow?: true; context?: true }[] {
+export function viewsOf(ws: Workspace, viewId: string): { id: string; name: string; flow?: true; context?: true; interaction?: true; communication?: true; timing?: true }[] {
   const view = findView(ws, viewId)
   if (!view) return []
   const same = ws.views.filter((v) => v.scope === view.scope)
@@ -1645,6 +1719,8 @@ export function viewsOf(ws: Workspace, viewId: string): { id: string; name: stri
     name: v.context !== undefined ? viewTitle(ws, v.id) : (v.name ?? firstViewName(ws, v.scope)),
     ...(v.flow && { flow: true as const }),
     ...(v.context !== undefined && { context: true as const }),
+    // A view of an interaction: a sequence diagram (J107), a communication diagram (J112) or a timing diagram (J115).
+    ...(v.interaction !== undefined && INTERACTION_TAB[interactionNotation(v)!]),
   }))
 }
 
@@ -2074,12 +2150,21 @@ export interface FlowLine {
   from: string
   to: string
   steps: NumberedStep[]
+  /** On a communication diagram (J112), which has no steps: the messages along the line, each with its number by nesting. */
+  messages?: { number: string; message: Message }[]
   label: string
 }
 
-/** The lines a flow draws: one per pair of cards and way round, in the order of their first step. */
+/**
+ * The lines a flow draws: one per pair of cards and way round, in the order of their first step.
+ * A communication diagram (J112) draws its interaction's messages so (`communicationLines`).
+ */
 export function flowLines(ws: Workspace, viewId: string): FlowLine[] {
   const view = findView(ws, viewId)
+  if (isCommunicationView(view)) {
+    const interaction = ws.interactions?.[view!.interaction!]
+    return interaction ? communicationLines(interaction, (id) => isPlaced(view!, id)) : []
+  }
   if (!view?.flow) return []
   const lines = new Map<string, Omit<FlowLine, 'label'>>()
   view.flow.steps.forEach((step, i) => {
@@ -2097,7 +2182,8 @@ export function flowLines(ws: Workspace, viewId: string): FlowLine[] {
 export function ensureViewInside(ws: Workspace, objectId: string): Workspace {
   const object = ws.model.objects.find((o) => o.id === objectId)
   if (!object || findViewInside(ws, objectId)) return ws
-  const view: View = { id: `inside-${objectId}`, scope: objectId, positions: {}, connections: [] }
+  const notation = notationInside(object.uml)
+  const view: View = { id: `inside-${objectId}`, scope: objectId, positions: {}, connections: [], ...(notation && { notation }) }
   return { ...ws, views: [...ws.views, view] }
 }
 
@@ -2115,6 +2201,12 @@ export function drillDown(
 ): { workspace: Workspace; viewId: string } | undefined {
   const from = findView(ws, fromViewId)
   if (!from) return undefined
+  // A node of an interaction overview (J116) opens onto a view of the interaction it names; until
+  // there is one (`interactionOpened` makes it), onto nothing.
+  if (opensOntoInteraction(ws.model.objects.find((o) => o.id === objectId)?.uml)) {
+    const shown = interactionViewOf(ws, objectId)
+    return shown === undefined ? undefined : { workspace: ws, viewId: shown }
+  }
   const withView = ensureViewInside(ws, objectId)
   const first = findViewInside(withView, objectId)
   if (!first) return undefined
@@ -2150,8 +2242,8 @@ export function openView(ws: Workspace, viewId: string): Workspace {
  */
 export function syncView(ws: Workspace, viewId: string): Workspace {
   const view = findView(ws, viewId)
-  // A flow shows its steps, and none of the connections of the model (J13).
-  if (!view || view.flow) return ws
+  // A flow shows its steps, and none of the connections of the model (J13); a sequence diagram its messages (J107).
+  if (!view || view.flow || view.interaction) return ws
   let synced = view
   if (view.context !== undefined) {
     // A System Context view (J95) fills itself, around its box.
@@ -2231,8 +2323,8 @@ export function liftedLabel(lifted: LiftedConnection): { label?: string; technol
  */
 export function liftedConnections(ws: Workspace, viewId: string): LiftedConnection[] {
   const view = findView(ws, viewId)
-  // A flow draws its steps only (J13).
-  if (!view || view.flow) return []
+  // A flow draws its steps only (J13), a sequence diagram its messages (J107).
+  if (!view || view.flow || view.interaction) return []
   // The end itself, a box it stands in, else the deployment nodes it runs in (J83), each instance
   // of this diagram's environment (J91).
   const within = environmentOfObject(ws, view.scope)
@@ -2272,12 +2364,13 @@ export function liftedConnections(ws: Workspace, viewId: string): LiftedConnecti
 /**
  * Whether a connection can be drawn between two cards of a view. On the view inside a box one
  * end at least has to be inside that box: its parts connect with each other and with what stands
- * outside its frame, but two objects outside it are connected on a diagram they are on.
+ * outside its frame, but two objects outside it are connected on a diagram they are on. A card
+ * can be connected with itself (J105: a state's self-transition).
  */
 export function connectable(ws: Workspace, viewId: string, from: string, to: string): boolean {
   const view = findView(ws, viewId)
   // A flow goes along the connections of the model; they are made on the other views (J13).
-  if (!view || view.flow || from === to || !isPlaced(view, from) || !isPlaced(view, to)) return false
+  if (!view || view.flow || view.interaction || !isPlaced(view, from) || !isPlaced(view, to)) return false
   return view.scope === undefined || holds(ws, view, from) || holds(ws, view, to)
 }
 
@@ -2296,7 +2389,9 @@ export function connect(
   let n = taken.size + 1
   while (taken.has(`c${n}`)) n++
   const typed = tidyUmlConnection(uml)
-  const connection = withLabel({ id: `c${n}`, from, to, ...(typed && { uml: typed }) }, label)
+  // A transition's line says its parts (J105), whatever label was given.
+  const said = typed?.metaclass === 'Transition' ? transitionLabel(typed) : label
+  const connection = withLabel({ id: `c${n}`, from, to, ...(typed && { uml: typed }) }, said)
   return {
     model: { ...ws.model, connections: [...ws.model.connections, connection] },
     views: replaceView(ws, { ...view, connections: [...view.connections, connection.id] }),
@@ -2338,7 +2433,8 @@ export function setConnectionColour(ws: Workspace, connectionId: string, colour:
 
 /**
  * Say what a connection is in UML (an association with its ends, a generalization), as
- * `tidyUmlConnection` keeps it; `undefined`: nothing in UML any more.
+ * `tidyUmlConnection` keeps it; `undefined`: nothing in UML any more. A transition's line says
+ * its parts (J105); another kind keeps the words its line has.
  */
 export function setConnectionUml(ws: Workspace, connectionId: string, uml: UmlConnection | undefined): Workspace {
   const old = ws.model.connections.find((c) => c.id === connectionId)
@@ -2346,7 +2442,8 @@ export function setConnectionUml(ws: Workspace, connectionId: string, uml: UmlCo
   const typed = tidyUmlConnection(uml)
   if (sameUml(typed, old.uml)) return ws
   const { uml: _old, ...rest } = old
-  const changed: Connection = typed === undefined ? rest : { ...rest, uml: typed }
+  const kept: Connection = typed?.metaclass === 'Transition' ? withLabel(rest, transitionLabel(typed)) : rest
+  const changed: Connection = typed === undefined ? kept : { ...kept, uml: typed }
   return { ...ws, model: { ...ws.model, connections: ws.model.connections.map((c) => (c === old ? changed : c)) } }
 }
 
@@ -2393,6 +2490,8 @@ export function viewType(ws: Workspace, viewId: string): C4ViewType | undefined 
   if (!view) return undefined
   // A flow tells a feature or use case in numbered steps: C4's dynamic diagram.
   if (view.flow) return 'Dynamic'
+  // A UML sequence diagram (J107) or communication diagram (J112) is none of C4's: its frame says `sd` and its name.
+  if (view.interaction) return undefined
   // The view of one box on the Overview (J95), whatever it shows.
   if (view.context !== undefined) return 'System Context'
   const scope = view.scope === undefined ? undefined : ws.model.objects.find((o) => o.id === view.scope)
@@ -2426,6 +2525,7 @@ export function viewType(ws: Workspace, viewId: string): C4ViewType | undefined 
 export function diagramTitle(ws: Workspace, viewId: string): string {
   const type = viewType(ws, viewId)
   const view = findView(ws, viewId)
+  if (view?.interaction && view.name !== undefined) return `sd ${view.name}`
   if (!type || !view) return viewTitle(ws, viewId)
   return `${type} View: ${diagramScope(ws, view)}`
 }
@@ -2518,7 +2618,13 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
   }
   const idOf = (id: string) => ids.get(id) ?? id
 
-  const element = ({ parent: _parent, icons: _icons, sources: _sources, ...rest }: ModelObject): DiagramElement => ({ ...rest, id: idOf(rest.id) })
+  // A card stuck on another (a sticky note, a port: J109) says on which.
+  const stuck = (id: string) => view.attached?.[id]
+  const element = ({ parent: _parent, icons: _icons, sources: _sources, ...rest }: ModelObject): DiagramElement => ({
+    ...rest,
+    id: idOf(rest.id),
+    ...(stuck(rest.id) !== undefined && { attachedTo: idOf(stuck(rest.id)!) }),
+  })
   const members = boundaryKind ? placed.filter((o) => isInside(o.id)) : []
   const aroundMembers = around ? placed.filter((o) => around.members.includes(o.id)) : []
   // The members stand together, where the first of them is: those of the boundary around first,
@@ -2553,7 +2659,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
   for (const lifted of liftedConnections(ws, viewId)) add(lifted.from, lifted.to, liftedLabel(lifted))
   // A flow draws its numbered steps, and nothing else (J13).
   for (const line of flowLines(ws, viewId)) add(line.from, line.to, { label: line.label })
-  if (boundaryKind && !view.flow) {
+  if (boundaryKind && !view.flow && !view.interaction) {
     const outside = new Set(placed.filter((o) => !isInside(o.id)).map((o) => o.id))
     const explicit = new Set<string>()
     for (const r of relationships) {
@@ -2571,14 +2677,40 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
     }
   }
 
+  // The frames of the view (its groups), outer frames first, for the writers that draw them (an
+  // activity's partitions): each with the elements it holds itself. Only on a view drawn in a
+  // notation, whose writers are the ones that draw them: the C4 formats read no frames back.
+  const written = new Set(elements.map((e) => e.id))
+  const groups = view.notation !== undefined ? (view.groups ?? []) : []
+  const depth = (group: ViewGroup): number => {
+    let found = 0
+    for (let at = group.parent; at !== undefined && found < groups.length; at = groups.find((g) => g.id === at)?.parent) found++
+    return found
+  }
+  const frames: DiagramFrame[] = [...groups]
+    .sort((a, b) => depth(a) - depth(b))
+    .map((group) => ({
+      id: group.id,
+      name: group.name,
+      ...(group.style !== undefined && { style: group.style }),
+      ...(group.parent !== undefined && { parent: group.parent }),
+      members: elements.map((e) => e.id).filter((id) => written.has(id) && group.members.some((member) => idOf(member) === id)),
+    }))
+
   return {
     level: exchangeLevel(ws, view),
     title: diagramTitle(ws, viewId),
     elements,
     relationships: relationships.map((r) => ({ ...r, from: idOf(r.from), to: idOf(r.to) })),
     ...(view.notation !== undefined && { notation: view.notation }),
+    // A sequence diagram (J107): its interaction, by the elements' ids. A communication diagram
+    // (J112) gives its boxes and numbered lines, as a flow does.
+    ...(view.interaction !== undefined && !isCommunicationView(view) && ws.interactions?.[view.interaction] && { interaction: interactionByIds(ws.interactions[view.interaction]!, idOf) }),
+    ...(frames.length > 0 && { frames }),
+    // The profiles it shows or whose stereotypes its boxes have (UML 15/15), for XMI.
+    ...withProfiles(profilesShown(ws, [...(scope ? [scope.id] : []), ...placed.map((o) => o.id)], idOf)),
     ...(boundaryKind && {
-      boundary: { id: idOf(scope!.id), kind: boundaryKind, name: scope!.name, members: members.map((o) => idOf(o.id)) },
+      boundary: { id: idOf(scope!.id), kind: boundaryKind, name: scope!.name, members: members.map((o) => idOf(o.id)), ...(scope!.uml && { uml: scope!.uml }) },
     }),
     ...(around && {
       enclosing: {
@@ -2586,6 +2718,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
         kind: around.box.kind === 'softwareSystem' ? ('softwareSystem' as const) : ('container' as const),
         name: around.box.name,
         members: aroundMembers.map((o) => idOf(o.id)),
+        ...(around.box.uml && { uml: around.box.uml }),
       },
     }),
   }
@@ -2603,7 +2736,7 @@ export function diagramOfView(ws: Workspace, viewId: string): Diagram {
  */
 export function deploymentDiagramOfView(ws: Workspace, viewId: string): Diagram | undefined {
   const view = findView(ws, viewId)
-  if (!view || view.flow) return undefined
+  if (!view || view.flow || view.interaction) return undefined
   const objectOf = (id: string | undefined) => ws.model.objects.find((o) => o.id === id)
   const scope = objectOf(view.scope)
   const scopeIsNode = isDeploymentNode(scope)
@@ -2772,7 +2905,7 @@ function importDeployment(ws: Workspace, view: View, diagram: Diagram, places: R
   result = {
     ...result,
     views: result.views.map((v) => {
-      if (v.flow) return v
+      if (v.flow || v.interaction) return v
       const add = [...made].filter((id) => {
         const c = connections.find((one) => one.id === id)!
         return !v.connections.includes(id) && isPlaced(v, c.from) && isPlaced(v, c.to) && (v.id === view.id || holds(result, v, c.from) || holds(result, v, c.to))
@@ -2829,7 +2962,7 @@ export function importDiagram(
     else {
       frame = fresh(boundary.name)
       ownFrame = true
-      objects.push({ id: frame, kind: boundary.kind, name: boundary.name, ...(scope && { parent: scope.id }) })
+      objects.push({ id: frame, kind: boundary.kind, name: boundary.name, ...(scope && { parent: scope.id }), ...(tidyUmlElement(boundary.uml) && { uml: tidyUmlElement(boundary.uml) }) })
     }
     ids.set(boundary.id, frame)
   }
@@ -2859,7 +2992,8 @@ export function importDiagram(
   const usedConnections = new Set(ws.model.connections.map((c) => c.id))
   const connections: Connection[] = diagram.relationships.flatMap((r) => {
     const [from, to] = [ids.get(r.from)!, ids.get(r.to)!]
-    if (from === to) return []
+    // A card connected with itself is kept only where the file says so (J105), not where two ends fell together.
+    if (from === to && r.from !== r.to) return []
     while (usedConnections.has(`c${next}`)) next++
     const id = `c${next++}`
     usedConnections.add(id)
@@ -2882,9 +3016,9 @@ export function importDiagram(
     views: ws.views,
   }
   const byNew = new Map([...ids].map(([file, id]) => [id, file]))
-  /** Each sticky note of the file stuck on a card, to that card, by their new ids. */
+  /** Each sticky note of the file stuck on a card, to that card, by their new ids. A port (J109) lands loose. */
   const stuckOn = new Map(
-    diagram.elements.flatMap((element) => (element.attachedTo === undefined ? [] : [[ids.get(element.id)!, ids.get(element.attachedTo)!] as const])),
+    diagram.elements.flatMap((element) => (element.attachedTo === undefined || element.shape !== 'stickyNote' ? [] : [[ids.get(element.id)!, ids.get(element.attachedTo)!] as const])),
   )
   const show = (onView: View, wanted: (id: string) => Point | undefined, only?: string) => {
     let shown = onView
@@ -2893,7 +3027,7 @@ export function importDiagram(
     const onACard = (object: ModelObject) => landing.has(stuckOn.get(object.id) ?? '')
     for (const object of lands.filter((one) => !onACard(one))) {
       const at = wanted(object.id)
-      const size = isStickyNote(object) ? STICKY_NOTE : undefined
+      const size = ownSize(object)
       shown = place(shown, object.id, at && isFree(shown, at, undefined, size) ? at : undefined, size)
     }
     // A note stuck on a card lies where it is wanted, on anything; else over the card's top right corner.
@@ -2921,6 +3055,13 @@ export function importDiagram(
     result = ensureViewInside(result, holder)
     const inside = findViewInside(result, holder)
     if (inside) result = { ...result, views: replaceView(result, show(inside, () => undefined, holder)) }
+    // The regions of a composite state (J105): a frame each on the view inside it.
+    const regions = new Map<string, string[]>()
+    for (const element of diagram.elements) {
+      if (element.region === undefined || element.inside === undefined || element.inside !== byNew.get(holder)) continue
+      regions.set(element.region, [...(regions.get(element.region) ?? []), ids.get(element.id)!])
+    }
+    for (const [name, members] of regions) if (inside) result = groupCards(result, inside.id, members, name)
   }
   return result
 }
@@ -3056,6 +3197,8 @@ export function parseWorkspace(text: string): Workspace {
  * - until 2026-11-25 a view had a C4 level, and a software system had a System Context view
  *   besides the view inside it. Levels are dropped, and so are those views: an object has one
  *   view, the one that looks inside it.
+ * - until 2026-12-02 a sequence diagram held its interaction itself (J107): it moves into the
+ *   workspace, by an id the view names (`interactionsApart`).
  */
 function upgrade(ws: Workspace): Workspace {
   const views = (ws.views as (View & { level?: string })[])
@@ -3066,7 +3209,7 @@ function upgrade(ws: Workspace): Workspace {
   const objects = ws.model.objects.map((object) =>
     Array.isArray(object.icons) && object.icons.length > MAX_ICONS ? { ...object, icons: object.icons.slice(0, MAX_ICONS) } : object,
   )
-  return {
+  return interactionsApart({
     model: { ...ws.model, objects },
     views,
     ...(ws.hints !== undefined && { hints: ws.hints }),
@@ -3074,7 +3217,8 @@ function upgrade(ws: Workspace): Workspace {
     ...(ws.tags !== undefined && { tags: ws.tags }),
     ...(ws.decisions !== undefined && { decisions: ws.decisions }),
     ...(ws.lastDecision !== undefined && { lastDecision: ws.lastDecision }),
-  }
+    ...(ws.interactions !== undefined && { interactions: ws.interactions }),
+  })
 }
 
 export function validateWorkspace(ws: Workspace): void {
@@ -3331,10 +3475,10 @@ export function validateWorkspace(ws: Workspace): void {
       throw new DiagramFormatError(`View ${view.id} has invalid sticky notes`)
     }
     for (const [note, on] of Object.entries(view.attached ?? {})) {
-      if (!isPlaced(view, note) || !isStickyNote(objects.get(note))) {
+      if (!isPlaced(view, note) || !(isStickyNote(objects.get(note)) || isPort(objects.get(note)))) {
         throw new DiagramFormatError(`View ${view.id} sticks something that is no sticky note of it: ${note}`)
       }
-      if (typeof on !== 'string' || on === note || !isPlaced(view, on) || isStickyNote(objects.get(on))) {
+      if (typeof on !== 'string' || !isPlaced(view, on) || !sticksOn(objects.get(note), objects.get(on))) {
         throw new DiagramFormatError(`View ${view.id} sticks ${note} on what it cannot be stuck on: ${String(on)}`)
       }
     }
@@ -3346,7 +3490,10 @@ export function validateWorkspace(ws: Workspace): void {
       }
     }
     if (view.flow !== undefined) validateFlow(view, connections)
+    // A sequence diagram (J107) or a communication diagram (J112).
+    if (view.interaction !== undefined) validateInteractionView(ws, view)
   }
+  validateInteractions(ws, new Set(objects.keys()))
 }
 
 /** A flow (J13) as the editor makes them: an added view that shows its steps and no connection. */
@@ -3508,3 +3655,6 @@ function withLabel(connection: Connection, label: string | undefined): Connectio
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
+
+/** A diagram's profiles (UML 15/15), when it has any. */
+const withProfiles = (profiles: Diagram['profiles'] & object) => (profiles.length > 0 ? { profiles } : {})

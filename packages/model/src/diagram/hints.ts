@@ -1,9 +1,11 @@
 import { C4_RULES } from './c4Hints'
+import { UML_RULES } from '../uml/hints'
+import { OCL_RULES } from '../uml/oclRuntime'
 import type { HintSettings, ModelObject, Workspace } from './workspace'
 
 // Hints (#24): like MagicDraw's model validation, but light. A rule set belongs to a shape
-// library (C4 now; UML well-formedness and OCL constraints later) and checks only the boxes of
-// that library and the lines between two of them, so a diagram of plain boxes never gets a hint.
+// library (C4; UML's well-formedness, `uml/hints.ts`; OCL's constraints, `uml/oclHints.ts`) and checks only the
+// boxes of that library and the lines between two of them, so a plain box never gets a hint.
 // It is on while the workspace uses its shapes, and the workspace can switch it off. A hint never
 // refuses an edit: it says what breaks a rule, and why, and can be ignored where it is.
 
@@ -44,6 +46,8 @@ export interface RuleSet {
   name: string
   /** Whether a box is one of the library's shapes. The set is on while the workspace has one. */
   owns: (object: ModelObject) => boolean
+  /** Whether the workspace uses the set, when that is more than having a box it owns (OCL: a constraint). */
+  inUse?: (ws: Workspace) => boolean
   rules: readonly HintRule[]
 }
 
@@ -54,15 +58,17 @@ export function registerRuleSet(set: RuleSet): void {
   registry.set(set.id, set)
 }
 
-/** Every rule set there is, C4's first. */
+/** Every rule set there is, C4's first, then UML's, then OCL's. */
 export function ruleSets(): RuleSet[] {
   return [...registry.values()]
 }
 
 registerRuleSet(C4_RULES)
-export { C4_RULES }
+registerRuleSet(UML_RULES)
+registerRuleSet(OCL_RULES)
+export { C4_RULES, UML_RULES, OCL_RULES }
 
-const uses = (ws: Workspace, set: RuleSet) => ws.model.objects.some((object) => set.owns(object))
+const uses = (ws: Workspace, set: RuleSet) => (set.inUse ? set.inUse(ws) : ws.model.objects.some((object) => set.owns(object)))
 
 /** The rule sets the workspace uses, and whether each is on there. */
 export function ruleSetsOf(ws: Workspace, sets: readonly RuleSet[] = ruleSets()): { id: string; name: string; on: boolean }[] {

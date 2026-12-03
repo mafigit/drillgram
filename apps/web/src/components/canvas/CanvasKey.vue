@@ -7,6 +7,9 @@ import { FILL_COLOUR_HEX } from '@drillgram/model'
 import { KIND_ICON } from './kinds'
 import { LINE_DASHES } from './lineStyles'
 import { boxShape } from './shapes'
+import { activityKeyParts } from './activityNodes'
+import { interactionNodeKeyParts } from './interactionNodes'
+import { structureKeyParts } from './componentNodes'
 import { iconUrl } from '../../composables/useTechIcons'
 import type { KeyEntry, KeySign, UmlKeyRelationship } from '../../export/key'
 import { LIFELINE_DASHES } from '../../export/svg'
@@ -37,13 +40,27 @@ const emit = defineEmits<{
 }>()
 
 /** How the key draws each kind of UML relationship: dashed or not, and what stands at its ends. */
-const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-diamond' | 'filled-diamond'; end?: 'triangle' | 'arrow' }> = {
+const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-diamond' | 'filled-diamond'; end?: 'triangle' | 'filled-triangle' | 'arrow' }> = {
   Association: {},
   Aggregation: { start: 'hollow-diamond' },
   Composition: { start: 'filled-diamond' },
   Generalization: { end: 'triangle' },
   Realization: { dashed: true, end: 'triangle' },
   Dependency: { dashed: true, end: 'arrow' },
+  Include: { dashed: true, end: 'arrow' },
+  Extend: { dashed: true, end: 'arrow' },
+  Transition: { end: 'arrow' },
+  // The deployment, package and object diagrams' (J110): dependencies with a keyword, plain lines.
+  Manifestation: { dashed: true, end: 'arrow' },
+  Deployment: { dashed: true, end: 'arrow' },
+  CommunicationPath: {},
+  Import: { dashed: true, end: 'arrow' },
+  Access: { dashed: true, end: 'arrow' },
+  Merge: { dashed: true, end: 'arrow' },
+  Link: {},
+  // A profile's (UML 15/15): an extension with a filled triangle, an «apply» dashed.
+  Extension: { end: 'filled-triangle' },
+  ProfileApplication: { dashed: true, end: 'arrow' },
 }
 
 /** A shape's outline, small, as the card draws it. */
@@ -147,7 +164,7 @@ function cancel() {
               'is-tinted': entry.sign.type === 'groupStyle' && entry.sign.style.tinted,
               'rounded-md border': entry.sign.type === 'fill' || entry.sign.type === 'note',
               'bg-card rounded-md border opacity-25': entry.sign.type === 'untagged',
-              'text-muted-foreground': ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
+              'text-muted-foreground': ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'umlFlow', 'umlGuard', 'umlInterrupting', 'umlStructure', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
               'text-destructive': entry.sign.type === 'line' && entry.sign.colour === 'destructive',
             }"
             :style="
@@ -176,7 +193,7 @@ function cancel() {
             <span v-else-if="entry.sign.type === 'umlAbstract'" class="font-semibold italic">A</span>
             <svg v-else-if="entry.sign.type === 'umlRelationship'" class="h-2.5 w-5" viewBox="0 0 20 10" aria-hidden="true">
               <path
-                :d="`M${UML_LOOK[entry.sign.kind].start ? 9 : 0} 5H${UML_LOOK[entry.sign.kind].end === 'triangle' ? 13 : 19}`"
+                :d="`M${UML_LOOK[entry.sign.kind].start ? 9 : 0} 5H${UML_LOOK[entry.sign.kind].end === 'triangle' || UML_LOOK[entry.sign.kind].end === 'filled-triangle' ? 13 : 19}`"
                 stroke="currentColor"
                 stroke-width="1.3"
                 :stroke-dasharray="UML_LOOK[entry.sign.kind].dashed ? '3 2' : undefined"
@@ -189,7 +206,40 @@ function cancel() {
                 :fill="UML_LOOK[entry.sign.kind].start === 'filled-diamond' ? 'currentColor' : 'none'"
               />
               <path v-if="UML_LOOK[entry.sign.kind].end === 'triangle'" d="M19 5l-6-4v8z" stroke="currentColor" stroke-width="1" fill="none" />
+              <path v-if="UML_LOOK[entry.sign.kind].end === 'filled-triangle'" d="M19 5l-6-4v8z" stroke="currentColor" stroke-width="1" fill="currentColor" />
               <path v-if="UML_LOOK[entry.sign.kind].end === 'arrow'" d="M14 1.5l5 3.5-5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" />
+            </svg>
+            <!-- A UML activity (J106): a node as the canvas draws it, a flow, a guard, a lightning. -->
+            <svg v-else-if="entry.sign.type === 'umlActivityNode'" class="h-3.5 w-5" viewBox="0 0 20 14" aria-hidden="true">
+              <path
+                v-for="part in activityKeyParts(entry.sign.node)"
+                :key="part.d"
+                :d="part.d"
+                stroke="currentColor"
+                stroke-width="1.2"
+                :fill="part.fill === 'line' ? 'currentColor' : 'none'"
+              />
+            </svg>
+            <!-- An interaction overview (J116): a node's frame with its pentagon. -->
+            <svg v-else-if="entry.sign.type === 'umlInteractionNode'" class="h-3.5 w-5" viewBox="0 0 20 14" aria-hidden="true">
+              <path v-for="d in interactionNodeKeyParts(entry.sign.node)" :key="d" :d="d" stroke="currentColor" stroke-width="1.2" fill="none" />
+            </svg>
+            <svg v-else-if="entry.sign.type === 'umlFlow' || entry.sign.type === 'umlInterrupting'" class="h-2.5 w-5" viewBox="0 0 20 10" aria-hidden="true">
+              <path d="M0 5H19" stroke="currentColor" stroke-width="1.3" :stroke-dasharray="entry.sign.type === 'umlFlow' && entry.sign.kind === 'ObjectFlow' ? '3 2' : undefined" />
+              <path d="M14 1.5l5 3.5-5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" />
+              <path v-if="entry.sign.type === 'umlInterrupting'" d="M3 5l3-4 3 8 3-4" stroke="currentColor" stroke-width="1.2" fill="none" />
+            </svg>
+            <span v-else-if="entry.sign.type === 'umlGuard'" class="font-mono text-[10px]">[ ]</span>
+            <!-- A component diagram or a composite structure (J109): a sign as the canvas draws it. -->
+            <svg v-else-if="entry.sign.type === 'umlStructure'" class="h-3.5 w-5" viewBox="0 0 20 14" aria-hidden="true">
+              <path
+                v-for="part in structureKeyParts(entry.sign.sign)"
+                :key="part.d"
+                :d="part.d"
+                stroke="currentColor"
+                stroke-width="1.2"
+                :fill="part.fill === 'line' ? 'currentColor' : part.fill === 'canvas' ? 'var(--canvas)' : 'none'"
+              />
             </svg>
             <svg v-else-if="entry.sign.type === 'shape'" class="h-4 w-5" viewBox="-1 -1 22 18" aria-hidden="true">
               <path
@@ -201,6 +251,7 @@ function cancel() {
                 stroke-linejoin="round"
               />
               <path v-for="(line, i) in outline(entry.sign).lines" :key="i" :d="line" fill="none" stroke="currentColor" stroke-width="1.2" />
+              <path v-for="(dot, i) in outline(entry.sign).filled ?? []" :key="`dot-${i}`" :d="dot" fill="currentColor" stroke="none" />
             </svg>
             <img v-else-if="entry.sign.type === 'icon'" :src="iconUrl(entry.sign.name)" :alt="entry.sign.title" class="size-4.5 object-contain" />
             <span v-else-if="entry.sign.type === 'instances'" class="font-mono text-[10px] font-semibold">x{{ entry.sign.count }}</span>
@@ -213,6 +264,30 @@ function cancel() {
             <TagsIcon v-else-if="entry.sign.type === 'perspective'" class="size-3.5" aria-hidden="true" />
             <svg v-else-if="entry.sign.type === 'lifeline'" class="h-4 w-5" viewBox="0 0 20 16" aria-hidden="true">
               <path d="M10 0v16" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="LIFELINE_DASHES" />
+            </svg>
+            <!-- A sequence diagram (J107): an open arrow, dashed for a create; a cross ends a lifeline. -->
+            <svg v-else-if="entry.sign.type === 'message'" class="h-2.5 w-5 text-muted-foreground" viewBox="0 0 20 10" aria-hidden="true">
+              <template v-if="entry.sign.kind === 'destroy'">
+                <path d="M0 5h12" stroke="currentColor" stroke-width="1.3" />
+                <path d="M13 1l6 8M19 1l-6 8" stroke="currentColor" stroke-width="1.5" />
+              </template>
+              <template v-else>
+                <path d="M0 5h18" stroke="currentColor" stroke-width="1.3" :stroke-dasharray="entry.sign.kind === 'create' ? '3 2' : undefined" />
+                <path d="M14 1.5l5 3.5-5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" />
+              </template>
+            </svg>
+            <svg v-else-if="entry.sign.type === 'activation'" class="h-4 w-5 text-muted-foreground" viewBox="0 0 20 16" aria-hidden="true">
+              <rect x="7" y="1" width="6" height="14" fill="var(--card)" stroke="currentColor" stroke-width="1.2" />
+            </svg>
+            <svg v-else-if="entry.sign.type === 'fragment'" class="h-4 w-5 text-muted-foreground" viewBox="0 0 20 16" aria-hidden="true">
+              <rect x="1" y="1" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.2" />
+              <path d="M1 6h6l2-2V1" fill="none" stroke="currentColor" stroke-width="1" />
+            </svg>
+            <!-- A timing diagram (J115): a state line's step, a value's crossing, a constraint's bar. -->
+            <svg v-else-if="entry.sign.type === 'timing'" class="h-4 w-5" :class="entry.sign.sign === 'constraint' ? 'text-muted-foreground' : 'text-foreground'" viewBox="0 0 20 16" aria-hidden="true">
+              <path v-if="entry.sign.sign === 'state'" d="M0 13H9V3H20" fill="none" stroke="currentColor" stroke-width="1.5" />
+              <path v-else-if="entry.sign.sign === 'value'" d="M0 8L5 2H15L20 8L15 14H5Z" fill="var(--card)" stroke="currentColor" stroke-width="1.2" />
+              <path v-else d="M1 8H19M1 4V12M19 4V12" stroke="currentColor" stroke-width="1.2" />
             </svg>
             <span
               v-else-if="entry.sign.type === 'badge'"

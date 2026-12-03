@@ -634,3 +634,91 @@ describe('a flow drawn as a sequence diagram (J97)', () => {
     expect(height).toBeGreaterThan(270 - 40 + 2 * 32)
   })
 })
+
+describe('a UML class diagram (issue #41)', () => {
+  const scene: Scene = {
+    title: 'Classes',
+    cards: [
+      {
+        x: 0,
+        y: 0,
+        width: 240,
+        height: 150,
+        name: 'Party',
+        kind: 'box',
+        external: false,
+        icons: [],
+        uml: {
+          metaclass: 'Class',
+          isAbstract: true,
+          stereotypes: ['entity'],
+          attributes: [{ name: 'name', type: 'String', visibility: 'public' }],
+          operations: [{ name: 'count', returnType: 'int', isStatic: true }, { name: 'describe', returnType: 'String', isAbstract: true }],
+        },
+      },
+      { x: 400, y: 0, width: 200, height: 100, name: 'Customer', kind: 'box', external: false, icons: [], description: 'Buys things', uml: { metaclass: 'Class' } },
+      { x: 400, y: 300, width: 200, height: 120, name: 'Status', kind: 'box', external: false, icons: [], uml: { metaclass: 'Enumeration', literals: ['OPEN', 'PAID'] } },
+    ],
+    connectors: [
+      { path: 'M 400 50 L 240 50', points: [{ x: 400, y: 50 }, { x: 240, y: 50 }], uml: { metaclass: 'Generalization' } },
+      {
+        path: 'M 500 100 L 500 300',
+        points: [{ x: 500, y: 100 }, { x: 500, y: 300 }],
+        label: 'has',
+        labelAt: { x: 500, y: 200 },
+        uml: { metaclass: 'Association', source: { multiplicity: '1', aggregation: 'composite' }, target: { multiplicity: '1..*', role: 'states', navigable: true } },
+      },
+      { path: 'M 400 360 L 120 150', points: [{ x: 400, y: 360 }, { x: 120, y: 150 }], uml: { metaclass: 'Realization' } },
+      { path: 'M 40 300 L 40 150', points: [{ x: 40, y: 300 }, { x: 40, y: 150 }], uml: { metaclass: 'Association', source: { navigable: false } } },
+    ],
+    key: { kinds: [], external: false, relationships: false, uml: { classifiers: true, abstract: true, relationships: ['Generalization', 'Composition', 'Realization'], multiplicities: true } },
+  }
+  const doc = () => parse(diagramSvg(scene, { measure }))
+  const card = (name: string) => doc().querySelector(`[data-uml-card="${name}"]`)!
+
+  it('draws a classifier with its keywords, its name and a compartment each, as the canvas does', () => {
+    const party = card('Party')
+    const said = [...party.querySelectorAll('text')].map((t) => t.textContent)
+    expect(said).toEqual(['«entity»', 'Party', '+name: String', 'count(): int', 'describe(): String'])
+    expect(party.querySelector('rect')!.getAttribute('rx')).toBe('4')
+    expect([...party.querySelectorAll('[data-compartment]')].map((c) => c.getAttribute('data-compartment'))).toEqual(['attributes', 'operations'])
+    // A line over each compartment, from border to border.
+    expect(party.querySelectorAll('line')).toHaveLength(2)
+  })
+
+  it('slants the name of an abstract classifier and an abstract operation, and underlines a static feature', () => {
+    const party = card('Party')
+    const text = (said: string) => [...party.querySelectorAll('text')].find((t) => t.textContent === said)!
+    expect(text('Party').getAttribute('font-style')).toBe('italic')
+    expect(text('describe(): String').getAttribute('font-style')).toBe('italic')
+    expect(text('count(): int').getAttribute('text-decoration')).toBe('underline')
+    expect(text('+name: String').getAttribute('font-style')).toBeNull()
+  })
+
+  it('gives an enumeration its literals, and a classifier its text under its compartments', () => {
+    expect([...card('Status').querySelectorAll('[data-compartment]')].map((c) => c.getAttribute('data-compartment'))).toEqual(['literals', 'attributes', 'operations'])
+    expect([...card('Status').querySelectorAll('text')].map((t) => t.textContent)).toEqual(['«enumeration»', 'Status', 'OPEN', 'PAID'])
+    expect([...card('Customer').querySelectorAll('text')].map((t) => t.textContent)).toEqual(['Customer', 'Buys things'])
+  })
+
+  it('draws the ends UML draws, with the multiplicity and the role beside each end', () => {
+    const svg = doc()
+    const marks = [...svg.querySelectorAll('[data-uml-end]')].map((end) => end.getAttribute('data-uml-end'))
+    expect(marks).toEqual(['triangle', 'filled-diamond', 'arrow', 'triangle', 'cross'])
+    expect(svg.querySelector('[data-uml-end="triangle"]')!.getAttribute('fill')).toBe(COLOURS.canvas)
+    expect(svg.querySelector('[data-uml-end="filled-diamond"]')!.getAttribute('fill')).toBe(COLOURS['muted-foreground'])
+    expect([...svg.querySelectorAll('[data-uml-end-text]')].map((t) => t.textContent)).toEqual(['1', '1..*', 'states'])
+  })
+
+  it('draws a realization dashed, and no arrowhead of its own on a UML relationship', () => {
+    expect(doc().querySelector('path[d="M 400 360 L 120 150"]')!.getAttribute('stroke-dasharray')).toBeTruthy()
+    expect(doc().querySelector('path[d="M 400 50 L 240 50"]')!.getAttribute('stroke-dasharray')).toBeNull()
+    for (const path of ['M 400 50 L 240 50', 'M 500 100 L 500 300', 'M 400 360 L 120 150']) {
+      expect(doc().querySelector(`path[d="${path}"]`)!.getAttribute('marker-end')).toBeNull()
+    }
+  })
+
+  it('lists UML in the key', () => {
+    expect(texts(doc())).toEqual(expect.arrayContaining(['Class: attributes, then operations', 'Abstract: its name slanted', 'Generalization', 'Composition', 'Realization']))
+  })
+})

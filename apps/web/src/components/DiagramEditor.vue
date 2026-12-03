@@ -45,7 +45,11 @@ import {
   ROOT_VIEW_ID,
   STICKY_NOTE,
   isStickyNote,
+  isPort,
+  portSide,
   noteTitle,
+  constraintName,
+  isConstraint,
   notesOn,
   boxesAround,
   connectable,
@@ -60,6 +64,10 @@ import {
   deploymentDiagramOfView,
   diagramOfView,
   drillDown,
+  UML_INTERACTION_NODES,
+  interactionViewOf,
+  opensOntoInteraction,
+  viewOfInteraction,
   eventView,
   fitsOnView,
   groupFramesStayClear,
@@ -103,20 +111,52 @@ import {
   findViewInside,
   impactText,
   NOTATION_LABEL,
+  UML_ACTIVITY_EDGES,
+  UML_ACTIVITY_NODES,
   VIEW_NOTATIONS,
+  isActivityEdge,
+  isActivityNode,
+  classifierAttributes,
+  isClassifier,
+  isControlNode,
   isViewNotation,
+  parseTransitionLabel,
+  plantumlWrites,
+  stateDiagramOfView,
   sameUml,
   tidyUmlElement,
+  umlLineKeyword,
   composeDrift,
   driftView,
   linkedFrom,
   workspaceSources,
+  combinedFragments,
+  fragmentName,
+  interactionLayout,
+  interactionOfView,
+  isCommunicationView,
+  interactionNotation,
+  INTERACTION_DIAGRAM,
+  isInteractionNotation,
+  timingLayout,
+  timelineStyle,
+  messageNumbers,
+  placedMessages,
+  SELF_MESSAGE,
+  profilesOf,
+  stereotypesAvailable,
+  xmiReportText,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, Size, UmlClassifier, UmlConnection, ViewGroup, WorkspaceEvent } from '@drillgram/model'
-import { emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
+import type { BoxShape, Connection as ModelConnection, Diagram, DiagramFile, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
+import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
+import { STRUCTURE_KEY_SIGNS } from './canvas/componentNodes'
+import type { StructureKeySign } from './canvas/componentNodes'
+import { inlineMessageLines, namedInteractions } from './canvas/interactionNodes'
+import { packLanes } from './canvas/lanes'
 import { iconUrl } from '../composables/useTechIcons'
 import {
   Breadcrumb,
@@ -153,6 +193,7 @@ import ShapePicker from './ShapePicker.vue'
 import ShareMenu from './ShareMenu.vue'
 import TourGuide from './TourGuide.vue'
 import ViewTabs from './ViewTabs.vue'
+import NewSequenceDiagram from './NewSequenceDiagram.vue'
 import UsagesPanel from './UsagesPanel.vue'
 import type { ShownUsages } from './UsagesPanel.vue'
 import DependencyMatrix from './DependencyMatrix.vue'
@@ -161,6 +202,15 @@ import ModelTree from './ModelTree.vue'
 import { sequenceLayout } from './canvas/sequenceLayout'
 import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
+import InteractionPanel from './InteractionPanel.vue'
+import type { ShownFragment, ShownMessage } from './InteractionPanel.vue'
+import InteractionLayer from './canvas/InteractionLayer.vue'
+import type { InteractionItem } from './canvas/InteractionLayer.vue'
+import TimingLayer from './canvas/TimingLayer.vue'
+import type { TimingItem } from './canvas/TimingLayer.vue'
+import TimingPanel from './TimingPanel.vue'
+import type { ShownConstraint, ShownStateChange } from './TimingPanel.vue'
+import type { InteractionNotation } from '@drillgram/model'
 import type { ShownStep } from './FlowSteps.vue'
 import GroupForm from './GroupForm.vue'
 import type { Found } from './ObjectSearch.vue'
@@ -203,13 +253,15 @@ import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES } from './canvas/kinds'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
 import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
-import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET } from './canvas/types'
+import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { clearOfCards, noteTarget, tether } from './canvas/notes'
 import type { ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
+import { readXmiInBackground } from '../lib/xmiImport'
 import type { Scene, SceneConnector } from '../export/svg'
+import { timingBoxes } from '../export/timingSvg'
 import { keyList } from '../export/key'
-import type { DiagramKey, KeyEntry } from '../export/key'
+import type { DiagramKey, KeyEntry, UmlKeyRelationship } from '../export/key'
 import { useTechIcons } from '../composables/useTechIcons'
 import { save } from '../export/download'
 import { useWorkspaceStore } from '../composables/useWorkspaceStore'
@@ -417,6 +469,177 @@ const sequence = computed(() => {
   )
 })
 
+// A UML sequence diagram (J107): a view whose cards are lifelines, drawn side by side as their
+// heads with the messages and combined fragments under them (`interactionLayout`). The list
+// beside the canvas adds and changes messages and fragments; on the canvas a lifeline is dragged
+// to another column, a message to another row, and a message or a fragment is selected and
+// deleted. Every change is an event, so undo, the history and a shared session know it.
+/** Whether the open view is a sequence diagram. */
+const interactionView = computed(() => interactionNotation(view.value) === 'umlSequence')
+// A communication diagram (J112): a view of an interaction too, its lifelines cards placed as any
+// are, its messages on numbered lines between them (`flowLines`). The list beside the canvas is
+// the sequence diagram's, each message said by its number by nesting.
+/** Whether the open view is a communication diagram. */
+const communicationView = computed(() => isCommunicationView(view.value))
+/** The interaction the open view shows, as a sequence diagram or a communication diagram. */
+const viewInteraction = computed(() => interactionOfView(workspace.value, viewId.value))
+// A timing diagram (J115): a view of an interaction too, its lifelines bands along a time axis
+// (`timingLayout`), their cards at their left; a card is dragged to another band, a state change or
+// a message to another time. The list beside the canvas is the sequence diagram's, with the
+// timelines, state changes and constraints first (TimingPanel.vue).
+/** Whether the open view is a timing diagram. */
+const timingView = computed(() => interactionNotation(view.value) === 'umlTiming')
+/** How the open view draws its interaction, for the list beside the canvas. */
+const drawing = computed(() => interactionNotation(view.value))
+/** The open timing diagram laid out: worked out from the workspace, never kept. */
+const timingLaid = computed(() => {
+  const interaction = timingView.value ? viewInteraction.value : undefined
+  if (!interaction) return undefined
+  const lifelines = interaction.lifelines.filter((l) => Object.hasOwn(view.value.positions, l.object))
+  return timingLayout({ lifelines: lifelines.map((l) => ({ id: l.object, size: cardSize(view.value, l.object) })), interaction }, labelSize)
+})
+/** The state change, message or constraint selected on a timing diagram, which Delete deletes. */
+const timingSelected = ref<TimingItem>()
+watch(viewId, () => (timingSelected.value = undefined))
+watch(timingLaid, (laid) => {
+  const item = timingSelected.value
+  if (!item || !laid) return
+  const there =
+    item.type === 'message' ? laid.messages.some((m) => m.id === item.id) : item.type === 'constraint' ? laid.constraints.some((c) => c.id === item.id) : laid.bands.some((b) => b.changes.some((c) => c.id === item.id))
+  if (!there) timingSelected.value = undefined
+})
+function selectTimingItem(item: TimingItem | undefined) {
+  timingSelected.value = item
+  if (item && nodes.value.some((node) => node.selected)) nodes.value = nodes.value.map((node) => (node.selected ? { ...node, selected: false } : node))
+}
+function removeTimingItem() {
+  const item = timingSelected.value
+  if (!item || locked.value) return
+  timingSelected.value = undefined
+  const on = viewId.value
+  dispatch(
+    item.type === 'message'
+      ? { type: 'messageRemoved', view: on, message: item.id }
+      : item.type === 'constraint'
+        ? { type: 'timeConstraintRemoved', view: on, constraint: item.id }
+        : { type: 'stateChangeRemoved', view: on, change: item.id },
+  )
+}
+/** A lifeline's card let go after a drag: its band takes the place nearest to where it was let go. */
+function dropBand(id: string, y: number) {
+  const laid = timingLaid.value
+  if (!laid) return
+  const middle = y + cardSize(view.value, id).height / 2
+  const position = laid.bands.filter((band) => band.id !== id && band.box.y + band.box.height / 2 < middle).length
+  if (position !== laid.order.indexOf(id)) dispatch({ type: 'lifelineMoved', view: viewId.value, object: id, position })
+}
+const shownTimelines = computed(() => (viewInteraction.value?.lifelines ?? []).map((l) => ({ id: l.object, name: objectName(l.object), style: timelineStyle(l) })))
+const shownStateChanges = computed<ShownStateChange[]>(() => viewInteraction.value?.stateChanges ?? [])
+const shownConstraints = computed<ShownConstraint[]>(() => viewInteraction.value?.timeConstraints ?? [])
+/** The open sequence diagram laid out: worked out from the workspace, never kept. */
+const interactionLaid = computed(() => {
+  const interaction = interactionView.value ? viewInteraction.value : undefined
+  if (!interaction) return undefined
+  const lifelines = interaction.lifelines.filter((l) => Object.hasOwn(view.value.positions, l.object))
+  return interactionLayout({ lifelines: lifelines.map((l) => ({ id: l.object, size: cardSize(view.value, l.object) })), interaction }, labelSize)
+})
+/** The message or fragment selected on the canvas, which Delete deletes. */
+const interactionSelected = ref<InteractionItem>()
+watch(viewId, () => (interactionSelected.value = undefined))
+watch(interactionLaid, (laid) => {
+  const item = interactionSelected.value
+  if (!item || !laid) return
+  const there = item.type === 'message' ? laid.messages.some((m) => m.id === item.id) : laid.fragments.some((f) => f.id === item.id)
+  if (!there) interactionSelected.value = undefined
+})
+function selectInteractionItem(item: InteractionItem | undefined) {
+  interactionSelected.value = item
+  // One selection at a time: a selected card would else be deleted with it.
+  if (item && nodes.value.some((node) => node.selected)) nodes.value = nodes.value.map((node) => (node.selected ? { ...node, selected: false } : node))
+}
+function removeInteractionItem() {
+  const item = interactionSelected.value
+  if (!item || locked.value) return
+  interactionSelected.value = undefined
+  dispatch(item.type === 'message' ? { type: 'messageRemoved', view: viewId.value, message: item.id } : { type: 'fragmentRemoved', view: viewId.value, fragment: item.id })
+}
+const interactionPanel = ref<InstanceType<typeof InteractionPanel>>()
+const lifelineNames = computed(() => Object.fromEntries(workspace.value.model.objects.map((o) => [o.id, o.name])))
+const shownLifelines = computed(() => (viewInteraction.value?.lifelines ?? []).map((l) => ({ id: l.object, name: objectName(l.object) })))
+const shownMessages = computed<ShownMessage[]>(() => {
+  const interaction = viewInteraction.value
+  if (!interaction) return []
+  const nested = communicationView.value ? messageNumbers(interaction) : undefined
+  const fragments = new Map(combinedFragments(interaction).map((f) => [f.id, f]))
+  return placedMessages(interaction).map(({ message, number, fragment, operand }) => {
+    const around = fragment === undefined ? undefined : fragments.get(fragment)
+    const guard = around && operand !== undefined ? around.operands[operand]?.guard : undefined
+    return {
+      id: message.id,
+      number,
+      kind: message.kind,
+      from: message.from,
+      to: message.to,
+      text: message.text,
+      ...(message.operation && { operation: message.operation }),
+      ends: `${objectName(message.from)} to ${objectName(message.to)}`,
+      ...(around && { within: `${fragmentName(around)}${guard ? ` [${guard}]` : ''}` }),
+      ...(nested && { label: nested.get(message.id) }),
+      ...(message.at !== undefined && { at: message.at }),
+    }
+  })
+})
+const shownFragments = computed<ShownFragment[]>(() =>
+  combinedFragments(viewInteraction.value ?? { lifelines: [], fragments: [] }).map((f) => ({
+    id: f.id,
+    name: fragmentName(f),
+    operator: f.operator,
+    guards: f.operands.map((operand) => operand.guard),
+    ...(f.interaction !== undefined && { interaction: f.interaction }),
+  })),
+)
+/** What a message to each lifeline can call: the operations of its box's class. */
+const lifelineOperations = computed(() =>
+  Object.fromEntries(shownLifelines.value.map((l) => [l.id, (workspace.value.model.objects.find((o) => o.id === l.id)?.uml?.operations ?? []).map((op) => op.name)])),
+)
+function addInteraction(name: string) {
+  const before = new Set(workspace.value.views.map((v) => v.id))
+  dispatch({ type: 'interactionAdded', view: viewId.value, name })
+  const made = workspace.value.views.find((v) => !before.has(v.id))
+  if (made) router.push(viewPath(made.id, ROOT_VIEW_ID))
+}
+/** The open interaction drawn again in another notation (a communication diagram, J112; a timing diagram, J115): a view of its own, which opens. */
+function drawAgain(notation: InteractionNotation, name: string) {
+  const interaction = view.value.interaction
+  if (interaction === undefined) return
+  const before = new Set(workspace.value.views.map((v) => v.id))
+  dispatch({ type: 'viewAdded', view: viewId.value, name, copy: false, interaction, notation })
+  const made = workspace.value.views.find((v) => !before.has(v.id))
+  if (made) router.push(viewPath(made.id, ROOT_VIEW_ID))
+  else showError(`The ${INTERACTION_DIAGRAM[notation]} could not be added: a lifeline of this interaction cannot stand on a view of this box.`)
+}
+/** A lifeline let go after a drag: it takes the column nearest to where it was let go. */
+function dropLifeline(id: string, x: number) {
+  const laid = interactionLaid.value
+  if (!laid) return
+  const middle = x + cardSize(view.value, id).width / 2
+  const others = laid.lifelines.filter((line) => line.id !== id)
+  const position = others.filter((line) => line.x < middle).length
+  if (position !== laid.order.indexOf(id)) dispatch({ type: 'lifelineMoved', view: viewId.value, object: id, position })
+}
+/** A sequence diagram read from a file (J107): into the one that is open, else said why not. */
+async function bringInteraction(diagram: Diagram, signal?: AbortSignal) {
+  if (!interactionView.value) {
+    throw new Error('This is a sequence diagram: open a sequence diagram ("New sequence diagram" with the controls of the view, bottom right) and import it there.')
+  }
+  const was = store.workspace.value
+  signal?.throwIfAborted()
+  const event: WorkspaceEvent = { type: 'diagramImported', view: viewId.value, diagram }
+  const saved = signal ? store.dispatchSaved(event) : dispatch(event)
+  if (store.workspace.value === was) throw new Error('Nothing of this sequence diagram could be brought here.')
+  if (saved && !(await saved)) throw new Error('Drillgram could not save the imported diagram.')
+}
+
 function addFlow(name: string) {
   const before = new Set(workspace.value.views.map((v) => v.id))
   dispatch({ type: 'flowAdded', view: viewId.value, name })
@@ -502,9 +725,34 @@ const playedLine = computed(() => {
 
 /** Open an object: the diagram that looks inside it. Any box can be opened. */
 function open(objectId: string) {
+  // A node of an interaction overview (J116) opens onto a sequence diagram of its interaction,
+  // made the first time it is opened, as the view inside a box is.
+  const object = workspace.value.model.objects.find((o) => o.id === objectId)
+  if (object && opensOntoInteraction(object.uml) && interactionViewOf(workspace.value, objectId) === undefined && !locked.value) {
+    dispatch({ type: 'interactionOpened', view: viewId.value, object: objectId, name: object.name })
+  }
   const opened = drillDown(workspace.value, viewId.value, objectId)
   if (opened) router.push(viewPath(opened.viewId, ROOT_VIEW_ID))
+  else if (object && opensOntoInteraction(object.uml)) showError(`"${object.name}" has no sequence diagram yet: unlock the diagram to make one by opening it.`)
 }
+/** A ref fragment's interaction (J116) opened, as a node of an interaction overview opens: its sequence diagram, made when there is none. */
+function openInteraction(interaction: string, name: string) {
+  if (viewOfInteraction(workspace.value, interaction, 'umlSequence') === undefined && !locked.value) dispatch({ type: 'interactionOpened', view: viewId.value, interaction, name })
+  const shown = viewOfInteraction(workspace.value, interaction, 'umlSequence')
+  if (shown !== undefined) router.push(viewPath(shown, ROOT_VIEW_ID))
+  else showError(`"${name}" has no sequence diagram yet: unlock the diagram to make one by opening it.`)
+}
+/** The interactions a node or a ref fragment can name (J116), by the names of their sequence diagrams. */
+const interactionChoices = computed(() => namedInteractions(workspace.value))
+/** What a ref fragment of the open sequence diagram can name (J116): the other interactions. */
+const otherInteractions = computed(() => interactionChoices.value.filter((choice) => choice.id !== view.value.interaction))
+/** An inline interaction's messages (J116), a line each, by the names of the lifelines' boxes. */
+function inlineLinesOf(interaction: string | undefined): string[] {
+  const nameOf = (id: string) => workspace.value.model.objects.find((o) => o.id === id)?.name ?? id
+  return inlineMessageLines(interaction === undefined ? undefined : workspace.value.interactions?.[interaction], nameOf)
+}
+/** What the key says of an interaction overview (J116): the nodes that stand for an interaction there are. */
+const interactionNodesKey = computed(() => UML_INTERACTION_NODES.filter((node) => nodes.value.some((n) => !n.data.shape && n.data.uml?.metaclass === node)))
 
 // Adding a shape: pick it, then say what it is: its name, what it
 // does, its technology (containers and components) and whether it is ours (people and systems).
@@ -519,7 +767,30 @@ const addingIcon = ref<string>()
 /** The point of the diagram a button of the toolbar was dragged to: the new card's middle. */
 const droppedAt = ref<Point>()
 
-function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlClassifier) {
+/** The box a port is being added to (J109): its form is open, and Add puts the port on that box's border. */
+const addingPortOn = ref<string>()
+
+/** "Add port" on a card (J109): the form of a new port, which goes on that card's border. */
+function startAddingPort(objectId: string) {
+  if (locked.value) return
+  startAdding('box', undefined, '', '', undefined, 'Port')
+  addingPortOn.value = objectId
+}
+
+/** The box a constraint is being added to (UML 10/15): its form is open, and Add sticks the note on that box. */
+const addingConstraintOn = ref<string>()
+
+/** "Add constraint" on a card (UML 10/15): the form of an OCL constraint, a note stuck on that card. */
+function startAddingConstraint(objectId: string) {
+  if (locked.value) return
+  notesHidden.value = false
+  startAdding('box', undefined, '', 'stickyNote', undefined, 'Constraint')
+  addingConstraintOn.value = objectId
+}
+
+function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) {
+  addingPortOn.value = undefined
+  addingConstraintOn.value = undefined
   if (!at) floatAt.value = undefined
   addingKind.value = kind
   addingAt.value = at
@@ -529,7 +800,7 @@ function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxS
   droppedAt.value = undefined
   newName.value = ''
   // Code starts as Go's most usual thing unless a language was picked: the form says which.
-  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), instances: '', external: false, shape, columns: [], uml: emptyUmlForm(uml) }
+  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), instances: '', external: false, shape, columns: [], uml: emptyUmlForm(uml, pseudostate) }
 }
 
 /** The card that was just put on the diagram, so the canvas can bring it into view. */
@@ -576,6 +847,7 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
       return at !== undefined && frameStaysClear(id, at, size) && groupFramesStayClear(view.value, { [id]: { ...at, ...size } })
     },
     importDiagram: bringDiagram,
+    importXmi: bringXmi,
     exportScene,
     diagramKey: () => diagramKey.value,
     travel: async (position) => (await travel(position, true)) ?? false,
@@ -748,6 +1020,16 @@ function openDecisions(about?: string) {
 }
 const decisionsCounted = computed(() => decisionCounts(workspace.value))
 provide(CANVAS_DECISIONS, decisionsCounted)
+// The stereotypes of the workspace's profiles (UML 15/15) for the form of the box being edited, or
+// added on this view: those of a profile applied there are offered, the tags of all are shown.
+provide(
+  CANVAS_STEREOTYPES,
+  computed(() => {
+    const ws = workspace.value
+    const available = new Set(stereotypesAvailable(ws, editing.value ? editing.value.id : { inside: view.value.scope }).map((one) => one.id))
+    return profilesOf(ws).flatMap((profile) => profile.stereotypes).map((stereotype) => ({ stereotype, available: available.has(stereotype.id) }))
+  }),
+)
 const connectionSaid = (id: string) => {
   const connection = workspace.value.model.connections.find((c) => c.id === id)
   return connection ? saysConnection(connection).says : id
@@ -856,6 +1138,8 @@ function floatRoom(top: number) {
 /** Leave the form or the list without adding anything. */
 function stopAdding() {
   addingKind.value = null
+  addingPortOn.value = undefined
+  addingConstraintOn.value = undefined
   pickingExisting.value = false
   addingAt.value = undefined
   droppedAt.value = undefined
@@ -872,7 +1156,7 @@ function onQuickMenuPick(key: string, at: Point) {
     pickingExisting.value = true
   } else if (shape) {
     rememberShape(shape)
-    startAdding(shape.kind, corner, shape.technology, shape.shape, shape.icon, shape.uml)
+    startAdding(shape.kind, corner, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate)
   }
 }
 
@@ -901,10 +1185,15 @@ async function addExample(id: string) {
     loadExample(id)
     return
   }
-  if (view.value.flow || view.value.context !== undefined) {
+  if (view.value.flow || view.value.context !== undefined || drawing.value !== undefined) {
     // Said over the canvas: the catalogue would hide the card.
     showCatalogue.value = false
-    showError(`An example goes onto a diagram of boxes: ${view.value.flow ? 'a flow shows its steps' : 'a System Context view fills itself'}. Open another view and add it there.`)
+    const why = view.value.flow
+      ? 'a flow shows its steps'
+      : drawing.value !== undefined
+        ? `a ${INTERACTION_DIAGRAM[drawing.value]} draws an interaction, its cards are its lifelines`
+        : 'a System Context view fills itself'
+    showError(`An example goes onto a diagram of boxes: ${why}. Open another view and add it there.`)
     return
   }
   const before = new Set(Object.keys(view.value.positions))
@@ -961,6 +1250,24 @@ function onToolDropped(tool: DragTool, screen: Point, at: Point) {
 
 function commitAdding() {
   const kind = addingKind.value
+  // A port (J109): on the border of the box it was asked for on, whatever the form says it is.
+  const owner = addingPortOn.value
+  if (kind && owner) {
+    const uml = umlOfForm(newDetails.value.uml) ?? undefined
+    addToView({ type: 'portAdded', view: viewId.value, object: owner, name: newName.value, ...(uml && { uml }) })
+    stopAdding()
+    return
+  }
+  // An OCL constraint (UML 10/15): a note stuck on the box it was asked for on. Without its OCL the
+  // form stays open, its field to be typed into.
+  const constrained = addingConstraintOn.value
+  if (kind && constrained) {
+    const specification = newDetails.value.uml.specification?.trim() ?? ''
+    if (specification === '') return
+    addToView({ type: 'constraintAdded', view: viewId.value, object: constrained, specification })
+    stopAdding()
+    return
+  }
   if (kind) {
     // A shape of a cloud's library starts with its icon (J76).
     const icons = addingIcon.value ? [addingIcon.value] : undefined
@@ -1031,6 +1338,11 @@ function onConnect(connection: Connection) {
   // On a flow a drawn line picks the connection for the next step (J13).
   if (flowView.value) {
     if (connection.source !== connection.target) pickStep(connection.source, connection.target)
+    return
+  }
+  // On a sequence diagram (J107), a communication diagram (J112) and a timing diagram (J115) a drawn line picks the lifelines of the next message.
+  if (interactionView.value || communicationView.value || timingView.value) {
+    void interactionPanel.value?.pick(connection.source, connection.target)
     return
   }
   // Refused: say why at once, a drag that ends in nothing looks like a fault.
@@ -1111,7 +1423,9 @@ function saveEdit(objectId: string, name: string, details: ObjectDetails) {
 function editBoxEvent(objectId: string, given: string, details: ObjectDetails): WorkspaceEvent {
   const object = workspace.value.model.objects.find((o) => o.id === objectId)
   const description = details.description ?? object?.description ?? ''
-  const name = (details.shape ?? object?.shape) === 'stickyNote' ? noteTitle(description) : given
+  // An OCL constraint's note (UML 10/15) is named by its OCL, as any other note by its text.
+  const constraint = details.uml === undefined ? object?.uml : details.uml
+  const name = constraint?.metaclass === 'Constraint' ? constraintName(constraint.specification ?? '') : (details.shape ?? object?.shape) === 'stickyNote' ? noteTitle(description) : given
   // Another text needs another room: the card grows or shrinks with it, on this diagram, and
   // moves to the nearest free place where it would otherwise reach into another card.
   let card: { view: string; size: Size; to?: Point } | undefined
@@ -1173,14 +1487,17 @@ const editStyle = computed(() => {
 
 function commitLabel() {
   if (labelling.value !== null) {
-    dispatch({
-      type: 'connectionLabelled',
-      connection: labelling.value,
-      label: newLabel.value,
-      technology: newTechnology.value,
-    })
-    // The ends of a UML relationship, when they were changed in the form (J89).
     const before = labelledUml.value
+    // A transition's line says its parts (J105): they are its label.
+    if (before?.metaclass !== 'Transition') {
+      dispatch({
+        type: 'connectionLabelled',
+        connection: labelling.value,
+        label: newLabel.value,
+        technology: newTechnology.value,
+      })
+    }
+    // The ends of a UML relationship, and the parts of a transition, when they were changed in the form (J89, J105).
     const after = before && umlOfKind(relationshipKindOf(before), newEnds.value, before)
     if (before && after && !sameUml(endsFormOf(after), endsFormOf(before))) {
       dispatch({ type: 'connectionTyped', connection: labelling.value, uml: after })
@@ -1195,6 +1512,12 @@ const labelledUml = computed<UmlConnection | undefined>(() => workspace.value.mo
 /** Make the connection whose form is open another kind of UML relationship, at once, with the ends typed so far; `''`: none. */
 function setRelationshipKind(kind: RelationshipKind | '') {
   if (labelling.value === null) return
+  // A line made a transition (J105) keeps what it said, read as its parts.
+  const ends = newEnds.value
+  if (kind === 'Transition' && !ends.trigger && !ends.guard && !ends.effect) {
+    const said = parseTransitionLabel(newLabel.value)
+    newEnds.value = { ...ends, trigger: said.trigger ?? '', guard: said.guard ?? '', effect: said.effect ?? '' }
+  }
   const uml = umlOfKind(kind, newEnds.value, labelledUml.value)
   dispatch({ type: 'connectionTyped', connection: labelling.value, ...(uml && { uml }) })
 }
@@ -1220,6 +1543,8 @@ provide(CANVAS_ACTIONS, {
   contextView: openContextView,
   compareCompose: showDrift,
   detach: (noteId) => locked.value || dispatch({ type: 'noteDetached', view: viewId.value, note: noteId }),
+  addPort: startAddingPort,
+  addConstraint: startAddingConstraint,
   fillObject: (objectId, colour) => locked.value || dispatch({ type: 'objectFilled', object: objectId, ...(colour && { colour }) }),
   resize: (objectId, box) => resizeCardTo(objectId, box),
   resizing: resizingCard,
@@ -1274,9 +1599,15 @@ function rebuildNodes() {
   selectNext = undefined
   const names = new Map(workspace.value.model.objects.map((object) => [object.id, object.name]))
   const parents = new Set(workspace.value.model.objects.map((object) => object.parent))
-  const stuckOn = (id: string) => {
-    const on = view.value.attached?.[id]
-    return on === undefined ? undefined : names.get(on)
+  // A sticky note stuck on a card has a pin (J69); a port stuck on its box (J109) its side instead.
+  const stuckOn = (object: ModelObject) => {
+    const on = view.value.attached?.[object.id]
+    return on === undefined || isPort(object) ? undefined : names.get(on)
+  }
+  const sideOf = (object: ModelObject) => {
+    const on = view.value.attached?.[object.id]
+    if (on === undefined || !isPort(object) || !Object.hasOwn(view.value.positions, on)) return undefined
+    return portSide({ ...view.value.positions[on]!, ...cardSize(view.value, on) }, { ...view.value.positions[object.id]!, ...cardSize(view.value, object.id) })
   }
   nodes.value = workspace.value.model.objects
     .filter(
@@ -1286,15 +1617,17 @@ function rebuildNodes() {
     .map((object) => ({
       id: object.id,
       type: 'object',
-      // As a sequence diagram (J97) the cards stand where the sequence puts them, and stay there.
-      position: { ...(sequence.value?.cards[object.id] ?? view.value.positions[object.id]!) },
+      // As a sequence diagram (J97) the cards stand where the sequence puts them, and stay there;
+      // a lifeline's head (J107) where its column is, dragged only to another column.
+      position: { ...(sequence.value?.cards[object.id] ?? interactionLaid.value?.cards[object.id] ?? timingLaid.value?.cards[object.id] ?? view.value.positions[object.id]!) },
       ...(sequence.value?.cards[object.id] && { draggable: false }),
       // A known size: Vue Flow need not measure the card before it shows it. Most cards are
       // CARD; one that "Arrange" made larger for its connections has its own.
       ...cardSize(view.value, object.id),
       selected: selected.has(object.id),
-      // A sticky note lies over the cards, a selected one too (Vue Flow lifts those by 1000).
-      ...(isStickyNote(object) && { zIndex: 1001 }),
+      // A sticky note lies over the cards, a selected one too (Vue Flow lifts those by 1000); a
+      // port over its box's border (J109).
+      ...((isStickyNote(object) || isPort(object)) && { zIndex: 1001 }),
       ariaLabel: object.name,
       data: {
         name: object.name,
@@ -1307,13 +1640,18 @@ function rebuildNodes() {
         columns: object.columns,
         ...(object.uml && { uml: object.uml }),
         // A sticky note is a note, not a box with an inside (J69).
-        opens: !isStickyNote(object),
+        // A control node of a UML activity (J106) has nothing inside it to open.
+        // A port (J109) neither: it is a point of its box's border.
+        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !isPort(object),
         // A box on the Overview has a System Context view (J95); locked, only one there is opens.
         context: contextable(object) && (!locked.value || contextViewOf(workspace.value, object.id) !== undefined),
         hasParts: parents.has(object.id),
         // A code element without an icon of its own shows its language's.
         icons: object.icons ?? (object.kind === 'code' ? [languageIcon(object.technology)].filter((icon) => icon !== undefined) : []),
-        stuckOn: stuckOn(object.id),
+        stuckOn: stuckOn(object),
+        ...(sideOf(object) && { portSide: sideOf(object) }),
+        // An inline interaction (J116): its interaction drawn small, a line per message.
+        ...(object.uml?.metaclass === 'Interaction' && { inlineMessages: inlineLinesOf(object.uml.interaction) }),
         ...(object.fill && { fill: object.fill }),
         // A perspective (J12) puts the box's tag of its group on the card.
         ...(perspectiveGroup.value && { perspective: badgeOf(object.id) }),
@@ -1324,7 +1662,7 @@ function rebuildNodes() {
       },
     }))
 }
-watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup, locked, sequence], rebuildNodes, { immediate: true })
+watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup, locked, sequence, interactionLaid, timingLaid], rebuildNodes, { immediate: true })
 
 // The boundary: inside an object (a system's Container diagram, a container's Component diagram)
 // the object itself is not a card but a frame around its parts, with its name on it, as C4 draws
@@ -1492,7 +1830,9 @@ const tethers = computed(() => {
     ]),
   )
   if (notesHidden.value) return []
+  // A port (J109) stands on its box's border: no line.
   return Object.entries(view.value.attached ?? {}).flatMap(([note, on]) => {
+    if (!isNoteCard(note)) return []
     const [a, b] = [boxes.get(note), boxes.get(on)]
     const line = a && b ? tether(a, b) : undefined
     return line ? [{ note, ...line }] : []
@@ -1948,6 +2288,8 @@ function notesAlong(moved: readonly { id: string; position: Point }[]) {
 }
 
 function onNodeDrag({ node, nodes: moved }: NodeDragEvent) {
+  // A lifeline's head (J107) goes to a column when it is let go: no place on the grid to show.
+  if ((interactionView.value || timingView.value) && !isNoteCard(node.id)) return
   notesAlong(moved)
   noteOver.value = moved.length === 1 && isNoteCard(node.id) ? cardUnderNote(node.id, node.position) : undefined
   // The preview is for one card; several dragged together each land on their own, and only
@@ -1972,9 +2314,21 @@ function onNodeDragStop({ nodes: moved }: NodeDragEvent) {
   drag.value = undefined
   groupDrag.value = undefined
   noteOver.value = undefined
+  const [only] = moved
+  // A lifeline's head (J107): its column changes, or it goes back.
+  if (interactionView.value && only && !isNoteCard(only.id)) {
+    if (moved.length === 1) dropLifeline(only.id, only.position.x)
+    rebuildNodes()
+    return
+  }
+  // A lifeline's card on a timing diagram (J115): its band changes place, or it goes back.
+  if (timingView.value && only && !isNoteCard(only.id)) {
+    if (moved.length === 1) dropBand(only.id, only.position.y)
+    rebuildNodes()
+    return
+  }
   // A sticky note let go over a card sticks on it, right there (J69). One that is stuck stays
   // stuck wherever it is moved: its pin takes it off.
-  const [only] = moved
   if (moved.length === 1 && only && isNoteCard(only.id)) {
     const on = cardUnderNote(only.id, only.position)
     if (on !== undefined && on !== view.value.attached?.[only.id]) {
@@ -2062,7 +2416,7 @@ function resizeCardTo(objectId: string, box: Point & Size) {
 // stay where they are as a group, and move aside as one when a card that stays is in the way.
 const arrangeSome = computed(() => selected.value.length > 1)
 // A sequence diagram lays itself out (J97).
-const canArrange = computed(() => engine.value !== undefined && Object.keys(view.value.positions).length > 1 && !sequenceStyle.value)
+const canArrange = computed(() => engine.value !== undefined && Object.keys(view.value.positions).length > 1 && !sequenceStyle.value && !interactionView.value && !timingView.value)
 const arranging = ref<'thinking' | 'gliding'>()
 // Why a press changed nothing ("Arrange" found no layout, a connection is not drawn here) is said
 // on an error card (composables/useErrors.ts). The cards are about the diagram as it was: they
@@ -2231,15 +2585,23 @@ async function arrangeWithGroups(
   if (whole.length === 0) return (await arrangeInBackground({ cards, connections })).cards
   const isWhole = new Set(whole.map((group) => group.id))
   const blockId = (group: ViewGroup) => `\u0000group ${group.id}`
+  // The block the lanes of an activity stand in, side by side (J106).
+  const LANES_ID = '\u0000lanes'
 
   /**
    * Cards and frames laid out side by side, each frame a block that brings its cards along: the
    * cards where they land, and what was laid out (the cards and the frames' blocks).
    */
   async function lay(own: (Box & { id: string })[], frames: ViewGroup[]): Promise<{ cards: (Box & { id: string })[]; items: Box[] }> {
-    const blocks = await Promise.all(frames.map(block))
+    const framed = await Promise.all(frames.map(block))
+    // The partitions of a UML activity (J106): each lane was laid out on its own, as any frame;
+    // the lanes then stand side by side in their order, as one block (lanes.ts).
+    const isLane = frames.map((frame) => frame.style === 'umlPartition')
+    const lanes = framed.filter((_, at) => isLane[at])
+    const packing = lanes.length > 1
+    const blocks = packing ? [...framed.filter((_, at) => !isLane[at]), laneBlock(lanes)] : framed
     const holder = new Map<string, string>()
-    frames.forEach((frame) => cardsWithin(groups, frame.id).forEach((id) => holder.set(id, blockId(frame))))
+    frames.forEach((frame, at) => cardsWithin(groups, frame.id).forEach((id) => holder.set(id, packing && isLane[at] ? LANES_ID : blockId(frame))))
     const here = new Set([...own.map((card) => card.id), ...holder.keys()])
     const end = (id: string) => holder.get(id) ?? id
     const between = connections
@@ -2272,6 +2634,15 @@ async function arrangeWithGroups(
     }
   }
 
+  /** Lanes laid out each on its own, next to each other: one block, its cards where their lanes put them. */
+  function laneBlock(lanes: { box: Box & { id: string }; inside: (Box & { id: string })[] }[]): { box: Box & { id: string }; inside: (Box & { id: string })[] } {
+    const packed = packLanes(lanes.map((lane) => lane.box), 0)
+    return {
+      box: { id: LANES_ID, x: 0, y: 0, width: Math.max(...packed.map((lane) => lane.x + lane.width)), height: Math.max(...packed.map((lane) => lane.height)) },
+      inside: lanes.flatMap((lane, at) => lane.inside.map((card) => ({ ...card, x: card.x + packed[at]!.x, y: card.y + packed[at]!.y }))),
+    }
+  }
+
   // A card of a frame that is not whole is arranged as any other.
   const loose = cards.filter((card) => !whole.some((group) => group.members.includes(card.id)))
   const outermost = whole.filter((group) => group.parent === undefined || !isWhole.has(group.parent))
@@ -2283,19 +2654,25 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
   if (boxIds && boxIds.length < 2) throw new Error('Choose at least two boxes to arrange a selection.')
   if (!canArrange.value || arranging.value) {
     if (signal && sequenceStyle.value) throw new Error('A flow drawn as a sequence lays itself out: set_flow_style collaboration to arrange its cards.')
+    if (signal && interactionView.value) throw new Error('A sequence diagram lays itself out: its lifelines stand in their order, its messages in theirs.')
+    if (signal && timingView.value) throw new Error('A timing diagram lays itself out: its lifelines are bands in their order, along its time axis.')
     if (signal) throw new Error('Arrange needs a diagram with cards and an idle layout engine.')
     return
   }
   const asked = { workspace: workspace.value, view: viewId.value }
   const every = Object.entries(view.value.positions).map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) }))
   // Sticky notes (J69) are no part of the layout: the cards are laid out as if they were not
-  // there, and the notes are then only made clear of them (`clearOfCards`).
-  const all = every.filter((card) => !isNoteCard(card.id))
-  const notes = every.filter((card) => isNoteCard(card.id))
+  // there, and the notes are then only made clear of them (`clearOfCards`). A port stuck on its
+  // box (J109) goes along with it as a stuck note does.
+  const rides = (id: string) => isNoteCard(id) || isAttached(id)
+  const all = every.filter((card) => !rides(card.id))
+  const notes = every.filter((card) => rides(card.id))
   // On a diagram with a frame, the cards inside it: its neighbours stay around it.
   const own = framed.value ? all.filter((card) => framed.value!.isInside(card.id)) : all
   const selection = boxIds ?? (!signal && arrangeSome.value ? selected.value : undefined)
-  const chosen = new Set((selection ?? own.map((card) => card.id)).filter((id) => !isNoteCard(id)))
+  const chosen = new Set((selection ?? own.map((card) => card.id)).filter((id) => !rides(id)))
+  // A connection of a port is laid out as one of its box.
+  const end = (id: string) => (isNoteCard(id) ? id : (view.value.attached?.[id] ?? id))
   arranging.value = 'thinking'
   clearErrors()
   const staying = all.filter((card) => !chosen.has(card.id))
@@ -2304,10 +2681,10 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
       arrangeWithGroups(
         all.filter((card) => chosen.has(card.id)),
         links.value
-          .filter((link) => chosen.has(link.from) && chosen.has(link.to))
+          .filter((link) => chosen.has(end(link.from)) && chosen.has(end(link.to)) && end(link.from) !== end(link.to))
           .map((link) => ({
-            from: link.from,
-            to: link.to,
+            from: end(link.from),
+            to: end(link.to),
             label: link.label ? labelSize(link.label) : undefined,
           })),
       ),
@@ -2375,7 +2752,9 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
 // Import: a diagram written as text comes onto the open one as one change. The layout engine lays
 // it out on its own first (in the background, as "Arrange"), and the block goes right of the cards
 // that are there, on the first free place.
-async function bringDiagram(diagram: Diagram, signal?: AbortSignal) {
+async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Readonly<Record<string, Point>> = {}) {
+  // A sequence diagram (J107) goes into the one that is open: its participants are boxes, its messages its own.
+  if (diagram.interaction) return bringInteraction(diagram, signal)
   const asked = { workspace: workspace.value, view: viewId.value }
   // What comes onto this diagram: the elements that stand inside no other of the file (a
   // flowchart's subgraphs hold the rest, each on the diagram inside its box).
@@ -2384,13 +2763,16 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal) {
   const noteElements = onDiagram.filter((element) => element.shape === 'stickyNote')
   const cardElements = onDiagram.filter((element) => element.shape !== 'stickyNote')
   const inFile = new Set(cardElements.map((element) => element.id))
-  let laid = cardElements.map((element, i) => ({
+  // Where the file had them (XMI's layout, J114), spread as far as the cards need; those it has no
+  // place for in a row under them. The layout engine arranges a file with no layout.
+  const placed = laidOut(cardElements.map((element) => element.id), given)
+  let laid = placed ?? cardElements.map((element, i) => ({
     id: element.id,
     x: (i % 4) * (CARD.width + 100),
     y: Math.floor(i / 4) * (CARD.height + 60),
     ...CARD,
   }))
-  if (laid.length > 1 && engine.value) {
+  if (!placed && laid.length > 1 && engine.value) {
     try {
       const answer = await arrangeInBackground({
         cards: laid,
@@ -2449,6 +2831,37 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal) {
   const shown = Object.keys(view.value.positions).filter((id) => !before.has(id))
   if (shown.length > 0) added.value = { id: shown.at(-1)!, whole: true }
   if (saved && !(await saved)) throw new Error('Drillgram could not save the imported diagram.')
+}
+
+/**
+ * The cards at the places a file gives them, spread until none lies on another (the file's boxes may
+ * be smaller than cards), and those it gives none in a row under them; none when it gives no place.
+ */
+function laidOut(ids: readonly string[], given: Readonly<Record<string, Point>>): (Box & { id: string })[] | undefined {
+  const placed = ids.filter((id) => given[id] !== undefined)
+  if (placed.length === 0) return undefined
+  const clear = (k: number) =>
+    placed.every((a, i) => placed.slice(i + 1).every((b) => Math.abs(given[a]!.x - given[b]!.x) * k >= CARD.width + CARD_GAP || Math.abs(given[a]!.y - given[b]!.y) * k >= CARD.height + CARD_GAP))
+  let k = 1
+  while (!clear(k) && k < 4) k += 0.25
+  const cards = placed.map((id) => ({ id, x: given[id]!.x * k, y: given[id]!.y * k, ...CARD }))
+  const left = Math.min(...cards.map((card) => card.x))
+  const under = Math.max(...cards.map((card) => card.y + card.height)) + 2 * CARD_GAP
+  const rest = ids.filter((id) => given[id] === undefined).map((id, i) => ({ id, x: left + i * (CARD.width + CARD_GAP), y: under, ...CARD }))
+  return [...cards, ...rest]
+}
+
+
+/**
+ * Import XMI (J114): read off the main thread (the open sequence diagram takes the file's
+ * interaction), brought as any diagram, at the file's places when it has them. Says in words what
+ * was read and what left out.
+ */
+async function bringXmi(text: string, signal?: AbortSignal): Promise<string> {
+  const read = await readXmiInBackground(text, interactionView.value)
+  signal?.throwIfAborted()
+  await bringDiagram(read.diagram, signal, read.places)
+  return xmiReportText(read.report)
 }
 
 /**
@@ -2523,8 +2936,10 @@ async function showHint(hint: Hint) {
 
 const links = computed(() => {
   const shown = new Set(view.value.connections)
-  // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]".
-  const says = (c: { label?: string; technology?: string }) => [c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
+  // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]". An
+  // include or an extend says its keyword first (UML 3/15): "«extend» (Discount)".
+  const says = (c: { label?: string; technology?: string; uml?: UmlConnection }) =>
+    [umlLineKeyword(c.uml), c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
     .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, lifted: false }))
@@ -2639,6 +3054,13 @@ function frameLines(frame: Box): Box[] {
 
 /** Where the labels of the lines are drawn, the lines to the frame's too: a fit shows them whole (J13). */
 const labelBoxes = computed<Box[]>(() => [
+  // A UML sequence diagram (J107): its labels, its lifelines and its fragments.
+  ...(interactionLaid.value?.messages.map((m) => m.labelBox) ?? []),
+  ...(interactionLaid.value?.lifelines.map((line) => ({ x: line.x, y: line.top, width: 1, height: line.bottom - line.top })) ?? []),
+  ...(interactionLaid.value?.fragments.map((fragment) => fragment.box) ?? []),
+  // A UML timing diagram (J115): its bands, its labels and its axis.
+  ...(timingLaid.value ? timingBoxes(timingLaid.value) : []),
+  ...(timingLaid.value?.messages.map((m) => m.labelBox) ?? []),
   // A sequence diagram (J97): its labels, and its lifelines, which reach below the cards.
   ...(sequence.value?.messages.map((m) => m.labelBox) ?? []),
   ...(sequence.value?.lifelines.map((line) => ({ x: line.x, y: line.top, width: 1, height: line.bottom - line.top })) ?? []),
@@ -2847,7 +3269,7 @@ const cornerTaken = computed(
 // into a newly opened diagram under it counts as out of sight: the view then fits itself.
 // On a flow (J13) the list of its steps takes that corner.
 const minimapShown = computed(
-  () => nodes.value.length > 0 && !cornerTaken.value && !flowView.value,
+  () => nodes.value.length > 0 && !cornerTaken.value && !flowView.value && !interactionView.value && !communicationView.value && !timingView.value,
 )
 // The history, the comments and the hints take the corner of "Where used" (J88); a box that is gone takes its panel along.
 watch([showHistory, showComments, showHints, usagesShown], ([history, comments, hints, usages]) => {
@@ -2877,9 +3299,9 @@ watch([showHistory, showComments, showHints, usagesOf, showTags, driftOf], (now)
   if (now.some(Boolean)) showDecisions.value = false
 })
 /** The list of a flow's steps with the space around it, in px of the screen, as it is now: as the minimap's room. */
-const flowStepsSize = useElementSize(() => flowSteps.value?.$el as HTMLElement | undefined, undefined, { box: 'border-box' })
+const flowStepsSize = useElementSize(() => (flowSteps.value ?? interactionPanel.value)?.$el as HTMLElement | undefined, undefined, { box: 'border-box' })
 const flowStepsRoom = computed(() => {
-  const element = flowSteps.value?.$el as HTMLElement | undefined
+  const element = (flowSteps.value ?? interactionPanel.value)?.$el as HTMLElement | undefined
   if (!element || flowStepsSize.width.value === 0) return undefined
   // It stands at the right, 12 px in, and as far down as its top.
   return { width: flowStepsSize.width.value + 24, height: element.offsetTop + flowStepsSize.height.value + 12 }
@@ -3068,7 +3490,10 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   } else if (event.altKey) {
     return
   } else if (key === 'delete' || key === 'backspace') {
-    removeSelected()
+    // A message or fragment of a sequence diagram (J107), a state change, message or constraint of a timing diagram (J115), else the selected cards.
+    if (interactionSelected.value) removeInteractionItem()
+    else if (timingSelected.value) removeTimingItem()
+    else removeSelected()
   } else if (key === 'a') {
     // The same as the button: canvas/shortcuts.ts lists the keys for the legend.
     void arrange()
@@ -3087,8 +3512,10 @@ function viewerFile(): DiagramFile {
 
 function exportScene(): Scene {
   // As the canvas draws it: a sequence diagram's cards where the sequence puts them (J97).
-  const box = (id: string): Box => ({ ...(sequence.value?.cards[id] ?? view.value.positions[id]!), ...cardSize(view.value, id) })
+  const box = (id: string): Box => ({ ...(sequence.value?.cards[id] ?? interactionLaid.value?.cards[id] ?? timingLaid.value?.cards[id] ?? view.value.positions[id]!), ...cardSize(view.value, id) })
   const told = sequence.value
+  const laid = interactionLaid.value
+  const timed = timingLaid.value
   const connectors = links.value.flatMap((link): SceneConnector[] => {
     if (!Object.hasOwn(view.value.positions, link.from) || !Object.hasOwn(view.value.positions, link.to)) return []
     const [from, to] = [box(link.from), box(link.to)]
@@ -3102,7 +3529,7 @@ function exportScene(): Scene {
       corner && link.label
         ? { x: corner.x + labelSize(link.label).width / 2, y: corner.y + labelSize(link.label).height / 2 }
         : { x: line.labelX, y: line.labelY }
-    return [{ path: line.path, points, label: link.label, labelAt, ...(link.colour && { colour: link.colour }), ...(link.line && { line: link.line }) }]
+    return [{ path: line.path, points, label: link.label, labelAt, ...(link.colour && { colour: link.colour }), ...(link.line && { line: link.line }), ...(link.uml && { uml: link.uml }) }]
   })
   for (const message of told?.messages ?? []) {
     const points = [
@@ -3117,6 +3544,38 @@ function exportScene(): Scene {
       ...(message.reply && { line: 'dashed' as const }),
     })
   }
+  // A UML sequence diagram's messages (J107): a reply and a create dashed; one to itself a loop.
+  for (const message of laid?.messages ?? []) {
+    const points =
+      message.direction === 'self'
+        ? [
+            { x: message.x1, y: message.y },
+            { x: message.x1 + SELF_MESSAGE.width, y: message.y },
+            { x: message.x1 + SELF_MESSAGE.width, y: message.y + SELF_MESSAGE.height },
+            { x: message.x1, y: message.y + SELF_MESSAGE.height },
+          ]
+        : [
+            { x: message.x1, y: message.y },
+            { x: message.x2, y: message.y },
+          ]
+    connectors.push({
+      path: `M ${points.map((p) => `${p.x} ${p.y}`).join(' L ')}`,
+      points,
+      label: message.text,
+      labelAt: { x: message.labelBox.x + message.labelBox.width / 2, y: message.labelBox.y + message.labelBox.height / 2 },
+      ...((message.kind === 'reply' || message.kind === 'create') && { line: 'dashed' as const }),
+    })
+  }
+  // A UML timing diagram's messages (J115): at their times, from line to line; a reply and a create dashed.
+  for (const message of timed?.messages ?? []) {
+    connectors.push({
+      path: `M ${message.points.map((p) => `${p.x} ${p.y}`).join(' L ')}`,
+      points: message.points,
+      label: message.text,
+      labelAt: { x: message.labelBox.x + message.labelBox.width / 2, y: message.labelBox.y + message.labelBox.height / 2 },
+      ...((message.kind === 'reply' || message.kind === 'create') && { line: 'dashed' as const }),
+    })
+  }
   for (const link of boundaryLinks.value) {
     connectors.push({ path: link.path, points: [], label: link.label || undefined, labelAt: { x: link.labelX, y: link.labelY }, toFrame: true })
   }
@@ -3129,6 +3588,11 @@ function exportScene(): Scene {
     connectors,
     tethers: tethers.value.map(({ from, to }) => ({ from, to })),
     ...(told && { lifelines: told.lifelines.map(({ x, top, bottom }) => ({ x, top, bottom })) }),
+    ...(laid && {
+      lifelines: laid.lifelines.map(({ x, top, bottom }) => ({ x, top, bottom })),
+      interaction: { fragments: laid.fragments, activations: laid.activations, destroyed: laid.lifelines.filter((l) => l.destroyed).map((l) => ({ x: l.x, y: l.bottom })) },
+    }),
+    ...(timed && { timing: { bands: timed.bands, constraints: timed.constraints, axis: timed.axis } }),
     boundary: boundary.value,
     ...(enclosure.value && {
       enclosing: { name: enclosure.value.name, kind: enclosure.value.kind, x: enclosure.value.x, y: enclosure.value.y, width: enclosure.value.width, height: enclosure.value.height },
@@ -3145,16 +3609,18 @@ function exportScene(): Scene {
       width,
       height,
     })),
-    // The picture draws a classifier as a plain card (J89): its key has no UML.
-    key: { ...diagramKey.value, uml: undefined, decisions: undefined, relationships: links.value.length > 0 && !flowView.value },
+    // The picture draws classifiers and the ends of UML relationships as the canvas does (issue #41).
+    key: { ...diagramKey.value, decisions: undefined, relationships: links.value.some((link) => !link.uml) && !flowView.value },
     meanings: keyMeanings.value,
   }
 }
 
 // The key lists only what is on the diagram. A box that is a UML classifier is listed as one (J89),
-// a sticky note as a note (J92).
+// a person that is an actor as an actor (UML 3/15), a sticky note as a note (J92).
 const keyKinds = computed(() =>
-  KINDS.filter((kind) => nodes.value.some((n) => n.data.kind === kind && !(kind === 'box' && (n.data.uml || isStickyNote(n.data))))),
+  KINDS.filter((kind) =>
+    nodes.value.some((n) => n.data.kind === kind && !(kind === 'box' && (n.data.uml || isStickyNote(n.data))) && !(kind === 'person' && n.data.uml?.metaclass === 'Actor')),
+  ),
 )
 
 /** The icon library, for the names of the icons in the key; asked for only when a card has icons. */
@@ -3168,7 +3634,7 @@ const diagramKey = computed((): DiagramKey => {
   const cards = nodes.value.map((node) => node.data)
   const plain = cards.filter((card) => !isStickyNote(card))
   const shapes = new Map(plain.flatMap((card) => (card.shape && !card.uml ? [[`${card.kind}:${card.shape}`, { kind: card.kind, shape: card.shape }]] : [])))
-  const lines = flowView.value ? [] : links.value
+  const lines = flowView.value || communicationView.value ? [] : links.value
   // A deployment node's count (J84), on a card or on the frame of the opened node.
   const count = cards.find((card) => card.instances)?.instances ?? boundary.value?.instances
   return {
@@ -3176,9 +3642,28 @@ const diagramKey = computed((): DiagramKey => {
     external: cards.some((card) => card.external),
     relationships: lines.some((link) => !link.uml),
     steps: flowView.value && (links.value.length > 0 || (sequence.value?.messages.length ?? 0) > 0),
-    // A flow drawn as a sequence (J97): replies dashed, a lifeline from each card.
-    replies: sequence.value?.messages.some((m) => m.reply) ?? false,
-    lifelines: (sequence.value?.lifelines.length ?? 0) > 0,
+    // A communication diagram (J112): its lines are links, its messages numbered by nesting.
+    communication: communicationView.value && links.value.length > 0,
+    // A flow drawn as a sequence (J97): replies dashed, a lifeline from each card; and a UML
+    // sequence diagram (J107), whose messages, activations and fragments say more.
+    replies: (sequence.value?.messages.some((m) => m.reply) ?? false) || (interactionLaid.value?.messages.some((m) => m.kind === 'reply') ?? false) || (timingLaid.value?.messages.some((m) => m.kind === 'reply') ?? false),
+    lifelines: (sequence.value?.lifelines.length ?? 0) > 0 || (interactionLaid.value?.lifelines.length ?? 0) > 0,
+    ...(interactionLaid.value && {
+      interaction: {
+        messages: (['sync', 'async', 'create', 'destroy'] as const).filter((kind) => interactionLaid.value!.messages.some((m) => m.kind === kind)),
+        activations: interactionLaid.value.activations.length > 0,
+        fragments: interactionLaid.value.fragments.length > 0,
+      },
+    }),
+    // A UML timing diagram (J115): its kinds of message, its state lines, value lifelines and constraints.
+    ...(timingLaid.value && {
+      interaction: { messages: (['sync', 'async', 'create', 'destroy'] as const).filter((kind) => timingLaid.value!.messages.some((m) => m.kind === kind)), activations: false, fragments: false },
+      timing: {
+        states: timingLaid.value.bands.some((band) => band.style === 'state' && band.changes.length > 0),
+        values: timingLaid.value.bands.some((band) => band.style === 'value' && band.changes.length > 0),
+        constraints: timingLaid.value.constraints.length > 0,
+      },
+    }),
     // Gathered from other workspaces (J99): a card says where from.
     linked: cards.some((card) => card.linkedFrom !== undefined),
     // The badge of decisions on a card (J101).
@@ -3191,10 +3676,14 @@ const diagramKey = computed((): DiagramKey => {
     fills: FILL_COLOURS.filter((colour) => cards.some((card) => card.fill === colour)),
     icons: [...new Set(cards.flatMap((card) => card.icons))].map((name) => ({ name, title: iconLibrary.value?.get(name)?.title ?? name })),
     shapes: [...shapes.values()],
-    notes: cards.some((card) => isStickyNote(card)),
+    // A constraint's note is said by an entry of its own (UML 10/15).
+    notes: cards.some((card) => isStickyNote(card) && !isConstraint(card)),
     lifted: lines.some((link) => link.lifted),
     ...(count && { instances: count }),
     uml: umlKey.value,
+    ...(activityKey.value && { activity: activityKey.value }),
+    ...(interactionNodesKey.value.length > 0 && { interactionNodes: interactionNodesKey.value }),
+    ...(structureKey.value.length > 0 && { structure: structureKey.value }),
     ...(perspectiveKey.value && { perspective: perspectiveKey.value }),
   }
 })
@@ -3208,14 +3697,72 @@ function mean(entry: KeyEntry, meaning: string) {
   dispatch({ type: 'keyMeaningSet', entry: entry.id, label: entry.words, ...(meaning && { meaning }) })
 }
 
-/** The UML notation on the diagram, for the key (J89): classifiers, each kind of relationship, multiplicities. */
+/**
+ * The UML notation on the diagram, for the key (J89): classifiers, each kind of relationship,
+ * multiplicities; actors and use cases in their own look (UML 3/15).
+ */
 const umlKey = computed(() => {
-  const relationships = links.value.flatMap((link) => (link.uml ? [{ kind: relationshipKindOf(link.uml) as RelationshipKind, uml: link.uml }] : []))
+  // The flows of an activity are the activity's key's (J106), the connectors a composite structure's (J109).
+  const relationships = links.value.flatMap((link) => (link.uml && !isActivityEdge(link.uml.metaclass) && link.uml.metaclass !== 'Connector' ? [{ kind: relationshipKindOf(link.uml) as UmlKeyRelationship, uml: link.uml }] : []))
+  // An artifact (J110) is drawn as a classifier, and said by an entry of its own.
+  const classifiers = nodes.value.filter((n) => drawnAsClassifier(n.data) && !(UML_STRUCTURE_KEY as readonly string[]).includes(n.data.uml!.metaclass))
+  const ownLook = nodes.value.filter((n) => n.data.uml && !drawnAsClassifier(n.data)).map((n) => n.data.uml?.metaclass)
   return {
-    classifiers: nodes.value.some((n) => n.data.uml),
-    abstract: nodes.value.some((n) => n.data.uml?.isAbstract),
+    classifiers: classifiers.length > 0,
+    abstract: classifiers.some((n) => n.data.uml?.isAbstract),
+    actors: ownLook.includes('Actor'),
+    useCases: ownLook.includes('UseCase'),
     relationships: [...new Set(relationships.map((r) => r.kind))],
     multiplicities: relationships.some(({ uml }) => uml.source?.multiplicity !== undefined || uml.target?.multiplicity !== undefined),
+    // A state machine (J105): its states, and each kind of pseudostate there is, a final state too.
+    states: nodes.value.some((n) => n.data.uml?.metaclass === 'State'),
+    // The deployment, package and object diagrams (J110): each of their elements there is.
+    elements: UML_STRUCTURE_KEY.filter((metaclass) => nodes.value.some((n) => n.data.uml?.metaclass === metaclass)),
+    pseudostates: [...new Set(nodes.value.flatMap((n) => (n.data.uml?.metaclass === 'FinalState' ? ['final' as const] : n.data.uml?.kind ? [n.data.uml.kind] : [])))],
+    // Tagged values of a stereotype (UML 15/15), in a compartment of a classifier.
+    taggedValues: classifiers.some((n) => Object.keys(n.data.uml?.taggedValues ?? {}).length > 0),
+    // An OCL constraint (UML 10/15): a note, its OCL in braces.
+    constraints: nodes.value.some((n) => n.data.uml?.metaclass === 'Constraint'),
+  }
+})
+/**
+ * The classes of the workspace for the form of an object (J110): each classifier that has
+ * attributes, with them and those it inherits, so that its objects get a slot for each.
+ */
+const umlClasses = computed(() =>
+  workspace.value.model.objects
+    .filter((o) => isClassifier(o.uml?.metaclass) && o.uml?.metaclass !== 'Actor' && o.uml?.metaclass !== 'UseCase')
+    .map((o) => ({ name: o.name, attributes: classifierAttributes(workspace.value.model, o.id).map((attribute) => attribute.name) })),
+)
+/**
+ * What the key says of a component diagram and a composite structure (J109): a component, a part,
+ * a port, the interfaces provided and required, each kind of connector; each when there is one.
+ */
+const structureKey = computed(() => {
+  const umls = nodes.value.flatMap((n) => (n.data.uml ? [n.data.uml] : []))
+  const connectors = links.value.flatMap((link) => (link.uml?.metaclass === 'Connector' ? [link.uml] : []))
+  const there: Record<StructureKeySign, boolean> = {
+    component: nodes.value.some((n) => n.data.uml?.metaclass === 'Component' && drawnAsClassifier(n.data)),
+    part: umls.some((uml) => uml.metaclass === 'Property'),
+    port: umls.some((uml) => uml.metaclass === 'Port'),
+    provided: umls.some((uml) => (uml.provided?.length ?? 0) > 0),
+    required: umls.some((uml) => (uml.required?.length ?? 0) > 0),
+    assembly: connectors.some((uml) => uml.kind === 'assembly'),
+    delegation: connectors.some((uml) => uml.kind === 'delegation'),
+    connector: connectors.some((uml) => uml.kind === undefined),
+  }
+  return STRUCTURE_KEY_SIGNS.filter((sign) => there[sign])
+})
+/** What the key says of a UML activity (J106): its nodes in the library's order, its flows, guards and lightnings. */
+const activityKey = computed(() => {
+  const nodes_ = new Set(nodes.value.flatMap((n) => (isActivityNode(n.data.uml?.metaclass) && !n.data.shape ? [n.data.uml!.metaclass] : [])))
+  const flows = links.value.flatMap((link) => (link.uml && isActivityEdge(link.uml.metaclass) ? [link.uml] : []))
+  if (nodes_.size === 0 && flows.length === 0) return undefined
+  return {
+    nodes: UML_ACTIVITY_NODES.filter((node) => nodes_.has(node)),
+    flows: UML_ACTIVITY_EDGES.filter((kind) => flows.some((uml) => uml.metaclass === kind)),
+    guards: flows.some((uml) => uml.guard !== undefined),
+    interrupting: flows.some((uml) => uml.interrupting),
   }
 })
 </script>
@@ -3341,6 +3888,7 @@ const umlKey = computed(() => {
         </Button>
         <ImportMenu
           :bring="bringDiagram"
+          :bring-xmi="bringXmi"
           :disabled="locked"
           :gather="viewId === ROOT_VIEW_ID && !guest"
           @examples="showCatalogue = true"
@@ -3357,7 +3905,9 @@ const umlKey = computed(() => {
           :viewer="viewerFile"
           :sequence="() => flowSequence(workspace, viewId)"
           :deployment="() => deploymentDiagramOfView(workspace, viewId)"
+          :states="() => stateDiagramOfView(workspace, viewId)"
           :flow="flowView"
+          :plantuml="!flowView && plantumlWrites(notation)"
           :disabled="nodes.length === 0"
         />
         <ShareMenu v-if="sharing" :sharing="sharing" />
@@ -3459,7 +4009,7 @@ const umlKey = computed(() => {
             <ViewTabs :views="views" :current="viewId" :locked="locked" @add="addView" @add-flow="addFlow" @rename="renameView" @remove="removeView" />
             <!-- A flow tells steps, in no notation of its own. A button no wider than its icon
                  until a notation is picked: the row stays short and covers no more of the canvas. -->
-            <Popover v-if="!flowView" v-model:open="notationOpen">
+            <Popover v-if="!flowView && !interactionView && !communicationView" v-model:open="notationOpen">
               <PopoverTrigger as-child>
                 <Button
                   variant="ghost"
@@ -3481,7 +4031,7 @@ const umlKey = computed(() => {
                   @change="setNotation(($event.target as HTMLSelectElement).value)"
                 >
                   <option value="">Any shapes</option>
-                  <option v-for="one in VIEW_NOTATIONS" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
+                  <option v-for="one in VIEW_NOTATIONS.filter((n) => !isInteractionNotation(n))" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
                 </select>
                 <p class="text-muted-foreground text-xs">
                   A hint: it picks the shapes "Add shape" offers first and how the export writes the view. Any shape still goes anywhere.
@@ -3534,10 +4084,13 @@ const umlKey = computed(() => {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : flowView && !cornerTaken ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly">
+          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : (flowView || interactionView || communicationView || timingView) && !cornerTaken ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->
+            <!-- "New sequence diagram" (J107) here for the same reason (J37, J85); it changes the
+                 workspace, so not while locked nor in the viewer. -->
+            <NewSequenceDiagram v-if="!locked && !readOnly" @add="addInteraction" />
             <Button
               variant="ghost"
               size="icon"
@@ -3731,6 +4284,27 @@ const umlKey = computed(() => {
                   <span v-if="boundary.instances" class="text-muted-foreground font-mono text-xs font-semibold">x{{ boundary.instances }}</span>
                 </p>
               </div>
+              <!-- A UML sequence diagram (J107): its fragments, lifelines, activations and messages. -->
+              <InteractionLayer
+                v-if="interactionLaid"
+                :layout="interactionLaid"
+                :names="lifelineNames"
+                :selected="interactionSelected"
+                :locked="locked"
+                @select="selectInteractionItem"
+                @move-message="(message: string, position: number) => dispatch({ type: 'messageMoved', view: viewId, message, position })"
+              />
+              <!-- A UML timing diagram (J115): its bands, state changes, constraints, messages and time axis. -->
+              <TimingLayer
+                v-if="timingLaid"
+                :layout="timingLaid"
+                :names="lifelineNames"
+                :selected="timingSelected"
+                :locked="locked"
+                @select="selectTimingItem"
+                @move-state-change="(change: string, at: number) => dispatch({ type: 'stateChangeEdited', view: viewId, change, at })"
+                @move-message="(message: string, at: number) => dispatch({ type: 'messageEdited', view: viewId, message, at })"
+              />
               <!-- A flow as a sequence diagram (J97): a dashed lifeline down from each card, and
                    each step a horizontal arrow from lifeline to lifeline, its label over it. -->
               <template v-if="sequence">
@@ -3937,6 +4511,41 @@ const umlKey = computed(() => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <!-- The messages and fragments of a sequence diagram (J107) or a communication diagram (J112), where a flow's steps stand. -->
+      <InteractionPanel
+        v-if="(interactionView || communicationView || timingView) && !cornerTaken"
+        ref="interactionPanel"
+        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        :lifelines="shownLifelines"
+        :messages="shownMessages"
+        :fragments="shownFragments"
+        :operations="lifelineOperations"
+        :drawing="drawing"
+        :locked="locked"
+        @draw-again="drawAgain"
+        @add="(message) => dispatch({ type: 'messageAdded', view: viewId, ...message })"
+        @edit="(message: string, changes) => dispatch({ type: 'messageEdited', view: viewId, message, ...changes })"
+        @move="(message: string, position: number) => dispatch({ type: 'messageMoved', view: viewId, message, position })"
+        @remove="(message: string) => dispatch({ type: 'messageRemoved', view: viewId, message })"
+        :interactions="otherInteractions"
+        @open-interaction="openInteraction"
+        @add-fragment="(operator, operands, text, interaction) => dispatch({ type: 'fragmentAdded', view: viewId, operator, operands, ...(text && { text }), ...(interaction && { interaction }) })"
+        @edit-fragment="(fragment: string, guards: string[]) => dispatch({ type: 'fragmentEdited', view: viewId, fragment, guards })"
+        @remove-fragment="(fragment: string) => dispatch({ type: 'fragmentRemoved', view: viewId, fragment })"
+      >
+        <TimingPanel
+          v-if="timingView"
+          :lifelines="shownTimelines"
+          :state-changes="shownStateChanges"
+          :constraints="shownConstraints"
+          :locked="locked"
+          @style="(lifeline, style) => dispatch({ type: 'timelineStyled', view: viewId, lifeline, style })"
+          @add-state-change="(change) => dispatch({ type: 'stateChangeAdded', view: viewId, ...change })"
+          @remove-state-change="(change: string) => dispatch({ type: 'stateChangeRemoved', view: viewId, change })"
+          @add-constraint="(constraint) => dispatch({ type: 'timeConstraintAdded', view: viewId, ...constraint })"
+          @remove-constraint="(constraint: string) => dispatch({ type: 'timeConstraintRemoved', view: viewId, constraint })"
+        />
+      </InteractionPanel>
       <!-- The steps of a flow (J13), in the corner the history and the comments take when they are open. -->
       <FlowSteps
         v-if="flowView && !cornerTaken"
@@ -4049,6 +4658,8 @@ const umlKey = computed(() => {
               v-model:name="newName"
               v-model:details="newDetails"
               :kind="addingKind"
+              :classes="umlClasses"
+              :interactions="interactionChoices"
               @add="commitAdding"
               @cancel="stopAdding"
             />
@@ -4072,6 +4683,8 @@ const umlKey = computed(() => {
               v-model:name="editName"
               v-model:details="editDetails"
               :kind="editing.kind"
+              :classes="umlClasses"
+              :interactions="interactionChoices"
               :linked="linkedFrom(workspace.model.objects.find((o) => o.id === editing!.id))"
               edit
               @add="commitEditing"
@@ -4159,12 +4772,14 @@ const umlKey = computed(() => {
           v-model:name="newName"
           v-model:details="newDetails"
           :kind="addingKind"
+          :classes="umlClasses"
+          :interactions="interactionChoices"
           @add="commitAdding"
           @cancel="stopAdding"
         />
 
         <template v-else>
-          <ShapePicker :kinds="kinds" :notation="notation" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlClassifier) => startAdding(kind, undefined, technology, shape, icon, uml)" />
+          <ShapePicker :kinds="kinds" :notation="notation" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
           <Button
             variant="ghost"

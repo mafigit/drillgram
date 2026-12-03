@@ -16,8 +16,9 @@ import { toOutlines } from './outlineEnds'
 import { joins, routePath } from './routePath'
 import { CANVAS_ACTIONS, CANVAS_DRAG, hintsLabel } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
-import { RELATIONSHIP_KINDS } from './umlForm'
-import { umlEnds } from './umlEnds'
+import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, hasEnds, isFlowKind } from './umlForm'
+import { umlDashed, umlEnds } from './umlEnds'
+import { assemblySign } from './componentNodes'
 
 // A connector runs along the route the layout engine laid for it, around the cards. While one of
 // its cards is dragged, that is the route to the place the card would land on: the connector
@@ -57,6 +58,13 @@ const course = computed<{ points: Point[]; labelAt?: Point } | undefined>(() => 
   const [fromShape, toShape] = [shapeOf(source.value), shapeOf(target.value)]
   const route = props.data?.route
   const cards = [placed(source.value), placed(target.value)] as const
+  // A card connected with itself (J105) loops out of its bottom right corner and back, as the
+  // engine lays it where that is free, until the engine has laid it.
+  if (props.source === props.target && !(route && joins(route, ...cards))) {
+    const { x, y, width, height } = from
+    const [right, bottom] = [x + width, y + height]
+    return { points: [{ x: right, y: bottom - 20 }, { x: right + 24, y: bottom - 20 }, { x: right + 24, y: bottom + 24 }, { x: right - 20, y: bottom + 24 }, { x: right - 20, y: bottom }] }
+  }
   if (route && joins(route, ...cards)) {
     const points = toOutlines(route, { ...cards[0], shape: fromShape }, { ...cards[1], shape: toShape })
     const corner = props.data?.labelAt
@@ -77,8 +85,15 @@ const line = computed(() => {
 
 /** The ends of a UML relationship (J89), as UML draws them: a mark at each, its multiplicity and role beside it. */
 const ends = computed(() => (props.data?.uml && course.value ? umlEnds(props.data.uml, course.value.points) : []))
-/** A realization and a dependency are dashed, whatever style the line has besides (J85). */
-const dashes = computed(() => (props.data?.line ? LINE_DASHES[props.data.line] : props.data?.uml?.metaclass === 'Realization' || props.data?.uml?.metaclass === 'Dependency' ? LINE_DASHES.dashed : undefined))
+/** An assembly connector (J109): a ball and a socket in the middle of its line, clear of its label. */
+const assembly = computed(() => {
+  if (props.data?.uml?.metaclass !== 'Connector' || props.data.uml.kind !== 'assembly' || !course.value || !line.value) return undefined
+  const size = typeof props.label === 'string' ? labelSize(props.label) : undefined
+  const clear = size && { x: line.value.labelX - size.width / 2, y: line.value.labelY - size.height / 2, ...size }
+  return assemblySign(course.value.points, clear)
+})
+/** A realization, a dependency, an include, an extend and an object flow (J106) are dashed, unless the line has a style of its own (J85). */
+const dashes = computed(() => (props.data?.line ? LINE_DASHES[props.data.line] : umlDashed(props.data?.uml) ? LINE_DASHES.dashed : undefined))
 
 /** Where the marker of its hints stands (J87): left of the label, or where a label would be. */
 const hintAt = computed(() => {
@@ -130,6 +145,10 @@ const formStyle = computed(() => {
       <path v-if="end.path" :d="end.path" class="uml-end" :class="end.fill && `is-${end.fill}`" />
       <text v-for="text in end.texts" :key="text.text" :x="text.x" :y="text.y" :text-anchor="text.anchor" dominant-baseline="middle" class="uml-end-text">{{ text.text }}</text>
     </g>
+    <g v-if="assembly" data-testid="uml-assembly" class="uml-assembly" :style="data?.colour ? { '--line-colour': `var(--line-${data.colour})` } : undefined">
+      <path :d="assembly.socket" class="uml-end" />
+      <circle :cx="assembly.ball.cx" :cy="assembly.ball.cy" :r="assembly.ball.r" class="uml-end is-hollow" />
+    </g>
     <!-- Which way it runs, while a card at one end is selected: over the line, under the label. -->
     <path
       v-if="data?.flowing"
@@ -169,6 +188,14 @@ const formStyle = computed(() => {
       >
         <!-- On a narrow screen the technology goes to a line of its own. -->
         <div class="flex flex-wrap gap-1">
+        <!-- A transition of a state machine (J105) says its trigger, guard and effect, each in a
+             field of its own: its line says them as UML writes them. -->
+        <template v-if="actions.labelKind.value === 'Transition'">
+          <Input v-model="actions.newEnds.value.trigger" v-focus aria-label="Trigger" placeholder="Trigger, e.g. tick" title="The event that fires it" class="h-8 w-28 grow" />
+          <Input v-model="actions.newEnds.value.guard" aria-label="Guard" placeholder="[Guard]" title="What must hold for it to fire" class="h-8 w-28 grow" />
+          <Input v-model="actions.newEnds.value.effect" aria-label="Effect" placeholder="/ Effect" title="What it does when it fires" class="h-8 w-28 grow" />
+        </template>
+        <template v-else>
         <Input
           v-model="actions.newLabel.value"
           v-focus
@@ -182,6 +209,7 @@ const formStyle = computed(() => {
           placeholder="How? e.g. HTTPS"
           class="h-8 w-32 grow"
         />
+        </template>
         <Button
           type="button"
           variant="ghost"
@@ -220,14 +248,49 @@ const formStyle = computed(() => {
             @change="actions.setKind(($event.target as HTMLSelectElement).value as never)"
           >
             <option value="">Not UML</option>
-            <option v-for="kind in RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ kind }}</option>
+            <option v-for="kind in RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ RELATIONSHIP_LABEL[kind] }}</option>
           </select>
-          <template v-if="actions.labelKind.value === 'Association' || actions.labelKind.value === 'Aggregation' || actions.labelKind.value === 'Composition'">
+          <!-- An association, and a communication path and a link (J110), which have ends as it has. -->
+          <template v-if="hasEnds(actions.labelKind.value)">
             <Input v-model="actions.newEnds.value.sourceMultiplicity" aria-label="Source multiplicity" placeholder="1" title="Multiplicity at the source" class="h-7 w-14 px-1.5 text-xs" />
             <Input v-model="actions.newEnds.value.sourceRole" aria-label="Source role" placeholder="role" title="Role at the source" class="h-7 w-16 px-1.5 text-xs" />
+            <!-- Navigable (an open arrow), not (a cross) or unsaid, per end (issue #41): saved with the label. -->
+            <select v-model="actions.newEnds.value.sourceNavigable" aria-label="Source navigability" title="Can the target reach the source?" class="form-select h-7 w-auto py-0 text-xs">
+              <option v-for="choice in NAVIGABILITY" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+            </select>
             <span class="text-muted-foreground text-xs" aria-hidden="true">→</span>
             <Input v-model="actions.newEnds.value.targetMultiplicity" aria-label="Target multiplicity" placeholder="*" title="Multiplicity at the target" class="h-7 w-14 px-1.5 text-xs" />
             <Input v-model="actions.newEnds.value.targetRole" aria-label="Target role" placeholder="role" title="Role at the target" class="h-7 w-16 px-1.5 text-xs" />
+            <select v-model="actions.newEnds.value.targetNavigable" aria-label="Target navigability" title="Can the source reach the target?" class="form-select h-7 w-auto py-0 text-xs">
+              <option v-for="choice in NAVIGABILITY" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+            </select>
+          </template>
+          <!-- The association a link is an instance of (J110), by its name: saved with the label, shown on the line. -->
+          <Input
+            v-if="actions.labelKind.value === 'Link'"
+            v-model="actions.newEnds.value.association"
+            aria-label="Association"
+            placeholder="Association"
+            title="The association it is an instance of, e.g. places"
+            class="h-7 w-32 px-1.5 text-xs"
+          />
+          <!-- Where an extend extends its use case (UML 3/15): saved with the label, shown after «extend». -->
+          <Input
+            v-if="actions.labelKind.value === 'Extend'"
+            v-model="actions.newEnds.value.extensionPoint"
+            aria-label="Extension point"
+            placeholder="Extension point"
+            title="Where it extends the use case, e.g. Discount"
+            class="h-7 w-32 px-1.5 text-xs"
+          />
+          <!-- A flow of an activity (J106): its guard, drawn in brackets where it leaves, and
+               whether it interrupts the region it leaves; saved with the label. -->
+          <template v-if="isFlowKind(actions.labelKind.value)">
+            <Input v-model="actions.newEnds.value.guard" aria-label="Guard" placeholder="[guard]" title="The guard: when the flow is taken" class="h-7 w-24 px-1.5 text-xs" />
+            <label class="text-muted-foreground flex items-center gap-1 text-xs" title="It stops what runs in the region it leaves">
+              <input v-model="actions.newEnds.value.interrupting" type="checkbox" class="accent-primary size-3.5" />
+              Interrupting
+            </label>
           </template>
         </div>
         <!-- The style of the line (J85): solid, dashed or dotted; a press draws it so at once. -->

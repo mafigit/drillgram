@@ -24,5 +24,6 @@ const drawing = computed(() => boxShape(props.shape, 24 * scale.value, 16 * scal
     <path v-if="drawing.look === 'none'" :d="drawing.outline" :stroke-width="scale" stroke-dasharray="2 2" opacity="0.5" />
     <path v-else :d="drawing.outline" :stroke="drawing.look === 'ground' ? 'none' : undefined" :fill="drawing.look === 'solid' ? 'currentColor' : drawing.look === 'note' ? 'var(--note)' : undefined" />
     <path v-for="line in drawing.lines" :key="line" :d="line" />
+    <path v-for="dot in drawing.filled ?? []" :key="dot" :d="dot" fill="currentColor" stroke="none" />
   </svg>
 </template>

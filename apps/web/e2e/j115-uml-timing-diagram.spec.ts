@@ -1,0 +1,132 @@
+import { readFile } from 'node:fs/promises'
+import type { Locator } from '@playwright/test'
+import { test, expect } from './fixtures.ts'
+import type { DiagramEditor } from './pages/editor.ts'
+
+// J115 A UML timing diagram: docs/journeys.md#j115-a-uml-timing-diagram
+
+/** The sequence diagram "Order" of two lifelines, drawn again as the timing diagram "Order timing". */
+async function ordering(editor: DiagramEditor): Promise<void> {
+  await editor.open()
+  await editor.newSequenceDiagram('Order')
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Shop')
+  await editor.newTimingDiagram('Order timing')
+}
+
+test('J115 A timing diagram: two lifelines, three state changes, a duration constraint and a message; kept, and written as PlantUML', async ({ page, editor, consoleErrors, browserName }) => {
+  test.slow(browserName === 'webkit', 'Two diagrams built by hand, reloaded and exported: long in WebKit on a CI runner.')
+  await ordering(editor)
+  // A view of its own beside the sequence diagram, of the same interaction: its lifelines are
+  // bands along a time axis, their cards at their left; no lifeline runs down, no row.
+  const tab = page.getByRole('tab', { name: 'Order timing' })
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await expect(tab).toHaveAttribute('data-timing', 'true')
+  await expect(editor.cards).toHaveCount(2)
+  await expect(editor.timelines).toHaveCount(2)
+  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(0)
+  await expect(editor.interactionMessages).toHaveCount(0)
+
+  // Three state changes, the shop drawn as a value lifeline, a duration constraint, a message.
+  await editor.addStateChange('Customer', 0, 'Idle')
+  await editor.addStateChange('Customer', 3, 'Waiting')
+  await editor.addStateChange('Shop', 0, 'Closed')
+  await editor.setTimeline('Shop', 'Value lifeline')
+  await editor.addTimeConstraint('Customer', 0, 3, '{t..t+3}')
+  await editor.addMessage('Customer', 'Shop', 'Asynchronous message', 'order()', 3)
+
+  await expect(editor.stateChanges).toHaveCount(3)
+  await expect(editor.timelines.nth(0)).toHaveAttribute('data-style', 'state')
+  await expect(editor.timelines.nth(1)).toHaveAttribute('data-style', 'value')
+  // A state line has a level for each state, named; a value lifeline says its value inside.
+  await expect(editor.timelines.nth(0).getByTestId('state-name')).toHaveText(['Idle', 'Waiting'])
+  await expect(editor.timelines.nth(1).getByTestId('timeline-value')).toHaveText(['Closed'])
+  await expect(editor.timeConstraints).toHaveText(['{t..t+3}'])
+  await expect(editor.timingMessages).toHaveCount(1)
+  const message = editor.timingMessages.first()
+  await expect(message).toHaveAttribute('aria-label', 'Customer to Shop: order()')
+  // The message is sent at 3, where the customer starts waiting; the constraint runs from 0 to 3.
+  const idle = page.getByRole('button', { name: 'State Idle of Customer at 0', exact: true })
+  const waiting = page.getByRole('button', { name: 'State Waiting of Customer at 3', exact: true })
+  const x = async (thing: Locator) => {
+    const b = await box(thing)
+    return b.x + b.width / 2
+  }
+  expect(Math.abs((await x(message.getByTestId('timing-message-line'))) - (await x(waiting)))).toBeLessThan(3)
+  const window = await box(editor.timeConstraints.first().getByTestId('time-constraint-line'))
+  expect(Math.abs(window.x - (await x(idle)))).toBeLessThan(3)
+  expect(Math.abs(window.x + window.width - (await x(waiting)))).toBeLessThan(3)
+  // The key says what each sign is.
+  await expect(editor.keyEntry('State line: the state it is in over time')).toBeVisible()
+  await expect(editor.keyEntry('Value lifeline: its value between the crossings')).toBeVisible()
+  await expect(editor.keyEntry('Duration or time constraint: {t..t+3}')).toBeVisible()
+
+  // A state change is selected and deleted as a message is, and comes back with Undo.
+  await editor.foldMessages()
+  await waiting.click()
+  await expect(waiting).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Delete')
+  await expect(editor.stateChanges).toHaveCount(2)
+  await editor.undo()
+  await expect(editor.stateChanges).toHaveCount(3)
+
+  // The history says it.
+  await editor.openHistory()
+  await expect(editor.changes.filter({ hasText: 'Added the state "Waiting" of "Customer" at 3 to the timing diagram "Order timing"' })).toHaveCount(1)
+  await editor.openHistory()
+
+  // It is the one interaction: the sequence diagram shows the message in its row.
+  await page.getByRole('tab', { name: 'Order', exact: true }).click()
+  await expect(editor.interactionMessages).toHaveText(['order()'])
+  await expect(editor.interactionMessages.first()).toHaveAttribute('data-kind', 'async')
+
+  // Kept: after a reload the timing diagram is as it was.
+  await page.getByRole('tab', { name: 'Order timing' }).click()
+  await editor.waitUntilSaved()
+  await page.reload()
+  await expect(editor.stateChanges).toHaveCount(3)
+  await expect(editor.timelines.nth(1)).toHaveAttribute('data-style', 'value')
+  await expect(editor.timeConstraints).toHaveText(['{t..t+3}'])
+  await expect(editor.timingMessages).toHaveCount(1)
+
+  // PlantUML writes its timing diagram; the picture draws it as the canvas does.
+  const plantuml = await readFile(await (await editor.exportAs('PlantUML')).path(), 'utf8')
+  expect(plantuml).toContain('@startuml')
+  expect(plantuml).toContain('title sd Order timing')
+  expect(plantuml).toContain('robust "Customer" as Customer')
+  expect(plantuml).toContain('concise "Shop" as Shop')
+  expect(plantuml).toContain('@3\nCustomer is Waiting\nCustomer -> Shop : order()')
+  expect(plantuml).toContain('@Customer\n@0 <-> @3 : {t..t+3}')
+  const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+  expect(svg).toContain('data-timeline="value"')
+  expect(svg).toContain('{t..t+3}')
+  expect(svg).toContain('order()')
+  expect(consoleErrors).toEqual([])
+})
+
+test('J115 A state change is moved along the time axis and a band reordered with a finger', async ({ page, editor, hasTouch, consoleErrors }) => {
+  test.skip(!hasTouch, 'Touch runs on the tablet project only')
+  await ordering(editor)
+  await editor.addStateChange('Customer', 0, 'Idle')
+  await editor.addStateChange('Customer', 3, 'Waiting')
+  await editor.addStateChange('Shop', 0, 'Closed')
+  await editor.foldMessages()
+  const idle = page.getByRole('button', { name: 'State Idle of Customer at 0', exact: true })
+  const waiting = page.getByRole('button', { name: 'State Waiting of Customer at 3', exact: true })
+  // One unit of time is a third of the way from 0 to 3: dragged that far right, it changes at 4.
+  const unit = ((await box(waiting)).x - (await box(idle)).x) / 3
+  await editor.fingerDragBy(waiting, { x: unit, y: 0 })
+  await expect(page.getByRole('button', { name: 'State Waiting of Customer at 4', exact: true })).toBeVisible()
+  // The customer's card dragged under the shop's: its band goes under the shop's.
+  const below = (await box(editor.element('Shop'))).y - (await box(editor.element('Customer'))).y
+  await editor.fingerDrag('Customer', { x: 0, y: below + 20 })
+  await expect.poll(async () => (await box(editor.element('Customer'))).y).toBeGreaterThan((await box(editor.element('Shop'))).y)
+  await expect(editor.timelines.nth(0)).toHaveAttribute('data-name', 'Shop')
+  expect(consoleErrors).toEqual([])
+})
+
+async function box(locator: Locator) {
+  const found = await locator.boundingBox()
+  if (!found) throw new Error('Not visible')
+  return found
+}

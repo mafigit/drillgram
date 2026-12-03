@@ -164,7 +164,9 @@ requests do not count toward the Worker request limit.
   address, and so with its own, empty storage in every browser.
 - A file of `assets/` that is not there is answered 404 by the Worker (it runs first for
   `/assets/*`), never with the app's page: Cloudflare's `single-page-application` handling
-  would give `index.html`, and Chrome then refuses it as a script (J72).
+  would give `index.html`, and Chrome then refuses it as a script (J72). The page then drops the
+  browser's copy (the service worker) and loads anew; it waits only for a copy that answers pages,
+  not for one still being filled, which Chromium drops only once its precache is done.
 
 #### Connect an MCP client
 

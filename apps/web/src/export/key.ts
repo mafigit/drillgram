@@ -1,8 +1,10 @@
-import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle } from '@drillgram/model'
+import { vertexShape } from '@drillgram/model'
+import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle, PseudostateKind, UmlActivityEdge, UmlActivityNode, UmlInteractionNode } from '@drillgram/model'
 import { KIND_LABEL } from '../components/canvas/kinds'
 import { LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
 import { SHAPE_ABOUT } from '../components/canvas/shapes'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
+import type { StructureKeySign } from '../components/canvas/componentNodes'
 
 // The key of a diagram (c4model.com/diagrams/notation): every colour, shape, icon, border and
 // line on it, each once, drawn as it looks (J92). "Every visual variation is a claim": each entry
@@ -20,7 +22,69 @@ export const LIFELINE_KEY = 'Lifeline'
 export const LIFTED_KEY = 'Relationship of their parts, one level down'
 
 /** The kinds of UML relationship the key tells apart (J89). */
-export type UmlKeyRelationship = 'Association' | 'Aggregation' | 'Composition' | 'Generalization' | 'Realization' | 'Dependency'
+export type UmlKeyRelationship =
+  | 'Association'
+  | 'Aggregation'
+  | 'Composition'
+  | 'Generalization'
+  | 'Realization'
+  | 'Dependency'
+  | 'Include'
+  | 'Extend'
+  | 'Transition'
+  // The deployment, package and object diagrams' (J110).
+  | 'Manifestation'
+  | 'Deployment'
+  | 'CommunicationPath'
+  | 'Import'
+  | 'Access'
+  | 'Merge'
+  | 'Link'
+  // The profile diagram's (UML 15/15).
+  | 'Extension'
+  | 'ProfileApplication'
+
+/** The elements of the deployment, package and object diagrams the key tells apart (J110). */
+export type UmlKeyElement = 'Node' | 'ExecutionEnvironment' | 'Artifact' | 'Package' | 'InstanceSpecification'
+
+/** What the key says each is (J110), with the id of its entry and its sign: a node a 3D box, a package a folder. */
+const ELEMENT_KEY: Record<UmlKeyElement, { id: string; words: string; sign: KeySign }> = {
+  Node: { id: 'uml:node', words: 'Node: a 3D box', sign: { type: 'shape', shape: 'cube' } },
+  ExecutionEnvironment: { id: 'uml:execution-environment', words: 'Execution environment: «executionEnvironment»', sign: { type: 'shape', shape: 'cube' } },
+  Artifact: { id: 'uml:artifact', words: 'Artifact: «artifact»', sign: { type: 'umlClass' } },
+  Package: { id: 'uml:package', words: 'Package: a folder', sign: { type: 'shape', shape: 'folder' } },
+  InstanceSpecification: { id: 'uml:object', words: 'Object: name : Class, its slots', sign: { type: 'umlClass' } },
+}
+
+/** What the key says of a kind of relationship where its name alone does not say it, and the id of its entry. */
+const RELATIONSHIP_KEY: Partial<Record<UmlKeyRelationship, { id: string; words: string }>> = {
+  Manifestation: { id: 'uml:manifestation', words: 'Manifestation: «manifest»' },
+  Deployment: { id: 'uml:deployment', words: 'Deployment: «deploy»' },
+  CommunicationPath: { id: 'uml:communication-path', words: 'Communication path' },
+  Import: { id: 'uml:import', words: 'Package import: «import»' },
+  Access: { id: 'uml:access', words: 'Package access: «access»' },
+  Merge: { id: 'uml:merge', words: 'Package merge: «merge»' },
+  Link: { id: 'uml:link', words: 'Link: of an association' },
+  Extension: { id: 'uml:extension', words: 'Extension: a stereotype extends a metaclass' },
+  ProfileApplication: { id: 'uml:profileapplication', words: 'Profile application «apply»' },
+}
+
+/** The pseudostates the key tells apart (J105), and a final state. */
+export type UmlKeyVertex = PseudostateKind | 'final'
+
+/** What the key says each pseudostate is (J105). */
+const VERTEX_WORDS: Record<UmlKeyVertex, string> = {
+  initial: 'Initial state',
+  final: 'Final state',
+  choice: 'Choice',
+  fork: 'Fork',
+  join: 'Join',
+  shallowHistory: 'Shallow history',
+  deepHistory: 'Deep history',
+  entryPoint: 'Entry point',
+  exitPoint: 'Exit point',
+  terminate: 'Terminate',
+}
 
 /** What is on the diagram, for its key. Only what is there is listed. */
 export interface DiagramKey {
@@ -62,10 +126,65 @@ export interface DiagramKey {
   lifted?: boolean
   /** A deployment node says its instance count (J84): the first one's, as it is drawn without the "x". */
   instances?: string
-  /** UML's notation (J89), on the canvas: classifiers, the kinds of relationship, multiplicities. */
-  uml?: { classifiers: boolean; abstract: boolean; relationships: readonly UmlKeyRelationship[]; multiplicities: boolean }
+  /**
+   * UML's notation (J89), on the canvas: classifiers, the kinds of relationship, multiplicities;
+   * actors drawn as persons and use cases as ovals (UML 3/15).
+   */
+  uml?: {
+    classifiers: boolean
+    abstract: boolean
+    relationships: readonly UmlKeyRelationship[]
+    multiplicities: boolean
+    actors?: boolean
+    useCases?: boolean
+    /** A state machine (J105): there are states, and these pseudostates. */
+    states?: boolean
+    pseudostates?: readonly UmlKeyVertex[]
+    /** The deployment, package and object diagrams (J110): their elements there are. */
+    elements?: readonly UmlKeyElement[]
+    /** A classifier shows the tagged values of its stereotypes (UML 15/15). */
+    taggedValues?: boolean
+    /** An OCL constraint (UML 10/15) stands in a note, in braces. */
+    constraints?: boolean
+  }
+  /** A UML activity (J106): its kinds of node and of flow, and whether a flow has a guard or interrupts. */
+  activity?: { nodes: readonly UmlActivityNode[]; flows: readonly UmlActivityEdge[]; guards: boolean; interrupting: boolean }
+  /** A UML component diagram or composite structure (J109): each of its signs there is, in the order of `STRUCTURE_KEY`. */
+  structure?: readonly StructureKeySign[]
   /** The perspective the reader looks through (J12): its group, its tags on the diagram, and whether a card fades for having none. */
   perspective?: { group: string; tags: readonly { name: string; colour: LineColour }[]; untagged: boolean }
+  /** A UML sequence diagram (J107): the kinds of its messages but replies (`replies`), its activations, its combined fragments. */
+  interaction?: { messages: readonly KeyMessage[]; activations: boolean; fragments: boolean }
+  /** A UML communication diagram (J112): its lines are links, each listing its messages by their numbers by nesting. */
+  communication?: boolean
+  /** A UML interaction overview (J116): the nodes that stand for an interaction there are, an interaction use first. */
+  interactionNodes?: readonly UmlInteractionNode[]
+  /** A UML timing diagram (J115): whether it has state lines, value lifelines, constraints. */
+  timing?: { states: boolean; values: boolean; constraints: boolean }
+}
+
+/** The signs of a timing diagram (J115), in the order the key lists them. */
+export const TIMING_SIGNS = ['state', 'value', 'constraint'] as const
+export type KeyTimingSign = (typeof TIMING_SIGNS)[number]
+
+const TIMING_KEY: Record<KeyTimingSign, string> = {
+  state: 'State line: the state it is in over time',
+  value: 'Value lifeline: its value between the crossings',
+  constraint: 'Duration or time constraint: {t..t+3}',
+}
+const TIMING_SAID: Record<KeyTimingSign, 'states' | 'values' | 'constraints'> = { state: 'states', value: 'values', constraint: 'constraints' }
+
+/** What a line of a communication diagram (J112) is. */
+export const COMMUNICATION_KEY = 'Link: its messages, numbered by nesting (1, 1.1, 2)'
+
+/** The kinds of message the key tells apart (J107), besides a reply. */
+export type KeyMessage = 'sync' | 'async' | 'create' | 'destroy'
+
+const MESSAGE_KEY: Record<KeyMessage, string> = {
+  sync: 'Synchronous message: the sender waits',
+  async: 'Asynchronous message',
+  create: 'Create message: makes its lifeline',
+  destroy: 'Destroy message: its lifeline ends',
 }
 
 /** How an entry is drawn, the same on the canvas and in the export. */
@@ -86,6 +205,15 @@ export type KeySign =
   | { type: 'umlClass' }
   | { type: 'umlAbstract' }
   | { type: 'umlRelationship'; kind: UmlKeyRelationship }
+  /** A node of a UML activity (J106), as the canvas draws it; a flow; a guard; a lightning. */
+  | { type: 'umlActivityNode'; node: UmlActivityNode }
+  | { type: 'umlFlow'; kind: UmlActivityEdge }
+  | { type: 'umlGuard' }
+  | { type: 'umlInterrupting' }
+  /** A node of an interaction overview (J116): its frame with "ref" or "sd" in the corner. */
+  | { type: 'umlInteractionNode'; node: UmlInteractionNode }
+  /** A sign of a component diagram or a composite structure (J109), as the canvas draws it (componentNodes.ts). */
+  | { type: 'umlStructure'; sign: StructureKeySign }
   | { type: 'fill'; colour: FillColour }
   | { type: 'icon'; name: string; title: string }
   | { type: 'shape'; shape: BoxShape }
@@ -97,6 +225,12 @@ export type KeySign =
   | { type: 'untagged' }
   /** The dashed line down from a participant of a sequence diagram (J97). */
   | { type: 'lifeline' }
+  /** A message of a sequence diagram (J107): an open arrow, dashed for a create, a cross for a destroy. */
+  | { type: 'message'; kind: KeyMessage }
+  | { type: 'activation' }
+  | { type: 'fragment' }
+  /** A timing diagram (J115): a state line, a value lifeline, a constraint. */
+  | { type: 'timing'; sign: KeyTimingSign }
 
 export interface KeyEntry {
   /** What a meaning is kept under (`Workspace.key`): the same entry on every view has the same ID. */
@@ -112,6 +246,39 @@ const styleId = (style: GroupStyleLook) => `${slug(style.cloud)}:${slug(style.la
 
 /** Shapes that are said otherwise: an icon node by its icon, a sticky note as one, a text has no outline. */
 const SAID_OTHERWISE: ReadonlySet<BoxShape> = new Set(['icon', 'stickyNote', 'text'])
+
+/** What the key says each sign of a component diagram and a composite structure is (J109), in its order. */
+export const STRUCTURE_KEY: Readonly<Record<StructureKeySign, string>> = {
+  component: 'Component: «component» and its icon',
+  part: 'Part: name : Type [multiplicity]',
+  port: "Port: a square on its box's border",
+  provided: 'Provided interface',
+  required: 'Required interface',
+  assembly: 'Assembly connector: ball and socket',
+  delegation: 'Delegation connector: «delegate»',
+  connector: 'Connector',
+}
+
+/** What the key says each node of a UML activity is (J106). */
+const ACTIVITY_KEY: Record<UmlActivityNode, string> = {
+  Action: 'Action',
+  CallBehaviorAction: 'Call behavior action: opens into its activity',
+  ObjectNode: 'Object node',
+  InitialNode: 'Initial node',
+  ActivityFinalNode: 'Activity final node',
+  FlowFinalNode: 'Flow final node',
+  DecisionNode: 'Decision or merge node',
+  MergeNode: 'Decision or merge node',
+  ForkNode: 'Fork or join node',
+  JoinNode: 'Fork or join node',
+}
+/** What the key says each node of an interaction overview is (J116), under which ID. */
+const INTERACTION_NODE_KEY: Record<UmlInteractionNode, { id: string; words: string }> = {
+  InteractionUse: { id: 'uml:interaction-use', words: 'Interaction use: ref, opens into its sequence diagram' },
+  Interaction: { id: 'uml:inline-interaction', words: 'Inline interaction: sd, its messages in its frame' },
+}
+/** The ID of the entry two nodes share: the first one's. */
+const ACTIVITY_KEY_ID: Partial<Record<UmlActivityNode, string>> = { MergeNode: 'Decision-Node', JoinNode: 'Fork-Node' }
 
 /** The entries of a diagram's key, in the order they are listed. */
 export function keyList(key: DiagramKey): KeyEntry[] {
@@ -143,10 +310,44 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   // UML (J89): a classifier with its compartments, and each kind of relationship as it is drawn.
   if (key.uml?.classifiers) entries.push({ id: 'uml:class', words: 'Class: attributes, then operations', sign: { type: 'umlClass' } })
   if (key.uml?.abstract) entries.push({ id: 'uml:abstract', words: 'Abstract: its name slanted', sign: { type: 'umlAbstract' } })
-  for (const kind of key.uml?.relationships ?? []) {
-    const words = kind === 'Association' && key.uml?.multiplicities ? 'Association, with a multiplicity at each end' : kind
-    entries.push({ id: `uml:${slug(kind)}`, words, sign: { type: 'umlRelationship', kind } })
+  // A profile (UML 15/15): the tagged values of a stereotype, in a compartment of their own.
+  if (key.uml?.taggedValues) entries.push({ id: 'uml:tagged-values', words: 'Tagged values of its stereotypes: tag = value', sign: { type: 'umlClass' } })
+  // An OCL constraint (UML 10/15): a note stuck on its element, its OCL in braces.
+  if (key.uml?.constraints) entries.push({ id: 'uml:constraint', words: 'Constraint: {OCL} in a note', sign: { type: 'note' } })
+  // A use case diagram (UML 3/15): an actor has the person's look, a use case is an oval.
+  if (key.uml?.actors) entries.push({ id: 'uml:actor', words: 'Actor', sign: { type: 'kind', kind: 'person' } })
+  if (key.uml?.useCases) entries.push({ id: 'uml:use-case', words: 'Use case', sign: { type: 'shape', shape: 'circle' } })
+  // A state machine (J105): its states, each kind of pseudostate by its sign, its transitions.
+  if (key.uml?.states) entries.push({ id: 'uml:state', words: 'State', sign: { type: 'kind', kind: 'box' } })
+  for (const vertex of key.uml?.pseudostates ?? []) {
+    const shape = vertexShape(vertex === 'final' ? { metaclass: 'FinalState' } : { metaclass: 'Pseudostate', kind: vertex })!
+    entries.push({ id: `uml:pseudostate:${slug(vertex)}`, words: VERTEX_WORDS[vertex], sign: { type: 'shape', shape } })
   }
+  // The deployment, package and object diagrams (J110): each element by its look.
+  for (const element of key.uml?.elements ?? []) entries.push(ELEMENT_KEY[element])
+  for (const kind of key.uml?.relationships ?? []) {
+    const words = kind === 'Association' && key.uml?.multiplicities ? 'Association, with a multiplicity at each end' : kind === 'Transition' ? 'Transition: trigger [guard] / effect' : kind
+    const own = RELATIONSHIP_KEY[kind]
+    entries.push({ id: own?.id ?? `uml:${slug(kind)}`, words: own?.words ?? words, sign: { type: 'umlRelationship', kind } })
+  }
+  // A UML activity (J106): each node once (a decision and a merge share their diamond, a fork and
+  // a join their bar), each kind of flow, its guards and the lightning of one that interrupts.
+  const said = new Set<string>()
+  for (const node of key.activity?.nodes ?? []) {
+    const words = ACTIVITY_KEY[node]
+    if (said.has(words)) continue
+    said.add(words)
+    entries.push({ id: `uml:${slug(ACTIVITY_KEY_ID[node] ?? node.replace(/([a-z])([A-Z])/g, '$1-$2'))}`, words, sign: { type: 'umlActivityNode', node } })
+  }
+  for (const kind of key.activity?.flows ?? []) {
+    entries.push({ id: `uml:${slug(kind.replace(/([a-z])([A-Z])/g, '$1-$2'))}`, words: kind === 'ObjectFlow' ? 'Object flow, dashed' : 'Control flow', sign: { type: 'umlFlow', kind } })
+  }
+  if (key.activity?.guards) entries.push({ id: 'uml:guard', words: 'Guard, in brackets', sign: { type: 'umlGuard' } })
+  if (key.activity?.interrupting) entries.push({ id: 'uml:interrupting', words: 'Interrupting edge', sign: { type: 'umlInterrupting' } })
+  // An interaction overview (J116): an interaction use and an inline interaction, each by its frame.
+  for (const node of key.interactionNodes ?? []) entries.push({ id: INTERACTION_NODE_KEY[node].id, words: INTERACTION_NODE_KEY[node].words, sign: { type: 'umlInteractionNode', node } })
+  // A component diagram or a composite structure (J109): each sign once.
+  for (const sign of key.structure ?? []) entries.push({ id: `uml:${sign}`, words: STRUCTURE_KEY[sign], sign: { type: 'umlStructure', sign } })
   for (const colour of key.lineColours ?? []) entries.push({ id: `line-colour:${colour}`, words: `Relationship, ${colour}`, sign: { type: 'line', colour } })
   for (const line of key.lineStyles ?? []) entries.push({ id: `line:${line}`, words: LINE_STYLE_LABEL[line], sign: { type: 'line', line } })
   if (key.lifted) entries.push({ id: 'lifted', words: LIFTED_KEY, sign: { type: 'line' } })
@@ -156,6 +357,16 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   // A flow drawn as a sequence (J97): a reply is dashed, each participant has a lifeline.
   if (key.replies) entries.push({ id: 'reply', words: REPLY_KEY, sign: { type: 'line', line: 'dashed' } })
   if (key.lifelines) entries.push({ id: 'lifeline', words: LIFELINE_KEY, sign: { type: 'lifeline' } })
+  // A UML sequence diagram (J107): each kind of message, the activations, the combined fragments.
+  for (const kind of key.interaction?.messages ?? []) {
+    entries.push({ id: `message:${kind}`, words: MESSAGE_KEY[kind], sign: kind === 'sync' ? { type: 'line' } : { type: 'message', kind } })
+  }
+  if (key.interaction?.activations) entries.push({ id: 'activation', words: 'Activation: from a call to its reply', sign: { type: 'activation' } })
+  if (key.interaction?.fragments) entries.push({ id: 'fragment', words: 'Combined fragment: its operator, a guard per operand', sign: { type: 'fragment' } })
+  // A UML communication diagram (J112): a link, its messages numbered by nesting.
+  if (key.communication) entries.push({ id: 'uml:link', words: COMMUNICATION_KEY, sign: { type: 'line' } })
+  // A UML timing diagram (J115): its state lines, value lifelines and constraints.
+  for (const sign of TIMING_SIGNS) if (key.timing?.[TIMING_SAID[sign]]) entries.push({ id: `uml:timing-${sign}`, words: TIMING_KEY[sign], sign: { type: 'timing', sign } })
   // A perspective (J12): its name, each tag's badge, and the cards without one, faded.
   const perspective = key.perspective
   if (perspective) {

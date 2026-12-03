@@ -1,6 +1,6 @@
 import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { Edge, Node } from '@xyflow/vue'
-import type { BoxShape, ElementKind, LineColour, LineStyle, FillColour, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
+import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, TableColumn, UmlConnection, UmlElement, UmlStereotype } from '@drillgram/model'
 import type { EndsForm, RelationshipKind } from './umlForm'
 
 /** A model object as Vue Flow draws it. */
@@ -25,6 +25,10 @@ export type ObjectNode = Node<
     icons: string[]
     /** The name of the card a sticky note is stuck on, which it goes along with. */
     stuckOn?: string
+    /** A UML port stuck on its box (J109): the side of the box's border it stands on, which its name and interfaces face away from. */
+    portSide?: BorderSide
+    /** An inline interaction of an interaction overview (J116): its interaction's messages, a line each ("Shop → Customer: refund()"). */
+    inlineMessages?: string[]
     /** The colour the card is filled with; none: the theme's card (a sticky note: yellow). */
     fill?: FillColour
     /** A deployment node's instance count, without the "x" (J84). */
@@ -93,6 +97,10 @@ export interface CanvasActions {
   compareCompose: (objectId: string) => void
   /** Take a sticky note off the card it is stuck on. */
   detach: (noteId: string) => void
+  /** Add a UML port to a box (J109): its form opens, the port goes on the box's border. */
+  addPort: (objectId: string) => void
+  /** "Add constraint" on a card (UML 10/15): the form of an OCL constraint, a note stuck on that card. */
+  addConstraint: (objectId: string) => void
   /** Fill an object's card with a colour; none: the theme's card again. */
   fillObject: (objectId: string, colour: FillColour | undefined) => void
   /** Delete the connection whose label is being typed. */
@@ -143,3 +151,10 @@ export const CANVAS_DECISIONS: InjectionKey<ComputedRef<ReadonlyMap<string, numb
 export function hintsLabel(messages: readonly string[]): string {
   return messages.length === 1 ? `Hint: ${messages[0]}` : `${messages.length} hints: ${messages.join(' ')}`
 }
+
+/**
+ * The stereotypes of the workspace's profiles (UML 15/15), for the form of the box being added or
+ * edited: each with whether its profile is applied where that box is (offered to apply), or not
+ * (its tags still shown for a box that has it).
+ */
+export const CANVAS_STEREOTYPES: InjectionKey<ComputedRef<readonly { stereotype: UmlStereotype; available: boolean }[]>> = Symbol('canvas stereotypes')

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, inject, ref, useTemplateRef } from 'vue'
+import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
+import { BracesIcon, ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, SquarePlusIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, printAttribute, printOperation } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
@@ -14,7 +14,11 @@ import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
 import { cardType } from './kinds'
-import { umlKeywords } from './umlForm'
+import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
+import { ARTIFACT_SIGN } from './structureShapes'
+import { RAKE, activitySign } from './activityNodes'
+import { frameTag } from './interactionNodes'
+import { COMPONENT_ICON, interfaceSigns } from './componentNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
 import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
 import type { ObjectNode } from './types'
@@ -44,8 +48,26 @@ function colourAs(colour: FillColour | undefined) {
 }
 const colourName = (colour: FillColour) => colour.charAt(0).toUpperCase() + colour.slice(1)
 const connection = useConnection()
-/** While a connection is being drawn, the whole card of every other object takes the drop. */
-const takesDrop = computed(() => connection.value.inProgress && connection.value.fromNode.id !== props.id)
+/**
+ * While a connection is drawn from this card: it has left the card. Brought back onto it then,
+ * it connects the card with itself (J105, a state's self-transition); a drag that never leaves the
+ * card connects nothing.
+ */
+const leftOwn = ref(false)
+watch(connection, (now) => {
+  if (!now.inProgress || now.fromNode.id !== props.id) {
+    leftOwn.value = false
+    return
+  }
+  const { x, y } = now.fromNode.internals.positionAbsolute
+  const [width, height] = [now.fromNode.measured.width ?? CARD.width, now.fromNode.measured.height ?? CARD.height]
+  const out = now.to.x < x - 8 || now.to.x > x + width + 8 || now.to.y < y - 8 || now.to.y > y + height + 8
+  if (out) leftOwn.value = true
+})
+/** Whether a connection may end where it is: on this card itself only once it has left it. */
+const mayEnd = (made: { source: string; target: string }) => made.source !== made.target || leftOwn.value
+/** While a connection is being drawn, the whole card of every other object takes the drop, and of its own once it has left it. */
+const takesDrop = computed(() => connection.value.inProgress && (connection.value.fromNode.id !== props.id || leftOwn.value))
 
 // How a card is laid out: the name in the middle, the object's icons
 // left of it, the description under it and, on the last line, what kind of thing it is. Nothing
@@ -99,16 +121,67 @@ const badge = computed(() => (isCode.value ? codeBadge(props.data.technology) : 
 // A UML classifier (J89), whatever its kind (a piece of code too): its keywords in guillemets
 // over its name, then its compartments, each under a line: literals, attributes, operations. A
 // static feature is underlined, an abstract one and an abstract classifier's name slanted. A box
-// drawn as another outline (a table, a cylinder) keeps that outline.
-const uml = computed(() => (!outline.value && !isTable.value && !isNote.value ? props.data.uml : undefined))
-const keywords = computed(() => (uml.value ? umlKeywords(uml.value).map((keyword) => `«${keyword}»`).join(' ') : ''))
+// drawn as another outline (a table, a cylinder) keeps that outline, an actor that is a person
+// the person's look (UML 3/15).
+const uml = computed(() => (!outline.value && !isTable.value && !isNote.value && drawnAsClassifier(props.data) ? props.data.uml : undefined))
+/**
+ * A pseudostate or a final state of a state machine (J105): its outline says what it is, on a
+ * small card, and its name is only read out, not shown.
+ */
+const isVertexSign = computed(() => props.data.uml?.metaclass === 'Pseudostate' || props.data.uml?.metaclass === 'FinalState')
+// A node of a UML activity (J106): an action is the card, rounded, with its name; a call behavior
+// action has UML's rake in its corner, an object node square corners. A control node is its sign
+// alone (activityNodes.ts), its name only for those who cannot see it.
+const activity = computed(() => (!outline.value && !isTable.value && !isNote.value && isActivityNode(props.data.uml?.metaclass) ? props.data.uml!.metaclass : undefined))
+const control = computed(() => (isControlNode(activity.value) ? activity.value : undefined))
+// A node of an interaction overview (J116): a frame with "ref" (an interaction use) or "sd" (an
+// inline interaction) in its top left corner; an inline interaction its messages under its name.
+const tag = computed(() => (!outline.value && !isTable.value && !isNote.value ? frameTag(props.data.uml?.metaclass) : undefined))
+const sign = computed(() => {
+  if (!control.value) return undefined
+  const width = typeof props.width === 'number' ? props.width : CARD.width
+  const height = typeof props.height === 'number' ? props.height : CARD.height
+  return { width, height, parts: activitySign(control.value, width, height) }
+})
+// An object (J110): drawn as a classifier is, its title `name : Class` underlined, its slots its one compartment.
+const instance = computed(() => (!outline.value && !isTable.value && !isNote.value && drawnAsObject(props.data) ? props.data.uml : undefined))
+// The keywords over the name: a classifier's, an object's stereotypes, and those of a box drawn in
+// the outline its metaclass gives it (J110: «executionEnvironment» in its 3D box).
+const keywordsOf = computed(() => uml.value ?? instance.value ?? (outline.value && props.data.uml && METACLASS_SHAPE[props.data.uml.metaclass] === props.data.shape ? props.data.uml : undefined))
+const keywords = computed(() => (keywordsOf.value ? umlKeywords(keywordsOf.value).map((keyword) => `«${keyword}»`).join(' ') : ''))
+// The tagged values of its stereotypes (UML 15/15), in a compartment of a classifier or an object.
+const tagged = computed(() => {
+  const drawn = uml.value ?? instance.value
+  return drawn ? taggedValueRows(drawn) : []
+})
+// UML 8/15 (J109): a component has UML's icon of a component in its top right corner. A port is
+// a small square on its box's border, its name beside it, away from the box; a part, and a port,
+// say their type and multiplicity, `engine : Engine [2]`; an object its title `name : Class`
+// (J110). The interfaces a box or a port provides are lollipops out of it, those it requires
+// sockets (componentNodes.ts).
+const isComponent = computed(() => uml.value?.metaclass === 'Component')
+const isPortCard = computed(() => isPort(props.data))
+const shownName = computed(() => {
+  if (instance.value) return instanceTitle(props.data)
+  return props.data.uml?.metaclass === 'Property' || isPortCard.value ? typedName(props.data.name, props.data.uml) : props.data.name
+})
+const interfaces = computed(() => {
+  const given = props.data.uml
+  if (!given?.provided?.length && !given?.required?.length) return undefined
+  const width = typeof props.width === 'number' ? props.width : CARD.width
+  const height = typeof props.height === 'number' ? props.height : CARD.height
+  return interfaceSigns({ width, height }, given, isPortCard.value ? (props.data.portSide ?? 'right') : undefined)
+})
 const slanted = computed(() => (isCode.value && isAbstractCode(props.data.technology)) || uml.value?.isAbstract === true)
 
 // The description is Markdown (lib/markdown.ts makes it safe HTML). The card is as tall as the
 // text needs when it was added or edited (cardRoom.ts measures it with the classes used here);
 // where it is not, a card that was made longer since, the text scrolls inside the selected card.
 // A sticky note is its text alone, no name over it (J69): what it says, else its name.
+// An OCL constraint's note (UML 10/15) says its OCL in braces, as written: no Markdown.
+const constraint = computed(() => constraintText(props.data.uml))
 const text = computed(() => {
+  if (constraint.value !== undefined) return ''
   const said = props.data.description ?? (isNote.value ? props.data.name : undefined)
   return said ? renderMarkdown(said) : ''
 })
@@ -138,6 +211,10 @@ const moreActions = computed(() => [
   { id: 'used', label: 'Where used', icon: WaypointsIcon, run: () => actions?.whereUsed(props.id) },
   ...(props.data.kind === 'softwareSystem' ? [{ id: 'compose', label: 'Compare with Docker Compose', icon: ContainerIcon, run: () => actions?.compareCompose(props.id) }] : []),
   ...(props.data.context ? [{ id: 'context', label: 'System Context', icon: LocateFixedIcon, run: () => actions?.contextView(props.id) }] : []),
+  // A box's ports (J109): any box but a sticky note and a port.
+  ...(!locked.value && !isNote.value && !isPortCard.value ? [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => actions?.addPort(props.id) }] : []),
+  // An OCL constraint on any box but a sticky note (UML 10/15): a note stuck on it.
+  ...(!locked.value && !isNote.value ? [{ id: 'constraint', label: 'Add constraint', icon: BracesIcon, run: () => actions?.addConstraint(props.id) }] : []),
 ])
 
 // Renaming: double-click the card and type. Enter or leaving the field saves, Escape does not.
@@ -175,7 +252,8 @@ function onDoubleClick(event: MouseEvent) {
   if (props.data.linkedFrom !== undefined) edit(event)
   else if (target.closest('[data-card-name]')) newName.value = props.data.name
   // A table's columns are written in its form, and so are a UML classifier's compartments.
-  else if (isTable.value || uml.value) edit(event)
+  // An OCL constraint's text is written in its form, which says where it does not parse (UML 10/15).
+  else if (isTable.value || uml.value || instance.value || control.value || constraint.value !== undefined) edit(event)
   else newText.value = props.data.description ?? (isNote.value ? props.data.name : '')
 }
 
@@ -218,11 +296,18 @@ function commitText() {
       'is-external': data.external,
       'is-code': isCode,
       'is-table': isTable,
-      'is-uml': uml !== undefined,
+      'is-uml': uml !== undefined || instance !== undefined,
+      'is-uml-control': control !== undefined,
+      'is-uml-object': activity === 'ObjectNode',
+      'is-uml-frame': tag !== undefined,
+      'is-inline-interaction': tag !== undefined && data.inlineMessages !== undefined,
       'is-shaped': outline !== undefined,
+      'is-sign': isVertexSign,
+      'is-port': isPortCard,
       'is-note': isNote,
       'has-fill': !isNote && data.fill !== undefined,
       'takes-note': takesNote,
+      'takes-drop': takesDrop,
     }"
     :data-takes-note="takesNote || undefined"
     :data-fill="fill"
@@ -244,6 +329,51 @@ function commitText() {
       <g transform="translate(0.5 0.5)">
         <path :d="outline.outline" class="card-shape-outline" :class="[outline.look && `is-${outline.look}`, outline.strong && 'is-strong']" />
         <path v-for="line in outline.lines" :key="line" :d="line" class="card-shape-line" :class="outline.strong && 'is-strong'" />
+        <path v-for="dot in outline.filled ?? []" :key="dot" :d="dot" class="card-shape-filled" />
+      </g>
+    </svg>
+    <!-- A node of a UML activity (J106): a control node's sign fills its card; a call behavior
+         action has UML's rake in its bottom right corner. `data-node` says its metaclass. -->
+    <svg
+      v-if="sign"
+      data-testid="activity-node"
+      :data-node="activity"
+      class="activity-sign pointer-events-none absolute inset-0 size-full overflow-visible"
+      :viewBox="`0 0 ${sign.width} ${sign.height}`"
+      aria-hidden="true"
+    >
+      <path v-for="part in sign.parts" :key="part.d" :d="part.d" :class="`is-${part.fill}`" />
+    </svg>
+    <span v-else-if="activity" data-testid="activity-node" :data-node="activity" class="activity-mark pointer-events-none absolute right-2 bottom-1.5">
+      <svg v-if="activity === 'CallBehaviorAction'" data-testid="activity-rake" class="size-3" viewBox="0 0 12 12" aria-hidden="true">
+        <path :d="RAKE" />
+      </svg>
+    </span>
+    <!-- A node of an interaction overview (J116): "ref" or "sd" in the corner of its frame, an inline
+         interaction's messages a line each. `data-node` says its metaclass. -->
+    <span v-if="tag" data-testid="interaction-node" :data-node="data.uml?.metaclass" class="interaction-frame pointer-events-none absolute inset-0">
+      <span data-testid="frame-tag" class="frame-tag">{{ tag }}</span>
+      <ol v-if="data.inlineMessages" aria-label="Messages" class="inline-messages">
+        <li v-for="(line, at) in data.inlineMessages" :key="at" data-testid="inline-message" class="truncate">{{ line }}</li>
+      </ol>
+    </span>
+    <!-- An artifact (J110): UML's sign, a sheet with a folded corner, in its top right corner. -->
+    <svg v-if="uml?.metaclass === 'Artifact'" data-testid="artifact-sign" class="artifact-sign pointer-events-none absolute top-2 right-2.5 h-3.5 w-3" viewBox="0 0 12 14" aria-hidden="true">
+      <path :d="ARTIFACT_SIGN" />
+    </svg>
+    <!-- A component (J109): UML's icon of a component in the top right corner. -->
+    <svg v-if="isComponent" data-testid="component-icon" class="component-icon pointer-events-none absolute top-2 right-2 size-3.5" viewBox="0 0 14 14" aria-hidden="true">
+      <path :d="COMPONENT_ICON" />
+    </svg>
+    <!-- A port (J109): its name beside it, away from its box; `data-side` the side of the box it is on. -->
+    <span v-if="isPortCard" data-testid="port-name" aria-hidden="true" class="port-name pointer-events-none absolute" :data-side="data.portSide ?? 'loose'">{{ shownName }}</span>
+    <!-- The interfaces it provides and requires (J109): a lollipop or a socket each, its name beside it. -->
+    <svg v-if="interfaces" class="uml-interfaces pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
+      <g v-for="sign in interfaces" :key="`${sign.way}:${sign.name}`" :data-testid="`uml-${sign.way}`" :data-interface="sign.name">
+        <path :d="sign.stalk" />
+        <circle v-if="sign.ball" :cx="sign.ball.cx" :cy="sign.ball.cy" :r="sign.ball.r" class="is-hollow" />
+        <path v-if="sign.socket" :d="sign.socket" />
+        <text :x="sign.label.x" :y="sign.label.y" :text-anchor="sign.label.anchor" dominant-baseline="middle">{{ sign.name }}</text>
       </g>
     </svg>
     <!-- A sticky note stuck on a card has a pin; a line runs from it to that card (DiagramEditor.vue). -->
@@ -310,7 +440,7 @@ function commitText() {
           @keydown.esc="newName = undefined"
           @blur="commitName"
         />
-        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted }">{{ data.name }}</strong>
+        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign || isPortCard }">{{ shownName }}</strong>
       </div>
       <!-- Gathered from other workspaces (J99), with their names: the key explains it. -->
       <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>
@@ -328,6 +458,14 @@ function commitText() {
           </li>
         </ul>
       </template>
+      <!-- An object's slots (J110): a row each, as UML writes them. -->
+      <ul v-if="instance" aria-label="Slots" class="card-compartment" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
+        <li v-for="(slot, at) in instance.slots ?? []" :key="at">{{ printSlot(slot) }}</li>
+      </ul>
+      <!-- The tagged values of its stereotypes (UML 15/15), of a classifier or an object: tag = value, a row each. -->
+      <ul v-if="tagged.length > 0" aria-label="Tagged values" class="card-compartment" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
+        <li v-for="(row, at) in tagged" :key="at">{{ row }}</li>
+      </ul>
       <!-- A table's columns, a row each: its key, its name, its type. -->
       <ul v-if="isTable && data.columns?.length" aria-label="Columns" class="card-columns" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
         <li v-for="(column, at) in data.columns" :key="at" class="card-column" :class="column.key && `is-${column.key}`">
@@ -353,6 +491,12 @@ function commitText() {
           @cancel="newText = undefined"
         />
       </div>
+      <p
+        v-else-if="constraint !== undefined"
+        data-testid="constraint-text"
+        class="card-text text-foreground min-h-0 w-full shrink font-mono text-[11px] leading-snug break-words whitespace-pre-wrap"
+        :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'"
+      >{{ constraint }}</p>
       <!-- eslint-disable-next-line vue/no-v-html -- made safe by renderMarkdown -->
       <div
         v-else-if="text"
@@ -386,8 +530,9 @@ function commitText() {
       >{{ data.perspective.tag }}</span
     >
 
+    <!-- A pseudostate (J105) holds nothing: on its small card the button would cover it. -->
     <Button
-      v-if="data.opens"
+      v-if="data.opens && !isVertexSign"
       variant="ghost"
       size="icon-xs"
       class="card-open nodrag nopan absolute top-1 left-1"
@@ -514,7 +659,8 @@ function commitText() {
     </div>
 
     <!-- Not while the text is written in place: the handles would lie over the field. -->
-    <template v-if="selected && !locked && newText === undefined">
+    <!-- A port (J109) keeps its small square. -->
+    <template v-if="selected && !locked && newText === undefined && !isPortCard">
       <NodeResizeControl
         v-for="side in SIDES"
         :key="side"
@@ -546,6 +692,7 @@ function commitText() {
       type="target"
       :position="Position.Left"
       :is-connectable-start="false"
+      :is-valid-connection="mayEnd"
       class="drop-target"
       :class="{ 'takes-drop': takesDrop }"
     />
@@ -553,7 +700,8 @@ function commitText() {
       type="source"
       :position="Position.Right"
       class="connect-handle"
-      :class="{ invisible: locked || newText !== undefined }"
+      :is-valid-connection="mayEnd"
+      :class="{ invisible: locked || newText !== undefined, 'is-passive': takesDrop }"
       data-testid="connection-handle"
       title="Drag to connect"
     />
@@ -576,6 +724,14 @@ function commitText() {
   opacity: 1;
 }
 
+/* While a line is dropped onto the card, the whole card takes it: its own handle, which a finger's
+   room makes as large as a small card (a pseudostate, J105; a control node, J106), does not catch
+   the drop. `!important`: Vue Flow's own handle rule. */
+.connect-handle.is-passive,
+.connect-handle.is-passive::after {
+  pointer-events: none !important;
+}
+
 /* Touch screens have no hover: keep the handle visible. */
 @media (hover: none) {
   .connect-handle {
@@ -594,6 +750,12 @@ function commitText() {
     position: absolute;
     inset: calc(-1 * min(12px / var(--zoom, 1), 40px));
     border-radius: 9999px;
+  }
+
+  /* On the small card of a pseudostate (J105) the room reaches out of the card only: else it
+     covers the card, which then takes no line dropped on it. */
+  .object-card.is-sign .connect-handle::after {
+    left: 0;
   }
 }
 

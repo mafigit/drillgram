@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { BOX_SHAPES, UML_CLASSIFIERS, canHaveShape } from '@drillgram/model'
-import type { BoxShape, ElementKind } from '@drillgram/model'
+import { computed, inject, ref, shallowRef, watch } from 'vue'
+import { BOX_SHAPES, PSEUDOSTATE_KINDS, canHaveShape, elementHas, extendsMetaclass, isClassifier, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
+import type { BoxShape, ElementKind, UmlStereotype } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import ColumnsField from './ColumnsField.vue'
 import MarkdownField from './MarkdownField.vue'
 import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
-import { CLASSIFIER_LABEL } from './canvas/umlForm'
-import type { UmlForm } from './canvas/umlForm'
+import { PSEUDOSTATE_LABEL, constraintProblem } from './canvas/umlForm'
+import { CANVAS_STEREOTYPES } from './canvas/types'
+import type { OclParser, UmlForm } from './canvas/umlForm'
+import { loadOcl } from '@/lib/lazyModel'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
-import { KIND_ICON, KIND_LABEL } from './canvas/kinds'
+import { KIND_ICON, KIND_LABEL, UML_METACLASS_GROUPS } from './canvas/kinds'
 import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT } from './canvas/shapes'
 
 // What a new object says: its name and what it does; a C4 container or component also its
@@ -26,6 +28,13 @@ const props = defineProps<{
    * theirs, shown here read-only; the rest (its shape) is this workspace's.
    */
   linked?: string
+  /**
+   * The classes of the workspace, each with its attributes and those it inherits (J110): what an
+   * object can be an instance of, and the slots its class gives it.
+   */
+  classes?: readonly { name: string; attributes: readonly string[] }[]
+  /** The interactions of the workspace by the names of their sequence diagrams (J116): what an interaction overview's node can name. */
+  interactions?: readonly { id: string; name: string }[]
 }>()
 const name = defineModel<string>('name', { required: true })
 const details = defineModel<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm }>('details', {
@@ -74,21 +83,88 @@ const isNote = computed(() => details.value.shape === 'stickyNote')
 
 // What it is in UML (J89): any box can be a class, an interface, whatever its kind (a piece of
 // code too, J46). Its compartments are written row by row; there is a row to type into. A UML
-// classifier is drawn as UML draws it: no outline of its own.
+// classifier is drawn as UML draws it: no outline of its own; a use case is an oval (UML 3/15).
+// An actor and a use case show no compartments: a use case diagram has none. What is no
+// classifier has none either: a vertex of a state machine (J105) keeps the outline that says what
+// it is, a node of an activity (J106) has none of its own.
 const uml = computed(() => details.value.uml)
+// A metaclass a stereotype extends (UML 15/15) is its name alone.
+const compartments = computed(() => isClassifier(uml.value.metaclass) && uml.value.metaclass !== 'Actor' && uml.value.metaclass !== 'UseCase' && uml.value.metaclass !== 'Metaclass')
 watch(
   () => uml.value.metaclass,
   (metaclass) => {
-    if (metaclass === '') return
-    details.value.shape = ''
+    if (metaclass === '' || isStateVertex(metaclass)) return
+    // A use case is an oval (UML 3/15); a node a 3D box, a package and a profile a folder (J110, J111).
+    details.value.shape = hasShape.value ? ((metaclass === 'UseCase' ? 'circle' : umlShape({ metaclass })) ?? '') : ''
+    // A new profile is applied to the workspace: its stereotypes are offered on every box.
+    if (elementHas(metaclass, 'applied') && uml.value.applied === undefined) uml.value.applied = true
+    if (!compartments.value) return
     if (metaclass === 'Enumeration' && uml.value.literals.length === 0) uml.value.literals.push('')
     if (uml.value.attributes.length === 0) uml.value.attributes.push('')
     if (uml.value.operations.length === 0) uml.value.operations.push('')
   },
   { immediate: true },
 )
+// An object (J110): the class it is an instance of, typed or picked from the workspace's; its
+// slots, a row each. Once its class is one of the workspace's, each of the class's attributes that
+// has no slot yet gets a row to fill in: `total = `.
+const isObject = computed(() => elementHas(uml.value.metaclass, 'slots'))
+watch(
+  () => [uml.value.classifier, isObject.value] as const,
+  ([classifier, object]) => {
+    if (!object) return
+    const known = props.classes?.find((c) => c.name === classifier.trim())
+    if (!known) return
+    const filled = new Set(uml.value.slots.flatMap((line) => parseSlot(line)?.feature ?? []))
+    const missing = known.attributes.filter((attribute) => !filled.has(attribute))
+    if (missing.length === 0) return
+    uml.value.slots = [...uml.value.slots.filter((line) => line.trim() !== ''), ...missing.map((attribute) => `${attribute} = `)]
+  },
+  { immediate: true },
+)
+
+// Stereotypes of the workspace's profiles (UML 15/15): those of a profile applied where the box
+// is, that extend its metaclass, offered to apply with a press; the tags of each stereotype it
+// has, a field each, its value as typed.
+const stereotypes = inject(CANVAS_STEREOTYPES, computed(() => []))
+const appliedNames = computed(() => uml.value.stereotypes.split(',').map((name) => name.trim()).filter(Boolean))
+const fitting = (stereotype: UmlStereotype) => uml.value.metaclass !== '' && extendsMetaclass(stereotype, uml.value.metaclass)
+const offered = computed(() =>
+  stereotypes.value
+    .filter(({ stereotype, available }) => available && fitting(stereotype) && !appliedNames.value.includes(stereotype.name))
+    .map(({ stereotype }) => stereotype.name)
+    .filter((name, at, all) => all.indexOf(name) === at),
+)
+const tagged = computed(() =>
+  appliedNames.value.flatMap((name) => {
+    const named = stereotypes.value.map(({ stereotype }) => stereotype).filter((stereotype) => stereotype.name === name)
+    const stereotype = named.find(fitting) ?? named[0]
+    return stereotype && stereotype.tags.length > 0 ? [stereotype] : []
+  }),
+)
+function applyStereotype(name: string) {
+  uml.value.stereotypes = [...appliedNames.value, name].join(', ')
+}
+const tagValue = (stereotype: string, tag: string) => uml.value.taggedValues?.[stereotype]?.[tag] ?? ''
+function setTagValue(stereotype: string, tag: string, value: string) {
+  const values = (uml.value.taggedValues ??= {})
+  values[stereotype] = { ...values[stereotype], [tag]: value }
+}
+
 const title = computed(() => `${props.edit ? 'Edit' : 'New'} ${isNote.value ? 'sticky note' : KIND_LABEL[props.kind].toLowerCase()}`)
 const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
+
+// An OCL constraint (UML 10/15) is a note whose text is its OCL: typed here, and where it does not
+// parse said under the field as it is typed (design.md: what is wrong with a field stands at it).
+// It is kept as typed all the same: a constraint that does not parse is a hint, not a refusal.
+const isConstraint = computed(() => uml.value.metaclass === 'Constraint')
+// The parser is loaded when the form is a constraint's (J72: the page opens without it), at once,
+// before anything is typed; until it answers the field says nothing of it.
+const ocl = shallowRef<OclParser>()
+watch(isConstraint, (constraint) => {
+  if (constraint && !ocl.value) void loadOcl().then((loaded) => (ocl.value = loaded))
+}, { immediate: true })
+const oclProblem = computed(() => (isConstraint.value && ocl.value ? constraintProblem(uml.value.specification ?? '', ocl.value) : undefined))
 </script>
 
 <template>
@@ -107,6 +183,25 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
     <!-- "Title", not "Name": iOS Safari offers a contact for any field called "Name", whatever its
          autocomplete says, and the name of a box is no person's. -->
     <Input v-if="!isNote" v-model="name" v-focus aria-label="Title" placeholder="Title" autocomplete="off" class="h-9" :readonly="linked !== undefined" />
+    <template v-if="isConstraint">
+      <!-- Enter makes a new line in OCL too; Ctrl or Cmd with Enter saves. -->
+      <textarea
+        v-model="uml.specification"
+        v-focus
+        aria-label="Constraint"
+        placeholder="inv: self.age >= 0"
+        rows="4"
+        spellcheck="false"
+        autocomplete="off"
+        :aria-invalid="oclProblem ? 'true' : undefined"
+        :aria-describedby="oclProblem ? 'constraint-problem' : undefined"
+        class="border-input bg-background rounded-md border px-2 py-1.5 font-mono text-xs outline-none focus-visible:ring-2 aria-invalid:border-destructive"
+        @keydown.enter.ctrl.prevent="emit('add')"
+        @keydown.enter.meta.prevent="emit('add')"
+        @keydown.esc="emit('cancel')"
+      />
+      <p v-if="oclProblem" id="constraint-problem" data-testid="constraint-problem" class="text-destructive text-xs">{{ oclProblem }}</p>
+    </template>
     <p v-if="linked" class="text-muted-foreground text-xs">From {{ linked }}: change its name and description there. "Update from sources" on the Overview brings them here.</p>
     <div v-if="isCode" class="flex gap-2">
       <select v-model="code.language" aria-label="Language" class="form-select w-28 shrink-0">
@@ -121,13 +216,19 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
     <div v-if="!isNote" class="flex items-center gap-2">
       <select v-model="uml.metaclass" aria-label="UML" title="What it is in UML" class="form-select min-w-0 flex-1">
         <option value="">Not UML</option>
-        <option v-for="metaclass in UML_CLASSIFIERS" :key="metaclass" :value="metaclass">{{ CLASSIFIER_LABEL[metaclass] }}</option>
+        <optgroup v-for="group in UML_METACLASS_GROUPS" :key="group.library" :label="group.library">
+          <option v-for="one in group.metaclasses" :key="one.metaclass" :value="one.metaclass">{{ one.label }}</option>
+        </optgroup>
       </select>
-      <label v-if="uml.metaclass" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
+      <select v-if="uml.metaclass === 'Pseudostate'" v-model="uml.kind" aria-label="Pseudostate kind" class="form-select min-w-0 flex-1">
+        <option v-for="kind in PSEUDOSTATE_KINDS" :key="kind" :value="kind">{{ PSEUDOSTATE_LABEL[kind] }}</option>
+      </select>
+      <label v-if="isClassifier(uml.metaclass)" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
         <input v-model="uml.isAbstract" type="checkbox" class="accent-primary size-4" />
         Abstract
       </label>
     </div>
+    <!-- Any UML element can have stereotypes; only a classifier has compartments. -->
     <template v-if="uml.metaclass">
       <input
         v-model="uml.stereotypes"
@@ -136,9 +237,74 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
         autocomplete="off"
         class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
       />
+      <!-- The stereotypes of the profiles applied here that extend its metaclass (UML 15/15). -->
+      <div v-if="offered.length > 0" class="flex flex-wrap gap-1">
+        <button
+          v-for="name in offered"
+          :key="name"
+          type="button"
+          :aria-label="`Apply «${name}»`"
+          :title="`Give it the stereotype «${name}»`"
+          class="bg-muted hover:bg-accent rounded-md px-2 py-0.5 text-xs"
+          @click="applyStereotype(name)"
+        >
+          «{{ name }}»
+        </button>
+      </div>
+      <fieldset v-for="stereotype in tagged" :key="stereotype.id" :aria-label="`Tagged values of «${stereotype.name}»`" class="flex flex-col gap-1 rounded-md border px-2 py-1.5">
+        <legend class="text-muted-foreground px-1 text-xs">«{{ stereotype.name }}»</legend>
+        <label v-for="tag in stereotype.tags" :key="tag.name" class="flex items-center gap-2 text-xs">
+          <span class="text-muted-foreground w-20 shrink-0 truncate" :title="tag.name">{{ tag.name }}</span>
+          <input
+            :value="tagValue(stereotype.name, tag.name)"
+            :aria-label="tag.name"
+            :placeholder="tag.defaultValue ?? tag.type ?? ''"
+            :title="[tag.type, tag.defaultValue !== undefined && `default ${tag.defaultValue}`].filter(Boolean).join(', ')"
+            autocomplete="off"
+            class="border-input bg-background h-7 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
+            @input="setTagValue(stereotype.name, tag.name, ($event.target as HTMLInputElement).value)"
+          />
+        </label>
+      </fieldset>
+      <label v-if="elementHas(uml.metaclass, 'applied')" class="text-muted-foreground flex items-center gap-2 text-sm">
+        <input v-model="uml.applied" type="checkbox" class="accent-primary size-4" />
+        Applied to the workspace
+      </label>
       <UmlRowsField v-if="uml.metaclass === 'Enumeration'" v-model="uml.literals" label="Literals" row="Literal" placeholder="RED" @save="emit('add')" />
-      <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="emit('add')" />
-      <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="emit('add')" />
+      <!-- An object (J110): its class, then its slots, a row each. -->
+      <template v-if="isObject">
+        <input
+          v-model="uml.classifier"
+          aria-label="Instance of"
+          list="uml-classes-of-objects"
+          placeholder="Instance of, e.g. Order"
+          autocomplete="off"
+          class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
+        />
+        <datalist id="uml-classes-of-objects">
+          <option v-for="known in classes ?? []" :key="known.name" :value="known.name" />
+        </datalist>
+        <UmlRowsField v-model="uml.slots" label="Slots" row="Slot" placeholder="total = 42" @save="emit('add')" />
+      </template>
+      <template v-if="compartments">
+        <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="emit('add')" />
+        <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="emit('add')" />
+      </template>
+      <!-- A port's or a part's type and multiplicity; the interfaces a component, a class or a port
+           provides and requires, by name (J109). -->
+      <div v-if="elementHas(uml.metaclass, 'type')" class="flex gap-2">
+        <input v-model="uml.type" aria-label="Type" placeholder="Type, e.g. Engine" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <input v-model="uml.multiplicity" aria-label="Multiplicity" placeholder="1..*" autocomplete="off" class="border-input bg-background h-8 w-20 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+      </div>
+      <!-- A node of an interaction overview (J116): the interaction it stands for, or a new one made when it is opened. -->
+      <select v-if="elementHas(uml.metaclass, 'interaction')" v-model="uml.interaction" aria-label="Interaction" class="form-select h-8">
+        <option :value="undefined">A new one, made when it is opened</option>
+        <option v-for="known in interactions ?? []" :key="known.id" :value="known.id">{{ known.name }}</option>
+      </select>
+      <template v-if="elementHas(uml.metaclass, 'provided')">
+        <input v-model="uml.provided" aria-label="Provided interfaces" placeholder="Provided interfaces, e.g. IOrders" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <input v-model="uml.required" aria-label="Required interfaces" placeholder="Required interfaces, e.g. IPayments" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+      </template>
     </template>
     <select v-if="hasShape && !isNote && !uml.metaclass" v-model="details.shape" aria-label="Shape" class="form-select">
       <option value="">Rectangle</option>
@@ -174,7 +340,7 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
     <!-- Markdown; Enter makes a new line here, so Ctrl or Cmd with Enter saves. -->
     <p v-if="linked && details.description" data-testid="linked-description" class="text-muted-foreground max-h-32 overflow-y-auto rounded-md border px-2 py-1.5 text-sm whitespace-pre-wrap">{{ details.description }}</p>
     <MarkdownField
-      v-else-if="!linked"
+      v-else-if="!linked && !isConstraint"
       v-model="details.description"
       :label="isNote ? 'Note' : 'Description'"
       :autofocus="isNote"

@@ -1,6 +1,8 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { test, expect } from './fixtures.ts'
+import { readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
+import { EA_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
 
 // J7 Agent changes the diagram: docs/journeys.md#j7-agent-changes-the-diagram
 // The relay is the server, or without one the Cloudflare Worker (wrangler's local runtime).
@@ -782,6 +784,17 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
     expect(general).toMatchObject({ uml: { metaclass: 'Generalization' } })
     const owns = await call('add_relationship', { from: customer.id, to: order.id, label: 'places', uml: { metaclass: 'Association', target: { multiplicity: '1..*' } } })
     await expect(editor.umlRelationship('Generalization').getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'triangle')
+    // UML's rules (UML 2/15): check_diagram says what breaks them, here a composite end of more than 1.
+    await call('edit_relationship', { relationship_id: owns.id, uml: { metaclass: 'Association', source: { multiplicity: '1..*', aggregation: 'composite' } } })
+    const checked = await call('check_diagram')
+    expect(checked.rule_sets).toContainEqual({ id: 'uml', name: 'UML', on: true })
+    expect((checked.hints as { rule_set: string }[]).filter((hint) => hint.rule_set === 'uml')).toEqual([{
+      rule: 'uml.composite-multiplicity',
+      rule_set: 'uml',
+      severity: 'warning',
+      relationship_id: owns.id,
+      message: "The composite end at 'Customer' of Association 'Customer' to 'Order' has the multiplicity '1..*': a part belongs to one whole at a time, so UML wants at most 1 there",
+    }])
     await call('edit_relationship', {
       relationship_id: owns.id, uml: { metaclass: 'Association', source: { multiplicity: '1', aggregation: 'shared' }, target: { multiplicity: '1..*', role: 'orders' } },
     })
@@ -800,12 +813,296 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
     expect(exported.text).toContain('classDiagram')
     expect(exported.text).toContain('Customer --|> Party')
     expect(exported.text).toContain('Customer "1" o-- "1..*" Order : places')
+    // PlantUML (issue #41): the class diagram with the roles Mermaid has no place for.
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml).toMatchObject({ format: 'plantuml', file_name: expect.stringMatching(/\.puml$/) })
+    expect(plantuml.text).toContain('@startuml')
+    expect(plantuml.text).toContain('abstract class Party {\n  +name: String\n}')
+    expect(plantuml.text).toContain('Customer --|> Party')
+    expect(plantuml.text).toContain('Customer "1" o-- "orders\\n1..*" Order : places')
+    // XMI (issue #36): the model in UML 2.5.1; the container that is a class keeps its kind as a stereotype.
+    const xmi = await call('export_diagram', { format: 'xmi' })
+    expect(xmi).toMatchObject({ format: 'xmi', file_name: expect.stringMatching(/\.xmi$/) })
+    expect(xmiProblems(String(xmi.text))).toEqual([])
+    const model = readXmi(String(xmi.text))
+    const named = (name: string) => [...model.byId.values()].find((element) => element.local === 'packagedElement' && element.attributes.name === name)
+    expect(named('Party')?.attributes).toMatchObject({ 'xmi:type': 'uml:Class', isAbstract: 'true' })
+    expect(named('Order')?.attributes['xmi:type']).toBe('uml:Class')
+    expect(model.root.children.find((element) => element.attributes.base_Element === named('Order')?.attributes['xmi:id'])).toMatchObject({ local: 'Container', attributes: { technology: 'Go' } })
 
     // Nothing in UML any more: a plain container again, the line a plain relationship.
     await call('edit_box', { box_id: order.id, uml: null })
     await call('edit_relationship', { relationship_id: general.id, uml: null })
     await expect(editor.element('Order').getByRole('list', { name: 'Operations' })).toHaveCount(0)
     await expect(editor.umlRelationship('Generalization')).toHaveCount(0)
+    // A view in no UML notation has no PlantUML: the agent is told why.
+    await call('set_view_notation', { notation: 'none' })
+    const refused = await client.callTool({ name: 'export_diagram', arguments: { format: 'plantuml' } })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain('UML')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent draws a UML use case diagram: an actor, use cases in their subject, an include and an extend', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // The actor outside the subject, the use cases inside it: a box opened, its frame the subject's.
+    const customer = await call('add_box', { name: 'Customer', kind: 'person', uml: { metaclass: 'Actor' } })
+    const shop = await call('add_box', { name: 'Shop', kind: 'softwareSystem' })
+    await call('open_view', { inside_box_id: shop.id })
+    expect(await call('set_view_notation', { notation: 'umlUseCase' })).toMatchObject({ view: { notation: 'umlUseCase' } })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML use case diagram')
+    const order = await call('add_box', { name: 'Place order', shape: 'circle', uml: { metaclass: 'UseCase' } })
+    const pay = await call('add_box', { name: 'Pay', shape: 'circle', uml: { metaclass: 'UseCase' } })
+    const voucher = await call('add_box', { name: 'Apply voucher', shape: 'circle', uml: { metaclass: 'UseCase' } })
+    await call('place_box', { box_id: customer.id })
+    await call('add_relationship', { from: customer.id, to: order.id, uml: { metaclass: 'Association' } })
+    await call('add_relationship', { from: order.id, to: pay.id, uml: { metaclass: 'Include' } })
+    const extend = await call('add_relationship', { from: voucher.id, to: pay.id, uml: { metaclass: 'Extend' } })
+    await call('edit_relationship', { relationship_id: extend.id, uml: { metaclass: 'Extend', extensionPoint: 'Discount' } })
+    await expect(editor.umlRelationship('Include')).toContainText('«include»')
+    await expect(editor.umlRelationship('Extend')).toContainText('«extend» (Discount)')
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlUseCase',
+      boxes: expect.arrayContaining([expect.objectContaining({ id: customer.id, kind: 'person', uml: { metaclass: 'Actor' } })]),
+      connections: expect.arrayContaining([expect.objectContaining({ id: extend.id, uml: { metaclass: 'Extend', extensionPoint: 'Discount' } })]),
+    })
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml.text).toContain('\nactor Customer\n')
+    expect(plantuml.text).toContain('\nrectangle Shop {\n  usecase "Place order" as Placeorder\n')
+    expect(plantuml.text).toContain('\nApplyvoucher ..> Pay : <<extend>> (Discount)\n')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent draws a UML sequence diagram: lifelines, messages, an alt fragment, and moves and deletes them', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const customer = await call('add_box', { name: 'Customer', kind: 'person' })
+    const shop = await call('add_box', { name: 'Shop', uml: { metaclass: 'Class', operations: [{ name: 'placeOrder' }] } })
+    // A message needs a sequence diagram open.
+    const early = await client.callTool({ name: 'add_message', arguments: { from: customer.id, to: shop.id, kind: 'sync', text: 'placeOrder()' } })
+    expect(early.isError).toBe(true)
+    expect(JSON.stringify(early.content)).toContain('create_interaction')
+
+    const made = await call('create_interaction', { name: 'Checkout', lifeline_box_ids: [customer.id, shop.id] })
+    expect(made).toMatchObject({ name: 'Checkout', kind: 'interaction', notation: 'umlSequence' })
+    await expect(page.getByRole('complementary', { name: 'Sequence' })).toBeVisible()
+    // A box added to a sequence diagram is a lifeline of it.
+    const order = await call('add_box', { name: 'Order', kind: 'container' })
+    const placed = await call('add_message', { from: customer.id, to: shop.id, kind: 'sync', text: 'placeOrder()', operation: 'placeOrder' })
+    expect(placed).toMatchObject({ number: 1, kind: 'sync', from: customer.id, to: shop.id, operation: 'placeOrder' })
+    // An operation the receiver has not got is refused, with the ones it has.
+    const unknown = await client.callTool({ name: 'add_message', arguments: { from: customer.id, to: shop.id, kind: 'sync', text: 'pay()', operation: 'pay' } })
+    expect(unknown.isError).toBe(true)
+    expect(JSON.stringify(unknown.content)).toContain('placeOrder')
+    const created = await call('add_message', { from: shop.id, to: order.id, kind: 'create', text: 'new' })
+    const yes = await call('add_message', { from: shop.id, to: customer.id, kind: 'reply', text: 'confirmed' })
+    const no = await call('add_message', { from: shop.id, to: customer.id, kind: 'reply', text: 'refused' })
+    const alt = await call('add_fragment', { operator: 'alt', operands: [{ guard: 'paid', message_ids: [yes.id] }, { guard: 'else', message_ids: [no.id] }] })
+    expect(alt).toMatchObject({ operator: 'alt', operands: [{ guard: 'paid', message_ids: [yes.id] }, { guard: 'else', message_ids: [no.id] }] })
+    const messages = editor.interactionMessages
+    await expect(messages).toHaveText(['placeOrder()', 'new', 'confirmed', 'refused'])
+    await expect(editor.canvas.getByTestId('fragment-guard')).toHaveText(['[paid]', '[else]'])
+    await call('edit_fragment', { fragment_id: alt.id, guards: ['paid in full', 'else'] })
+    await expect(editor.canvas.getByTestId('fragment-guard')).toHaveText(['[paid in full]', '[else]'])
+
+    expect(await call('move_message', { message_id: created.id, position: 1 })).toMatchObject({ number: 1 })
+    await call('edit_message', { message_id: created.id, text: 'new(customer)' })
+    await call('delete_message', { message_id: no.id })
+    await expect(messages).toHaveText(['new(customer)', 'placeOrder()', 'confirmed'])
+    expect(await call('read_diagram')).toMatchObject({
+      view: { id: made.id, kind: 'interaction', notation: 'umlSequence' },
+      interaction: {
+        lifelines: [customer.id, shop.id, order.id],
+        messages: [
+          { id: created.id, number: 1, kind: 'create', text: 'new(customer)' },
+          { id: placed.id, number: 2, operation: 'placeOrder' },
+          { id: yes.id, number: 3, fragment_id: alt.id, operand: 1 },
+        ],
+        fragments: [{ id: alt.id, operator: 'alt', operands: [{ guard: 'paid in full', message_ids: [yes.id] }, { guard: 'else', message_ids: [] }] }],
+      },
+    })
+    const mermaid = await call('export_diagram', { format: 'mermaid' })
+    expect(mermaid.text).toContain('sequenceDiagram')
+    expect(mermaid.text).toContain('alt paid in full')
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml.text).toContain('Customer -> Shop : placeOrder()')
+
+    // The fragment goes, its messages stay where they were.
+    await call('delete_fragment', { fragment_id: alt.id })
+    await expect(editor.canvas.getByTestId('interaction-fragment')).toHaveCount(0)
+    await expect(messages).toHaveCount(3)
+
+    // The same interaction drawn as a communication diagram (J112): a view made from the
+    // interaction's ID, numbered by nesting; a message added there is one of the sequence diagram.
+    expect(made.interaction_id).toEqual(expect.any(String))
+    const links = await call('create_view', { name: 'Checkout links', interaction_id: made.interaction_id })
+    expect(links).toMatchObject({ name: 'Checkout links', kind: 'interaction', notation: 'umlCommunication', interaction_id: made.interaction_id })
+    await expect(editor.relationship('2: placeOrder()')).toBeVisible()
+    await expect(editor.relationship('2.1: confirmed')).toBeVisible()
+    expect(await call('add_message', { from: customer.id, to: shop.id, kind: 'async', text: 'track()' })).toMatchObject({ number: 4, nested_number: '3' })
+    await expect(editor.relationship('2: placeOrder() / 3: track()')).toBeVisible()
+    expect(await call('read_diagram')).toMatchObject({
+      view: { id: links.id, notation: 'umlCommunication' },
+      interaction: { id: made.interaction_id, messages: [{ nested_number: '1' }, { nested_number: '2' }, { nested_number: '2.1' }, { text: 'track()', nested_number: '3' }] },
+    })
+    expect((await call('export_diagram', { format: 'plantuml' })).text).toContain('Customer --> Shop : 2: placeOrder() / 3: track()')
+    await call('open_view', { view_id: made.id })
+    await expect(messages).toHaveText(['new(customer)', 'placeOrder()', 'confirmed', 'track()'])
+    // An interaction that is not there is refused.
+    expect((await client.callTool({ name: 'create_view', arguments: { name: 'Nothing', interaction_id: 'nothing' } })).isError).toBe(true)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent draws a UML activity: nodes, guarded flows, a partition and an interruptible region', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('set_view_notation', { notation: 'umlActivity' })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML activity diagram')
+    const start = await call('add_box', { name: 'Start', uml: { metaclass: 'InitialNode' } })
+    const ship = await call('add_box', { name: 'Ship order', uml: { metaclass: 'CallBehaviorAction' } })
+    const invoice = await call('add_box', { name: 'Invoice', uml: { metaclass: 'ObjectNode' } })
+    const refund = await call('add_box', { name: 'Refund', uml: { metaclass: 'Action' } })
+    const done = await call('add_box', { name: 'Done', uml: { metaclass: 'ActivityFinalNode' } })
+    await expect(editor.activityNode('Start')).toHaveAttribute('data-node', 'InitialNode')
+    // A call behavior action carries UML's rake: it calls an activity of its own.
+    await expect(editor.element('Ship order').getByTestId('activity-rake')).toBeVisible()
+
+    await call('add_relationship', { from: start.id, to: ship.id, uml: { metaclass: 'ControlFlow' } })
+    // An object flow is dashed and says the object it carries.
+    const carries = await call('add_relationship', { from: ship.id, to: invoice.id, label: 'Invoice', uml: { metaclass: 'ObjectFlow' } })
+    expect(carries).toMatchObject({ uml: { metaclass: 'ObjectFlow' } })
+    await call('add_relationship', { from: invoice.id, to: done.id, uml: { metaclass: 'ControlFlow', guard: 'sent' } })
+    // A region the flow can be interrupted in, and the edge that interrupts it: a lightning.
+    const region = await call('group_boxes', { box_ids: [ship.id, invoice.id], name: 'While shipping', style: 'umlInterruptibleRegion' })
+    expect(region).toMatchObject({ style: 'umlInterruptibleRegion' })
+    const cancels = await call('add_relationship', { from: ship.id, to: refund.id, uml: { metaclass: 'ControlFlow', guard: 'cancelled' } })
+    await call('edit_relationship', { relationship_id: cancels.id, uml: { metaclass: 'ControlFlow', guard: 'cancelled', interrupting: true } })
+    await expect(editor.group('While shipping')).toHaveAttribute('data-style', 'umlInterruptibleRegion')
+    const interrupting = editor.umlRelationship('ControlFlow').filter({ has: editor.page.locator('[data-mark="lightning"]') })
+    await expect(interrupting).toHaveCount(1)
+    await expect(interrupting.getByTestId('uml-end-source')).toContainText('[cancelled]')
+    await expect(editor.umlRelationship('ObjectFlow')).toHaveCount(1)
+    // A partition is a frame of its own style, as any frame.
+    const lane = await call('group_boxes', { box_ids: [refund.id], name: 'Accounting', style: 'umlPartition' })
+    expect(lane).toMatchObject({ style: 'umlPartition' })
+
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlActivity',
+      boxes: expect.arrayContaining([expect.objectContaining({ id: ship.id, uml: { metaclass: 'CallBehaviorAction' } })]),
+      connections: expect.arrayContaining([expect.objectContaining({ id: cancels.id, uml: { metaclass: 'ControlFlow', guard: 'cancelled', interrupting: true } })]),
+    })
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml.text).toContain('start')
+    expect(plantuml.text).toContain(':Ship order; <<procedure>>')
+    expect(plantuml.text).toContain('|Accounting|')
+    const mermaid = await call('export_diagram', { format: 'mermaid' })
+    expect(mermaid.text).toMatch(/^flowchart TD\n/)
+    expect(mermaid.text).toContain('Shiporder -.->|"Invoice"| Invoice')
+
+    // A call behavior action opens into its activity: the view inside it is an activity diagram.
+    const inside = await call('open_view', { inside_box_id: ship.id })
+    expect(inside).toMatchObject({ view: { notation: 'umlActivity' } })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML activity diagram')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent draws a UML component diagram: ports with interfaces, an assembly, and a composite structure with a delegation', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('set_view_notation', { notation: 'umlComponent' })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML component diagram')
+    const checkout = await call('add_box', { name: 'Checkout', uml: { metaclass: 'Component' } })
+    // A C4 container can be a UML component too.
+    const service = await call('add_box', { name: 'Order Service', kind: 'container', uml: { metaclass: 'Component', provided: ['IHealth'] } })
+    await expect(editor.element('Order Service').getByTestId('component-icon')).toBeVisible()
+
+    // A port is a box inside its box, stuck on its border.
+    const orders = await call('add_port', { box_id: checkout.id, name: 'orders', uml: { required: ['IOrders'] } })
+    expect(orders).toMatchObject({ name: 'orders', box_id: checkout.id, uml: { metaclass: 'Port', required: ['IOrders'] } })
+    const api = await call('add_port', { box_id: service.id, name: 'api', uml: { type: 'OrdersApi', provided: ['IOrders'] } })
+    await expect(editor.element('api').getByTestId('port-name')).toHaveText('api : OrdersApi')
+    await expect(editor.element('orders').getByTestId('uml-required')).toHaveAttribute('data-interface', 'IOrders')
+    const refused = await client.callTool({ name: 'add_port', arguments: { box_id: orders.id, name: 'nested' } })
+    expect(refused.isError).toBe(true)
+
+    // An assembly from what requires to what provides: a ball and a socket.
+    const assembly = await call('add_relationship', { from: orders.id, to: api.id, label: 'IOrders', uml: { metaclass: 'Connector', kind: 'assembly' } })
+    expect(assembly).toMatchObject({ uml: { metaclass: 'Connector', kind: 'assembly' } })
+    await expect(editor.umlRelationship('Connector').getByTestId('uml-assembly')).toHaveCount(1)
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlComponent',
+      attached: { [orders.id as string]: checkout.id, [api.id as string]: service.id },
+      boxes: expect.arrayContaining([expect.objectContaining({ id: orders.id, parent: checkout.id, uml: { metaclass: 'Port', required: ['IOrders'] } })]),
+    })
+
+    // Moved, the component takes its port along.
+    const at = (await call('read_diagram')).positions as Record<string, { x: number; y: number }>
+    const was = { x: at[orders.id as string]!.x - at[checkout.id as string]!.x, y: at[orders.id as string]!.y - at[checkout.id as string]!.y }
+    await call('move_boxes', { moves: [{ box_id: checkout.id, x: at[checkout.id as string]!.x, y: at[checkout.id as string]!.y + 300 }] })
+    const now = (await call('read_diagram')).positions as Record<string, { x: number; y: number }>
+    expect({ x: now[orders.id as string]!.x - now[checkout.id as string]!.x, y: now[orders.id as string]!.y - now[checkout.id as string]!.y }).toEqual(was)
+
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml.text).toContain('component Checkout {\n  port orders\n}')
+    expect(plantuml.text).toContain('api -0)- orders : IOrders')
+
+    // A component opens onto its composite structure: a part with a port, and the component's own
+    // port delegating to it.
+    const inside = await call('open_view', { inside_box_id: checkout.id })
+    expect(inside).toMatchObject({ view: { notation: 'umlCompositeStructure' } })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML composite structure diagram')
+    const engine = await call('add_box', { name: 'engine', uml: { metaclass: 'Property', type: 'Engine', multiplicity: '1' } })
+    await expect(editor.element('engine').getByText('engine : Engine [1]', { exact: true })).toBeVisible()
+    const shaft = await call('add_port', { box_id: engine.id, name: 'shaft' })
+    await call('place_box', { box_id: orders.id })
+    const delegation = await call('add_relationship', { from: orders.id, to: shaft.id, uml: { metaclass: 'Connector', kind: 'delegation' } })
+    expect(delegation).toMatchObject({ uml: { metaclass: 'Connector', kind: 'delegation' } })
+    // A delegation runs into an open arrow.
+    await expect(editor.umlRelationship('Connector').filter({ has: editor.page.locator('[data-testid="uml-end-target"][data-mark="arrow"]') })).toHaveCount(1)
+    const structure = await call('export_diagram', { format: 'plantuml' })
+    expect(structure.text).toContain('  rectangle "engine : Engine [1]" as engine {\n    port shaft\n  }')
+    expect(structure.text).toContain('orders --> shaft : <<delegate>>')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()
@@ -905,6 +1202,66 @@ test('J7 An agent tags boxes and leaves a card off a view, not shown for brevity
   }
 })
 
+test('J7 An agent draws a UML state machine: pseudostates, transitions, a self-transition and the regions of a composite state', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('set_view_notation', { notation: 'umlState' })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML state machine diagram')
+    // A pseudostate takes its shape from its kind: the initial one a filled circle.
+    const start = await call('add_box', { name: 'Start', uml: { metaclass: 'Pseudostate', kind: 'initial' } })
+    const idle = await call('add_box', { name: 'Idle', uml: { metaclass: 'State' } })
+    const running = await call('add_box', { name: 'Running', uml: { metaclass: 'State' } })
+    const done = await call('add_box', { name: 'Done', uml: { metaclass: 'FinalState' } })
+    await expect(editor.element('Start').getByTestId('card-shape')).toHaveAttribute('data-shape', 'filledCircle')
+    await expect(editor.element('Done').getByTestId('card-shape')).toHaveAttribute('data-shape', 'finalState')
+    const nameless = await client.callTool({ name: 'add_box', arguments: { name: 'Somewhere', uml: { metaclass: 'Pseudostate', kind: 'nowhere' } } })
+    expect(nameless.isError).toBe(true)
+
+    // Transitions: trigger, guard and effect, said on the line; one from Idle back to itself.
+    await call('add_relationship', { from: start.id, to: idle.id, uml: { metaclass: 'Transition' } })
+    await call('add_relationship', { from: idle.id, to: running.id, uml: { metaclass: 'Transition', trigger: 'start' } })
+    await call('add_relationship', { from: running.id, to: done.id, uml: { metaclass: 'Transition', trigger: 'stop', effect: 'save()' } })
+    const tick = await call('add_relationship', { from: idle.id, to: idle.id, uml: { metaclass: 'Transition', trigger: 'tick', guard: 'ready' } })
+    expect(tick).toMatchObject({ from: idle.id, to: idle.id, label: 'tick [ready]', uml: { metaclass: 'Transition', trigger: 'tick', guard: 'ready' } })
+    await expect(editor.relationship('tick [ready]')).toHaveCount(1)
+    await call('edit_relationship', { relationship_id: tick.id, uml: { metaclass: 'Transition', trigger: 'tick', guard: 'ready', effect: 'count()' } })
+    await expect(editor.relationship('tick [ready] / count()')).toHaveCount(1)
+
+    // A composite state: its regions are frames on its inside view, added by the box's ID.
+    await call('open_view', { inside_box_id: running.id })
+    const fetching = await call('add_box', { name: 'Fetching', uml: { metaclass: 'State' } })
+    const playing = await call('add_box', { name: 'Playing', uml: { metaclass: 'State' } })
+    await call('open_view', { view_id: 'landscape' })
+    expect(await call('add_region', { box_id: running.id, name: 'Network', box_ids: [fetching.id] })).toMatchObject({ name: 'Network', members: [fetching.id] })
+    await call('add_region', { box_id: running.id, name: 'Sound', box_ids: [playing.id] })
+    const notInside = await client.callTool({ name: 'add_region', arguments: { box_id: running.id, name: 'Wrong', box_ids: [idle.id] } })
+    expect(notInside.isError).toBe(true)
+    await call('open_view', { inside_box_id: running.id })
+    await expect(editor.groups).toHaveCount(2)
+    expect(await call('read_diagram')).toMatchObject({ notation: 'umlState' })
+    await call('open_view', { view_id: 'landscape' })
+
+    const mermaid = await call('export_diagram', { format: 'mermaid' })
+    expect(mermaid.text).toContain('stateDiagram-v2')
+    expect(mermaid.text).toContain('[*] --> Idle')
+    expect(mermaid.text).toContain('Idle --> Idle : tick [ready] / count()')
+    expect(mermaid.text).toMatch(/state Running \{\n\s+Fetching\n\s+--\n\s+Playing\n\s+\}/)
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml.text).toContain('@startuml')
+    expect(plantuml.text).toContain('Running --> [*] : stop / save()')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 function toolCaller(client: Client) {
   return async (name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
     const response = await client.callTool({ name, arguments: args })
@@ -913,6 +1270,86 @@ function toolCaller(client: Client) {
     return response.structuredContent as Record<string, unknown>
   }
 }
+
+test('J7 An agent draws UML deployment, package and object diagrams: a node with an artifact, an import, an object with its slots and a link', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // Deployment: a UML node is a C4 deployment node with uml data, drawn as a 3D box.
+    await call('set_view_notation', { notation: 'umlDeployment' })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML deployment diagram')
+    const server = await call('add_box', { name: 'App server', kind: 'deploymentNode', uml: { metaclass: 'Node' } })
+    const jar = await call('add_box', { name: 'shop.jar', uml: { metaclass: 'Artifact' } })
+    const orders = await call('add_box', { name: 'Orders', kind: 'component' })
+    await expect(editor.element('App server').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cube')
+    await call('add_relationship', { from: jar.id, to: orders.id, uml: { metaclass: 'Manifestation' } })
+    await call('add_relationship', { from: jar.id, to: server.id, uml: { metaclass: 'Deployment' } })
+    await expect(editor.umlRelationship('Manifestation')).toHaveAccessibleName(/«manifest»/)
+    await expect(editor.umlRelationship('Deployment')).toHaveAccessibleName(/«deploy»/)
+    // Opened, the node holds an execution environment, and an artifact placed there is deployed in it.
+    await call('open_view', { inside_box_id: server.id })
+    await call('add_box', { name: 'JVM', kind: 'deploymentNode', uml: { metaclass: 'ExecutionEnvironment' } })
+    await expect(editor.element('JVM').getByTestId('uml-keywords')).toHaveText('«executionEnvironment»')
+    await call('place_box', { box_id: jar.id })
+    expect(await call('read_diagram')).toMatchObject({ boxes: expect.arrayContaining([expect.objectContaining({ id: jar.id, deployed_in: [server.id] })]) })
+    const deployment = await call('open_view', { view_id: 'landscape' })
+    expect(deployment).toMatchObject({ view: { notation: 'umlDeployment' } })
+    const nodes = await call('export_diagram', { format: 'plantuml' })
+    expect(nodes.text).toContain('node "App server" as Appserver')
+    expect(nodes.text).toContain('shopjar ..> Orders : <<manifest>>')
+
+    // Package: a package is a folder; one imports another, privately (an access) too.
+    await call('create_view', { name: 'Packages' })
+    await call('set_view_notation', { notation: 'umlPackage' })
+    const sales = await call('add_box', { name: 'Sales', uml: { metaclass: 'Package' } })
+    const billing = await call('add_box', { name: 'Billing', uml: { metaclass: 'Package' } })
+    await expect(editor.element('Sales').getByTestId('card-shape')).toHaveAttribute('data-shape', 'folder')
+    await call('add_relationship', { from: sales.id, to: billing.id, uml: { metaclass: 'PackageImport' } })
+    const access = await call('add_relationship', { from: billing.id, to: sales.id, uml: { metaclass: 'PackageImport', visibility: 'private' } })
+    expect(access).toMatchObject({ uml: { metaclass: 'PackageImport', visibility: 'private' } })
+    await expect(editor.umlRelationship('PackageImport')).toHaveCount(2)
+    await expect(editor.umlRelationship('PackageImport').filter({ hasText: '«access»' })).toHaveCount(1)
+    const packages = await call('export_diagram', { format: 'plantuml' })
+    expect(packages.text).toContain('Sales ..> Billing : <<import>>')
+    expect(packages.text).toContain('Billing ..> Sales : <<access>>')
+
+    // Object: a package opens onto a package diagram; in it a class, two objects, a link typed by the association.
+    const inside = await call('open_view', { inside_box_id: sales.id })
+    expect(inside).toMatchObject({ view: { notation: 'umlPackage' } })
+    await call('set_view_notation', { notation: 'umlObject' })
+    const order = await call('add_box', { name: 'Order', uml: { metaclass: 'Class', attributes: [{ name: 'total', type: 'Integer' }, { name: 'paid', type: 'Boolean' }] } })
+    const customer = await call('add_box', { name: 'Customer', uml: { metaclass: 'Class', attributes: [{ name: 'name', type: 'String' }] } })
+    await call('add_relationship', { from: customer.id, to: order.id, label: 'places', uml: { metaclass: 'Association', target: { role: 'orders', multiplicity: '*' } } })
+    const order1 = await call('add_box', {
+      name: 'order1',
+      uml: { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'total', value: '42' }, { feature: 'paid', value: 'true' }] },
+    })
+    const ann = await call('add_box', { name: 'ann', uml: { metaclass: 'InstanceSpecification', classifier: 'Customer', slots: [{ feature: 'name', value: '"Ann"' }] } })
+    await expect(editor.element('order1').locator('[data-card-name]')).toHaveText('order1 : Order')
+    await expect(editor.element('order1').getByRole('list', { name: 'Slots' }).getByRole('listitem')).toHaveText(['total = 42', 'paid = true'])
+    const link = await call('add_relationship', { from: ann.id, to: order1.id, uml: { metaclass: 'Link', association: 'places', target: { role: 'orders' } } })
+    expect(link).toMatchObject({ uml: { metaclass: 'Link', association: 'places', target: { role: 'orders' } } })
+    await expect(editor.umlRelationship('Link')).toHaveAccessibleName(/places/)
+    await call('edit_box', { box_id: order1.id, uml: { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'total', value: '-1' }] } })
+    await expect(editor.element('order1').getByRole('list', { name: 'Slots' }).getByRole('listitem')).toHaveText(['total = -1'])
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlObject',
+      boxes: expect.arrayContaining([expect.objectContaining({ id: order1.id, uml: { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'total', value: '-1' }] } })]),
+    })
+    const objects = await call('export_diagram', { format: 'plantuml' })
+    expect(objects.text).toContain('object "order1 : Order" as order1 {\n  total = -1\n}')
+    expect(objects.text).toContain('ann -- "orders" order1 : places')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
 
 test('J7 An agent gathers a landscape from another workspace, imports Docker Compose and finds what differs', async ({ editor, consoleErrors }) => {
   await editor.open()
@@ -1058,6 +1495,278 @@ test('J7 An agent makes the System Context view of a system and switches the bou
     await expect(editor.enclosing).toBeVisible()
     await call('open_view', { view_id: 'landscape' })
     expect((await client.callTool({ name: 'set_enclosing_boundary', arguments: { shown: true } })).isError).toBe(true)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent defines a stereotype in a profile, applies it to a class with its tagged values and exports the profile to XMI', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // One change: the profile (applied to the workspace), the stereotype with its tags, the metaclass and the extension.
+    const defined = await call('define_stereotype', { profile: 'Persistence', name: 'Entity', extends: ['Class'], tags: [{ name: 'table', type: 'String' }, { name: 'rows', type: 'Integer', defaultValue: '0' }] })
+    expect(defined).toMatchObject({ changed: true, profile: { name: 'Persistence', applied: true }, stereotype: { name: 'Entity', extends: ['Class'], tags: [{ name: 'table', type: 'String' }, { name: 'rows', type: 'Integer', defaultValue: '0' }] } })
+    await expect(editor.element('Persistence').getByTestId('card-shape')).toHaveAttribute('data-shape', 'folder')
+    const history = await call('read_history')
+    expect(JSON.stringify(history)).toContain('Defined the stereotype «Entity» of the profile \\"Persistence\\", extending Class')
+    // Its profile diagram, where the stereotype extends its metaclass.
+    await call('open_view', { view_id: (defined.profile as { view_id: string }).view_id })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML profile diagram')
+    await expect(editor.umlRelationship('Extension')).toHaveCount(1)
+    await call('open_view', { view_id: 'landscape' })
+
+    // Applied to a class, with a tagged value: one that does not fit its type is a hint.
+    const order = await call('add_box', { name: 'Order', uml: { metaclass: 'Class' } })
+    const applied = await call('apply_stereotype', { box_id: order.id, stereotype: 'Entity', tagged_values: { table: 'orders', rows: 'many' } })
+    expect(applied).toMatchObject({ box_id: order.id, stereotypes: ['Entity'], tagged_values: { Entity: { table: 'orders', rows: 'many' } } })
+    expect(applied.hints).toEqual([expect.stringContaining('rows = many for «Entity», which is no Integer')])
+    await call('apply_stereotype', { box_id: order.id, stereotype: 'Entity', tagged_values: { rows: '12' } })
+    await expect(editor.element('Order').getByRole('list', { name: 'Tagged values' }).getByRole('listitem')).toHaveText(['table = orders', 'rows = 12'])
+    const plain = await call('add_box', { name: 'Note', kind: 'box' })
+    const notUml = await client.callTool({ name: 'apply_stereotype', arguments: { box_id: plain.id, stereotype: 'Entity' } })
+    expect(notUml.isError).toBe(true)
+    expect(await call('read_workspace')).toMatchObject({ profiles: [{ name: 'Persistence', applied: true, stereotypes: [{ name: 'Entity', extends: ['Class'] }] }] })
+
+    const xmi = await call('export_diagram', { format: 'xmi' })
+    expect(xmiProblems(xmi.text as string)).toEqual([])
+    const instance = readXmi(xmi.text as string).root.children.find((child) => child.local === 'Entity')
+    expect(instance?.attributes).toMatchObject({ base_Class: order.id, table: 'orders', rows: '12' })
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent draws a UML interaction overview: interaction uses behind a decision open into their sequence diagrams, a ref names one too', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const checkout = await call('create_interaction', { name: 'Checkout' })
+    const process = await call('create_view', { name: 'Order process' })
+    await call('open_view', { view_id: process.id })
+    await call('set_view_notation', { notation: 'umlInteractionOverview' })
+    await expect(editor.notation).toHaveAccessibleName('Notation: UML interaction overview diagram')
+    const start = await call('add_box', { name: 'Start', uml: { metaclass: 'InitialNode' } })
+    const paid = await call('add_box', { name: 'Paid?', uml: { metaclass: 'DecisionNode' } })
+    // A node names the interaction it stands for by its ID; one that names none gets one when it is opened.
+    const use = await call('add_box', { name: 'Checkout', uml: { metaclass: 'InteractionUse', interaction: checkout.interaction_id } })
+    const refund = await call('add_box', { name: 'Refund', uml: { metaclass: 'InteractionUse' } })
+    await expect(editor.interactionNode('Checkout')).toHaveAttribute('data-node', 'InteractionUse')
+    const nothing = await client.callTool({ name: 'add_box', arguments: { name: 'Nothing', uml: { metaclass: 'InteractionUse', interaction: 'nothing' } } })
+    expect(nothing.isError).toBe(true)
+    expect(JSON.stringify(nothing.content)).toContain(checkout.interaction_id)
+    await call('add_relationship', { from: start.id, to: paid.id, uml: { metaclass: 'ControlFlow' } })
+    await call('add_relationship', { from: paid.id, to: use.id, uml: { metaclass: 'ControlFlow', guard: 'paid' } })
+    await call('add_relationship', { from: paid.id, to: refund.id, uml: { metaclass: 'ControlFlow', guard: 'else' } })
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlInteractionOverview',
+      boxes: expect.arrayContaining([expect.objectContaining({ id: use.id, uml: { metaclass: 'InteractionUse', interaction: checkout.interaction_id } })]),
+    })
+    const plantuml = await call('export_diagram', { format: 'plantuml' })
+    expect(plantuml.text).toContain('if (Paid?) then ([paid])\n  :ref Checkout;')
+
+    // Opening one shows its sequence diagram: the one there is.
+    const opened = await call('open_view', { inside_box_id: use.id })
+    expect(opened).toMatchObject({ view: { id: checkout.id, kind: 'interaction', notation: 'umlSequence', interaction_id: checkout.interaction_id } })
+    await expect(page.getByRole('complementary', { name: 'Sequence' })).toBeVisible()
+    // One that names none gets a new interaction and its sequence diagram, under its name.
+    await call('open_view', { view_id: process.id })
+    const made = await call('open_view', { inside_box_id: refund.id })
+    expect(made).toMatchObject({ view: { name: 'Refund', kind: 'interaction', notation: 'umlSequence', interaction_id: expect.any(String) } })
+    const refunding = (made.view as { interaction_id: string }).interaction_id
+    expect(refunding).not.toBe(checkout.interaction_id)
+
+    // A ref fragment in the Checkout sequence diagram names the Refund interaction by its ID.
+    await call('open_view', { view_id: checkout.id })
+    const ref = await call('add_fragment', { operator: 'ref', text: 'Refund', interaction_id: refunding })
+    expect(ref).toMatchObject({ operator: 'ref', text: 'Refund', interaction_id: refunding })
+    expect(await call('read_diagram')).toMatchObject({ interaction: { fragments: [{ id: ref.id, operator: 'ref', interaction_id: refunding }] } })
+    expect((await client.callTool({ name: 'add_fragment', arguments: { operator: 'ref', text: 'Nothing', interaction_id: 'nothing' } })).isError).toBe(true)
+    await call('open_view', { view_id: process.id })
+    expect(await call('read_diagram')).toMatchObject({
+      boxes: expect.arrayContaining([expect.objectContaining({ id: refund.id, uml: { metaclass: 'InteractionUse', interaction: refunding } })]),
+    })
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent draws a UML timing diagram: state changes, a duration constraint and a message on the bands of an interaction', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const customer = await call('add_box', { name: 'Customer', kind: 'person' })
+    const shop = await call('add_box', { name: 'Shop' })
+    // A state change needs a view of an interaction open.
+    const early = await client.callTool({ name: 'add_state_change', arguments: { lifeline_id: customer.id, at: 0, state: 'Idle' } })
+    expect(early.isError).toBe(true)
+    expect(JSON.stringify(early.content)).toContain('create_interaction')
+
+    // One more view of an interaction: its lifelines as bands along a time axis.
+    const made = await call('create_interaction', { name: 'Order', lifeline_box_ids: [customer.id, shop.id] })
+    const timing = await call('create_view', { name: 'Order timing', interaction_id: made.interaction_id, notation: 'umlTiming' })
+    expect(timing).toMatchObject({ name: 'Order timing', kind: 'interaction', notation: 'umlTiming', interaction_id: made.interaction_id })
+    await expect(page.getByRole('tab', { name: 'Order timing' })).toHaveAttribute('aria-selected', 'true')
+    await expect(editor.canvas.getByTestId('timeline')).toHaveCount(2)
+
+    const idle = await call('add_state_change', { lifeline_id: customer.id, at: 0, state: 'Idle' })
+    expect(idle).toMatchObject({ id: expect.any(String), lifeline_id: customer.id, at: 0, state: 'Idle' })
+    const waiting = await call('add_state_change', { lifeline_id: customer.id, at: 3, state: 'Waiting' })
+    await call('add_state_change', { lifeline_id: shop.id, at: 0, state: 'Closed' })
+    expect(await call('set_timeline', { lifeline_id: shop.id, style: 'value' })).toMatchObject({ lifeline_id: shop.id, style: 'value' })
+    const window = await call('add_time_constraint', { lifeline_id: customer.id, from: 0, to: 3, text: '{t..t+3}' })
+    expect(window).toMatchObject({ id: expect.any(String), lifeline_id: customer.id, from: 0, to: 3, text: '{t..t+3}' })
+    expect(await call('add_message', { from: customer.id, to: shop.id, kind: 'async', text: 'order()', at: 3 })).toMatchObject({ number: 1, at: 3 })
+    await expect(editor.canvas.getByTestId('state-change')).toHaveCount(3)
+    await expect(editor.canvas.getByTestId('timeline').nth(1)).toHaveAttribute('data-style', 'value')
+    await expect(editor.canvas.getByTestId('time-constraint')).toHaveText('{t..t+3}')
+    await expect(editor.canvas.getByTestId('timing-message')).toHaveCount(1)
+
+    expect(await call('read_diagram')).toMatchObject({
+      view: { id: timing.id, notation: 'umlTiming' },
+      interaction: {
+        id: made.interaction_id,
+        timelines: [{ lifeline_id: customer.id, style: 'state' }, { lifeline_id: shop.id, style: 'value' }],
+        state_changes: [{ id: idle.id, state: 'Idle', at: 0 }, { lifeline_id: shop.id, state: 'Closed', at: 0 }, { id: waiting.id, state: 'Waiting', at: 3 }],
+        time_constraints: [{ id: window.id, from: 0, to: 3, text: '{t..t+3}' }],
+        messages: [{ text: 'order()', at: 3 }],
+      },
+      key: expect.arrayContaining([expect.objectContaining({ id: 'uml:timing-state' }), expect.objectContaining({ id: 'uml:timing-value' }), expect.objectContaining({ id: 'uml:timing-constraint' })]),
+    })
+
+    // Moved, refused where it cannot be, deleted.
+    expect(await call('edit_state_change', { state_change_id: waiting.id, at: 4 })).toMatchObject({ id: waiting.id, at: 4, state: 'Waiting' })
+    expect((await client.callTool({ name: 'edit_state_change', arguments: { state_change_id: waiting.id, at: 0 } })).isError).toBe(true)
+    expect((await client.callTool({ name: 'add_time_constraint', arguments: { lifeline_id: shop.id, from: 3, to: 1, text: '{d}' } })).isError).toBe(true)
+    const plantuml = (await call('export_diagram', { format: 'plantuml' })).text
+    expect(plantuml).toContain('robust "Customer" as Customer')
+    expect(plantuml).toContain('concise "Shop" as Shop')
+    expect(plantuml).toContain('@4\nCustomer is Waiting')
+    expect(plantuml).toContain('Customer -> Shop : order()')
+    expect(plantuml).toContain('@0 <-> @3 : {t..t+3}')
+    await call('delete_state_change', { state_change_id: idle.id })
+    await call('delete_time_constraint', { constraint_id: window.id })
+    await expect(editor.canvas.getByTestId('state-change')).toHaveCount(2)
+    await expect(editor.canvas.getByTestId('time-constraint')).toHaveCount(0)
+
+    // The message is one of the interaction: the sequence diagram shows it.
+    await call('open_view', { view_id: made.id })
+    await expect(editor.interactionMessages).toHaveText(['order()'])
+    // An example goes onto no drawing of an interaction (J90): its cards are lifelines.
+    const example = await client.callTool({ name: 'load_example', arguments: { example: 'aws-data-lake' } })
+    expect(example.isError).toBe(true)
+    expect(JSON.stringify(example.content)).toContain('its cards are its lifelines')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent puts an OCL invariant on a class, checks objects against it, breaks and mends its text and deletes it', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const person = await call('add_box', { name: 'Person', uml: { metaclass: 'Class', attributes: [{ name: 'age', type: 'Integer' }] } })
+    const p1 = await call('add_box', { name: 'p1', uml: { metaclass: 'InstanceSpecification', classifier: 'Person', slots: [{ feature: 'age', value: '-1' }] } })
+    const p2 = await call('add_box', { name: 'p2', uml: { metaclass: 'InstanceSpecification', classifier: 'Person', slots: [{ feature: 'age', value: '5' }] } })
+
+    // A note stuck on the class, its OCL in braces.
+    const added = await call('add_constraint', { box_id: person.id, specification: 'inv: self.age >= 0' })
+    expect(added).toMatchObject({ changed: true, box_id: person.id, name: 'inv: self.age >= 0', specification: 'inv: self.age >= 0', parses: true })
+    await expect(editor.element('inv: self.age >= 0').getByTestId('constraint-text')).toHaveText('{inv: self.age >= 0}')
+    await expect(editor.pinOf('inv: self.age >= 0')).toHaveAccessibleName('Stuck on Person')
+    const missing = await client.callTool({ name: 'add_constraint', arguments: { box_id: 'nobody', specification: 'inv: true' } })
+    expect(missing.isError).toBe(true)
+
+    // What each object says: p1 breaks it, p2 holds it; the hint is check_diagram's too.
+    const checked = await call('check_constraints')
+    expect(checked).toEqual({
+      constraints: [{
+        id: added.id,
+        name: 'inv: self.age >= 0',
+        specification: 'inv: self.age >= 0',
+        context: { box_id: person.id, name: 'Person', level: 'instances' },
+        results: [
+          { box_id: p1.id, name: 'p1', clause: 'self.age >= 0', outcome: 'breaks' },
+          { box_id: p2.id, name: 'p2', clause: 'self.age >= 0', outcome: 'holds' },
+        ],
+      }],
+    })
+    const hints = await call('check_diagram')
+    expect(hints.hints).toEqual([{ rule: 'ocl.invariant', rule_set: 'ocl', severity: 'warning', box_id: p1.id, message: "Object 'p1' breaks an invariant of Class 'Person': self.age >= 0" }])
+    await expect(editor.hintMark('p1')).toBeVisible()
+
+    // A text that does not parse is kept, and says where it fails.
+    const broken = await call('edit_constraint', { constraint_id: added.id, specification: 'inv: self.age >=' })
+    expect(broken).toMatchObject({ changed: true, id: added.id, specification: 'inv: self.age >=', parses: false, problem: { line: 1, column: 17 } })
+    expect(await call('check_constraints', { constraint_id: added.id })).toMatchObject({ constraints: [{ id: added.id, problem: { line: 1, column: 17 }, results: [] }] })
+    await expect(editor.hintMark('p1')).toHaveCount(0)
+    await call('edit_constraint', { constraint_id: added.id, specification: 'inv: self.age >= 0' })
+    await expect(editor.hintMark('p1')).toBeVisible()
+
+    expect(await call('delete_constraint', { constraint_id: added.id })).toMatchObject({ changed: true })
+    await expect(editor.element('inv: self.age >= 0')).toHaveCount(0)
+    await expect(editor.hintMarks).toHaveCount(0)
+    expect(await call('check_constraints')).toEqual({ constraints: [] })
+    const notOne = await client.callTool({ name: 'delete_constraint', arguments: { constraint_id: p1.id } })
+    expect(notOne.isError).toBe(true)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent imports XMI of another tool and is told what was left out', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // Enterprise Architect's XMI 2.1 (made up): its classes and use cases come in where its diagram had them.
+    const imported = await call('import_diagram', { format: 'xmi', text: EA_XMI })
+    expect(imported).toMatchObject({
+      report: '6 elements and 3 relationships read, laid out as in the file. 1 diagram skipped: timing not supported. 1 InformationFlow skipped: not supported.',
+    })
+    for (const name of ['Customer', 'Order', 'Party', 'Clerk', 'Pay', 'Log in']) await expect(editor.element(name)).toBeVisible()
+    expect(await call('read_diagram')).toMatchObject({
+      notation: 'umlClass',
+      boxes: expect.arrayContaining([expect.objectContaining({ name: 'Customer', uml: expect.objectContaining({ metaclass: 'Class', stereotypes: ['entity'] }) })]),
+    })
+    // What is no XMI is refused in words.
+    const refused = await client.callTool({ name: 'import_diagram', arguments: { format: 'xmi', text: '<nothing/>' } })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain('no UML model')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

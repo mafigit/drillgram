@@ -21,6 +21,8 @@ import {
   findUsages,
   diagramOfView,
   drillDown,
+  interactionViewOf,
+  opensOntoInteraction,
   findViewInside,
   flowSequence,
   flowStyle,
@@ -38,11 +40,32 @@ import {
   viewType,
   composeDrift,
   workspaceSources,
+  combinedFragments,
+  fragmentAround,
+  interactionMessages,
+  isMessage,
+  placedMessages,
+  interactionOfView,
+  isCommunicationView,
+  isTimingView,
+  timelineStyle,
+  INTERACTION_DIAGRAM,
+  interactionNotation,
+  messageNumbers,
+  stateDiagramOfView,
+  profilesOf,
+  constraintName,
 } from '@drillgram/model'
-import type { Decision, Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+// OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
+// when an agent connects, and with them OCL, in place for `check_diagram` too.
+import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
+import type { Decision, Diagram, GatheredSource, ElementKind, ObjectDetails, Point, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+
+/** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
+const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
-import { fileName, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
+import { fileName, isTextFormat, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
 import type { Scene } from '../export/svg'
 import { keyList } from '../export/key'
 import type { DiagramKey } from '../export/key'
@@ -65,6 +88,8 @@ export interface AgentEditor {
   /** Whether a card may have this size at its place: clear of the opened box's frame and of frames it does not stand in. */
   fits: (boxId: string, size: { width: number; height: number }) => boolean
   importDiagram: (diagram: Diagram, signal: AbortSignal) => Promise<void>
+  /** Import XMI (J114): read, brought onto the visible diagram, and what was read and left out in words. */
+  importXmi: (text: string, signal: AbortSignal) => Promise<string>
   exportScene: () => Scene
   /** What the key of the visible diagram lists (J92). */
   diagramKey: () => DiagramKey
@@ -178,7 +203,9 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     const around = enclosingSwitch(ws, id)
     return {
       id, name, scope, title: viewTitle(ws, id),
-      kind: flow ? 'flow' : context !== undefined ? 'context' : 'view',
+      kind: flow ? 'flow' : of.interaction !== undefined ? 'interaction' : context !== undefined ? 'context' : 'view',
+      // A sequence diagram (J107) or a communication diagram (J112): the interaction it shows, by its ID.
+      ...(of.interaction !== undefined && { interaction_id: of.interaction }),
       ...(context !== undefined && { context_of: context }),
       ...(notation && { notation }),
       ...(around && { enclosing: around.shown }),
@@ -206,6 +233,43 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
   /** A box's tags, by group and tag name, as they are after a change. */
   const tagsNow = (id: string) => tagsOf(editor.workspace(), id).map(({ group, tag: one }) => ({ group: group.name, group_id: group.id, tag: one.name, tag_id: one.id }))
 
+  /**
+   * The profiles of the workspace (UML 15/15) as an agent reads them: whether each is applied to
+   * the workspace and to which boxes, the view of its profile diagram, its stereotypes with the
+   * metaclasses they extend and their tags.
+   */
+  const profilesNow = (ws = editor.workspace()) =>
+    profilesOf(ws).map((profile) => ({
+      id: profile.id,
+      name: profile.name,
+      applied: profile.applied,
+      ...(profile.appliedTo.length > 0 && { applied_to: profile.appliedTo }),
+      ...(findViewInside(ws, profile.id) && { view_id: findViewInside(ws, profile.id)!.id }),
+      stereotypes: profile.stereotypes.map((one) => ({ id: one.id, name: one.name, extends: one.extends.map((e) => e.metaclass), tags: one.tags })),
+    }))
+
+  /** An OCL constraint's box (UML 10/15), by its id. */
+  const constraintBox = (id: string) => {
+    const found = box(id)
+    if (found.uml?.metaclass !== 'Constraint') throw new Error(`Box ${id} is no constraint. read_diagram lists the boxes with uml metaclass Constraint.`)
+    return found
+  }
+  /** A constraint as an agent reads it after a change: its box, name and OCL, and whether that parses (where not). */
+  const constraintNow = (id: string | undefined) => {
+    const found = editor.workspace().model.objects.find((object) => object.id === id)
+    if (!found) return {}
+    const specification = found.uml?.specification ?? ''
+    const parsed = parseOcl(specification)
+    return {
+      id: found.id,
+      name: found.name,
+      ...(found.parent !== undefined && { box_id: found.parent }),
+      specification,
+      parses: parsed.ok,
+      ...(!parsed.ok && { problem: { line: parsed.error.line, column: parsed.error.column, message: parsed.error.message } }),
+    }
+  }
+
   /** The steps of a flow, numbered, each with its relationship and its ends in its direction. */
   function stepsOf(of: View, ws = editor.workspace()) {
     return (of.flow?.steps ?? []).map((step, i) => ({
@@ -230,6 +294,86 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
   /** A step as it is after a change, by its ID. */
   const stepNow = (id: string) => stepsOf(editor.view()).find((item) => item.id === id) ?? {}
 
+  /**
+   * The interaction of a sequence diagram (J107) or a communication diagram (J112) as an agent
+   * reads it: its ID, its lifelines by box, its messages in their rows (numbered, with their number
+   * by nesting, each with the fragment and operand it is in), its fragments outer ones first (each
+   * operand's guard and the messages directly in it).
+   */
+  function interactionOf(of: View) {
+    const interaction = interactionOfView(editor.workspace(), of.id)
+    if (!interaction) return undefined
+    // Each message's number by nesting, as a communication diagram (J112) says it.
+    const nested = messageNumbers(interaction)
+    return {
+      id: of.interaction,
+      lifelines: interaction.lifelines.map((lifeline) => lifeline.object),
+      messages: placedMessages(interaction).map(({ message: m, number, fragment, operand }) => ({
+        id: m.id, number, nested_number: nested.get(m.id), kind: m.kind, from: m.from, to: m.to, text: m.text,
+        ...(m.operation && { operation: m.operation }), ...(m.connection && { relationship_id: m.connection }), ...(m.at !== undefined && { at: m.at }),
+        ...(fragment !== undefined && { fragment_id: fragment, operand: operand! + 1 }),
+      })),
+      fragments: combinedFragments(interaction).map((f) => ({
+        id: f.id, operator: f.operator,
+        operands: f.operands.map((operand) => ({ ...(operand.guard && { guard: operand.guard }), message_ids: operand.fragments.filter(isMessage).map((m) => m.id) })),
+        ...(f.text && { text: f.text }), ...(f.interaction && { interaction_id: f.interaction }), ...(f.covers && { covers: f.covers }),
+        ...(fragmentAround(interaction, f.id) && { fragment_id: fragmentAround(interaction, f.id)!.id }),
+      })),
+      // A timing diagram (J115): how each band is drawn, the state changes in the order of time, the constraints.
+      ...(isTimingView(of) && { timelines: interaction.lifelines.map((lifeline) => ({ lifeline_id: lifeline.object, style: timelineStyle(lifeline) })) }),
+      ...(interaction.stateChanges && { state_changes: interaction.stateChanges.map(stateChangeSaid) }),
+      ...(interaction.timeConstraints && { time_constraints: interaction.timeConstraints.map(constraintSaid) }),
+    }
+  }
+  /** A state change and a constraint of a timing diagram (J115) as an agent reads them. */
+  const stateChangeSaid = (c: StateChange) => ({ id: c.id, lifeline_id: c.lifeline, at: c.at, state: c.state })
+  const constraintSaid = (c: TimeConstraint) => ({ id: c.id, lifeline_id: c.lifeline, from: c.from, ...(c.to !== undefined && { to: c.to }), text: c.text })
+  /** A box that is a lifeline of the visible interaction. */
+  const lifelineOpen = (object: string) => {
+    box(object)
+    if (!interactionOpen().lifelines.some((l) => l.object === object)) throw new Error(`Box ${object} is no lifeline here: add_message with it, or place_box, makes it one.`)
+  }
+  const stateChange = (id: string) => {
+    const found = interactionOpen().stateChanges?.find((item) => item.id === id)
+    if (!found) throw new Error(`Unknown state change here: ${id}. read_diagram lists the state_changes.`)
+    return found
+  }
+  const interactionOpen = () => {
+    const interaction = interactionOfView(workspace, viewId)
+    if (!interaction) throw new Error('Open a sequence diagram first (create_interaction, or open_view with its ID), or a communication diagram of one: messages and fragments belong to interactions.')
+    return interaction
+  }
+  const message = (id: string) => {
+    const found = interactionMessages(interactionOpen()).find((item) => item.id === id)
+    if (!found) throw new Error(`Unknown message on this sequence diagram: ${id}.`)
+    return found
+  }
+  const fragment = (id: string) => {
+    const found = combinedFragments(interactionOpen()).find((item) => item.id === id)
+    if (!found) throw new Error(`Unknown fragment on this sequence diagram: ${id}.`)
+    return found
+  }
+  const messageNow = (id: string) => interactionOf(editor.view())?.messages.find((item) => item.id === id) ?? {}
+  /** An interaction a node or a ref names (J116): one of the workspace, said with the ones there are when it is none. */
+  const knownInteraction = (id: string) => {
+    if (Object.hasOwn(workspace.interactions ?? {}, id)) return
+    const known = Object.keys(workspace.interactions ?? {})
+    throw new Error(`Unknown interaction: ${id}. ${known.length > 0 ? `The interactions are ${known.join(', ')}: read_diagram on a sequence diagram names its interaction_id.` : 'Make one with create_interaction.'}`)
+  }
+  /** What a box's UML data names that must be there: an interaction overview's node its interaction (J116). */
+  const umlNamesKnown = (uml: { interaction?: string } | null | undefined) => {
+    if (uml?.interaction !== undefined) knownInteraction(uml.interaction)
+  }
+  const fragmentNow = (id: string) => interactionOf(editor.view())?.fragments.find((item) => item.id === id) ?? {}
+  /** An operation a message names: one of its receiver's class, said with the ones there are when it is none. */
+  const operationOf = (receiver: string, operation: string | undefined) => {
+    if (!operation) return
+    const known = (box(receiver).uml?.operations ?? []).map((op) => op.name)
+    if (!known.includes(operation)) {
+      throw new Error(`Box ${receiver} has no operation ${operation}${known.length > 0 ? `: its operations are ${known.join(', ')}` : ': give it a UML class with operations first (edit_box uml)'}.`)
+    }
+  }
+
   switch (tool.name) {
     case 'read_diagram': {
       const placed = new Set(Object.keys(view.positions))
@@ -244,6 +388,9 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         attached: view.attached ?? {},
         connections: model.connections.filter(({ id }) => connections.has(id)),
         ...(view.flow && { flow: { style: flowStyle(view), steps: stepsOf(view, workspace) } }),
+        // A UML sequence diagram (J107).
+        // A UML sequence diagram (J107) or communication diagram (J112): the interaction it shows.
+        ...(view.interaction !== undefined && { interaction: interactionOf(view) }),
         key: keyNow(),
         // Not shown for brevity (J94).
         left_off: (view.leftOff ?? []).map((id) => ({ id, name: box(id).name })),
@@ -257,6 +404,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         boxes: model.objects.map((object) => withDecisions(deployedIn(object))),
         relationships: model.connections,
         tag_groups: workspace.tags ?? [],
+        // The profiles (UML 15/15), read from their boxes: each with its stereotypes.
+        profiles: profilesNow(workspace),
         views: workspace.views.map((item) => ({
           ...viewSummary(item),
           ...(item.flow && { steps: stepsOf(item, workspace) }),
@@ -298,6 +447,16 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       }
     }
     case 'open_view': {
+      // A node of an interaction overview (J116) opens onto its interaction's sequence diagram,
+      // made the first time, as the view inside a box is: one change, which can be undone.
+      const inside = tool.args.inside_box_id
+      if (inside !== undefined && opensOntoInteraction(box(inside).uml) && interactionViewOf(workspace, inside) === undefined) {
+        await commit({ type: 'interactionOpened', view: viewId, object: inside, name: box(inside).name })
+        const made = interactionViewOf(editor.workspace(), inside)
+        if (made === undefined) throw new Error(`${box(inside).name} could not be opened onto a sequence diagram.`)
+        await editor.navigate(made)
+        return { view: viewSummary(editor.view()) }
+      }
       const id = tool.args.view_id ?? drillDown(workspace, viewId, tool.args.inside_box_id!)?.viewId
       if (id === undefined || !openView(workspace, id).views.some((item) => item.id === id)) {
         throw new Error('That view or box is not in this workspace.')
@@ -307,6 +466,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     }
     case 'add_box': {
       const { kind, name, at, uml, ...rest } = tool.args
+      umlNamesKnown(uml)
       const before = new Set(Object.keys(view.positions))
       // What it is in UML is tidied as the model keeps it (false flags, empty lists left out).
       const details: ObjectDetails = { ...rest, ...(uml && { uml: uml as UmlElement }) }
@@ -317,6 +477,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'edit_box': {
       const { box_id: id, name, uml, ...rest } = tool.args
       const old = box(id)
+      umlNamesKnown(uml)
       const details: ObjectDetails = { ...rest, ...(uml !== undefined && { uml: uml as UmlElement | null }) }
       return commit(editor.editBox(id, name ?? old.name, details))
     }
@@ -346,6 +507,19 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       visible(id)
       if (noteId === id || box(id).shape === 'stickyNote') throw new Error('A sticky note sticks on a box that is no sticky note.')
       return commit({ type: 'noteAttached', view: viewId, note: noteId, object: id })
+    }
+    case 'add_port': {
+      // A UML port (J109): a box inside the box, stuck on its border on this view.
+      const { box_id: id, name, at, uml } = tool.args
+      visible(id)
+      const owner = box(id)
+      if (owner.shape === 'stickyNote' || owner.uml?.metaclass === 'Port') throw new Error('A port goes on a box that is no sticky note and no port.')
+      const before = new Set(Object.keys(view.positions))
+      return commit({ type: 'portAdded', view: viewId, object: id, name, ...(uml && { uml }), ...(at && { at }) }, () => {
+        const made = Object.keys(editor.view().positions).find((placed) => !before.has(placed))
+        const port = editor.workspace().model.objects.find((object) => object.id === made)
+        return { id: made, name, box_id: id, ...(port?.uml && { uml: port.uml }), position: made ? editor.view().positions[made] : undefined }
+      })
     }
     case 'detach_note': {
       note(tool.args.note_id)
@@ -527,7 +701,18 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       group(tool.args.group_id)
       return commit({ type: 'groupRemoved', view: viewId, group: tool.args.group_id })
     case 'create_view': {
-      const { name, copy, context_of: focus } = tool.args
+      const { name, copy, context_of: focus, interaction_id: shown, notation } = tool.args
+      if (shown !== undefined) {
+        // A communication diagram (J112) or a timing diagram (J115) of an interaction: beside a view that shows it, where its lifelines stand.
+        const beside = workspace.views.find((item) => item.interaction === shown && !isCommunicationView(item)) ?? workspace.views.find((item) => item.interaction === shown)
+        knownInteraction(shown)
+        const made = await commit({ type: 'viewAdded', view: beside?.id ?? viewId, name: name!, copy: false, interaction: shown, ...(notation && { notation }) }, () => ({
+          ...viewSummary(editor.workspace().views.at(-1)!),
+        }))
+        if (made.changed === false) throw new Error(`The ${INTERACTION_DIAGRAM[notation ?? 'umlCommunication']} could not be added: a lifeline of ${shown} cannot stand on a view of this box.`)
+        if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)
+        return made
+      }
       if (focus !== undefined) {
         const of = box(focus)
         const known = contextViewOf(workspace, focus)
@@ -579,6 +764,137 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'delete_flow_step':
       step(tool.args.step_id)
       return commit({ type: 'flowStepRemoved', view: viewId, step: tool.args.step_id })
+    case 'create_interaction': {
+      const { name, inside_box_id: inside, lifeline_box_ids: lifelines } = tool.args
+      if (inside !== undefined) box(inside)
+      lifelines?.forEach(box)
+      const from = inside === undefined ? viewId : (findViewInside(workspace, inside)?.id ?? `inside-${inside}`)
+      const made = await commit({ type: 'interactionAdded', view: from, name, ...(lifelines && { lifelines }) }, () => ({
+        ...viewSummary(editor.workspace().views.at(-1)!),
+      }))
+      if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)
+      return made
+    }
+    case 'add_message': {
+      const { from, to, kind, text, operation, relationship_id: along, position, fragment_id: into, operand, at } = tool.args
+      const before = new Set(interactionMessages(interactionOpen()).map((item) => item.id))
+      box(from)
+      box(to)
+      operationOf(to, operation)
+      if (along !== undefined) relationship(along)
+      if (into !== undefined) {
+        const found = fragment(into)
+        if (!found.operands[(operand ?? 1) - 1]) throw new Error(`Fragment ${into} has ${found.operands.length} operands.`)
+      }
+      const result = await commit({
+        type: 'messageAdded', view: viewId, kind, from, to, text,
+        ...(operation && { operation }), ...(along && { connection: along }),
+        ...(position !== undefined && { position: position - 1 }),
+        ...(into !== undefined && { fragment: into, operand: (operand ?? 1) - 1 }),
+        ...(at !== undefined && { at }),
+      }, () => interactionOf(editor.view())?.messages.find((item) => !before.has(item.id)) ?? {})
+      if (result.changed === false) throw new Error('That message cannot stand here: both its boxes must be able to stand on this sequence diagram.')
+      return result
+    }
+    case 'edit_message': {
+      const { message_id: id, kind, from, to, text, operation, relationship_id: along, at } = tool.args
+      const old = message(id)
+      if (from) box(from)
+      if (to) box(to)
+      operationOf(to ?? old.to, operation)
+      if (along) relationship(along)
+      for (const end of [from, to]) if (end !== undefined && !interactionOpen().lifelines.some((l) => l.object === end)) throw new Error(`Box ${end} is no lifeline here: add_message with it, or place_box, makes it one.`)
+      return commit({ type: 'messageEdited', view: viewId, message: id, kind, from, to, text, operation, connection: along, ...(at !== undefined && { at }) }, () => messageNow(id))
+    }
+    case 'move_message':
+      message(tool.args.message_id)
+      return commit({ type: 'messageMoved', view: viewId, message: tool.args.message_id, position: tool.args.position - 1 }, () => messageNow(tool.args.message_id))
+    case 'delete_message':
+      message(tool.args.message_id)
+      return commit({ type: 'messageRemoved', view: viewId, message: tool.args.message_id })
+    case 'add_fragment': {
+      const { operator, operands, text, covers, interaction_id: refersTo } = tool.args
+      const interaction = interactionOpen()
+      if (refersTo !== undefined) knownInteraction(refersTo)
+      const before = new Set(combinedFragments(interaction).map((item) => item.id))
+      operands.forEach((operand) => operand.message_ids.forEach(message))
+      covers?.forEach((object) => {
+        if (!interaction.lifelines.some((l) => l.object === object)) throw new Error(`Box ${object} is no lifeline here.`)
+      })
+      const named = operands.flatMap((operand) => operand.message_ids)
+      if (new Set(named).size !== named.length) throw new Error('Name each message in one operand only.')
+      const result = await commit({
+        type: 'fragmentAdded', view: viewId, operator,
+        operands: operands.map((operand) => ({ ...(operand.guard && { guard: operand.guard }), messages: operand.message_ids })),
+        ...(text && { text }), ...(covers && { covers }), ...(refersTo && { interaction: refersTo }),
+      }, () => interactionOf(editor.view())?.fragments.find((item) => !before.has(item.id)) ?? {})
+      if (result.changed === false) throw new Error('That fragment cannot be added: an operator other than ref needs operands, a ref a text.')
+      return result
+    }
+    case 'edit_fragment': {
+      const { fragment_id: id, operator, guards, text, covers, interaction_id: refersTo } = tool.args
+      const old = fragment(id)
+      if (refersTo) knownInteraction(refersTo)
+      if (refersTo !== undefined && old.operator !== 'ref') throw new Error('Only a ref names an interaction.')
+      if (operator !== undefined && (operator === 'ref') !== (old.operator === 'ref')) throw new Error('A ref stays a ref, and nothing else becomes one: delete_fragment and add_fragment instead.')
+      if (guards && guards.length !== old.operands.length) throw new Error(`Give a guard for each of its ${old.operands.length} operands, in order.`)
+      return commit({ type: 'fragmentEdited', view: viewId, fragment: id, operator, guards, text, covers, ...(refersTo !== undefined && { interaction: refersTo }) }, () => fragmentNow(id))
+    }
+    case 'delete_fragment':
+      fragment(tool.args.fragment_id)
+      return commit({ type: 'fragmentRemoved', view: viewId, fragment: tool.args.fragment_id })
+    // A timing diagram (J115): state changes, constraints, how a band is drawn; on any view of the interaction.
+    case 'add_state_change': {
+      const { lifeline_id: lifeline, at, state } = tool.args
+      lifelineOpen(lifeline)
+      const result = await commit({ type: 'stateChangeAdded', view: viewId, lifeline, at, state }, () => {
+        const made = interactionOfView(editor.workspace(), viewId)?.stateChanges?.find((item) => item.lifeline === lifeline && item.at === at)
+        return made ? stateChangeSaid(made) : {}
+      })
+      if (result.changed === false) {
+        const there = interactionOpen().stateChanges?.find((item) => item.lifeline === lifeline && item.at === at)
+        if (there) return stateChangeSaid(there)
+        throw new Error('That state change cannot be added: give a state and a time of 0 or more.')
+      }
+      return result
+    }
+    case 'edit_state_change': {
+      const { state_change_id: id, at, state } = tool.args
+      const old = stateChange(id)
+      if (at !== undefined && at !== old.at && interactionOpen().stateChanges?.some((item) => item.lifeline === old.lifeline && item.at === at)) {
+        throw new Error(`Box ${old.lifeline} already changes its state at ${at}: edit or delete that state change.`)
+      }
+      const result = await commit({ type: 'stateChangeEdited', view: viewId, change: id, ...(at !== undefined && { at }), ...(state !== undefined && { state }) }, () => {
+        const now = interactionOfView(editor.workspace(), viewId)?.stateChanges?.find((item) => item.id === id)
+        return now ? stateChangeSaid(now) : {}
+      })
+      return result.changed === false ? stateChangeSaid(old) : result
+    }
+    case 'delete_state_change':
+      stateChange(tool.args.state_change_id)
+      return commit({ type: 'stateChangeRemoved', view: viewId, change: tool.args.state_change_id })
+    case 'add_time_constraint': {
+      const { lifeline_id: lifeline, from, to, text } = tool.args
+      lifelineOpen(lifeline)
+      const before = new Set((interactionOpen().timeConstraints ?? []).map((item) => item.id))
+      const result = await commit({ type: 'timeConstraintAdded', view: viewId, lifeline, from, ...(to !== undefined && { to }), text }, () => {
+        const made = interactionOfView(editor.workspace(), viewId)?.timeConstraints?.find((item) => !before.has(item.id))
+        return made ? constraintSaid(made) : {}
+      })
+      if (result.changed === false) throw new Error('That constraint cannot be added: give a text, and a to that is not before from.')
+      return result
+    }
+    case 'delete_time_constraint': {
+      const id = tool.args.constraint_id
+      if (!interactionOpen().timeConstraints?.some((item) => item.id === id)) throw new Error(`Unknown constraint here: ${id}. read_diagram lists the time_constraints.`)
+      return commit({ type: 'timeConstraintRemoved', view: viewId, constraint: id })
+    }
+    case 'set_timeline': {
+      const { lifeline_id: lifeline, style } = tool.args
+      lifelineOpen(lifeline)
+      await commit({ type: 'timelineStyled', view: viewId, lifeline, style })
+      return { lifeline_id: lifeline, style }
+    }
     case 'set_flow_style':
       flowOpen()
       await commit({ type: 'flowStyleSet', view: viewId, style: tool.args.style })
@@ -610,6 +926,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       }
       // A workspace that has something: the example comes onto this view, beside what is there.
       if (view.flow || view.context !== undefined) throw new Error('An example goes onto a diagram of boxes, not a flow or a System Context view. Open another view.')
+      const drawn = interactionNotation(view)
+      if (drawn !== undefined) throw new Error(`An example goes onto a diagram of boxes: a ${INTERACTION_DIAGRAM[drawn]} draws an interaction, its cards are its lifelines. Open another view.`)
       const before = new Set(Object.keys(view.positions))
       return commit({ type: 'exampleAdded', view: viewId, example: example.id, edition: example.edition }, () => {
         editor.showAdded(before)
@@ -650,14 +968,16 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       }
     }
     case 'import_diagram':
+      // XMI (#37) says what it read and what it left out.
+      if (tool.args.format === 'xmi') return { view_id: viewId, report: await editor.importXmi(tool.args.text, signal) }
       await editor.importDiagram(parseDiagramText(tool.args.format, tool.args.text), signal)
       return { view_id: viewId }
     case 'export_diagram': {
       const { format } = tool.args
       const file_name = fileName(viewTitle(workspace, viewId), format)
-      if (format === 'mermaid' || format === 'd2') {
-        // A flow (J13) as a sequence diagram.
-        return { file_name, format, text: textOf(diagramOfView(workspace, viewId), format, flowSequence(workspace, viewId), deploymentDiagramOfView(workspace, viewId)) }
+      if (isTextFormat(format)) {
+        // A flow (J13) as a sequence diagram; PlantUML for a view in a UML notation (issue #41); XMI a UML model (issue #36).
+        return { file_name, format, text: textOf(diagramOfView(workspace, viewId), format, flowSequence(workspace, viewId), deploymentDiagramOfView(workspace, viewId), stateDiagramOfView(workspace, viewId)) }
       }
       const svg = await svgOf(editor.exportScene())
       if (format === 'svg') return { file_name, format, text: svg }
@@ -774,6 +1094,99 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       if (to === undefined || to < 0 || to > log.length) throw new Error('No history entry at that position.')
       if (to !== cursor && !(await editor.travel(to))) throw new Error('Drillgram could not save the history position.')
       return { position: to, total: log.length }
+    }
+    case 'add_region': {
+      // A region of a composite state (J105): a frame on the view inside it, around its own states.
+      const { box_id: id, box_ids: objects } = tool.args
+      box(id)
+      const inside = findViewInside(workspace, id)
+      const own = (object: string) => model.objects.find((each) => each.id === object)?.parent === id
+      if (!inside || !objects.every(own) || groupable(workspace, inside.id, objects).length !== objects.length) {
+        throw new Error('A region holds states inside the box, on the view inside it: add them there first (open_view with inside_box_id).')
+      }
+      const name = tool.args.name ?? `Region ${(inside.groups?.length ?? 0) + 1}`
+      return commit({ type: 'cardsGrouped', view: inside.id, objects, name }, () => ({
+        ...findViewInside(editor.workspace(), id)?.groups?.find((item) => item.name === name),
+      }))
+    }
+    case 'define_stereotype': {
+      // One change (UML 15/15): the profile, the stereotype with its tags, the metaclasses and the extensions.
+      const { profile, name, extends: extended, tags } = tool.args
+      const result = await commit({ type: 'stereotypeDefined', profile, stereotype: name, extends: extended, ...(tags && { tags: tags as UmlAttribute[] }) })
+      const defined = profilesNow().find((one) => one.name === profile.trim())
+      return { ...result, ...(defined && { profile: { ...defined, stereotypes: undefined }, stereotype: defined.stereotypes.find((one) => one.name === name.trim()) }) }
+    }
+    case 'apply_stereotype': {
+      const { box_id: id, tagged_values: values } = tool.args
+      const old = box(id)
+      if (!old.uml) throw new Error(`Box ${id} is no UML element: give it a metaclass first (edit_box with uml).`)
+      const stereotype = tool.args.stereotype.replace(/^(«|<<)\s*(.*?)\s*(»|>>)$/, '$2')
+      const had = old.uml.stereotypes ?? []
+      const uml: UmlElement = {
+        ...old.uml,
+        stereotypes: had.includes(stereotype) ? had : [...had, stereotype],
+        taggedValues: { ...old.uml.taggedValues, [stereotype]: { ...old.uml.taggedValues?.[stereotype], ...values } },
+      }
+      const result = await commit(editor.editBox(id, old.name, { uml }))
+      const now = editor.workspace()
+      const kept = now.model.objects.find((object) => object.id === id)?.uml
+      return {
+        ...result,
+        box_id: id,
+        stereotypes: kept?.stereotypes ?? [],
+        tagged_values: kept?.taggedValues ?? {},
+        hints: checkWorkspace(now).filter((hint) => PROFILE_HINTS.includes(hint.rule) && hint.element.id === id).map((hint) => hint.message),
+      }
+    }
+    case 'add_constraint': {
+      // An OCL constraint (UML 10/15): a note stuck on the box, its context.
+      const { box_id: id, specification, name } = tool.args
+      visible(id)
+      if (box(id).shape === 'stickyNote') throw new Error('A constraint goes on a box that is no sticky note.')
+      const before = new Set(model.objects.map((object) => object.id))
+      const result = await commit({ type: 'constraintAdded', view: viewId, object: id, specification, ...(name && { name }) }, () => ({
+        changed: true,
+        ...constraintNow(editor.workspace().model.objects.find((object) => !before.has(object.id) && object.uml?.metaclass === 'Constraint')?.id),
+      }))
+      return result
+    }
+    case 'edit_constraint': {
+      const { constraint_id: id, specification, name } = tool.args
+      const old = constraintBox(id)
+      const said = specification ?? old.uml!.specification ?? ''
+      const uml: UmlElement = { ...old.uml!, specification: said }
+      const result = await commit({ type: 'objectEdited', object: id, name: name ?? (specification !== undefined ? constraintName(said) : old.name), details: { uml } })
+      return { ...result, ...constraintNow(id) }
+    }
+    case 'delete_constraint':
+      constraintBox(tool.args.constraint_id)
+      return commit({ type: 'objectsRemoved', objects: [tool.args.constraint_id] })
+    case 'check_constraints': {
+      const wanted = tool.args.constraint_id
+      if (wanted !== undefined) constraintBox(wanted)
+      const now = editor.workspace()
+      const named = (box: string) => now.model.objects.find((object) => object.id === box)?.name ?? box
+      return {
+        constraints: checkConstraints(now)
+          .filter((check) => wanted === undefined || check.id === wanted)
+          .map((check) => ({
+            id: check.id,
+            name: check.name,
+            specification: check.specification,
+            ...(check.context && { context: { ...(check.context.id !== undefined && { box_id: check.context.id }), name: check.context.name, level: check.context.level } }),
+            ...(check.problem && { problem: check.problem }),
+            results: check.results.map((result) => ({
+              box_id: result.element,
+              name: named(result.element),
+              clause: result.clause,
+              ...(result.name !== undefined && { invariant: result.name }),
+              ...(result.derivation && { derives: result.derivation.property }),
+              outcome: result.outcome,
+              ...(result.reason !== undefined && { reason: result.reason }),
+              ...(result.derivation?.said !== undefined && { said: result.derivation.said, derived: result.derivation.value }),
+            })),
+          })),
+      }
     }
     default:
       throw new Error('This tab does not support that tool. Reload Drillgram and start sharing again.')

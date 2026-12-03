@@ -17,11 +17,15 @@ describe('the UML rows of a box\'s form (J89)', () => {
     const form = umlFormOf(ORDER)
     expect(form).toEqual({
       metaclass: 'Class',
+      kind: '',
       isAbstract: true,
       stereotypes: 'entity',
       attributes: ['{static} -id: UUID'],
       operations: ['{abstract} +place(): Boolean'],
       literals: [],
+      // An object's class and slots (J110): none for a class.
+      classifier: '',
+      slots: [],
     })
     expect(umlOfForm(form, ORDER)).toEqual({ ...ORDER, literals: [] })
   })
@@ -54,6 +58,12 @@ describe('the UML rows of a box\'s form (J89)', () => {
       ['Interface', 'box', 'Interface'],
       ['Enumeration', 'box', 'Enumeration'],
       ['Data Type', 'box', 'DataType'],
+      // A use case diagram's (UML 3/15).
+      ['Actor', 'person', 'Actor'],
+      ['Use Case', 'box', 'UseCase'],
+      // The package and the object of the package and object diagrams (J110).
+      ['Package', 'box', 'Package'],
+      ['Object', 'box', 'InstanceSpecification'],
     ])
   })
 })
@@ -74,6 +84,17 @@ describe('the UML kind of a connection in its form (J89)', () => {
     expect(umlOfKind('Association', endsFormOf(atTarget), atTarget)).toEqual({ metaclass: 'Association', source: {}, target: { navigable: true } })
     expect(umlOfKind('Generalization', ends)?.metaclass).toBe('Generalization')
     expect(umlOfKind('', ends)).toBeUndefined()
+  })
+
+  it('holds whether each end is navigable, and saves it with the ends (issue #41)', () => {
+    const before: UmlConnection = { metaclass: 'Association', source: { multiplicity: '1', navigable: true }, target: { role: 'orders' } }
+    const form = endsFormOf(before)
+    expect([form.sourceNavigable, form.targetNavigable]).toEqual(['yes', ''])
+    form.sourceNavigable = 'no'
+    form.targetNavigable = 'yes'
+    expect(umlOfKind('Association', form, before)).toEqual({ metaclass: 'Association', source: { multiplicity: '1', navigable: false }, target: { role: 'orders', navigable: true } })
+    form.sourceNavigable = ''
+    expect(umlOfKind('Association', form, before)?.source).toEqual({ multiplicity: '1' })
   })
 })
 

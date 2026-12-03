@@ -3,23 +3,39 @@ import { notWhatWasChosen, parseDiagramText } from '../pastedKind'
 
 describe('a pasted text that is not what was chosen', () => {
   it('is said to be the Mermaid diagram it is, whatever format was chosen', () => {
-    const sequence = '\n%% a comment\nsequenceDiagram\n A->>B: hi'
+    const gantt = '\n%% a comment\ngantt\n title A plan'
     for (const format of ['d2', 'mermaid'] as const) {
-      expect(notWhatWasChosen(format, sequence)).toMatch(/^This is a Mermaid sequence diagram\. .* a sequence diagram is not read yet\.$/)
+      expect(notWhatWasChosen(format, gantt)).toMatch(/^This is a Mermaid Gantt chart\. .* a Gantt chart is not read yet\.$/)
     }
-    expect(notWhatWasChosen('mermaid', '```mermaid\nstateDiagram-v2\n [*] --> Open\n```')).toContain('Mermaid state diagram')
   })
 
-  it('leaves a flowchart and a class diagram alone: those are read', () => {
+  it('leaves a flowchart, a class diagram and a state diagram alone: those are read', () => {
+    expect(notWhatWasChosen('mermaid', '```mermaid\nstateDiagram-v2\n [*] --> Open\n```')).toBeUndefined()
+    expect(notWhatWasChosen('d2', 'stateDiagram\n [*] --> Open')).toBeUndefined()
     expect(notWhatWasChosen('d2', 'flowchart RL\n  a --> b')).toBeUndefined()
     expect(notWhatWasChosen('mermaid', 'graph TD;\n A-->B')).toBeUndefined()
     expect(notWhatWasChosen('mermaid', '```mermaid\nclassDiagram\n A <|-- B\n```')).toBeUndefined()
+  })
+
+  it('reads a sequence diagram as one, from either choice and out of a Markdown fence (J107)', () => {
+    for (const format of ['mermaid', 'd2'] as const) {
+      expect(notWhatWasChosen(format, '\n%% a comment\nsequenceDiagram\n A->>B: hi')).toBeUndefined()
+      const diagram = parseDiagramText(format, '```mermaid\nsequenceDiagram\n  A->>B: hi\n```')
+      expect(diagram).toMatchObject({ notation: 'umlSequence', interaction: { lifelines: [{ object: 'A' }, { object: 'B' }], fragments: [{ kind: 'sync', from: 'A', to: 'B', text: 'hi' }] } })
+    }
   })
 
   it('reads a class diagram as one, from either choice and out of a Markdown fence (J89)', () => {
     for (const format of ['mermaid', 'd2'] as const) {
       const diagram = parseDiagramText(format, '```mermaid\nclassDiagram\n  B --|> A\n```')
       expect(diagram).toMatchObject({ notation: 'umlClass', relationships: [{ from: 'B', to: 'A', uml: { metaclass: 'Generalization' } }] })
+    }
+  })
+
+  it('reads a state diagram as one, from either choice and out of a Markdown fence (J105)', () => {
+    for (const format of ['mermaid', 'd2'] as const) {
+      const diagram = parseDiagramText(format, '```mermaid\nstateDiagram-v2\n  Open --> Open : tick [ready]\n```')
+      expect(diagram).toMatchObject({ notation: 'umlState', relationships: [{ from: 'Open', to: 'Open', uml: { metaclass: 'Transition', trigger: 'tick', guard: 'ready' } }] })
     }
   })
 

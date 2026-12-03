@@ -28,7 +28,7 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
   context, decision, consequences, a status such as "Superseded by ADR-002") next to the boxes
   they are about; a badge on each card counts them. Kept in the history like any change, and
   exported as one Markdown document.
-- **Import and export**: SVG, PNG, Mermaid and D2 out; Mermaid (C4 and flowcharts), D2 and
+- **Import and export**: SVG, PNG, Mermaid and D2 out, UML as PlantUML and XMI 2.5.1; Mermaid (C4 and flowcharts), D2 and
   Docker Compose in.
 - **A landscape from the teams' workspaces**: each team keeps its own workspace, and "Gather
   from workspaces" brings their people and software systems onto one Overview as linked boxes,

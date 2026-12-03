@@ -1,10 +1,10 @@
-import { CARD, STICKY_NOTE, printAttribute, printOperation } from '@drillgram/model'
+import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, vertexSize } from '@drillgram/model'
 import type { BoxShape, ElementKind, Size, TableColumn, UmlElement } from '@drillgram/model'
 import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
 import { cardType } from './kinds'
 import { boxShape } from './shapes'
-import { umlKeywords } from './umlForm'
+import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
 
 /** A card grows with its text up to this height, in canvas pixels; longer text scrolls inside it. */
 export const MAX_CARD_HEIGHT = 480
@@ -28,6 +28,12 @@ export interface CardText {
 }
 
 /**
+ * The size of a card that is a UML sign alone: a pseudostate or a final state (J105, which has its
+ * outline as its shape), a control node of an activity without an outline of its own (J106).
+ */
+const signSize = (card: CardText): Size | undefined => vertexSize(card.uml) ?? (card.shape ? undefined : controlNodeSize(card.uml))
+
+/**
  * The size a card needs to show all of its text: `CARD` for a card without a description or with
  * a short one, taller for more Markdown, never wider. It is measured in the page, with the
  * classes of the card itself (ObjectNode.vue): keep the two in step. Where nothing can be
@@ -36,6 +42,10 @@ export interface CardText {
 export function cardRoom(card: CardText): Size {
   // A sticky note keeps its size; longer text scrolls in it (J69).
   if (card.shape === 'stickyNote') return STICKY_NOTE
+  // A pseudostate or a final state (J105) and a control node of an activity (J106) are their sign,
+  // small, their name not shown.
+  const sign = signSize(card)
+  if (sign) return sign
   if (typeof document === 'undefined') return CARD
   if (card.shape !== 'table' && !isUml(card) && !card.description) return CARD
   const probe = probeFor(card, CARD)
@@ -51,7 +61,7 @@ export function cardRoom(card: CardText): Size {
  * at most: longer text scrolls). A sticky note's text scrolls in it, so a note fits any size.
  */
 export function cardFits(card: CardText, size: Size): boolean {
-  if (card.shape === 'stickyNote' || typeof document === 'undefined') return true
+  if (card.shape === 'stickyNote' || signSize(card) || typeof document === 'undefined') return true
   const probe = probeFor(card, size)
   document.body.append(probe.box)
   const cut = (part: HTMLElement | undefined) =>
@@ -75,8 +85,11 @@ interface Probe {
   type?: HTMLElement
 }
 
-/** Whether a card is drawn as a UML classifier: it has UML data and no outline of its own. */
-const isUml = (card: CardText): card is CardText & { uml: UmlElement } => card.uml !== undefined && !card.shape
+/**
+ * Whether a card is drawn as a UML classifier: a classifier with no outline of its own, and no
+ * person that is an actor; or as an object (J110), which is laid out as one.
+ */
+const isUml = (card: CardText): card is CardText & { uml: UmlElement } => drawnAsClassifier(card) || drawnAsObject(card)
 
 function probeFor(card: CardText, size: Size): Probe {
   if (card.shape === 'table') return tableProbe(card, size)
@@ -210,7 +223,9 @@ function umlProbe(card: CardText & { uml: UmlElement }, size: Size): Probe {
   if (keywords.length > 0) body.append(el('p', 'card-uml-keywords', keywords.map((keyword) => `«${keyword}»`).join(' ')))
   const nameRow = el('div', 'card-name-row relative w-full shrink-0')
   if (code) nameRow.append(el('span', 'code-badge', 'C'))
-  const name = el('strong', 'card-name line-clamp-2 block text-[15px] leading-tight font-semibold', card.name)
+  // An object (J110) is titled `name : Class`, and has its slots for its one compartment.
+  const object = isInstance(card.uml.metaclass)
+  const name = el('strong', 'card-name line-clamp-2 block text-[15px] leading-tight font-semibold', object ? instanceTitle(card) : card.name)
   nameRow.append(name)
   body.append(nameRow)
   const compartment = (rows: string[]) => {
@@ -219,9 +234,14 @@ function umlProbe(card: CardText & { uml: UmlElement }, size: Size): Probe {
     body.append(list)
   }
   const { uml } = card
-  if (uml.metaclass === 'Enumeration' || uml.literals?.length) compartment(uml.literals ?? [])
-  compartment((uml.attributes ?? []).map((attribute) => printAttribute(attribute, { marks: false })))
-  compartment((uml.operations ?? []).map((operation) => printOperation(operation, { marks: false })))
+  if (object) compartment((uml.slots ?? []).map(printSlot))
+  else {
+    if (uml.metaclass === 'Enumeration' || uml.literals?.length) compartment(uml.literals ?? [])
+    compartment((uml.attributes ?? []).map((attribute) => printAttribute(attribute, { marks: false })))
+    compartment((uml.operations ?? []).map((operation) => printOperation(operation, { marks: false })))
+  }
+  // The tagged values of its stereotypes (UML 15/15), when it has any: of an object too.
+  if (taggedValueRows(uml).length > 0) compartment(taggedValueRows(uml))
   if (card.description?.trim()) {
     const text = el('div', `card-text w-full text-[11px] leading-snug${code ? ' is-code' : ''}`)
     text.innerHTML = renderMarkdown(card.description)

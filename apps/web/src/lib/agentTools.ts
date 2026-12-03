@@ -14,12 +14,19 @@ import {
   MAX_INSTANCES,
   MAX_KEY_MEANING,
   PARAMETER_DIRECTIONS,
+  PSEUDOSTATE_KINDS,
+  IMPORT_VISIBILITIES,
   UML_AGGREGATIONS,
-  UML_CLASSIFIERS,
-  UML_RELATIONSHIPS,
+  UML_CONNECTION_METACLASSES,
+  UML_METACLASSES,
   UML_VISIBILITIES,
   VIEW_NOTATIONS,
   FLOW_STYLES,
+  INTERACTION_OPERATORS,
+  INTERACTION_ID,
+  MESSAGE_KINDS,
+  CONNECTOR_KINDS,
+  TIMELINE_STYLES,
 } from '@drillgram/model'
 import { z } from 'zod'
 
@@ -53,9 +60,13 @@ const decisionStatus = z.enum(['proposed', 'accepted', 'deprecated'])
 const about = { box_ids: ids.optional(), relationship_ids: ids.optional() }
 /** A step's number in its flow: 1 is the first. */
 const stepNumber = z.number().int().min(1).max(10_000)
+/** A time on a timing diagram's axis (J115): 0 or more, in the diagram's own unit. */
+const time = z.number().min(0).max(1_000_000_000)
 /** UML (J89): what a box or a relationship is in UML, as the workspace keeps it (read_diagram returns the same). */
 const umlText = z.string().trim().min(1).max(200)
 const multiplicity = z.string().trim().min(1).max(40)
+/** An interaction of the workspace by its id (J116), as create_interaction gives it. */
+const interactionId = z.string().trim().regex(INTERACTION_ID).max(200)
 const visibility = z.enum(UML_VISIBILITIES)
 const umlAttribute = z.object({
   name: umlText, type: umlText.optional(), visibility: visibility.optional(), multiplicity: multiplicity.optional(),
@@ -70,20 +81,63 @@ const umlOperation = z.object({
   isStatic: z.boolean().optional(), isAbstract: z.boolean().optional(), isQuery: z.boolean().optional(),
 })
 const umlBox = z.object({
-  metaclass: z.enum(UML_CLASSIFIERS),
+  metaclass: z.enum(UML_METACLASSES),
+  kind: z.enum(PSEUDOSTATE_KINDS).optional().describe('The kind of a Pseudostate (UML state machine), which needs one; a FinalState is no pseudostate.'),
   visibility: visibility.optional(),
   isAbstract: z.boolean().optional(),
   stereotypes: z.array(umlText).max(20).optional(),
   attributes: z.array(umlAttribute).max(100).optional(),
   operations: z.array(umlOperation).max(100).optional(),
   literals: z.array(umlText).max(200).optional(),
-}).describe('What the box is in UML: a classifier of a class diagram with its compartments. Independent of kind.')
+  classifier: umlText.optional().describe('Of an InstanceSpecification (an object): the name of the class it is an instance of; drawn "name : Class".'),
+  slots: z.array(z.object({
+    feature: umlText.describe('The attribute of the object\'s class it fills.'),
+    value: umlText.optional().describe('Its value as written: 42, "Ann", true, null.'),
+  })).max(100).optional().describe('Of an InstanceSpecification: its slots, each an attribute of its class filled in.'),
+  taggedValues: z.record(umlText, z.record(umlText, umlText)).optional()
+    .describe('The values of the tags of its stereotypes, by stereotype and tag: {"Entity": {"table": "orders"}}. Kept for the stereotypes it has.'),
+  applied: z.boolean().optional().describe('A Profile only: applied to the workspace, its stereotypes offered on every box.'),
+  type: umlText.optional().describe('Of a Port or a Property (a part): the classifier it is typed by, by name. An object\'s class is its classifier, not a type.'),
+  multiplicity: multiplicity.optional().describe('Of a Port or a Property: how many, e.g. 2 or 0..*.'),
+  provided: z.array(umlText).max(50).optional().describe('Interfaces a Component, Class or Port provides, by name: drawn as lollipops.'),
+  required: z.array(umlText).max(50).optional().describe('Interfaces a Component, Class or Port requires, by name: drawn as sockets.'),
+  interaction: interactionId.optional().describe('Of an InteractionUse or an Interaction (a node of an interaction overview): the interaction it stands for, by the '
+    + 'interaction_id read_diagram gives a sequence diagram. Omitted: a new one is made the first time open_view opens the node.'),
+}).refine((uml) => (uml.metaclass === 'Pseudostate') === (uml.kind !== undefined), 'A Pseudostate needs its kind, and only a Pseudostate has one.')
+  .describe('What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is '
+    + 'person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate '
+    + 'and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, '
+    + 'ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign '
+    + 'alone, small), or a Component (with UML\'s icon; opens into its composite structure), a Property (a part, drawn name : Type [multiplicity]) '
+    + 'or a Port (add one with add_port). A deployment diagram\'s Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they '
+    + 'open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». '
+    + 'A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. '
+    + 'A profile diagram: a Profile (a package of stereotypes, drawn as a folder, opens onto its profile diagram), a Stereotype in it '
+    + '(its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. An interaction overview '
+    + '(umlInteractionOverview): an InteractionUse (a frame with ref) or an Interaction (inline: a frame with sd and its messages) '
+    + 'names an interaction and opens (open_view inside_box_id) onto its sequence diagram, joined by the control nodes and flows of an activity. Independent of kind.')
 const umlEnd = z.object({
   multiplicity: multiplicity.optional(), role: umlText.optional(), navigable: z.boolean().optional(), aggregation: z.enum(UML_AGGREGATIONS).optional(),
 }).describe('An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole).')
 const umlRelationship = z.object({
-  metaclass: z.enum(UML_RELATIONSHIPS), source: umlEnd.optional(), target: umlEnd.optional(),
-}).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box.')
+  metaclass: z.enum(UML_CONNECTION_METACLASSES), source: umlEnd.optional(), target: umlEnd.optional(), extensionPoint: umlText.optional(),
+  trigger: umlText.optional(), guard: umlText.optional().describe('The guard of a transition or a flow, without brackets: drawn [paid].'),
+  effect: umlText.optional(),
+  interrupting: z.boolean().optional().describe('A flow that leaves an interruptible region and stops it: drawn with a lightning.'),
+  visibility: z.enum(IMPORT_VISIBILITIES).optional().describe('Of a PackageImport: private is an «access», public (the default) an «import».'),
+  association: umlText.optional().describe('Of a Link between two objects: the name (label) of the association it is an instance of.'),
+  kind: z.enum(CONNECTOR_KINDS).optional().describe('Of a Connector: assembly (from the part or port that requires an interface to the one that provides it: '
+    + 'a ball and socket) or delegation (from a port of the box outside to the part or port inside that does the work: «delegate»); a plain connector without.'),
+}).describe('What the relationship is in UML. Generalization and Realization point from the specific to the general box. '
+  + 'Include points from the base use case to the included one, Extend from the extension to the extended use case, '
+  + 'optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an '
+  + 'effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its '
+  + 'label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Connector joins parts and '
+  + 'ports of a composite structure, with ends and its kind. A Manifestation (from an artifact to '
+  + 'what it manifests, e.g. a component) and a Deployment (from an artifact to its node) are dashed with «manifest» and «deploy»; a '
+  + 'CommunicationPath between nodes and a Link between objects have ends as an association. A PackageImport («import», «access» when '
+  + 'private) and a PackageMerge («merge») point from the importing package. An Extension runs from a Stereotype to a Metaclass it '
+  + 'extends; a ProfileApplication («apply») from a box to a Profile applies it there. Each keeps only what its metaclass has.')
 /** An example of the catalogue (J90), by its id. */
 const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
 const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
@@ -127,14 +181,15 @@ export const agentTools = {
     + 'is omitted: one row per box with the number of relationships from it to each column box (same order as columns), '
     + 'parts\' relationships included, and the relationship IDs behind each count by column box ID.',
     z.object({ inside_box_id: id.optional() }), 'read'),
-  open_view: tool('Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID.',
+  open_view: tool('Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID. A node of an '
+    + 'interaction overview (InteractionUse, Interaction) opens onto the sequence diagram of its interaction, made the first time.',
     z.object({ view_id: id.optional(), inside_box_id: id.optional() }).refine(
       (args) => Boolean(args.view_id) !== Boolean(args.inside_box_id), 'Supply either a view ID or a box ID.',
     ), 'navigate'),
   add_box: tool('Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode '
     + '(C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on. '
     + 'A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box '
-    + 'deploys an existing container or software system on the view inside it.',
+    + 'deploys an existing container, software system or UML artifact on the view inside it.',
     z.object({ name, kind: z.enum(ELEMENT_KINDS).default('box'), ...details, at: position.optional() }), 'add'),
   edit_box: tool('Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field; '
     + 'uml replaces what it is in UML as a whole, null makes it nothing in UML.',
@@ -150,6 +205,12 @@ export const agentTools = {
     z.object({ note_id: id, box_id: id })),
   detach_note: tool('Take a sticky note off the box it is stuck on; it moves to the nearest free place if it lies over a card.',
     z.object({ note_id: id })),
+  add_port: tool('Add a UML port to a visible box: a small square box inside it, stuck on its border on this view (it moves '
+    + 'with the box), at the point of the border nearest to at, else at the next step clockwise from the middle of the right side. '
+    + 'uml: its type and multiplicity and the interfaces it provides and requires. Connect ports with add_relationship (uml Connector).',
+    z.object({ box_id: id, name, at: position.optional(), uml: z.object({
+      type: umlText.optional(), multiplicity: multiplicity.optional(), provided: z.array(umlText).max(50).optional(), required: z.array(umlText).max(50).optional(),
+    }).optional() }), 'add'),
   tag_box: tool('Tag a box with a tag of a group, both by name (e.g. group Ownership, tag Team A); a group or tag that '
     + 'does not exist yet is created. A box has at most one tag per group: the tag replaces its tag of that group. '
     + 'Readers can focus on, hide, or look through a group of tags as a perspective in the editor.',
@@ -175,8 +236,8 @@ export const agentTools = {
     + 'A box whose last card this is on the views of its scope is deleted. On a first view use delete_boxes; '
     + 'but on the view inside a deployment node, boxes deployed there come off as that one instance, and stay elsewhere.',
     z.object({ box_ids: ids })),
-  place_box: tool('Put an existing box on the visible view without duplicating it. Inside a deployment node a container or '
-    + 'software system is deployed there: one more instance, its other deployments stay (one deployment view per environment).',
+  place_box: tool('Put an existing box on the visible view without duplicating it. Inside a deployment node a container, '
+    + 'software system or UML artifact is deployed there: one more instance, its other deployments stay (one deployment view per environment).',
     z.object({ box_id: id, at: position.optional() }), 'add'),
   duplicate_boxes: tool('Copy boxes on the current view, keeping their details but excluding their contents and relationships.',
     z.object({ box_ids: ids }), 'add'),
@@ -187,8 +248,8 @@ export const agentTools = {
     z.object({ query: name, limit: z.number().int().min(1).max(50).default(20) }), 'read'),
   set_box_icons: tool('Set the icon on a box using a name from search_icons. An empty list clears it.',
     z.object({ box_id: id, icons: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(200)).max(MAX_ICONS) })),
-  add_relationship: tool('Connect two boxes shown on the current view. The relationship goes from the first box to the second. '
-    + 'With uml it is a UML relationship, drawn with UML\'s ends.',
+  add_relationship: tool('Connect two boxes shown on the current view. The relationship goes from the first box to the second; '
+    + 'from a box to itself it loops back to it (a self-transition). With uml it is a UML relationship, drawn with UML\'s ends.',
     z.object({ from: id, to: id, label: short.optional(), technology: short.optional(), uml: umlRelationship.optional() }), 'add'),
   edit_relationship: tool('Change a relationship label or technology. Omit a field to keep it; pass empty text to clear it. '
     + 'uml replaces what it is in UML as a whole, null makes it no UML relationship.',
@@ -200,7 +261,8 @@ export const agentTools = {
   delete_relationships: tool('Delete relationships by ID from all views. The change can be undone.',
     z.object({ relationship_ids: ids })),
   group_boxes: tool('Put boxes in a frame on the visible view. A matching name adds the boxes to that frame. A style draws '
-    + 'the frame as AWS, Google Cloud, Azure or Kubernetes draw it; without a name the frame takes its style\'s. Boxes that '
+    + 'the frame as AWS, Google Cloud, Azure or Kubernetes draw it, or as a partition of a UML activity (umlPartition, a swimlane: "Arrange" puts '
+    + 'the lanes side by side) or interruptible region (umlInterruptibleRegion); without a name the frame takes its style\'s. Boxes that '
     + 'make up whole frames put those frames, with the frames in them, inside the new one. A color goes over the style\'s '
     + 'on its line, name and fill; opacity is how strongly it fills the frame, 0 to 100 (10 when only a color is given).',
     z.object({
@@ -231,10 +293,15 @@ export const agentTools = {
   create_view: tool('Add and open a view of the current scope, named name. Copy the current cards and layout when copy is true. '
     + 'For a dynamic diagram use create_flow. With context_of instead of name: open the C4 System Context view of a box that '
     + 'stands on the Overview (made the first time, one per box), an added view of the Overview that fills itself with the box '
-    + 'and every person and box directly connected to it or to its parts, and stays in sync.',
-    z.object({ name: name.optional(), copy: z.boolean().default(false), context_of: id.optional() }).refine(
+    + 'and every person and box directly connected to it or to its parts, and stays in sync. With interaction_id and a name: a UML '
+    + 'communication diagram of that interaction (the interaction_id a sequence diagram reports), beside a view that shows it: its lifelines '
+    + 'as boxes, a line per pair listing their messages numbered by nesting (1, 1.1, 2). The interaction is shared: a message added, changed or '
+    + 'deleted on either view (add_message, ...) is on both. With interaction_id and notation umlTiming: a UML timing diagram of it instead, its '
+    + 'lifelines as bands along a time axis (add_state_change, add_time_constraint, set_timeline; add_message with at).',
+    z.object({ name: name.optional(), copy: z.boolean().default(false), context_of: id.optional(), interaction_id: id.optional(), notation: z.enum(['umlCommunication', 'umlTiming']).optional() }).refine(
       (args) => (args.name === undefined) !== (args.context_of === undefined), 'Supply either a name or context_of.',
-    ), 'add'),
+    ).refine((args) => args.interaction_id === undefined || args.context_of === undefined, 'Supply interaction_id with a name, not with context_of.')
+      .refine((args) => args.notation === undefined || args.interaction_id !== undefined, 'Supply notation with interaction_id.'), 'add'),
   create_flow: tool('Add and open a flow: a C4 dynamic diagram, a view that tells a feature or use case as numbered steps '
     + 'along existing relationships. It belongs to the current scope, or to the inside of the box inside_box_id.',
     z.object({ name, inside_box_id: id.optional() }), 'add'),
@@ -260,8 +327,80 @@ export const agentTools = {
     + 'collaboration (numbered lines between the boxes) or sequence (the boxes side by side with a lifeline each, the steps '
     + 'top to bottom, replies dashed).',
     z.object({ style: z.enum(FLOW_STYLES) })),
-  set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes '
-    + 'offered first and the dialect export_diagram writes (Mermaid: a classDiagram), and never limits what the view holds.',
+  create_interaction: tool('Add and open a UML sequence diagram: a view whose boxes are lifelines, side by side, with messages between them '
+    + 'top to bottom and combined fragments around them. It belongs to the current scope, or to the inside of the box inside_box_id. '
+    + 'lifeline_box_ids come onto it as its first lifelines, in that order; any box added to it later (add_box, place_box) is one too. '
+    + 'It answers with its interaction_id: create_view draws the same interaction as a communication diagram.',
+    z.object({ name, inside_box_id: id.optional(), lifeline_box_ids: ids.optional() }), 'add'),
+  add_message: tool('Add a message to the visible sequence diagram (or communication diagram of one), from the lifeline of one box to another '
+    + '(or to itself). kind: sync '
+    + '(a call; its sender waits), async, reply, create (makes its receiver, whose head then stands at this row) or destroy (its receiver '
+    + 'ends). Boxes that are no lifeline yet become ones. operation: the name of an operation of the receiver\'s UML class it calls. '
+    + 'relationship_id: a relationship of the model it goes along. position: the row it gets, 1 first; or fragment_id and operand '
+    + '(1 first) to add it at the end of that operand; the last row when omitted. Activations follow from the messages. at: when it '
+    + 'is sent on a timing diagram\'s time axis (one without stands at its row number there).',
+    z.object({
+      from: id, to: id, kind: z.enum(MESSAGE_KINDS), text: stepText, operation: umlText.optional(), relationship_id: id.optional(),
+      position: stepNumber.optional(), fragment_id: id.optional(), operand: stepNumber.optional(), at: time.optional(),
+    }).refine((args) => args.operand === undefined || args.fragment_id !== undefined, 'Supply operand with fragment_id.'), 'add'),
+  edit_message: tool('Change a message of the visible sequence diagram by its ID: its kind, ends, text, operation or relationship, or the '
+    + 'time it is sent at on a timing diagram (at). Omit a field to keep it; an empty operation or relationship_id takes it away.',
+    z.object({
+      message_id: id, kind: z.enum(MESSAGE_KINDS).optional(), from: id.optional(), to: id.optional(), text: stepText.optional(),
+      operation: z.string().trim().max(200).optional(), relationship_id: z.string().trim().max(500).optional(), at: time.optional(),
+    })),
+  move_message: tool('Put a message of the visible sequence diagram at another row, 1 first. It takes the place of the message there '
+    + 'and joins the operand that one is in.',
+    z.object({ message_id: id, position: stepNumber })),
+  delete_message: tool('Delete a message of the visible sequence diagram. A fragment it was in stays. The change can be undone.',
+    z.object({ message_id: id })),
+  add_fragment: tool('Put a combined fragment around messages of the visible sequence diagram: alt (one operand happens, by its guard), '
+    + 'opt, loop, par, break, critical; each operand its guard and its message_ids, which leave where they were. The fragment stands '
+    + 'where the first of them stood. ref: an interaction use naming another interaction in text, without operands, over the '
+    + 'lifelines in covers (all when omitted), added last; with interaction_id it names that interaction of the workspace, and '
+    + 'opens onto its sequence diagram in the editor.',
+    z.object({
+      operator: z.enum(INTERACTION_OPERATORS),
+      operands: z.array(z.object({ guard: short.optional(), message_ids: z.array(id).max(1_000) })).max(50).default([]),
+      text: short.optional(), covers: ids.optional(), interaction_id: interactionId.optional(),
+    }).refine((args) => (args.operator === 'ref') === (args.operands.length === 0), 'A ref has text and no operands; every other operator has operands.')
+      .refine((args) => args.operator !== 'ref' || Boolean(args.text), 'A ref names the interaction it refers to in text.'), 'add'),
+  edit_fragment: tool('Change a combined fragment of the visible sequence diagram by its ID: its operator (not to or from ref), the guard '
+    + 'of each operand in order (an empty one takes it away), the text of a ref, the lifelines it covers, the interaction_id a ref '
+    + 'names (empty takes it away). Omit a field to keep it.',
+    z.object({
+      fragment_id: id, operator: z.enum(INTERACTION_OPERATORS).optional(), guards: z.array(z.string().trim().max(200)).max(50).optional(), text: short.optional(), covers: ids.optional(),
+      interaction_id: z.union([interactionId, z.literal('')]).optional(),
+    })),
+  delete_fragment: tool('Delete a combined fragment of the visible sequence diagram: its messages stay where they were. The change can be undone.',
+    z.object({ fragment_id: id })),
+  add_state_change: tool('On the visible view of an interaction (a timing diagram: create_view with interaction_id and notation umlTiming): '
+    + 'from the time at on, the lifeline of the box lifeline_id is in state. A lifeline has one state change at a time: one at the time of '
+    + 'another changes that one\'s state. Times are numbers, 0 or more, in the diagram\'s own unit; the state changes of an interaction are '
+    + 'kept in the order of time, on every view of it.',
+    z.object({ lifeline_id: id, at: time, state: name }), 'add'),
+  edit_state_change: tool('Move a state change of the visible interaction to another time (at), or give it another state. Omit a field '
+    + 'to keep it. Refused onto the time of another state change of its lifeline.',
+    z.object({ state_change_id: id, at: time.optional(), state: name.optional() })),
+  delete_state_change: tool('Delete a state change of the visible interaction. The change can be undone.',
+    z.object({ state_change_id: id })),
+  add_time_constraint: tool('On the visible view of an interaction (a timing diagram): a duration constraint over the lifeline of the box '
+    + 'lifeline_id from the time from to the time to, or a time constraint at from when to is omitted. text is written in braces as UML '
+    + 'writes it: {t..t+3}.',
+    z.object({ lifeline_id: id, from: time, to: time.optional(), text: name }).refine((args) => args.to === undefined || args.to >= args.from, 'to is not before from.'), 'add'),
+  delete_time_constraint: tool('Delete a duration or time constraint of the visible interaction. The change can be undone.',
+    z.object({ constraint_id: id })),
+  set_timeline: tool('On a timing diagram: draw the band of the lifeline of the box lifeline_id as a state line (state: a level for each '
+    + 'state, the line on the level of the state it is in) or as a value lifeline (value: its value written between two crossings).',
+    z.object({ lifeline_id: id, style: z.enum(TIMELINE_STYLES) })),
+  set_view_notation: tool('Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: '
+    + 'its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), '
+    + 'umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its '
+    + 'parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their '
+    + 'imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: '
+    + 'stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes '
+    + 'are interaction uses and inline interactions) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
+    + 'writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
     z.object({ view_id: id, name })),
@@ -271,11 +410,13 @@ export const agentTools = {
     z.object({ box_ids: ids.optional() })),
   load_example: tool(`Load an example of the catalogue as one undoable edit: a whole set of diagrams to build on. An empty workspace it fills; else its boxes come onto the visible diagram, to the right of what is there, and its other views come along. The examples: ${exampleList}. Without one, the C4 bookshop.`,
     z.object({ example: exampleId.optional() }), 'add'),
-  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, D2 text or a Docker Compose file into the visible diagram '
+  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, D2 text, a Docker Compose file or XMI into the visible diagram '
     + 'as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), '
     + 'depends_on and links are relationships "Depends on"; on the Overview they go in a new software system named after the project, '
-    + 'in an open software system they become its containers.',
-    z.object({ format: z.enum(['mermaid', 'd2', 'compose']), text: z.string().min(1).max(200_000) }), 'add'),
+    + 'in an open software system they become its containers. xmi: a UML model in XMI 2.1 or 2.5 (Drillgram\'s own export comes back without loss; '
+    + 'Enterprise Architect, MagicDraw/Cameo and Papyrus as far as Drillgram has their elements), laid out as in the file when it has a layout (UMLDI), '
+    + 'else arranged; an open sequence diagram takes the file\'s first interaction. Answers with report: what was read and what was skipped.',
+    z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi']), text: z.string().min(1).max(2_000_000) }), 'add'),
   gather_workspaces: tool('Gather a landscape (C4 system landscape) from other workspaces the user can open, by name or ID: the people and '
     + 'software systems on each Overview and the relationships between them come onto this Overview as boxes linked to their source, as one '
     + 'undoable edit. A box with the same kind and name in two sources, or already here, is one box. Their name and description stay the source\'s.',
@@ -286,8 +427,16 @@ export const agentTools = {
     + 'containers with an image-like technology that the file lacks (extra), and containers whose technology differs from the file (differing). '
     + 'Fix them with add_box (kind container) or edit_box.',
     z.object({ box_id: id, text: z.string().min(1).max(200_000) }), 'read'),
-  export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image.',
-    z.object({ format: z.enum(['mermaid', 'd2', 'svg', 'png']) }), 'read'),
+  export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
+    + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, '
+    + 'umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity '
+    + 'diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies, '
+    + 'umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, '
+    + 'umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). '
+    + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
+    + 'A communication diagram as PlantUML boxes with numbered links. A timing diagram as PlantUML\'s timing diagram. '
+    + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.',
+    z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
     + 'thread on a box names it (box_id); a resolved one says who resolved it.', z.object({}), 'read'),
   add_comment: tool('Comment on the visible view, as Agent: on a box (box_id; the pin goes where the box goes) or at a point '
@@ -324,9 +473,11 @@ export const agentTools = {
     + 'new decision first with add_decision.', z.object({ number: decisionNumber, by: decisionNumber })),
   delete_decision: tool('Delete a decision. The change can be undone. Usually a decision is deprecated or superseded instead.',
     z.object({ number: decisionNumber })),
-  check_diagram: tool('Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4 '
-    + 'today: labels and technologies, descriptions, where nodes stand, what holds containers and components, what is '
-    + 'directly connected). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
+  check_diagram: tool('Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4: '
+    + 'labels and technologies, descriptions, where nodes stand, what holds containers and components, what is '
+    + 'directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, '
+    + 'abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their '
+    + 'subject, actors with no association with a use case, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
     + 'relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say '
     + 'with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.',
     z.object({ view_id: id.optional() }), 'read'),
@@ -340,6 +491,36 @@ export const agentTools = {
       ({ action, position }) => action === 'go_to' ? position !== undefined : position === undefined,
       'Supply a position only for go_to.',
     )),
+  add_region: tool('Add a region to a composite state of a UML state machine: a frame, named name, on the view inside the box box_id '
+    + 'around states inside that box (box_ids; add them there first, open_view with inside_box_id). The regions of a state run at the same time.',
+    z.object({ box_id: id, name: name.optional(), box_ids: ids })),
+  define_stereotype: tool('Define a stereotype of a UML profile, both by name, as one undoable edit: the profile is made on the Overview when there is '
+    + 'none of that name (shape folder, applied to the workspace), the stereotype on its profile diagram with its tags (a tag of the same '
+    + 'name is changed, others added), a Metaclass box for each metaclass it extends (UML 2.5.1 names: Class, Interface, Association, '
+    + 'Classifier, Element...) and an Extension to it. What is there already is taken. Returns the profile, its view_id and the stereotype.',
+    z.object({ profile: name, name, extends: z.array(umlText).min(1).max(20), tags: z.array(umlAttribute).max(100).optional() }), 'add'),
+  apply_stereotype: tool('Apply a stereotype to a box that is a UML element (edit_box uml first), by name, with values of its tags: '
+    + 'tagged_values {"table": "orders"}, an empty value takes one away; others stay. A stereotype no profile defines is kept as '
+    + 'free text. Returns its stereotypes, tagged values and the hints about it (a stereotype applied to a metaclass it does not '
+    + 'extend, a value that does not fit its tag, a profile not applied).',
+    z.object({ box_id: id, stereotype: umlText, tagged_values: z.record(umlText, z.string().trim().max(200)).optional() })),
+  add_constraint: tool('Add an OCL constraint to a visible box: a note stuck on it, saying the OCL in braces, the box its context. '
+    + 'specification: OCL 2.4 as written, over lines if needed. Without a context its clauses are about the box: on a class '
+    + '"inv: self.age >= 0" is checked against each object of the class (InstanceSpecification boxes, their slots), on a '
+    + 'Metaclass box (a profile\'s) against each box of that metaclass ("inv: self.provided->notEmpty()"), on a Stereotype '
+    + 'against each box it is applied to (its tags, base_Class), on any other box against that box. "context X inv: ..." '
+    + 'names a classifier or a UML metaclass itself; pre, post and body are kept, not checked. A text that does not parse is '
+    + 'kept too: the answer says where (line, column). Returns its id, name, specification and whether it parses.',
+    z.object({ box_id: id, specification: z.string().trim().min(1).max(5_000), name: name.optional() }), 'add'),
+  edit_constraint: tool('Change an OCL constraint (add_constraint): its specification, its name, or both. Returns the same as add_constraint.',
+    z.object({ constraint_id: id, specification: z.string().trim().min(1).max(5_000).optional(), name: name.optional() })
+      .refine((args) => args.specification !== undefined || args.name !== undefined, 'Supply a specification or a name.')),
+  delete_constraint: tool('Delete an OCL constraint and its note. The change can be undone.', z.object({ constraint_id: id })),
+  check_constraints: tool('Check the OCL constraints of the workspace, or one (constraint_id): for each its id, name, specification, '
+    + 'context (box_id, name, level: instances, model, stereotype or element) and what each element it is about says of each '
+    + 'invariant and derivation: holds, breaks, or undecided with the reason; or, when it is not checked, the problem (where it '
+    + 'does not parse: line and column). A constraint that breaks never blocks an edit: check_diagram has it as a hint.',
+    z.object({ constraint_id: id.optional() }), 'read'),
 } as const
 
 export type AgentToolName = keyof typeof agentTools

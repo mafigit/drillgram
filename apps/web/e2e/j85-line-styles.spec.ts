@@ -11,6 +11,9 @@ test('J85 A connection takes a line style in its form, at once, and keeps it', a
   const line = editor.relationship('Sends events to')
   await expect(line).not.toHaveAttribute('data-line')
   await expect(editor.key).not.toContainText('dashed')
+  // The label lies under the row of the views' tabs, at the top of the canvas: that row stays short
+  // enough to cover none of it (the matrix and "New sequence diagram" stand with the view's controls).
+  expect(await editor.coverOfLabel('Sends events to')).toBeUndefined()
 
   // The form of a connection offers the lines; the one in use is ticked.
   await editor.openRelationshipForm('Sends events to')

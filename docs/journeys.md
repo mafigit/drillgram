@@ -170,7 +170,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
     "Klass". Connect "Customer" to "Party" as a generalization and to "Order" as an association
     ("places", `1..*` at the target); then give that association `1` and a hollow diamond at the
     source and the role "orders" at the target. Give "Customer" the attribute `email: String`.
-    Read the diagram, export Mermaid, then make "Order" and the generalization nothing in UML.
+    Read the diagram, export Mermaid and PlantUML, then make "Order" and the generalization
+    nothing in UML; draw the Overview in no notation and export PlantUML.
 20. Through MCP, add the software systems "Online Shop" and "Logging", connected ("Logs to").
     Tag "Online Shop" "Team A" and "Logging" "Platform" in the group "Ownership"; read the
     workspace. Rename "Team A" to "Storefront" and look through the perspective "Ownership" in
@@ -188,6 +189,74 @@ in the Cloudflare build: the relay is the server, or the Worker.
     Add the decision "Use a managed database" about "DB" and supersede the first by it. List the
     decisions, the superseded ones alone, read the first and read the diagram; read a decision
     that is not there and link a box that is not there.
+23. Through MCP, add the person "Customer" as a UML actor and the software system "Shop"; open
+    "Shop" and draw it as a UML use case diagram; add the use cases "Place order", "Pay" and
+    "Apply voucher" (shape `circle`) and place "Customer" there. Connect "Customer" to "Place
+    order" as an association, "Place order" to "Pay" as an include, "Apply voucher" to "Pay" as
+    an extend, and give the extend the extension point "Discount". Read the diagram and export
+    PlantUML.
+24. Through MCP, add the person "Customer" and "Shop" as a class with the operation `placeOrder`;
+    try a message on the Overview. Create the sequence diagram "Checkout" with both as lifelines,
+    add the container "Order" to it, then the messages "placeOrder()" (a call of `placeOrder`),
+    "new" (create), "confirmed" and "refused" (replies); try a call of an operation "Shop" does not
+    have. Put an `alt` around the replies (`paid`, `else`), change its first guard, move "new" to
+    row 1, change its text, delete "refused", read the diagram, export Mermaid and PlantUML, and
+    delete the fragment. Then make a communication diagram "Checkout links" of its
+    interaction (`create_view` with its `interaction_id`), add the asynchronous message "track()"
+    there, read the diagram, export PlantUML, open the sequence diagram again; try an interaction
+    that is not there.
+25. Through MCP, draw the Overview as a UML state machine diagram; add the initial pseudostate
+    "Start", the states "Idle" and "Running" and the final state "Done"; connect them by
+    transitions (trigger "start"; trigger "stop" with the effect "save()") and "Idle" to itself
+    (trigger "tick", guard "ready"), then give that one the effect "count()". Open "Running", add
+    the states "Fetching" and "Playing", put each in a region of its own ("Network", "Sound"),
+    read the view inside "Running" and export the Overview as Mermaid and PlantUML.
+26. Through MCP, draw the Overview as a UML activity diagram; add the initial node "Start", the
+    call behavior action "Ship order", the object node "Invoice", the action "Refund" and the
+    activity final node "Done"; connect them by control flows (one guarded "sent") and an object
+    flow "Invoice"; put "Ship order" and "Invoice" in the interruptible region "While shipping"
+    and give the flow from "Ship order" to "Refund" the guard "cancelled" and make it
+    interrupting; put "Refund" in the partition "Accounting". Read the diagram, export PlantUML
+    and Mermaid, and open "Ship order".
+27. Through MCP, draw the Overview as a UML deployment diagram: the node "App server" (kind
+    `deploymentNode`), the artifact "shop.jar" and the component "Orders"; "shop.jar" manifests
+    "Orders" and is deployed on "App server". Open "App server", add the execution environment
+    "JVM" and place "shop.jar" there; read the diagram. Back on the Overview, export PlantUML. Add
+    the view "Packages" as a UML package diagram with the packages "Sales" and "Billing", "Sales"
+    importing "Billing" and "Billing" importing "Sales" privately; export PlantUML. Open "Sales",
+    draw it as a UML object diagram: the classes "Order" (total: Integer, paid: Boolean) and
+    "Customer" (name: String) with the association "places", the objects "order1 : Order" (total
+    42, paid true) and "ann : Customer", a link "places" from "ann" to "order1"; set "order1"'s
+    total to -1, read the diagram and export PlantUML.
+28. Through MCP, define the stereotype "Entity" of the profile "Persistence", extending
+    Class, with the tags `table: String` and `rows: Integer = 0`; read the history and open the
+    profile's diagram. Add the class "Order" and apply "Entity" to it with `table` "orders" and
+    `rows` "many", then `rows` "12"; try it on a box that is no UML element; read the workspace
+    and export XMI.
+29. Through MCP, draw the Overview as a UML component diagram: the components "Checkout" and
+    "Order Service" (a container providing "IHealth"); add the port "orders" to "Checkout",
+    requiring "IOrders", and the port "api" of the type "OrdersApi" to "Order Service", providing
+    it; try a port on a port; join "orders" to "api" by an assembly connector "IOrders"; read the
+    diagram, move "Checkout" and export PlantUML. Open "Checkout": add the part "engine : Engine
+    [1]" with the port "shaft", place "orders" there and delegate it to "shaft"; export PlantUML.
+30. Through MCP, create the sequence diagram "Checkout" and the view "Order process", draw it as a
+    UML interaction overview diagram: the initial node "Start", the decision "Paid?", the
+    interaction use "Checkout" naming the interaction of "Checkout" by its id, the interaction use
+    "Refund" naming none; try one naming an interaction that is not there; connect them; read the
+    diagram, export PlantUML. Open "Checkout", then "Refund"; in "Checkout" add a `ref` fragment
+    naming the new interaction by its id; read both diagrams.
+31. Through MCP, add "Customer" and "Shop", try a state change with no interaction open, create the
+    interaction "Order" of both and its timing diagram "Order timing" (`create_view` with
+    `notation: umlTiming`); add the state changes "Idle" and "Waiting" of "Customer" and "Closed" of
+    "Shop", draw "Shop" as a value lifeline, add the constraint `{t..t+3}` and the message
+    "order()" at 3; read the diagram; move "Waiting" to 4, try it onto 0 and a constraint that ends
+    before it starts; export PlantUML; delete a state change and the constraint; open "Order".
+32. Through MCP, add the class "Person" with `age: Integer` and the objects "p1" (`age = -1`) and
+    "p2" (`age = 5`); add the constraint `inv: self.age >= 0` to "Person"; check the constraints
+    and the diagram; edit the constraint to `inv: self.age >=` and back; delete it; try to delete
+    "p1" as a constraint.
+33. Through MCP, import as XMI the made-up file of Enterprise Architect of J114 into an empty
+    workspace (`import_diagram`, format `xmi`); read the diagram; import `<nothing/>` as XMI.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -215,7 +284,8 @@ box, answers them, comments on a box itself, resolves, reopens and deletes a thr
 C4's rule set, on, and the hint that "API" has no technology, with its rule, its severity and the
 box it is about, for the workspace and for the view it stands on, none for the Overview; a view
 that is not there is an error. With the technology the hint is gone, in its answer and on the
-canvas. It finds where a box is used (J88) as the panel says it: the views it stands on, its
+canvas. UML's rules answer too: a composite end of `1..*` on an association between two classes
+is UML's hint about that relationship, gone when the end is shared. It finds where a box is used (J88) as the panel says it: the views it stands on, its
 relationships in and out with the box at each end, the flows with the numbers of their steps,
 the nodes it is deployed in; reading leaves the view open as it was. It reads the dependency
 matrix of a box, or of the Overview, as rows: per box a count for each column and the
@@ -223,7 +293,28 @@ relationships behind each count. A box that is not there is an error. An agent's
 a person's: `uml` on `add_box`, `edit_box`, `add_relationship` and `edit_relationship` (`null`
 takes it off), `set_view_notation` for the view's notation; an unknown metaclass is refused, the
 cards and lines are drawn as UML draws them, the diagram it reads has the `uml` data and the
-notation, and its Mermaid is a class diagram. An agent's tags (J12) are a person's: `tag_box`
+notation, and its Mermaid is a class diagram; `export_diagram` writes PlantUML (`plantuml`, issue #41)
+for a view in a UML notation, the roles Mermaid has no place for too, and refuses it, in words, for
+a view in none. Its use case diagram (J104) is a person's too: `Actor` and `UseCase` metaclasses,
+`Include` and `Extend` relationships with an `extensionPoint`, the notation `umlUseCase`; the lines
+say «include» and «extend» (Discount), and PlantUML writes the use case diagram. Its activity (J106)
+is a person's too: the metaclasses of an activity's
+nodes and flows in `uml`, a flow's `guard` and `interrupting`, `group_boxes` with the styles
+`umlPartition` and `umlInterruptibleRegion`; the interrupting flow has its lightning, the object
+flow is dashed, PlantUML and Mermaid write an activity diagram and a flowchart, and `open_view`
+inside a call behavior action opens an activity diagram. An agent's component diagram (J109) is a
+person's too: `add_port` puts a port on a box's border, with its type and the interfaces it
+provides and requires (refused on a port), `uml` on the box tools makes a `Component` or a
+`Property`, a `Connector` on `add_relationship` has its `kind` (an assembly's ball and socket, a
+delegation's arrow); `read_diagram` says which box each port is stuck on (`attached`), a port
+moves with its box, PlantUML writes the component diagram, and `open_view` inside a component
+opens its composite structure, where its own port delegates to a part's port. An agent's
+interaction overview (J116) is a person's: `uml.interaction` on `add_box` names a node's
+interaction (one that is not there is refused, with the ones there are), `read_diagram` gives it
+back, PlantUML writes `:ref Checkout;` in the decision's branch; `open_view` inside "Checkout"
+opens the sequence diagram "Checkout", inside "Refund" a new sequence diagram "Refund" whose
+interaction the node then names; `add_fragment` takes the `interaction_id` of a `ref` (not one
+that is not there), and `read_diagram` says it. An agent's tags (J12) are a person's: `tag_box`
 makes the group and the tag by their names and answers with the box's tags, `read_workspace`
 lists `tag_groups` with their tags' IDs and each box its `tags`, `untag_box`, `rename_tag`,
 `delete_tag`, `rename_tag_group` and `delete_tag_group` change them, and the badges of a
@@ -248,6 +339,58 @@ their status is set; the boxes and relationships they are about are listed by th
 card of "DB" says "2 decisions". Superseding sets the first decision's status to "superseded"
 with the number of the one that supersedes it. The diagram it reads names the decisions of each
 box (`decisions` on a box: their numbers). A decision or a box that is not there is an error.
+An agent's sequence diagram (J107) is a person's: a message on a view that is no sequence
+diagram is refused, naming `create_interaction`; a box added there is a lifeline; each message
+is numbered in its row, with the operation it calls, and one that names an operation its
+receiver has not got is refused with the ones it has; `add_fragment` answers with each operand's
+guard and messages, `edit_fragment` changes the guards, `move_message` answers with the new
+number, `delete_fragment` leaves the messages where they were. The diagram it reads says `kind:
+interaction`, `notation: umlSequence` and the `interaction`: lifelines, messages (each with the
+fragment and operand it is in) and fragments. Mermaid writes a `sequenceDiagram`, PlantUML a
+sequence diagram. `create_interaction` answers with the `interaction_id`; `create_view` with it makes a
+communication diagram (J112) of the same interaction (`notation: umlCommunication`, the same
+`interaction_id`), its lines numbered by nesting ("2: placeOrder()", "2.1: confirmed"); the message
+added there answers with its row and `nested_number` (4 and "3") and is the sequence diagram's
+fourth message; the diagram read there gives the interaction with its id and each message's
+`nested_number`; PlantUML writes `Customer --> Shop : 2: placeOrder() / 3: track()`. An
+interaction that is not there is an error.
+
+An agent's timing diagram (J115) is a person's: `add_state_change` on a view of no interaction is
+refused, naming `create_interaction`; `create_view` with the `interaction_id` and `notation:
+umlTiming` makes a timing diagram of it (`kind: interaction`), two bands. `add_state_change`
+answers with the state change (its id, `lifeline_id`, `at`, `state`), `set_timeline` draws "Shop"
+as a value lifeline, `add_time_constraint` answers with `{t..t+3}` from 0 to 3, `add_message`
+with `at: 3` answers with its row and its time. The diagram it reads gives the `timelines`, the
+`state_changes` in the order of time, the `time_constraints`, each message's `at`, and the key's
+three entries of a timing diagram. `edit_state_change` moves "Waiting" to 4; onto the time of
+another change of its lifeline it is refused, and so is a constraint that ends before it starts.
+PlantUML writes `robust "Customer" as Customer`, `concise "Shop" as Shop`, `@4` with `Customer is
+Waiting`, the message and the constraint. `delete_state_change` and `delete_time_constraint` take
+them off; the sequence diagram shows "order()".
+
+An agent's profile (UML 15/15) is a person's: `define_stereotype` makes in one change (one
+entry in the history) the profile on the Overview, drawn as a folder and applied to the
+workspace, and on its profile diagram the stereotype with its tags, the metaclass and the
+extension; it answers with the profile (its `view_id`) and the stereotype. `apply_stereotype`
+answers with the box's stereotypes, tagged values and the profile's hints about it (`rows = many`
+is no Integer); the card shows `table = orders` and `rows = 12`; a box that is no UML element is
+refused. `read_workspace` lists the profiles; the XMI is valid, "Order" an instance of "Entity"
+with both values.
+
+An agent's OCL constraints (UML 10/15) are a person's: `add_constraint` puts `inv: self.age >= 0`
+on the class "Person" as a note stuck on it and answers with its id, its name and that it parses; a
+box that is not there is an error. `check_constraints` answers per constraint with its context and
+level (`instances` for a class) and what each object says: "p1" with `age = -1` breaks it, "p2" with
+`age = 5` holds it; `check_diagram` has the hint of the rule set `ocl` on "p1". `edit_constraint` to
+`inv: self.age >=` answers with where it does not parse (line 1, column 17), which
+`check_constraints` says too, and "p1" has no hint then; edited back, the hint is there again.
+`delete_constraint` takes the note away, and with it the hint.
+
+An agent's import of XMI (J114, issue #37) is a person's: the classes and use cases come in where
+the file's diagram had them, the diagram it reads is a UML class diagram with "Customer" a class
+«entity», and the answer's `report` says "6 elements and 3 relationships read, laid out as in the
+file. 1 diagram skipped: timing not supported. 1 InformationFlow skipped: not supported." What is
+no XMI is refused in words ("no UML model").
 
 While an agent is connected, the whole window has a glow around its edge, which takes no
 click, and says so to who cannot see it. On the way out of that workspace (another workspace
@@ -1735,10 +1878,13 @@ files the site no longer has: they went with the earlier build.
    the app (`/w/some-workspace`).
 2. Open the app, then reload it with a kept page whose files are all gone.
 3. Open the app where the part it loads later (the workspace page) is gone the first time.
+4. The same while the browser still fills its copy of the app: one file of it comes only once
+   the app has loaded anew.
 
 Expected: the file is not found (404, no page of the app in its place); the page of the app
 is. Where the kept copy or a part of it is gone, the app throws away the copy, loads anew from
-the site once and opens on the workspace, never on an empty white page.
+the site once and opens on the workspace, never on an empty white page; it does not wait for a
+copy still being filled, which answers no page yet.
 
 ## J73 Jump to a camera mark
 
@@ -2033,7 +2179,9 @@ Test: `apps/web/e2e/j85-line-styles.spec.ts`
 4. Open the form again and press "Solid".
 
 Expected: the form of a connection has a row "Line" under its colours: solid, dashed and dotted,
-the one in use marked (C4: solid for synchronous, dashed for asynchronous, as the key says). A
+the one in use marked (C4: solid for synchronous, dashed for asynchronous, as the key says). The
+label lies under the row of the views' tabs at the top of the canvas, and nothing of that row
+covers its middle (the matrix and "New sequence diagram" stand with the controls of the view). A
 press draws the line so at once and the form stays open; each press is one change. The key lists
 "Relationship, dashed" or "Relationship, dotted" for a line drawn so, and only then. It is kept
 over a reload. The SVG export draws the dashes; D2 writes them as the line's `stroke-dash` and
@@ -2075,12 +2223,16 @@ Test: `apps/web/e2e/j87-notation-hints.spec.ts`
    type "Calls". Press "Ignore here" on the hint about the technology, reload, then undo.
 5. In another: the plain boxes "Web" and "API", connected without a label; then the container
    "Queue", with nothing said. Open the hints, switch "C4 rules" off, reload, and on again.
+6. In another: the UML classes "Party" and "Customer", "Customer" a generalization of "Party".
+   Then "Party" a generalization of "Customer" too, labelled "loops back"; open the hints, then
+   delete "loops back".
 
 Expected: soft, like MagicDraw's model validation but light. A rule set belongs to a shape
-library (C4 today; UML and OCL constraints register into the same engine later), checks only the
+library (C4, UML; OCL constraints register into the same engine later), checks only the
 boxes of its own library and the lines between two of them, and is on only while the workspace
-uses its shapes: plain boxes and flowchart shapes never get a hint, and without a C4 shape the
-header has no count. A hint never refuses an edit and never shows an error card: it is a small
+uses its shapes: plain boxes and flowchart shapes never get a hint, and without a C4 shape or a
+box with UML data the header has no count. A hint never refuses an edit and never shows an error
+card: it is a small
 marker on the card (top left, beside "Open": a double-click anywhere on the card still reaches
 the card) or the line ("Hint: …", one marker for several, "2 hints: …"), listed in the key, and
 the count in the header ("1 hint", "3 hints", "No hints", "Hints off"; on a tablet or a phone
@@ -2092,7 +2244,14 @@ marker, the count and the list. C4's rules (docs/agents/c4.md): a relationship w
 one between containers without a technology; a container or component without a technology;
 an element without a description; an infrastructure or deployment node on a view that is no
 deployment view; a container in no software system, a component in no container; a person or
-software system on a Container or Component diagram connected to nothing on it. "Ignore here"
+software system on a Container or Component diagram connected to nothing on it. UML's rules
+(UML 2/15, docs/agents/uml.md) check the boxes with UML data only, so a workspace of C4's shapes
+alone has no "UML rules" in its panel, and one of classes alone no "C4 rules": a cycle of
+generalizations ("Class 'Party' is its own ancestor, through 'Customer': UML allows no cycle of
+generalizations", on each class in it), a multiplicity that does not parse or makes no sense
+(`5..2`), an abstract operation in a class that is not abstract, an attribute of an interface
+neither static nor read-only, two attributes of one name or two operations of one name and the
+same parameters, a composite end of more than 1. Deleting a line of the cycle clears its hints. "Ignore here"
 takes a hint away for that element (and that view, for a hint about a place); the panel's switch
 turns a rule set off and on for the workspace. Both are changes of the workspace: in the history,
 undone like any, kept over a reload and seen by whoever shares it. Hints are worked out after an
@@ -2177,8 +2336,8 @@ then operations", "Abstract: its name slanted" and each kind of relationship the
 form and stays code ("Go struct"). All is kept over a reload. The Mermaid export is a
 `classDiagram` (`Customer --|> Party`, `Customer "1" -- "1..*" Order`, the members Mermaid's
 way); imported, it gives the same classes, compartments and ends, and the view it lands on
-takes the notation. Mermaid has no role names: they are not written. Not yet: the SVG and PNG
-draw a classifier as a plain card, D2 and PlantUML write no class diagram.
+takes the notation. Mermaid has no role names: they are not written. The other exports of a class
+diagram (PlantUML, D2, SVG, PNG) and the navigability of an end are J102's.
 
 ## J90 Start from an example of the catalogue
 
@@ -2191,7 +2350,8 @@ Test: `apps/web/e2e/j90-example-catalogue.spec.ts`. Also on the project `browser
    Cloud Run" (Google Cloud). Reload.
 5. Add "Web app on Cloud Run" once more from "Import", then undo twice.
 6. Add "Serverless API" to an empty workspace, open its flow "Place an order" and add "Data lake"
-   there.
+   there. In another workspace with a software system, add the sequence diagram "Checkout" and add
+   "Data lake" there.
 7. Add every example of the catalogue to an empty workspace, one after the other, undoing each.
 
 Expected: the catalogue ("Examples") has a section for each kind of drawing, "C4", "AWS" and
@@ -2209,8 +2369,9 @@ the right of what is there, which stays as it was, all of it on the screen; its 
 come along (its flow, the diagrams inside its boxes; opened inside a box, its boxes are that
 box's parts and its views that box's). The same example once more stands beside the first,
 its frames and views named apart ("shop-vpc 2", "Page request 2"); undo takes each back. On a
-flow or a System Context view an error card says that an example goes onto a diagram of boxes,
-and nothing changes. Every example opens with every card and frame on the screen, no
+flow, a System Context view or a drawing of an interaction (a sequence, communication or timing
+diagram, whose cards are its lifelines) an error card says that an example goes onto a diagram of
+boxes, and nothing changes. Every example opens with every card and frame on the screen, no
 connection left to a frame, and nothing said wrong. An agent loads any of them by its id
 (`load_example`, J7): into the visible diagram when the workspace has something.
 
@@ -2598,3 +2759,439 @@ deleted the next is ADR-004. After the reload all is as it was. "Export" saves
 date, the boxes it is about, then its sections). Locked, and in the viewer, the panel and the
 badges show and open everything, but nothing changes: no "New decision", no "Edit", no status,
 no linking, no "Delete".
+
+## J102 A UML class diagram exported
+
+Test: `apps/web/e2e/j102-uml-class-exports.spec.ts`
+
+1. Open the app and import as Mermaid the class diagram of J89 with the interface "Payable",
+   which "Order" realizes, the enumeration "Status", which "Order" is composed of, and a
+   dependency of "Order" on "Party".
+2. Double-click the label "places" of the association: type the role "orders" at the target,
+   pick "Not navigable" under "Source navigability" and "Navigable" under "Target navigability",
+   and press Enter.
+3. Reload and open the form of "places" again; close it.
+4. Export the diagram as Mermaid, PlantUML, D2, SVG and PNG.
+5. Pick "Any shapes" under "Notation" and open "Export".
+
+Expected: the end that is not navigable has a cross, the navigable one an open arrow, as UML
+draws them; both are kept over a reload and the form shows them again. The navigability of each
+end is "Unsaid", "Navigable" or "Not navigable" (`UmlEnd.navigable` absent, `true`, `false`),
+and saved with the label, as the multiplicities are. Mermaid writes the navigable end as an
+arrow (`Customer "1" --> "1..*" Order : places`); it has no cross. "PlantUML" is in the export
+menu for a view drawn in a UML notation only (not after "Any shapes"), and writes it in that notation's dialect
+(`@startuml` … `@enduml`, issue #41): each classifier with its keyword and its compartments
+(`abstract class Party`, `interface Payable <<interface>>`, `enum Status <<enumeration>>`, the
+features as UML writes them, `{static}` and `{abstract}` before them), each relationship with what
+stands at its ends (`--|>`, `..|>`, `..>`, `*--`, `o--`, `>` navigable, `x` not) and the role over
+the multiplicity of each end (`Customer "1" x--> "orders\n1..*" Order : places`). D2 writes each
+classifier as a `shape: class`, its keywords and name as its label and its features as its fields
+and methods, and each UML relationship as a block with its arrowheads (a hollow triangle, an
+arrow, the diamonds) and the role and multiplicity of each end as their labels; D2 reads it back.
+The SVG and PNG draw what the canvas shows: square corners, the keywords over the name (slanted
+when abstract), a compartment each under a line, a static feature underlined and an abstract one
+slanted, the triangles, diamonds, arrows and crosses at the ends with the multiplicities and
+roles beside them, a realization and a dependency dashed, and the UML entries of the key.
+
+## J104 A UML use case diagram
+
+Test: `apps/web/e2e/j104-uml-use-case-diagram.spec.ts`
+
+1. Open the app, add the software system "Shop", and from the library "UML" the actor
+   "Customer".
+2. Open "Shop", pick "UML use case diagram" under "Notation" and open "Add shape"; close it.
+   From the library "UML" add the use cases "Place order", "Pay" and "Apply voucher"; put
+   "Customer" there with "Add existing object".
+3. Connect "Customer" to "Place order" as an association, "Place order" to "Pay" as an
+   include, and "Apply voucher" to "Pay" as an extend with the extension point "Discount".
+4. Reload, open the form of the extend; close it. Export the diagram as PlantUML.
+
+Expected: the notation opens "Add shape" on the UML library, which has an Actor and a Use Case
+after the classifiers of a class diagram. An actor is a box with the metaclass `Actor` and the
+person's look (UML's stick figure, or the person look); a use case one with the metaclass
+`UseCase` and the shape `circle`, an oval as wide as its card, with no compartments in its form
+or on its card. The subject is the box the view is inside: the use cases are its parts, in its
+frame; the actor stands outside it. An include and an extend are dashed, with an open arrow at
+the target, and say their keyword as their label, the extend its extension point after it
+("«extend» (Discount)"); the extension point is typed in the form of the line ("Extension
+point", shown for an extend only) and saved with the label. The key lists "Actor", "Use case",
+"Include" and "Extend". All is kept over a reload, and the form of the extend shows its
+extension point again. PlantUML writes a use case diagram (UML 3/15): `left to right
+direction`, each actor an `actor`, the subject a `rectangle` with its use cases (`usecase`) in
+it, each relationship with its keyword (`Placeorder ..> Pay : <<include>>`,
+`Applyvoucher ..> Pay : <<extend>> (Discount)`).
+
+## J105 A UML state machine diagram
+
+Test: `apps/web/e2e/j105-uml-state-machine.spec.ts`
+
+1. Open the app, press "Notation" beside the tabs and pick "UML state machine diagram". Open
+   "Add shape".
+2. From the library "UML state" add the initial pseudostate "Start", the states "Idle" and
+   "Running" and the final state "Done".
+3. Connect "Start" to "Idle" and pick "Transition" under "UML relationship". Connect "Idle" to
+   "Running" as a transition with the trigger "start", and "Running" to "Done" with the trigger
+   "stop" and the effect "save()".
+4. Drag the handle of "Idle" out of the card and back onto it: a transition with the trigger
+   "tick" and the guard "ready". Double-click its label and change the guard to "ready && armed".
+5. Open "Running", add the states "Fetching" and "Playing", and put each in a frame of its own:
+   "Network" and "Sound". Go back to the Overview.
+6. Reload, export the diagram as Mermaid and as PlantUML, add the empty view "Read back", import
+   the Mermaid file and open the new "Running".
+
+Expected: the notation opens "Add shape" on the library "UML state": State, Initial, Final
+state, Choice, Fork, Join, Shallow history, Deep history, Entry point, Exit point and Terminate,
+each a box with `uml` data (UML 4/15). A pseudostate is drawn as UML draws it, on a small card:
+the initial one a filled circle, a choice a diamond, fork and join a bar, a final state a bull's
+eye, a history an H (H\* when deep) in a circle, an entry point a small circle, an exit point one
+with a cross, a terminate a cross. A transition's form has a field each for its trigger, its
+guard and its effect, and its line says them as UML writes them (`tick [ready] / count()`), with
+an open arrow at the state it leads to; one part changes without the others. A card connected
+with itself (a self-transition) has a line that loops out of a free corner of the card and back
+(the layout engine's `route`). The key lists "Initial state", "Final state" and "Transition:
+trigger [guard] / effect". A composite state opens like any box onto a view drawn as a state
+machine; its regions are the frames on that view. All is kept over a reload. Mermaid writes a
+`stateDiagram-v2`: the initial and final states as `[*]` of their region, a composite state as
+a block around its regions split by `--`, each transition with its label after a colon
+(`Idle --> Idle : tick [ready && armed]`); PlantUML writes the same as its state diagram, the
+pseudostates Mermaid has no words for with PlantUML's stereotypes. Imported, the Mermaid text
+gives the same states, transitions and the self-transition, and two frames inside "Running"
+(named "Region 1" and "Region 2": Mermaid has no names for regions). An agent does the same
+through MCP (J7): `uml` on `add_box` and `add_relationship` with the vertices and the parts of
+a transition, and `add_region`.
+
+## J106 A UML activity diagram
+
+Test: `apps/web/e2e/j106-uml-activity-diagram.spec.ts`
+
+1. Open the app, press "Notation" beside the tabs and pick "UML activity diagram". Open "Add shape".
+2. From the library "UML activity" add the initial node "Start", the decision node "Paid?", the
+   flow final node "Cancelled", the fork node "Split", the actions "Pack items" and "Send
+   invoice", the join node "Joined" and the activity final node "Done".
+3. Connect them, picking "Control flow" in the form of each line: "Start" to "Paid?"; "Paid?"
+   to "Split" with the guard "paid" and to "Cancelled" with the guard "else"; "Split" to "Pack
+   items" and to "Send invoice", both to "Joined", and "Joined" to "Done".
+4. Group "Send invoice" as "Accounting" and "Pack items" as "Warehouse", each with the style
+   "Partition". Press "Arrange".
+5. Reload, then export the diagram as PlantUML and as Mermaid.
+
+Expected: the library "UML activity" has Action, Call Behavior Action, Object Node and the
+control nodes (Initial, Activity Final, Flow Final, Decision, Merge, Fork, Join Node), each a
+box with `uml` data. An action is a card with round corners and its name; an object node has
+square corners; a call behavior action has UML's rake (⋔) in its corner and opens, as any box,
+into the view inside it, which is an activity diagram of its own (`OPENS_AS`). A control node is
+its sign alone in a small card, its name not shown: a filled dot, a dot in a ring, a ring with a
+cross, a diamond, a bar for a fork or a join. A flow has an open arrow at its target; its guard
+stands in brackets where it leaves (`[paid]`, `[else]`); an object flow is dashed and its label
+is the object it carries; a flow that interrupts has a lightning (J7). A partition is a frame
+of its own style, solid with square corners; an interruptible region a dashed frame with round
+corners (J7). "Arrange" lays out the cards of each lane on their own, then puts the lanes next
+to each other, their tops in a line. The key lists each node, "Control flow", "Guard, in
+brackets" and "Partition (UML)". All is kept over a reload. PlantUML writes an activity diagram:
+its lanes named first, then the flow from `start`, the decision as `if (Paid?) then ([paid])` …
+`else ([else])` … `endif`, the fork as `fork` … `fork again` … `end fork`, each action in its
+lane (`|Warehouse|`), `stop` for the activity final and `end` for the flow final. Mermaid writes
+a flowchart: each node in its shape (`f-circ`, `diam`, `fork`, `fr-circ`), each partition a
+subgraph, the guards as the labels of the arrows (`Paid -->|"[paid]"| Split`).
+
+## J107 A UML sequence diagram
+
+Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
+
+1. Open the app and press "New sequence diagram" with the controls of the view, bottom right; call it
+   "Checkout".
+2. Add the person "Customer", the software system "Shop" and the container "Order" to it.
+3. Under "Add message" in the list beside the canvas, add a synchronous call "placeOrder()" from
+   "Customer" to "Shop", a create message "new" from "Shop" to "Order", and the replies
+   "confirmed" and "refused" from "Shop" to "Customer".
+4. Under "Add fragment" pick "alt", give the first operand the guard "paid" and message 3, add an
+   operand with the guard "else" and message 4, and press "Add fragment".
+5. Drag "Customer" to the right of "Shop", undo. Drag the message "placeOrder()" onto the row of
+   "new", undo. Press the message "refused", press Delete, undo. Edit message 2: "new(customer)".
+6. Open the history; reload. Export SVG, D2, PlantUML and Mermaid.
+7. Press "New sequence diagram" again ("Checkout again") and import the Mermaid text.
+8. Second test, tablet only: drag a message onto another row and a lifeline to another column with
+   a finger.
+
+Expected: a sequence diagram is an added view (`View.interaction`) in UML's notation, its tab
+marked with its sign. Each box added to it is a lifeline: its card is the head, side by side in
+the order they came, a dashed lifeline down from each. The messages run top to bottom, one row
+each, numbered in the list: a synchronous call with a filled head, an asynchronous message with an
+open one, a reply dashed; a create message dashed to the head it makes, which stands at that row,
+lower than the others; a destroy ends its lifeline in a cross. A call activates its receiver
+until the receiver's reply: the activation is drawn, never placed by hand. The `alt` is a frame
+around the two replies, its operator in the corner, `[paid]` and `[else]` over its operands,
+which a dashed line parts. The key says "Lifeline", "Synchronous message", "Reply", "Create
+message", "Activation" and "Combined fragment". A lifeline dragged past another takes its column
+and its messages go along; a message dragged onto another row takes that row (moved down, after
+the message there; up, before it) and joins the operand it lands in; the numbers follow. A
+pressed message is selected (`aria-pressed`); Delete deletes it, undo brings it back. Every change
+is one entry in the history ("Added the alt fragment to the sequence diagram "Checkout"") and is
+there after the reload. The SVG draws the lifelines, the messages, the fragment with its guards
+and the activation; D2 writes a `sequence_diagram` with the fragment as a group; PlantUML a
+sequence diagram (`create Order`, `alt paid`, `activate`); Mermaid a `sequenceDiagram`
+(`create participant Order`, `alt paid` … `else else` … `end`), which the import reads back into
+another sequence diagram as it was, its participants the boxes of the same names. On a tablet a
+finger drags a message and a lifeline as the mouse does.
+
+## J108 A UML class diagram as XMI
+
+Test: `apps/web/e2e/j108-uml-xmi-export.spec.ts`
+
+1. Open the app and import as Mermaid the class diagram of J102.
+2. Add a "Go" from the library "Code" named "Invoice", make it a UML class in its form and give it
+   the attribute `+number: String`.
+3. Export the diagram as XMI.
+4. Pick "Any shapes" under "Notation" and open "Export".
+
+Expected: the file (`.xmi`) is XMI 2.5.1 of a UML 2.5.1 model, valid as the structural check of
+the tests says (`packages/model/src/uml/testing/xmiSchema.ts`, issue #36: OMG's schema files may
+not be passed on with the repository). Each classifier is a packaged element of its metaclass
+(`uml:Class`, abstract for "Party", `uml:Interface`, `uml:Enumeration` with its literals), with
+its attributes and operations, their visibility, `isStatic` and multiplicities as bounds
+(`0..1`). The generalization is kept by "Customer", the association "places" has its two ends
+typed by "Customer" and "Order" with `1` and `1..*`, "Order" realizes "Payable" as an
+`interfaceRealization`, the composition's part end is `composite`, the dependency runs from
+"Order" to "Party". "Invoice" is a `uml:Class` with its attribute, and its C4 kind a stereotype
+`Code` of the profile C4 with its technology ("Go struct"). "XMI" is in the export menu for a view
+in any notation.
+
+## J109 A UML component diagram
+
+Test: `apps/web/e2e/j109-uml-component-diagram.spec.ts`
+
+1. Open the app, press "Notation" beside the tabs and pick "UML component diagram". Open "Add shape".
+2. From the library "UML component" add the components "Checkout" and "Order Service".
+3. On "Checkout" press "More actions", then "Add port": name it "orders", its required interfaces
+   "IOrders". On "Order Service" add the port "api" of the type "OrdersApi" that provides "IOrders".
+4. Connect "orders" to "api", picking "Assembly connector" in the form of the line, labelled "IOrders".
+5. Move "Checkout" down. Reload, then export the diagram as PlantUML.
+
+Expected: the library "UML component" has Component, Interface and Part (a `Property`); the UML
+library stays the class and use case diagrams'. A component is drawn as a classifier with
+«component» and UML's icon of a component in its top right corner. "Add port" adds a box inside
+the card's box with the metaclass `Port`: a small square on that box's border (`View.attached`),
+at the middle of its right side, then the next step clockwise; its name and type (`api :
+OrdersApi`) beside it on the inner side. A required interface is a socket out of the port, a
+provided one a lollipop, the interface's name beside it; out of any other box provided ones come
+out of its right side, required ones out of its left. An assembly connector has a ball and a
+socket on its line, clear of its label; a delegation connector an open arrow and «delegate» (J7).
+A moved component takes its ports along; a port dragged anywhere goes back onto the nearest point
+of its box's border, and stays on it when its box is resized. The key lists the component, the
+port, the provided and required interfaces and the assembly connector. All is kept over a reload.
+PlantUML writes a component diagram: `component Checkout {` with `port orders` in it, `component
+"Order Service" as OrderService {` with `port "api : OrdersApi" as api`, the lollipop `() IOrders`,
+`orders --( IOrders`, `api -- IOrders` and the assembly as `api -0)- orders : IOrders`. A
+component opens onto its composite structure (the notation "UML composite structure diagram"):
+its parts, `engine : Engine [1]`, with their ports on their borders, its own ports loose in the
+frame (J7).
+
+## J110 UML deployment, package and object diagrams
+
+Test: `apps/web/e2e/j110-uml-deployment-package-object.spec.ts`
+
+1. Open the app, press "Notation" beside the tabs and pick "UML deployment diagram". Open "Add
+   shape"; close it.
+2. From the library "UML deployment" add the nodes "App server" and "DB server" and the artifact
+   "shop.jar"; from "C4" the component "Orders".
+3. Connect "shop.jar" to "Orders" as a manifestation, "shop.jar" to "App server" as a deployment
+   and "App server" to "DB server" as a communication path labelled "JDBC".
+4. Open "App server", add the execution environment "JVM" from "UML deployment" and put
+   "shop.jar" there with "Add existing object". Go back to the Overview.
+5. Add the empty view "Packages", pick "UML package diagram", open "Add shape" and close it. From
+   "UML" add the packages "Sales" and "Billing" and connect "Sales" to "Billing" as a package
+   import.
+6. Open "Sales"; add the class "Order" with `+total: Integer` and `+paid: Boolean`. Add the empty
+   view "Objects", pick "UML object diagram" and add from "UML" the object "order1": type "Order"
+   under "Instance of" and fill its slots "total" with 42 and "paid" with true.
+7. Reload. Export PlantUML there, on "Packages" and on the Overview's first view.
+
+Expected: the library "UML deployment" has Node, Execution Environment and Artifact. A UML node
+is C4's deployment node (J83) with `uml` data, not a concept of its own: its card says
+"Deployment node", it is drawn as UML's 3D box (the shape `cube`) and opens like a deployment
+node, one level at a time; an execution environment is a node too, with «executionEnvironment»
+in its box. An artifact is a classifier with «artifact» over its name and its sign, a sheet
+with a folded corner; put on the view inside a node it is deployed there, as a container is,
+one instance per node (J91), and stands in the node's frame. A manifestation and a deployment
+are dashed with an open arrow at the target and say «manifest» and «deploy»; a communication
+path is a plain line with no marks. The library "UML" has Package and Object after Use Case. A
+package is a folder; a package import is dashed with an open arrow and says «import» (a private
+one «access», a merge «merge», J7); a package opens onto a package diagram of what it holds. An
+object is titled "order1 : Order", underlined, and lists its slots under a line, `total = 42`,
+`paid = true`: typed the class's name, its form gives a slot for each of the class's attributes,
+inherited ones too. The key says "Node: a 3D box", "Execution environment", "Artifact:
+«artifact»", "Manifestation: «manifest»", "Deployment: «deploy»", "Communication path",
+"Package: a folder", "Package import: «import»" and "Object: name : Class, its slots". All is
+kept over a reload. PlantUML writes an object diagram (`object "order1 : Order" as order1 {`,
+its slots in its body), a class diagram with packages (`package Sales {` … `}`,
+`Sales ..> Billing : <<import>>`) and a deployment diagram (`node "App server" as Appserver`,
+`artifact "shop.jar" as shopjar`, `component Orders`, `shopjar ..> Orders : <<manifest>>`,
+`shopjar ..> Appserver : <<deploy>>`, `Appserver -- DBserver : JDBC`). An agent does all of it
+through MCP (J7): `uml` on `add_box`, `edit_box` and `add_relationship`, an object's
+`classifier` and `slots`, an import's `visibility`, a link's `association`.
+
+## J111 A UML profile
+
+Test: `apps/web/e2e/j111-uml-profile.spec.ts`
+
+1. Open the app and add a "Profile" from the library "UML profile" named "Persistence". Open its
+   form, then cancel it.
+2. Open "Persistence" and open "Add shape".
+3. Add a "Stereotype" named "Entity" with the attribute `table: String`, a "Metaclass" named
+   "Class", and connect "Entity" to "Class" as an "Extension".
+4. Go back to the Overview, add a class "Order" with the attribute `-id: UUID` and open its form.
+   Press "Apply «Entity»", fill in "table" under its tagged values with `orders` and save.
+5. Reload the page.
+6. Export the diagram as XMI.
+
+Expected: the profile is drawn as a folder; its form says it is applied to the workspace, as a
+new profile is. Its view is a UML profile diagram, and "Add shape" opens on the library "UML
+profile": Profile, Stereotype, Metaclass. "Entity" says «stereotype» over its name and its tag
+in its attributes, "Class" says «metaclass», the extension has a filled triangle at "Class" and
+is in the key. The form of "Order" offers «Entity», which extends Class; applied, it shows the
+tag "table" to fill in, with its type as a hint. "Order" then says «Entity» over its name and
+`table = orders` in a compartment of tagged values, which the key names, also after the reload.
+The XMI file is valid (as J108's): "Persistence" is a `uml:Profile` with the stereotype "Entity",
+whose properties are `base_Class` and `table`, and "Order" is an instance of "Entity" in the
+profile's namespace, with `base_Class` and `table="orders"`.
+
+## J112 A UML communication diagram
+
+Test: `apps/web/e2e/j112-uml-communication-diagram.spec.ts`
+
+1. Build J107's sequence diagram "Checkout": "Customer", "Shop" and "Order", the call
+   "placeOrder()", the create message "new", the replies "confirmed" and "refused" in an `alt`
+   (`paid`, `else`).
+2. Press "New communication diagram" in the list beside the canvas; call it "Checkout links".
+3. Add there the asynchronous message "track()" from "Customer" to "Shop".
+4. Open the tab "Checkout"; delete message 2 there; open "Checkout links" again.
+5. Reload; export PlantUML.
+
+Expected: the communication diagram is a view of its own beside the sequence diagram, its tab
+marked with its sign (`data-communication`), and shows the same interaction
+(`Workspace.interactions`, named by both views). Its lifelines are its three cards, placed as any
+cards are: no lifeline runs down, no row. One line per pair of lifelines and way round lists the
+messages by their numbers by nesting: "1: placeOrder()" from "Customer" to "Shop", "1.1: new" from
+"Shop" to "Order", "1.2: confirmed / 1.3: refused" back to "Customer" (each operand of the `alt`
+starts inside the call); the list beside the canvas says them so, with the operand they are in,
+and the key says "Link: its messages, numbered by nesting". "track()", sent by "Customer", who
+handles no call, is 2, on the line "1: placeOrder() / 2: track()". The sequence diagram shows it as
+its fifth message, asynchronous. Deleting "new" there leaves the communication diagram too: two
+lines, "1.1: confirmed / 1.2: refused". After the reload both views are as they were. PlantUML
+writes the diagram as boxes and numbered links: `title sd Checkout links`, `actor Customer`,
+`Customer --> Shop : 1: placeOrder() / 2: track()`.
+
+## J113 OCL constraints
+
+Test: `apps/web/e2e/j113-uml-ocl-constraints.spec.ts`
+
+1. Open the app and add a class "Person" with the attribute `+age: Integer` from the library "UML".
+2. In the menu "More actions" of "Person" press "Add constraint". Type `inv: self.age >=` under
+   "Constraint", then `inv: self.age >= 0`, and add it.
+3. Add from "UML" the object "p1", an instance of "Person", with `age = -1`. Open the hints.
+4. Open the form of "p1", change its slot to `age = 30` and save.
+5. Reload. Export XMI.
+6. Open the form of the constraint, change it to `inv: self.age >=`, save, and open the hints.
+
+Expected: while `inv: self.age >=` is typed, the field is marked wrong and says under it "Does not
+parse at line 1, column 17:" and that the text ended too soon; that goes when the text parses. The
+constraint is a sticky note with the UML metaclass `Constraint`, its OCL in `uml.specification`,
+named by its text: it says `{inv: self.age >= 0}` and is stuck on "Person", its context. The key
+says "Constraint: {OCL} in a note". "p1" breaks it: the hint "Object 'p1' breaks an invariant of
+Class 'Person': self.age >= 0" is on its card and in the hints, of the rule set "OCL", which is on;
+nothing is refused and no error card shows. With `age = 30` there are no hints. All is kept over a
+reload. The XMI is valid (J108's check): "Person" has an `ownedRule`, a `uml:Constraint` whose
+specification is a `uml:OpaqueExpression` with the body `inv: self.age >= 0` and the language
+`OCL`. A constraint that does not parse is kept as it was typed and says `{inv: self.age >=}`; its
+hint, on its note, says "Constraint 'inv: self.age >=' does not parse at line 1, column 17:" and what
+was expected. An agent does it all through MCP (J7): `add_constraint`, `edit_constraint`,
+`delete_constraint` and `check_constraints`.
+
+## J114 A UML model from XMI
+
+Test: `apps/web/e2e/j114-uml-xmi-import.spec.ts`
+
+1. Open the app and import as Mermaid a class diagram (J108's without "Invoice" and the
+   dependency); export it as XMI.
+2. Make the workspace "From XMI" in the workspace menu; in "Import", pick "XMI", paste the file and
+   press "Import diagram"; close the report; export as XMI again.
+3. Make the workspace "From EA"; import as XMI a made-up file of Enterprise Architect
+   (`packages/model/src/uml/testing/xmiFlavours.ts`: XMI 2.1, its classes, an actor, use cases, a
+   stereotype of its profile, an information flow, its diagrams with their geometry and a timing
+   diagram); close the report.
+4. Import `<nothing/>` as XMI.
+
+Expected: in the empty workspace the class diagram comes back as it was: its five classifiers
+with their features, its four relationships, the notation "UML class diagram"; a dialog
+"Imported from XMI" says "5 elements and 4 relationships read." The XMI exported again is the
+same file, byte for byte. Enterprise Architect's file is read as far as Drillgram has the same
+(issue #37): its package around all is unwrapped, "Customer", "Order" and "Party" stand where its
+diagram had them ("Order" right of "Customer", "Party" under it), "Customer" has `-email: String`,
+and the report says "6 elements and 3 relationships read, laid out as in the file. 1 diagram
+skipped: timing not supported. 1 InformationFlow skipped: not supported." What is no XMI is said at
+the field ("no UML model") and nothing comes in.
+
+## J115 A UML timing diagram
+
+Test: `apps/web/e2e/j115-uml-timing-diagram.spec.ts`
+
+1. Open the app, add a sequence diagram "Order" and on it a person "Customer" and a software
+   system "Shop".
+2. Press "New timing diagram" in the list beside the canvas; call it "Order timing".
+3. Add the state changes "Idle" at 0 and "Waiting" at 3 to "Customer", "Closed" at 0 to "Shop";
+   draw "Shop" as a value lifeline; add the constraint `{t..t+3}` over "Customer" from 0 to 3;
+   add the asynchronous message "order()" from "Customer" to "Shop" at 3.
+4. Fold the list away, press the state change "Waiting" and press Delete; then Undo.
+5. Open the tab "Order", then "Order timing" again; reload; export PlantUML and SVG.
+6. On a tablet: drag the state change "Waiting" one unit of time to the right with a finger, and
+   the card of "Customer" under the card of "Shop".
+
+Expected: the timing diagram is a view of its own beside the sequence diagram, its tab marked with
+its sign (`data-timing`), and shows the same interaction. Its lifelines are bands, one under the
+other in the order of the columns, each card at the left of its band; no lifeline runs down, no
+row. "Customer" is a state line with a level for "Idle" and one for "Waiting", named at the left
+of the axis; "Shop" a value lifeline that says "Closed". The message stands at 3, where "Waiting"
+starts, and the constraint runs from the change at 0 to the one at 3. The key says "State line:
+the state it is in over time", "Value lifeline: its value between the crossings" and "Duration or
+time constraint: {t..t+3}". The state change is selected when pressed, Delete takes it off and
+Undo brings it back; the history says `Added the state "Waiting" of "Customer" at 3 to the timing
+diagram "Order timing"`. The sequence diagram shows "order()" as its message, asynchronous. After
+the reload the timing diagram is as it was. PlantUML writes `robust "Customer" as Customer`,
+`concise "Shop" as Shop`, `@3` with `Customer is Waiting` and `Customer -> Shop : order()`, and
+`@Customer` with `@0 <-> @3 : {t..t+3}`; the SVG draws the bands (`data-timeline`), the constraint
+and the message. On the tablet the state change then happens at 4, and the band of "Shop" comes
+first.
+
+## J116 A UML interaction overview diagram
+
+Test: `apps/web/e2e/j116-uml-interaction-overview.spec.ts`
+
+1. Add the sequence diagram "Refund" with "Customer", "Shop" and the asynchronous message
+   "refund()" from "Shop" to "Customer".
+2. Open the tab "Structure" (the Overview) and add the empty view "Order process" and draw it as a UML interaction overview
+   diagram; press "Add shape".
+3. From the library "UML interaction overview" add the initial node "Start", the decision node
+   "Paid?", the interaction use "Checkout" naming no interaction, the interaction use "Refund"
+   naming the interaction "Refund", the merge node "Settled" and the activity final node "Done".
+   Connect them with control flows: "Start" to "Paid?", "Paid?" to "Checkout" (`paid`) and to
+   "Refund" (`else`), both to "Settled", "Settled" to "Done".
+4. Open "Refund". Go back to "Order process" and open "Checkout"; add "Cart", "Payments" and the
+   synchronous call "pay()" there.
+5. Add a `ref` fragment naming the interaction "Refund"; press its "Open".
+6. Go back to "Order process" and open "Checkout" again. Reload on "Order process", open
+   "Checkout"; export PlantUML from "Order process".
+7. A second test: draw "Refund" as the inline interaction "Refund inline" on an interaction
+   overview; add the message "receipt()" to "Refund"; open "Refund inline".
+
+Expected: "Add shape" opens on the library "UML interaction overview": the interaction use, the
+inline interaction and the control nodes of an activity. An interaction use is a frame with "ref"
+in its corner and its name in it; the key says "Interaction use: ref, opens into its sequence
+diagram". Opening "Refund" opens the sequence diagram "Refund" that is there, no second one.
+Opening "Checkout" the first time makes its interaction and a sequence diagram "Checkout" beside
+the overview, as opening a box makes the view inside it; from then on it opens that one, with
+"pay()". The `ref` fragment's "Open" opens "Refund". After the reload the overview is as it was.
+PlantUML writes an activity whose steps are the interaction uses: `if (Paid?) then ([paid])`,
+`:ref Checkout;`, `else ([else])`, `:ref Refund;`, `endif`, `stop`. An inline interaction is a
+frame with "sd" in its corner and a line per message of its interaction ("Shop → Customer:
+refund()"), which follows the interaction; the key says "Inline interaction: sd, its messages in
+its frame"; it opens into the sequence diagram "Refund".

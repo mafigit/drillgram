@@ -49,7 +49,23 @@ describe('keyList', () => {
       groupColours: [{ colour: 'blue' }, { style: { label: 'Region', cloud: 'AWS', colour: '#00a4a6', dashed: true }, colour: 'blue' }],
       toFrame: true,
       steps: true,
-      uml: { classifiers: true, abstract: true, relationships: ['Association', 'Generalization'], multiplicities: true },
+      uml: {
+        classifiers: true,
+        abstract: true,
+        relationships: ['Association', 'Generalization', 'Realization', 'Dependency', 'Include', 'Extend', 'Transition'],
+        multiplicities: true,
+        actors: true,
+        useCases: true,
+        states: true,
+        pseudostates: ['initial', 'final', 'choice', 'fork', 'join'],
+      },
+      // Each diagram of UML has its entries too: an activity's (J106), a sequence diagram's (J107).
+      activity: { nodes: ['Action', 'CallBehaviorAction', 'ObjectNode', 'InitialNode', 'DecisionNode', 'ForkNode'], flows: ['ControlFlow', 'ObjectFlow'], guards: true, interrupting: true },
+      interaction: { messages: ['sync', 'async', 'create', 'destroy'], activations: true, fragments: true },
+      // A communication diagram (J112): its links, the messages numbered by nesting.
+      communication: true,
+      // A timing diagram (J115): its state lines, value lifelines and constraints.
+      timing: { states: true, values: true, constraints: true },
     })
     expect(new Set(all.map((entry) => entry.id)).size).toBe(all.length)
   })
@@ -83,5 +99,32 @@ describe('the exported key', () => {
     expect(lines.length).toBeGreaterThan(1)
     expect(Number(parse(wrapped).documentElement.getAttribute('height'))).toBeGreaterThan(Number(parse(short).documentElement.getAttribute('height')))
     expect(Number(parse(wrapped).documentElement.getAttribute('width'))).toBeLessThan(measure(long))
+  })
+})
+
+describe('the key of a communication diagram (J112)', () => {
+  it('says a link carries its messages, numbered by nesting', () => {
+    expect(keyList({ ...KEY, communication: true }).find((entry) => entry.id === 'uml:link')).toEqual({
+      id: 'uml:link',
+      words: 'Link: its messages, numbered by nesting (1, 1.1, 2)',
+      sign: { type: 'line' },
+    })
+  })
+})
+
+describe('the key of a timing diagram (J115)', () => {
+  it('says what a state line, a value lifeline and a constraint are, each with its own sign', () => {
+    const timing = (key: Scene['key']) => keyList(key).filter((entry) => entry.id.startsWith('uml:timing'))
+    expect(timing({ ...KEY, timing: { states: true, values: true, constraints: true } })).toEqual([
+      { id: 'uml:timing-state', words: 'State line: the state it is in over time', sign: { type: 'timing', sign: 'state' } },
+      { id: 'uml:timing-value', words: 'Value lifeline: its value between the crossings', sign: { type: 'timing', sign: 'value' } },
+      { id: 'uml:timing-constraint', words: 'Duration or time constraint: {t..t+3}', sign: { type: 'timing', sign: 'constraint' } },
+    ])
+    expect(timing({ ...KEY, timing: { states: true, values: false, constraints: false } }).map((entry) => entry.id)).toEqual(['uml:timing-state'])
+  })
+
+  it('draws each sign in the exported key', () => {
+    const svg = diagramSvg({ title: 'Timing', cards: [], connectors: [], key: { kinds: [], external: false, relationships: false, timing: { states: true, values: true, constraints: true } } }, { measure })
+    expect([...parse(svg).querySelectorAll('[data-timing-sign]')].map((sign) => sign.getAttribute('data-timing-sign'))).toEqual(['state', 'value', 'constraint'])
   })
 })

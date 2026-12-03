@@ -80,7 +80,7 @@ describe('applyEvent', () => {
       { type: 'objectsMoved', view: ROOT_VIEW_ID, moves: [{ object: 'nope', to: { x: 0, y: 0 } }] },
       { type: 'objectRenamed', object: 'OnlineShop', name: 'Online Shop' },
       { type: 'objectsRemoved', objects: ['nope'] },
-      { type: 'connected', view: ROOT_VIEW_ID, from: 'Customer', to: 'Customer' },
+      { type: 'connected', view: ROOT_VIEW_ID, from: 'Customer', to: 'Nobody' },
       { type: 'connectionLabelled', connection: 'c1', label: '' },
       { type: 'exampleLoaded' },
       { type: 'viewArranged', view: ROOT_VIEW_ID, cards: [{ object: 'nope', to: { x: 0, y: 0 }, size: { width: 220, height: 120 } }] },

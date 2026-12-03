@@ -1,6 +1,9 @@
 import type { C4Level } from '../index'
 import { isViewNotation, umlConnectionProblem, umlElementProblem } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
+import { interactionProblem } from '../uml/interaction'
+import type { Interaction } from '../uml/interaction'
+import type { UmlProfile } from '../uml/profile'
 
 /**
  * The shape of an object. `box` is the plain shape of the Basic library; `person` to `component`
@@ -107,6 +110,18 @@ export const BOX_SHAPES = [
   'printer',
   // A box that is its icon, large, with its name under it: how a cloud's services are drawn.
   'icon',
+  // The pseudostates of a UML state machine (J105) that no other library has: a final state's
+  // bull's eye, the bar of a fork or a join, a history's H in a circle, the small circles of the
+  // entry and exit points, the cross of a terminate.
+  'finalState',
+  'bar',
+  'shallowHistory',
+  'deepHistory',
+  'entryPoint',
+  'exitPoint',
+  'terminate',
+  // UML's 3D box (J110): a node of a deployment diagram, an execution environment.
+  'cube',
 ] as const
 export type BoxShape = (typeof BOX_SHAPES)[number]
 
@@ -143,6 +158,9 @@ export const GROUP_STYLES = [
   'k8sCluster',
   'k8sNamespace',
   'k8sNode',
+  // UML's frames on an activity (activity.ts): a partition (swimlane), an interruptible region.
+  'umlPartition',
+  'umlInterruptibleRegion',
 ] as const
 export type GroupStyle = (typeof GROUP_STYLES)[number]
 
@@ -326,8 +344,13 @@ export interface DiagramElement {
    */
   inside?: string
   /**
-   * The id of the element a sticky note is stuck on, which it goes along with. Only on a sticky
-   * note, and never on one: a note is not stuck on a note.
+   * The name of the region of the element it stands `inside` that it stands in: a region of a
+   * composite state (J105), a frame on the view inside that state. Only with `inside`.
+   */
+  region?: string
+  /**
+   * The id of the element a sticky note is stuck on, which it goes along with, or a UML port on
+   * the border of (J109). Only on a sticky note or a port, and never on a sticky note.
    */
   attachedTo?: string
   /** The colour its card is filled with; the theme's card without (a sticky note: yellow). */
@@ -365,6 +388,11 @@ export interface Boundary {
   name: string
   /** Ids of the elements inside the frame, in the order of `elements`. */
   members: string[]
+  /**
+   * What the frame's box is in UML (a package, a component, a state): what XMI writes it as, so that
+   * what the view holds is nested in it. Only XMI writes and reads it.
+   */
+  uml?: UmlElement
 }
 
 /** The format-neutral C4 diagram that every `DiagramFormat` converts to and from. */
@@ -382,6 +410,30 @@ export interface Diagram {
   enclosing?: Boundary
   /** The notation of the view it was written from (a UML class diagram): the dialect a format writes it in. */
   notation?: ViewNotation
+  /** A sequence diagram's interaction (J107): its lifelines and messages by the ids of the elements. */
+  interaction?: Interaction
+  /**
+   * The frames of the view around some of its elements (its groups), outer frames first: what a
+   * writer of a notation needs of them (an activity's partitions and interruptible regions). Only
+   * written; no format reads them back. Absent when the view has none.
+   */
+  frames?: DiagramFrame[]
+  /**
+   * The profiles (UML 15/15) the diagram shows or whose stereotypes its boxes have, read from the
+   * workspace (`profilesShown`): what XMI writes of them. Only written; no format reads them back.
+   */
+  profiles?: UmlProfile[]
+}
+
+/** A frame of a view around elements of its diagram (a group of the view). */
+export interface DiagramFrame {
+  id: string
+  name: string
+  style?: GroupStyle
+  /** The frame it stands in. */
+  parent?: string
+  /** Ids of the elements it holds itself, in the order of `elements`. */
+  members: string[]
 }
 
 export class DiagramFormatError extends Error {
@@ -436,6 +488,11 @@ export function validateDiagram(diagram: Diagram): void {
     }
   }
   for (const element of diagram.elements) {
+    if (element.region === undefined) continue
+    if (element.inside === undefined) throw new DiagramFormatError(`Element ${element.id} stands in a region but inside no element`)
+    if (typeof element.region !== 'string' || element.region.trim() === '') throw new DiagramFormatError(`Element ${element.id} stands in a region without a name`)
+  }
+  for (const element of diagram.elements) {
     if (element.instances === undefined) continue
     if (element.kind !== 'deploymentNode') throw new DiagramFormatError(`Only a deployment node has instances: ${element.id}`)
     if (tidyInstances(element.instances) !== element.instances) {
@@ -449,7 +506,8 @@ export function validateDiagram(diagram: Diagram): void {
   for (const element of diagram.elements) {
     if (element.attachedTo === undefined) continue
     const on = diagram.elements.find((other) => other.id === element.attachedTo)
-    if (element.shape !== 'stickyNote') throw new DiagramFormatError(`Element ${element.id} is stuck on another but is no sticky note`)
+    // A sticky note, or a UML port on its box's border (J109).
+    if (element.shape !== 'stickyNote' && element.uml?.metaclass !== 'Port') throw new DiagramFormatError(`Element ${element.id} is stuck on another but is no sticky note or port`)
     if (!on || on === element) throw new DiagramFormatError(`Sticky note ${element.id} is stuck on an unknown element: ${String(element.attachedTo)}`)
     if (on.shape === 'stickyNote') throw new DiagramFormatError(`Sticky note ${element.id} is stuck on another sticky note`)
   }
@@ -460,6 +518,10 @@ export function validateDiagram(diagram: Diagram): void {
   }
   if (diagram.notation !== undefined && !isViewNotation(diagram.notation)) {
     throw new DiagramFormatError(`Unknown notation: ${String(diagram.notation)}`)
+  }
+  if (diagram.interaction !== undefined) {
+    const problem = interactionProblem(diagram.interaction, ids)
+    if (problem) throw new DiagramFormatError(`The interaction ${problem}`)
   }
   const boundary = diagram.boundary
   if (boundary) {
@@ -473,6 +535,10 @@ export function validateDiagram(diagram: Diagram): void {
     const inOrder = diagram.elements.map((element) => element.id).filter((id) => boundary.members.includes(id))
     if (inOrder.length !== boundary.members.length || inOrder.some((id, i) => boundary.members[i] !== id)) {
       throw new DiagramFormatError('The members of the boundary are known elements, each once, in the order of the elements')
+    }
+    if (boundary.uml !== undefined) {
+      const problem = umlElementProblem(boundary.uml)
+      if (problem) throw new DiagramFormatError(`The boundary ${boundary.id}: ${problem}`)
     }
   }
   const enclosing = diagram.enclosing
@@ -492,6 +558,15 @@ export function validateDiagram(diagram: Diagram): void {
     ) {
       throw new DiagramFormatError('The members of the boundary around (enclosing) are known elements outside the boundary, each once, in the order of the elements')
     }
+    if (enclosing.uml !== undefined) {
+      const problem = umlElementProblem(enclosing.uml)
+      if (problem) throw new DiagramFormatError(`The boundary around ${enclosing.id}: ${problem}`)
+    }
+  }
+  for (const frame of diagram.frames ?? []) {
+    if (frame.style !== undefined && !isGroupStyle(frame.style)) throw new DiagramFormatError(`Frame ${frame.id} has an unknown style: ${String(frame.style)}`)
+    if (frame.parent !== undefined && !diagram.frames!.some((other) => other.id === frame.parent)) throw new DiagramFormatError(`Frame ${frame.id} stands in an unknown frame`)
+    if (frame.members.some((id) => !ids.has(id))) throw new DiagramFormatError(`Frame ${frame.id} holds an unknown element`)
   }
   const ends = new Set([...ids, ...(boundary ? [boundary.id] : [])])
   if (enclosing && diagram.relationships.some((r) => r.from === enclosing.id || r.to === enclosing.id)) {

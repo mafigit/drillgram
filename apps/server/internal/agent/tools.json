@@ -101,7 +101,7 @@
   },
   {
     "name": "open_view",
-    "description": "Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID.",
+    "description": "Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID. A node of an interaction overview (InteractionUse, Interaction) opens onto the sequence diagram of its interaction, made the first time.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -129,7 +129,7 @@
   },
   {
     "name": "add_box",
-    "description": "Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode (C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on. A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box deploys an existing container or software system on the view inside it.",
+    "description": "Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode (C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on. A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box deploys an existing container, software system or UML artifact on the view inside it.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -251,7 +251,15 @@
                 "laptop",
                 "mobile",
                 "printer",
-                "icon"
+                "icon",
+                "finalState",
+                "bar",
+                "shallowHistory",
+                "deepHistory",
+                "entryPoint",
+                "exitPoint",
+                "terminate",
+                "cube"
               ]
             },
             {
@@ -300,7 +308,51 @@
                     "Class",
                     "Interface",
                     "Enumeration",
-                    "DataType"
+                    "DataType",
+                    "Actor",
+                    "UseCase",
+                    "Component",
+                    "Artifact",
+                    "Stereotype",
+                    "Metaclass",
+                    "State",
+                    "FinalState",
+                    "Pseudostate",
+                    "Action",
+                    "CallBehaviorAction",
+                    "ObjectNode",
+                    "InitialNode",
+                    "ActivityFinalNode",
+                    "FlowFinalNode",
+                    "DecisionNode",
+                    "MergeNode",
+                    "ForkNode",
+                    "JoinNode",
+                    "Port",
+                    "Property",
+                    "Node",
+                    "ExecutionEnvironment",
+                    "Package",
+                    "InstanceSpecification",
+                    "Profile",
+                    "InteractionUse",
+                    "Interaction",
+                    "Constraint"
+                  ]
+                },
+                "kind": {
+                  "description": "The kind of a Pseudostate (UML state machine), which needs one; a FinalState is no pseudostate.",
+                  "type": "string",
+                  "enum": [
+                    "initial",
+                    "choice",
+                    "fork",
+                    "join",
+                    "shallowHistory",
+                    "deepHistory",
+                    "entryPoint",
+                    "exitPoint",
+                    "terminate"
                   ]
                 },
                 "visibility": {
@@ -462,12 +514,107 @@
                     "minLength": 1,
                     "maxLength": 200
                   }
+                },
+                "classifier": {
+                  "description": "Of an InstanceSpecification (an object): the name of the class it is an instance of; drawn \"name : Class\".",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "slots": {
+                  "description": "Of an InstanceSpecification: its slots, each an attribute of its class filled in.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "feature": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "The attribute of the object's class it fills."
+                      },
+                      "value": {
+                        "description": "Its value as written: 42, \"Ann\", true, null.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "feature"
+                    ]
+                  }
+                },
+                "taggedValues": {
+                  "description": "The values of the tags of its stereotypes, by stereotype and tag: {\"Entity\": {\"table\": \"orders\"}}. Kept for the stereotypes it has.",
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                },
+                "applied": {
+                  "description": "A Profile only: applied to the workspace, its stereotypes offered on every box.",
+                  "type": "boolean"
+                },
+                "type": {
+                  "description": "Of a Port or a Property (a part): the classifier it is typed by, by name. An object's class is its classifier, not a type.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "multiplicity": {
+                  "description": "Of a Port or a Property: how many, e.g. 2 or 0..*.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "provided": {
+                  "description": "Interfaces a Component, Class or Port provides, by name: drawn as lollipops.",
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": {
+                  "description": "Interfaces a Component, Class or Port requires, by name: drawn as sockets.",
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "interaction": {
+                  "description": "Of an InteractionUse or an Interaction (a node of an interaction overview): the interaction it stands for, by the interaction_id read_diagram gives a sequence diagram. Omitted: a new one is made the first time open_view opens the node.",
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^[A-Za-z0-9_-]+$"
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in UML: a classifier of a class diagram with its compartments. Independent of kind."
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small), or a Component (with UML's icon; opens into its composite structure), a Property (a part, drawn name : Type [multiplicity]) or a Port (add one with add_port). A deployment diagram's Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. A profile diagram: a Profile (a package of stereotypes, drawn as a folder, opens onto its profile diagram), a Stereotype in it (its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. An interaction overview (umlInteractionOverview): an InteractionUse (a frame with ref) or an Interaction (inline: a frame with sd and its messages) names an interaction and opens (open_view inside_box_id) onto its sequence diagram, joined by the control nodes and flows of an activity. Independent of kind."
             },
             {
               "type": "null"
@@ -622,7 +769,15 @@
                 "laptop",
                 "mobile",
                 "printer",
-                "icon"
+                "icon",
+                "finalState",
+                "bar",
+                "shallowHistory",
+                "deepHistory",
+                "entryPoint",
+                "exitPoint",
+                "terminate",
+                "cube"
               ]
             },
             {
@@ -671,7 +826,51 @@
                     "Class",
                     "Interface",
                     "Enumeration",
-                    "DataType"
+                    "DataType",
+                    "Actor",
+                    "UseCase",
+                    "Component",
+                    "Artifact",
+                    "Stereotype",
+                    "Metaclass",
+                    "State",
+                    "FinalState",
+                    "Pseudostate",
+                    "Action",
+                    "CallBehaviorAction",
+                    "ObjectNode",
+                    "InitialNode",
+                    "ActivityFinalNode",
+                    "FlowFinalNode",
+                    "DecisionNode",
+                    "MergeNode",
+                    "ForkNode",
+                    "JoinNode",
+                    "Port",
+                    "Property",
+                    "Node",
+                    "ExecutionEnvironment",
+                    "Package",
+                    "InstanceSpecification",
+                    "Profile",
+                    "InteractionUse",
+                    "Interaction",
+                    "Constraint"
+                  ]
+                },
+                "kind": {
+                  "description": "The kind of a Pseudostate (UML state machine), which needs one; a FinalState is no pseudostate.",
+                  "type": "string",
+                  "enum": [
+                    "initial",
+                    "choice",
+                    "fork",
+                    "join",
+                    "shallowHistory",
+                    "deepHistory",
+                    "entryPoint",
+                    "exitPoint",
+                    "terminate"
                   ]
                 },
                 "visibility": {
@@ -833,12 +1032,107 @@
                     "minLength": 1,
                     "maxLength": 200
                   }
+                },
+                "classifier": {
+                  "description": "Of an InstanceSpecification (an object): the name of the class it is an instance of; drawn \"name : Class\".",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "slots": {
+                  "description": "Of an InstanceSpecification: its slots, each an attribute of its class filled in.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "feature": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "The attribute of the object's class it fills."
+                      },
+                      "value": {
+                        "description": "Its value as written: 42, \"Ann\", true, null.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "feature"
+                    ]
+                  }
+                },
+                "taggedValues": {
+                  "description": "The values of the tags of its stereotypes, by stereotype and tag: {\"Entity\": {\"table\": \"orders\"}}. Kept for the stereotypes it has.",
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                },
+                "applied": {
+                  "description": "A Profile only: applied to the workspace, its stereotypes offered on every box.",
+                  "type": "boolean"
+                },
+                "type": {
+                  "description": "Of a Port or a Property (a part): the classifier it is typed by, by name. An object's class is its classifier, not a type.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "multiplicity": {
+                  "description": "Of a Port or a Property: how many, e.g. 2 or 0..*.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "provided": {
+                  "description": "Interfaces a Component, Class or Port provides, by name: drawn as lollipops.",
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": {
+                  "description": "Interfaces a Component, Class or Port requires, by name: drawn as sockets.",
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "interaction": {
+                  "description": "Of an InteractionUse or an Interaction (a node of an interaction overview): the interaction it stands for, by the interaction_id read_diagram gives a sequence diagram. Omitted: a new one is made the first time open_view opens the node.",
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^[A-Za-z0-9_-]+$"
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in UML: a classifier of a class diagram with its compartments. Independent of kind."
+              "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small), or a Component (with UML's icon; opens into its composite structure), a Property (a part, drawn name : Type [multiplicity]) or a Port (add one with add_port). A deployment diagram's Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. A profile diagram: a Profile (a package of stereotypes, drawn as a folder, opens onto its profile diagram), a Stereotype in it (its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. An interaction overview (umlInteractionOverview): an InteractionUse (a frame with ref) or an Interaction (inline: a frame with sd and its messages) names an interaction and opens (open_view inside_box_id) onto its sequence diagram, joined by the control nodes and flows of an activity. Independent of kind."
             },
             {
               "type": "null"
@@ -1028,6 +1322,90 @@
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_port",
+    "description": "Add a UML port to a visible box: a small square box inside it, stuck on its border on this view (it moves with the box), at the point of the border nearest to at, else at the next step clockwise from the middle of the right side. uml: its type and multiplicity and the interfaces it provides and requires. Connect ports with add_relationship (uml Connector).",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "at": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "y": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "uml": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "multiplicity": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "provided": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "box_id",
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
       "openWorldHint": false
     },
     "execution": {
@@ -1310,7 +1688,7 @@
   },
   {
     "name": "place_box",
-    "description": "Put an existing box on the visible view without duplicating it. Inside a deployment node a container or software system is deployed there: one more instance, its other deployments stay (one deployment view per environment).",
+    "description": "Put an existing box on the visible view without duplicating it. Inside a deployment node a container, software system or UML artifact is deployed there: one more instance, its other deployments stay (one deployment view per environment).",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1505,7 +1883,7 @@
   },
   {
     "name": "add_relationship",
-    "description": "Connect two boxes shown on the current view. The relationship goes from the first box to the second. With uml it is a UML relationship, drawn with UML's ends.",
+    "description": "Connect two boxes shown on the current view. The relationship goes from the first box to the second; from a box to itself it loops back to it (a self-transition). With uml it is a UML relationship, drawn with UML's ends.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1537,7 +1915,21 @@
                 "Association",
                 "Generalization",
                 "Realization",
-                "Dependency"
+                "Dependency",
+                "Include",
+                "Extend",
+                "Transition",
+                "ControlFlow",
+                "ObjectFlow",
+                "Connector",
+                "Manifestation",
+                "Deployment",
+                "CommunicationPath",
+                "PackageImport",
+                "PackageMerge",
+                "Link",
+                "Extension",
+                "ProfileApplication"
               ]
             },
             "source": {
@@ -1591,12 +1983,59 @@
                 }
               },
               "description": "An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole)."
+            },
+            "extensionPoint": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "trigger": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "guard": {
+              "description": "The guard of a transition or a flow, without brackets: drawn [paid].",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "effect": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "interrupting": {
+              "description": "A flow that leaves an interruptible region and stops it: drawn with a lightning.",
+              "type": "boolean"
+            },
+            "visibility": {
+              "description": "Of a PackageImport: private is an «access», public (the default) an «import».",
+              "type": "string",
+              "enum": [
+                "public",
+                "private"
+              ]
+            },
+            "association": {
+              "description": "Of a Link between two objects: the name (label) of the association it is an instance of.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "kind": {
+              "description": "Of a Connector: assembly (from the part or port that requires an interface to the one that provides it: a ball and socket) or delegation (from a port of the box outside to the part or port inside that does the work: «delegate»); a plain connector without.",
+              "type": "string",
+              "enum": [
+                "assembly",
+                "delegation"
+              ]
             }
           },
           "required": [
             "metaclass"
           ],
-          "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box."
+          "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Connector joins parts and ports of a composite structure, with ends and its kind. A Manifestation (from an artifact to what it manifests, e.g. a component) and a Deployment (from an artifact to its node) are dashed with «manifest» and «deploy»; a CommunicationPath between nodes and a Link between objects have ends as an association. A PackageImport («import», «access» when private) and a PackageMerge («merge») point from the importing package. An Extension runs from a Stereotype to a Metaclass it extends; a ProfileApplication («apply») from a box to a Profile applies it there. Each keeps only what its metaclass has."
         }
       },
       "required": [
@@ -1644,7 +2083,21 @@
                     "Association",
                     "Generalization",
                     "Realization",
-                    "Dependency"
+                    "Dependency",
+                    "Include",
+                    "Extend",
+                    "Transition",
+                    "ControlFlow",
+                    "ObjectFlow",
+                    "Connector",
+                    "Manifestation",
+                    "Deployment",
+                    "CommunicationPath",
+                    "PackageImport",
+                    "PackageMerge",
+                    "Link",
+                    "Extension",
+                    "ProfileApplication"
                   ]
                 },
                 "source": {
@@ -1698,12 +2151,59 @@
                     }
                   },
                   "description": "An end: multiplicity (e.g. 1..*), role name, navigable (open arrow; false: a cross), aggregation (a diamond here: this end is the whole)."
+                },
+                "extensionPoint": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "trigger": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "guard": {
+                  "description": "The guard of a transition or a flow, without brackets: drawn [paid].",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "effect": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "interrupting": {
+                  "description": "A flow that leaves an interruptible region and stops it: drawn with a lightning.",
+                  "type": "boolean"
+                },
+                "visibility": {
+                  "description": "Of a PackageImport: private is an «access», public (the default) an «import».",
+                  "type": "string",
+                  "enum": [
+                    "public",
+                    "private"
+                  ]
+                },
+                "association": {
+                  "description": "Of a Link between two objects: the name (label) of the association it is an instance of.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "description": "Of a Connector: assembly (from the part or port that requires an interface to the one that provides it: a ball and socket) or delegation (from a port of the box outside to the part or port inside that does the work: «delegate»); a plain connector without.",
+                  "type": "string",
+                  "enum": [
+                    "assembly",
+                    "delegation"
+                  ]
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box."
+              "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Connector joins parts and ports of a composite structure, with ends and its kind. A Manifestation (from an artifact to what it manifests, e.g. a component) and a Deployment (from an artifact to its node) are dashed with «manifest» and «deploy»; a CommunicationPath between nodes and a Link between objects have ends as an association. A PackageImport («import», «access» when private) and a PackageMerge («merge») point from the importing package. An Extension runs from a Stereotype to a Metaclass it extends; a ProfileApplication («apply») from a box to a Profile applies it there. Each keeps only what its metaclass has."
             },
             {
               "type": "null"
@@ -1839,7 +2339,7 @@
   },
   {
     "name": "group_boxes",
-    "description": "Put boxes in a frame on the visible view. A matching name adds the boxes to that frame. A style draws the frame as AWS, Google Cloud, Azure or Kubernetes draw it; without a name the frame takes its style's. Boxes that make up whole frames put those frames, with the frames in them, inside the new one. A color goes over the style's on its line, name and fill; opacity is how strongly it fills the frame, 0 to 100 (10 when only a color is given).",
+    "description": "Put boxes in a frame on the visible view. A matching name adds the boxes to that frame. A style draws the frame as AWS, Google Cloud, Azure or Kubernetes draw it, or as a partition of a UML activity (umlPartition, a swimlane: \"Arrange\" puts the lanes side by side) or interruptible region (umlInterruptibleRegion); without a name the frame takes its style's. Boxes that make up whole frames put those frames, with the frames in them, inside the new one. A color goes over the style's on its line, name and fill; opacity is how strongly it fills the frame, 0 to 100 (10 when only a color is given).",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1888,7 +2388,9 @@
             "azureSubnet",
             "k8sCluster",
             "k8sNamespace",
-            "k8sNode"
+            "k8sNode",
+            "umlPartition",
+            "umlInterruptibleRegion"
           ]
         },
         "color": {
@@ -1971,7 +2473,9 @@
                 "azureSubnet",
                 "k8sCluster",
                 "k8sNamespace",
-                "k8sNode"
+                "k8sNode",
+                "umlPartition",
+                "umlInterruptibleRegion"
               ]
             },
             {
@@ -2092,7 +2596,7 @@
   },
   {
     "name": "create_view",
-    "description": "Add and open a view of the current scope, named name. Copy the current cards and layout when copy is true. For a dynamic diagram use create_flow. With context_of instead of name: open the C4 System Context view of a box that stands on the Overview (made the first time, one per box), an added view of the Overview that fills itself with the box and every person and box directly connected to it or to its parts, and stays in sync.",
+    "description": "Add and open a view of the current scope, named name. Copy the current cards and layout when copy is true. For a dynamic diagram use create_flow. With context_of instead of name: open the C4 System Context view of a box that stands on the Overview (made the first time, one per box), an added view of the Overview that fills itself with the box and every person and box directly connected to it or to its parts, and stays in sync. With interaction_id and a name: a UML communication diagram of that interaction (the interaction_id a sequence diagram reports), beside a view that shows it: its lifelines as boxes, a line per pair listing their messages numbered by nesting (1, 1.1, 2). The interaction is shared: a message added, changed or deleted on either view (add_message, ...) is on both. With interaction_id and notation umlTiming: a UML timing diagram of it instead, its lifelines as bands along a time axis (add_state_change, add_time_constraint, set_timeline; add_message with at).",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2110,6 +2614,18 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 500
+        },
+        "interaction_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "notation": {
+          "type": "string",
+          "enum": [
+            "umlCommunication",
+            "umlTiming"
+          ]
         }
       }
     },
@@ -2377,8 +2893,630 @@
     }
   },
   {
+    "name": "create_interaction",
+    "description": "Add and open a UML sequence diagram: a view whose boxes are lifelines, side by side, with messages between them top to bottom and combined fragments around them. It belongs to the current scope, or to the inside of the box inside_box_id. lifeline_box_ids come onto it as its first lifelines, in that order; any box added to it later (add_box, place_box) is one too. It answers with its interaction_id: create_view draws the same interaction as a communication diagram.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "inside_box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "lifeline_box_ids": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_message",
+    "description": "Add a message to the visible sequence diagram (or communication diagram of one), from the lifeline of one box to another (or to itself). kind: sync (a call; its sender waits), async, reply, create (makes its receiver, whose head then stands at this row) or destroy (its receiver ends). Boxes that are no lifeline yet become ones. operation: the name of an operation of the receiver's UML class it calls. relationship_id: a relationship of the model it goes along. position: the row it gets, 1 first; or fragment_id and operand (1 first) to add it at the end of that operand; the last row when omitted. Activations follow from the messages. at: when it is sent on a timing diagram's time axis (one without stands at its row number there).",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "sync",
+            "async",
+            "reply",
+            "create",
+            "destroy"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "operation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "relationship_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "fragment_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "operand": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "kind",
+        "text"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "edit_message",
+    "description": "Change a message of the visible sequence diagram by its ID: its kind, ends, text, operation or relationship, or the time it is sent at on a timing diagram (at). Omit a field to keep it; an empty operation or relationship_id takes it away.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "message_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "sync",
+            "async",
+            "reply",
+            "create",
+            "destroy"
+          ]
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "operation": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "relationship_id": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
+        }
+      },
+      "required": [
+        "message_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "move_message",
+    "description": "Put a message of the visible sequence diagram at another row, 1 first. It takes the place of the message there and joins the operand that one is in.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "message_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "message_id",
+        "position"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "delete_message",
+    "description": "Delete a message of the visible sequence diagram. A fragment it was in stays. The change can be undone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "message_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "message_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_fragment",
+    "description": "Put a combined fragment around messages of the visible sequence diagram: alt (one operand happens, by its guard), opt, loop, par, break, critical; each operand its guard and its message_ids, which leave where they were. The fragment stands where the first of them stood. ref: an interaction use naming another interaction in text, without operands, over the lifelines in covers (all when omitted), added last; with interaction_id it names that interaction of the workspace, and opens onto its sequence diagram in the editor.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "operator": {
+          "type": "string",
+          "enum": [
+            "alt",
+            "opt",
+            "loop",
+            "par",
+            "break",
+            "critical",
+            "ref"
+          ]
+        },
+        "operands": {
+          "default": [],
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "guard": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "message_ids": {
+                "maxItems": 1000,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              }
+            },
+            "required": [
+              "message_ids"
+            ]
+          }
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "covers": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "interaction_id": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      },
+      "required": [
+        "operator"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "edit_fragment",
+    "description": "Change a combined fragment of the visible sequence diagram by its ID: its operator (not to or from ref), the guard of each operand in order (an empty one takes it away), the text of a ref, the lifelines it covers, the interaction_id a ref names (empty takes it away). Omit a field to keep it.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "fragment_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "operator": {
+          "type": "string",
+          "enum": [
+            "alt",
+            "opt",
+            "loop",
+            "par",
+            "break",
+            "critical",
+            "ref"
+          ]
+        },
+        "guards": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "covers": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "interaction_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            {
+              "type": "string",
+              "const": ""
+            }
+          ]
+        }
+      },
+      "required": [
+        "fragment_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "delete_fragment",
+    "description": "Delete a combined fragment of the visible sequence diagram: its messages stay where they were. The change can be undone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "fragment_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "fragment_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_state_change",
+    "description": "On the visible view of an interaction (a timing diagram: create_view with interaction_id and notation umlTiming): from the time at on, the lifeline of the box lifeline_id is in state. A lifeline has one state change at a time: one at the time of another changes that one's state. Times are numbers, 0 or more, in the diagram's own unit; the state changes of an interaction are kept in the order of time, on every view of it.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "lifeline_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "lifeline_id",
+        "at",
+        "state"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "edit_state_change",
+    "description": "Move a state change of the visible interaction to another time (at), or give it another state. Omit a field to keep it. Refused onto the time of another state change of its lifeline.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "state_change_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "state_change_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "delete_state_change",
+    "description": "Delete a state change of the visible interaction. The change can be undone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "state_change_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "state_change_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_time_constraint",
+    "description": "On the visible view of an interaction (a timing diagram): a duration constraint over the lifeline of the box lifeline_id from the time from to the time to, or a time constraint at from when to is omitted. text is written in braces as UML writes it: {t..t+3}.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "lifeline_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "from": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "to": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "lifeline_id",
+        "from",
+        "text"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "delete_time_constraint",
+    "description": "Delete a duration or time constraint of the visible interaction. The change can be undone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "constraint_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "constraint_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "set_timeline",
+    "description": "On a timing diagram: draw the band of the lifeline of the box lifeline_id as a state line (state: a level for each state, the line on the level of the state it is in) or as a value lifeline (value: its value written between two crossings).",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "lifeline_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "state",
+            "value"
+          ]
+        }
+      },
+      "required": [
+        "lifeline_id",
+        "style"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
     "name": "set_view_notation",
-    "description": "Draw the visible view in a notation: umlClass (a UML class diagram) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (Mermaid: a classDiagram), and never limits what the view holds.",
+    "description": "Draw the visible view in a notation: umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2387,6 +3525,19 @@
           "type": "string",
           "enum": [
             "umlClass",
+            "umlUseCase",
+            "umlSequence",
+            "umlState",
+            "umlActivity",
+            "umlCommunication",
+            "umlComponent",
+            "umlCompositeStructure",
+            "umlDeployment",
+            "umlPackage",
+            "umlObject",
+            "umlProfile",
+            "umlInteractionOverview",
+            "umlTiming",
             "none"
           ]
         }
@@ -2522,7 +3673,7 @@
   },
   {
     "name": "import_diagram",
-    "description": "Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, D2 text or a Docker Compose file into the visible diagram as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), depends_on and links are relationships \"Depends on\"; on the Overview they go in a new software system named after the project, in an open software system they become its containers.",
+    "description": "Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, D2 text, a Docker Compose file or XMI into the visible diagram as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), depends_on and links are relationships \"Depends on\"; on the Overview they go in a new software system named after the project, in an open software system they become its containers. xmi: a UML model in XMI 2.1 or 2.5 (Drillgram's own export comes back without loss; Enterprise Architect, MagicDraw/Cameo and Papyrus as far as Drillgram has their elements), laid out as in the file when it has a layout (UMLDI), else arranged; an open sequence diagram takes the file's first interaction. Answers with report: what was read and what was skipped.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2532,13 +3683,14 @@
           "enum": [
             "mermaid",
             "d2",
-            "compose"
+            "compose",
+            "xmi"
           ]
         },
         "text": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 200000
+          "maxLength": 2000000
         }
       },
       "required": [
@@ -2637,7 +3789,7 @@
   },
   {
     "name": "export_diagram",
-    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image.",
+    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies, umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. A communication diagram as PlantUML boxes with numbered links. A timing diagram as PlantUML's timing diagram. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2647,8 +3799,10 @@
           "enum": [
             "mermaid",
             "d2",
+            "plantuml",
             "svg",
-            "png"
+            "png",
+            "xmi"
           ]
         }
       },
@@ -3159,7 +4313,7 @@
   },
   {
     "name": "check_diagram",
-    "description": "Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4 today: labels and technologies, descriptions, where nodes stand, what holds containers and components, what is directly connected). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.",
+    "description": "Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4: labels and technologies, descriptions, where nodes stand, what holds containers and components, what is directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their subject, actors with no association with a use case, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3238,6 +4392,307 @@
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_region",
+    "description": "Add a region to a composite state of a UML state machine: a frame, named name, on the view inside the box box_id around states inside that box (box_ids; add them there first, open_view with inside_box_id). The regions of a state run at the same time.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "box_ids": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "required": [
+        "box_id",
+        "box_ids"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "define_stereotype",
+    "description": "Define a stereotype of a UML profile, both by name, as one undoable edit: the profile is made on the Overview when there is none of that name (shape folder, applied to the workspace), the stereotype on its profile diagram with its tags (a tag of the same name is changed, others added), a Metaclass box for each metaclass it extends (UML 2.5.1 names: Class, Interface, Association, Classifier, Element...) and an Extension to it. What is there already is taken. Returns the profile, its view_id and the stereotype.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "extends": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "tags": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "private",
+                  "protected",
+                  "package"
+                ]
+              },
+              "multiplicity": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "defaultValue": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "isStatic": {
+                "type": "boolean"
+              },
+              "isReadOnly": {
+                "type": "boolean"
+              },
+              "isDerived": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        }
+      },
+      "required": [
+        "profile",
+        "name",
+        "extends"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "apply_stereotype",
+    "description": "Apply a stereotype to a box that is a UML element (edit_box uml first), by name, with values of its tags: tagged_values {\"table\": \"orders\"}, an empty value takes one away; others stay. A stereotype no profile defines is kept as free text. Returns its stereotypes, tagged values and the hints about it (a stereotype applied to a metaclass it does not extend, a value that does not fit its tag, a profile not applied).",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "stereotype": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "tagged_values": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "required": [
+        "box_id",
+        "stereotype"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_constraint",
+    "description": "Add an OCL constraint to a visible box: a note stuck on it, saying the OCL in braces, the box its context. specification: OCL 2.4 as written, over lines if needed. Without a context its clauses are about the box: on a class \"inv: self.age >= 0\" is checked against each object of the class (InstanceSpecification boxes, their slots), on a Metaclass box (a profile's) against each box of that metaclass (\"inv: self.provided->notEmpty()\"), on a Stereotype against each box it is applied to (its tags, base_Class), on any other box against that box. \"context X inv: ...\" names a classifier or a UML metaclass itself; pre, post and body are kept, not checked. A text that does not parse is kept too: the answer says where (line, column). Returns its id, name, specification and whether it parses.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "specification": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "box_id",
+        "specification"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "edit_constraint",
+    "description": "Change an OCL constraint (add_constraint): its specification, its name, or both. Returns the same as add_constraint.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "constraint_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "specification": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "constraint_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "delete_constraint",
+    "description": "Delete an OCL constraint and its note. The change can be undone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "constraint_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "constraint_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "check_constraints",
+    "description": "Check the OCL constraints of the workspace, or one (constraint_id): for each its id, name, specification, context (box_id, name, level: instances, model, stereotype or element) and what each element it is about says of each invariant and derivation: holds, breaks, or undecided with the reason; or, when it is not checked, the problem (where it does not parse: line and column). A constraint that breaks never blocks an edit: check_diagram has it as a hint.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "constraint_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
       "openWorldHint": false
     },
     "execution": {

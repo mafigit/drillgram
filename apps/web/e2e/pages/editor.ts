@@ -12,8 +12,10 @@ export type ElementKind = 'Box' | 'Person' | 'Software System' | 'Container' | '
 type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 
 export type ElementDetails = { description?: string; technology?: string; external?: boolean }
-export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'Viewer'
+export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'PlantUML' | 'XMI' | 'Viewer'
 export type DiagramKind = 'System Landscape' | 'Free-form'
+/** The parts of a transition of a state machine (J105), each in a field of its own. */
+export type TransitionParts = { trigger?: string; guard?: string; effect?: string }
 /** What a marker of hints on a card or a line is called: "Hint: …", or "2 hints: …" (J87). */
 const HINT_MARK = /^(Hint|\d+ hints): /
 
@@ -152,6 +154,25 @@ export class DiagramEditor {
   /** A relationship on the canvas, by its label. */
   relationship(label: string): Locator {
     return this.canvas.getByTestId('relationship').filter({ hasText: label })
+  }
+
+  /**
+   * What lies over the middle of a connector's label, by its accessible name or text: nothing when
+   * the label itself is on top there (a press there reaches it), else what covers it.
+   */
+  async coverOfLabel(label: string): Promise<string | undefined> {
+    const line = this.relationship(label)
+    const box = await line.getByText(label).boundingBox()
+    if (!box) throw new Error(`The label ${label} is not there`)
+    // What is on top there belongs to the connector itself (its label, its marks), or covers it.
+    // (Vue Flow wraps the connector in an element named "<from> to <to>: <label>".)
+    return line.evaluate((own, at) => {
+      const top = document.elementFromPoint(at.x, at.y)
+      if (!top || own.contains(top)) return undefined
+      const named = top.closest('[aria-label]')?.getAttribute('aria-label')
+      if (named?.endsWith(`: ${at.label}`)) return undefined
+      return named ?? top.textContent?.trim() ?? top.tagName
+    }, { x: box.x + box.width / 2, y: box.y + box.height / 2, label })
   }
 
   /**
@@ -537,13 +558,15 @@ export class DiagramEditor {
   }
 
   /** Select cards and put them in a frame: a new one with this name, or the one that has it. */
-  async groupCards(names: string[], name: string, what?: string): Promise<void> {
+  async groupCards(names: string[], name: string, what?: string, style?: string): Promise<void> {
     await this.element(names[0]!).click()
     for (const other of names.slice(1)) await this.selectAlso(other)
     await this.page.getByRole('button', { name: 'Group', exact: true }).click()
     const form = this.page.getByRole('form', { name: 'Group the selection' })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
     if (what !== undefined) await form.getByRole('textbox', { name: 'What it is' }).fill(what)
+    // A style by the words the form gives it: "Partition" (J106).
+    if (style !== undefined) await form.getByRole('combobox', { name: 'Style' }).selectOption({ label: style })
     await form.getByRole('button', { name: 'Group', exact: true }).click()
   }
 
@@ -578,12 +601,14 @@ export class DiagramEditor {
 
   /**
    * Add a UML class from the UML library (J89): its attributes and operations a row each, as UML
-   * writes them; `abstract` ticks it.
+   * writes them; `abstract` ticks it. `from` another classifier of another library: a stereotype
+   * of the library "UML profile", its tags its attributes (J111).
    */
-  async addClass(name: string, members: { attributes?: string[]; operations?: string[]; abstract?: boolean } = {}): Promise<Locator> {
+  async addClass(name: string, members: { attributes?: string[]; operations?: string[]; abstract?: boolean; from?: [library: string, shape: string] } = {}): Promise<Locator> {
+    const [library, shape] = members.from ?? ['UML', 'Class']
     await this.page.getByRole('button', { name: 'Add shape' }).click()
-    await this.page.getByRole('tab', { name: 'UML' }).click()
-    await this.page.getByRole('button', { name: 'Add Class', exact: true }).click()
+    await this.page.getByRole('tab', { name: library, exact: true }).click()
+    await this.page.getByRole('button', { name: `Add ${shape}`, exact: true }).click()
     const form = this.page.getByRole('form', { name: 'New box' })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
     for (const [group, row, lines] of [['Attributes', 'Attribute', members.attributes], ['Operations', 'Operation', members.operations]] as const) {
@@ -600,20 +625,159 @@ export class DiagramEditor {
 
   /**
    * Connect two cards as a UML relationship (J89): picked in the form that opens on the new line,
-   * with a multiplicity at each end and a role at the target's.
+   * with a multiplicity at each end and a role at the target's, a flow's guard (J106), and a label
+   * when one is given.
    */
-  async connectAs(from: string, to: string, kind: string, ends: { source?: string; target?: string; role?: string } = {}): Promise<void> {
-    await this.element(from).getByTestId('connection-handle').dragTo(this.element(to))
+  async connectAs(from: string, to: string, kind: string, ends: { source?: string; target?: string; role?: string; guard?: string; label?: string } = {}): Promise<void> {
+    // In small moves (testing.md): moved there at once, the pointer reached a small card (a
+    // control node of J106) before it was ready to take the line, and nothing was connected.
+    const handle = this.element(from).getByTestId('connection-handle')
+    await handle.hover()
+    const [start, end] = [await centre(handle), await centre(this.element(to))]
+    await this.page.mouse.move(start.x, start.y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(end.x, end.y, { steps: 5 })
+    await this.page.mouse.up()
     await this.page.getByRole('combobox', { name: 'UML relationship' }).selectOption(kind)
     if (ends.source !== undefined) await this.page.getByRole('textbox', { name: 'Source multiplicity' }).fill(ends.source)
     if (ends.target !== undefined) await this.page.getByRole('textbox', { name: 'Target multiplicity' }).fill(ends.target)
     if (ends.role !== undefined) await this.page.getByRole('textbox', { name: 'Target role' }).fill(ends.role)
-    await this.page.getByRole('textbox', { name: 'Relationship label' }).press('Enter')
+    // The guard of a flow (J106), without its brackets: the line draws them.
+    if (ends.guard !== undefined) await this.page.getByRole('textbox', { name: 'Guard' }).fill(ends.guard)
+    const label = this.page.getByRole('textbox', { name: 'Relationship label' })
+    if (ends.label !== undefined) await label.fill(ends.label)
+    await label.press('Enter')
+  }
+
+  /**
+   * Add a node of a UML activity from the "UML activity" library (J106): an action, an object
+   * node or a control node, by the words the library gives it ("Decision Node").
+   */
+  async addActivityNode(label: string, name: string): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Add shape' }).click()
+    await this.page.getByRole('tab', { name: 'UML activity', exact: true }).click()
+    await this.page.getByRole('button', { name: `Add ${label}`, exact: true }).click()
+    const form = this.page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return this.element(name)
+  }
+
+  /**
+   * Add a shape of a UML library by the words the library gives it (J110): a "Node" from "UML
+   * deployment", a "Package" from "UML".
+   */
+  async addUmlShape(library: string, label: string, name: string): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Add shape' }).click()
+    await this.page.getByRole('tab', { name: library, exact: true }).click()
+    await this.page.getByRole('button', { name: `Add ${label}`, exact: true }).click()
+    const form = this.page.getByRole('form', { name: /^New / })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return this.element(name)
+  }
+
+  /**
+   * Add an object of a class from the UML library (J110): its class typed under "Instance of", then
+   * the value of each slot the class's attributes give it (`{ total: '42' }`, written `total = 42`).
+   */
+  async addObjectOf(name: string, classifier: string, values: Record<string, string>): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Add shape' }).click()
+    await this.page.getByRole('tab', { name: 'UML', exact: true }).click()
+    await this.page.getByRole('button', { name: 'Add Object', exact: true }).click()
+    const form = this.page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('combobox', { name: 'Instance of' }).fill(classifier)
+    const rows = form.getByRole('group', { name: 'Slots' }).getByRole('textbox', { name: 'Slot', exact: true })
+    const said = () => rows.evaluateAll((all) => all.map((field) => (field as HTMLInputElement).value))
+    for (const [feature, value] of Object.entries(values)) {
+      // The row the class gave the attribute: "total = ".
+      await expect.poll(async () => (await said()).some((row) => row.startsWith(`${feature} =`)), { message: `a slot for ${feature}` }).toBe(true)
+      const at = (await said()).findIndex((row) => row.startsWith(`${feature} =`))
+      await rows.nth(at).fill(`${feature} = ${value}`)
+    }
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return this.element(name)
+  }
+
+  /**
+   * Add a UML port to a card (J109): "Add port" in its menu "More actions", then the port's form:
+   * its name, its type, the interfaces it provides and requires (by name, commas between).
+   */
+  async addPort(box: string, name: string, port: { type?: string; provided?: string; required?: string } = {}): Promise<Locator> {
+    await this.cardAction(box, 'Add port')
+    const form = this.page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    if (port.type !== undefined) await form.getByRole('textbox', { name: 'Type', exact: true }).fill(port.type)
+    if (port.provided !== undefined) await form.getByRole('textbox', { name: 'Provided interfaces' }).fill(port.provided)
+    if (port.required !== undefined) await form.getByRole('textbox', { name: 'Required interfaces' }).fill(port.required)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return this.element(name)
+  }
+
+  /**
+   * Add a node of a UML interaction overview (J116) from its library: an "Interaction Use" or an
+   * "Inline Interaction", naming the interaction of a sequence diagram by that diagram's name, or
+   * none (a new one is made when it is opened).
+   */
+  async addInteractionNode(label: 'Interaction Use' | 'Inline Interaction', name: string, interaction?: string): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Add shape' }).click()
+    await this.page.getByRole('tab', { name: 'UML interaction overview', exact: true }).click()
+    await this.page.getByRole('button', { name: `Add ${label}`, exact: true }).click()
+    const form = this.page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    if (interaction !== undefined) await form.getByRole('combobox', { name: 'Interaction' }).selectOption({ label: interaction })
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return this.element(name)
+  }
+
+  /** The frame of an interaction use or an inline interaction (J116) on its card: `data-node` says its metaclass. */
+  interactionNode(name: string): Locator {
+    return this.element(name).getByTestId('interaction-node')
+  }
+
+  /** The sign of a node of a UML activity (J106) on its card: `data-node` says its metaclass. */
+  activityNode(name: string): Locator {
+    return this.element(name).getByTestId('activity-node')
   }
 
   /** The relationships on the canvas that are UML relationships of a metaclass (J89). */
   umlRelationship(metaclass: string): Locator {
     return this.relationships.and(this.page.locator(`[data-uml="${metaclass}"]`))
+  }
+
+  /**
+   * Draw a transition of a state machine (J105), from a card to another or back to itself: the
+   * trigger, the guard and the effect each in a field of its own. A loop is drawn by leaving the
+   * card and coming back onto it.
+   */
+  async connectTransition(from: string, to: string, parts: TransitionParts = {}): Promise<void> {
+    const handle = this.element(from).getByTestId('connection-handle')
+    if (from !== to) await handle.dragTo(this.element(to))
+    else {
+      const grip = (await handle.boundingBox())!
+      const card = (await this.element(from).boundingBox())!
+      await this.page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+      await this.page.mouse.down()
+      await this.page.mouse.move(card.x + card.width + 60, card.y + card.height / 2, { steps: 5 })
+      await this.page.mouse.move(card.x + card.width / 2, card.y + card.height / 2, { steps: 5 })
+      await this.page.mouse.up()
+    }
+    await this.page.getByRole('combobox', { name: 'UML relationship' }).selectOption('Transition')
+    await this.fillTransition(parts)
+  }
+
+  /** Open the form of a transition by its label and change some of its parts (J105). */
+  async editTransition(label: string, parts: TransitionParts): Promise<void> {
+    await this.dblclickLabel(label)
+    await this.fillTransition(parts)
+  }
+
+  private async fillTransition(parts: TransitionParts): Promise<void> {
+    for (const [field, value] of [['Trigger', parts.trigger], ['Guard', parts.guard], ['Effect', parts.effect]] as const) {
+      if (value !== undefined) await this.page.getByRole('textbox', { name: field, exact: true }).fill(value)
+    }
+    await this.page.getByRole('textbox', { name: 'Trigger', exact: true }).press('Enter')
   }
 
   /** An entry of the key (J92) by the words that name it, with what it means beside them. */
@@ -1132,10 +1296,177 @@ export class DiagramEditor {
     await expect(form.getByRole('textbox', { name: 'Step text' })).toHaveValue('')
   }
 
+  /** Add a UML sequence diagram (J107) to the box that is open, beside its views; it opens. */
+  async newSequenceDiagram(name: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'New sequence diagram' }).click()
+    const form = this.page.getByRole('form', { name: 'New sequence diagram' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('button', { name: 'Add sequence diagram' }).click()
+    await expect(this.page.getByRole('complementary', { name: 'Sequence' })).toBeVisible()
+  }
+
+  /**
+   * Draw the interaction of the open sequence diagram again as a communication diagram (J112): a
+   * view of its own beside it, which opens.
+   */
+  async newCommunicationDiagram(name: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'New communication diagram' }).click()
+    const form = this.page.getByRole('form', { name: 'New communication diagram' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('button', { name: 'Add communication diagram' }).click()
+    await expect(this.page.getByRole('complementary', { name: 'Communication' })).toBeVisible()
+  }
+
+  /**
+   * Draw the interaction of the open sequence diagram again as a timing diagram (J115): a view of
+   * its own beside it, which opens.
+   */
+  async newTimingDiagram(name: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'New timing diagram' }).click()
+    const form = this.page.getByRole('form', { name: 'New timing diagram' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('button', { name: 'Add timing diagram' }).click()
+    await expect(this.page.getByRole('complementary', { name: 'Timing' })).toBeVisible()
+  }
+
+  /** The bands of the open timing diagram, top to bottom (J115): `data-style` says state or value. */
+  get timelines(): Locator {
+    return this.canvas.getByTestId('timeline')
+  }
+
+  /** The state changes on the open timing diagram (J115), each a point to press or drag. */
+  get stateChanges(): Locator {
+    return this.canvas.getByTestId('state-change')
+  }
+
+  /** The constraints on the open timing diagram (J115), each its text. */
+  get timeConstraints(): Locator {
+    return this.canvas.getByTestId('time-constraint')
+  }
+
+  /** The messages on the open timing diagram (J115). */
+  get timingMessages(): Locator {
+    return this.canvas.getByTestId('timing-message')
+  }
+
+  /** On a timing diagram (J115): from a time on, a lifeline is in a state. */
+  async addStateChange(lifeline: string, at: number, state: string): Promise<void> {
+    const form = this.page.getByRole('form', { name: 'Add state change' })
+    await form.getByRole('combobox', { name: 'Lifeline' }).selectOption({ label: lifeline })
+    await form.getByRole('spinbutton', { name: 'At' }).fill(String(at))
+    await form.getByRole('textbox', { name: 'State' }).fill(state)
+    await form.getByRole('button', { name: 'Add state change' }).click()
+    await expect(form.getByRole('textbox', { name: 'State' })).toHaveValue('')
+  }
+
+  /** On a timing diagram (J115): a duration constraint from one time to another, or a time constraint at one. */
+  async addTimeConstraint(lifeline: string, from: number, to: number | undefined, text: string): Promise<void> {
+    const form = this.page.getByRole('form', { name: 'Add constraint' })
+    await form.getByRole('combobox', { name: 'Lifeline' }).selectOption({ label: lifeline })
+    await form.getByRole('spinbutton', { name: 'From' }).fill(String(from))
+    if (to !== undefined) await form.getByRole('spinbutton', { name: 'To' }).fill(String(to))
+    await form.getByRole('textbox', { name: 'Constraint' }).fill(text)
+    await form.getByRole('button', { name: 'Add constraint' }).click()
+    await expect(form.getByRole('textbox', { name: 'Constraint' })).toHaveValue('')
+  }
+
+  /** On a timing diagram (J115): draw a lifeline as a "State line" or a "Value lifeline". */
+  async setTimeline(lifeline: string, style: 'State line' | 'Value lifeline'): Promise<void> {
+    await this.page.getByRole('combobox', { name: `Timeline of ${lifeline}` }).selectOption({ label: style })
+  }
+
+  /**
+   * Wait until the server has every change of this browser: its outbox (lib/outbox.ts) is empty.
+   * A reload before then sends again what was on its way, and the server refuses what it has (409).
+   */
+  async waitUntilSaved(): Promise<void> {
+    await expect.poll(() => this.page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('drillgram.outbox.')))).toEqual([])
+  }
+
+  /** Fold the list beside a view of an interaction away, so that it leaves the canvas to the diagram (a tablet's screen). */
+  async foldMessages(): Promise<void> {
+    const toggle = this.page.getByRole('button', { name: 'Messages', exact: true })
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  }
+
+  /** Drag something that is no card with one finger, from its middle by so many pixels, in small steps. */
+  async fingerDragBy(thing: Locator, by: Point): Promise<void> {
+    const start = await centre(thing)
+    const steps = 12
+    const at = (step: number) => [{ x: start.x + (by.x * step) / steps, y: start.y + (by.y * step) / steps }]
+    await this.touchGesture(Array.from({ length: steps + 1 }, (_, step) => at(step)), 20)
+  }
+
+  /** The messages of the open sequence diagram on the canvas, top to bottom (J107). */
+  get interactionMessages(): Locator {
+    return this.canvas.getByTestId('interaction-message')
+  }
+
+  /** The messages of the open sequence diagram in the list beside the canvas, in their order. */
+  get messageList(): Locator {
+    return this.page.getByRole('list', { name: 'Messages' }).getByRole('listitem')
+  }
+
+  /**
+   * Add a message to the open sequence diagram, from lifeline to lifeline, of a kind ("Reply"); on a
+   * timing diagram (J115) at a time.
+   */
+  async addMessage(from: string, to: string, kind: string, text: string, at?: number): Promise<void> {
+    const form = this.page.getByRole('form', { name: 'Add message' })
+    if (at !== undefined) await form.getByRole('spinbutton', { name: 'At' }).fill(String(at))
+    await form.getByRole('combobox', { name: 'From' }).selectOption({ label: from })
+    await form.getByRole('combobox', { name: 'To' }).selectOption({ label: to })
+    await form.getByRole('combobox', { name: 'Kind' }).selectOption({ label: kind })
+    await form.getByRole('textbox', { name: 'Message text' }).fill(text)
+    await form.getByRole('button', { name: 'Add message' }).click()
+    await expect(form.getByRole('textbox', { name: 'Message text' })).toHaveValue('')
+  }
+
+  /**
+   * Add a combined fragment (`alt`, `loop`, …) around messages of the open sequence diagram: an
+   * operand each, its guard and its messages as the list names them ("3. confirmed").
+   */
+  async addFragment(operator: string, operands: { guard?: string; messages: string[] }[]): Promise<void> {
+    const form = this.page.getByRole('form', { name: 'Add fragment' })
+    await form.getByRole('combobox', { name: 'Operator' }).selectOption(operator)
+    for (const [i, operand] of operands.entries()) {
+      if (i > 0) await form.getByRole('button', { name: 'Add operand' }).click()
+      if (operand.guard !== undefined) await form.getByRole('textbox', { name: `Guard ${i + 1}` }).fill(operand.guard)
+      const group = form.getByRole('group', { name: `Messages of operand ${i + 1}` })
+      for (const message of operand.messages) await group.getByRole('checkbox', { name: message }).check()
+    }
+    await form.getByRole('button', { name: 'Add fragment' }).click()
+  }
+
+  /**
+   * Add a `ref` fragment to the open sequence diagram that names another interaction (J116), picked
+   * by the name of its sequence diagram: what it refers to is said in its name.
+   */
+  async addRefFragment(interaction: string): Promise<void> {
+    const form = this.page.getByRole('form', { name: 'Add fragment' })
+    await form.getByRole('combobox', { name: 'Operator' }).selectOption('ref')
+    await form.getByRole('combobox', { name: 'Interaction' }).selectOption({ label: interaction })
+    await expect(form.getByRole('textbox', { name: 'Refers to' })).toHaveValue(interaction)
+    await form.getByRole('button', { name: 'Add fragment' }).click()
+  }
+
+  /** Drag a message of the open sequence diagram onto the row of another, by their texts. */
+  async dragMessage(text: string, ontoText: string): Promise<void> {
+    const from = await centre(this.interactionMessages.filter({ hasText: text }).getByTestId('message-label'))
+    const to = await centre(this.interactionMessages.filter({ hasText: ontoText }).getByTestId('message-label'))
+    await this.page.mouse.move(from.x, from.y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(from.x, (from.y + to.y) / 2, { steps: 4 })
+    await this.page.mouse.move(from.x, to.y + (to.y > from.y ? 4 : -4), { steps: 4 })
+    await this.page.mouse.up()
+  }
+
   /** Add a shape from a shape library to a free-form diagram. */
   async addShape(library: string, shape: string, text: string): Promise<Locator> {
     await this.page.getByRole('button', { name: 'Add shape' }).click()
-    await this.page.getByRole('tab', { name: library }).click()
+    // By its exact name: "UML" is not "UML state" or "UML activity".
+    await this.page.getByRole('tab', { name: library, exact: true }).click()
     await this.page.getByRole('button', { name: `Add ${shape}`, exact: true }).click()
     await this.page.getByRole('textbox', { name: 'Title' }).fill(text)
     await this.page.keyboard.press('Enter')
@@ -1144,6 +1475,17 @@ export class DiagramEditor {
 
   async importMermaid(text: string): Promise<void> {
     await this.importDiagram('Mermaid', text)
+  }
+
+  /** Import XMI (J114), pasted into the import dialog: what was read and left out then stands in a dialog of its own, given back. */
+  async importXmi(text: string): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Import', exact: true }).click()
+    await this.page.getByRole('menuitem', { name: 'XMI' }).click()
+    await this.page.getByRole('textbox', { name: 'XMI', exact: true }).fill(text)
+    await this.page.getByRole('button', { name: 'Import diagram' }).click()
+    const report = this.page.getByRole('dialog', { name: 'Imported from XMI' })
+    await expect(report).toBeVisible()
+    return report
   }
 
   /** Make a workspace in the workspace menu (J58); it opens at once. */
@@ -1421,6 +1763,15 @@ export class DiagramEditor {
     const steps = 12
     const at = (step: number) => [{ x: start.x + (by.x * step) / steps, y: start.y + (by.y * step) / steps }]
     // A frame between two moves, as a hand makes them: the page answers a move before the next.
+    await this.touchGesture(Array.from({ length: steps + 1 }, (_, step) => at(step)), 20)
+  }
+
+  /** Drag something that is no card with one finger, from its middle to the middle of another, in small steps. */
+  async fingerDragTo(thing: Locator, onto: Locator): Promise<void> {
+    const start = await centre(thing)
+    const end = await centre(onto)
+    const steps = 12
+    const at = (step: number) => [{ x: start.x + ((end.x - start.x) * step) / steps, y: start.y + ((end.y - start.y) * step) / steps + (step === steps ? 4 : 0) }]
     await this.touchGesture(Array.from({ length: steps + 1 }, (_, step) => at(step)), 20)
   }
 

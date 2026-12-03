@@ -727,6 +727,16 @@
   display: flex;
 }
 
+/* A pseudostate's card (J105) is its sign, too small to hold its tools: they stand beside it,
+   past its connection handle, in one row. */
+.object-card.is-sign .card-tools {
+  top: -2px;
+  right: auto;
+  left: calc(100% + 12px);
+  max-width: none;
+  flex-wrap: nowrap;
+}
+
 /* The frame around the parts of the object a diagram is about: quiet, a shade of the canvas
    with a grey border. Only the chip beside its name has the colour of its kind. */
 .boundary {
@@ -1045,6 +1055,12 @@
 
 .card-shape-outline.is-solid {
   fill: var(--muted-foreground);
+}
+
+/* What a shape has filled on it, in the colour of the line: the dot of a final state (J105). */
+.card-shape-filled {
+  fill: var(--muted-foreground);
+  stroke: none;
 }
 
 .card-shape-outline.is-none,
@@ -1525,6 +1541,201 @@
   text-align: center;
 }
 
+/* The nodes of a UML activity (J106; canvas/ObjectNode.vue, canvas/activityNodes.ts): an action
+   is the card as it is, round corners and its name; an object node has square corners; a control
+   node is its sign alone, in a small card, its name not shown. The sign is drawn in the colour of
+   the text, a hollow part filled with the canvas. */
+.object-card.is-uml-object {
+  border-radius: 2px;
+}
+
+.object-card.is-uml-control {
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.object-card.is-uml-control .card-body,
+.object-card.is-uml-control .card-type {
+  display: none;
+}
+
+.activity-sign path {
+  stroke: var(--foreground);
+  stroke-width: 1.5;
+}
+
+.activity-sign .is-line {
+  fill: var(--foreground);
+}
+
+.activity-sign .is-canvas {
+  fill: var(--canvas);
+}
+
+.activity-sign .is-none {
+  fill: none;
+}
+
+.activity-mark path {
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.5;
+}
+
+/* A node of an interaction overview (J116): a frame of square corners with UML's pentagon in its
+   top left corner, "ref" or "sd" in it. An inline interaction's name stands at the top, its
+   messages under it, a line each. */
+.object-card.is-uml-frame {
+  border-radius: 0;
+  border-color: var(--foreground);
+}
+
+.frame-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 1px 12px 1px 6px;
+  border-right: 1px solid var(--foreground);
+  border-bottom: 1px solid var(--foreground);
+  clip-path: polygon(0 0, 100% 0, 100% 60%, calc(100% - 6px) 100%, 0 100%);
+  background: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.object-card.is-inline-interaction .card-body {
+  justify-content: flex-start;
+  padding-left: 2.25rem;
+}
+
+.inline-messages {
+  position: absolute;
+  inset: 2.4rem 0.6rem 0.4rem;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+/* While a line is drawn onto a card, the whole card takes it: its buttons do not (J106, where a
+   small card's buttons covered it). */
+.object-card.takes-drop .card-tools {
+  display: none;
+}
+
+/* A control node's card is too small for its buttons: they stand in a row above it. */
+.object-card.is-uml-control .card-tools {
+  top: auto;
+  right: auto;
+  bottom: 100%;
+  left: 50%;
+  max-width: none;
+  flex-wrap: nowrap;
+  transform: translateX(-50%);
+}
+
+/* A UML component diagram and composite structure (J109; canvas/ObjectNode.vue,
+   canvas/componentNodes.ts): a component has UML's icon in its top right corner; a port is a small
+   square on its box's border, its name beside it, away from the box; the interfaces provided and
+   required are lollipops and sockets out of a card, in the colour of the text, a ball filled with
+   the canvas. */
+.component-icon path {
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.2;
+}
+
+.object-card.is-port {
+  padding: 0;
+  border-radius: 2px;
+  border-color: var(--foreground);
+  box-shadow: none;
+}
+
+.object-card.is-port .card-body,
+.object-card.is-port .card-type {
+  display: none;
+}
+
+/* A port is too small for its buttons: they stand in a row above it, as a control node's. */
+.object-card.is-port .card-tools {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  max-width: none;
+  flex-wrap: nowrap;
+  transform: translateX(-50%);
+}
+
+.port-name {
+  color: var(--foreground);
+  padding: 0 2px;
+  border-radius: 2px;
+  /* Over its box's text: on a ground of its own. */
+  background: color-mix(in oklch, var(--card) 85%, transparent);
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+/* Its name stands on the inner side, over its box: the outer side is its interfaces'. A loose
+   port (on the view inside its box) has its name above it. */
+.port-name[data-side='right'] {
+  top: 50%;
+  right: calc(100% + 3px);
+  transform: translateY(-50%);
+}
+
+.port-name[data-side='left'] {
+  top: 50%;
+  left: calc(100% + 3px);
+  transform: translateY(-50%);
+}
+
+.port-name[data-side='top'] {
+  top: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.port-name[data-side='bottom'],
+.port-name[data-side='loose'] {
+  bottom: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.uml-interfaces path,
+.uml-interfaces circle {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 1.3;
+}
+
+.uml-interfaces circle.is-hollow {
+  fill: var(--canvas);
+}
+
+.uml-interfaces text {
+  fill: var(--muted-foreground);
+  font-size: 11px;
+}
+
+/* An assembly connector's ball and socket (canvas/ConnectionEdge.vue). */
+.uml-assembly circle {
+  fill: var(--canvas);
+}
+
+/* A frame of a UML activity (J106): a partition is a lane with a solid line and square corners;
+   an interruptible region keeps the frame's round corners, dashed (canvas/groupStyles.ts). */
+.card-group[data-style='umlPartition'] {
+  border-radius: 0;
+}
+
 /* The ends of a UML relationship (canvas/ConnectionEdge.vue): a hollow triangle or diamond is
    filled with the canvas, so the line does not show through it; a filled diamond with the line's
    colour. The multiplicity and the role stand beside the end. */
@@ -1533,6 +1744,8 @@
   stroke: var(--line-colour, var(--muted-foreground));
   stroke-width: 1.5;
   stroke-linejoin: round;
+  /* A sign of the line, not a part to press: a card's handle under it still takes the pointer (J106). */
+  pointer-events: none;
 }
 
 .uml-end.is-hollow {
@@ -1550,6 +1763,7 @@
   stroke: var(--canvas);
   stroke-width: 3px;
   stroke-linejoin: round;
+  pointer-events: none;
 }
 
 /* A flow drawn as a sequence diagram (J97): a dashed lifeline down from each card, each step a
@@ -1583,4 +1797,96 @@
 .sequence-message.faded,
 .sequence-lifeline.faded {
   opacity: 0.2;
+}
+
+/* A UML sequence diagram (J107): its combined fragments, their operators and operands, activations, a selected message. */
+.interaction-fragment {
+  border: 1.5px solid color-mix(in oklch, var(--muted-foreground) 80%, transparent);
+  border-radius: 2px;
+}
+
+.interaction-fragment[data-selected='true'] {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+
+.interaction-operator {
+  background: var(--canvas);
+  border-right: 1.5px solid color-mix(in oklch, var(--muted-foreground) 80%, transparent);
+  border-bottom: 1.5px solid color-mix(in oklch, var(--muted-foreground) 80%, transparent);
+  padding: 2px 12px 2px 6px;
+  clip-path: polygon(0 0, 100% 0, 100% 60%, calc(100% - 8px) 100%, 0 100%);
+}
+
+.interaction-operand {
+  border-top: 1.5px dashed color-mix(in oklch, var(--muted-foreground) 80%, transparent);
+}
+
+.interaction-activation {
+  background: var(--card);
+  border: 1.5px solid var(--muted-foreground);
+}
+
+.interaction-message[aria-pressed='true'] {
+  color: var(--foreground);
+}
+
+.interaction-message[aria-pressed='true'] .sequence-label {
+  outline: 2px solid var(--ring);
+}
+
+/* A UML timing diagram (J115; canvas/TimingLayer.vue): a band per lifeline, the levels of its
+   states dotted, its state line, its values between crossings, its state changes as points, its
+   constraints muted until selected. */
+.timing-band {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+
+.timing-level {
+  stroke: var(--border);
+  stroke-dasharray: 2 4;
+}
+
+.timing-line {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 2;
+}
+
+.timing-value {
+  fill: var(--card);
+  stroke: var(--foreground);
+  stroke-width: 1.5;
+}
+
+.timing-change {
+  background: var(--canvas);
+  border: 2px solid var(--foreground);
+}
+
+.timing-change[aria-pressed='true'] {
+  background: var(--ring);
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 40%, transparent);
+}
+
+.timing-constraint {
+  color: var(--muted-foreground);
+}
+
+.timing-constraint[aria-pressed='true'] {
+  color: var(--foreground);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* An artifact's sign (J110; canvas/ObjectNode.vue): a sheet with a folded corner, drawn in the
+   colour of the card's muted text, in its top right corner. */
+.artifact-sign path {
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
 }

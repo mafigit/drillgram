@@ -54,3 +54,78 @@ describe('textOf a flow (J13)', () => {
     expect(textOf(diagram, 'd2', sequence)).toContain('shape: sequence_diagram')
   })
 })
+
+describe('textOf a UML class diagram (issue #41)', () => {
+  const diagram: Diagram = {
+    level: 'context',
+    notation: 'umlClass',
+    elements: [
+      { id: 'Customer', kind: 'box', name: 'Customer', uml: { metaclass: 'Class' } },
+      { id: 'Party', kind: 'box', name: 'Party', uml: { metaclass: 'Class', isAbstract: true } },
+    ],
+    relationships: [{ from: 'Customer', to: 'Party', uml: { metaclass: 'Generalization' } }],
+  }
+
+  it('writes PlantUML in the dialect of the notation, and names the file .puml', () => {
+    expect(textOf(diagram, 'plantuml')).toContain('@startuml\nhide circle\nskinparam classAttributeIconSize 0\nclass Customer\nabstract class Party\nCustomer --|> Party\n@enduml\n')
+    expect(fileName('Classes', 'plantuml')).toBe('classes.puml')
+  })
+
+  it('writes the classes as classes in D2', () => {
+    expect(textOf(diagram, 'd2')).toContain('"Party": "Party\\n{abstract}" {\n  shape: class\n')
+  })
+
+  it('refuses PlantUML for a view in no UML notation, and a flow', () => {
+    expect(() => textOf({ ...diagram, notation: undefined }, 'plantuml')).toThrow(/UML/)
+  })
+})
+
+describe('textOf as XMI (issue #36)', () => {
+  const diagram: Diagram = {
+    level: 'context',
+    notation: 'umlClass',
+    elements: [
+      { id: 'Customer', kind: 'person', name: 'Customer' },
+      { id: 'Party', kind: 'box', name: 'Party', uml: { metaclass: 'Class', isAbstract: true } },
+    ],
+    relationships: [{ from: 'Customer', to: 'Party', uml: { metaclass: 'Generalization' } }],
+  }
+
+  it('writes the view as a UML model, whatever its notation, and names the file .xmi', () => {
+    for (const notation of ['umlClass', undefined] as const) {
+      const xmi = textOf({ ...diagram, notation }, 'xmi')
+      expect(xmi.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<xmi:XMI ')).toBe(true)
+      expect(xmi).toContain('<packagedElement xmi:type="uml:Class" xmi:id="Party" name="Party" isAbstract="true"/>')
+      expect(xmi).toContain('<C4:Person xmi:id="Customer.C4" base_Element="Customer"/>')
+    }
+    expect(fileName('Classes', 'xmi')).toBe('classes.xmi')
+  })
+
+  it('refuses a flow, which is no interaction yet', () => {
+    const sequence: FlowSequence = { title: 'A flow', participants: [], messages: [] }
+    expect(() => textOf(diagram, 'xmi', sequence)).toThrow('XMI is not written for a flow yet')
+  })
+})
+
+describe('textOf a UML state machine (J105)', () => {
+  const flat: Diagram = {
+    level: 'context',
+    notation: 'umlState',
+    elements: [
+      { id: 'Idle', kind: 'box', name: 'Idle', uml: { metaclass: 'State' } },
+      { id: 'Running', kind: 'box', name: 'Running', uml: { metaclass: 'State' } },
+    ],
+    relationships: [{ from: 'Idle', to: 'Idle', label: 'tick', uml: { metaclass: 'Transition', trigger: 'tick' } }],
+  }
+  /** The same with the states inside the composite one, as Mermaid and PlantUML write it. */
+  const states: Diagram = { ...flat, elements: [...flat.elements, { id: 'Fetching', kind: 'box', name: 'Fetching', inside: 'Running', uml: { metaclass: 'State' } }] }
+
+  it('writes the state machine with its composite states in Mermaid and PlantUML', () => {
+    expect(textOf(flat, 'mermaid', undefined, undefined, states)).toBe('stateDiagram-v2\n  Idle\n  state Running {\n    Fetching\n  }\n  Idle --> Idle : tick\n')
+    expect(textOf(flat, 'plantuml', undefined, undefined, states)).toContain('state Running {\n  state Fetching\n}\n')
+  })
+
+  it('writes the cards of the view in D2', () => {
+    expect(textOf(flat, 'd2', undefined, undefined, states)).not.toContain('Fetching')
+  })
+})

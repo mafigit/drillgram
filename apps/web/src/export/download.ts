@@ -1,15 +1,19 @@
 import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
-import { d2Format, mermaidClassFormat, mermaidFormat, sequenceAsD2, sequenceAsMermaid, writableAsMermaid, writeDiagramFile } from '@drillgram/model'
+import { DiagramFormatError, d2Format, mermaidActivityFormat, mermaidClassFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, plantumlFormat, sequenceAsD2, sequenceAsMermaid, sequenceDiagramAsD2, writableAsMermaid, writeDiagramFile, xmiFormat } from '@drillgram/model'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import { iconUrl } from '../composables/useTechIcons'
 import { diagramSvg } from './svg'
 import type { Scene } from './svg'
 
 /** `viewer`: the diagrams as they are now, for the viewer (J80). */
-export type ExportFormat = 'svg' | 'png' | 'mermaid' | 'd2' | 'viewer'
+export type ExportFormat = 'svg' | 'png' | 'mermaid' | 'd2' | 'plantuml' | 'xmi' | 'viewer'
+
+/** The formats a diagram is written in as text. */
+export type TextFormat = 'mermaid' | 'd2' | 'plantuml' | 'xmi'
+export const isTextFormat = (format: ExportFormat): format is TextFormat => format === 'mermaid' || format === 'd2' || format === 'plantuml' || format === 'xmi'
 
 /** The file extension of each format. */
-const EXTENSION: Record<ExportFormat, string> = { svg: 'svg', png: 'png', mermaid: 'mmd', d2: 'd2', viewer: 'json' }
+const EXTENSION: Record<ExportFormat, string> = { svg: 'svg', png: 'png', mermaid: 'mmd', d2: 'd2', plantuml: plantumlFormat.fileExtension, xmi: xmiFormat.fileExtension, viewer: 'json' }
 
 /** A file name from a diagram's title: "Online Shop" gives "online-shop". */
 export function fileName(title: string, format: ExportFormat): string {
@@ -114,12 +118,28 @@ export function save(blob: Blob, name: string): void {
 /**
  * The open diagram as text: Mermaid's C4 diagram or D2. A flow (J13) as a sequence diagram, in
  * either. A deployment diagram (J91) as Mermaid's C4Deployment, its nodes nested; D2 writes its cards.
+ * PlantUML (issue #41) writes a view drawn in a UML notation, in that notation's dialect. A state
+ * machine (J105) is written by Mermaid and PlantUML with what its composite states hold
+ * (`states`); D2 writes its cards. XMI (issue #36) writes any view but a flow as a UML model.
  */
-export function textOf(diagram: Diagram, format: 'mermaid' | 'd2', sequence?: FlowSequence, deployment?: Diagram): string {
+export function textOf(diagram: Diagram, format: TextFormat, sequence?: FlowSequence, deployment?: Diagram, states?: Diagram): string {
+  if (format === 'plantuml') {
+    if (sequence) throw new DiagramFormatError('PlantUML is not written for a flow yet')
+    return plantumlFormat.serialize(states ?? diagram)
+  }
+  if (format === 'xmi') {
+    if (sequence) throw new DiagramFormatError('XMI is not written for a flow yet')
+    return xmiFormat.serialize(diagram)
+  }
+  if (format === 'mermaid' && states && !sequence) return mermaidStateFormat.serialize(states)
   if (sequence) return format === 'mermaid' ? sequenceAsMermaid(sequence) : sequenceAsD2(sequence)
+  // A UML sequence diagram (J107): Mermaid's sequenceDiagram, D2's sequence_diagram.
+  if (diagram.interaction) return format === 'mermaid' ? mermaidSequenceFormat.serialize(diagram) : sequenceDiagramAsD2(diagram)
   if (format === 'mermaid' && deployment) return mermaidFormat.serialize(writableAsMermaid(deployment))
   // A view drawn as a UML class diagram is written as one in Mermaid (J89).
   if (format === 'mermaid' && diagram.notation === 'umlClass') return mermaidClassFormat.serialize(diagram)
+  // A view drawn as a UML activity diagram is written as a Mermaid flowchart (J106).
+  if (format === 'mermaid' && diagram.notation === 'umlActivity') return mermaidActivityFormat.serialize(diagram)
   return format === 'mermaid' ? mermaidFormat.serialize(writableAsMermaid(diagram)) : d2Format.serialize(diagram)
 }
 
@@ -127,14 +147,14 @@ export function textOf(diagram: Diagram, format: 'mermaid' | 'd2', sequence?: Fl
  * Make the file of the open diagram in a format and save it: a picture of the scene, the
  * diagram as text (a flow as its sequence), or the diagrams for the viewer.
  */
-export async function exportDiagram(open: { scene: Scene; diagram: Diagram; sequence?: FlowSequence; deployment?: Diagram; viewer: DiagramFile }, format: ExportFormat): Promise<void> {
+export async function exportDiagram(open: { scene: Scene; diagram: Diagram; sequence?: FlowSequence; deployment?: Diagram; states?: Diagram; viewer: DiagramFile }, format: ExportFormat): Promise<void> {
   const name = fileName(open.scene.file ?? open.scene.title, format)
   if (format === 'viewer') {
     save(new Blob([writeDiagramFile(open.viewer, new Date().toISOString())], { type: 'application/json' }), name)
     return
   }
-  if (format === 'mermaid' || format === 'd2') {
-    save(new Blob([textOf(open.diagram, format, open.sequence, open.deployment)], { type: 'text/plain;charset=utf-8' }), name)
+  if (isTextFormat(format)) {
+    save(new Blob([textOf(open.diagram, format, open.sequence, open.deployment, open.states)], { type: 'text/plain;charset=utf-8' }), name)
     return
   }
   const svg = await svgOf(open.scene)

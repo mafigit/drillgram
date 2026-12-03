@@ -104,7 +104,8 @@ test('J15 A text that is another kind of diagram is said to be that', async ({ e
   await page.getByRole('menuitem', { name: 'D2' }).click()
   await page.getByRole('textbox', { name: 'D2', exact: true }).fill('sequenceDiagram\n    Customer->>Shop: Orders\n')
   await page.getByRole('button', { name: 'Import diagram' }).click()
-  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('This is a Mermaid sequence diagram.')
+  // Since J107 a Mermaid sequence diagram is read, into a sequence diagram: the error says where.
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('This is a sequence diagram: open a sequence diagram')
   await expect(page.getByRole('dialog').getByRole('alert')).not.toContainText('Line 1')
   await expect(editor.canvas.getByRole('group')).toHaveCount(0)
 })

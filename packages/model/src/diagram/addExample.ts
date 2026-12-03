@@ -51,12 +51,13 @@ function bounds(view: View): { left: number; top: number; right: number } | unde
 /**
  * The workspace with an example of the catalogue added to one of its views (J90), in the
  * example's edition. Unchanged for an example or a view it does not know, on a flow (it shows
- * steps) or a System Context view (it fills itself), and when the result would be no workspace.
+ * steps), a System Context view (it fills itself) or a drawing of an interaction (its cards are
+ * lifelines: J107, J112, J115), and when the result would be no workspace.
  */
 export function addExample(ws: Workspace, viewId: string, exampleId: string, edition?: number): Workspace {
   const target = ws.views.find((v) => v.id === viewId)
   const example = exampleWorkspace(exampleId, edition)
-  if (!target || !example || target.flow || target.context !== undefined) return ws
+  if (!target || !example || target.flow || target.context !== undefined || target.interaction !== undefined) return ws
   const scope = target.scope
 
   const objectIds = new Set(ws.model.objects.map((o) => o.id))

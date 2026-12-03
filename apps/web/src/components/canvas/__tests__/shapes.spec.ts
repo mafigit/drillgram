@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { BOX_SHAPES } from '@drillgram/model'
-import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, boxShape, iconNodeSize } from '../shapes'
+import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, STATE_SHAPES, boxShape, iconNodeSize } from '../shapes'
 
 /** Every number of a path, in pairs where they are points (arcs' radii and flags left out). */
 function points(path: string): { x: number; y: number }[] {
@@ -96,14 +96,15 @@ describe('the shapes of a box', () => {
     expect(BASIC_SHAPES).toContain('icon')
   })
 
-  it('of a network are drawn in the colour of the text, so that their sign shows', () => {
-    for (const shape of BOX_SHAPES) expect(boxShape(shape, 220, 120).strong, shape).toBe(NETWORK_SHAPES.includes(shape) || undefined)
+  it('of a network and of a state machine (J105) are drawn in the colour of the text, so that their sign shows', () => {
+    for (const shape of BOX_SHAPES) expect(boxShape(shape, 220, 120).strong, shape).toBe(NETWORK_SHAPES.includes(shape) || STATE_SHAPES.includes(shape) || undefined)
   })
 
   it('draw no two shapes alike', () => {
     const drawings = BOX_SHAPES.map((shape) => {
-      const { outline, lines, look } = boxShape(shape, 220, 120)
-      return JSON.stringify([outline, lines, look])
+      // What is filled on it counts too: a final state is a circle with a dot in it (J105).
+      const { outline, lines, look, filled } = boxShape(shape, 220, 120)
+      return JSON.stringify([outline, lines, look, filled])
     })
     expect(new Set(drawings).size).toBe(BOX_SHAPES.length)
   })

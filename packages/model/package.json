@@ -5,7 +5,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./ocl": "./src/oclEntry.ts",
+    "./xmi-read": "./src/xmiReadEntry.ts"
   },
   "types": "./src/index.ts",
   "scripts": {
@@ -18,6 +20,8 @@
     "vitest": "^4.1.11"
   },
   "dependencies": {
+    "chevrotain": "^13.2.0",
+    "fast-xml-parser": "^5.12.1",
     "yaml": "^2.9.1"
   }
 }

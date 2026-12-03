@@ -5,6 +5,7 @@ import { d2Format } from '../d2'
 import { getDiagramFormat } from '../format'
 import { DiagramFormatError } from '../model'
 import type { Diagram } from '../model'
+import { tidyUmlConnection, tidyUmlElement } from '../../uml'
 
 // D2 writes the cards of a deployment view as they are; Mermaid alone writes C4's deployment diagram.
 runDiagramFormatContract(d2Format, { levels: ['context', 'container', 'component'] })
@@ -246,3 +247,116 @@ describe('a table in D2', () => {
   })
 })
 
+
+describe('a UML class diagram in D2 (issue #41)', () => {
+  /** The class diagram of J89, with one of each relationship and a C4 container that is a class too. */
+  const SHOP: Diagram = {
+    level: 'context',
+    notation: 'umlClass',
+    elements: [
+      {
+        id: 'Party',
+        kind: 'box',
+        name: 'Party',
+        uml: {
+          metaclass: 'Class',
+          isAbstract: true,
+          stereotypes: ['entity'],
+          attributes: [{ name: 'name', type: 'String', visibility: 'public' }],
+          operations: [{ name: 'describe', returnType: 'String', isAbstract: true }],
+        },
+      },
+      { id: 'Customer', kind: 'box', name: 'Customer', description: 'Buys things', uml: { metaclass: 'Class', attributes: [{ name: 'email', type: 'String', visibility: 'private' }] } },
+      {
+        id: 'Order',
+        kind: 'container',
+        name: 'Order',
+        technology: 'Go',
+        uml: {
+          metaclass: 'Class',
+          attributes: [{ name: 'id', type: 'UUID', visibility: 'private', isReadOnly: true }, { name: 'total', type: 'Money', visibility: 'public', multiplicity: '0..1', defaultValue: '0' }, { name: 'note' }],
+          operations: [
+            { name: 'place', returnType: 'Boolean', visibility: 'public', parameters: [{ name: 'items', type: 'Item', multiplicity: '1..*' }] },
+            { name: 'count', returnType: 'int', isStatic: true, isQuery: true },
+          ],
+        },
+      },
+      { id: 'Status', kind: 'box', name: 'Order Status', uml: { metaclass: 'Enumeration', literals: ['OPEN', 'PAID'] } },
+      { id: 'Payable', kind: 'box', name: 'Payable', uml: { metaclass: 'Interface', operations: [{ name: 'pay', parameters: [{ name: 'amount', type: 'Money' }] }] } },
+    ],
+    relationships: [
+      { from: 'Customer', to: 'Party', uml: { metaclass: 'Generalization' } },
+      { from: 'Customer', to: 'Order', label: 'places', uml: { metaclass: 'Association', source: { multiplicity: '1', navigable: false }, target: { multiplicity: '1..*', role: 'orders', navigable: true } } },
+      { from: 'Order', to: 'Status', uml: { metaclass: 'Association', source: { aggregation: 'composite', role: 'order' }, target: { multiplicity: '1' } } },
+      { from: 'Status', to: 'Order', colour: 'red', uml: { metaclass: 'Association', target: { aggregation: 'shared' } } },
+      { from: 'Order', to: 'Payable', uml: { metaclass: 'Realization' } },
+      { from: 'Customer', to: 'Payable', label: 'pays with', technology: 'HTTPS', uml: { metaclass: 'Dependency' } },
+    ],
+  }
+
+  it('writes a classifier as a class, its keywords and name as its label, its features as fields and methods', () => {
+    const text = d2Format.serialize(SHOP)
+    expect(text.startsWith('# UML class diagram\nvars: {\n  c4-level: context\n  notation: umlClass\n}\n')).toBe(true)
+    expect(text).toContain('"Party": "«entity»\\nParty\\n{abstract}" {\n  shape: class\n  "+name": "String"\n  "describe() {abstract}": "String"\n')
+    expect(text).toContain('"Customer": "Customer" {\n  shape: class\n  tooltip: "Buys things"\n  "-email": "String"\n')
+    expect(text).toContain(
+      '"Order": "Order\\n[Container: Go]" {\n  shape: class\n  "-id {readOnly}": "UUID"\n  "+total [0..1] = 0": "Money"\n  "note": ""\n  "+place(items: Item [1..*])": "Boolean"\n  "count() {static, query}": "int"\n',
+    )
+    expect(text).toContain('"Status": "«enumeration»\\nOrder Status" {\n  shape: class\n  "OPEN"\n  "PAID"\n')
+    expect(text).toContain('"Payable": "«interface»\\nPayable" {\n  shape: class\n  "pay(amount: Money)"\n')
+  })
+
+  it('writes a relationship with its arrowheads, its multiplicities and roles at its ends, and what it is in UML', () => {
+    const text = d2Format.serialize(SHOP)
+    expect(text).toContain('"Customer" -> "Party": {\n  # UML Generalization\n  target-arrowhead: {shape: triangle; style.filled: false}\n}\n')
+    expect(text).toContain(
+      '"Customer" -> "Order": "places" {\n  # UML Association, source not navigable\n  source-arrowhead: "1"\n  target-arrowhead: "orders\\n1..*" {shape: arrow}\n}\n',
+    )
+    expect(text).toContain('"Order" <- "Status": {\n  # UML Association\n  source-arrowhead: "order\\n" {shape: diamond; style.filled: true}\n  target-arrowhead: "1"\n}\n')
+    expect(text).toContain('"Status" -> "Order": {\n  # UML Association\n  target-arrowhead: {shape: diamond; style.filled: false}\n  style.stroke: "#dc2626"\n}\n')
+    expect(text).toContain('"Order" -> "Payable": {\n  # UML Realization\n  target-arrowhead: {shape: triangle; style.filled: false}\n  style.stroke-dash: 5\n}\n')
+    expect(text).toContain('"Customer" -> "Payable": "pays with\\n[HTTPS]" {\n  # UML Dependency\n  target-arrowhead: {shape: arrow}\n  style.stroke-dash: 5\n}\n')
+  })
+
+  it('reads back what it writes', () => {
+    const text = d2Format.serialize(SHOP)
+    expect(d2Format.parse(text)).toEqual(SHOP)
+    expect(d2Format.serialize(d2Format.parse(text))).toBe(text)
+  })
+
+  it('reads back any class with any features', () => {
+    const word = fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_]{0,7}$/)
+    const visibility = fc.constantFrom('public', 'private', 'protected', 'package', undefined)
+    const multiplicity = fc.constantFrom('1', '0..1', '*', '1..*', undefined)
+    const flag = fc.constantFrom(true as const, undefined)
+    const attribute = fc.record({ name: word, type: fc.option(word, { nil: undefined }), visibility, multiplicity, isStatic: flag, isReadOnly: flag, isDerived: flag })
+    const parameter = fc.record({ name: word, type: fc.option(word, { nil: undefined }), direction: fc.constantFrom('in', 'out', 'inout', undefined) })
+    const operation = fc.record({ name: word, parameters: fc.array(parameter, { maxLength: 2 }), returnType: fc.option(word, { nil: undefined }), visibility, isStatic: flag, isAbstract: flag, isQuery: flag })
+    const end = fc.record({ multiplicity, role: fc.option(word, { nil: undefined }), navigable: fc.constantFrom(true, false, undefined) })
+    fc.assert(
+      fc.property(
+        fc.constantFrom('Class', 'Interface', 'Enumeration', 'DataType'),
+        fc.array(attribute, { maxLength: 3 }),
+        fc.array(operation, { maxLength: 3 }),
+        fc.array(word, { maxLength: 3 }),
+        fc.array(word, { maxLength: 2 }),
+        fc.constantFrom('Association', 'Generalization', 'Realization', 'Dependency'),
+        end,
+        end,
+        (metaclass, attributes, operations, literals, stereotypes, relationship, source, target) => {
+          const uml = tidyUmlElement({ metaclass, attributes, operations, literals: metaclass === 'Enumeration' ? literals : [], stereotypes })!
+          const ends = relationship === 'Association' ? tidyUmlConnection({ metaclass: relationship, source, target })! : { metaclass: relationship }
+          const diagram: Diagram = {
+            level: 'context',
+            elements: [
+              { id: 'A', kind: 'box', name: 'A', uml },
+              { id: 'B', kind: 'box', name: 'B' },
+            ],
+            relationships: [{ from: 'A', to: 'B', uml: ends }],
+          }
+          expect(d2Format.parse(d2Format.serialize(diagram))).toEqual(diagram)
+        },
+      ),
+    )
+  })
+})

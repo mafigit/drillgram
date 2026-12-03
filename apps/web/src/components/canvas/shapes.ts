@@ -20,6 +20,8 @@ export interface ShapeDrawing {
    * outline is then still the card's extent.
    */
   look?: 'ground' | 'none' | 'solid' | 'note'
+  /** Shapes on it filled with the colour of the line, as the dot of a final state (J105). */
+  filled?: string[]
   /**
    * Drawn in the colour of the text, not of a card's border: a device of a network, whose sign
    * (arrows, bricks, waves) is what says what it is and would fade in the border's light grey.
@@ -108,6 +110,14 @@ export const SHAPE_ABOUT: Record<BoxShape, { label: string; about: string }> = {
   mobile: { label: 'Mobile device', about: 'A phone or a tablet' },
   printer: { label: 'Printer', about: 'A sheet coming out of a printer' },
   icon: { label: 'Icon', about: 'Its icon, large, with the name under it: a service of a cloud' },
+  finalState: { label: 'Final state', about: "A bull's eye: where a region of a state machine ends" },
+  bar: { label: 'Fork or join', about: 'A bar: where transitions split or come together' },
+  shallowHistory: { label: 'Shallow history', about: 'H in a circle: back to the state last left' },
+  deepHistory: { label: 'Deep history', about: 'H* in a circle: back to the states last left, all the way down' },
+  entryPoint: { label: 'Entry point', about: 'A small circle on a state: a way in' },
+  exitPoint: { label: 'Exit point', about: 'A small circle with a cross: a way out' },
+  terminate: { label: 'Terminate', about: 'A cross: the state machine stops at once' },
+  cube: { label: 'Node', about: "UML's 3D box: a node, an execution environment" },
 }
 
 /** The shapes of the Basic library; the others stand in the Flowchart library. */
@@ -139,6 +149,12 @@ export const BASIC_SHAPES: BoxShape[] = [
   'tag',
   'icon',
 ]
+
+/** The shapes only a state machine has (J105): in the library "UML state", not in Flowchart. */
+export const STATE_SHAPES: BoxShape[] = ['finalState', 'bar', 'shallowHistory', 'deepHistory', 'entryPoint', 'exitPoint', 'terminate']
+
+/** The shapes only a deployment diagram has (J110): UML's 3D box, in the library "UML deployment", not in Flowchart. */
+export const DEPLOYMENT_SHAPES: BoxShape[] = ['cube']
 
 /** The shapes of the Network library: devices, each with its sign. Neither Basic nor Flowchart. */
 export const NETWORK_SHAPES: BoxShape[] = [
@@ -252,7 +268,8 @@ const STAR = Array.from({ length: 10 }, (_, at) => {
 /** The drawing of a shape for a box `w` wide and `h` high, its top left corner at 0, 0. */
 export function boxShape(shape: BoxShape, w: number, h: number): ShapeDrawing {
   const drawing = outlineOf(shape, w, h)
-  return NETWORK_SHAPES.includes(shape) ? { ...drawing, strong: true } : drawing
+  // A pseudostate's sign is what it is (J105), as a device's is: in the colour of the text.
+  return NETWORK_SHAPES.includes(shape) || STATE_SHAPES.includes(shape) ? { ...drawing, strong: true } : drawing
 }
 
 function outlineOf(shape: BoxShape, w: number, h: number): ShapeDrawing {
@@ -769,6 +786,48 @@ function outlineOf(shape: BoxShape, w: number, h: number): ShapeDrawing {
     case 'icon':
       // The icon is drawn by whoever draws the card: the outline is only where it is selected.
       return { outline: rounded(w, h, Math.min(12, w / 8, h / 8)), lines: [], inset: { ...none, top: ICON_NODE_TOP + iconNodeSize(w, h) + 4 }, look: 'none' }
+    // The pseudostates of a state machine (J105), drawn on small cards; the name is not shown.
+    case 'finalState': {
+      const g = Math.min(w, h) / 4
+      return { outline: ellipse(0, w, h), lines: [], inset: none, filled: [ellipse(g, w, h)] }
+    }
+    case 'bar': {
+      // As thick as UML draws it, across the longer side of the card.
+      const t = Math.min(8, w, h)
+      const outline = w >= h ? `M0 ${n(h / 2 - t / 2)}H${n(w)}V${n(h / 2 + t / 2)}H0Z` : `M${n(w / 2 - t / 2)} 0H${n(w / 2 + t / 2)}V${n(h)}H${n(w / 2 - t / 2)}Z`
+      return { outline, lines: [], inset: none, look: 'solid' }
+    }
+    case 'shallowHistory':
+    case 'deepHistory': {
+      const deep = shape === 'deepHistory'
+      const [l, r] = deep ? [w * 0.28, w * 0.54] : [w * 0.36, w * 0.64]
+      const [t, b] = [h * 0.3, h * 0.7]
+      const letter = [`M${n(l)} ${n(t)}V${n(b)}`, `M${n(r)} ${n(t)}V${n(b)}`, `M${n(l)} ${n(h / 2)}H${n(r)}`]
+      const [sx, sy, s] = [w * 0.7, h * 0.36, Math.min(w, h) * 0.08]
+      const star = [`M${n(sx)} ${n(sy - s)}V${n(sy + s)}`, `M${n(sx - s)} ${n(sy - s / 2)}L${n(sx + s)} ${n(sy + s / 2)}`, `M${n(sx - s)} ${n(sy + s / 2)}L${n(sx + s)} ${n(sy - s / 2)}`]
+      return { outline: ellipse(0, w, h), lines: deep ? [...letter, ...star] : letter, inset: none }
+    }
+    // A point on the border of a state: smaller than its card, as UML draws it smaller than a state's initial circle.
+    case 'entryPoint':
+      return { outline: ellipse(Math.min(w, h) / 5, w, h), lines: [], inset: none }
+    case 'exitPoint': {
+      const g = Math.min(w, h) / 5
+      const [dx, dy] = [(w / 2 - g) * Math.SQRT1_2, (h / 2 - g) * Math.SQRT1_2]
+      const [l, r, t, b] = [w / 2 - dx, w / 2 + dx, h / 2 - dy, h / 2 + dy]
+      return { outline: ellipse(g, w, h), lines: [`M${n(l)} ${n(t)}L${n(r)} ${n(b)}`, `M${n(r)} ${n(t)}L${n(l)} ${n(b)}`], inset: none }
+    }
+    case 'terminate':
+      // A cross alone: the card is where it is selected and where lines end.
+      return { outline: box, lines: [`M0 0L${n(w)} ${n(h)}`, `M${n(w)} 0L0 ${n(h)}`], inset: none, look: 'none' }
+    case 'cube': {
+      // UML's node (J110): a box seen from above and the right, its top and its side as deep.
+      const d = Math.min(14, w / 8, h / 5)
+      return {
+        outline: `M0 ${n(d)}L${n(d)} 0H${n(w)}V${n(h - d)}L${n(w - d)} ${n(h)}H0Z`,
+        lines: [`M0 ${n(d)}H${n(w - d)}V${n(h)}`, `M${n(w - d)} ${n(d)}L${n(w)} 0`],
+        inset: { ...none, top: d, right: d },
+      }
+    }
     case 'table': {
       // For a list of shapes only: on the canvas a table is a card of its own make, with its
       // columns as rows (ObjectNode.vue).

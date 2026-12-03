@@ -2,7 +2,8 @@ import { exampleNamed, exampleWorkspace } from './catalogue'
 import { addExample } from './addExample'
 import type { Diagram, ElementKind, GroupStyle, LineColour, LineStyle, FillColour } from './model'
 import { NOTATION_LABEL } from '../uml/model'
-import type { UmlConnection, ViewNotation } from '../uml/model'
+import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
+import { addPort, keptPorts } from '../uml/ports'
 import {
   addContextView,
   enclosingSwitch,
@@ -58,6 +59,19 @@ import { ignoreHint, ignoredHintSubject, keptHintSettings, ruleSetName, switchRu
 import { keptTags, removeTag, removeTagGroup, renameTag, renameTagGroup, tagObject, untagObject } from './tags'
 import { addDecision, adrName, nextDecisionNumber, editDecision, keptDecisions, linkDecision, removeDecision, setDecisionStatus, unlinkDecision } from './decisions'
 import type { DecisionStatus } from './decisions'
+import { applyInteractionEvent, describeInteractionEvent, isInteractionEvent } from '../uml/interactionEvents'
+import type { InteractionEvent } from '../uml/interactionEvents'
+import { importInteraction, keptInteractionsAfter, showInteraction } from '../uml/sequenceDiagram'
+import { applyProfileEvent, describeProfileEvent, isProfileEvent } from '../uml/profileEvents'
+import type { ProfileEvent } from '../uml/profileEvents'
+import { applyInteractionOverviewEvent, describeInteractionOverviewEvent, isInteractionOverviewEvent } from '../uml/interactionOverviewEvents'
+import type { InteractionOverviewEvent } from '../uml/interactionOverviewEvents'
+import { applyTimingEvent, describeTimingEvent, isTimingEvent } from '../uml/timingEvents'
+import type { TimingEvent } from '../uml/timingEvents'
+import { INTERACTION_DIAGRAM } from '../uml/interactionViews'
+import type { InteractionNotation } from '../uml/interactionViews'
+import { applyConstraintEvent, describeConstraintEvent, isConstraintEvent } from '../uml/constraints'
+import type { ConstraintEvent } from '../uml/constraints'
 
 /**
  * A change to a workspace, as the change log keeps it. Every change the editor makes is one of
@@ -78,8 +92,12 @@ export type WorkspaceEvent =
     }
   /** Cards of a diagram were copied, all in one go; `at` is where each copy is wanted. */
   | { type: 'objectsCopied'; view: string; copies: { object: string; at?: Point }[] }
-  /** One more view of the box `view` is about, starting with that view's cards (`copy`) or empty. */
-  | { type: 'viewAdded'; view: string; name: string; copy: boolean }
+  /**
+   * One more view of the box `view` is about, starting with that view's cards (`copy`) or empty;
+   * with `interaction`, one that shows that interaction drawn in `notation`: a communication
+   * diagram (J112) when it says none, as a log written before it says, or a timing diagram (J115).
+   */
+  | { type: 'viewAdded'; view: string; name: string; copy: boolean; interaction?: string; notation?: InteractionNotation }
   | { type: 'viewRenamed'; view: string; name: string }
   | { type: 'viewRemoved'; view: string }
   /** A flow (J13) of the box `view` is about: a view of its own that tells numbered steps. */
@@ -126,6 +144,12 @@ export type WorkspaceEvent =
   | { type: 'objectFilled'; object: string; colour?: FillColour }
   /** A sticky note was taken off the card it was stuck on, and put at `to`. */
   | { type: 'noteDetached'; view: string; note: string; to?: Point }
+  /**
+   * A UML port (J109) was added to the box `object` on the view `view`: a box inside it, stuck on its
+   * border there, nearest to `at` (its card's top-left corner). `uml`: its type, multiplicity and
+   * the interfaces it provides and requires.
+   */
+  | { type: 'portAdded'; view: string; object: string; name: string; uml?: Partial<UmlElement>; at?: Point }
   /** A card was made larger or smaller at a corner or side; `to`: its new top-left corner. */
   | { type: 'cardResized'; view: string; object: string; size: Size; to?: Point }
   | { type: 'objectRenamed'; object: string; name: string }
@@ -239,6 +263,16 @@ export type WorkspaceEvent =
   /** Boxes and connections a decision is no longer about. */
   | { type: 'decisionUnlinked'; number: number; boxes?: string[]; connections?: string[] }
   | { type: 'decisionRemoved'; number: number }
+  /** A change of a UML sequence diagram (J107): uml/interactionEvents.ts. */
+  | InteractionEvent
+  /** A change of a UML profile (UML 15/15) that is more than one box's: uml/profileEvents.ts. */
+  | ProfileEvent
+  /** A node of an interaction overview or a ref fragment opened onto its interaction (J116): uml/interactionOverviewEvents.ts. */
+  | InteractionOverviewEvent
+  /** A change of a UML timing diagram (J115): uml/timingEvents.ts. */
+  | TimingEvent
+  /** An OCL constraint added to a box (UML 10/15): uml/constraints.ts. */
+  | ConstraintEvent
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
@@ -282,7 +316,10 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
   // Every other change keeps the settings of hints, the key's meanings, the groups of tags and the
   // decisions (J101), which the model's functions do not know; a decision lets go of what is
   // deleted, and a view forgets leaving off a card that is on it after all (J94).
-  return after === ws ? ws : keptLeftOff(keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after)))))
+  // The interactions too, and each view of one keeps to its lifelines (J107, J112); then, last,
+  // ports stay on their boxes' borders (J109), wherever the change before put their cards. One
+  // chain, in this order: what moves a card comes before what sticks a port back on its box.
+  return after === ws ? ws : keptPorts(keptInteractionsAfter(ws, keptLeftOff(keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after)))))))
 }
 
 /** The workspace with what an entry of the key means (J92); a blank meaning takes it off. */
@@ -307,6 +344,8 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'objectAdded':
       return onView(ws, event.view, (w) => addObject(w, event.view, event.kind, event.name, event.details, event.at, event.size))
     case 'viewAdded':
+      // A communication diagram (J112) or a timing diagram (J115): a view of an interaction that is there.
+      if (typeof event.interaction === 'string') return onView(ws, event.view, (w) => showInteraction(w, event.view, event.name, event.interaction!, event.notation))
       return onView(ws, event.view, (w) => addView(w, event.view, event.name, event.copy))
     case 'viewRenamed':
       return renameView(ws, event.view, event.name)
@@ -344,6 +383,8 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return onView(ws, event.view, (w) => attachNote(w, event.view, event.note, event.object, event.to))
     case 'noteDetached':
       return onView(ws, event.view, (w) => detachNote(w, event.view, event.note, event.to))
+    case 'portAdded':
+      return onView(ws, event.view, (w) => addPort(w, event.view, event.object, event.name, event.uml, event.at))
     case 'objectFilled':
       return fillObject(ws, event.object, event.colour)
     case 'cardResized':
@@ -379,7 +420,7 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'connectionTyped':
       return setConnectionUml(ws, event.connection, event.uml)
     case 'viewNotationSet':
-      return setViewNotation(ws, event.view, event.notation)
+      return onView(ws, event.view, (w) => setViewNotation(w, event.view, event.notation))
     case 'contextViewAdded':
       return addContextView(ws, event.object)
     case 'viewEnclosingSet':
@@ -393,6 +434,8 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'viewArranged':
       return onView(ws, event.view, (w) => arrangeView(w, event.view, event.cards))
     case 'diagramImported':
+      // A sequence diagram (J107) goes into the one that is open, its participants the boxes of their names.
+      if (event.diagram?.interaction) return onView(ws, event.view, (w) => importInteraction(w, event.view, event.diagram))
       return onView(ws, event.view, (w) => importDiagram(w, event.view, event.diagram, event.places))
     case 'cardsLeftOff':
       return onView(ws, event.view, (w) => leaveOff(w, event.view, event.objects))
@@ -401,7 +444,11 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'workspacesGathered':
       return Array.isArray(event.sources) ? onView(ws, event.view, (w) => gatherSources(w, event.sources)) : ws
     default:
-      return ws
+      if (isProfileEvent(event)) return applyProfileEvent(ws, event)
+      if (isInteractionOverviewEvent(event)) return applyInteractionOverviewEvent(ws, event)
+      if (isTimingEvent(event)) return applyTimingEvent(ws, event)
+      if (isConstraintEvent(event)) return onView(ws, event.view, (w) => applyConstraintEvent(w, event))
+      return isInteractionEvent(event) ? applyInteractionEvent(ws, event) : ws
   }
 }
 
@@ -496,7 +543,7 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     case 'objectAdded':
       return `Added ${KIND[event.kind]} "${event.name.trim()}"`
     case 'viewAdded':
-      return `Added the view "${event.name.trim()}"`
+      return `Added the ${event.interaction === undefined ? 'view' : (INTERACTION_DIAGRAM[event.notation ?? 'umlCommunication'] ?? 'view')} "${event.name.trim()}"`
     case 'viewRenamed':
       return `Renamed the ${viewWord(event.view)} ${viewName(event.view)} to "${event.name.trim()}"`
     case 'viewRemoved':
@@ -539,6 +586,8 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       return `Resized ${name(event.object)}`
     case 'noteAttached':
       return `Stuck ${name(event.note)} on ${name(event.object)}`
+    case 'portAdded':
+      return `Added the port ${event.name.trim()} to ${name(event.object)}`
     case 'objectFilled': {
       const note = isStickyNote(before.model.objects.find((o) => o.id === event.object))
       if (note && (event.colour === undefined || event.colour === 'yellow')) return `Made ${name(event.object)} yellow again`
@@ -680,6 +729,10 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       return `Deleted ${adrName(event.number)}${title === undefined ? '' : ` "${title}"`}`
     }
     default:
-      return 'Changed the workspace'
+      if (isProfileEvent(event)) return describeProfileEvent(before, event)
+      if (isInteractionOverviewEvent(event)) return describeInteractionOverviewEvent(before, event)
+      if (isTimingEvent(event)) return describeTimingEvent(before, event)
+      if (isConstraintEvent(event)) return describeConstraintEvent(before, event)
+      return isInteractionEvent(event) ? describeInteractionEvent(before, event) : 'Changed the workspace'
   }
 }

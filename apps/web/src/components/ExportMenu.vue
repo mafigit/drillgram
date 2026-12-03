@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { DownloadIcon, FileCodeIcon, FileTextIcon, ImageIcon, LoaderCircleIcon, PanelsTopLeftIcon } from '@lucide/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { Button } from '@/components/ui/button'
@@ -9,8 +9,8 @@ import type { ExportFormat } from '../export/download'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import type { Scene } from '../export/svg'
 
-// Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2), or the diagrams
-// for the viewer (J80). The press shows at once
+// Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2, PlantUML for a
+// view in a UML notation, XMI for any but a flow), or the diagrams for the viewer (J80). The press shows at once
 // (docs/agents/design.md): the button spins and takes no second press until the file is saved.
 const props = defineProps<{
   /** The diagram as it is drawn now; asked for when a format is picked. */
@@ -23,8 +23,12 @@ const props = defineProps<{
   sequence?: () => FlowSequence | undefined
   /** The open diagram as C4's deployment diagram (J91), when it is one: Mermaid writes that. */
   deployment?: () => Diagram | undefined
+  /** The open diagram as a UML state machine (J105), its composite states with their states: Mermaid and PlantUML write that. */
+  states?: () => Diagram | undefined
   /** The open diagram is a flow: the menu says that its text is a sequence diagram. */
   flow?: boolean
+  /** The open view is drawn in a UML notation PlantUML is written for (issue #41): the menu offers it. */
+  plantuml?: boolean
   disabled?: boolean
 }>()
 
@@ -34,7 +38,7 @@ async function run(format: ExportFormat) {
   if (working.value) return
   working.value = true
   try {
-    await exportDiagram({ scene: props.scene(), diagram: props.diagram(), sequence: props.sequence?.(), deployment: props.deployment?.(), viewer: props.viewer() }, format)
+    await exportDiagram({ scene: props.scene(), diagram: props.diagram(), sequence: props.sequence?.(), deployment: props.deployment?.(), states: props.states?.(), viewer: props.viewer() }, format)
   } catch (error) {
     console.warn('The diagram could not be exported:', error)
     const reason = error instanceof Error && error.name === 'DiagramFormatError' ? ` ${error.message}.` : ' Try again.'
@@ -49,9 +53,13 @@ const FORMATS: { format: ExportFormat; label: string; hint: string; flowHint?: s
   { format: 'svg', label: 'SVG', hint: 'Drawing, sharp at any size', icon: ImageIcon },
   { format: 'mermaid', label: 'Mermaid', hint: 'C4 as text, for Markdown', flowHint: 'Sequence, for Markdown', icon: FileCodeIcon },
   { format: 'd2', label: 'D2', hint: 'Diagram as code', flowHint: 'Sequence as code', icon: FileTextIcon },
+  { format: 'plantuml', label: 'PlantUML', hint: 'UML as text', icon: FileCodeIcon },
   { format: 'viewer', label: 'Viewer', hint: 'Read-only, in a page of your own', icon: PanelsTopLeftIcon },
+  { format: 'xmi', label: 'XMI', hint: 'UML model, for UML tools', icon: FileCodeIcon },
 ]
 const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label])) as Record<ExportFormat, string>
+/** What the menu offers: PlantUML only for a view in a UML notation it is written for, XMI for any view but a flow (issue #36). */
+const offered = computed(() => FORMATS.filter((item) => (item.format !== 'plantuml' || props.plantuml) && (item.format !== 'xmi' || !props.flow)))
 </script>
 
 <template>
@@ -77,7 +85,7 @@ const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label]
         class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-56 rounded-lg p-1 text-sm shadow-md ring-1"
       >
         <DropdownMenuItem
-          v-for="item in FORMATS"
+          v-for="item in offered"
           :key="item.format"
           class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
           @select="run(item.format)"

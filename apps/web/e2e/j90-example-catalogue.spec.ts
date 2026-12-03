@@ -125,6 +125,17 @@ test('J90 An example goes onto no flow', async ({ page, editor, consoleErrors })
   expect(consoleErrors).toEqual([])
 })
 
+test('J90 An example goes onto no sequence diagram: its cards are lifelines', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.newSequenceDiagram('Checkout')
+  const catalogue = await openCatalogue(page)
+  await catalogue.getByRole('button', { name: 'Add Data lake' }).click()
+  await expect(editor.errors.first()).toContainText('a sequence diagram draws an interaction')
+  await expect(editor.element('Kinesis stream')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J90 Every example opens whole on the screen', async ({ page, editor, consoleErrors, browserName }) => {
   test.slow(browserName === 'webkit', 'Every example of the catalogue opened in turn: more than 30 seconds in WebKit on a CI runner.')
   await editor.open()

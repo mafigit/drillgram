@@ -1,7 +1,8 @@
 # UML
 
 UML 2.5.1 comes in slices (the issues "UML 1/15" to "UML 15/15"): the notation of its 14
-diagrams and XMI 2.5.1. No MOF reflection, no fUML. The first slice (J89) is the class diagram.
+diagrams and XMI 2.5.1. No MOF reflection, no fUML. The first slice (J89) is the class diagram,
+the third (J104) the use case diagram.
 
 ## Rules
 
@@ -13,14 +14,54 @@ diagrams and XMI 2.5.1. No MOF reflection, no fUML. The first slice (J89) is the
 - **Nothing is refused for UML's rules.** `validateWorkspace` checks only that the `uml` data is
   well formed (`umlElementProblem`, `umlConnectionProblem`), as it does for a table's columns. A
   multiplicity is kept as written; one that does not parse or makes no sense (`5..2`), a cycle of
-  generalizations, an abstract operation in a concrete class: those are hints (UML 2/15).
+  generalizations, an abstract operation in a concrete class: those are hints (UML 2/15, below).
+- **One list of metaclasses for each side.** A box's metaclass is one of `UML_METACLASSES`: the
+  classifiers (`UML_CLASSIFIERS`, `isClassifier`: drawn with compartments, written as classes),
+  then what each diagram brings from a file of its own (a state machine's vertices, `state.ts`; an
+  activity's nodes, `activity.ts`). What a box opens as goes by its metaclass too (`OPENS_AS`).
+  A connection's is one of `UML_CONNECTION_METACLASSES`: the relationships (`UML_RELATIONSHIPS`),
+  then each diagram's own (a transition, an activity's flows). `CONNECTION_PARTS` says which parts
+  each connection metaclass has (ends, an extension point, a trigger, a guard, an effect,
+  interrupting): `tidyUmlConnection`
+  keeps those and drops the rest, `umlConnectionProblem` checks the form of whatever is there. A
+  slice adds its metaclasses there and its parts to the table; nothing else asks which metaclass
+  a connection is to know what it keeps. A box's parts are `ELEMENT_PARTS`'s alike (a
+  pseudostate's kind, a port's type, an object's classifier and slots, a profile's `applied`):
+  `tidyUmlElement` keeps those, the form offers them (`elementHas`), `umlElementProblem` says
+  "only a port or a property has a type" of one on another metaclass; a box's tagged values follow
+  its stereotypes, not its metaclass. The keyword a line says («include», «deploy», «apply»)
+  is `CONNECTION_KEYWORD`'s, the outline a box gets by its metaclass (a 3D box, a folder)
+  `METACLASS_SHAPE`'s: one table each.
+- **Which tab offers what is the library's to say.** The model's lists say what a box can be, not
+  where it is offered: each UML library lists its metaclasses in its order
+  (`UML_LIBRARY_METACLASSES` in `canvas/kinds.ts`; the state machine's and the activity's have
+  lists of their own), and the form of a box offers the same, grouped by library
+  (`UML_METACLASS_GROUPS`). A slice puts its metaclasses in its library's list, never a slice of
+  `UML_CLASSIFIERS` or a filter of it.
 - **A notation is a hint.** `View.notation` (`VIEW_NOTATIONS`) picks the library "Add shape"
-  opens on (`NOTATION_LIBRARY`), the rules hints are given by and the export's dialect (Mermaid
-  writes a `classDiagram` for `umlClass`). It never limits what a view holds.
+  opens on (`NOTATION_LIBRARY`) and the export's dialect (Mermaid writes a `classDiagram` for
+  `umlClass`, PlantUML its class diagram). It never limits what a view holds. UML's hints follow
+  the `uml` data, not the notation: a class on a view of no notation is checked too.
 - **Its own module.** The UML code lives in `packages/model/src/uml/`; `workspace.ts`,
   `model.ts` and `events.ts` get only the optional fields and the events (`connectionTyped`,
   `viewNotationSet`; a box's `uml` changes with `objectAdded` and `objectEdited`, as its columns
   do). Tidy what a form or an agent gives with `tidyUmlElement` and `tidyUmlConnection`.
+- **PlantUML is written per notation.** `plantumlFormat` (`diagram/plantuml.ts`) is a
+  `DiagramWriter`, written only: it is in `diagramWriters`, not in `diagramFormats`, which are read
+  too. It writes a view whose notation has a writer in `PLANTUML_WRITERS` and refuses any other in
+  words. The export menu offers it for such a view only (`plantumlWrites`), `export_diagram`
+  takes `plantuml`.
+- **XMI is written per metaclass, for any view, and read back.** `xmiFormat` (`diagram/xmi.ts`,
+  issues #36 and #37) is a `DiagramFormat`: any view but a flow becomes a `uml:Model` of XMI 2.5.1.
+  Each box and relationship goes to the first mapping of `XMI_MAPPERS` that takes it; what is alike
+  for all (C4's kinds as stereotypes of the profile C4 in the file, a box's stereotypes, its
+  description, the ids, what only Drillgram reads back in `xmi:Extension`) is `diagram/xmi.ts`'s.
+  Nothing is lost: `parse` gives back the same `Diagram` (`uml/xmiRead.ts`), and reads other
+  tools' XMI as far as Drillgram has the same, with a report of what it left out.
+- **Valid by a structural check, not OMG's files.** OMG's machine-readable files (UML.xmi,
+  XMI.xsd) are under OMG's own terms, on no list of ours ([licences.md](licences.md)), so none is
+  in the repository. `uml/testing/xmiSchema.ts` (`xmiProblems`) checks a file against the rules of
+  XMI 2.5.1 and UML 2.5.1 for the metaclasses the export writes; the unit tests and J108 run it.
 - **Every slice** starts with its journey, gives its tools to agents (`uml` on the MCP tools of
   boxes and relationships, a J7 step, `tools.json` written anew), puts each new notation in the
   key (`CanvasKey.vue`) and keeps `context/` current.
@@ -33,9 +74,744 @@ diagrams and XMI 2.5.1. No MOF reflection, no fUML. The first slice (J89) is the
 | Multiplicities: parse, print | `uml/multiplicity.ts` |
 | Features as UML writes them (`+place(items: Item [*]): Order`), also Mermaid's way | `uml/members.ts` |
 | Mermaid `classDiagram`, both ways (not in `diagramFormats`: chosen by the notation) | `uml/mermaidClass.ts` |
-| The form's rows, the kinds a connection's form offers | `apps/web/src/components/canvas/umlForm.ts`, `UmlRowsField.vue` |
+| PlantUML, written only: a writer per notation, chosen by `View.notation` | `diagram/plantuml.ts` (`PLANTUML_WRITERS`) |
+| PlantUML's class diagram; what every PlantUML writer writes alike (names, notes, one-line text) | `uml/plantumlClass.ts`, `uml/plantumlText.ts` |
+| UML's rules as hints (`UML_RULES`, registered beside C4's) | `uml/hints.ts` |
+| D2: a classifier as `shape: class`, a relationship as a block with its arrowheads, both ways | `diagram/d2.ts` |
+| The SVG and PNG: a classifier's compartments, the ends of a relationship | `apps/web/src/export/svg.ts` (`umlCard`, `umlEndMarks`) |
+| The form's rows, the kinds a connection's form offers, each end's navigability | `apps/web/src/components/canvas/umlForm.ts`, `UmlRowsField.vue` |
 | A classifier's card, its measure | `canvas/ObjectNode.vue`, `canvas/cardRoom.ts` (`.object-card.is-uml` in `main.css`) |
+| The activity: its nodes and flows, the size of a control node, what a node opens as (J106) | `uml/activity.ts` |
+| The activity in PlantUML and as a Mermaid flowchart | `uml/plantumlActivity.ts`, `uml/mermaidActivity.ts` |
+| An activity on the canvas: the signs, the rake, the lanes packed side by side | `canvas/activityNodes.ts`, `canvas/lanes.ts`, `ObjectNode.vue` (`.is-uml-control` in `main.css`) |
 | The ends of a relationship: triangles, diamonds, arrows, multiplicities | `canvas/umlEnds.ts`, `canvas/ConnectionEdge.vue` |
+| The use case diagram: an include's and an extend's keyword; its PlantUML | `uml/useCase.ts` (`umlLineKeyword`), `uml/plantumlUseCase.ts` |
+| Which card is drawn as a classifier, which in its own look (an actor that is a person, a use case) | `canvas/umlForm.ts` (`drawnAsClassifier`) |
+| A sequence diagram: the interaction, its changes and events, its view | `uml/interaction.ts`, `uml/interactionEvents.ts`, `uml/sequenceDiagram.ts` |
+| Where its heads, rows, activations and fragments stand | `uml/interactionLayout.ts` |
+| Its Mermaid (both ways), PlantUML and D2 | `uml/mermaidSequence.ts`, `uml/plantumlSequence.ts`, `uml/d2Sequence.ts` |
+| On the canvas, beside it, in the picture | `canvas/InteractionLayer.vue`, `InteractionPanel.vue`, `export/interactionSvg.ts` |
+| The interactions of a workspace, by their ids: kept, moved out of an old view, checked | `uml/interactions.ts` |
+| A communication diagram (J112): which view is one, the numbers by nesting, its lines; its PlantUML | `uml/communication.ts`, `uml/plantumlCommunication.ts` |
+| The notations that draw an interaction, what each is called (J107, J112, J115) | `uml/interactionViews.ts` (`INTERACTION_NOTATIONS`, `interactionNotation`) |
+| A timing diagram (J115): its state changes, constraints and timelines, their events; its bands; its PlantUML | `uml/timing.ts`, `uml/timingEvents.ts`, `uml/interactionLayout.ts` (`timingLayout`), `uml/plantumlTiming.ts` |
+| On the canvas, beside it, in the picture | `canvas/TimingLayer.vue`, `TimingPanel.vue` (in `InteractionPanel.vue`), `export/timingSvg.ts` |
+| An interaction overview (J116): its nodes, the view that draws an interaction (`viewOfInteraction`); opening a node or a ref (`interactionOpened`, `interactionViewOf`); its PlantUML | `uml/interactionOverview.ts`, `uml/interactionOverviewEvents.ts`, `uml/plantumlInteractionOverview.ts` |
+| On the canvas: a node's frame and pentagon, an inline interaction's lines, the interactions a form or a ref offers | `canvas/interactionNodes.ts`, `ObjectNode.vue` (`.is-uml-frame` in `main.css`), `AddObjectForm.vue`, `InteractionPanel.vue` |
+| A state machine's vertices, their signs and sizes, a transition's parts and label (J105) | `uml/state.ts` |
+| A view's state machine nested, its regions; the tree the text formats write | `uml/stateView.ts`, `uml/stateTree.ts` |
+| Mermaid `stateDiagram-v2` both ways; PlantUML's state diagram | `uml/mermaidState.ts`, `uml/plantumlState.ts` |
+| The library "UML state", the new outlines, the fields of a transition | `canvas/kinds.ts`, `canvas/shapes.ts` (`STATE_SHAPES`), `canvas/ConnectionEdge.vue` |
+| A component diagram and composite structure: the metaclasses, `ELEMENT_PARTS`, where a port goes on its box's border (J109) | `uml/component.ts` |
+| A port added and kept on its box's border on every view; its PlantUML | `uml/ports.ts`, `uml/plantumlComponent.ts` |
+| On the canvas: the component's icon, lollipops and sockets, the ball and socket, the key's signs | `canvas/componentNodes.ts`, `ObjectNode.vue` (`.is-port` in `main.css`), `ConnectionEdge.vue` |
+| The deployment, package and object diagrams (J110): their metaclasses, an object's slots, what OCL reads of the objects | `uml/deployment.ts`, `uml/packageDiagram.ts`, `uml/instance.ts`, `uml/instanceSpecifications.ts` |
+| Their PlantUML | `uml/plantumlDeployment.ts`, `uml/plantumlPackage.ts`, `uml/plantumlObject.ts` |
+| The keyword on a line, the outline a metaclass gives a box | `uml/model.ts` (`CONNECTION_KEYWORD`, `METACLASS_SHAPE`, `umlShape`) |
+| On the canvas: the library "UML deployment", the 3D box, an artifact's sign, an object's card and form | `canvas/structureShapes.ts`, `canvas/shapes.ts` (`DEPLOYMENT_SHAPES`), `ObjectNode.vue`, `AddObjectForm.vue` |
+| A profile: its metaclasses, what a workspace's profiles are (`profilesOf`), which are offered where (`stereotypesAvailable`), which stereotype a name means (`stereotypeFor`), a tag's type (`tagValueProblem`) | `uml/profile.ts` |
+| An agent's `define_stereotype` as one event (`stereotypeDefined`); a profile's hints | `uml/profileEvents.ts`, `uml/profileHints.ts` |
+| The library "UML profile", the form's stereotypes and tags, the compartment of tagged values | `canvas/kinds.ts`, `AddObjectForm.vue` (`CANVAS_STEREOTYPES`), `canvas/umlForm.ts` (`taggedValueRows`) |
+| OCL (J113): the parser on Chevrotain, positions by line and column (`parseOcl`, `oclProblemText`) | `uml/ocl.ts` |
+| OCL's evaluator: its values, three-valued logic, collections, iterators (`evaluateOcl`, `oclTruth`) | `uml/oclEvaluate.ts` |
+| What OCL reads of a workspace: the objects (M1), the boxes as instances of their metaclasses (M2), a stereotype's instance | `uml/oclModel.ts` |
+| A constraint: the metaclass, its name and its text in braces; adding one (`addConstraint`, `constraintAdded`) | `uml/constraint.ts`, `uml/constraints.ts` |
+| The checks, kept per model (`checkConstraints`); OCL's rule set (`OCL_RULES`); a constraint in XMI | `uml/oclCheck.ts`, `uml/oclHints.ts`, `uml/xmiConstraint.ts` |
+| On the canvas: "Add constraint", the note's text, the form's field and where it does not parse | `ObjectNode.vue`, `AddObjectForm.vue`, `canvas/umlForm.ts` (`constraintProblem`) |
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
 drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.
+
+## The use case diagram (J104)
+
+- **An actor and a use case are classifiers** (`UML_CLASSIFIERS`): a box with the metaclass
+  `Actor` or `UseCase`. The UML library makes an actor a C4 person (UML allows the person look
+  beside the stick figure) and a use case a box with the shape `circle`, which is drawn as an
+  oval as wide as its card: a second outline that draws the same would be no new shape. Any other
+  box that is an actor or a use case is drawn as a classifier with «actor» or «useCase», as UML
+  allows too (`drawnAsClassifier`). Neither has compartments in its form.
+- **The subject is the box the view is inside.** Its frame is the subject's frame, its parts the
+  use cases; an actor stands outside it (put there with "Add existing object", or brought by a
+  connection). There is no `subject` field: the box model's parent says it.
+- **Include and extend are relationships** (`UML_RELATIONSHIPS`): dashed, an open arrow at the
+  target, their keyword as the label (`umlLineKeyword`, put before the connection's own label
+  where the canvas and the export say what a line says). An extend may name its extension point
+  (`UmlConnection.extensionPoint`, kept on an extend only by `tidyUmlConnection`); it is a
+  name, not checked against the use case. Generalization between actors and between use cases
+  is the class diagram's.
+- **Its hints** (UML 2/15): a use case outside its subject (`uml.use-case-subject`) and an actor
+  with no association with a use case (`uml.actor-association`). Not yet: an association between
+  two actors or two use cases; an include or an extend that does not join two use cases; an
+  extension point on what is no extend (tidying drops it there).
+
+## The state machine diagram (J105)
+
+- **Vertices are boxes.** `State`, `FinalState` and `Pseudostate` (with its `kind`: initial,
+  choice, fork, join, shallow and deep history, entry and exit point, terminate) are metaclasses
+  of `uml` beside the classifiers (`UML_METACLASSES`), but no classifiers (`isClassifier`): no
+  compartments. A pseudostate and a final state
+  are drawn by their outline (`vertexShape`; the initial one reuses `filledCircle`, a choice
+  `diamond`) on a small card (`vertexSize`), their name read out, not shown.
+- **A transition** is a connection metaclass beside the relationships (`UML_TRANSITIONS` in
+  `UML_CONNECTION_METACLASSES`) whose parts are `trigger`, `guard` and `effect`, no ends
+  (`CONNECTION_PARTS`). Its
+  label is what they say, `trigger [guard] / effect` (`transitionLabel`): the model writes it
+  when the parts change, and reads the parts from a label (`parseTransitionLabel`).
+- **A self-transition** is a connection from a card to itself: `connectable` allows it on any
+  view but a flow and a sequence diagram; the line is drawn by leaving the card and coming back onto it (the card takes
+  the drop only then), and the layout engine loops it out of a free corner (`route` in
+  `api.rs`).
+- **A composite state** is a state with states inside it: it opens like any box, onto a view
+  with the notation `umlState`. Its **regions** are the frames on that view (`add_region` for
+  an agent); a frame in a frame belongs to its top one's region.
+- **Written nested.** Mermaid and PlantUML write the states inside each composite state from the
+  view inside it (`stateDiagramOfView`; `DiagramElement.region`), `[*]` for the initial and
+  final states of a region; D2 and the pictures write the view as it is drawn.
+
+## XMI
+
+| What | Where |
+| --- | --- |
+| The file: the model, the profiles, stereotypes applied, descriptions, Drillgram's extension, the mappings (`XMI_MAPPERS`) | `diagram/xmi.ts` |
+| What a mapping is given and gives (`XmiMapper`, `XmiContext`, `XmiNode`), the XML, multiplicities, ids | `uml/xmiWrite.ts` |
+| The class diagram's mapping: classifiers, features, relationships, and what is no UML element | `uml/xmiClass.ts` |
+| A package as a `uml:Package`, with the profile applications of its «apply» lines | `uml/xmiPackage.ts` |
+| Each later diagram's mapping: actors and use cases, includes and extends; a state machine; an activity; a sequence diagram's interaction; components, ports, parts and connectors; nodes, artifacts and their lines; objects and links; packages' imports and merges and what stands in a package | `uml/xmiUseCase.ts`, `xmiState.ts`, `xmiActivity.ts`, `xmiInteraction.ts`, `xmiStructure.ts`, `xmiDeployment.ts`, `xmiObject.ts`, `xmiPackageImport.ts` |
+| What a mapping asks of a box or a line before it takes it (`hasOnly`, `connectionHasOnly`) | `uml/xmiParts.ts` |
+| What a mapping has no place for, as a class or a dependency with its metaclass kept | `uml/xmiUnmapped.ts` |
+| Reading: Drillgram's own file exactly, other tools' as far as it goes, the report (`readXmiDiagram`, `XmiReport`, `xmiReportText`) | `uml/xmiRead.ts` |
+| The file as a tree whatever its namespaces; an interaction read; the layout (UMLDI, Enterprise Architect's diagrams) | `uml/xmiDom.ts`, `uml/xmiReadInteraction.ts`, `uml/xmiReadLayout.ts` |
+| Tool files made up for the tests (Enterprise Architect, Papyrus, MagicDraw), the diagrams of each slice | `uml/testing/xmiFlavours.ts`, `uml/testing/xmiDiagrams.ts` |
+| The structural check of a file, for the tests (`xmiProblems`, `readXmi`) | `uml/testing/xmiSchema.ts` |
+| The profiles: `uml:Profile`s, their stereotypes and extensions, the instances of a stereotype with their tagged values (`planProfiles`) | `uml/xmiProfile.ts` |
+| OCL constraints: a `uml:Constraint`, a namespace's `ownedRule` or the model's, its OCL a `uml:OpaqueExpression` | `uml/xmiConstraint.ts` |
+
+How the file is made, so that it reads back (#37):
+
+- **Ids stay.** A box's is its id; a relationship's its ends', `Customer.to.Order` (`.2` for the
+  second between the same two): the import reads the ends from it; a feature's its box's and its place, `Order.attribute.2`,
+  `Order.operation.1.parameter.1`, `.return`, `.lower`, `.upper`; what the file needs besides has
+  a `-`, which none of those can have (`drillgram-model`, `drillgram-C4-Container`).
+- **C4 in UML.** A box that is no UML element is a `uml:Class`; a relationship that is none a
+  `uml:Usage`. Every kind but the plain box is a stereotype of the profile C4
+  (`https://github.com/mafigit/drillgram/xmi/C4`) with the tags `technology`, `external` and
+  `instances`; a relationship's technology is the tag of the stereotype `Relationship`, which is
+  applied to every relationship that is no UML one too. A box's own stereotypes are those of a
+  profile `Stereotypes` of the file; a name that is no XML name is made one, the name as given kept.
+  A stereotype a profile of the workspace defines is that profile's (UML 15/15, below).
+- **Types.** A feature's type is the box of that name, else UML's primitive type, else a
+  `uml:PrimitiveType` of its own in the package `Types` (`role="types"`).
+- **Drillgram's extension** (`<xmi:Extension extender="Drillgram"><drillgram …/>`, version 1),
+  on the element it is about: of the model, the level, the notation, the boxes and the
+  relationships in their order (a generalization stands in its class) and the frames of the view
+  whole (`frame`); of a box, `uml="none"`, its shape, fill,
+  columns, `inside`, `region`, `attachedTo`, the name as given where its node says another (a stereotype's
+  made an XML name); of a relationship, `uml="none"`, colour and line, the label of
+  a generalization (it has no name), the ends of what is no association; of a feature or an end, a
+  multiplicity whose bounds print otherwise (`1..1`) or that has none (`many`), an end said not
+  navigable; the frame and the box around it, `role` and `members` (a frame is written as its box is
+  in UML: `Boundary.uml`, which `diagramOfView` gives it). The title is the model's name.
+- **A package** is a `uml:Package` (`xmiPackageMapper`, `uml/xmiPackage.ts`, first in
+  `XMI_MAPPERS`), and its «apply» to a profile its `profileApplication`; what stands in it (`inside`,
+  or a member of the frame of the view opened inside it) is its packaged element
+  (`nestInPackages`), its imports and merges are its own (`xmiPackageImportMapper`). One with features, or one an association, a generalization or a realization
+  touches (they join classifiers), is what no slice maps yet. A mapping is given the context when
+  asked whether it takes a box or a line (`takesElement`, `takesRelationship`).
+- **Each slice's mapping** (#37) writes its boxes and lines as UML has them: a `uml:Actor` and a
+  `uml:UseCase` with its `subject` (the box it stands in), an include and an extend in their source,
+  the extension point a `uml:ExtensionPoint`; one `uml:StateMachine` with its region, vertices,
+  composite states' regions by name, entry and exit points as connection points, transitions with
+  a `uml:Trigger` of a `uml:AnyReceiveEvent`, a guard it owns (`ownedRule`), an effect; one
+  `uml:Activity` with its nodes (an action a `uml:OpaqueAction`, an object node a
+  `uml:CentralBufferNode`), flows, partitions and interruptible regions (`interruptingEdge`); the
+  diagram's `uml:Interaction` with lifelines representing its properties, messages of their sort
+  between occurrences, combined fragments, `ref` a `uml:InteractionUse` (that refers to the
+  interaction it names, J116), a timing diagram's additions in the extension (J115); a `uml:Component`, ports
+  and parts owned by their box, a connector owned by the box of both ends (its kind, derived in
+  UML, kept); nodes nested, a manifestation in its artifact, a deployment in its node, a
+  communication path; an object with its classifier and slots (`definingFeature`, the value an
+  opaque expression as written), a link an instance of its association with a slot per end.
+- **What a mapping has no place for** (a use case with operations, a state with attributes, a port
+  of a box that owns none, a connector between ports of two boxes, an association of a port, a link
+  of no association; any part a line's metaclass has not) is written by `xmiUnmappedMapper`
+  (`uml/xmiUnmapped.ts`), last in `XMI_MAPPERS`: a box as a `uml:Class` with its features, a
+  connection as a `uml:Dependency`, the metaclass and its parts in Drillgram's extension. A mapping
+  asks `hasOnly`/`connectionHasOnly` (`uml/xmiParts.ts`) before it takes a box or a line. So no view
+  makes the export fail, and nothing is lost.
+- **Not yet:** UMLDI written (the layout of `View.positions`, behind a switch): the import reads
+  it, the export does not write it yet. A connector between ports of two boxes as parts with
+  `partWithPort`.
+
+## An XMI mapping for a new diagram
+
+A slice that brings metaclasses of its own (states, actions, lifelines, constraints, profiles)
+writes them in XMI so:
+
+1. A file `uml/xmi<Diagram>.ts` with an `XmiMapper`: `takesElement` and `takesRelationship` take
+   the boxes and relationships of its metaclasses (by `uml.metaclass`), `metaclass` names the one a
+   box is written as, `write` gives the nodes of the model: each box's node has the box's id as its
+   `xmi:id`, each relationship's `context.relationshipId(…)`. A relationship UML keeps in one of its
+   ends gives that end's id as `owner`. A node can hold a whole behaviour (a `uml:StateMachine`
+   with its region) with the boxes' nodes inside it. Features' types come from `context.typeOf`.
+2. One line in `XMI_MAPPERS`, before the class diagram's mapping, which takes what has no UML data.
+   It takes a box or a line only when it writes all of it (`hasOnly`, `uml/xmiParts.ts`).
+3. Its metaclasses and their properties in `uml/testing/xmiSchema.ts` (`METACLASSES`), from UML
+   2.5.1, with a test there that the check finds a mistake in them.
+4. Its tests: its boxes and relationships in `diagram/__tests__/xmiMappings.spec.ts` (a diagram of
+   it in `uml/testing/xmiDiagrams.ts`), valid by `xmiProblems`, and what UML has no place for in
+   Drillgram's extension; the property tests (valid in `xmi.spec.ts`, read back equal in
+   `xmiImport.spec.ts`) get its metaclasses.
+5. Its reading (`uml/xmiRead.ts`): a metaclass it writes otherwise than Drillgram names it in
+   `READ_AS`; for other tools' files its metaclasses in `BOX_METACLASSES` or
+   `RELATIONSHIP_METACLASSES`, and how a line finds its ends there.
+
+## Reading XMI (#37, J114)
+
+`readXmiDiagram(text, { interaction })` (`uml/xmiRead.ts`) gives the `Diagram`, the places of its
+boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gives the diagram.
+
+- **Drillgram's own file** (its model says so in Drillgram's extension) comes back equal: the
+  boxes and relationships the model's extension names, in their order, each from what UML says of
+  it and what Drillgram kept, a relationship's ends from its id, the frames whole. Not read back:
+  `Diagram.profiles` (written only; the workspace's profiles are read off its boxes).
+- **Other tools' files**, XMI 2.1 or 2.5 (`uml/xmiDom.ts` knows XMI's and UML's namespaces by their
+  form, Eclipse's too, and a model at the root without `xmi:XMI`): every element of a metaclass
+  Drillgram has is a box in the box around it (a package, a component, a state's region; a port is
+  stuck on its box, a part composite of no association stands in it); a package around all is
+  unwrapped. Each relationship between two boxes is a relationship (an association's ends by their
+  types, Enterprise Architect's destination-first order turned; a pin's flow is its action's).
+  Types and references as attributes, `xmi:idref` children or `href`s; Enterprise Architect's own
+  types (`EAJava_String`) by their name; an unlimited bound `-1` is `*`.
+- **A constraint of a box** (`ownedRule`) in OCL, or in no language said, is a constraint (J113)
+  stuck on it: its body, an invariant of its name (`inv positive: watts > 0`) unless it says its
+  clauses itself. **Read otherwise, and said:** a constraint in another language as a note stuck
+  on it, a junction as a choice, a device as a node «device». **Skipped, and
+  said:** an element of a metaclass Drillgram has not ("1 InformationFlow skipped: not supported"),
+  a relationship whose end is no box read, an association of more than two ends, a diagram of a
+  kind Drillgram has not ("1 diagram skipped: timing not supported"), an interaction outside a
+  sequence diagram.
+- **Layout:** UMLDI's shapes (`umldi:UMLShape`, `dc:Bounds`) when the file has them, else
+  Enterprise Architect's diagram geometry (`xmiReadLayout.ts`): the first diagram that shows a box
+  places it. The editor puts each card there, spread until none lies on another, those without a
+  place in a row under them; a file without layout is arranged by the layout engine. The file is
+  read in a worker (`apps/web` `workers/xmi.worker.ts`), as "Arrange" runs. The reader is
+  `@drillgram/model/xmi-read` (`xmiReadEntry.ts`), apart from the model's index (J72): importing it
+  puts it in place for `xmiFormat.parse`; the report is light (`uml/xmiReport.ts`).
+- **An interaction** (`interaction: true`, which the editor asks when a sequence diagram is open):
+  the file's first, its lifelines boxes of their names, its messages in the order of their sending
+  occurrences, its combined fragments and interaction uses.
+- **MCP:** `import_diagram` with the format `xmi` answers with `report`.
+
+## UML's rules as hints
+
+`UML_RULES` (`uml/hints.ts`) is a rule set of the engine of hints (J87, `diagram/hints.ts`): on
+while a box carries `uml` data, it checks those boxes and the UML connections between two of
+them, and never refuses anything. Each rule names the constraint of UML 2.5.1 it stands for:
+
+| Rule | Said when | On |
+| --- | --- | --- |
+| `uml.generalization-cycle` | a classifier is its own ancestor (`no_cycles_in_generalization`), with the shortest way round | each classifier in the cycle |
+| `uml.multiplicity` | a multiplicity does not parse, its lower bound is above its upper one, or its upper one is 0 | the box (attribute, parameter) or the connection (end) |
+| `uml.abstract-operation` | a class that is not abstract has an abstract operation | the class |
+| `uml.interface-attribute` | an attribute of an interface is neither static nor read-only | the interface |
+| `uml.duplicate-feature` | two attributes of one name, or two operations of one name and the same parameters (`members_distinguishable`) | the classifier |
+| `uml.composite-multiplicity` | a composite end, where the diamond is, has an upper bound above 1 (`multiplicity_of_composite`) | the connection |
+| `uml.use-case-subject` | a use case stands in no box, so has no subject (info); or it is drawn on a use case diagram (`umlUseCase`) of another box than its subject (a warning on that view) | the use case |
+| `uml.actor-association` | an actor has no association with a use case, neither its own nor one of an actor it specializes (info) | the actor |
+| `uml.stereotype-metaclass` | a stereotype of a profile is applied to a box of a metaclass it does not extend, nor one that specializes it (12.3.3) | the box |
+| `uml.tagged-value` | a tagged value does not fit the type of its tag (Integer, Boolean, Real, UnlimitedNatural), or names no tag of the stereotype | the box |
+| `uml.profile-applied` | a stereotype's profile is applied neither to the workspace nor to the box or one it stands in (info) | the box |
+| `uml.profile-metaclass` | a metaclass box names no metaclass of UML 2.5.1 (`UML_METACLASS_GENERALS`) | the metaclass |
+| `uml.stereotype-constraint` | a box with a stereotype breaks one of the stereotype's OCL constraints (a warning), or it cannot be decided there (info, with the reason) | the box |
+
+A box is named by its metaclass in words, as the palette names it ("Use Case 'Pay'"). A person
+with no `uml` data is C4's: UML's rules say nothing of it, as of any box the rule set does not own.
+
+- An overload (one name, other parameter types or directions) is no hint, nor an attribute and an
+  operation of one name: UML tells those apart (`isDistinguishableFrom`).
+- One hint per offending feature, end or name: a rule can say two things of one box. "Ignore here"
+  ignores the rule on that element (`hintKey`), so both.
+- A slice with a diagram of its own adds its rules as functions in `uml/hints.ts`, in
+  `UML_RULES.rules`, with their tests in `uml/__tests__/hints.spec.ts`.
+
+## A PlantUML writer for a new diagram
+
+A slice that brings a diagram of its own (use case, state, activity, sequence, component,
+deployment) writes it in PlantUML so:
+
+1. Its notation goes into `VIEW_NOTATIONS` and `NOTATION_LABEL` (`uml/model.ts`), with its library
+   in `NOTATION_LIBRARY` and its entry in the key.
+2. Its writer is a file of its own, `uml/plantuml<Diagram>.ts`: a `PlantUmlWriter`, a function from
+   the `Diagram` to its lines between `@startuml` (with the title, which `plantuml.ts` writes) and
+   `@enduml`. It uses `plantumlText`, `plantumlName` and `plantumlNote` (`uml/plantumlText.ts`) and
+   leaves out what it cannot write, as the class diagram says at its top.
+3. One line in `PLANTUML_WRITERS` (`diagram/plantuml.ts`). The export menu, `export_diagram` and
+   the file name (`.puml`) follow; `tools.json` changes only if the tool's words do.
+4. Its tests: the writer's exact text for a small diagram in `diagram/__tests__/plantuml.spec.ts`
+   (or a spec of its own beside it), checked once with PlantUML itself, and its journey exports it.
+
+
+## The sequence diagram (J107)
+
+An interaction (`uml/interaction.ts`) is model data, as a box is: the workspace keeps it by an id of
+its own (`Workspace.interactions`, `uml/interactions.ts`), and a view shows it by naming that id
+(`View.interaction`). A sequence diagram is such an added view in the notation `umlSequence`, made
+with a new interaction by `interactionAdded` (`create_interaction`, which answers with its
+`interaction_id`).
+
+- **Lifelines are cards.** `Interaction.lifelines` lists boxes, left to right, and every view of the
+  interaction has them as its cards; a box added to one view is one (on every view of it), a card
+  deleted there takes its lifeline and the messages to and from it along, off every view of it
+  (`keptInteractions`, run by `applyEvent` after every change, as the steps of a flow are kept). So a lifeline is selected, deleted, dragged (to another column: `lifelineMoved`) and
+  touched as any card, and a message can name an operation of its box's class.
+- **What happens is a tree, as in UML.** `Interaction.fragments` holds, in order, messages and
+  combined fragments; each operand of a fragment holds its own. A message's row is its place when
+  the tree is read top down (`placedMessages`, `interactionMessages`); `moveMessage` puts it at a
+  row, where it joins the operand of the message it lands on. A `ref` is a fragment without
+  operands that names another interaction in `text`.
+- **Activations are derived** (`interactionLayout`): a synchronous call opens one on its receiver,
+  the receiver's reply closes it, a destroy closes all of its lifeline.
+- **A message's `connection` is optional** (a C4 flow's step must have one). `operation` is a name
+  only: the MCP tools refuse one the receiver's class lacks, the model keeps whatever it is given.
+- **Its own layout, not TALA's**: `uml/interactionLayout.ts`, pure, for the canvas
+  (`canvas/InteractionLayer.vue`, the heads are Vue Flow's cards) and the export (`Scene.lifelines`,
+  the messages as connectors, `Scene.interaction` drawn by `export/interactionSvg.ts`).
+- **Formats**: Mermaid's `sequenceDiagram` both ways (`uml/mermaidSequence.ts`, using what
+  `diagram/sequence.ts` writes for a flow); D2's `sequence_diagram` and PlantUML's sequence
+  diagram, written only (`uml/d2Sequence.ts`, `uml/plantumlSequence.ts`). `Diagram.interaction`
+  carries it, by the elements' ids; the import reads it into the sequence diagram that is open,
+  its participants the boxes of their names (`importInteraction`).
+
+- **Its changes name a view**, any view of the interaction (`messageAdded`, … with `view`): the
+  change is made to the interaction that view shows. So the tools take the visible view, and a log
+  written while the interaction was the view's own replays as it did.
+- **A workspace saved before** (until 2026-12-02, `View.interaction` an interaction itself) loads
+  with each such interaction moved into the workspace under a new id, which the view names
+  (`interactionsApart`, run by `upgrade` in `parseWorkspace`).
+
+For the slices that build on it, an interaction is addressed by its id: a timing diagram (UML
+13/15) is one more view of an interaction that puts its bands where `interactionLayout` puts the
+columns; an interaction overview (UML 14/15, J116, below) gives its node the id of the interaction
+it names (`OPENS_AS` then opens it into a view of that interaction). An interaction no view shows
+stays, as a box on no view does: `create_view` with its `interaction_id` shows it again.
+
+## The communication diagram (J112)
+
+UML 7/15: the interaction of a sequence diagram, drawn as boxes and links (UML 2.5.1, 17.9).
+
+- **One interaction, two views.** An added view that names an interaction and has the notation
+  `umlCommunication` (`isCommunicationView`): "New communication diagram" beside a sequence
+  diagram, `create_view` with an `interaction_id` (`viewAdded` with `interaction`,
+  `showInteraction`). Its lifelines come onto it as its cards, at the next free places; they are
+  dragged and arranged as any cards. A message added, changed or deleted on either view is on both.
+- **The notation says the drawing**, as `Flow.style` says a flow's (J97): in `umlCommunication` a
+  view of an interaction is a communication diagram, in any other a sequence diagram. The notation
+  picker offers neither: an interaction is drawn by its views.
+- **Lines are `flowLines`**: one per pair of lifelines and way round, in the order of their first
+  message, listing the messages as `1.1: new`, joined by ` / ` (`communicationLines`). A line
+  is drawn the way its messages go, so a call and its reply are two lines.
+- **Numbered by nesting** (`messageNumbers`, UML's sequence expression): a message its sender
+  sends while it handles a synchronous call is numbered inside that call (1.1, 1.2; 1.1.1 deeper),
+  any other is the next at the top (1, 2). Calls follow from the messages as the activations do: a
+  synchronous call opens one on its receiver, the receiver's reply is the last message inside it
+  and closes it, a destroy closes all of its receiver's. The operands of an `alt` are
+  alternatives: each starts from the calls open before it, the numbers go on (1.2 in one, 1.3 in
+  the other). Guards and the kinds of the messages are not on the links.
+- **Written as boxes and lines.** `diagramOfView` gives its lines as relationships (no
+  `Diagram.interaction`), so Mermaid and D2 write a flowchart; PlantUML writes it in its own
+  writer (`uml/plantumlCommunication.ts`: an `actor` for a person, a `rectangle` for any other box,
+  `-->` with what the line says), checked with PlantUML 1.2025.4. The key says "Link: its
+  messages, numbered by nesting".
+- **Agents** read every message's `nested_number` in `read_diagram` and each view's
+  `interaction_id`; `add_message` and the other tools of messages work on a communication diagram
+  too.
+
+## The timing diagram (J115)
+
+UML 13/15: the interaction of a sequence diagram, its lifelines bands along a time axis, each
+showing the state it is in over time (UML 2.5.1, 17.12).
+
+- **One more view of the interaction.** An added view that names an interaction and has the
+  notation `umlTiming` (`isTimingView`): "New timing diagram" beside a sequence or communication
+  diagram, `create_view` with an `interaction_id` and `notation: umlTiming` (`viewAdded` with
+  `interaction` and `notation`; without a notation it is a communication diagram, as a log written
+  before says). The notations that draw an interaction are one table, `INTERACTION_NOTATIONS`
+  (`uml/interactionViews.ts`): the history names a view by it, the tabs mark it, the notation
+  picker leaves its notations out. No drawing asks which one another is.
+- **What it adds is the interaction's** (`uml/timing.ts`), so every view of it keeps it and a
+  lifeline that goes takes it along (`keptTiming`, from `keptInteraction`):
+  `Interaction.stateChanges` (at a time a lifeline enters a state; one a lifeline at each time,
+  kept in the order of time), `Interaction.timeConstraints` (a duration constraint from one time
+  to a later one, a time constraint at one time; the text in braces, `{t..t+3}`),
+  `Lifeline.timeline` (`'value'`: drawn as a value lifeline; absent, a state line) and
+  `Message.at` (when it is sent; a message without one stands at its row, 1 the first, so the
+  sequence diagram's order holds until it is given a time). A time is a number, 0 or more, in the
+  diagram's own unit. Their events are `uml/timingEvents.ts`'s (`stateChangeAdded`, `…Edited`,
+  `…Removed`, `timeConstraintAdded`, `…Removed`, `timelineStyled`), each naming any view of the
+  interaction, as the events of messages do; `messageAdded` and `messageEdited` take `at`. All of
+  it is optional data: a stored workspace loads as it was.
+- **Its own layout, next to the columns**: `timingLayout` in `uml/interactionLayout.ts`, keyed by
+  the lifelines' box ids. The bands stand one under the other in the order of the columns (the
+  interaction's lifelines, `InteractionLayout.order`), each card at the left of its band, then the
+  names of the states at their levels (the first state lowest, as PlantUML draws it), then the
+  axis: `scale.x0` the time 0, `scale.unit` pixels a unit, ticks `scale.step` apart (1, 2, 5, 10,
+  …), one tick past the last time, wide enough for every value. A message is a line at its time
+  from the level of its sender's state to its receiver's; a constraint a bar over its band.
+- **On the canvas** (`canvas/TimingLayer.vue`, the cards are Vue Flow's): a state change, a message
+  or a constraint is pressed to select it and Delete deletes it; a state change or a message is
+  dragged left or right to another time (it lands on a tick), with a mouse or a finger; a card is
+  dragged to another band (`lifelineMoved`: the order is the interaction's, so the columns of its
+  sequence diagram follow). The list beside the canvas is the sequence diagram's, with an "At"
+  field for messages and, in its slot, `TimingPanel.vue`: each lifeline's timeline, the state
+  changes, the constraints. The picture draws the bands, constraints and axis
+  (`export/timingSvg.ts`) and the messages as connectors; the key says "State line", "Value
+  lifeline" and "Duration or time constraint".
+- **Written** in PlantUML's timing diagram (`uml/plantumlTiming.ts`): each lifeline `robust` (a
+  state line) or `concise` (a value lifeline) with its name in quotes `as` its id (PlantUML drops
+  the name of one declared by a bare name), each time once (`@3`) with its states and messages, a
+  reply `-->`, then the constraints under their lifelines (`@Customer`, `@0 <-> @3 : {t..t+3}`).
+  Checked with PlantUML 1.2026.10. `diagramOfView` gives it as `Diagram.interaction` (with the
+  state changes and constraints), so Mermaid and D2 write it as a sequence diagram. XMI writes the
+  interaction as a sequence diagram's, and what a timing diagram adds in Drillgram's extension (a
+  value lifeline's `timeline`, a message's `at`, the `stateChange` and `timeConstraint` parts of
+  the interaction): it reads back as it was; other tools see a sequence diagram.
+- **Agents**: `create_view` with `notation: umlTiming`; `add_state_change`, `edit_state_change`,
+  `delete_state_change`, `add_time_constraint`, `delete_time_constraint`, `set_timeline`; `at` on
+  `add_message` and `edit_message`; `read_diagram` gives the `timelines`, `state_changes`,
+  `time_constraints` and each message's `at`.
+
+## The activity diagram (J106)
+
+UML 5/15. The same layer: nothing new in the box model but metaclasses, two fields on a
+connection and two frame styles.
+
+- **Nodes are boxes.** `UmlElement.metaclass` is any of `UML_METACLASSES`: the classifiers, the
+  vertices of a state machine, then the nodes of an activity (`UML_ACTIVITY_NODES` in
+  `uml/activity.ts`: Action, CallBehaviorAction, ObjectNode and the control nodes).
+  `isClassifier` tells them apart: only a classifier has compartments (on the card, in the form,
+  in the class diagram's writers, as D2's `shape: class`).
+- **A control node is its sign.** Its card has a size of its own on every view
+  (`CONTROL_NODE_SIZE`, given by `ownSize` in `workspace.ts` as a sticky note's and a
+  pseudostate's are): a dot, a ring, a diamond, a bar. Its name is kept and read, not drawn. It
+  has nothing to open.
+- **A call behavior action opens into its activity** as any box opens: the view inside it. That
+  view starts with the notation `OPENS_AS` (`uml/model.ts`) gives the metaclass, as a state's
+  starts as a state machine (`notationInside`, in `ensureViewInside`). A node that stands for a
+  behaviour drawn elsewhere (an interaction use and its sequence diagram, UML 14/15) adds its
+  metaclass to `OPENS_AS`. Two actions that call the same activity are one box placed on both
+  views.
+- **Flows are connections.** `UmlConnection.metaclass` is any of `UML_CONNECTION_METACLASSES`:
+  the relationships, the transition, then `ControlFlow` and `ObjectFlow` (dashed; its label is the
+  object it carries). Their parts in `CONNECTION_PARTS` are `guard` and `interrupting`, no ends.
+  `guard` is kept without its brackets (`tidyGuard`, as a transition's) and drawn `[paid]` where
+  the flow leaves; `interrupting` draws a lightning there.
+- **Partitions and interruptible regions are frames.** `umlPartition` and
+  `umlInterruptibleRegion` in `GROUP_STYLES`, drawn by `canvas/groupStyles.ts` (category "UML").
+  "Arrange" lays out each lane on its own, as any frame, then packs the lanes side by side
+  (`canvas/lanes.ts`, `arrangeWithGroups` in `DiagramEditor.vue`): a step of the app, not of the
+  engine.
+- **Writers see the frames.** `diagramOfView` gives a view drawn in a notation its frames
+  (`Diagram.frames`, outer first, written only); the C4 formats read none back.
+- **PlantUML is structured, the graph is not.** `uml/plantumlActivity.ts` walks the flows from
+  each initial node: a decision becomes `if`/`else` (`switch` with more branches), a fork (or an
+  action with several flows out) `fork`/`fork again`, ending where the branches meet again (a
+  merge or a join, else the nearest node most branches reach; never a final node). Lanes are
+  named first, as PlantUML wants them. A flow it cannot place (a loop, a jump into another
+  branch) is a comment. Checked with PlantUML 1.2025.4.
+- **Mermaid writes a flowchart** (`uml/mermaidActivity.ts`): each node in Mermaid's shape for it,
+  each frame a subgraph, guards on the arrows. The import reads it back as boxes, not as UML.
+
+## The interaction overview diagram (J116)
+
+UML 14/15 (issue #39): an activity (J106) whose nodes stand for interactions (UML 2.5.1, 17.10).
+The notation `umlInteractionOverview`, the library "UML interaction overview": an interaction
+use, an inline interaction, then the activity's control nodes (one list in
+`UML_LIBRARY_METACLASSES`; the form offers the control nodes under the activity's library, where
+they are first). The flows are the activity's `ControlFlow`, with their guards.
+
+- **A node names its interaction by its id.** `InteractionUse` and `Interaction`
+  (`UML_INTERACTION_NODES`, `uml/interactionOverview.ts`) are metaclasses of a box whose part is
+  `interaction` (`ELEMENT_PARTS`): the id of an interaction of the workspace
+  (`Workspace.interactions`), checked for its form only (`INTERACTION_ID`), as any part. The form
+  offers the interactions by the names of their sequence diagrams (`namedInteractions`), or none:
+  "A new one, made when it is opened".
+- **It opens onto a view of its interaction.** `OPENS_AS` gives both `umlSequence`, and
+  `opensOntoInteraction` (a metaclass with the part `interaction`) says such a box opens not onto
+  the view inside it but onto the first view that draws its interaction in that notation, one of
+  `INTERACTION_NOTATIONS` (`interactionDrawingOf`; `interactionViewOf`, `viewOfInteraction`, which
+  asks `interactionNotation` as every drawing of an interaction does): `drillDown` gives that
+  view, and nothing while there is none. Then the editor (and `open_view`) makes one with
+  `interactionOpened`, one event: a view of that name beside a view that shows the interaction
+  (where its lifelines stand), else beside the overview, drawn by `showInteraction` in that
+  notation, as a communication or a timing diagram is drawn (`viewAdded`); a node that names no
+  interaction (or one that is not there) gets a new, empty interaction first, which it names from
+  then on. Opened again, the same view: opening twice is opening once.
+- **A ref fragment is the same concept.** `CombinedFragment.interaction` (a `ref`'s only) names
+  an interaction by its id beside the name in `text`; `interactionOpened` with `interaction`
+  opens it as a node opens. The list of fragments has its "Open"; the form of a ref offers the
+  other interactions.
+- **Drawn as UML frames.** A node is a card of square corners with UML's pentagon in its top left
+  corner: "ref" (an interaction use, its name in the middle), "sd" (an inline interaction, a line
+  per message of its interaction under its name, "Shop → Customer: refund()", which follows the
+  interaction: `inlineMessageLines`). The key says "Interaction use: ref, opens into its sequence
+  diagram" and "Inline interaction: sd, its messages in its frame"; the SVG draws the frame and
+  the pentagon, not an inline interaction's lines.
+- **PlantUML writes an activity** (`uml/plantumlInteractionOverview.ts`): PlantUML has no
+  interaction overview of its own, so `plantumlActivity.ts` writes it, each node a step that says
+  `ref` or `sd` before the interaction (`:ref Checkout;`). An inline interaction's messages are
+  not written. Checked with PlantUML 1.2026.10.
+- **XMI** (`uml/xmiActivity.ts`): the overview is the `uml:Activity` an activity diagram is, a node
+  a `uml:CallBehaviorAction` whose `behavior` is the interaction it names: a `uml:Interaction` of
+  that name beside the activity, its id the workspace's (`drillgram-referred-<id>`,
+  `referredXmiId`), written once also when a ref of the diagram names it. Which node it was and the
+  interaction's id are in Drillgram's extension, so the file reads back as it was. A ref is a
+  `uml:InteractionUse` that refers to its interaction the same way (`uml/xmiInteraction.ts`).
+  `UML_METACLASS_GENERALS` and the structural check know `InteractionUse`, `Interaction`,
+  `InteractionFragment` and `Behavior`.
+- **Agents**: `uml.interaction` on `add_box` and `edit_box` (an interaction that is not there is
+  refused, with the ones there are); `open_view` with `inside_box_id` opens a node as the editor
+  does; `interaction_id` on `add_fragment` and `edit_fragment`, given back by `read_diagram`.
+- **Not yet**: an inline interaction's lines in the SVG and in PlantUML; hints (a node that names
+  no interaction, a ref whose text is not its interaction's name); the interactions a node or a ref
+  names written whole in the XMI of the overview (only their names and ids are).
+
+## The component diagram and the composite structure (J109)
+
+UML 8/15. The same layer: metaclasses, a few parts of `uml` data, and ports stuck on their boxes
+as sticky notes are stuck on cards.
+
+- **A component is a classifier** (`UML_COMPONENT_CLASSIFIERS` in `UML_CLASSIFIERS`): drawn with
+  its compartments, «component» and UML's icon of a component. A C4 container can be one (`kind`
+  and `uml.metaclass` are independent). It opens onto its composite structure (`OPENS_AS`). It is
+  in the library "UML component" (with the interface and the part), not in "UML": each diagram's
+  library holds its own shapes.
+- **A part is a box** with the metaclass `Property`, inside the box it is a part of, drawn
+  `engine : Engine [2]` (`typedName`). **A port is a box** with the metaclass `Port`, a part of its
+  box (`parent`), added with `addPort` (`portAdded`, `add_port`).
+- **Parts of `uml` data by metaclass.** `ELEMENT_PARTS` (`uml/model.ts`) says which metaclasses
+  keep `type` and `multiplicity` (a port, a part) and `provided` and `required` (a component, a
+  class, a port), beside the other slices' parts (a pseudostate's `kind`, an object's `classifier`
+  and `slots`, a profile's `applied`): see the rules above. A part's or a port's `type` is UML's
+  `TypedElement::type`; an object's class is its `classifier` (`InstanceSpecification::classifier`),
+  never a `type`, and no metaclass has both.
+- **A port on its box's border.** On a view that shows the port and its box, the port's card is
+  stuck on the box (`View.attached`; `sticksOn` allows a sticky note on any card and a port on
+  its own box): `moveObject` takes it along, `keptPorts` (after every change, in `applyEvent`,
+  last in the one chain of what is kept after a change, after the interactions' `keptInteractionsAfter`)
+  sticks it and puts its middle on the nearest point of the border (`portPlace`), so a dragged port
+  and a resized box need nothing else. "Arrange" lays it out with its box. On the view inside its
+  box (where the box is the frame) it is a loose card, as any part.
+- **Interfaces are names.** A lollipop or a socket each, the name beside it
+  (`interfaceSigns`): out of a port on the side away from its box, out of the right (provided) and
+  the left (required) of any other box. A name need not be an `Interface` box; PlantUML joins it to
+  the box of that name when the diagram has one.
+- **A connector** (`Connector`) joins parts and ports, with its ends and its `kind`: `assembly`,
+  from what requires to what provides, drawn with a ball and a socket on the line, clear of its
+  label (`assemblySign`); `delegation`, from the port of the box outside to the part or port inside
+  that does the work, an open arrow and «delegate» (`umlLineKeyword`); none, a plain line. UML
+  derives the kind from the ends; here it is said, as tools draw it.
+- **PlantUML** (`uml/plantumlComponent.ts`, for both notations): `component`, `interface` and
+  `rectangle` blocks with their `port`s, the frame a `component` around its parts with its own
+  ports, lollipops `() IOrders` joined with `--` and `--(`, an assembly `provider -0)- requirer`.
+  Checked with PlantUML 1.2025.4.
+- **XMI** (#37): a `uml:Component`, its ports (`uml:Port`) and parts (`uml:Property`, composite)
+  owned by their box with their type and multiplicity, a connector owned by the box of both its
+  ends (`xmiStructure.ts`); the interfaces provided and required and a connector's kind are in
+  Drillgram's extension.
+- **Not yet:** the view inside a component drawing the component's own ports on its frame; a
+  component's ports coming along when it is placed on another view (place them as any box; they
+  stick there by themselves); hints (a port on a box that is no classifier, an assembly between
+  interfaces of other names, a delegation that does not cross the border); ports read back by an
+  import (they land loose).
+
+## The deployment, package and object diagrams (J110)
+
+UML 9/15 (issue #34). Three notations, `umlDeployment`, `umlPackage` and `umlObject`, on the same
+layer: metaclasses in the tables, nothing new in the box model.
+
+- **A UML node is C4's deployment node.** `Node` and `ExecutionEnvironment` are metaclasses of a
+  box whose kind is `deploymentNode` (the library makes them so; an agent gives the kind): it
+  opens one level at a time (J83), its environment is J91's, `isDeploymentNode` goes by the kind
+  alone. The metaclass adds UML's look: the 3D box (`cube`, from `METACLASS_SHAPE`, which
+  `addObject` takes unless another outline was asked for) and, for an execution environment,
+  «executionEnvironment» over its name (a box drawn in the outline its metaclass gives it says
+  its keywords).
+- **An artifact is deployed as a container is.** `Artifact` is a classifier (`isClassifier`: its
+  compartments, «artifact» from `CLASSIFIER_KEYWORD`, its sign in the corner). Put on the view
+  inside a node it is deployed there (`isDeployable` in `workspace.ts`), an instance per node
+  (`deploymentsOf`, `deployed_in`). A deployment relationship («deploy») says the same as a line.
+- **A package is a folder that opens.** `Package` is drawn as `folder` (`METACLASS_SHAPE`) and
+  opens onto a package diagram (`OPENS_AS`): what is added there is its part.
+- **Relationships with a keyword are drawn as dependencies.** `CONNECTION_KEYWORD` lists the
+  keyword of each (include, extend, manifest, deploy, import, merge, apply: the one table of them); `umlLineKeyword` writes it
+  before the label, `umlEnds.ts` draws every one of them dashed with an open arrow at the target.
+  A `PackageImport` keeps `visibility` (`CONNECTION_PARTS`): `private` is an «access», public
+  is kept as nothing. Merges and imports are shown only. A `CommunicationPath` and a `Link`
+  have ends as an association; a link names its association (`association`, the association's
+  label), which its line says.
+- **An object, for OCL.** An `InstanceSpecification` box keeps:
+
+  ```ts
+  uml: {
+    metaclass: 'InstanceSpecification',
+    classifier?: string,                       // the class's name: 'Order'
+    slots?: { feature: string, value?: string }[], // an attribute's name, its value as written: '42', '"Ann"', 'true', 'null'
+  }
+  ```
+
+  By names, as an attribute's type is kept; only an instance specification has them (tidying
+  drops them elsewhere, the check of the form says so). Nothing checks that the class or the
+  attribute exists. `instanceSpecifications(model)` (`uml/instanceSpecifications.ts`) is what an
+  evaluator reads, never a card's text: each object's `id`, `name`, `classifier` and the
+  `classifierId` of the classifier of that name; its `slots`, each with the attribute's `type`
+  and `multiplicity` (from the class or a class it specializes: `classifierAttributes`), the
+  `text` as written and the `value` read as that type (`slotValue`: Integer, Real and
+  UnlimitedNatural numbers, `*` Infinity, Boolean, String without its quotes, `null`; any other
+  type the text; absent when it is no literal of the type); and its `links` (`id`,
+  `association`, the `associationId` of the association of that name, `to`, the `role` at the
+  other end). The card says `name : Class`, underlined, and its slots under a line; its form gives
+  a slot for each attribute of a class of the workspace once its class is typed.
+- **PlantUML**: a deployment diagram (`node`, `artifact`, `component`, the opened node around what
+  stands in it), a class diagram with packages (a package with braces: PlantUML takes a bare
+  `package` for a component diagram, and then no class), an object diagram (`object "order1 :
+  Order" as order1 { total = 42 }`). Checked with PlantUML 1.2025.4.
+- **Not yet**: hints (an object of no class, a slot of no attribute, a link of no association);
+  `«device»` (the import reads a `uml:Device` as a node «device»). XMI (#37): `xmiDeployment.ts`,
+  `xmiObject.ts`, `xmiPackageImport.ts`, above.
+
+## The profile diagram (J111)
+
+UML 15/15. A profile is drawn as any diagram is: no repository of its own, no new event for a
+person's drawing. `uml/profile.ts` reads the profiles off the boxes (`profilesOf`).
+
+- **A profile is a box** with the metaclass `Profile` (`UML_PROFILE_PACKAGES` in
+  `UML_METACLASSES`, no classifier), drawn as a folder (`METACLASS_SHAPE`, as a package is). It
+  opens onto its profile diagram, the notation `umlProfile` (`OPENS_AS`), whose library is "UML
+  profile".
+- **A stereotype is a classifier** (`Stereotype`, in `UML_CLASSIFIERS`, «stereotype») that stands
+  in a profile, its parent or a box above that. Its attributes are its tags: a name, a type, a
+  default, as a class's attributes are written. A stereotype that stands in no profile belongs to
+  the workspace's own profile "Stereotypes" (`LOOSE_PROFILE_ID`), applied everywhere.
+- **A metaclass it extends is a box** (`Metaclass`, a classifier without compartments,
+  «metaclass») named as UML 2.5.1 names it: `Class`. `UML_METACLASS_GENERALS` lists the metaclasses
+  a stereotype may extend with their generals (`specializes`): a stereotype of `Classifier` fits an
+  interface. A name not listed is a hint (`uml.profile-metaclass`).
+- **An extension is a connection** `Extension` from the stereotype to the metaclass: solid, a
+  filled triangle at the metaclass. Its parts: none (`CONNECTION_PARTS`).
+- **Applying a profile**: to the workspace (`uml.applied`, a profile's only; a new profile is
+  applied, its form says "Applied to the workspace"), or to a box and what stands in it by a
+  `ProfileApplication` from that box to the profile, dashed with «apply» (`CONNECTION_KEYWORD`,
+  `umlLineKeyword`). Its stereotypes are then offered there (`stereotypesAvailable`): the form of a
+  box offers those that extend its metaclass ("Apply «Entity»"). Any stereotype may still be typed
+  as free text (UML 1/15).
+- **Applying a stereotype** stays a name in `uml.stereotypes`; the values of its tags are
+  `uml.taggedValues` (`{ Entity: { table: 'orders' } }`), as written, kept for the stereotypes the
+  box has (`tidyTaggedValues`). The name means the stereotype `stereotypeFor` finds: one that
+  extends the box's metaclass and is applied there first. The form shows a field per tag of each
+  stereotype it has (its type, or its default, as the placeholder); the card, the SVG and the key
+  show the values in a compartment under the operations (`taggedValueRows`).
+- **The icon of a stereotype** (optional in UML) is not drawn yet.
+- **MCP**: `define_stereotype` is one event, `stereotypeDefined` (`uml/profileEvents.ts`): the
+  profile, the stereotype, its tags, the metaclasses and the extensions, taking what is there.
+  `apply_stereotype` is an `objectEdited`, and answers with the profile's hints about the box.
+  `read_workspace` lists the profiles.
+- **OCL (UML 10/15)**: a stereotype's constraints are `UmlStereotype.constraints`: the specifications
+  of the constraints that stand in the stereotype's box, checked in `uml/profileHints.ts`
+  (`uml.stereotype-constraint`) on each box the stereotype is applied to (below).
+
+In XMI (`uml/xmiProfile.ts`, `planProfiles`): `diagramOfView` gives a diagram the profiles it shows
+or whose stereotypes its boxes have (`Diagram.profiles`, written only, `profilesShown`). Each is a
+`uml:Profile` beside the model, applied to it, its URI `PROFILE_URI` and its id; a stereotype a
+`uml:Stereotype` with a property `base_<Metaclass>` and a `uml:Extension` for each metaclass it
+extends, which the profile imports (`metaclassReference`), its tags as attributes. The ids are the
+boxes' and the connection's, so on the profile's own diagram its boxes are those elements. A box
+with the stereotype is an instance of it at the root, `base_<Metaclass>` the box, a tag a value. A
+value XMI cannot carry (of no tag, not of its type) is in Drillgram's extension; a stereotype
+applied where it does not extend what the box is written as is written as a free one. A metaclass
+UML does not have is an import of `Element` under its name (`alias`). A metaclass box or a profile
+box that a relationship UML has no place for touches is written as any box, and the profile gets
+the import, or itself, an id of the file: every view gives a valid file. An «apply» from a package
+to a profile is the package's `profileApplication`, where UML keeps it (`uml/xmiPackage.ts`: the
+package a `uml:Package`), and a stereotype of Package applies to a package by `base_Package`; an
+«apply» from any other box is written as what no slice maps yet (a dependency, its metaclass
+kept). A stereotype applies by the `base_` of the metaclass the box is written as (a component, a
+port, a node, a use case: #37); one applied where it does not extend what the box is written as (a
+box left to the mapping of what no slice maps, a `uml:Class`) is written as a free one, its values
+in Drillgram's extension. A profile box or a metaclass box with more than its name and stereotypes
+is written as the mappings write any box.
+
+## OCL constraints (J113)
+
+UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints, never refused.
+
+- **The spike** (2026-12-02): `@stekoe/ocl.js` 1.7.0 (MIT, maintained, no dependencies) parses the
+  forms of a constraint and evaluates against plain objects, but has no collection literals
+  (`Set{1, 2}`), no `iterate`, no `div` or `mod` and no `allInstances`, compares `null` as
+  JavaScript does (`null >= 0` is true), reports the columns of operators off by their length,
+  and its package's `import` names a file it does not ship. So the parser is ours, on Chevrotain
+  (Apache-2.0, `uml/ocl.ts`), and so is the evaluator (`uml/oclEvaluate.ts`).
+- **A constraint is a box**: a sticky note (`stickyNote`) with the metaclass `Constraint`
+  (`UML_CONSTRAINTS` in `UML_METACLASSES`), its OCL in `uml.specification` (`ELEMENT_PARTS`; as
+  written, its lines kept), named by its first clause's name or else its text (`constraintName`).
+  Its note says the OCL in braces, `{inv: self.age >= 0}` (`constraintText`), as plain text. Its
+  context is the box it stands in (`parent`, as a port's box): "Add constraint" on a card, or
+  `add_constraint`, makes it there and sticks its note on that card (`addConstraint`, the event
+  `constraintAdded`); it is stuck and taken off as any note (`attachNote`, `sticksOn`), goes
+  with its box, and is changed and deleted as any box. A text may name its context itself
+  (`context Person inv: …`) and then needs no box.
+- **What it is checked against** goes by its context (`ConstraintLevel`, `uml/oclCheck.ts`): on a
+  classifier, the objects of that class or one that specializes it (M1, `instances`; read through
+  `instanceSpecifications`, never a card's text); on a `Metaclass` box, or `context` a
+  metaclass of UML, each box of that metaclass or a kind of it (M2, `model`: "every Component
+  provides an interface" is `inv: self.provided->notEmpty()` on the metaclass box `Component`); on
+  a stereotype, each box it is applied to (`stereotype`, a profile's hint); on any other box, that
+  box (`element`). A derivation (`context Person::isAdult : Boolean derive: …`) is checked
+  against each object that gives the attribute a slot. Pre- and postconditions, bodies,
+  initial values and definitions are kept, parsed and written to XMI, not run.
+- **What `self` has** (`uml/oclModel.ts`): an object its slots, read as their attributes' types
+  (an attribute of no type by the literal's form, an enumeration's literal as `Colour::red`), an
+  attribute with no slot `null`, its links by the role at the other end (or the class's name,
+  its first letter small), many or one by the association's end; `T.allInstances()` the objects
+  of `T`. A box of the model has UML's names: `name`, `visibility`, `isAbstract`,
+  `ownedAttribute` (each `name`, `type`, `multiplicity`, `lower`, `upper`, the flags),
+  `ownedOperation`, `ownedLiteral`, `general`, `provided` and `required` (the interfaces named,
+  and those realized or depended on), `interfaceRealization`, `clientDependency`, `ownedRule`,
+  `ownedPort`, `owner`; `oclIsKindOf` follows `UML_METACLASS_GENERALS`. A stereotype's instance
+  has its tags, typed, and the box as `base_<Metaclass>`, then the box's own.
+- **The evaluator** has OCL's values and its three-valued logic: what cannot be worked out is
+  `invalid` with its reason ("self.age has no value", "Person has no property 'agee'"), `false and
+  invalid` is false, `true or invalid` true. A clause is true, false or undecided (`oclTruth`).
+- **Hints** (`OCL_RULES`, `uml/oclHints.ts`, on while the workspace has a constraint; it owns
+  every box, since a constraint can be about any): `ocl.invariant` (a warning on the element that
+  breaks one: "Object 'p1' breaks an invariant of Class 'Person': self.age >= 0"), `ocl.derive`
+  (a slot that says otherwise than the derivation), `ocl.undecided` (information, with the
+  reason), `ocl.syntax` (on the note: "does not parse at line 1, column 17: …"), `ocl.context` (a
+  context of nothing). A stereotype's are UML's `uml.stereotype-constraint`.
+- **Loaded when needed** (J72): the parser and the evaluator are `@drillgram/model/ocl`
+  (`oclEntry.ts`), apart from the model's index; importing it puts them in place for the hints
+  (`uml/oclRuntime.ts`: `OCL_RULES` is light, its rule and a stereotype's constraints ask the
+  runtime, which says nothing until then). The hints' worker loads it for the first workspace with a
+  constraint, the page for a constraint's form, for hints without a worker and with an agent's
+  tools (apps/web `lib/lazyModel.ts`). A constraint is named off its words (`constraintName`), as
+  the parser names it for every text it reads (a property test).
+- **Off the main thread, once per model**: the hints run in the worker of the hints;
+  `checkConstraints` keeps its answer for the model (the object, and through the worker one
+  alike, `modelVersion`), so moving cards asks nothing again; a text is parsed once.
+- **The form** of a constraint has one field, "Constraint", OCL in a monospaced font; what does not
+  parse is said under it as it is typed ("Does not parse at line 1, column 17: …") and kept as
+  typed when saved, its hint on the note. The key says "Constraint: {OCL} in a note".
+- **MCP**: `add_constraint`, `edit_constraint`, `delete_constraint` and `check_constraints` (per
+  constraint its context and level, and what each element says). `check_diagram` has the hints.
+- **XMI** (`uml/xmiConstraint.ts`, among the slices' mappings in `XMI_MAPPERS`): a
+  `uml:Constraint` whose specification is a `uml:OpaqueExpression` with its text as `body` and
+  `OCL` as `language`; the `ownedRule` of the box it is stuck on when that is written as a
+  namespace, constraining it (`constrainedElement`), else a packaged element of the model. It takes
+  a box only when it writes all of it (`hasOnly`, as every mapping): one with features or abstract,
+  or one an association, a generalization or a realization touches, is what no slice maps, its OCL
+  in Drillgram's extension (`specification`). Read back (`uml/xmiRead.ts`): Drillgram's own file
+  as it was, another tool's OCL constraint of a box as a constraint stuck on it (Reading XMI,
+  above).
+- **Not yet**: pre- and postconditions run against a sequence diagram's messages; a constraint on
+  a connection (an association's `{ordered}`); a constraint's note in the picture (SVG, PNG) says
+  its name, not its braces; `def` adds no property others can read; the XMI writes a pre- or
+  postcondition as a rule of its class, not as its operation's `precondition`.

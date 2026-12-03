@@ -64,4 +64,28 @@ test.describe('with the service worker', () => {
     // The import that was refused on purpose, and nothing else.
     expect(consoleErrors.filter((text) => !notFound(text) && !text.startsWith('TypeError: Failed to fetch dynamically imported module'))).toEqual([])
   })
+
+  test('J72 The app opens when a part it loads later is gone while the browser still fills its copy', async ({ page, context, editor, consoleErrors }) => {
+    // The first visit: the browser fills its copy of the app (the service worker installs) while
+    // the part is not there. One file of that copy comes only once the app has loaded anew: the
+    // copy is still being filled when the app loads anew, as it is when the copy is large.
+    let pages = 0
+    let loadedAnew: () => void = () => {}
+    const anew = new Promise<void>((resolve) => (loadedAnew = resolve))
+    page.on('request', (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame() && ++pages === 2) loadedAnew()
+    })
+    await context.route(/\/assets\/tidy_layout-[^/]+\.wasm(\?.*)?$/, async (route) => {
+      if (pages === 1) await anew
+      await route.fallback()
+    })
+    await context.route(/\/assets\/WorkspacePage-[^/]+\.js$/, (route) =>
+      pages === 1 ? route.fulfill({ status: 404, body: 'There is no such file.' }) : route.fallback(),
+    )
+
+    await editor.open()
+    await expect(editor.title).toHaveText('Overview')
+    expect(pages).toBe(2)
+    expect(consoleErrors.filter((text) => !notFound(text) && !text.startsWith('TypeError: Failed to fetch dynamically imported module'))).toEqual([])
+  })
 })

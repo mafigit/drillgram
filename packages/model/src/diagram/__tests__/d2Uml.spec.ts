@@ -95,6 +95,20 @@ describe('what D2 draws of UML', () => {
     expect(d2Format.serialize(RULES)).toContain('"adult": "adult\\n{inv adult: self.age >= 0}" {\n  # UML Constraint\n')
   })
 
+  it('writes a transition with a guard alone, whose label is in brackets, and reads it back as no technology', () => {
+    const diagram: Diagram = {
+      level: 'context',
+      notation: 'umlState',
+      elements: [
+        { id: 'Idle', kind: 'box', name: 'Idle', uml: { metaclass: 'State' } },
+        { id: 'Busy', kind: 'box', name: 'Busy', uml: { metaclass: 'State' } },
+      ],
+      relationships: [{ from: 'Idle', to: 'Busy', label: '[ready]', uml: { metaclass: 'Transition', guard: 'ready' } }],
+    }
+    expect(d2Format.serialize(diagram)).toContain('"Idle" -> "Busy": "[ready]" {\n  # UML Transition\n  # UML {"technology":null}\n  target-arrowhead: {shape: arrow}\n}\n')
+    expect(roundTrip(diagram)).toEqual(diagram)
+  })
+
   it("keeps a class's tagged values, its visibility, and a stereotype that is another classifier's keyword", () => {
     const diagram: Diagram = {
       level: 'context',
@@ -111,6 +125,8 @@ describe('what D2 draws of UML', () => {
 
 describe('any UML data in D2', () => {
   const word = fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_ ]{0,6}[A-Za-z0-9_]$/)
+  // A feature's name as a class's field says it: no space (the fields of D2, Mermaid and PlantUML alike).
+  const identifier = fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_]{0,7}$/)
   const maybe = <T>(arbitrary: fc.Arbitrary<T>) => fc.option(arbitrary, { nil: undefined })
   const flag = fc.constantFrom(true as const, undefined)
   const multiplicity = maybe(fc.constantFrom('1', '0..1', '*', '1..*', '2'))
@@ -125,8 +141,8 @@ describe('any UML data in D2', () => {
           isAbstract: flag,
           stereotypes: fc.array(stereotype, { maxLength: 2 }),
           tag: maybe(fc.tuple(word, word)),
-          attributes: fc.array(fc.record({ name: word, type: maybe(word), multiplicity }), { maxLength: 2 }),
-          operations: fc.array(fc.record({ name: word, returnType: maybe(word) }), { maxLength: 1 }),
+          attributes: fc.array(fc.record({ name: identifier, type: maybe(identifier), multiplicity }), { maxLength: 2 }),
+          operations: fc.array(fc.record({ name: identifier, returnType: maybe(identifier) }), { maxLength: 1 }),
           kind: fc.constantFrom(...PSEUDOSTATE_KINDS),
           classifier: maybe(word),
           slots: fc.array(fc.record({ feature: word, value: maybe(word) }), { maxLength: 2 }),

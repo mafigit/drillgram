@@ -436,7 +436,7 @@ export const agentTools = {
     + 'umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, '
     + 'umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). '
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
-    + 'A communication diagram as PlantUML boxes with numbered links. A timing diagram as PlantUML\'s timing diagram. '
+    + 'A communication diagram as PlantUML boxes with numbered links. A timing diagram as PlantUML\'s timing diagram; Mermaid and D2 have none and refuse it, naming PlantUML. '
     + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '

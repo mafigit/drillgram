@@ -1,6 +1,7 @@
 import { DiagramFormatError, validateDiagram } from '../diagram/model'
 import type { Diagram } from '../diagram/model'
 import { isMessage } from './interaction'
+import { refuseTimingDiagram } from './timing'
 import type { InteractionFragment } from './interaction'
 
 // A UML sequence diagram (J107) as D2's `sequence_diagram` (d2lang.com/tour/sequence-diagrams),
@@ -21,6 +22,7 @@ const STYLE = { reply: ' {style.stroke-dash: 3}', create: ' {style.stroke-dash: 
 /** A sequence diagram's view as D2. */
 export function sequenceDiagramAsD2(diagram: Diagram): string {
   validateDiagram(diagram)
+  refuseTimingDiagram(diagram, 'D2')
   const interaction = diagram.interaction
   if (!interaction) throw new DiagramFormatError('Only a sequence diagram is written as a D2 sequence_diagram: this diagram has no interaction')
   const elements = new Map(diagram.elements.map((element) => [element.id, element]))

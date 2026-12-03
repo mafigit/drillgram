@@ -3,6 +3,7 @@ import { DiagramFormatError, ELEMENT_ID, validateDiagram } from '../diagram/mode
 import type { Diagram, DiagramElement } from '../diagram/model'
 import { mermaidParticipantIds, mermaidText, mermaidTitle } from '../diagram/sequence'
 import { isMessage } from './interaction'
+import { refuseTimingDiagram } from './timing'
 import type { CombinedFragment, Interaction, InteractionFragment, InteractionOperator, Message, MessageKind } from './interaction'
 
 // A UML sequence diagram (J107) as Mermaid's `sequenceDiagram`, both ways. It extends what
@@ -46,6 +47,7 @@ function firstStatement(text: string): string | undefined {
 
 function serialize(diagram: Diagram): string {
   validateDiagram(diagram)
+  refuseTimingDiagram(diagram, 'Mermaid')
   const interaction = diagram.interaction
   if (!interaction) throw new DiagramFormatError('Only a sequence diagram is written as a Mermaid sequenceDiagram: this diagram has no interaction')
   const elements = new Map(diagram.elements.map((element) => [element.id, element]))

@@ -11,24 +11,22 @@ import { ACCOUNTS, CHECKOUT, MACHINE, ORDERS, OVERVIEW, PLATFORM, RULES, SALES, 
 // the rest in comments, which D2 does not draw: `# UML <metaclass>` and `# UML {…}`, the parts the
 // rest of the block does not say. So the D2 of a view reads back as the view.
 
-/** The shapes D2 has; any other is drawn as a plain box and comes back as one, as for any box. */
-const D2_SHAPES = new Set(['cylinder', 'queue', 'document', 'hexagon', 'diamond', 'circle', 'stadium', 'parallelogram', 'cloud', 'page', 'folder', 'step', 'callout', 'storedData', 'text', 'table'])
+/** The shapes D2 has, and a sticky note (#43, a page); any other is drawn as a plain box and comes back as one, as for any box. */
+const D2_SHAPES = new Set(['cylinder', 'queue', 'document', 'hexagon', 'diamond', 'circle', 'stadium', 'parallelogram', 'cloud', 'page', 'folder', 'step', 'callout', 'storedData', 'text', 'table', 'stickyNote'])
 
 /**
  * A diagram as D2 keeps it: one frame only, the boundary (no box `inside` another, no region, no
- * frames of the view), no shape D2 has not, a box stuck on another only when it is a port, no
- * constraint on a line (`constraints`: where it is stuck, as for a box).
+ * frames of the view), no shape D2 has not. Where a note or a port is stuck, and the constraints
+ * on a line, it keeps (#43).
  */
 function asKept(diagram: Diagram): Diagram {
   const { frames: _frames, profiles: _profiles, ...rest } = diagram
   return {
     ...rest,
-    elements: diagram.elements.map(({ inside: _inside, region: _region, shape, attachedTo, ...element }): DiagramElement => ({
+    elements: diagram.elements.map(({ inside: _inside, region: _region, shape, ...element }): DiagramElement => ({
       ...element,
       ...(shape !== undefined && D2_SHAPES.has(shape) && { shape }),
-      ...(attachedTo !== undefined && element.uml?.metaclass === 'Port' && { attachedTo }),
     })),
-    relationships: diagram.relationships.map(({ constraints: _constraints, ...relationship }) => relationship),
   }
 }
 
@@ -95,7 +93,46 @@ describe('what D2 draws of UML', () => {
 
   it('writes a private import as «access», and a constraint in braces', () => {
     expect(d2Format.serialize(SALES)).toContain('"Billing" -> "Util": "«access»" {\n  # UML PackageImport\n  # UML {"visibility":"private"}\n  target-arrowhead: {shape: arrow}\n  style.stroke-dash: 5\n}\n')
-    expect(d2Format.serialize(RULES)).toContain('"adult": "adult\\n{inv adult: self.age >= 0}" {\n  # UML Constraint\n')
+    expect(d2Format.serialize(RULES)).toContain('"adult": "adult\\n{inv adult: self.age >= 0}" {\n  shape: page\n  # UML Constraint\n')
+  })
+
+  it('draws a constraint as a note, a page, joined to its box by a dashed line, and keeps where it is stuck (#43)', () => {
+    const text = d2Format.serialize(RULES)
+    expect(text).toContain('"adult": "adult\\n{inv adult: self.age >= 0}" {\n  shape: page\n  # UML Constraint\n  # UML {"specification":"inv adult: self.age >= 0"}\n  # UML note on Person\n  style:')
+    expect(text).toContain('"free": "context Person inv: self.age < 200\\n{context Person\\n  inv: self.age < 200}" {\n  shape: page\n  # UML Constraint\n  # UML {"specification":"context Person\\n  inv: self.age < 200"}\n  # UML note\n  style:')
+    expect(text).toContain('"adult" -- "Person": {\n  # UML the line of a note\n  style.stroke-dash: 5\n}\n')
+    expect(roundTrip(RULES)).toEqual(RULES)
+  })
+
+  it('keeps the constraints on a line in its block, a line that is no UML too (#43)', () => {
+    expect(d2Format.serialize(ACCOUNTS)).toContain('"Person" -> "Account": "holds" {\n  # UML Association\n  # UML constrained by many\n  target-arrowhead: "*"\n}\n')
+    const plain: Diagram = {
+      level: 'context',
+      elements: [
+        { id: 'A', kind: 'box', name: 'A' },
+        { id: 'B', kind: 'box', name: 'B' },
+        { id: 'rule', kind: 'box', name: 'rule', shape: 'stickyNote', uml: { metaclass: 'Constraint', specification: 'inv: true' } },
+      ],
+      relationships: [{ from: 'A', to: 'B', label: 'uses', technology: 'HTTPS', colour: 'red', line: 'dotted', constraints: ['rule'] }],
+    }
+    expect(d2Format.serialize(plain)).toContain('"A" -> "B": "uses\\n[HTTPS]" {\n  # UML constrained by rule\n  style.stroke: "#dc2626"\n  style.stroke-dash: 2\n}\n')
+    expect(roundTrip(plain)).toEqual(plain)
+  })
+
+  it('keeps a sticky note that is no UML, and the card it is stuck on (#43)', () => {
+    const diagram: Diagram = {
+      level: 'container',
+      elements: [
+        { id: 'Api', kind: 'container', name: 'API', technology: 'Go' },
+        { id: 'todo', kind: 'box', name: 'Check the limits', shape: 'stickyNote', attachedTo: 'Api' },
+        { id: 'loose', kind: 'box', name: 'Ask the team', shape: 'stickyNote' },
+      ],
+      relationships: [],
+    }
+    const text = d2Format.serialize(diagram)
+    expect(text).toContain('"todo": "Check the limits" {\n  shape: page\n  # UML note on Api\n  style:')
+    expect(text).toContain('"todo" -- "Api": {\n  # UML the line of a note\n')
+    expect(roundTrip(diagram)).toEqual(diagram)
   })
 
   it('writes a transition with a guard alone, whose label is in brackets, and reads it back as no technology', () => {
@@ -161,7 +198,7 @@ describe('any UML data in D2', () => {
           interaction: maybe(fc.constantFrom('i1', 'i2')),
           specification: maybe(fc.constantFrom('inv: self.age >= 0', 'context Person\n  inv: true')),
         }),
-        fc.record({ kind: fc.constantFrom('box', 'person', 'container'), shape: maybe(fc.constantFrom('circle', 'folder')), description: maybe(word), technology: maybe(word) }),
+        fc.record({ kind: fc.constantFrom('box', 'person', 'container'), shape: maybe(fc.constantFrom('circle', 'folder', 'stickyNote', 'page')), stuck: flag, description: maybe(word), technology: maybe(word) }),
         (metaclass, parts, box) => {
           const { tag, ...given } = parts
           const uml = tidyUmlElement({
@@ -178,7 +215,7 @@ describe('any UML data in D2', () => {
             ...(box.description !== undefined && { description: box.description }),
             ...(box.kind === 'container' && box.technology !== undefined && { technology: box.technology }),
             ...(box.kind !== 'person' && box.shape !== undefined && { shape: box.shape }),
-            ...(metaclass === 'Port' && { attachedTo: 'Owner' }),
+            ...((metaclass === 'Port' || (box.kind !== 'person' && box.shape === 'stickyNote' && box.stuck)) && { attachedTo: 'Owner' }),
             uml,
           }
           const diagram: Diagram = { level: 'container', elements: [owner, element], relationships: [] }

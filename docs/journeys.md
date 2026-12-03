@@ -308,7 +308,10 @@ provides and requires (refused on a port), `uml` on the box tools makes a `Compo
 `Property`, a `Connector` on `add_relationship` has its `kind` (an assembly's ball and socket, a
 delegation's arrow); `read_diagram` says which box each port is stuck on (`attached`), a port
 moves with its box, PlantUML writes the component diagram, and `open_view` inside a component
-opens its composite structure, where its own port delegates to a part's port. An agent's
+opens its composite structure, where its own port is on the frame already (`read_diagram` lists
+it in `on_frame`), `add_port` with the component's ID puts one more there, and the own port
+delegates to a part's port: in XMI a `uml:Connector` whose end at the part's port has the part as
+its `partWithPort`. An agent's
 interaction overview (J116) is a person's: `uml.interaction` on `add_box` names a node's
 interaction (one that is not there is refused, with the ones there are), `read_diagram` gives it
 back, PlantUML writes `:ref Checkout;` in the decision's branch; `open_view` inside "Checkout"
@@ -2970,6 +2973,13 @@ Test: `apps/web/e2e/j109-uml-component-diagram.spec.ts`
    "IOrders". On "Order Service" add the port "api" of the type "OrdersApi" that provides "IOrders".
 4. Connect "orders" to "api", picking "Assembly connector" in the form of the line, labelled "IOrders".
 5. Move "Checkout" down. Reload, then export the diagram as PlantUML.
+6. Export the diagram as XMI. Open "Checkout"; from "UML component" add the part "engine" of the
+   type "Engine", give it the port "shaft" and connect "orders" to "shaft" as a delegation
+   connector. Move "engine" down and right, drag "orders" into the frame, reload; export as XMI.
+7. In a new workspace, import the first XMI file.
+8. In another test: add the component "Checkout" with the port "orders" on the Overview, add the
+   empty view "Payments" and put "Checkout" there with "Add existing object". Reload, delete
+   "orders" there and go back to the Overview.
 
 Expected: the library "UML component" has Component, Interface and Part (a `Property`); the UML
 library stays the class and use case diagrams'. A component is drawn as a classifier with
@@ -2987,8 +2997,16 @@ PlantUML writes a component diagram: `component Checkout {` with `port orders` i
 "Order Service" as OrderService {` with `port "api : OrdersApi" as api`, the lollipop `() IOrders`,
 `orders --( IOrders`, `api -- IOrders` and the assembly as `api -0)- orders : IOrders`. A
 component opens onto its composite structure (the notation "UML composite structure diagram"):
-its parts, `engine : Engine [1]`, with their ports on their borders, its own ports loose in the
-frame (J7).
+its parts, `engine : Engine [1]`, with their ports on their borders, its own ports on the border
+of its frame, as UML draws a composite structure: they come along by themselves, stay on the frame
+when it grows around a moved part, and a port dragged into the frame goes back onto its border.
+In XMI the assembly between the ports of two components is a `uml:Connector` (owned by
+"Checkout", the box of its source, as no box holds both) whose `uml:ConnectorEnd`s have the ports
+as their `role`, no `uml:Dependency`; the delegation is a connector of "Checkout" from its own
+port to "shaft" with `partWithPort` "engine", and "shaft" is a `uml:Port` of the class "Engine",
+the part's type. Read in, the ports stand on their components' borders again, joined by the
+assembly. A component put on another view brings its ports, where they are on its border on the
+view it came from, also after a reload. Deleted, a port is gone from its box on every view.
 
 ## J110 UML deployment, package and object diagrams
 

@@ -211,9 +211,48 @@ describe('XMI of a component diagram and a composite structure', () => {
     // UML 2.5.1 derives a connector's kind; Drillgram keeps it as drawn.
     expect(kept(delegation)).toEqual({ kind: 'delegation' })
     expect(node(file, 'engine.to.store').attributes.name).toBe('stores')
-    // Between ports of two boxes no box owns both: kept, as what no mapping takes.
-    expect(node(file, 'bill.to.web').attributes['xmi:type']).toBe('uml:Dependency')
-    expect(kept(node(file, 'bill.to.web'))).toEqual({ metaclass: 'Connector' })
+  })
+
+  it('writes a part\'s port as a port of the part\'s type, and a connector to it with the part as its partWithPort', () => {
+    const text = write(ORDERS)
+    const file = readXmi(text)
+    // The part's type is a class of the file's own, as it owns a port; a type that owns none stays a primitive type.
+    const engine = node(file, node(file, 'engine').attributes.type!)
+    expect(engine.attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Engine' })
+    expect(node(file, node(file, 'store').attributes.type!).attributes['xmi:type']).toBe('uml:PrimitiveType')
+    expect(node(file, 'shaft').attributes['xmi:type']).toBe('uml:Port')
+    expect(where(node(file, 'shaft'))).toEqual(['ownedAttribute', engine.attributes['xmi:id']])
+    const delegation = node(file, 'web.to.shaft')
+    expect(where(delegation)).toEqual(['ownedConnector', 'Orders'])
+    expect(delegation.attributes['xmi:type']).toBe('uml:Connector')
+    expect(parts(delegation, 'end').map((end) => [end.attributes.role, end.attributes.partWithPort])).toEqual([
+      ['web', undefined],
+      ['shaft', 'engine'],
+    ])
+    expect(kept(delegation)).toEqual({ kind: 'delegation' })
+  })
+
+  it('writes a connector between the ports of two boxes as a connector of the box of its source, its ends the ports', () => {
+    const file = read(ORDERS)
+    const between = node(file, 'bill.to.web')
+    expect(between.attributes['xmi:type']).toBe('uml:Connector')
+    expect(where(between)).toEqual(['ownedConnector', 'Billing'])
+    expect(parts(between, 'end').map((end) => [end.attributes['xmi:type'], end.attributes.role, end.attributes.partWithPort])).toEqual([
+      ['uml:ConnectorEnd', 'bill', undefined],
+      ['uml:ConnectorEnd', 'web', undefined],
+    ])
+  })
+
+  it('keeps a port of a part of no type as what no mapping takes, and its connector so', () => {
+    const untyped: Diagram = {
+      ...ORDERS,
+      elements: ORDERS.elements.map((one) => (one.id === 'engine' ? { ...one, uml: { metaclass: 'Property' as const } } : one)),
+    }
+    const text = write(untyped)
+    expect(xmiProblems(text)).toEqual([])
+    const file = readXmi(text)
+    expect(node(file, 'shaft').attributes['xmi:type']).toBe('uml:Class')
+    expect(node(file, 'web.to.shaft').attributes['xmi:type']).toBe('uml:Dependency')
   })
 })
 
@@ -344,6 +383,7 @@ describe('the structural check of the later diagrams', () => {
 
   it('finds a connector end whose role is no connectable element, and a slot of no feature', () => {
     expect(broken(ORDERS, 'role="engine"', 'role="Billing"')).toEqual(expect.arrayContaining([expect.stringMatching(/role must be a ConnectableElement, not a Component \(Billing\)/)]))
+    expect(broken(ORDERS, 'partWithPort="engine"', 'partWithPort="Billing"')).toEqual(expect.arrayContaining([expect.stringMatching(/partWithPort must be a Property, not a Component \(Billing\)/)]))
     expect(broken(PLATFORM, 'definingFeature="Order.attribute.1"', 'definingFeature="Order"')).toEqual(expect.arrayContaining([expect.stringMatching(/definingFeature must be a StructuralFeature, not a Class \(Order\)/)]))
   })
 

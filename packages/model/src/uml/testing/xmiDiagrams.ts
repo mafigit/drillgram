@@ -98,7 +98,11 @@ export const PAYING: Diagram = {
   },
 }
 
-/** A composite structure inside a component: its port, its parts, a delegation and an assembly. */
+/**
+ * A composite structure inside a component: its port on its frame, its parts, a part's port, a
+ * delegation to a part and to a part's port, an assembly, and a connector between the ports of two
+ * boxes.
+ */
 export const ORDERS: Diagram = {
   level: 'container',
   title: 'Orders',
@@ -106,16 +110,18 @@ export const ORDERS: Diagram = {
   elements: [
     { id: 'web', kind: 'box', name: 'web', uml: { metaclass: 'Port', type: 'Http', provided: ['IOrders'] } },
     { id: 'engine', kind: 'box', name: 'engine', uml: { metaclass: 'Property', type: 'Engine', multiplicity: '2' } },
+    { id: 'shaft', kind: 'box', name: 'shaft', attachedTo: 'engine', uml: { metaclass: 'Port' } },
     { id: 'store', kind: 'box', name: 'store', uml: { metaclass: 'Property', type: 'Store' } },
     { id: 'Billing', kind: 'box', name: 'Billing', uml: { metaclass: 'Component', required: ['IOrders'] } },
     { id: 'bill', kind: 'box', name: 'bill', attachedTo: 'Billing', uml: { metaclass: 'Port' } },
   ],
   relationships: [
     { from: 'web', to: 'engine', uml: { metaclass: 'Connector', kind: 'delegation' } },
+    { from: 'web', to: 'shaft', uml: { metaclass: 'Connector', kind: 'delegation' } },
     { from: 'engine', to: 'store', label: 'stores', uml: { metaclass: 'Connector', kind: 'assembly' } },
     { from: 'bill', to: 'web', uml: { metaclass: 'Connector' } },
   ],
-  boundary: { id: 'Orders', kind: 'container', name: 'Orders', members: ['web', 'engine', 'store'], uml: { metaclass: 'Component', provided: ['IOrders'] } },
+  boundary: { id: 'Orders', kind: 'container', name: 'Orders', members: ['web', 'engine', 'shaft', 'store'], uml: { metaclass: 'Component', provided: ['IOrders'] } },
 }
 
 /** A deployment diagram with objects: nodes, an artifact deployed and manifesting, a path, a link. */

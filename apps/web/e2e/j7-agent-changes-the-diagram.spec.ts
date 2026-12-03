@@ -1095,7 +1095,12 @@ test('J7 An agent draws a UML component diagram: ports with interfaces, an assem
     const engine = await call('add_box', { name: 'engine', uml: { metaclass: 'Property', type: 'Engine', multiplicity: '1' } })
     await expect(editor.element('engine').getByText('engine : Engine [1]', { exact: true })).toBeVisible()
     const shaft = await call('add_port', { box_id: engine.id, name: 'shaft' })
-    await call('place_box', { box_id: orders.id })
+    // The component's own port came along: it sits on the frame. One more goes there by the box's ID.
+    expect(await call('read_diagram')).toMatchObject({ on_frame: [orders.id] })
+    const admin = await call('add_port', { box_id: checkout.id, name: 'admin', uml: { provided: ['IAdmin'] } })
+    expect(admin).toMatchObject({ name: 'admin', box_id: checkout.id, uml: { metaclass: 'Port', provided: ['IAdmin'] } })
+    expect(await call('read_diagram')).toMatchObject({ on_frame: [orders.id, admin.id] })
+    await expect(editor.element('admin').getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IAdmin')
     const delegation = await call('add_relationship', { from: orders.id, to: shaft.id, uml: { metaclass: 'Connector', kind: 'delegation' } })
     expect(delegation).toMatchObject({ uml: { metaclass: 'Connector', kind: 'delegation' } })
     // A delegation runs into an open arrow.
@@ -1103,6 +1108,14 @@ test('J7 An agent draws a UML component diagram: ports with interfaces, an assem
     const structure = await call('export_diagram', { format: 'plantuml' })
     expect(structure.text).toContain('  rectangle "engine : Engine [1]" as engine {\n    port shaft\n  }')
     expect(structure.text).toContain('orders --> shaft : <<delegate>>')
+    // In XMI a connector of the component: its own port, and the part's port with the part.
+    const xmi = (await call('export_diagram', { format: 'xmi' })).text as string
+    expect(xmiProblems(xmi)).toEqual([])
+    const connector = [...readXmi(xmi).byId.values()].find((one) => one.attributes['xmi:type'] === 'uml:Connector')!
+    expect(connector.children.filter((child) => child.local === 'end').map((end) => [end.attributes.role, end.attributes.partWithPort])).toEqual([
+      [orders.id, undefined],
+      [shaft.id, engine.id],
+    ])
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

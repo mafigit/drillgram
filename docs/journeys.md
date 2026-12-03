@@ -170,7 +170,7 @@ in the Cloudflare build: the relay is the server, or the Worker.
     "Klass". Connect "Customer" to "Party" as a generalization and to "Order" as an association
     ("places", `1..*` at the target); then give that association `1` and a hollow diamond at the
     source and the role "orders" at the target. Give "Customer" the attribute `email: String`.
-    Read the diagram, export Mermaid and PlantUML, then make "Order" and the generalization
+    Read the diagram, export Mermaid, PlantUML and XMI, then make "Order" and the generalization
     nothing in UML; draw the Overview in no notation and export PlantUML.
 20. Through MCP, add the software systems "Online Shop" and "Logging", connected ("Logs to").
     Tag "Online Shop" "Team A" and "Logging" "Platform" in the group "Ownership"; read the
@@ -295,8 +295,9 @@ takes it off), `set_view_notation` for the view's notation; an unknown metaclass
 cards and lines are drawn as UML draws them, the diagram it reads has the `uml` data and the
 notation, and its Mermaid is a class diagram; `export_diagram` writes PlantUML (`plantuml`, issue #41)
 for a view in a UML notation, the roles Mermaid has no place for too, and refuses it, in words, for
-a view in none. Its use case diagram (J104) is a person's too: `Actor` and `UseCase` metaclasses,
-`Include` and `Extend` relationships with an `extensionPoint`, the notation `umlUseCase`; the lines
+a view in none. Its XMI (`xmi`, issue #36) is valid and holds the layout (#42): a UMLDI class
+diagram, each box a shape at the place `read_diagram` gives it, each line an edge. Its use case
+diagram (J104) is a person's too: `Actor` and `UseCase` metaclasses, `Include` and `Extend` relationships with an `extensionPoint`, the notation `umlUseCase`; the lines
 say «include» and «extend» (Discount), and PlantUML writes the use case diagram. Its activity (J106)
 is a person's too: the metaclasses of an activity's
 nodes and flows in `uml`, a flow's `guard` and `interrupting`, `group_boxes` with the styles
@@ -3008,6 +3009,8 @@ Test: `apps/web/e2e/j108-uml-xmi-export.spec.ts`
    the attribute `+number: String`.
 3. Export the diagram as XMI.
 4. Pick "Any shapes" under "Notation" and open "Export".
+5. Open the app afresh, import J102's class diagram and export it as XMI; make the workspace
+   "From XMI", import that file there as XMI, close the report and export as XMI again.
 
 Expected: the file (`.xmi`) is XMI 2.5.1 of a UML 2.5.1 model, valid as the structural check of
 the tests says (`packages/model/src/uml/testing/xmiSchema.ts`, issue #36: OMG's schema files may
@@ -3018,8 +3021,14 @@ its attributes and operations, their visibility, `isStatic` and multiplicities a
 typed by "Customer" and "Order" with `1` and `1..*`, "Order" realizes "Payable" as an
 `interfaceRealization`, the composition's part end is `composite`, the dependency runs from
 "Order" to "Party". "Invoice" is a `uml:Class` with its attribute, and its C4 kind a stereotype
-`Code` of the profile C4 with its technology ("Go struct"). "XMI" is in the export menu for a view
-in any notation.
+`Code` of the profile C4 with its technology ("Go struct"). The file holds the layout too (#42),
+as UML's diagram interchange (UMLDI, UML 2.5.1 Annex B), positions and sizes only: one
+`umldi:UMLClassDiagram`, a `umldi:UMLShape` of each of the six classifiers whose `dc:Bounds` stand
+to each other as the cards on the canvas do, a `umldi:UMLEdge` of each of the five relationships,
+"places" from the shape of "Customer" to that of "Order" along two points or more. "XMI" is in the
+export menu for a view in any notation. Imported into the empty workspace, the report says "5
+elements and 5 relationships read, laid out as in the file.", each shape of the file exported again
+stands where it stood from the first, and the cards stand to each other as before.
 
 ## J109 A UML component diagram
 
@@ -3244,8 +3253,8 @@ Test: `apps/web/e2e/j114-uml-xmi-import.spec.ts`
 
 Expected: in the empty workspace the class diagram comes back as it was: its five classifiers
 with their features, its four relationships, the notation "UML class diagram"; a dialog
-"Imported from XMI" says "5 elements and 4 relationships read." The XMI exported again is the
-same file, byte for byte. Enterprise Architect's file is read as far as Drillgram has the same
+"Imported from XMI" says "5 elements and 4 relationships read, laid out as in the file." (its
+layout, #42). The XMI exported again is the same file, byte for byte, its layout too. Enterprise Architect's file is read as far as Drillgram has the same
 (issue #37): its package around all is unwrapped, "Customer", "Order" and "Party" stand where its
 diagram had them ("Order" right of "Customer", "Party" under it), "Customer" has `-email: String`,
 and the report says "6 elements and 3 relationships read, laid out as in the file. 1 diagram

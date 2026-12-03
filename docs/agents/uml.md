@@ -88,6 +88,7 @@ the third (J104) the use case diagram.
 | The use case diagram: an include's and an extend's keyword; its PlantUML | `uml/useCase.ts` (`umlLineKeyword`), `uml/plantumlUseCase.ts` |
 | Which card is drawn as a classifier, which in its own look (an actor that is a person, a use case) | `canvas/umlForm.ts` (`drawnAsClassifier`) |
 | A sequence diagram: the interaction, its changes and events, its view | `uml/interaction.ts`, `uml/interactionEvents.ts`, `uml/sequenceDiagram.ts` |
+| Which operations a message to a lifeline calls, for the editor's form and an agent alike: an object's its class's, with those inherited (`callableOperations`) | `uml/instanceSpecifications.ts` |
 | Where its heads, rows, activations and fragments stand | `uml/interactionLayout.ts` |
 | Its Mermaid (both ways), PlantUML and D2 | `uml/mermaidSequence.ts`, `uml/plantumlSequence.ts`, `uml/d2Sequence.ts` |
 | On the canvas, beside it, in the picture | `canvas/InteractionLayer.vue`, `InteractionPanel.vue`, `export/interactionSvg.ts` |

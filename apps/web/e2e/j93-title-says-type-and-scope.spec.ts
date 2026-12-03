@@ -3,13 +3,22 @@ import { test, expect } from './fixtures.ts'
 
 // J93 A diagram's title says its type and scope:
 // docs/journeys.md#j93-a-diagrams-title-says-its-type-and-scope
-test('J93 Every C4 diagram is titled with its type and its scope; a plain box\'s with its name alone', async ({ editor, page, consoleErrors }) => {
+test('J93 A view drawn in C4 is titled with its type and its scope; any other with its name alone', async ({ editor, page, consoleErrors }) => {
   await editor.open()
-  await expect(editor.heading).toHaveText('System Landscape View: Overview')
+  await expect(editor.heading).toHaveText('Overview')
   await editor.addElement('Software System', 'Online Shop')
   await editor.addElement('Box', 'Ideas')
 
-  // Inside a software system, a container, a component: what C4 calls each diagram there.
+  // Opening a box is no C4 level: in no notation a view is titled with its box's name alone.
+  await editor.drillDown('Online Shop')
+  await expect(editor.heading).toHaveText('Online Shop')
+  await editor.backTo('Overview')
+  await editor.setNotation('C4 diagram')
+  await expect(editor.notation).toHaveAccessibleName('Notation: C4 diagram')
+  await expect(editor.heading).toHaveText('System Landscape View: Overview')
+
+  // Inside a software system, a container, a component: what C4 calls each diagram there. The
+  // views inside the boxes take the notation on from the Overview.
   await editor.drillDown('Online Shop')
   await expect(editor.heading).toHaveText('Container View: Online Shop')
   await editor.addElement('Container', 'Web App')

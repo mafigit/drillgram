@@ -39,7 +39,7 @@ test('J81 Inside a box, what its parts reach inside another box stands there as 
   // and how. The container's own connection to "Payments" is said by that line already: no red
   // line to the frame.
   const check = async () => {
-    await expect(editor.title).toHaveText('Online Shop - Web App')
+    await expect(editor.title).toHaveText('Web App')
     await expect(editor.element('Payments')).toBeVisible()
     await expect(editor.element('Card API')).toHaveCount(0)
     await expect(editor.relationships).toHaveCount(1)

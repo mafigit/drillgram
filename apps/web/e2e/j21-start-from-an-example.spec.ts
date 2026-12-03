@@ -35,7 +35,7 @@ test('J21 The example fills the landscape and can be drilled into', async ({ pag
   await editor.drillDown('Shop API')
   await expect(editor.views).toHaveText(['Structure', 'Checkout'])
   await editor.views.filter({ hasText: 'Checkout' }).click()
-  await expect(editor.title).toHaveText('Web Shop - Shop API - Checkout')
+  await expect(editor.title).toHaveText('Shop API: Checkout')
   await expect(editor.flowSteps).toHaveCount(5)
   await expect(editor.relationship('3. Starts the payment [HTTPS/JSON]')).toBeVisible()
 

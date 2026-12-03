@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import fc from 'fast-check'
 import { applyEvent, describeEvent } from '../events'
 import { flowSequence, sequenceAsMermaid } from '../sequence'
+import { d2Format } from '../d2'
 import {
   ROOT_VIEW_ID,
   addContextView,
@@ -13,8 +14,10 @@ import {
   drillDown,
   emptyWorkspace,
   ensureViewInside,
+  groupCards,
   parseWorkspace,
   serializeWorkspace,
+  setViewNotation,
   titleParts,
   validateWorkspace,
   viewTitle,
@@ -24,10 +27,15 @@ import type { Workspace } from '../workspace'
 
 // C4's diagrams are titled with their type and scope ("Container View: Internet Banking
 // System"). The model has no diagram types (docs/agents/c4.md): the type is read off what a view
-// shows, never kept nor enforced (J93).
+// shows, never kept nor enforced, and only where the view is drawn in the notation C4 (J93).
 
-/** A shop with a web app, a component of it, a plain box, and their first views. */
+/** A shop with a web app, a component of it, a plain box, and their first views; the Overview drawn in C4. */
 function shop(): Workspace {
+  return setViewNotation(plainShop(), ROOT_VIEW_ID, 'c4')
+}
+
+/** The same shop in no notation. */
+function plainShop(): Workspace {
   let ws = emptyWorkspace()
   ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Online Shop')
   ws = addObject(ws, ROOT_VIEW_ID, 'box', 'Ideas')
@@ -41,6 +49,30 @@ function shop(): Workspace {
 }
 
 describe('viewType', () => {
+  it('is none without the notation C4: opening a box is no C4 level', () => {
+    let ws = plainShop()
+    ws = addView(ws, 'inside-OnlineShop', 'Runtime', true)
+    ws = addFlow(ws, 'inside-OnlineShop', 'Place an order')
+    for (const view of ws.views) expect(viewType(ws, view.id)).toBeUndefined()
+    expect(diagramTitle(ws, ROOT_VIEW_ID)).toBe('Overview')
+    expect(diagramTitle(ws, 'inside-OnlineShop')).toBe('Online Shop')
+    expect(diagramTitle(ws, 'inside-WebApp')).toBe('Web App')
+    expect(titleParts(ws, 'inside-OnlineShop')).toEqual({ box: 'Online Shop', view: '' })
+    expect(diagramOfView(ws, 'inside-OnlineShop').title).toBe('Online Shop')
+  })
+
+  it('takes C4 from the nearest view up the boxes that has a notation', () => {
+    let ws = setViewNotation(plainShop(), 'inside-OnlineShop', 'c4')
+    expect(viewType(ws, ROOT_VIEW_ID)).toBeUndefined()
+    expect(viewType(ws, 'inside-OnlineShop')).toBe('Container')
+    expect(viewType(ws, 'inside-Orders')).toBe('Code')
+    ws = setViewNotation(ws, 'inside-WebApp', 'umlClass')
+    expect(viewType(ws, 'inside-WebApp')).toBeUndefined()
+    expect(viewType(ws, 'inside-Orders')).toBeUndefined()
+    ws = addView(ws, 'inside-OnlineShop', 'Runtime', true)
+    expect(viewType(ws, ws.views.at(-1)!.id)).toBe('Container')
+  })
+
   it('reads the C4 type off the box a first view is inside', () => {
     const ws = shop()
     expect(viewType(ws, ROOT_VIEW_ID)).toBe('System Landscape')
@@ -68,8 +100,8 @@ describe('viewType', () => {
     expect(viewType(ws, 'inside-Datacentre')).toBe('Deployment')
   })
 
-  it('calls the view of one box on the Overview System Context (J95), whatever it shows', () => {
-    let ws = addContextView(shop(), 'OnlineShop')
+  it('calls the view of one box on the Overview System Context (J95), whatever it shows, in a workspace in no notation too', () => {
+    let ws = addContextView(plainShop(), 'OnlineShop')
     const context = ws.views.at(-1)!.id
     expect(viewType(ws, context)).toBe('System Context')
     ws = addObject(ws, context, 'deploymentNode', 'Data centre')
@@ -132,6 +164,19 @@ describe('diagramTitle', () => {
     const flow = ws.views.at(-1)!.id
     expect(flowSequence(ws, flow)!.title).toBe('Dynamic View: Online Shop - Place an order')
     expect(sequenceAsMermaid(flowSequence(ws, flow)!)).toContain('Dynamic View: Online Shop - Place an order')
+  })
+})
+
+describe('a view drawn in C4', () => {
+  it('is written as C4 writes it, as one in no notation: no frames, its C4 level, the notation kept for the way back', () => {
+    let ws = addObject(shop(), 'inside-OnlineShop', 'container', 'API')
+    ws = groupCards(ws, 'inside-OnlineShop', ['WebApp', 'API'], 'Backend')
+    const diagram = diagramOfView(ws, 'inside-OnlineShop')
+    expect(diagram.frames ?? []).toEqual([])
+    expect(diagram.notation).toBe('c4')
+    const text = d2Format.serialize(diagram)
+    expect(text.split('\n')[0]).toBe('# C4 container diagram')
+    expect(d2Format.parse(text).notation).toBe('c4')
   })
 })
 

@@ -242,7 +242,7 @@ describe('a deployment node', () => {
     // Any other box keeps its "Structure", titled by its name.
     expect(viewsOf(ws, 'inside-OnlineShop')[0]!.name).toBe('Structure')
     expect(viewTitle(ws, 'inside-OnlineShop')).toBe('Online Shop')
-    expect(diagramOfView(openView(ws, 'inside-web01'), 'inside-web01').title).toBe('Deployment View: web-01')
+    expect(diagramOfView(openView(ws, 'inside-web01'), 'inside-web01').title).toBe('Deployment: web-01')
   })
 
   it('leads the breadcrumb back through the view each node was opened from', () => {

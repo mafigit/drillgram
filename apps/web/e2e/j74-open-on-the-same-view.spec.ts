@@ -10,7 +10,7 @@ test('J74 A box opens on its view with the name of the view it is opened from', 
   // From a view the box has no view of the same name: its first view.
   await editor.backTo('Overview')
   await editor.addView('Deployment')
-  await expect(editor.title).toHaveText('Overview - Deployment')
+  await expect(editor.title).toHaveText('Overview: Deployment')
   await editor.drillDown('Online Shop')
   await expect(editor.title).toHaveText('Online Shop')
   await expect(editor.views.nth(0)).toHaveAttribute('aria-selected', 'true')
@@ -21,9 +21,9 @@ test('J74 A box opens on its view with the name of the view it is opened from', 
   // From the Overview's "Deployment": the box's "Deployment".
   await editor.backTo('Overview')
   await editor.views.nth(1).click()
-  await expect(editor.title).toHaveText('Overview - Deployment')
+  await expect(editor.title).toHaveText('Overview: Deployment')
   await editor.drillDown('Online Shop')
-  await expect(editor.title).toHaveText('Online Shop - Deployment')
+  await expect(editor.title).toHaveText('Online Shop: Deployment')
   await expect(editor.views.nth(1)).toHaveAttribute('aria-selected', 'true')
   await expect(editor.element('Queue')).toBeVisible()
   await expect(editor.element('Web App')).toHaveCount(0)

@@ -2458,7 +2458,8 @@ says what an entry means with `set_key_meaning` (J7).
 
 Test: `apps/web/e2e/j93-title-says-type-and-scope.spec.ts`
 
-1. Open the app, add the software system "Online Shop" and the box "Ideas".
+1. Open the app, add the software system "Online Shop" and the box "Ideas". Open "Online Shop"
+   and go back; press "Notation" beside the tabs and pick "C4 diagram".
 2. Open "Online Shop", add the container "Web App" and open it; add the component "Orders" and
    open it.
 3. Go back to "Online Shop", add the view "Runtime", then the flow "Place an order".
@@ -2467,13 +2468,16 @@ Test: `apps/web/e2e/j93-title-says-type-and-scope.spec.ts`
    open it.
 6. Export "Online Shop" as SVG, Mermaid and D2.
 
-Expected: C4 titles a diagram with its type and its scope. The model keeps no diagram types
-(docs/agents/c4.md): the type is read off what a view shows (`viewType`). The Overview is a
+Expected: opening a box is no C4 level. In no notation a view is titled with its name alone:
+"Overview", "Online Shop". A view drawn in the notation C4 (`View.notation`, as J89's) is titled as
+C4 titles a diagram, with its type and its scope; the views inside its boxes that have no notation
+of their own take it on, the nearest notation up the boxes decides. The model keeps no diagram
+types (docs/agents/c4.md): the type is read off what a view shows (`viewType`). The Overview is a
 "System Landscape View: Overview"; inside a software system a "Container View: Online Shop",
 inside a container a "Component View: Online Shop - Web App" (its system first, as the book
 names "Internet Banking System - API Application"), inside a component a "Code View: Orders"; a flow
 is a "Dynamic View: Online Shop - Place an order"; the System Context view of a box (J95) a
-"System Context View: Online Shop", its box alone, its tab "Online Shop: System Context"; a view whose cards are deployment nodes, and
+"System Context View: Online Shop", its box alone, its tab "Online Shop: System Context" (a System Context view starts in C4, whatever is around it); a view whose cards are deployment nodes, and
 the view inside a deployment node, a "Deployment View: Overview - Live" and "Deployment View:
 Data centre". An added view is of its box's type, its name after a dash: "Container View: Online
 Shop - Runtime", "System Landscape View: Overview - Live" while it has no node yet. Inside a plain

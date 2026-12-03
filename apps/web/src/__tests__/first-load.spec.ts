@@ -66,3 +66,15 @@ describe('what the page loads before a workspace opens', () => {
     expect(named('uml/xmiRead.ts')).toBe(false)
   })
 })
+
+describe("what the hints' worker loads when it starts", () => {
+  // It starts with the first workspace that opens, beside it: OCL's parser only once a workspace
+  // has a constraint, so that a workspace without one opens as fast as before UML 10/15.
+  const loaded = firstLoad(join(WEB, 'src/workers/hints.worker.ts'))
+
+  it('has the rules of the hints, without the OCL parser', () => {
+    expect([...loaded.files].some((file) => file.endsWith('diagram/hints.ts'))).toBe(true)
+    expect(loaded.packages.has('chevrotain')).toBe(false)
+    expect([...loaded.files].some((file) => file.endsWith('uml/ocl.ts'))).toBe(false)
+  })
+})

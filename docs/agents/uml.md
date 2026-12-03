@@ -182,7 +182,7 @@ drawn; the metamodel keeps it on the other member end, so the XMI export moves i
 | What a mapping has no place for, as a class or a dependency with its metaclass kept | `uml/xmiUnmapped.ts` |
 | Reading: Drillgram's own file exactly, other tools' as far as it goes, the report (`readXmiDiagram`, `XmiReport`, `xmiReportText`) | `uml/xmiRead.ts` |
 | The file as a tree whatever its namespaces; an interaction read; the layout (UMLDI, Enterprise Architect's diagrams) | `uml/xmiDom.ts`, `uml/xmiReadInteraction.ts`, `uml/xmiReadLayout.ts` |
-| Tool files made up for the tests (Enterprise Architect, Papyrus, MagicDraw), the diagrams of each slice | `uml/testing/xmiFlavours.ts`, `uml/testing/xmiDiagrams.ts` |
+| Tool files made up for the tests (Enterprise Architect, Papyrus, MagicDraw; a timing diagram as Papyrus writes one and an interaction overview as MagicDraw does, #42), the diagrams of each slice | `uml/testing/xmiFlavours.ts`, `uml/testing/xmiDiagrams.ts` |
 | The structural check of a file, for the tests (`xmiProblems`, `readXmi`) | `uml/testing/xmiSchema.ts` |
 | The profiles: `uml:Profile`s, their stereotypes and extensions, the instances of a stereotype with their tagged values (`planProfiles`) | `uml/xmiProfile.ts` |
 | OCL constraints: a `uml:Constraint`, a namespace's `ownedRule` or the model's, its OCL a `uml:OpaqueExpression` | `uml/xmiConstraint.ts` |
@@ -227,7 +227,8 @@ How the file is made, so that it reads back (#37):
   `uml:CentralBufferNode`), flows, partitions and interruptible regions (`interruptingEdge`); the
   diagram's `uml:Interaction` with lifelines representing its properties, messages of their sort
   between occurrences, combined fragments, `ref` a `uml:InteractionUse` (that refers to the
-  interaction it names, J116), a timing diagram's additions in the extension (J115); a `uml:Component`, ports
+  interaction it names, J116), a timing diagram's state invariants and time and duration constraints
+  (J115, #42, below), and each interaction a node or a ref names written whole (#42); a `uml:Component`, ports
   and parts owned by their box (a part's port by the part's type), a connector with its ends (its kind, derived in
   UML, kept); nodes nested, a manifestation in its artifact, a deployment in its node, a
   communication path; an object with its classifier and slots (`definingFeature`, the value an
@@ -239,6 +240,27 @@ How the file is made, so that it reads back (#37):
   connection as a `uml:Dependency`, the metaclass and its parts in Drillgram's extension. A mapping
   asks `hasOnly`/`connectionHasOnly` (`uml/xmiParts.ts`) before it takes a box or a line. So no view
   makes the export fail, and nothing is lost.
+- **A timing diagram** (J115, #42) is UML's, in the diagram's `uml:Interaction` (UML 2.5.1, 17.12
+  and 8.4): a state change a `uml:StateInvariant` covering its lifeline, its invariant a
+  `uml:Constraint` whose opaque expression is the state; when a thing happens (a state change, a
+  message sent at its time, an end of a constraint) a `uml:TimeConstraint` of the interaction
+  (`ownedRule`) on it, its `uml:TimeInterval` one `uml:TimeExpression` of a literal, the time. A
+  duration constraint is a `uml:DurationConstraint` between two `uml:OccurrenceSpecification`s on
+  its lifeline at its times, a time constraint a `uml:TimeConstraint` on one; its text `{t..t+3}`
+  the bounds of its interval (`uml:Duration`s or `uml:TimeExpression`s of opaque expressions, `t`
+  and `t+3`; `{t = 4}` one bound). The time expressions and durations are packaged in the model,
+  as an interval only refers to them. The state invariants and occurrences stand among the
+  messages in the order of time (at the time of a message, after it), so a tool that knows no
+  times reads them in order. Drillgram's extension keeps a value lifeline's `timeline` and a text
+  the bounds cannot say (`{ t }`). The structural check knows these metaclasses, and that
+  `OccurrenceSpecification` is concrete in UML 2.5.1 (17.12.23).
+- **The interactions a diagram names** (`Diagram.referred`, #42): `diagramOfView` gives each
+  interaction an overview's node or a ref names, and those their refs name in turn, whole (its
+  name the view's that draws it, the boxes of its lifelines); each is written as the diagram's is,
+  a `uml:Interaction` of the id `drillgram-referred-<id>` with its lifelines, messages, fragments
+  and timing, once. One it names but does not carry (not there, or empty) is written by its name
+  only. A lifeline of one keeps the kind of its box (no box of the diagram) in Drillgram's
+  extension.
 - **Not yet:** UMLDI written (the layout of `View.positions`, behind a switch): the import reads
   it, the export does not write it yet.
 
@@ -291,20 +313,42 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   relationship. A transition's guard stays its guard. **Read otherwise, and said:** a constraint in another language as a note stuck
   on it, a junction as a choice, a device as a node «device». **Skipped, and
   said:** an element of a metaclass Drillgram has not ("1 InformationFlow skipped: not supported"),
-  a relationship whose end is no box read, an association of more than two ends, a diagram of a
-  kind Drillgram has not ("1 diagram skipped: timing not supported"), an interaction outside a
-  sequence diagram.
+  a relationship whose end is no box read, an association of more than two ends, an interaction
+  outside a sequence diagram (but those an overview calls, below).
 - **Layout:** UMLDI's shapes (`umldi:UMLShape`, `dc:Bounds`) when the file has them, else
   Enterprise Architect's diagram geometry (`xmiReadLayout.ts`): the first diagram that shows a box
-  places it. The editor puts each card there, spread until none lies on another, those without a
-  place in a row under them; a file without layout is arranged by the layout engine. The file is
-  read in a worker (`apps/web` `workers/xmi.worker.ts`), as "Arrange" runs. The reader is
-  `@drillgram/model/xmi-read` (`xmiReadEntry.ts`), apart from the model's index (J72): importing it
-  puts it in place for `xmiFormat.parse`; the report is light (`uml/xmiReport.ts`).
+  places it, of any kind (a timing diagram and an interaction overview too, #42). The editor puts
+  each card there, spread until none lies on another, those without a place in a row under them;
+  a file without layout is arranged by the layout engine. The file is read in a worker (`apps/web`
+  `workers/xmi.worker.ts`), as "Arrange" runs. The reader is `@drillgram/model/xmi-read`
+  (`xmiReadEntry.ts`), apart from the model's index (J72): importing it puts it in place for
+  `xmiFormat.parse`; the report is light (`uml/xmiReport.ts`).
 - **An interaction** (`interaction: true`, which the editor asks when a sequence diagram is open,
   and without being asked from a file that holds nothing else, #42, which then comes in as a
-  sequence diagram of its own): the file's first, its lifelines boxes of their names, its messages
-  in the order of their sending occurrences, its combined fragments and interaction uses.
+  sequence diagram of its own, or a timing diagram, below): the file's first, its lifelines boxes
+  of their names, its messages in the order of their sending occurrences, its combined fragments
+  and interaction uses.
+- **A timing diagram** (#42, `xmiReadInteraction.ts`): an interaction whose lifelines have state
+  invariants, or that a UMLDI diagram of the kind `timing` shows, read from a file of it alone, is
+  a timing diagram (`notation: umlTiming`): imported, a timing diagram of its own beside the view,
+  or into the timing diagram that is open. A state invariant is a state change of the lifeline it
+  covers, its state what its invariant's specification says (else the state it constrains, else
+  its name). A time constraint whose interval is one time (both bounds literals of one number)
+  fixes when what it constrains happens; what none fixes follows the order of the file: a message
+  one after what is before it (its time said when that is not its row), a state invariant or an
+  occurrence at the time of what is before it, the first at 0. Every other time or duration
+  constraint is a constraint of the lifeline its first element covers, from that element's time
+  (to its second's, a duration), its text `{min..max}` of its bounds. Drillgram's own file is read
+  the same way, its ids from the file's; one written before #42 keeps its timing in the extension
+  and is read from there. Asked for a sequence diagram, the interaction comes in with its timing.
+- **An interaction overview** (#42): an activity whose call behavior actions call interactions
+  (`behavior`) is one (`notation: umlInteractionOverview`): such an action is an inline
+  interaction when its activity owns the interaction (`ownedBehavior`), else an interaction use,
+  naming it by the interaction's id; each interaction called is read whole into `Diagram.referred`
+  and not reported as skipped. Imported, each comes as a sequence diagram of its own beside the
+  view (`importNamedInteractions`, one `diagramImported`: "Imported 4 objects and 2 sequence
+  diagrams"), its lifelines the boxes of their names, and the nodes and refs name them by their ids
+  in the workspace. Drillgram's own overview comes back so too.
 - **MCP:** `import_diagram` with the format `xmi` answers with `report`.
 
 ## UML's rules as hints
@@ -417,8 +461,10 @@ with a new interaction by `interactionAdded` (`create_interaction`, which answer
   sequence diagram of its own beside it, a view of the box that view is about, named after the
   file's title without UML's "sd " (else "Sequence diagram"), which opens
   (`importInteractionAnywhere`, one `diagramImported`: "Imported the sequence diagram "Sign
-  in""). A communication or timing diagram open keeps its own interaction. `import_diagram`
-  answers with that view's `view_id`. XMI with more than an interaction keeps it for an open
+  in""). A timing diagram read from XMI (#42) is so too, a timing diagram of its own ("Imported
+  the timing diagram "Ordering""), or goes into the timing diagram that is open. A view that draws
+  its interaction otherwise keeps it. `import_diagram` answers with the `view_id` of the view open
+  after the import. XMI with more than an interaction keeps it for an open
   sequence diagram, as before (`readXmiDiagram`, `interaction: true`).
 
 - **Its changes name a view**, any view of the interaction (`messageAdded`, … with `view`): the
@@ -515,10 +561,10 @@ showing the state it is in over time (UML 2.5.1, 17.12).
   the name of one declared by a bare name), each time once (`@3`) with its states and messages, a
   reply `-->`, then the constraints under their lifelines (`@Customer`, `@0 <-> @3 : {t..t+3}`).
   Checked with PlantUML 1.2026.10. `diagramOfView` gives it as `Diagram.interaction` (with the
-  state changes and constraints), so Mermaid and D2 write it as a sequence diagram. XMI writes the
-  interaction as a sequence diagram's, and what a timing diagram adds in Drillgram's extension (a
-  value lifeline's `timeline`, a message's `at`, the `stateChange` and `timeConstraint` parts of
-  the interaction): it reads back as it was; other tools see a sequence diagram.
+  state changes and constraints), so Mermaid and D2 write it as a sequence diagram. XMI (#42)
+  writes what a timing diagram adds as UML has it: state invariants, time constraints that fix
+  when things happen, duration and time constraints between occurrences (XMI, above); it reads
+  back as it was, and another tool's timing diagram comes in as one (Reading XMI).
 - **Agents**: `create_view` with `notation: umlTiming`; `add_state_change`, `edit_state_change`,
   `delete_state_change`, `add_time_constraint`, `delete_time_constraint`, `set_timeline`; `at` on
   `add_message` and `edit_message`; `read_diagram` gives the `timelines`, `state_changes`,
@@ -610,8 +656,10 @@ they are first). The flows are the activity's `ControlFlow`, with their guards.
 - **XMI** (`uml/xmiActivity.ts`): the overview is the `uml:Activity` an activity diagram is, a node
   a `uml:CallBehaviorAction` whose `behavior` is the interaction it names: a `uml:Interaction` of
   that name beside the activity, its id the workspace's (`drillgram-referred-<id>`,
-  `referredXmiId`), written once also when a ref of the diagram names it. Which node it was and the
-  interaction's id are in Drillgram's extension, so the file reads back as it was. A ref is a
+  `referredXmiId`), written once also when a ref of the diagram names it, and whole (#42): its
+  lifelines, messages and fragments, as the diagram's interaction is written (XMI, above). Which
+  node it was and the interaction's id are in Drillgram's extension, so the file reads back as
+  it was; another tool's overview comes in with its interactions (Reading XMI). A ref is a
   `uml:InteractionUse` that refers to its interaction the same way (`uml/xmiInteraction.ts`).
   `UML_METACLASS_GENERALS` and the structural check know `InteractionUse`, `Interaction`,
   `InteractionFragment` and `Behavior`.
@@ -624,8 +672,7 @@ they are first). The flows are the activity's `ControlFlow`, with their guards.
   (`uml.decision-guards`), in an activity diagram too. A node needs no initial or final node to
   reach it: UML 2.5.1 makes neither one a must.
 - **Not yet**: a hint for a ref whose text is not its interaction's name (a fragment is no box or
-  line, which the hints are about); the interactions a node or a ref names written whole in the XMI
-  of the overview (only their names and ids are).
+  line, which the hints are about).
 
 ## The component diagram and the composite structure (J109)
 

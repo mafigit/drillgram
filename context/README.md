@@ -440,13 +440,14 @@ Project started 2026-11-03.
   "XMI" reads a file back: Drillgram's own comes back equal (exported again it is the same file),
   another tool's (Enterprise Architect's XMI 2.1, MagicDraw/Cameo's and Papyrus's XMI 2.5) as far
   as Drillgram has the same, laid out as in the file when it has a layout (UMLDI, Enterprise
-  Architect's diagrams), and a dialog says what was read and what skipped ("1 diagram skipped:
-  timing not supported": another tool's timing diagram). The later slices go both ways too: an
-  OCL constraint (J113; another tool's OCL constraint of a box comes in as one), an interaction
-  overview's nodes as actions that call their interactions (J116), a ref that refers to the
-  interaction it names, what a timing diagram adds (J115, in Drillgram's extension). Agents:
-  `import_diagram` with `xmi`, answered with the report. Not yet: UMLDI written by the export;
-  another tool's timing diagram or interaction overview.
+  Architect's diagrams), and a dialog says what was read and what skipped ("1 InformationFlow
+  skipped: not supported"). The later slices go both ways too: an OCL constraint (J113; another
+  tool's OCL constraint of a box comes in as one), an interaction overview's nodes as actions that
+  call their interactions (J116), each interaction a node or a ref names written whole (#42), a
+  timing diagram as state invariants and time and duration constraints (J115, #42). Another
+  tool's timing diagram comes in as a timing diagram, its interaction overview as one with a
+  sequence diagram for each interaction it calls (#42). Agents: `import_diagram` with `xmi`,
+  answered with the report. Not yet: UMLDI written by the export.
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that

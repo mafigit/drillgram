@@ -59,7 +59,14 @@ async function leave() {
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
-      <DropdownMenuContent align="end" :side-offset="4" class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-56 rounded-lg p-1 text-sm shadow-md ring-1">
+      <!-- "Change password" keeps the cursor in its dialog: the closing menu would give it back to
+           its button a moment after the dialog's field took it. -->
+      <DropdownMenuContent
+        align="end"
+        :side-offset="4"
+        class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-56 rounded-lg p-1 text-sm shadow-md ring-1"
+        @close-auto-focus="(event: Event) => changing && event.preventDefault()"
+      >
         <DropdownMenuLabel class="flex flex-col px-2 py-1.5">
           <span class="font-medium">{{ user.name || user.email }}</span>
           <span v-if="user.name" class="text-muted-foreground text-xs">{{ user.email }}</span>

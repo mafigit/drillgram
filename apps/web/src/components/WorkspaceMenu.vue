@@ -137,7 +137,10 @@ function importFile() {
         align="start"
         :side-offset="4"
         class="bg-popover text-popover-foreground ring-foreground/10 z-50 max-h-[70vh] min-w-56 overflow-auto rounded-lg p-1 text-sm shadow-md ring-1"
+        @close-auto-focus="(event: Event) => asking !== undefined && event.preventDefault()"
       >
+        <!-- An entry that opens a dialog keeps the cursor there: the closing menu would give it
+             back to its button a moment after the dialog's field took it. -->
         <DropdownMenuRadioGroup :model-value="openId" @update:model-value="(id) => router.push(`/w/${id}`)">
           <DropdownMenuRadioItem
             v-for="known in workspaces"

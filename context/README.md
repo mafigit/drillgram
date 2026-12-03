@@ -340,8 +340,10 @@ Project started 2026-11-03.
   (2026-12-03, issue #42). A port is on every view its box is on: put on another view, a box
   brings its ports where they are on its border elsewhere; Delete on a port deletes it. The key,
   the SVG and the PNG show all of it. PlantUML writes a component diagram (ports in their boxes,
-  lollipops, `-0)-`); XMI writes a connector between ports, also of two boxes, as a UML connector
-  (a part's port with `partWithPort`) and keeps the new parts in Drillgram's extension; an XMI
+  lollipops, `-0)-`); XMI writes a connector between ports as a UML connector (a part's port with
+  `partWithPort`; between the ports of two boxes in a class of the file's own whose parts the two
+  are, and a part of no type typed by a class of its own that owns its ports, #43) and keeps the
+  new parts in Drillgram's extension; an XMI
   import puts ports back on their boxes. Agents do all of it (`add_port`, also on the opened box's
   frame, `uml` with `type`, `multiplicity`, `provided`, `required`, a connector's `kind`;
   `read_diagram` lists `on_frame`). Hints (#42) say when a port is on what owns no ports, an
@@ -457,6 +459,13 @@ Project started 2026-11-03.
   sequence diagram for each interaction it calls (#42). Agents: `import_diagram` with `xmi`,
   answered with the report. The export writes the view's layout too, as UMLDI (positions and
   sizes; no timing diagram), and Drillgram's own file comes back placed as it was drawn (#42).
+  Since #43 (2026-12-03): another tool's connector between ports of parts (`partWithPort`) comes
+  between ports on those parts, a sequence diagram whose ref refers to another interaction of the
+  file brings that one in too as a sequence diagram the ref opens, and a card comes as large as
+  the file has it (Drillgram's own and other tools', never smaller than its text). An independent
+  reader, Eclipse UML2 5.5.3 with OMG's UMLDI, DI and DC, reads every slice's file and finds it
+  valid (`deploy/xmi-check/check`; what it found and what it does not check in
+  [uml.md](../docs/agents/uml.md)).
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that

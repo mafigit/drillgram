@@ -446,8 +446,9 @@ does not own.
   guarded ones) is no hint, and a missing thing the editor makes later (an interaction a node
   opens into) is `info`.
 - A slice with a diagram of its own adds its rules as functions in `uml/hints.ts`, or in a file of
-  its own beside it (`profileHints.ts`; #42's `structureHints.ts`, `instanceHints.ts`,
-  `overviewHints.ts`, which name boxes and lines with `uml/hintParts.ts`), listed in
+  its own beside it (`profileHints.ts`, #42's `structureHints.ts`, `instanceHints.ts`,
+  `overviewHints.ts`, which all name boxes and lines with `uml/hintParts.ts`, never a copy of
+  their own), listed in
   `UML_RULES.rules`, with their tests in `uml/__tests__/hints.spec.ts` and a J87 test that shows one.
 
 ## A PlantUML writer for a new diagram

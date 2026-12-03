@@ -23,6 +23,10 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   (`start` in `internal/api/harness_test.go`) and talks to it as a browser would. No fake of the
   database. Run them with `bin/with-postgres go test ./...` from `apps/server`; the script
   starts a PostgreSQL that goes with the command.
+- **The tests share that PostgreSQL**, each in a database of its own, and the packages' tests
+  run side by side. What a test reads of the whole PostgreSQL (`pg_locks`, `pg_stat_activity`)
+  it narrows to its own database: a count of every advisory lock also counted the migration of
+  another package's test now and then, under load (2026-12-03).
 - **A migration is never changed once it is on `main`.** A change to the tables is a new file
   in `internal/store/migrations/`, the next number first. They run in the order of their names
   when the server starts, all in one transaction that holds the lock against a second server:

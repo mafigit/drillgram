@@ -33,9 +33,15 @@ What it is told at the start, and how to run it: [operations](../../context/oper
 - **The tests talk to the database as behind a pooler in transaction mode**
   (`default_query_exec_mode=exec`): no prepared statements, so a parameter's type is its Go
   type. JSON goes as a `string`; `[]byte` is `bytea`.
-- **The server does not read a log entry.** It keeps what the editor sends and gives it back in
-  order; what an entry means is `@drillgram/model`'s to say (`applyEvent`). The server's part is
-  who may append, and that nobody appends after an entry they have not seen (`after`, 409).
+- **The server does not read a log entry**, but for its id. It keeps what the editor sends and
+  gives it back in order; what an entry means is `@drillgram/model`'s to say (`applyEvent`). The
+  server's part is who may append, and that nobody appends after an entry they have not seen
+  (`after`, 409). The id tells entries sent again (a reload while they were on their way) from
+  new ones: the entries the log holds right after `after`, the same ids in the same order, are
+  taken as the first time and answered with the head right after them, not added twice.
+- **The log answers as the browser's database and a folder do** (`browserServer.ts`,
+  `folderServer.ts` in the web app): a change is a scenario in `internal/api/testdata/log.json`
+  first, which the web app's tests play on both.
 - **For somebody who is no member, a workspace is not there** (404, not 403). An admin of the
   server manages users, not other people's workspaces.
 - **A setting that cannot work stops the start** (`Config.Check`): a proxy header without the

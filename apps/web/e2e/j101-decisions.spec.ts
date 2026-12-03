@@ -187,8 +187,8 @@ test('J101 A decision is edited, undone and redone as any change, a deleted numb
   await editor.decision.getByRole('button', { name: 'Delete' }).click()
   await expect(editor.decisions).toHaveCount(2)
 
-  // All is there after a reload, once the server has it: a reload before then sends again
-  // what was on its way, and the server's 409 for what it has is in the console.
+  // All is there after a reload, once the server has it: a reload before then may send again
+  // more than the server holds, and its 409 is in the console (editor.waitUntilSaved).
   await editor.waitUntilSaved()
   await page.reload()
   await expect(editor.decisionBadge('Database')).toHaveText('2 decisions')

@@ -4,6 +4,7 @@ import { BOX_SHAPES, PSEUDOSTATE_KINDS, canHaveShape, elementHas, extendsMetacla
 import type { BoxShape, ElementKind, UmlStereotype } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import ColumnsField from './ColumnsField.vue'
 import MarkdownField from './MarkdownField.vue'
 import UmlRowsField from './UmlRowsField.vue'
@@ -152,7 +153,6 @@ function setTagValue(stereotype: string, tag: string, value: string) {
 }
 
 const title = computed(() => `${props.edit ? 'Edit' : 'New'} ${isNote.value ? 'sticky note' : KIND_LABEL[props.kind].toLowerCase()}`)
-const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
 
 // An OCL constraint (UML 10/15) is a note whose text is its OCL: typed here, and where it does not
 // parse said under the field as it is typed (design.md: what is wrong with a field stands at it).
@@ -182,12 +182,12 @@ const oclProblem = computed(() => (isConstraint.value && ocl.value ? constraintP
     </p>
     <!-- "Title", not "Name": iOS Safari offers a contact for any field called "Name", whatever its
          autocomplete says, and the name of a box is no person's. -->
-    <Input v-if="!isNote" v-model="name" v-focus aria-label="Title" placeholder="Title" autocomplete="off" class="h-9" :readonly="linked !== undefined" />
+    <Input v-if="!isNote" v-model="name" v-focus.select aria-label="Title" placeholder="Title" autocomplete="off" class="h-9" :readonly="linked !== undefined" />
     <template v-if="isConstraint">
       <!-- Enter makes a new line in OCL too; Ctrl or Cmd with Enter saves. -->
       <textarea
         v-model="uml.specification"
-        v-focus
+        v-focus.select
         aria-label="Constraint"
         placeholder="inv: self.age >= 0"
         rows="4"

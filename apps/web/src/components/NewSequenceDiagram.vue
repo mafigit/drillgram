@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { ChartNoAxesGanttIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 // "New sequence diagram" (J107): a name; its lifelines come as boxes are added to it. With the
@@ -30,7 +31,7 @@ function add() {
     </PopoverTrigger>
     <PopoverContent side="top" align="end" class="w-64">
       <form aria-label="New sequence diagram" class="flex flex-col gap-2.5" @submit.prevent="add">
-        <Input v-model="name" aria-label="Title" placeholder="Checkout, Sign in, …" autocomplete="off" class="h-9" autofocus />
+        <Input v-model="name" v-focus aria-label="Title" placeholder="Checkout, Sign in, …" autocomplete="off" class="h-9" />
         <p class="text-muted-foreground text-xs">A view of its own: each box added to it is a lifeline, the messages go between them.</p>
         <Button type="submit" size="sm" :disabled="name.trim() === ''">Add sequence diagram</Button>
       </form>

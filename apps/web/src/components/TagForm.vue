@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { XIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
+import { vFocus } from '@/lib/focus'
 
 // The tags of one box (J12), from "Tags" on its card: those it has, each to take off, and a tag
 // to give it by the names of its group and itself, offered from those there are and made when
@@ -24,8 +25,6 @@ const ready = computed(() => group.value.trim() !== '' && tag.value.trim() !== '
 function add() {
   if (ready.value) emit('add', group.value, tag.value)
 }
-
-const vFocus = { mounted: (el: HTMLElement) => el.focus() }
 </script>
 
 <template>

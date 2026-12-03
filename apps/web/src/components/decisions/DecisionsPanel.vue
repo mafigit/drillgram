@@ -5,6 +5,7 @@ import { DECISION_STATUSES, DECISION_STATUS_LABEL, adrName, nextDecisionNumber, 
 import type { Decision, DecisionStatus, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
 
@@ -170,7 +171,7 @@ const entry = 'hover:bg-accent flex w-full items-start gap-2 rounded-lg px-1.5 p
     <form v-if="editing" aria-label="Decision" class="flex flex-col gap-2" @submit.prevent="save">
       <label class="flex flex-col gap-1">
         <span class="text-muted-foreground text-xs font-medium">Title</span>
-        <Input v-model="title" aria-label="Title" placeholder="Use PostgreSQL for orders" autofocus />
+        <Input v-model="title" v-focus aria-label="Title" placeholder="Use PostgreSQL for orders" />
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-muted-foreground text-xs font-medium">Date</span>

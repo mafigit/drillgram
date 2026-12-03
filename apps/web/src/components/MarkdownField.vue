@@ -13,6 +13,7 @@ import {
   StrikethroughIcon,
   TextQuoteIcon,
 } from '@lucide/vue'
+import { vFocus } from '@/lib/focus'
 
 // A field for Markdown: a plain text field with a row of buttons for the marks one does not want
 // to type (bold, lists, a link). The buttons are GitHub's markdown-toolbar-element: they put the
@@ -61,8 +62,6 @@ function onKeydown(event: KeyboardEvent) {
 function onFocusOut(event: FocusEvent) {
   if (!root.value?.contains(event.relatedTarget as Node | null)) emit('leave')
 }
-
-const vFocus = { mounted: (el: HTMLTextAreaElement, binding: { value?: boolean }) => binding.value && el.focus() }
 </script>
 
 <template>

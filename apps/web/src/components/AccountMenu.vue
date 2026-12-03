@@ -6,6 +6,7 @@ import { DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuP
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import { useBusy } from '../composables/useBusy'
 import { showError } from '../composables/useErrors'
 import { useSession } from '../composables/useSession'
@@ -89,7 +90,7 @@ async function leave() {
         </DialogHeader>
         <label class="flex flex-col gap-1.5 text-sm font-medium">
           Current password
-          <Input v-model="current" type="password" autocomplete="current-password" required autofocus class="h-9" />
+          <Input v-model="current" v-focus type="password" autocomplete="current-password" required class="h-9" />
         </label>
         <label class="flex flex-col gap-1.5 text-sm font-medium">
           New password

@@ -8,6 +8,7 @@ import { LINE_COLOURS, LINE_STYLES } from '@drillgram/model'
 import type { Point } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import { CARD, elbow } from './geometry'
 import type { Box } from './geometry'
 import { labelSize } from './labelSize'
@@ -102,8 +103,6 @@ const hintAt = computed(() => {
   return { x: line.value.labelX - room, y: line.value.labelY }
 })
 
-const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) }
-
 // The form for the label is drawn on the canvas, by the line. Where the diagram is shown small
 // (a big one on a phone) it keeps its own size, and it stays on the screen: what is typed is as
 // big as on any form, and the form is never half outside.
@@ -191,14 +190,14 @@ const formStyle = computed(() => {
         <!-- A transition of a state machine (J105) says its trigger, guard and effect, each in a
              field of its own: its line says them as UML writes them. -->
         <template v-if="actions.labelKind.value === 'Transition'">
-          <Input v-model="actions.newEnds.value.trigger" v-focus aria-label="Trigger" placeholder="Trigger, e.g. tick" title="The event that fires it" class="h-8 w-28 grow" />
+          <Input v-model="actions.newEnds.value.trigger" v-focus.select aria-label="Trigger" placeholder="Trigger, e.g. tick" title="The event that fires it" class="h-8 w-28 grow" />
           <Input v-model="actions.newEnds.value.guard" aria-label="Guard" placeholder="[Guard]" title="What must hold for it to fire" class="h-8 w-28 grow" />
           <Input v-model="actions.newEnds.value.effect" aria-label="Effect" placeholder="/ Effect" title="What it does when it fires" class="h-8 w-28 grow" />
         </template>
         <template v-else>
         <Input
           v-model="actions.newLabel.value"
-          v-focus
+          v-focus.select
           aria-label="Relationship label"
           placeholder="What for? e.g. Sends orders to"
           class="h-8 w-56 grow"

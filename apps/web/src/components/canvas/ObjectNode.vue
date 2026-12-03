@@ -7,6 +7,7 @@ import { BracesIcon, ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlu
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
+import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
 import { iconUrl, useTechIcons } from '../../composables/useTechIcons'
@@ -219,7 +220,6 @@ const moreActions = computed(() => [
 
 // Renaming: double-click the card and type. Enter or leaving the field saves, Escape does not.
 const newName = ref<string>()
-const vFocus = { mounted: (el: HTMLInputElement) => el.select() }
 
 function commitName() {
   const name = newName.value
@@ -432,7 +432,7 @@ function commitText() {
         <input
           v-if="newName !== undefined"
           v-model="newName"
-          v-focus
+          v-focus.select
           aria-label="Title"
           autocomplete="off"
           class="nodrag nopan bg-background w-full rounded-sm border px-1 text-center text-[15px] font-semibold outline-none"

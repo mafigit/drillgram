@@ -1,6 +1,6 @@
 import { describe, expect, it, afterEach } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineComponent, h, withDirectives } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
@@ -45,7 +45,7 @@ describe('the fields of the app', () => {
   // did so after the next field had it, and what was typed there went into the first one: the
   // password in front of the address (J57), the context in front of the title (J101), 2026-12-03.
   it('take the cursor with v-focus, never with the attribute autofocus', () => {
-    const src = fileURLToPath(new URL('../..', import.meta.url))
+    const src = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
     const files = (readdirSync(src, { recursive: true }) as string[]).filter((file) => file.endsWith('.vue'))
     const asking = files.flatMap((file) =>
       [...readFileSync(join(src, file), 'utf8').matchAll(/<(?:Input|input|textarea|select)\b[^>]*?\sautofocus\b/g)].map(() => relative(src, join(src, file))),

@@ -167,8 +167,11 @@ func (s *Store) Log(ctx context.Context, workspaceID string, after int64) (head 
 	return head, entries, err
 }
 
-// Append adds entries to a workspace's log, after the entry numbered after: ErrStale with the
-// log's head when the log has newer entries than that. It gives the new head.
+// Append adds entries to a workspace's log, after the entry numbered after. It gives the new
+// head. When the log has newer entries than that, it gives ErrStale with the log's head, unless
+// the entries are ones it holds already right after after: sent again, because the answer to
+// them got lost (a reload). Those it takes without adding them twice, and gives the head right
+// after them, as the first time: the sender then learns of what came since, as ever.
 func (s *Store) Append(ctx context.Context, workspaceID, userID string, after int64, entries []json.RawMessage) (int64, error) {
 	var head int64
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -178,7 +181,15 @@ func (s *Store) Append(ctx context.Context, workspaceID, userID string, after in
 			if err := tx.QueryRow(ctx, "SELECT head FROM workspaces WHERE id = $1", workspaceID).Scan(&head); err != nil {
 				return notFound(err)
 			}
-			return ErrStale
+			again, err := heldAfter(ctx, tx, workspaceID, after, entries)
+			if err != nil {
+				return err
+			}
+			if !again {
+				return ErrStale
+			}
+			head = after + int64(len(entries))
+			return nil
 		}
 		if err != nil {
 			return err
@@ -192,6 +203,29 @@ func (s *Store) Append(ctx context.Context, workspaceID, userID string, after in
 		return tx.SendBatch(ctx, batch).Close()
 	})
 	return head, err
+}
+
+// heldAfter says whether the log holds the entries right after the entry numbered after, in
+// that order, by their ids: the one thing of an entry the server reads. An entry without an id
+// is never one sent again; nobody can tell it is the same.
+func heldAfter(ctx context.Context, tx pgx.Tx, workspaceID string, after int64, entries []json.RawMessage) (bool, error) {
+	rows, err := tx.Query(ctx, "SELECT CASE WHEN jsonb_typeof(entry->'id') = 'string' THEN entry->>'id' END FROM workspace_log WHERE workspace_id = $1 AND seq > $2 AND seq <= $3 ORDER BY seq", workspaceID, after, after+int64(len(entries)))
+	if err != nil {
+		return false, err
+	}
+	held, err := pgx.CollectRows(rows, pgx.RowTo[*string])
+	if err != nil || len(held) != len(entries) {
+		return false, err
+	}
+	for i, entry := range entries {
+		var sent struct {
+			ID *string `json:"id"`
+		}
+		if json.Unmarshal(entry, &sent) != nil || sent.ID == nil || held[i] == nil || *held[i] != *sent.ID {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // ClearLog deletes every entry of a workspace's log and puts one in their place that says so.

@@ -280,6 +280,8 @@ func (s *server) appendLog(c fiber.Ctx) error {
 			return refuse(fiber.StatusBadRequest, "An entry is a JSON object.")
 		}
 	}
+	// Entries the log holds already right after `after` are taken as sent again, and answered
+	// as the first time (testdata/log.json): a reload does not turn its own save into a 409.
 	head, err := s.store.Append(c.Context(), workspace.ID, asking.user.ID, *sent.After, sent.Entries)
 	if errors.Is(err, store.ErrStale) {
 		// The sender reads what it missed (GET …/log?after=) and decides what to do with its own.

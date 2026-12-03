@@ -37,6 +37,21 @@ const NO_NAME: Answer = { status: 400, data: { error: 'A workspace has a name of
 
 const view = (kept: Kept) => ({ id: kept.id, name: kept.name, role: 'owner', head: kept.head })
 
+const idOf = (entry: unknown) => {
+  const id = typeof entry === 'object' && entry !== null ? (entry as { id?: unknown }).id : undefined
+  return typeof id === 'string' ? id : undefined
+}
+
+/**
+ * Entries sent again, because the answer to them got lost (a reload): `held` are the ids of
+ * the log's entries right after the one the sender named, in order, and the entries are those,
+ * by their ids. An entry without one is never sent again: nobody can tell it is the same.
+ * The server says the same (internal/store/workspaces.go).
+ */
+export function sentAgain(held: readonly (string | undefined)[], entries: readonly unknown[]): boolean {
+  return held.length === entries.length && entries.every((entry, at) => idOf(entry) !== undefined && idOf(entry) === held[at])
+}
+
 function got<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result)
@@ -158,9 +173,16 @@ export function browserServer(
 
   async function append(id: string, body: unknown): Promise<Answer> {
     const { after, entries } = body as { after: number; entries: unknown[] }
-    const answer = await withWorkspace('readwrite', id, (workspace, workspaces, log) => {
-      // The sender reads what it missed and decides what to do with its own.
-      if (workspace.head !== after) return { status: 409, data: { error: 'The log has entries you have not seen.', head: workspace.head } }
+    const answer = await withWorkspace('readwrite', id, async (workspace, workspaces, log) => {
+      if (workspace.head !== after) {
+        // Sent again: taken, and answered as the first time. The sender learns of what came since as ever.
+        const next = (await got(log.getAll(entriesAfter(id, after), entries.length))) as { seq: number; entry: unknown }[]
+        if (sentAgain(next.map(({ seq, entry }, at) => (seq === after + 1 + at ? idOf(entry) : undefined)), entries)) {
+          return { status: 200, data: { head: after + entries.length } }
+        }
+        // The sender reads what it missed and decides what to do with its own.
+        return { status: 409, data: { error: 'The log has entries you have not seen.', head: workspace.head } }
+      }
       entries.forEach((entry, i) => log.add({ workspace: id, seq: after + i + 1, entry }))
       const head = after + entries.length
       workspaces.put({ ...workspace, head })

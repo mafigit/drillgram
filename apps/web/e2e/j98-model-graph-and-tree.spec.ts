@@ -188,3 +188,37 @@ test('J98 The buttons beside the zoom keep clear of the toolbar and of each othe
   // Nor does the key in the other corner, which lists more now (J92).
   expect(await editor.outOfSight(await editor.key.getByRole('listitem').all(), { toolbar })).toEqual([])
 })
+
+test('J98 A selected card\'s main actions stand in a bar of their own, at full size however far out the diagram is', async ({ page, editor }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Load an example' }).click()
+  await editor.element('Web Shop').click()
+  const toolbar = page.getByRole('toolbar', { name: 'Selected card' })
+  // Clear of the toolbar, the buttons beside the zoom, the title, and the cards the fit placed.
+  await expect(toolbar).toBeVisible()
+  const over = { tools: page.getByRole('toolbar', { name: 'Diagram tools' }), zoom: page.getByRole('button', { name: 'Zoom out' }), title: page.getByRole('heading', { level: 2 }) }
+  expect(await editor.outOfSight([toolbar], over)).toEqual([])
+  expect(await editor.outOfSight(await editor.cards.all(), { bar: toolbar })).toEqual([])
+  for (const name of ['Open', 'Edit', 'Icons', 'Connect to…']) {
+    const button = toolbar.getByRole('button', { name, exact: true })
+    await expect(button, name).toBeVisible()
+    expect((await button.boundingBox())!.height, name).toBeGreaterThanOrEqual(24)
+  }
+  await toolbar.getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(page.getByRole('form', { name: 'Edit software system' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await toolbar.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(editor.title).toHaveText('Web Shop')
+  // Near, the card's own buttons are big enough: no bar.
+  await editor.backTo('Overview')
+  await editor.element('Web Shop').click()
+  await expect(toolbar).toBeVisible()
+  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  while ((await zoom()) < 0.75) await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(toolbar).toBeHidden()
+  await editor.fitToScreen()
+  // A person opens nothing (J3): no Open for it.
+  await editor.element('Customer').click()
+  await expect(toolbar.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+  await expect(toolbar.getByRole('button', { name: 'Open', exact: true })).toHaveCount(0)
+})

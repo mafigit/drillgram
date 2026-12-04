@@ -2796,6 +2796,9 @@ Test: `apps/web/e2e/j98-model-graph-and-tree.spec.ts`
 3. Lock the workspace. Press "Model tree"; filter for "postgres", clear the filter, press
    "Database". Open the graph.
 4. Export for the viewer and open the graph and the tree there.
+5. In a fresh app: load the example and select "Web Shop"; press "Edit" in the bar over it,
+   Escape, then "Open". Back on the Overview select "Web Shop", zoom in to 0.75, fit, select
+   "Customer".
 
 Expected: two other views of the model, as the book's chapter 12 says (alternative
 visualisations): read-only, also when the workspace is locked and in the viewer (J80). "Model
@@ -2820,6 +2823,13 @@ A press on a line opens its diagram with the box selected. An agent reads the gr
 Their buttons stand with the matrix, the tags and the decisions in a bar of their own above the
 zoom, on a desktop and a tablet alike: with a card selected, none of them and none of the
 zoom's lies under the toolbar of the canvas or under another (on a phone: J65).
+
+Zoomed far out (below 0.7) a selected card's main actions stand in a bar of their own over it,
+at full size whatever the zoom (the card's own buttons shrink with it below 24 px, WCAG 2.5.8):
+"Open" (not for a person, which opens nothing), "Edit", "Icons" and "Connect to…". It follows
+the card as the view moves, goes under it where there is no room above, and keeps clear of the
+toolbar, the buttons beside the zoom and the title. Nearer, the card's own buttons are big
+enough and there is no bar.
 
 ## J99 A landscape gathered from the workspaces of its teams
 

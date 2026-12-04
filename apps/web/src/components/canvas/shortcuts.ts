@@ -1,5 +1,5 @@
 /** Ctrl on most keyboards, the command key on a Mac. */
-const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
+export const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 
 /**
  * What the keyboard and the mouse do on the canvas, for the legend. The keys themselves are

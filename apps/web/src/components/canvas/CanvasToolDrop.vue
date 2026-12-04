@@ -43,11 +43,12 @@ const ghost = computed(() => {
   z-index: 60;
   pointer-events: none;
   border: 2px dashed var(--primary);
-  border-radius: 12px;
+  /* As a card is rounded; a note, nearly square, on the smallest step of the scale (DESIGN.md). */
+  border-radius: var(--radius-xl);
   background: color-mix(in oklab, var(--primary) 8%, transparent);
 }
 .tool-drag-ghost.is-note {
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: color-mix(in oklab, var(--note) 70%, transparent);
 }
 </style>

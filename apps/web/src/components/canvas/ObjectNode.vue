@@ -490,7 +490,7 @@ function commitText() {
           label="Description"
           placeholder="Markdown works."
           autofocus
-          class="nodrag nopan nowheel absolute top-0 left-1/2 z-10 text-[13px] leading-snug shadow-lg"
+          class="nodrag nopan nowheel absolute top-0 left-1/2 z-10 text-xs leading-snug shadow-lg"
           :style="textFieldStyle"
           @save="commitText"
           @leave="commitText"
@@ -793,7 +793,7 @@ function commitText() {
   width: 10px;
   height: 10px;
   border: 1.5px solid var(--primary);
-  border-radius: 2px;
+  border-radius: 9999px;
   background: var(--background);
 }
 

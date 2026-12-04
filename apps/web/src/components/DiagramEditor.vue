@@ -261,6 +261,7 @@ import { startToolDrag } from '../composables/useToolDrag'
 import type { DragTool } from '../composables/useToolDrag'
 import { useTouch } from '../composables/useTouch'
 import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES } from './canvas/kinds'
+import { MOD } from './canvas/shortcuts'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
 import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
@@ -4164,7 +4165,7 @@ const activityKey = computed(() => {
           variant="ghost"
           size="icon"
           aria-label="Undo"
-          title="Undo (Ctrl+Z)"
+          :title="`Undo (${MOD}+Z)`"
           :disabled="locked || !store.canUndo.value"
           @click="undo"
         >
@@ -4174,7 +4175,7 @@ const activityKey = computed(() => {
           variant="ghost"
           size="icon"
           aria-label="Redo"
-          title="Redo (Ctrl+Shift+Z)"
+          :title="`Redo (${MOD}+Shift+Z)`"
           :disabled="locked || !store.canRedo.value"
           @click="redo"
         >

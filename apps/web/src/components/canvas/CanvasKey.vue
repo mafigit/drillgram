@@ -273,7 +273,7 @@ function cancel() {
             <!-- A perspective (J12): its name, each tag's badge, and the cards that fade for having none. -->
             <span v-else-if="entry.sign.type === 'linked'" class="text-[10px] italic">from</span>
             <!-- The badge of decisions (J101) on a card: architecture decisions about its box. -->
-            <span v-else-if="entry.sign.type === 'decisions'" class="decision-key flex h-4 items-center gap-0.5 rounded-full px-1 text-[9px] font-medium">
+            <span v-else-if="entry.sign.type === 'decisions'" class="decision-key flex h-4 items-center gap-0.5 rounded-full px-1 text-[10px] font-medium">
               <ScrollTextIcon class="size-2.5" aria-hidden="true" />2
             </span>
             <TagsIcon v-else-if="entry.sign.type === 'perspective'" class="size-3.5" aria-hidden="true" />

@@ -378,7 +378,8 @@ describe('XMI of any diagram read back', () => {
   it('gives back any diagram it wrote, whatever it holds, and its boxes where they were drawn', () => {
     fc.assert(
       fc.property(diagram, (d) => {
-        const text = xmiFormat.serialize(structuredClone(d))
+        // No copy (#44): the writer changes nothing it is given (each diagram of a run frozen, 2026-12-04).
+        const text = xmiFormat.serialize(d)
         // The layout is no part of the diagram read back (#42): the places beside it say it.
         const { layout, ...bare } = d
         // Read once: `xmiFormat.parse` is this reading's diagram, and a second reading of every

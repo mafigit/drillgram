@@ -454,11 +454,11 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   (`xmiReadEntry.ts`), apart from the model's index (J72): importing it puts it in place for
   `xmiFormat.parse`; the report is light (`uml/xmiReport.ts`).
 - **Well-formed XML:** the parser (fast-xml-parser) takes what is none (an unclosed tag, an
-  attribute twice), so `parseXml` (`uml/xmiDom.ts`) has its validator check every text first, but
-  the text the writer gave last, character for character (`uml/xmiWritten.ts`, #44): the writer
-  escapes what it writes, the structural check of the tests holds it to that (`xmiProblems`), and
-  the check was about a fifth of reading such a file back. A round trip in a test reads it so;
-  the editor reads in its worker, where nothing was written, and checks.
+  attribute twice), so `parseXml` (`uml/xmiDom.ts`) has its validator check every text first,
+  the one the writer has just given too. The check is about a fifth of reading such a file back;
+  leaving it out for the writer's own text (#44) was turned down: that is the app's code shaped
+  for a test's speed, and it would keep the last export in memory. A slow round trip in a test
+  saves elsewhere (verification.md).
 - **An interaction** (`interaction: true`, which the editor asks when a sequence diagram is open,
   and without being asked from a file that holds nothing else, #42, which then comes in as a
   sequence diagram of its own, or a timing diagram, below): the file's first that no interaction

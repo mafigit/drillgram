@@ -146,15 +146,6 @@ describe('XMI read back', () => {
     expect(() => xmiFormat.parse('not xml at all <')).toThrow(DiagramFormatError)
     expect(() => xmiFormat.parse('<a><b/></a>')).toThrow(/no UML model/)
   })
-
-  it('says so of a file it wrote itself once that is changed after, as of any other (#44)', () => {
-    // The text it has just written is not checked again; the same with a tag cut off is no XML.
-    const text = xmiFormat.serialize(SHOP)
-    expect(readXmiDiagram(text).diagram).toEqual(SHOP)
-    const cut = text.replace('</xmi:XMI>', '')
-    expect(() => readXmiDiagram(cut)).toThrow(/This is no XML/)
-    expect(() => readXmiDiagram(text.replace('<uml:Model ', '<uml:Model name="x" '))).toThrow(/This is no XML/)
-  })
 })
 
 runDiagramFormatContract(xmiFormat)

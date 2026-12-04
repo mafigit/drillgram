@@ -1,6 +1,5 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { DiagramFormatError } from '../diagram/model'
-import { isWrittenXmi } from './xmiWritten'
 
 // An XMI file as a tree of elements, for the import (#37): whatever the namespaces of XMI and UML
 // are (XMI 2.1's `http://schema.omg.org/spec/XMI/2.1`, 2.5's `http://www.omg.org/spec/XMI/20131001`,
@@ -83,13 +82,9 @@ function build(raw: Raw, scope: Record<string, string>, xmi: XmiNamespaces, pare
   return element
 }
 
-/**
- * Reads XML into its tree; throws `DiagramFormatError` with the line when it is no well-formed XML.
- * The parser takes what is not (an unclosed tag, an attribute twice), so the validator checks every
- * text first, but the one the writer has just given (#44, `isWrittenXmi`).
- */
+/** Reads XML into its tree; throws `DiagramFormatError` with the line when it is no well-formed XML. */
 export function parseXml(text: string): XmiElement {
-  const checked = isWrittenXmi(text) || XMLValidator.validate(text)
+  const checked = XMLValidator.validate(text)
   if (checked !== true) throw new DiagramFormatError(`This is no XML: ${checked.err.msg}`, checked.err.line)
   const parser = new XMLParser({
     preserveOrder: true,

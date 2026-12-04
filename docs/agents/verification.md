@@ -32,9 +32,9 @@ A change is done when there is evidence it works, not when the code is written.
   (`vitest run <file> --reporter=verbose`). Over it, take out repeated work first (a file parsed
   or written twice, a needless `structuredClone`, a generator that makes huge inputs) and
   profile the code under test; lower `numRuns` last, saying why. Twice an XMI round trip ran
-  over on CI (#42) or close to it (#43); then (#44) its profile showed the check of well-formed
-  XML of the text just written and a copy of each diagram the writer does not change: out, its
-  CPU time went from 1.15 s to 0.88 s at the same `numRuns`.
+  over on CI (#42) or close to it (#43); then (#44) its profile showed a copy of each diagram
+  the writer does not change, which went. Never save time in the app's code for a test: reading
+  checks every text for well-formed XML, the one just written too.
 
 ## Saved workspaces
 

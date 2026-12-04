@@ -3027,6 +3027,8 @@ const notationHints = computed(() => {
   const ignored = new Set(workspace.value.hints?.ignored ?? [])
   return hintsFound.value.filter((hint) => on.has(hint.ruleSet) && !ignored.has(hintKey(hint)))
 })
+/** The widest the count says, up to 999 hints: its button is as wide as these, whatever it says. */
+const HINT_COUNT_WIDEST = ['Hints off', 'No hints', '888 hints']
 const hintCount = computed(() => {
   if (hintRuleSets.value.every((set) => !set.on)) return 'Hints off'
   const n = notationHints.value.length
@@ -4093,7 +4095,13 @@ const activityKey = computed(() => {
           @click="openHints()"
         >
           <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
-          <span>{{ hintCount }}</span>
+          <!-- As wide as its widest words, whatever it says: the buttons beside it stay where they
+               are when the count comes in, a moment after a change (a press meant for History
+               landed on Redo; #45). -->
+          <span class="grid text-left">
+            <span v-for="widest in HINT_COUNT_WIDEST" :key="widest" class="invisible col-start-1 row-start-1">{{ widest }}</span>
+            <span class="col-start-1 row-start-1">{{ hintCount }}</span>
+          </span>
         </Button>
         <AgentConnectionDialog v-if="AgentConnectionDialog" :run-tool="onAgentTool" />
       </template>
@@ -4406,7 +4414,11 @@ const activityKey = computed(() => {
               @click="openHints()"
             >
               <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
-              <span v-if="notationHints.length > 0">{{ notationHints.length }}</span>
+              <!-- Room for two digits, kept with none: the controls beside it stay where they are. -->
+              <span class="grid text-left tabular-nums">
+                <span class="invisible col-start-1 row-start-1">88</span>
+                <span class="col-start-1 row-start-1">{{ notationHints.length || '' }}</span>
+              </span>
             </Button>
             <!-- Tags and perspectives (J12): the reader's settings, so also when locked and in the viewer. -->
             <Button

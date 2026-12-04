@@ -16,9 +16,11 @@ Owner's rules for how the app behaves. They hold for every feature.
   part of the page that will change.
 - A result moves into place; it does not jump. Cards glide to new places, after
   "Arrange" and after a step in the history (undo, redo, the timeline).
-- A control whose words change by themselves (a count that comes in a moment after a change) is
-  as wide as its widest words from the start: else the buttons beside it move, and a press meant
-  for one lands on its neighbour (History pressed, Redo hit; J87, #45).
+- A control whose words change by themselves (a count that comes in a moment after a change)
+  keeps its width: never narrower than what it says first, or a number on its icon that takes no
+  room. Else the buttons beside it move, and a press meant for one lands on its neighbour
+  (History pressed, Redo hit; J87, #45). Reserve no more than that: the header has no room to
+  spare (J3's breadcrumb, J65's key).
 - When the work fails or its answer no longer fits, say so in words. A press never ends in
   nothing.
 - A field that should take the cursor takes it with `v-focus` (`src/lib/focus.ts`) the moment

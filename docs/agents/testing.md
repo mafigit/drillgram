@@ -75,10 +75,10 @@ Every change is test-driven. No production code without a failing test that dema
   give it and the browsers, and journeys fail now and then (measured 2026-12-03: 0 of 144 at a
   load of 15, 7 of 144 at 24).
 - The app's service worker is blocked in the journeys (`serviceWorkers: 'block'` in
-  `playwright.config.ts`), but in those about it (J6, J62, J72, `pwa-offline`), which say
-  `test.use({ serviceWorkers: 'allow' })`. Its precache of some 60 files took 12 s once on a
-  busy machine, and a reload in it waited for the page's own files until the page stayed white
-  (J7, #45). The app also starts it only after the page has loaded (`lib/afterFirstLoad.ts`).
+  `playwright.config.ts`), but in those about it (J6, J62, J72, `pwa-offline`, `pwa-update`),
+  which say `test.use({ serviceWorkers: 'allow' })`. Its precache of some 60 files took 12 s once
+  on a busy machine, and a reload in it waited for the page's own files until the page stayed
+  white (J7, #45). The app also starts it only after the page has loaded (`lib/afterFirstLoad.ts`).
 - A browser notes a refused request in its console ("401", "409"). A journey that makes the
   server refuse something on purpose takes that note out of `consoleErrors` by its status, and
   nothing else.

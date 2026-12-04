@@ -976,7 +976,7 @@
   --xy-minimap-node-background-color: color-mix(in oklch, var(--muted-foreground) 40%, var(--popover));
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   box-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.2);
 }
 
@@ -1018,7 +1018,7 @@
   width: 22px;
   height: 22px;
   place-items: center;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   color: var(--muted-foreground);
   cursor: pointer;
 }
@@ -1197,9 +1197,9 @@
   color: var(--line-blue);
 }
 
-/* The sections of a decision: Markdown as on a card, at the panel's size. */
+/* The sections of a decision: Markdown as on a card, at the panel's size (Body). */
 .decision-text {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.45;
 }
 

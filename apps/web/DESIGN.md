@@ -216,6 +216,13 @@ technical: kind tags ("Container: Vue 3"), code text, counts.
 - **Card Text** (400, 11px, 1.375): a card's description, in Pencil Grey.
 - **Kind Tag** (400, 10px, mono): the kind and technology under a card, badges, counts.
 
+**On the canvas, sizes are the diagram's, not the screen's** (they shrink with the zoom), and two
+families keep their own steps outside the ramp: Markdown on a card and a sticky note (headings
+14, 13 and 12px over Card Text, a note's text 13px), and a card's name when zoomed out below 0.7
+(22px of the diagram, about 11 to 15px on the screen, its description hidden). The shapes of a
+notation keep that notation's corners (a UML classifier, port, fragment or timing band 2 to 4px,
+a table's key 8.5px): they are drawn as UML and C4 draw them, not as the app's chrome.
+
 ### Named Rules
 **The No Display Rule.** There is no display size. The diagram is the hero; the chrome tops
 out at 16px.

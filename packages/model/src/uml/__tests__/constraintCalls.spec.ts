@@ -258,16 +258,14 @@ describe('the calls of a sequence diagram, in order', () => {
     ])
   })
 
-  it('leave unknown after an interaction use what the interaction it refers to changes', () => {
-    let ws = calls(bank(), [{ kind: 'sync', text: 'withdraw(10)' }], 'Fee')
-    const fee = ws.views.at(-1)!.interaction!
-    ws = calls(ws, [{ kind: 'sync', text: 'withdraw(30)' }, { kind: 'sync', text: 'withdraw(10)' }])
+  it('leave unknown after an interaction use that names no interaction of the workspace what its lifelines are (one that does is walked into: constraintCarried.spec.ts)', () => {
+    let ws = calls(bank(), [{ kind: 'sync', text: 'withdraw(30)' }, { kind: 'sync', text: 'withdraw(10)' }])
     // A ref around no message comes last: put it between the two calls.
-    ws = fragment(ws, 'ref', [], { text: 'Fee', interaction: fee })
+    ws = fragment(ws, 'ref', [], { text: 'Fee' })
     const id = ws.views.at(-1)!.interaction!
     const [first, second, use] = ws.interactions![id]!.fragments
     ws = { ...ws, interactions: { ...ws.interactions, [id]: { ...ws.interactions![id]!, fragments: [first!, use!, second!] } } }
-    expect(said(ws).filter((line) => !line.includes('postcondition'))).toContain(preUndecided('withdraw(10)', 'balance after ref Fee is not known: what an interaction use does is not followed into'))
+    expect(said(ws).filter((line) => !line.includes('postcondition'))).toContain(preUndecided('withdraw(10)', 'balance after ref Fee is not known: it names no interaction of the workspace'))
   })
 
   it('give each precondition at call k what a fold of the earlier amounts says (property)', () => {

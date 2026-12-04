@@ -1,4 +1,4 @@
-import type { Model } from '../diagram/workspace'
+import type { Model, ModelObject } from '../diagram/workspace'
 import { isClassifier } from './model'
 import type { UmlAttribute } from './model'
 import { isInstance, slotValue } from './instance'
@@ -56,20 +56,45 @@ export interface InstanceSpecificationOf {
  * not a loop). Empty for what is no box.
  */
 export function classifierAttributes(model: Pick<Model, 'objects' | 'connections'>, classifierId: string): UmlAttribute[] {
+  return generalizationChain(model, classifierId).flatMap((box) => box.uml?.attributes ?? [])
+}
+
+/**
+ * The operations a message to a lifeline may call, by name (J107): an object's (an instance
+ * specification's) are those of its class, a box of a classifier name; any other box's are its
+ * own. Each with those of the classifiers it specializes, nearest first, each name once. The
+ * editor's message form offers these, and an agent's message is held to them.
+ */
+export function callableOperations(model: Pick<Model, 'objects' | 'connections'>, boxId: string): string[] {
+  const box = model.objects.find((o) => o.id === boxId)
+  if (!box?.uml) return []
+  const name = box.uml.classifier
+  const holder = !isInstance(box.uml.metaclass) ? box : name === undefined ? undefined : model.objects.find((o) => o.name === name && isClassifier(o.uml?.metaclass))
+  if (!holder) return []
+  return [...new Set(generalizationChain(model, holder.id).flatMap((one) => (one.uml?.operations ?? []).map((operation) => operation.name)))]
+}
+
+/**
+ * A box and the boxes it specializes by Generalization, however far up, nearest first, each once (a
+ * cycle of generalizations is a hint, not a loop): where its attributes, its operations and OCL's
+ * kinds of an object are looked up.
+ */
+export function generalizationChain(model: Pick<Model, 'objects' | 'connections'>, id: string): ModelObject[] {
   const seen = new Set<string>()
-  const attributes: UmlAttribute[] = []
-  let level = [classifierId]
+  const chain: ModelObject[] = []
+  let level = [id]
   while (level.length > 0) {
     const next: string[] = []
-    for (const id of level) {
-      if (seen.has(id)) continue
-      seen.add(id)
-      attributes.push(...(model.objects.find((o) => o.id === id)?.uml?.attributes ?? []))
-      next.push(...model.connections.filter((c) => c.from === id && c.uml?.metaclass === 'Generalization').map((c) => c.to))
+    for (const at of level) {
+      if (seen.has(at)) continue
+      seen.add(at)
+      const box = model.objects.find((o) => o.id === at)
+      if (box) chain.push(box)
+      next.push(...model.connections.filter((c) => c.from === at && c.uml?.metaclass === 'Generalization').map((c) => c.to))
     }
     level = next
   }
-  return attributes
+  return chain
 }
 
 /** The objects of a model, in its order, each with its class, its slots read as their attributes' types, and its links. */

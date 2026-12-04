@@ -56,9 +56,7 @@ test('J100 Containers from a Docker Compose file, and what differs between the f
   await expect(editor.element('shop')).toBeVisible()
 
   // A file that is no Compose file is refused at its line, and nothing is added.
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Docker Compose' }).click()
-  await page.getByRole('textbox', { name: 'Docker Compose', exact: true }).fill('services:\n  web:\n    depends_on: [db]\n')
+  await (await editor.openImport('Docker Compose')).fill('services:\n  web:\n    depends_on: [db]\n')
   await page.getByRole('button', { name: 'Import diagram' }).click()
   await expect(page.getByRole('dialog')).toContainText('Line 2: The service web depends on db, which the file does not have')
   await page.keyboard.press('Escape')

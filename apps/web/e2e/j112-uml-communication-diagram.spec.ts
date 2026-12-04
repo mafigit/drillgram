@@ -80,5 +80,14 @@ test('J112 The interaction of a sequence diagram drawn as a communication diagra
   expect(plantuml).toContain('title sd Checkout links')
   expect(plantuml).toContain('actor Customer')
   expect(plantuml).toContain('Customer -- Shop : 1: placeOrder() → / 1.1: confirmed ← / 1.2: refused ← / 2: track() →')
+  // Mermaid and D2 draw it as a graph, not a sequence diagram (#43): a line each way the link
+  // carries messages, its arrow at the receiver, a message a row.
+  const mermaid = await readFile(await (await editor.exportAs('Mermaid')).path(), 'utf8')
+  expect(mermaid.startsWith('flowchart LR\n')).toBe(true)
+  expect(mermaid).toMatch(/ {2}Customer\w* -->\|"1: placeOrder\(\)<br>2: track\(\)"\| Shop\w*\n/)
+  expect(mermaid).toMatch(/ {2}Shop\w* -->\|"1\.1: confirmed<br>1\.2: refused"\| Customer\w*\n/)
+  const d2 = await readFile(await (await editor.exportAs('D2')).path(), 'utf8')
+  expect(d2).toMatch(/"Customer\w*" -> "Shop\w*": "1: placeOrder\(\)\\n2: track\(\)"\n/)
+  expect(d2).toMatch(/"Shop\w*" -> "Customer\w*": "1\.1: confirmed\\n1\.2: refused"\n/)
   expect(consoleErrors).toEqual([])
 })

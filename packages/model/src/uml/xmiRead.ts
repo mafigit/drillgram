@@ -160,6 +160,9 @@ function umlOf(element: XmiElement, metaclass: string, tree: XmiTree, boxes: Rea
     ...parts.filter((part) => part.local === 'slot').map((part) => defined({ feature: part.attributes.feature ?? '', value: part.attributes.value })),
   ]
   const typed = metaclass === 'Port' || metaclass === 'Property'
+  // A part of no type with ports is typed by a class of the file's own that says so (#43): no type of it.
+  const typeNode = tree.byId.get(xmiRef(element, 'type') ?? '')
+  const ownPartType = typeNode !== undefined && kept(typeNode)?.attributes.role === 'partType'
   return defined({
     metaclass,
     kind: (keep.kind ?? (metaclass === 'Pseudostate' ? (element.attributes.kind ?? 'initial') : undefined)) as UmlElement['kind'],
@@ -171,7 +174,7 @@ function umlOf(element: XmiElement, metaclass: string, tree: XmiTree, boxes: Rea
     classifier: keep.classifier ?? (metaclass === 'InstanceSpecification' ? referredName(element, 'classifier', tree) : undefined),
     slots: nonEmpty(slots),
     applied: keep.applied === 'true' ? (true as const) : undefined,
-    type: keep.type ?? (typed ? referredName(element, 'type', tree) : undefined),
+    type: keep.type ?? (typed && !ownPartType ? referredName(element, 'type', tree) : undefined),
     multiplicity: keep.multiplicity ?? (typed ? boundsOf(element) : undefined),
     provided: interfaces('provided'),
     required: interfaces('required'),
@@ -511,9 +514,34 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   if (interaction) {
     const found = [...xmiWalk(tree.model)].filter((one) => xmiTypeOf(one) === 'Interaction')
     if (found.length === 0) throw new DiagramFormatError('This file has no interaction to bring into the sequence diagram.')
-    for (const _other of found.slice(1)) notes.add('interaction', 'skipped: one is read at a time')
-    const read = readXmiInteraction(found[0]!, tree, { own: false, idOf })
-    const diagram: Diagram = defined({ level: 'context' as const, title: found[0]!.attributes.name, notation: alone && isTimingInteraction(found[0]!, tree) ? ('umlTiming' as const) : ('umlSequence' as const), elements: read.elements, relationships: [], interaction: read.interaction })
+    // The interactions a ref refers to (17.7.6, #43): the diagram's is one none refers to, the first
+    // such; those its refs refer to, and theirs in turn, are read whole beside it, as an overview's are.
+    const refersTo = (interaction: XmiElement) =>
+      [...xmiWalk(interaction)].flatMap((one) => (xmiTypeOf(one) === 'InteractionUse' ? xmiRefs(one, 'refersTo') : [])).map((id) => tree.byId.get(id)).filter((one): one is XmiElement => one !== undefined && xmiTypeOf(one) === 'Interaction')
+    const referredTo = new Set(found.flatMap(refersTo))
+    const main = found.find((one) => !referredTo.has(one)) ?? found[0]!
+    const named: XmiElement[] = []
+    const add = (from: XmiElement) => {
+      for (const one of refersTo(from)) if (one !== main && !named.includes(one)) named.push(one)
+    }
+    add(main)
+    for (let at = 0; at < named.length; at++) add(named[at]!)
+    for (const _other of found.filter((one) => one !== main && !named.includes(one))) notes.add('interaction', 'skipped: one is read at a time')
+    const read = readXmiInteraction(main, tree, { own: false, idOf })
+    const referred: Record<string, ReferredInteraction> = {}
+    for (const one of named) {
+      const whole = readXmiInteraction(one, tree, { own: false, idOf })
+      referred[idOf(one.id!)] = { name: one.attributes.name ?? '', boxes: whole.boxes, interaction: whole.interaction }
+    }
+    const diagram: Diagram = defined({
+      level: 'context' as const,
+      title: main.attributes.name,
+      notation: alone && isTimingInteraction(main, tree) ? ('umlTiming' as const) : ('umlSequence' as const),
+      elements: read.elements,
+      relationships: [],
+      interaction: read.interaction,
+      referred: Object.keys(referred).length > 0 ? referred : undefined,
+    })
     validated(diagram)
     return { diagram, places: {}, report: { flavour: flavourOf(tree), elements: read.elements.length, relationships: 0, layout: 'none', notes: notes.list } }
   }
@@ -672,6 +700,27 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     return node && /Pin$/.test(xmiTypeOf(node) ?? '') && node.parent ? boxById.get(node.parent.id ?? '') : undefined
   }
   const ownerOf = (node: XmiElement) => (node.parent ? endBox(node.parent.id) : undefined)
+  // A connector's end at a port reached through a part (`partWithPort`, UML 2.5.1 11.8.10; #43): the
+  // part's port, a box stuck on the part, made once for each part and port. In UML a part's ports
+  // are its type's: the type's port stays on the type.
+  const portsOfParts = new Map<string, DiagramElement>()
+  const connectorEnd = (end: XmiElement): DiagramElement | undefined => {
+    const role = xmiRef(end, 'role')
+    const through = xmiRef(end, 'partWithPort')
+    if (through === undefined) return endBox(role)
+    const part = boxById.get(through)
+    const port = tree.byId.get(role ?? '')
+    if (!part || !port || xmiTypeOf(port) !== 'Port') return undefined
+    const key = `${through} ${role}`
+    const made = portsOfParts.get(key)
+    if (made) return made
+    const { names, tagged } = stereotyped(port.id ?? '')
+    const uml = tidyUmlElement({ ...umlOf(port, 'Port', tree, new Set(boxOf.keys()), {}, []), stereotypes: names, taggedValues: tagged })
+    const box: DiagramElement = defined({ id: idOf(`${through}.${role}`), kind: 'box' as const, name: port.attributes.name ?? '', description: descriptionOf(port, tree), attachedTo: part.id, uml })
+    portsOfParts.set(key, box)
+    elements.push(box)
+    return box
+  }
   const relationships: Relationship[] = []
   for (const node of xmiWalk(tree.model)) {
     const type = xmiTypeOf(node)
@@ -709,7 +758,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
         ;[from, to] = [endBox(xmiRef(node, 'source')), endBox(xmiRef(node, 'target'))]
         break
       case 'Connector':
-        ;[from, to] = xmiChildren(node, 'end').map((end) => endBox(xmiRef(end, 'role')))
+        ;[from, to] = xmiChildren(node, 'end').map(connectorEnd)
         break
       case 'Manifestation':
         ;[from, to] = [ownerOf(node) ?? endBox(xmiRef(node, 'client')), endBox(xmiRef(node, 'utilizedElement') ?? xmiRef(node, 'supplier'))]

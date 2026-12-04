@@ -107,8 +107,10 @@ export function readXmiInteraction(
         const id = options.own ? ownId(fragment) : `f${++fragmentCount}`
         const refersTo = xmiRef(fragment, 'refersTo')
         const refers = tree.byId.get(refersTo ?? '')
-        // In Drillgram's own file, the interaction of the workspace it names (J116), by its id.
-        const interaction = options.own ? referredInteraction(refersTo) : undefined
+        // In Drillgram's own file, the interaction of the workspace it names (J116), by its id (one of its
+        // name only, written as UML asks one, names none); in another tool's, the interaction of the file
+        // it refers to (#43), by its id as read.
+        const interaction = options.own ? (refers && kept(refers).role === 'nameOnly' ? undefined : referredInteraction(refersTo)) : refers && xmiTypeOf(refers) === 'Interaction' && refers.id !== undefined ? options.idOf?.(refers.id) : undefined
         return [defined({ id, operator: 'ref' as const, operands: [], text: fragment.attributes.name ?? refers?.attributes.name ?? 'ref', interaction, covers: covers.length > 0 ? covers : undefined }) as CombinedFragment]
       }
       if (type !== 'CombinedFragment') return []

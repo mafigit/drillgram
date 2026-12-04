@@ -1,7 +1,7 @@
 import type { DiagramFormat } from '../diagram/format'
 import { DiagramFormatError, ELEMENT_ID, validateDiagram } from '../diagram/model'
 import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
-import { isOperationText, parseAttribute, parseOperation } from './members'
+import { isOperationText, parseAttribute, parseOperation, quotedName } from './members'
 import { CLASSIFIER_KEYWORD, VISIBILITY_SIGN, tidyUmlElement } from './model'
 import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlOperation, UmlParameter } from './model'
 
@@ -50,7 +50,7 @@ const memberText = (value: string) => value.replace(/\s*[\r\n]+\s*/g, ' ').repla
 
 function writeTyped(feature: { name: string; type?: string; multiplicity?: string; defaultValue?: string }): string {
   return [
-    feature.name,
+    quotedName(feature.name),
     feature.type !== undefined ? ` : ${mermaidType(feature.type)}` : '',
     feature.multiplicity !== undefined ? `[${feature.multiplicity}]` : '',
     feature.defaultValue !== undefined ? ` = ${feature.defaultValue}` : '',
@@ -73,7 +73,7 @@ function writeOperation(operation: UmlOperation): string {
   return memberText(
     [
       operation.visibility ? VISIBILITY_SIGN[operation.visibility] : '',
-      operation.name,
+      quotedName(operation.name),
       `(${(operation.parameters ?? []).map(writeParameter).join(', ')})`,
       operation.returnType !== undefined ? ` ${mermaidType(operation.returnType)}` : '',
     ].join(''),

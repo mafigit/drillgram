@@ -337,7 +337,7 @@ export const agentTools = {
   add_message: tool('Add a message to the visible sequence diagram (or communication diagram of one), from the lifeline of one box to another '
     + '(or to itself). kind: sync '
     + '(a call; its sender waits), async, reply, create (makes its receiver, whose head then stands at this row) or destroy (its receiver '
-    + 'ends). Boxes that are no lifeline yet become ones. operation: the name of an operation of the receiver\'s UML class it calls. '
+    + 'ends). Boxes that are no lifeline yet become ones. operation: the name of an operation it calls, of the receiver\'s UML class (an object\'s: of its classifier) or one that class inherits. '
     + 'relationship_id: a relationship of the model it goes along. position: the row it gets, 1 first; or fragment_id and operand '
     + '(1 first) to add it at the end of that operand; the last row when omitted. Activations follow from the messages. at: when it '
     + 'is sent on a timing diagram\'s time axis (one without stands at its row number there).',
@@ -440,7 +440,7 @@ export const agentTools = {
     + 'umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, '
     + 'umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). '
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
-    + 'A communication diagram as PlantUML boxes with numbered links. A timing diagram as PlantUML\'s timing diagram; Mermaid and D2 have none and refuse it, naming PlantUML. '
+    + 'A communication diagram as PlantUML boxes with numbered links; as a Mermaid flowchart and D2 boxes, a line each way a link carries messages, its arrow at the receiver, a message a row. A timing diagram as PlantUML\'s timing diagram; Mermaid and D2 have none and refuse it, naming PlantUML. '
     + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.',
     z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
@@ -537,9 +537,13 @@ export const agentTools = {
   check_constraints: tool('Check the OCL constraints of the workspace, or one (constraint_id): for each its id, name, specification, '
     + 'context (box_id or relationship_id, name, level: instances, model, stereotype or element) and what each element it is '
     + 'about (box_id or relationship_id) says of each invariant and derivation, and of each pre- and postcondition and body at '
-    + 'each call (clause_kind, operation, call: interaction_id, message_id, text): holds, breaks, or undecided with the reason; '
-    + 'what of it is not checked (unchecked: no call of its operation); or, when it is not checked at all, the problem (where it '
-    + 'does not parse: line and column). A constraint that breaks never blocks an edit: check_diagram has it as a hint.',
+    + 'each call (clause_kind, operation, call: interaction_id, message_id, text), the calls of a sequence diagram in order, each on '
+    + 'the state the earlier left (determines: what a postcondition set of the receiver, attr = expr over the state before, the '
+    + 'parameters and result), and of each initial value at a create message (clause_kind init, initial: the attribute, said and '
+    + 'initial_value where it breaks): holds, breaks, or undecided with the reason; what of it is not checked (unchecked: no call '
+    + 'of its operation, no create message); what of its definitions is not read (conflicts: a def that takes the name of a '
+    + 'feature); or, when it is not checked at all, the problem (where it does not parse: line and column). A constraint that '
+    + 'breaks never blocks an edit: check_diagram has it as a hint.',
     z.object({ constraint_id: id.optional() }), 'read'),
 } as const
 

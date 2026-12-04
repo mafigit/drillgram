@@ -9,6 +9,12 @@ export const UML_NAMESPACE = 'http://www.omg.org/spec/UML/20161101'
 /** Where UML's primitive types and metaclasses are, for an `href`. */
 export const UML_PRIMITIVES = `${UML_NAMESPACE}/PrimitiveTypes.xmi#`
 export const UML_METAMODEL = `${UML_NAMESPACE}/UML.xmi#`
+/**
+ * A reference to a metaclass of UML by 'href', as the property 'tag': it says it is a class ('xmi:type'),
+ * as a reader makes an element of the type it is told before it reads UML.xmi, and Element, Type and
+ * PackageableElement, the types of such properties, are abstract (#43, found by Eclipse UML2).
+ */
+export const metaclassHref = (tag: string, metaclass: string): XmiNode => ({ tag, attributes: { 'xmi:type': 'uml:Class', href: `${UML_METAMODEL}${metaclass}` } })
 export const UML_PRIMITIVE_TYPES: readonly string[] = ['Boolean', 'Integer', 'Real', 'String', 'UnlimitedNatural']
 /** Who wrote what is in an `xmi:Extension`: the app, by its name and its home. */
 export const DRILLGRAM_EXTENDER = { extender: 'Drillgram', extenderID: 'https://github.com/mafigit/drillgram' }
@@ -52,8 +58,16 @@ export interface XmiNode {
   ownerAttribute?: string
 }
 
+/**
+ * A character that `xmlAttribute` or `xmlText` changes: one it escapes, one XML 1.0 has no place
+ * for, half of a pair. A text without one is written as it is (most are: every attribute asks, #43).
+ */
+// eslint-disable-next-line no-control-regex
+const NEEDS_ESCAPING = /[&<>"\n\r\t\u0000-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/
+
 /** A text as XML has it in an attribute's value: no character XML 1.0 refuses, the rest escaped. */
 export function xmlAttribute(value: string): string {
+  if (!NEEDS_ESCAPING.test(value)) return value
   return legal(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -66,6 +80,7 @@ export function xmlAttribute(value: string): string {
 
 /** A text as XML has it between tags. */
 export function xmlText(value: string): string {
+  if (!NEEDS_ESCAPING.test(value)) return value
   return legal(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r/g, '&#13;')
 }
 
@@ -77,6 +92,13 @@ function legal(value: string): string {
 
 /** The lines of a node and what is in it, indented by two spaces a level. */
 export function writeXmiNode(node: XmiNode, depth = 0): string[] {
+  const lines: string[] = []
+  writeXmiLines(node, depth, lines)
+  return lines
+}
+
+/** The same, onto one list: a list a level copied into the one above made writing a deep file slow (#43). */
+function writeXmiLines(node: XmiNode, depth: number, lines: string[]): void {
   const pad = '  '.repeat(depth)
   const attributes = Object.entries(node.attributes ?? {})
     .filter((entry): entry is [string, string] => entry[1] !== undefined)
@@ -87,9 +109,13 @@ export function writeXmiNode(node: XmiNode, depth = 0): string[] {
     ...(kept ? [{ tag: 'xmi:Extension', attributes: DRILLGRAM_EXTENDER, children: [{ tag: 'drillgram', attributes: node.drillgram, children: node.drillgramParts }] }] : []),
     ...(node.children ?? []),
   ]
-  if (node.text !== undefined) return [`${pad}<${node.tag}${attributes}>${xmlText(node.text)}</${node.tag}>`]
-  if (inside.length === 0) return [`${pad}<${node.tag}${attributes}/>`]
-  return [`${pad}<${node.tag}${attributes}>`, ...inside.flatMap((child) => writeXmiNode(child, depth + 1)), `${pad}</${node.tag}>`]
+  if (node.text !== undefined) lines.push(`${pad}<${node.tag}${attributes}>${xmlText(node.text)}</${node.tag}>`)
+  else if (inside.length === 0) lines.push(`${pad}<${node.tag}${attributes}/>`)
+  else {
+    lines.push(`${pad}<${node.tag}${attributes}>`)
+    for (const child of inside) writeXmiLines(child, depth + 1, lines)
+    lines.push(`${pad}</${node.tag}>`)
+  }
 }
 
 /** `'true'` for a flag that is set, nothing for one that is not. */
@@ -153,6 +179,13 @@ export interface XmiContext {
    * name, a primitive type of UML, and a box that cannot own ports (an interface).
    */
   classifierOf(name: string | undefined): string | undefined
+  /**
+   * The class of the file's own that types a part of no type whose ports are written (#43): in UML a
+   * port is a feature of a classifier (11.8.14), and a part's ports are its type's. Named as the part,
+   * in the package "Types", marked as no type of the part's in Drillgram's extension. `make` makes it
+   * (a port of the part asks so); without, it is the one made, if any.
+   */
+  partTypeOf(part: string, make?: boolean): string | undefined
   /** The box with this id: an element of the diagram or one of its frames. */
   boxOf(id: string | undefined): DiagramElement | undefined
   /**

@@ -69,9 +69,8 @@ test('J15 Import D2: a framed system comes with its containers', async ({ editor
 
 test('J15 A file that cannot be read says where', async ({ editor }) => {
   await editor.open()
-  await editor.page.getByRole('button', { name: 'Import' }).click()
-  await editor.page.getByRole('menuitem', { name: 'Mermaid' }).click()
-  await editor.page.getByRole('textbox', { name: 'Mermaid' }).fill('C4Context\n  Person(customer, "Customer")\n  Robot(r2, "R2")\n')
+  const field = await editor.openImport('Mermaid')
+  await field.fill('C4Context\n  Person(customer, "Customer")\n  Robot(r2, "R2")\n')
   await editor.page.getByRole('button', { name: 'Import diagram' }).click()
   await expect(editor.page.getByRole('alert')).toContainText('Line 3')
   await expect(editor.element('Customer')).toHaveCount(0)
@@ -81,9 +80,7 @@ test('J15 A long text scrolls in its box: the button to import it stays on scree
   await editor.open()
   // Longer than the window is high.
   const many = Array.from({ length: 30 }, (_, i) => `"s${i}": "System ${i}\\n[Software System]" {\n}`).join('\n')
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'D2' }).click()
-  const box = page.getByRole('textbox', { name: 'D2', exact: true })
+  const box = await editor.openImport('D2')
   await box.fill(`vars: {\n  c4-level: context\n}\n${many}\n`)
 
   const button = page.getByRole('button', { name: 'Import diagram' })
@@ -100,9 +97,7 @@ test('J15 A long text scrolls in its box: the button to import it stays on scree
 
 test('J15 A text that is another kind of diagram is read as that', async ({ editor, page }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'D2' }).click()
-  await page.getByRole('textbox', { name: 'D2', exact: true }).fill('sequenceDiagram\n    Customer->>Shop: Orders\n')
+  await (await editor.openImport('D2')).fill('sequenceDiagram\n    Customer->>Shop: Orders\n')
   await page.getByRole('button', { name: 'Import diagram' }).click()
   // Since J107 a Mermaid sequence diagram is read, and since #42 from any view: a sequence
   // diagram of its own, not a complaint about its first line.

@@ -77,6 +77,12 @@ describe('the site on Cloudflare (wrangler.jsonc)', () => {
       dev: { server: { hostname: '127.0.0.1', port: 0 }, inspector: false, watch: false, persist: false, logLevel: 'none' },
     })
     site = await worker.url
+    // `url` is the address of wrangler's proxy, there as soon as the proxy is; the Worker is
+    // bundled and loaded into the runtime after that, and the proxy holds every request until it
+    // is. That came to 0.4 s on an idle machine and, under load, to 6 s more after an 11 s start:
+    // in the first test's 5 s, which failed (2026-12-04). `worker.fetch` waits for that load, and
+    // the setup waits for it here, in its own time.
+    await (await worker.fetch(new URL('/', site))).arrayBuffer()
   }, 60_000)
 
   afterAll(async () => {

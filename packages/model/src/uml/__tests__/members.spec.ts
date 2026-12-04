@@ -109,4 +109,47 @@ describe('reading back what is written (property)', () => {
       expect(parseOperation(printOperation(o))).toEqual(o)
     }))
   })
+
+  // Any name a feature can have (one line, trimmed, as the model keeps it): spaces, brackets,
+  // quotes, a sign at its start. Written `quoted`, it stands in double quotes where it would not
+  // read back plain, and is read back whole.
+  const anyName = fc
+    .string({ minLength: 1, maxLength: 12, unit: fc.constantFrom('a', 'Z', '_', '1', ' ', '(', ')', '[', ']', '{', '}', '<', '>', ':', '=', ',', '"', '\\', '+', '-', '#', '~', '/', '$', '*', 'ä', "'") })
+    .map((name) => name.trim())
+    .filter((name) => name !== '')
+
+  it('attributes of any name, in quotes where they need them', () => {
+    fc.assert(fc.property(attribute, anyName, (a, name) => {
+      const named = { ...a, name }
+      expect(parseAttribute(printAttribute(named, { quoted: true }))).toEqual(named)
+    }))
+  })
+
+  it('operations and parameters of any name, in quotes where they need them', () => {
+    fc.assert(fc.property(operation, anyName, anyName, (o, name, parameter) => {
+      const named = { ...o, name, ...(o.parameters && { parameters: o.parameters.map((p, at) => (at === 0 ? { ...p, name: parameter } : p)) }) }
+      expect(parseOperation(printOperation(named, { quoted: true }))).toEqual(named)
+    }))
+  })
+})
+
+describe('a name that does not read back plain', () => {
+  it('is written in double quotes, a quote and a backslash in it escaped', () => {
+    expect(printAttribute({ name: 'first name', type: 'String', visibility: 'public' }, { quoted: true })).toBe('+"first name": String')
+    expect(printAttribute({ name: 'say "hi" \\o/' }, { quoted: true })).toBe('"say \\"hi\\" \\\\o/"')
+    expect(printOperation({ name: 'place order', parameters: [{ name: 'the items', type: 'Item' }] }, { quoted: true })).toBe('"place order"("the items": Item)')
+  })
+
+  it('stays plain when it reads back plain, and on a card', () => {
+    expect(printAttribute({ name: 'total', type: 'Money' }, { quoted: true })).toBe('total: Money')
+    expect(printAttribute({ name: 'größe', type: 'Money' }, { quoted: true })).toBe('größe: Money')
+    expect(printAttribute({ name: 'first name', type: 'String' })).toBe('first name: String')
+  })
+
+  it('is read in quotes', () => {
+    expect(parseAttribute('-"first name": String [0..1]')).toEqual({ name: 'first name', type: 'String', visibility: 'private', multiplicity: '0..1' })
+    expect(parseOperation('+"a(b)"("x: y": T): R')).toEqual({ name: 'a(b)', visibility: 'public', parameters: [{ name: 'x: y', type: 'T' }], returnType: 'R' })
+    expect(isOperationText('"a(b)": T')).toBe(false)
+    expect(isOperationText('"a(b)"(): T')).toBe(true)
+  })
 })

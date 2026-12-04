@@ -159,7 +159,7 @@ export function readXmi(text: string): XmiFile {
 type Property =
   | { kind: 'string' | 'boolean' | 'integer' | 'unlimited' | 'real' }
   | { kind: 'enum'; values: readonly string[] }
-  | { kind: 'ref'; type: string; many?: true }
+  | { kind: 'ref'; type: string; many?: true; required?: true }
   | { kind: 'part'; type: string; many?: true }
   | { kind: 'text'; many?: true }
 
@@ -378,7 +378,7 @@ export const METACLASSES: Record<string, Metaclass> = {
   ExecutableNode: { general: ['ActivityNode'], abstract: true },
   Action: { general: ['ExecutableNode'], abstract: true },
   OpaqueAction: { general: ['Action'], properties: { body: { kind: 'text', many: true }, language: { kind: 'text', many: true } } },
-  CallBehaviorAction: { general: ['Action'], properties: { behavior: { kind: 'ref', type: 'Behavior' } } },
+  CallBehaviorAction: { general: ['Action'], properties: { behavior: { kind: 'ref', type: 'Behavior', required: true } } },
   ObjectNode: { general: ['ActivityNode', 'TypedElement'], abstract: true },
   CentralBufferNode: { general: ['ObjectNode'] },
   ControlNode: { general: ['ActivityNode'], abstract: true },
@@ -434,7 +434,7 @@ export const METACLASSES: Record<string, Metaclass> = {
   },
   InteractionOperand: { general: ['InteractionFragment', 'Namespace'], properties: { guard: { kind: 'part', type: 'InteractionConstraint' }, fragment: { kind: 'part', type: 'InteractionFragment', many: true } } },
   InteractionConstraint: { general: ['Constraint'] },
-  InteractionUse: { general: ['InteractionFragment'], properties: { refersTo: { kind: 'ref', type: 'Interaction' } } },
+  InteractionUse: { general: ['InteractionFragment'], properties: { refersTo: { kind: 'ref', type: 'Interaction', required: true } } },
   // The timing diagram (UML 2.5.1, 17.12, #42): a state invariant on a lifeline; and what fixes when
   // things happen (8.4): time and duration constraints, their intervals, time expressions and durations,
   // the observations of a time or a duration.
@@ -454,7 +454,7 @@ export const METACLASSES: Record<string, Metaclass> = {
   Component: { general: ['Class'] },
   Port: { general: ['Property'] },
   Connector: { general: ['Feature'], properties: { end: { kind: 'part', type: 'ConnectorEnd', many: true }, type: { kind: 'ref', type: 'Association' } } },
-  ConnectorEnd: { general: ['MultiplicityElement'], properties: { role: { kind: 'ref', type: 'ConnectableElement' }, partWithPort: { kind: 'ref', type: 'Property' } } },
+  ConnectorEnd: { general: ['MultiplicityElement'], properties: { role: { kind: 'ref', type: 'ConnectableElement', required: true }, partWithPort: { kind: 'ref', type: 'Property' } } },
   // The deployment, package and object diagrams (J110).
   DeploymentTarget: { general: ['NamedElement'], abstract: true, properties: { deployment: { kind: 'part', type: 'Deployment', many: true } } },
   DeployedArtifact: { general: ['NamedElement'], abstract: true },
@@ -517,6 +517,11 @@ export function xmiProblems(text: string): string[] {
   } catch (error) {
     return [(error as Error).message]
   }
+  return xmiFileProblems(file)
+}
+
+/** The same, of a file `readXmi` has read: a test that looks further into the file reads it once. */
+export function xmiFileProblems(file: XmiFile): string[] {
   const problems: string[] = []
   const { root } = file
   if (root.ns !== XMI_NS || root.local !== 'XMI') return [`the root is not xmi:XMI of XMI 2.5.1 (${XMI_NS}) but ${root.local} of ${root.ns}`]
@@ -587,6 +592,9 @@ export function xmiProblems(text: string): string[] {
       const metaclass = target.slice(UML_HREF.length)
       if (!METACLASSES[metaclass]) problems.push(`${at} refers to no metaclass of UML: ${metaclass}`)
       else if (!conforms('Class', type)) problems.push(`${at} must be a ${type}, not a metaclass`)
+      // A reader makes the element it is told before it reads UML.xmi: the property's type (Element,
+      // Type, PackageableElement) is abstract, so it must be told a class (Eclipse UML2 refuses it so, #43).
+      if (element.attributes['xmi:type'] !== 'uml:Class') problems.push(`${at} refers to the metaclass ${metaclass} by href without xmi:type="uml:Class"`)
     } else problems.push(`${at} refers to a file outside UML 2.5.1: ${target}`)
   }
 
@@ -653,6 +661,11 @@ export function xmiProblems(text: string): string[] {
       const property = properties[name]!
       if (times > 1 && !('many' in property && property.many)) problems.push(`${said(element)}: ${name} is given ${times} times but holds one`)
     }
+    // What UML asks for at least once (#43): a call behavior action's behavior, an interaction use's
+    // interaction, a connector end's role.
+    for (const [name, property] of Object.entries(properties)) if (property.kind === 'ref' && property.required && !count.has(name)) problems.push(`${said(element)}: ${name} is required`)
+    // A port is composite (UML 2.5.1, 11.8.14, port_aggregation).
+    if (metaclass === 'Port' && element.attributes.aggregation !== 'composite') problems.push(`${said(element)}: a Port is composite (port_aggregation), not ${element.attributes.aggregation ?? 'none'}`)
   }
 
   const extension = (element: XmlElement) => {
@@ -689,6 +702,20 @@ export function xmiProblems(text: string): string[] {
     const target = ids.get(id)
     if (!target) problems.push(`${said(from)}: ${property} refers to an unknown id: ${id}`)
     else if (!conforms(typed.get(target) ?? '', type)) problems.push(`${said(from)}: ${property} must be a ${type}, not a ${typed.get(target)} (${id})`)
+  }
+
+  // A connector's roles (UML 2.5.1, 11.8.10, `roles`): owned by the classifier that owns the
+  // connector, or ports of the part its end reaches them through, a part that classifier owns (#43).
+  for (const [element, metaclass] of typed) {
+    if (metaclass !== 'Connector') continue
+    const owner = element.parent?.attributes['xmi:id']
+    for (const end of element.children.filter((child) => child.local === 'end')) {
+      const role = end.attributes.role
+      const through = end.attributes.partWithPort
+      const part = through === undefined ? undefined : ids.get(through)
+      const owned = through === undefined ? ids.get(role ?? '')?.parent?.attributes['xmi:id'] === owner : part?.parent?.attributes['xmi:id'] === owner && ids.get(role ?? '')?.parent?.attributes['xmi:id'] === part?.attributes.type
+      if (role !== undefined && !owned) problems.push(`${said(element)}: its owner ${owner} owns no role ${role}, nor a part it is a port of (roles)`)
+    }
   }
 
   // The diagrams (UMLDI): their attributes, shapes and edges, and what they show.

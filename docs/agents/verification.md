@@ -27,6 +27,12 @@ A change is done when there is evidence it works, not when the code is written.
 - For a migration or rewrite, run old and new on the same inputs and compare. Normalise noise such
   as whitespace; list intended differences explicitly.
 - Keep tests fast. A slow suite gets run less often.
+- A property test has vitest's 5 s on CI, whose runner is about 2.5 times slower than a laptop,
+  and slower again in a full run beside the other files. Keep each one under about 1.2 s alone
+  (`vitest run <file> --reporter=verbose`). Over it, take out repeated work first (a file parsed
+  or written twice, a needless `structuredClone`, a generator that makes huge inputs) and
+  profile the code under test; lower `numRuns` last, saying why. Twice an XMI round trip ran
+  over on CI (#42) or close to it (#43).
 
 ## Saved workspaces
 

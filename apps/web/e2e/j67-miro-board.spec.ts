@@ -48,10 +48,9 @@ async function paste(page: Page, html: string, text: string) {
 
 test('J67 Items copied on a Miro board are pasted in: no token', async ({ editor, page, consoleErrors }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Miro' }).click()
+  // The cursor is in "Miro items" as the dialog opens: what is pasted at once goes in.
+  await editor.openMiroImport()
   const field = page.getByRole('textbox', { name: 'Miro items' })
-  await field.focus()
   await paste(page, '<p>Cart</p>', 'Cart')
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('no copy from Miro')
 
@@ -96,10 +95,9 @@ const DRAWN_ROUND = {
 
 test('J67 A shape drawn round items copied on a Miro board holds them', async ({ editor, page, consoleErrors }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Miro' }).click()
+  // The cursor is in "Miro items" as the dialog opens: what is pasted at once goes in.
+  await editor.openMiroImport()
   const field = page.getByRole('textbox', { name: 'Miro items' })
-  await field.focus()
   await paste(page, clipboardOf(DRAWN_ROUND), 'Payments\nBank\nLedger\nRates')
   await expect(field).toHaveValue('4 boxes and 1 connection from Miro')
   await page.getByRole('button', { name: 'Import from Miro' }).click()
@@ -115,8 +113,7 @@ test('J67 A shape drawn round items copied on a Miro board holds them', async ({
 
 test('J67 A board exported as a vector PDF comes in', async ({ editor, page, consoleErrors }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Miro' }).click()
+  await editor.openMiroImport()
   const pdf = page.getByLabel('Vector PDF')
   await pdf.setInputFiles({ name: 'notes.txt', mimeType: 'application/pdf', buffer: Buffer.from('no PDF at all') })
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('no PDF Drillgram can read')
@@ -173,19 +170,10 @@ async function serveBoard(page: Page, status = 200): Promise<Request[]> {
   return asked
 }
 
-async function importBoard(page: Page, link = LINK, token = TOKEN) {
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Miro' }).click()
-  await page.getByText('Or read a whole board, with an access token').click()
-  await page.getByRole('textbox', { name: 'Board link' }).fill(link)
-  await page.getByLabel('Access token').fill(token)
-  await page.getByRole('button', { name: 'Import from Miro' }).click()
-}
-
 test('J67 A Miro board comes in: frames are boxes, connectors connections', async ({ editor, page, consoleErrors }) => {
   const asked = await serveBoard(page)
   await editor.open()
-  await importBoard(page)
+  await editor.importMiroBoard(LINK, TOKEN)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   await expect(editor.element('Checkout')).toBeVisible()
@@ -213,7 +201,7 @@ test('J67 A Miro board comes in: frames are boxes, connectors connections', asyn
 test('J67 A token Miro refuses is said at the field; nothing comes in', async ({ editor, page, consoleErrors }) => {
   await serveBoard(page, 401)
   await editor.open()
-  await importBoard(page)
+  await editor.importMiroBoard(LINK, TOKEN)
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Miro refused the access token')
   await expect(page.getByRole('button', { name: 'Import from Miro' })).toBeEnabled()
   await page.keyboard.press('Escape')
@@ -225,7 +213,7 @@ test('J67 A token Miro refuses is said at the field; nothing comes in', async ({
 test('J67 A link that is no board is said at the field', async ({ editor, page, consoleErrors }) => {
   const asked = await serveBoard(page)
   await editor.open()
-  await importBoard(page, 'https://example.org/somewhere')
+  await editor.importMiroBoard('https://example.org/somewhere', TOKEN)
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('not a link to a Miro board')
   expect(asked).toEqual([])
 

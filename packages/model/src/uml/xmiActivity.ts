@@ -23,6 +23,9 @@ import type { XmiContext, XmiMapper, XmiNode } from './xmiWrite'
 //   are what UML makes of them, a `uml:CallBehaviorAction` whose `behavior` is the interaction it
 //   names (`referredXmiId`, written once, whole when the diagram carries it, #42); which of the
 //   two, and the interaction's id, are in Drillgram's extension.
+// - UML asks a call behavior action for its behavior: one that names none (a node of an overview
+//   naming no interaction, a call behavior action of an activity) calls one of its own of its name,
+//   `<id>-behavior`, packaged in the model (#43).
 // - A node with what UML has no place for on it, and a flow from or to what is no node, are left to
 //   the mapping of what no slice maps.
 
@@ -89,6 +92,19 @@ export const xmiActivityMapper: XmiMapper = {
     isActivityEdge(link.uml?.metaclass) && connectionHasOnly(link) && WRITTEN.has(context?.metaclassOf(link.from) ?? '') && WRITTEN.has(context?.metaclassOf(link.to) ?? ''),
   write: ({ elements, relationships }, context) => {
     if (elements.length === 0) return []
+    // UML asks every call behavior action to call a behavior (16.3.4): one that names none calls one of
+    // its own, of its name only, an activity (an interaction for a node of an overview), whose id says
+    // it is no behaviour of the workspace (#43, found by Eclipse UML2).
+    const ownBehaviours: XmiNode[] = []
+    const behaviourOf = (element: (typeof elements)[number]): string | undefined => {
+      const uml = element.uml!
+      const overview = isInteractionNode(uml.metaclass)
+      if (overview && uml.interaction !== undefined) return referredXmiId(uml.interaction)
+      if (!overview && uml.metaclass !== 'CallBehaviorAction') return undefined
+      const id = `${element.id}-behavior`
+      ownBehaviours.push({ tag: 'packagedElement', attributes: { 'xmi:type': overview ? 'uml:Interaction' : 'uml:Activity', 'xmi:id': id, name: element.name } })
+      return id
+    }
     const nodes = elements.map((element): XmiNode => {
       const uml = element.uml!
       const overview = isInteractionNode(uml.metaclass)
@@ -99,7 +115,7 @@ export const xmiActivityMapper: XmiMapper = {
           'xmi:id': element.id,
           name: element.name,
           visibility: uml.visibility,
-          behavior: overview && uml.interaction !== undefined ? referredXmiId(uml.interaction) : undefined,
+          behavior: behaviourOf(element),
         },
         ...(overview && { drillgram: { metaclass: uml.metaclass, interaction: uml.interaction } }),
       }
@@ -134,6 +150,7 @@ export const xmiActivityMapper: XmiMapper = {
         children: [...nodes, ...edges, ...grouped.groups],
       },
       ...called.values(),
+      ...ownBehaviours,
     ]
   },
 }

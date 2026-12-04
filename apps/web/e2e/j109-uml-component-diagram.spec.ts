@@ -90,6 +90,11 @@ test('J109 Two components with ports, one providing and one requiring an interfa
   expect(d2).toContain('"Checkout": "«component»\\nCheckout" {\n  shape: class\n')
   expect(d2).toMatch(/"api": "api : OrdersApi" \{\n {2}# UML Port\n {2}# UML \{"type":"OrdersApi","provided":\["IOrders"\]\}\n {2}# UML port of OrderService\w*\n/)
   expect(d2).toContain('"orders" -- "api": "IOrders" {\n  # UML Connector\n  # UML {"kind":"assembly"}\n}')
+  // The interface the port provides is drawn as a lollipop beside it, a small circle with the
+  // interface's name under it (#43); D2 has no half circle for the one the other requires.
+  expect(d2).toContain('"api-provides-1": "IOrders" {\n  shape: circle\n')
+  expect(d2).toContain('"api" -- "api-provides-1": {\n  # UML drawn only\n}')
+  expect(d2).not.toContain('orders-requires')
 
   // Read back onto a view of its own, it is the same component diagram.
   await editor.addView('Read back', { empty: true })
@@ -99,6 +104,9 @@ test('J109 Two components with ports, one providing and one requiring an interfa
   await expect(editor.element('api').getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IOrders')
   await expect(editor.element('orders').getByTestId('uml-required')).toHaveAttribute('data-interface', 'IOrders')
   await expect(editor.umlRelationship('Connector').getByTestId('uml-assembly')).toHaveCount(1)
+  // D2 keeps the box a port is on (#43): the ports come back on their components' borders, as from XMI.
+  await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.element('Checkout')))).toBe(true)
+  await expect.poll(async () => onBorder(await offset(editor.element('api'), editor.element('Order Service')))).toBe(true)
   expect(consoleErrors).toEqual([])
 })
 
@@ -110,6 +118,9 @@ function named(file: ReturnType<typeof readXmi>, type: string, name: string) {
 }
 
 /** The connectors of an XMI file, each with the box that owns it and its ends: [role, partWithPort], by name. */
+/** The name of the file's model: the diagram's title. */
+const modelName = (file: ReturnType<typeof readXmi>) => [...file.byId.values()].find((one) => one.local === 'Model')?.attributes.name
+
 function connectorsOf(file: ReturnType<typeof readXmi>) {
   const name = (id: string | undefined) => (id === undefined ? undefined : file.byId.get(id)?.attributes.name)
   return [...file.byId.values()]
@@ -133,7 +144,10 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   const overviewXmi = await text(await editor.exportAs('XMI'))
   expect(xmiProblems(overviewXmi)).toEqual([])
   const overview = readXmi(overviewXmi)
-  expect(connectorsOf(overview)).toEqual([{ owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'api', undefined]] }])
+  // No component owns both ports: UML asks the owner of a connector to own its roles, or the parts
+  // whose ports they are (`roles`, 11.8.10). A class of the file's own, named after the diagram, has
+  // the two components as its parts, and each end reaches its port through its part (#43).
+  expect(connectorsOf(overview)).toEqual([{ owner: `${modelName(overview)} context`, ends: [['uml:ConnectorEnd', 'orders', 'Checkout'], ['uml:ConnectorEnd', 'api', 'Order Service']] }])
   expect([...overview.byId.values()].filter((one) => one.attributes['xmi:type'] === 'uml:Dependency')).toEqual([])
 
   // Opened, the component is the frame of its composite structure: its port sits on that frame.
@@ -158,6 +172,11 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   await expect(editor.umlRelationship('Connector')).toHaveCount(2)
   await expect(editor.element('api')).toBeVisible()
 
+  // One more port of the component, added on its frame from the frame's "More actions", as on its card.
+  const audit = await editor.addPortOnFrame('audit', { provided: 'IAudit' })
+  expect(onBorder(await offset(audit, editor.boundary))).toBe(true)
+  await expect(audit.getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IAudit')
+
   // The frame grows around its parts, and the port stays on it.
   await editor.move('engine', { x: 260, y: 200 })
   await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.boundary))).toBe(true)
@@ -166,15 +185,18 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.boundary))).toBe(true)
   await page.reload()
   await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.boundary))).toBe(true)
+  await expect.poll(async () => onBorder(await offset(editor.element('audit'), editor.boundary))).toBe(true)
 
   // The delegation is a connector of the component: its own port, and the part's port with the part.
   const insideXmi = await text(await editor.exportAs('XMI'))
   expect(xmiProblems(insideXmi)).toEqual([])
   const inside = readXmi(insideXmi)
   expect(connectorsOf(inside)).toEqual([
-    { owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'api', undefined]] },
     { owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'shaft', 'engine']] },
+    { owner: `${modelName(inside)} context`, ends: [['uml:ConnectorEnd', 'orders', 'Checkout'], ['uml:ConnectorEnd', 'api', 'Order Service']] },
   ])
+  // The port added on the frame is the component's own.
+  expect(named(inside, 'Port', 'audit').parent!.attributes).toMatchObject({ 'xmi:type': 'uml:Component', name: 'Checkout' })
   // A part's port is one of the part's type.
   expect(named(inside, 'Port', 'shaft').parent!.attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Engine' })
   expect(named(inside, 'Property', 'engine').attributes.type).toBe(named(inside, 'Class', 'Engine').attributes['xmi:id'])

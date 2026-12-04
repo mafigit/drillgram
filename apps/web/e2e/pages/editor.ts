@@ -417,10 +417,11 @@ export class DiagramEditor {
 
   /**
    * Select a card and drag one of its corners by an offset in pixels of the diagram; `scale` is
-   * how many screen pixels one of them takes.
+   * how many screen pixels one of them takes. `select`: where the card is clicked to select it, its
+   * name (the default) or the card (a UML class's name stands under the card's tools, #43).
    */
-  async resize(name: string, corner: Corner, by: Point, scale = 1): Promise<void> {
-    const grab = await this.holdCorner(name, corner, by, scale)
+  async resize(name: string, corner: Corner, by: Point, scale = 1, select: 'name' | 'card' = 'name'): Promise<void> {
+    const grab = await this.holdCorner(name, corner, by, scale, select)
     await this.page.mouse.move(grab.x + by.x * scale, grab.y + by.y * scale, { steps: 8 })
     await this.page.mouse.up()
   }
@@ -429,9 +430,9 @@ export class DiagramEditor {
    * The same, but the mouse stays down: the card is still being resized. Gives where the corner
    * was grabbed, on the screen, so the test can move on from there.
    */
-  async holdCorner(name: string, corner: Corner, by: Point, scale = 1): Promise<Point> {
+  async holdCorner(name: string, corner: Corner, by: Point, scale = 1, select: 'name' | 'card' = 'name'): Promise<Point> {
     const card = this.element(name)
-    await card.getByText(name, { exact: true }).click()
+    await (select === 'name' ? card.getByText(name, { exact: true }) : card).click()
     const handle = card.getByTestId(`resize-${corner}`)
     const box = await handle.boundingBox()
     if (!box) throw new Error(`The corner ${corner} of "${name}" is not visible`)
@@ -707,6 +708,21 @@ export class DiagramEditor {
    */
   async addPort(box: string, name: string, port: { type?: string; provided?: string; required?: string } = {}): Promise<Locator> {
     await this.cardAction(box, 'Add port')
+    return this.fillPortForm(name, port)
+  }
+
+  /**
+   * Add a UML port to the frame of the opened box (J109): "Add port" in the frame's menu "More
+   * actions", as on its card, then the port's form. The port is the opened box's, on its frame.
+   */
+  async addPortOnFrame(name: string, port: { type?: string; provided?: string; required?: string } = {}): Promise<Locator> {
+    await this.boundary.getByRole('button', { name: 'More actions' }).click()
+    await this.page.getByRole('menuitem', { name: 'Add port', exact: true }).click()
+    return this.fillPortForm(name, port)
+  }
+
+  /** The form of a new port, its title with the cursor: filled in and added. */
+  private async fillPortForm(name: string, port: { type?: string; provided?: string; required?: string }): Promise<Locator> {
     const form = this.page.getByRole('form', { name: 'New box' })
     await this.expectCursorStaysIn(form.getByRole('textbox', { name: 'Title' }))
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
@@ -1497,9 +1513,8 @@ export class DiagramEditor {
 
   /** Import XMI (J114), pasted into the import dialog: what was read and left out then stands in a dialog of its own, given back. */
   async importXmi(text: string): Promise<Locator> {
-    await this.page.getByRole('button', { name: 'Import', exact: true }).click()
-    await this.page.getByRole('menuitem', { name: 'XMI' }).click()
-    await this.page.getByRole('textbox', { name: 'XMI', exact: true }).fill(text)
+    await this.openImport('XMI')
+    await this.page.keyboard.insertText(text)
     await this.page.getByRole('button', { name: 'Import diagram' }).click()
     const report = this.page.getByRole('dialog', { name: 'Imported from XMI' })
     await expect(report).toBeVisible()
@@ -1567,11 +1582,47 @@ export class DiagramEditor {
 
   /** Paste a diagram written as text into the import dialog and bring it onto the open diagram. */
   async importDiagram(format: 'Mermaid' | 'D2' | 'Docker Compose', text: string): Promise<void> {
-    await this.page.getByRole('button', { name: 'Import', exact: true }).click()
-    await this.page.getByRole('menuitem', { name: format }).click()
-    await this.page.getByRole('textbox', { name: format, exact: true }).fill(text)
+    await this.openImport(format)
+    await this.page.keyboard.insertText(text)
     await this.page.getByRole('button', { name: 'Import diagram' }).click()
     await expect(this.page.getByRole('dialog')).toHaveCount(0)
+  }
+
+  /**
+   * Open the import dialog of a format from the menu "Import": the cursor is in its text area and
+   * stays there, so what is pasted or typed at once goes in. Gives back the text area.
+   */
+  async openImport(format: 'Mermaid' | 'D2' | 'Docker Compose' | 'XMI'): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Import', exact: true }).click()
+    await this.page.getByRole('menuitem', { name: format }).click()
+    const field = this.page.getByRole('dialog', { name: `Import ${format}` }).getByRole('textbox', { name: format, exact: true })
+    await this.expectCursorStaysIn(field)
+    return field
+  }
+
+  /**
+   * Open "Miro" in the menu "Import" (J67): the cursor is in "Miro items" and stays there, so a
+   * paste goes in at once. Gives back the dialog.
+   */
+  async openMiroImport(): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Import', exact: true }).click()
+    await this.page.getByRole('menuitem', { name: 'Miro' }).click()
+    const dialog = this.page.getByRole('dialog', { name: 'Import from Miro' })
+    await this.expectCursorStaysIn(dialog.getByRole('textbox', { name: 'Miro items' }))
+    return dialog
+  }
+
+  /**
+   * In the dialog "Import from Miro", read a whole board with an access token (J67): opened, the
+   * part for it puts the cursor in "Board link"; the link and the token typed, the import is asked for.
+   */
+  async importMiroBoard(link: string, token: string): Promise<void> {
+    const dialog = await this.openMiroImport()
+    await dialog.getByText('Or read a whole board, with an access token').click()
+    await this.expectCursorStaysIn(dialog.getByRole('textbox', { name: 'Board link' }))
+    await this.page.keyboard.insertText(link)
+    await dialog.getByLabel('Access token').fill(token)
+    await dialog.getByRole('button', { name: 'Import from Miro' }).click()
   }
 
   async startDraft(name: string): Promise<void> {

@@ -55,6 +55,16 @@ export interface OclObject {
    * Absent on any other: there `@pre` cannot be worked out.
    */
   readonly before?: OclObject
+  /**
+   * Of an object before a call whose state after it is carried (#43): the object after the call, to
+   * which what `@pre` reads of it leads back. Absent: an object after the call that knows nothing.
+   */
+  readonly after?: OclObject
+  /**
+   * An operation it has besides OCL's own (a definition's, `def: fee(a : Integer) : Integer = …`, #43):
+   * its value for these arguments; `undefined` when it has none of that name.
+   */
+  operation?(name: string, args: readonly OclValue[]): OclValue | undefined
 }
 
 export type OclValue = number | string | boolean | null | OclInvalid | OclCollection | OclTuple | OclEnumLiteral | OclType | OclObject
@@ -76,8 +86,10 @@ export interface OclScope {
 const PRIMITIVES = new Set(['Integer', 'Real', 'String', 'Boolean', 'UnlimitedNatural', 'OclAny', 'OclVoid', 'OclInvalid'])
 const COLLECTIONS = new Set(['Set', 'Bag', 'Sequence', 'OrderedSet', 'Collection'])
 
-const isObject = (value: OclValue): value is OclObject =>
+/** Whether a value is an object of the host. */
+export const isOclObject = (value: OclValue): value is OclObject =>
   typeof value === 'object' && value !== null && !(value instanceof OclInvalid) && !(value instanceof OclCollection) && !(value instanceof OclTuple) && !(value instanceof OclEnumLiteral) && !(value instanceof OclType)
+const isObject = isOclObject
 
 /** A value as the hints say it: `3`, `'Ann'`, `Set{1, 2}`, `Colour::red`, an object's type and id. */
 export function printOcl(value: OclValue): string {
@@ -193,7 +205,8 @@ function evaluate(expression: OclExpression, frame: Frame, world: OclWorld): Ocl
     }
     case 'call': {
       if (expression.pre) return invalid(`${expression.text}: @pre needs the operation to run`)
-      return call(recur(expression.source), expression, expression.args.map((arg) => recur(arg)), world)
+      const args = expression.args.map((arg) => recur(arg))
+      return expression.implicit ? implicitCall(expression, args, frame, world) : call(recur(expression.source), expression, args, world)
     }
     case 'arrow':
       return collectionOperation(asCollection(recur(expression.source), expression.source), expression, expression.args.map((arg) => recur(arg)))
@@ -276,6 +289,21 @@ function property(source: OclValue, name: string, of: OclExpression): OclValue {
   return invalid(`${printOcl(source)} has no property '${name}'`)
 }
 
+/**
+ * An operation called without a source (`fee(30)`, #43): of the innermost implicit object that has
+ * one of that name (an iterator's element without variables, then self), else of self.
+ */
+function implicitCall(expression: Extract<OclExpression, { node: 'call' }>, args: OclValue[], frame: Frame, world: OclWorld): OclValue {
+  const badArg = args.find((arg): arg is OclInvalid => arg instanceof OclInvalid)
+  if (badArg) return badArg
+  for (const implicit of frame.implicit) {
+    if (!isObject(implicit) || !implicit.operation) continue
+    const value = implicit.operation(expression.name, args)
+    if (value !== undefined) return value
+  }
+  return call(frame.variables.self ?? null, expression, args, world)
+}
+
 /** A type an operation is given: `oclIsKindOf(Person)`. */
 const typeName = (value: OclValue) => (value instanceof OclType ? value.name : undefined)
 
@@ -288,6 +316,11 @@ function call(source: OclValue, expression: Extract<OclExpression, { node: 'call
   if (source instanceof OclInvalid) return source
   const badArg = args.find((arg): arg is OclInvalid => arg instanceof OclInvalid)
   if (badArg) return badArg
+  // An operation the object has besides OCL's: a definition's (#43).
+  if (isObject(source) && source.operation) {
+    const value = source.operation(name, args)
+    if (value !== undefined) return value
+  }
   if (name === 'allInstances' && source instanceof OclType) {
     const all = world.allInstances(source.name)
     return all === undefined ? invalid(`${source.name} has no instances: it is no type of the model`) : collectionOf('Set', all)
@@ -642,7 +675,7 @@ export function afterCall(object: OclObject): OclObject {
 
 /** A value read with `@pre`: what it holds are the objects after the call again, which later steps read. */
 function afterCallValue(value: OclValue): OclValue {
-  if (isObject(value)) return afterCall(value)
+  if (isObject(value)) return value.after ?? afterCall(value)
   if (value instanceof OclCollection) return new OclCollection(value.kind, value.items.map(afterCallValue))
   return value
 }

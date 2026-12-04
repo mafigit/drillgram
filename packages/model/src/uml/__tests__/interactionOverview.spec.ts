@@ -32,6 +32,7 @@ import {
 import { xmiProblems } from '../testing/xmiSchema'
 import type { Diagram, DiagramElement, Interaction, Relationship, UmlConnection, Workspace, WorkspaceEvent } from '../../index'
 import { OVERVIEW_CALLED } from '../testing/xmiDiagrams'
+import { CAMEO_REF_XMI } from '../testing/xmiFlavours'
 // Reading XMI is an entry of its own (J72): importing it puts the reader in place for `xmiFormat.parse`.
 import '../../xmiReadEntry'
 
@@ -342,5 +343,33 @@ describe('the interactions an overview names, written and brought in whole (#42)
     expect(refunding).toMatchObject({ name: 'Refund', notation: 'umlSequence' })
     expect(other.interactions![refunding.interaction!]!.fragments).toMatchObject([{ kind: 'async', text: 'refund()' }])
     expect(() => validateWorkspace(other)).not.toThrow()
+  })
+
+  it("brings in another tool's sequence diagram whose ref refers to an interaction of the file: each a sequence diagram, the ref naming the other (#43)", () => {
+    const diagram = xmiFormat.parse(CAMEO_REF_XMI)
+    const ws = applyEvent(emptyWorkspace(), { type: 'diagramImported', view: ROOT_VIEW_ID, diagram })
+    const made = ws.views.filter((v) => v.interaction !== undefined)
+    // The file's own first, then the one its ref names.
+    expect(made.map((v) => [v.name, v.notation])).toEqual([
+      ['Checkout', 'umlSequence'],
+      ['Pay', 'umlSequence'],
+    ])
+    const [checkout, pay] = made.map((v) => v.interaction!)
+    expect(ws.interactions![checkout]!.fragments.find((one) => 'operator' in one)).toMatchObject({ operator: 'ref', text: 'Pay', interaction: pay })
+    const nameOf = (id: string) => ws.model.objects.find((o) => o.id === id)!.name
+    expect(inlineMessageLines(ws.interactions![pay], nameOf)).toEqual(['Cart → Bank: charge()', 'Bank → Cart: charged'])
+    // The ref opens the one it names.
+    expect(viewOfInteraction(ws, pay, 'umlSequence')).toBe(made[1]!.id)
+    expect(() => validateWorkspace(ws)).not.toThrow()
+
+    // Into a sequence diagram that is open: into it, and the one its ref names beside it.
+    let open = applyEvent(emptyWorkspace(), { type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Mine', lifelines: [] })
+    const mine = open.views.at(-1)!
+    open = applyEvent(open, { type: 'diagramImported', view: mine.id, diagram })
+    const views = open.views.filter((v) => v.interaction !== undefined)
+    expect(views.map((v) => v.name)).toEqual(['Mine', 'Pay'])
+    const ref = open.interactions![mine.interaction!]!.fragments.find((one) => 'operator' in one)
+    expect(ref).toMatchObject({ operator: 'ref', interaction: views[1]!.interaction })
+    expect(() => validateWorkspace(open)).not.toThrow()
   })
 })

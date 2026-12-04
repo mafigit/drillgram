@@ -1,7 +1,7 @@
 import type { Model, ModelObject } from '../diagram/workspace'
 import { isClassifier } from './model'
 import type { UmlAttribute, UmlEnd, UmlOperation } from './model'
-import { instanceSpecifications } from './instanceSpecifications'
+import { generalizationChain, instanceSpecifications } from './instanceSpecifications'
 import type { InstanceSpecificationOf } from './instanceSpecifications'
 import { isUmlMetaclassName, specializes } from './profile'
 import type { UmlStereotype } from './profile'
@@ -65,28 +65,19 @@ function enumerationsOf(model: Pick<Model, 'objects'>): Map<string, readonly str
 
 /** The names of a classifier and of those it specializes, by Generalization, however far up. */
 export function generalNames(model: Pick<Model, 'objects' | 'connections'>, id: string | undefined): Set<string> {
-  const names = new Set<string>()
-  const seen = new Set<string>()
-  let level = id === undefined ? [] : [id]
-  while (level.length > 0) {
-    const next: string[] = []
-    for (const at of level) {
-      if (seen.has(at)) continue
-      seen.add(at)
-      const box = model.objects.find((o) => o.id === at)
-      if (box) names.add(box.name)
-      next.push(...model.connections.filter((c) => c.from === at && c.uml?.metaclass === 'Generalization').map((c) => c.to))
-    }
-    level = next
-  }
-  return names
+  return new Set(id === undefined ? [] : generalizationChain(model, id).map((box) => box.name))
 }
 
-/** The objects of the object diagrams, and the world they are in: the classes, their instances, the enumerations' literals. */
-export function instanceWorld(model: Pick<Model, 'objects' | 'connections'>): { objects: Map<string, OclObject>; world: OclWorld } {
+/**
+ * The objects of the object diagrams, and the world they are in: the classes, their instances, the
+ * enumerations' literals; and each object's attributes by name, its class's and those it
+ * specializes, and its slots (what a call's postconditions can determine of it, #43).
+ */
+export function instanceWorld(model: Pick<Model, 'objects' | 'connections'>): { objects: Map<string, OclObject>; world: OclWorld; attributes: Map<string, ReadonlySet<string>> } {
   const specifications = instanceSpecifications(model)
   const enumerations = enumerationsOf(model)
   const byId = new Map<string, OclObject>()
+  const attributeNames = new Map<string, ReadonlySet<string>>()
   const kinds = new Map(specifications.map((spec) => [spec.id, generalNames(model, spec.classifierId)]))
   const classifierNames = new Set(model.objects.filter((o) => isClassifier(o.uml?.metaclass)).map((o) => o.name))
 
@@ -114,6 +105,7 @@ export function instanceWorld(model: Pick<Model, 'objects' | 'connections'>): { 
         }
       }
     }
+    attributeNames.set(spec.id, new Set([...attributes.keys(), ...spec.slots.map((slot) => slot.feature)]))
     return {
       type: spec.classifier ?? 'OclAny',
       id: spec.id,
@@ -139,7 +131,7 @@ export function instanceWorld(model: Pick<Model, 'objects' | 'connections'>): { 
     },
     isType: (name) => classifierNames.has(name) || enumerations.has(name),
   }
-  return { objects: byId, world }
+  return { objects: byId, world, attributes: attributeNames }
 }
 
 /** The metaclass a box is an instance of in the model: its own; a metaclass box stands for the metaclass it names. */

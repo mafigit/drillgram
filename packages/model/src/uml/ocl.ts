@@ -40,7 +40,8 @@ export type OclExpression = { text: string } & (
   | { node: 'variable'; name: string; pre?: true }
   | { node: 'enum'; path: string[] }
   | { node: 'property'; source: OclExpression; name: string; pre?: true }
-  | { node: 'call'; source: OclExpression; name: string; args: OclExpression[]; pre?: true }
+  /** `implicit`: called without a source (`fee(30)`), on the implicit object as a bare name is read; its source is then `self`. */
+  | { node: 'call'; source: OclExpression; name: string; args: OclExpression[]; pre?: true; implicit?: true }
   | { node: 'arrow'; source: OclExpression; name: string; args: OclExpression[] }
   | { node: 'iterator'; source: OclExpression; name: string; variables: OclVariable[]; accumulator?: OclVariable & { init: OclExpression }; body: OclExpression }
   | { node: 'unary'; op: '-' | 'not'; operand: OclExpression }
@@ -61,6 +62,10 @@ export interface OclClause {
   kind: OclClauseKind
   /** Its name, when it has one: `inv adult: …`. A definition's is what it defines. */
   name?: string
+  /** Of a definition of an operation (`def: fee(amount : Integer) : Integer = …`): its parameters. */
+  parameters?: OclVariable[]
+  /** Of a definition: its type, as written. */
+  type?: string
   expression: OclExpression
   /** The expression as written, trimmed. */
   source: string
@@ -309,18 +314,26 @@ class OclParser extends EmbeddedActionsParser {
           this.OPTION2(() => this.name(1))
           this.CONSUME2(Colon)
           const name = this.name(2)
-          this.OPTION3(() => {
+          const parameters = this.OPTION3(() => {
             this.CONSUME(LParen)
-            this.SUBRULE(this.parameters)
+            const declared = this.SUBRULE(this.parameters)
             this.CONSUME(RParen)
+            return declared
           })
-          this.OPTION4(() => {
+          const type = this.OPTION4(() => {
             this.CONSUME3(Colon)
-            this.SUBRULE(this.typeName)
+            return this.SUBRULE(this.typeName)
           })
           this.CONSUME(Equals)
           const expression = this.SUBRULE2(this.expression)
-          return this.ACTION(() => ({ kind: 'def' as const, name, expression, source: expression.text }))
+          return this.ACTION(() => ({
+            kind: 'def' as const,
+            name,
+            ...(parameters !== undefined && { parameters }),
+            ...(type !== undefined && { type }),
+            expression,
+            source: expression.text,
+          }))
         },
       },
     ]),
@@ -546,15 +559,27 @@ class OclParser extends EmbeddedActionsParser {
       {
         ALT: () => {
           const path = this.SUBRULE(this.pathName)
+          // An operation called on the implicit object, `fee(30)` (a definition's, #43).
+          const args = this.OPTION2(() => {
+            this.CONSUME2(LParen)
+            const given = this.SUBRULE(this.arguments)
+            this.CONSUME2(RParen)
+            return given
+          })
           // A name of self's in the state before the operation ran: `balance@pre` (a postcondition, #42).
           const pre = this.OPTION(() => {
             this.CONSUME(At)
             this.CONSUME(Pre)
             return true as const
           })
-          return this.ACTION(() =>
-            path.length === 1 ? { node: 'variable' as const, name: path[0]!, ...(pre && { pre }), text: this.span(start) } : { node: 'enum' as const, path, text: this.span(start) },
-          )
+          return this.ACTION((): Node => {
+            const text = this.span(start)
+            if (args !== undefined && path.length === 1) {
+              const self: Node = { node: 'variable', name: 'self', text: 'self' }
+              return { node: 'call', source: self, name: path[0]!, args, ...(pre && { pre }), implicit: true, text }
+            }
+            return path.length === 1 ? { node: 'variable' as const, name: path[0]!, ...(pre && { pre }), text } : { node: 'enum' as const, path, text }
+          })
         },
       },
     ])

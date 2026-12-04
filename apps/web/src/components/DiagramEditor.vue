@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { until, useElementSize, useEventListener } from '@vueuse/core'
 import {
   CopyPlusIcon,
+  EllipsisIcon,
   EyeIcon,
   EyeOffIcon,
   StickyNoteIcon,
@@ -27,11 +28,13 @@ import {
   WaypointsIcon,
   NetworkIcon,
   ScrollTextIcon,
+  SquarePlusIcon,
   XIcon,
   UngroupIcon,
   Undo2Icon,
 } from '@lucide/vue'
 import { Background, EdgeLabelRenderer, MarkerType, MiniMap, Panel, VueFlow } from '@xyflow/vue'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import type { Connection, NodeDragEvent } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import {
@@ -148,8 +151,10 @@ import {
   placedMessages,
   SELF_MESSAGE,
   profilesOf,
+  callableOperations,
   stereotypesAvailable,
   xmiReportText,
+  ownSize,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
@@ -604,9 +609,9 @@ const shownFragments = computed<ShownFragment[]>(() =>
     ...(f.interaction !== undefined && { interaction: f.interaction }),
   })),
 )
-/** What a message to each lifeline can call: the operations of its box's class. */
+/** What a message to each lifeline can call: the operations of its box's class, an object's of its classifier, with those inherited. */
 const lifelineOperations = computed(() =>
-  Object.fromEntries(shownLifelines.value.map((l) => [l.id, (workspace.value.model.objects.find((o) => o.id === l.id)?.uml?.operations ?? []).map((op) => op.name)])),
+  Object.fromEntries(shownLifelines.value.map((l) => [l.id, callableOperations(workspace.value.model, l.id)])),
 )
 function addInteraction(name: string) {
   const before = new Set(workspace.value.views.map((v) => v.id))
@@ -640,11 +645,16 @@ function dropLifeline(id: string, x: number) {
 async function bringInteraction(diagram: Diagram, signal?: AbortSignal) {
   const was = store.workspace.value
   const before = new Set(workspace.value.views.map((v) => v.id))
+  // The interaction the open view draws: when the import goes into it, it stays open, though the
+  // interactions the file's refs name come as sequence diagrams of their own beside it (#43).
+  const open = view.value.interaction
+  const drawnBefore = open === undefined ? undefined : workspace.value.interactions?.[open]
   signal?.throwIfAborted()
   const event: WorkspaceEvent = { type: 'diagramImported', view: viewId.value, diagram }
   const saved = signal ? store.dispatchSaved(event) : dispatch(event)
   if (store.workspace.value === was) throw new Error('Nothing of this sequence diagram could be brought here.')
-  const made = workspace.value.views.find((v) => !before.has(v.id) && v.interaction !== undefined)
+  const into = open !== undefined && workspace.value.interactions?.[open] !== drawnBefore
+  const made = into ? undefined : workspace.value.views.find((v) => !before.has(v.id) && v.interaction !== undefined)
   if (made) await router.push(viewPath(made.id, ROOT_VIEW_ID))
   if (saved && !(await saved)) throw new Error('Drillgram could not save the imported diagram.')
 }
@@ -1751,6 +1761,18 @@ const boundary = computed(() => {
 })
 
 /**
+ * What the frame of the opened box offers in its "More actions": what the box's card offers that
+ * belongs on the frame. A port (J109) goes on the frame, as `add_port` with the box's ID puts it
+ * there; not on a sequence, communication or timing diagram, whose frame stands round lifelines.
+ */
+const frameActions = computed(() => {
+  const about = framed.value?.about
+  if (!about || locked.value || isPort(about) || isStickyNote(about)) return []
+  if (sequence.value || interactionView.value || communicationView.value || timingView.value) return []
+  return [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => startAddingPort(about.id) }]
+})
+
+/**
  * The frame of the opened box around its cards and what runs between them (`linesInside`). With
  * nothing inside yet it stands where the first card will.
  */
@@ -2826,7 +2848,8 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Reado
   const inFile = new Set(cardElements.map((element) => element.id))
   // Where the file had them (XMI's layout, J114), spread as far as the cards need; those it has no
   // place for in a row under them. The layout engine arranges a file with no layout.
-  const placed = laidOut(cardElements.map((element) => element.id), given, new Set(cardElements.flatMap((element) => (element.attachedTo !== undefined ? [element.id] : []))))
+  const sized = sizedByFile(cardElements, given)
+  const placed = laidOut(cardElements.map((element) => element.id), sized.places, new Set(cardElements.flatMap((element) => (element.attachedTo !== undefined ? [element.id] : []))))
   let laid = placed ?? cardElements.map((element, i) => ({
     id: element.id,
     x: (i % 4) * (CARD.width + 100),
@@ -2875,7 +2898,8 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Reado
     else looseNotes.push({ id: element.id, x: from + row++ * (STICKY_NOTE.width + CARD_GAP), y: under, ...STICKY_NOTE })
   }
   const notesNow = [...onCards, ...clearOfCards([...cardsNow, ...staying], looseNotes, CARD_GAP, SNAP_GRID)]
-  const places = Object.fromEntries([...cardsNow, ...notesNow].map((card) => [card.id, { x: card.x, y: card.y }]))
+  // A card the file gives a size keeps it (#43).
+  const places = Object.fromEntries([...cardsNow, ...notesNow].map((card) => [card.id, { x: card.x, y: card.y, ...(sized.kept.has(card.id) && { width: card.width, height: card.height }) }]))
   if (workspace.value !== asked.workspace || viewId.value !== asked.view) {
     throw new Error('The diagram changed meanwhile. Import it again.')
   }
@@ -2892,6 +2916,27 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Reado
   const shown = Object.keys(view.value.positions).filter((id) => !before.has(id))
   if (shown.length > 0) added.value = { id: shown.at(-1)!, whole: true }
   if (saved && !(await saved)) throw new Error('Drillgram could not save the imported diagram.')
+}
+
+/**
+ * The places a file gives its cards with the sizes it gives them (XMI's layout, #43): a card is as
+ * large as the file says, but never smaller than its text needs (`cardRoom`), as a card resized by
+ * hand (J68); one that has a size of its own (a port, a sticky note, a pseudostate, a control node)
+ * keeps that. `kept`: the cards whose size the file gives, which the import keeps.
+ */
+function sizedByFile(elements: readonly Diagram['elements'][number][], given: Readonly<Record<string, Point & Partial<Size>>>): { places: Record<string, Point & Partial<Size>>; kept: Set<string> } {
+  const kept = new Set<string>()
+  const places = Object.fromEntries(
+    Object.entries(given).map(([id, at]) => {
+      const element = elements.find((one) => one.id === id)
+      if (!element || at.width === undefined || at.height === undefined || ownSize(element)) return [id, at]
+      const { name, kind, description, technology, external, shape, columns, uml } = element
+      const room = cardRoom({ name, kind, description, technology, external, shape, columns, uml, icons: 0 })
+      kept.add(id)
+      return [id, { x: at.x, y: at.y, width: Math.max(at.width, room.width), height: Math.max(at.height, room.height) }]
+    }),
+  )
+  return { places, kept }
 }
 
 /**
@@ -3419,6 +3464,22 @@ const flowStepsRoom = computed(() => {
 })
 /** The minimap with the space around it, in px of the screen. */
 const MINIMAP_ROOM = { width: 210, height: 150 }
+/** A flow's steps or the messages of an interaction stand in the top right corner of this view. */
+const cornerPanelShown = computed(() => (flowView.value || interactionView.value || communicationView.value || timingView.value) && !cornerTaken.value)
+/**
+ * The diagram the canvas is told is open (CanvasControls shows it whole when a card is out of
+ * sight): once the panel in its corner is measured, a frame after it is drawn, so that the fit
+ * keeps the cards beside it. Told at once, the canvas fitted a sequence diagram as if its
+ * list of messages were not there, and on a tablet the list covered half of it (#43).
+ */
+const cameraView = ref(viewId.value)
+watch(
+  [viewId, () => !cornerPanelShown.value || flowStepsRoom.value !== undefined],
+  ([id, measured]) => {
+    if (measured) cameraView.value = id
+  },
+  { immediate: true },
+)
 /** The camera marks of the open diagram (J73), kept by CanvasMarks and drawn on the minimap. */
 const cameraMarks = ref<CameraMarks>({})
 const marksLit = ref(false)
@@ -4249,7 +4310,7 @@ const activityKey = computed(() => {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : (flowView || interactionView || communicationView || timingView) && !cornerTaken ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly">
+          <CanvasControls :reveal="added" :centre="found" :diagram="cameraView" :corner="minimapShown ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->
@@ -4448,6 +4509,38 @@ const activityKey = computed(() => {
                   <span class="text-muted-foreground text-xs">[{{ KIND_LABEL[boundary.kind] }}]</span>
                   <span v-if="boundary.instances" class="text-muted-foreground font-mono text-xs font-semibold">x{{ boundary.instances }}</span>
                 </p>
+                <!-- What the box's card offers on its frame (J109: "Add port"), in a menu as on the card. -->
+                <DropdownMenuRoot v-if="frameActions.length > 0" :modal="false">
+                  <DropdownMenuTrigger as-child>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      class="nodrag nopan text-muted-foreground pointer-events-auto absolute top-3 right-3"
+                      aria-label="More actions"
+                      :title="`More actions on ${boundary.name}`"
+                      @click.stop
+                    >
+                      <EllipsisIcon aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuContent
+                      align="end"
+                      :side-offset="4"
+                      class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-48 rounded-lg p-1 text-sm shadow-md ring-1"
+                    >
+                      <DropdownMenuItem
+                        v-for="action in frameActions"
+                        :key="action.id"
+                        class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+                        @select="action.run()"
+                      >
+                        <component :is="action.icon" class="text-muted-foreground size-4" aria-hidden="true" />
+                        {{ action.label }}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenuPortal>
+                </DropdownMenuRoot>
               </div>
               <!-- A UML sequence diagram (J107): its fragments, lifelines, activations and messages. -->
               <InteractionLayer

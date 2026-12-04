@@ -381,6 +381,19 @@ export interface Relationship {
    * of relationships, so the relationship names them.
    */
   constraints?: string[]
+  /**
+   * The messages along it on a communication diagram (J112, #43), in their order: each its number
+   * by nesting and its text, `back` when it goes from `to` to `from`. What a writer draws as a
+   * graph (D2, a Mermaid flowchart): a line each way. Only written; no format reads them back.
+   */
+  messages?: LinkedMessage[]
+}
+
+/** A message along a link of a communication diagram, as `Relationship.messages` lists it. */
+export interface LinkedMessage {
+  number: string
+  text: string
+  back?: true
 }
 
 /**

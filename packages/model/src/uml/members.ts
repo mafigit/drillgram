@@ -12,6 +12,10 @@ import type { UmlAttribute, UmlOperation, UmlParameter, UmlParameterDirection, U
 // others are left out. Mermaid's way is read too (`mermaid`): the type before the name
 // (`String name`), the return type after the bracket without a colon, `$` for static and `*` for
 // abstract at the end, `~T~` for a type's parameters.
+//
+// A name is any text (#43): one that would not read back plain (a space, a bracket, a colon, a
+// quote, a sign at its start) is written in double quotes where a format asks for it (`quoted`),
+// a quote and a backslash in it escaped with a backslash, and read in quotes everywhere.
 
 const SIGNS: Record<string, UmlVisibility> = Object.fromEntries(UML_VISIBILITIES.map((visibility) => [VISIBILITY_SIGN[visibility], visibility]))
 
@@ -26,6 +30,10 @@ function outside(text: string, char: string, from = 0): number {
   let quoted = false
   for (let at = from; at < text.length; at++) {
     const c = text[at]!
+    if (quoted && c === '\\') {
+      at++
+      continue
+    }
     if (c === '"') quoted = !quoted
     if (quoted) continue
     if (c === char && depth === 0) return at
@@ -44,6 +52,27 @@ function splitOutside(text: string, char: string): string[] {
     rest = rest.slice(at + 1)
   }
   return [...parts, rest]
+}
+
+/** A name that reads back as it stands: no space, bracket, colon, comma, `=` or quote, no sign before it, no mark after it. */
+const PLAIN_NAME = /^(?![+\-#~/])[^\s"()[\]{}<>:=,]+(?<![$*])$/u
+
+/** A name as a format that asks for it writes it: in double quotes when it would not read back plain. */
+export function quotedName(name: string): string {
+  return PLAIN_NAME.test(name) ? name : `"${name.replace(/[\\"]/g, '\\$&')}"`
+}
+
+/** A name in double quotes at the start of `text`, and what follows it; none when it starts with no quote. */
+function readQuoted(text: string): { name: string; rest: string } | undefined {
+  if (!text.startsWith('"')) return undefined
+  let name = ''
+  for (let at = 1; at < text.length; at++) {
+    const c = text[at]!
+    if (c === '"') return { name, rest: text.slice(at + 1) }
+    if (c === '\\' && at + 1 < text.length) name += text[++at]
+    else name += c
+  }
+  return undefined
 }
 
 /** Mermaid's type parameters, `List~Item~`, as UML writes them: `List<Item>`. */
@@ -95,6 +124,12 @@ function visibilityOf(text: string): { visibility?: UmlVisibility; rest: string 
  */
 function typed(text: string, syntax: MemberSyntax): { name: string; type?: string; multiplicity?: string; defaultValue?: string } | undefined {
   let rest = text.trim()
+  // A name in quotes stands first, its type after it: what follows is read as after any name.
+  const quoted = readQuoted(rest)
+  if (quoted) {
+    const after = typed(`_${quoted.rest}`, syntax)
+    return after && after.name === '_' ? { ...after, name: quoted.name } : undefined
+  }
   let defaultValue: string | undefined
   const equals = outside(rest, '=')
   if (equals >= 0) {
@@ -140,7 +175,7 @@ export function parseAttribute(line: string, syntax: MemberSyntax = {}): UmlAttr
 }
 
 function parseParameter(text: string, syntax: MemberSyntax): UmlParameter | undefined {
-  const direction = /^(in|out|inout)\s+(?=[A-Za-z_])/.exec(text.trim())
+  const direction = /^(in|out|inout)\s+(?=\S)/.exec(text.trim())
   const found = typed(direction ? text.trim().slice(direction[0].length) : text, syntax)
   if (!found) return undefined
   return { ...found, ...(direction && { direction: direction[1] as UmlParameterDirection }) }
@@ -149,20 +184,17 @@ function parseParameter(text: string, syntax: MemberSyntax): UmlParameter | unde
 /** An operation written as UML text; `undefined` when it is none (no brackets, no name). */
 export function parseOperation(line: string, syntax: MemberSyntax = {}): UmlOperation | undefined {
   const { rest, marks } = marksOf(line, syntax)
-  const { visibility, rest: afterSign } = visibilityOf(rest)
+  const { visibility, rest: signed } = visibilityOf(rest)
+  // A name in quotes: what follows it is read as after a plain name.
+  const quoted = readQuoted(signed)
+  const afterSign = quoted ? `_${quoted.rest}` : signed
   const open = afterSign.indexOf('(')
   if (open <= 0) return undefined
-  let close = -1
-  for (let at = open, depth = 0; at < afterSign.length; at++) {
-    if (afterSign[at] === '(') depth++
-    else if (afterSign[at] === ')' && --depth === 0) {
-      close = at
-      break
-    }
-  }
+  // Its closing bracket, past the brackets and names in quotes of its parameters.
+  const close = outside(afterSign, ')', open + 1)
   if (close < 0) return undefined
-  const name = afterSign.slice(0, open).trim()
-  if (/[\s:]/.test(name)) return undefined
+  const name = quoted ? (afterSign.slice(0, open) === '_' ? quoted.name : '') : afterSign.slice(0, open).trim()
+  if (name === '' || (!quoted && /[\s:]/.test(name))) return undefined
   const inside = afterSign.slice(open + 1, close).trim()
   const parameters = inside === '' ? [] : splitOutside(inside, ',').map((part) => parseParameter(part, syntax))
   if (parameters.some((parameter) => parameter === undefined)) return undefined
@@ -187,11 +219,11 @@ export function parseOperation(line: string, syntax: MemberSyntax = {}): UmlOper
   })
 }
 
-/** Whether a line of a compartment is an operation: it has brackets before any colon or `=`. */
+/** Whether a line of a compartment is an operation: it has brackets before any colon or `=`, outside a name in quotes. */
 export function isOperationText(line: string): boolean {
-  const open = line.indexOf('(')
+  const open = outside(line, '(')
   if (open < 0) return false
-  return [line.indexOf(':'), line.indexOf('=')].every((at) => at < 0 || at > open)
+  return [outside(line, ':'), outside(line, '=')].every((at) => at < 0 || at > open)
 }
 
 export interface PrintOptions {
@@ -200,13 +232,15 @@ export interface PrintOptions {
    * shows; without, as the card shows it, which draws them underlined and slanted instead.
    */
   marks?: boolean
+  /** Write a name that would not read back plain in double quotes (`quotedName`), as a format does; a card shows it as it is. */
+  quoted?: boolean
 }
 
 const sign = (visibility: UmlVisibility | undefined) => (visibility ? VISIBILITY_SIGN[visibility] : '')
 
-function printTyped(feature: { name: string; type?: string; multiplicity?: string; defaultValue?: string }): string {
+function printTyped(feature: { name: string; type?: string; multiplicity?: string; defaultValue?: string }, quoted = false): string {
   return [
-    feature.name,
+    quoted ? quotedName(feature.name) : feature.name,
     feature.type !== undefined ? `: ${feature.type}` : '',
     feature.multiplicity !== undefined ? ` [${feature.multiplicity}]` : '',
     feature.defaultValue !== undefined ? ` = ${feature.defaultValue}` : '',
@@ -214,29 +248,29 @@ function printTyped(feature: { name: string; type?: string; multiplicity?: strin
 }
 
 /** An attribute as UML writes it: `+ /total: Money [0..1] = 0 {readOnly}`, without the space after the sign. */
-export function printAttribute(attribute: UmlAttribute, { marks = true }: PrintOptions = {}): string {
+export function printAttribute(attribute: UmlAttribute, { marks = true, quoted = false }: PrintOptions = {}): string {
   return [
     marks && attribute.isStatic ? '{static} ' : '',
     sign(attribute.visibility),
     attribute.isDerived ? '/' : '',
-    printTyped(attribute),
+    printTyped(attribute, quoted),
     attribute.isReadOnly ? ' {readOnly}' : '',
   ].join('')
 }
 
 /** A parameter as UML writes it: `inout items: Item [*]`. */
-export function printParameter(parameter: UmlParameter): string {
-  return `${parameter.direction ? `${parameter.direction} ` : ''}${printTyped(parameter)}`
+export function printParameter(parameter: UmlParameter, { quoted = false }: PrintOptions = {}): string {
+  return `${parameter.direction ? `${parameter.direction} ` : ''}${printTyped(parameter, quoted)}`
 }
 
 /** An operation as UML writes it: `+place(items: Item [*]): Order {query}`. */
-export function printOperation(operation: UmlOperation, { marks = true }: PrintOptions = {}): string {
+export function printOperation(operation: UmlOperation, { marks = true, quoted = false }: PrintOptions = {}): string {
   return [
     marks && operation.isStatic ? '{static} ' : '',
     marks && operation.isAbstract ? '{abstract} ' : '',
     sign(operation.visibility),
-    operation.name,
-    `(${(operation.parameters ?? []).map(printParameter).join(', ')})`,
+    quoted ? quotedName(operation.name) : operation.name,
+    `(${(operation.parameters ?? []).map((parameter) => printParameter(parameter, { quoted })).join(', ')})`,
     operation.returnType !== undefined ? `: ${operation.returnType}` : '',
     operation.isQuery ? ' {query}' : '',
   ].join('')

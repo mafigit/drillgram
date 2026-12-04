@@ -18,7 +18,7 @@ import type { Diagram, DiagramElement, DiagramLayout, ElementKind, InteractionFr
 import { CONTRACT_DIAGRAMS, runDiagramFormatContract } from '../contract'
 import { ACCOUNTS, CHECKOUT, MACHINE, ORDERS, OVERVIEW, OVERVIEW_CALLED, PAYING, PLATFORM, RULES, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'
 import { readXmi, xmiProblems } from '../../uml/testing/xmiSchema'
-import { CAMEO_OVERVIEW_XMI, CAMEO_XMI, EA_XMI, PAPYRUS_TIMING_XMI, PAPYRUS_XMI } from '../../uml/testing/xmiFlavours'
+import { CAMEO_OVERVIEW_XMI, CAMEO_PARTS_XMI, CAMEO_REF_XMI, CAMEO_XMI, EA_XMI, PAPYRUS_TIMING_XMI, PAPYRUS_XMI } from '../../uml/testing/xmiFlavours'
 
 // XMI read back (issue #37): Drillgram's own file without loss, then best effort what other tools
 // write (Enterprise Architect's XMI 2.1, Papyrus's Eclipse UML2, MagicDraw's XMI 2.5.1 with UMLDI),
@@ -410,7 +410,8 @@ describe('XMI of other tools', () => {
       { from: 'EAID_CUSTOMER', to: 'EAID_ORDER', label: 'places', uml: { metaclass: 'Association', source: { multiplicity: '1' }, target: { multiplicity: '*', role: 'orders' } } },
       { from: 'EAID_PAY', to: 'EAID_LOGIN', uml: { metaclass: 'Include' } },
     ])
-    expect(places).toEqual({ EAID_CUSTOMER: { x: 100, y: 80 }, EAID_ORDER: { x: 360, y: 80 }, EAID_PARTY: { x: 100, y: 260 } })
+    // With their sizes (#43): EA's geometry says each side.
+    expect(places).toEqual({ EAID_CUSTOMER: { x: 100, y: 80, width: 110, height: 70 }, EAID_ORDER: { x: 360, y: 80, width: 110, height: 70 }, EAID_PARTY: { x: 100, y: 260, width: 110, height: 70 } })
     expect(report).toMatchObject({ flavour: 'Enterprise Architect', elements: 6, relationships: 3, layout: 'tool' })
     // Its timing diagram is no longer skipped (#42): a timing diagram is read as the interaction it shows, and this one shows none.
     expect(xmiReportText(report)).toBe('6 elements and 3 relationships read, laid out as in the file. 1 InformationFlow skipped: not supported.')
@@ -455,7 +456,8 @@ describe('XMI of other tools', () => {
     ])
     expect(diagram.frames).toEqual([{ id: '_store', name: 'Store', style: 'umlPartition', members: ['_pack'] }])
     expect(diagram.interaction).toBeUndefined()
-    expect(places).toEqual({ _orders: { x: 40, y: 60 }, _api: { x: 420, y: 60 } })
+    // With their sizes, as UMLDI's bounds say them (#43).
+    expect(places).toEqual({ _orders: { x: 40, y: 60, width: 300, height: 200 }, _api: { x: 420, y: 60, width: 160, height: 80 } })
     expect(report).toMatchObject({ flavour: 'MagicDraw', layout: 'umldi', elements: 8, relationships: 3 })
     expect(xmiReportText(report)).not.toContain('diagram skipped')
     expect(xmiReportText(report)).toContain('1 interaction skipped: open a sequence diagram to import it')
@@ -573,7 +575,85 @@ describe('XMI of other tools', () => {
       },
     })
     // Laid out as its diagram of the kind overview has it.
-    expect(places).toEqual({ _start: { x: 40, y: 40 }, _checkout: { x: 40, y: 160 }, _refund: { x: 40, y: 360 }, _done: { x: 40, y: 560 } })
+    expect(places).toEqual({
+      _start: { x: 40, y: 40, width: 30, height: 30 },
+      _checkout: { x: 40, y: 160, width: 200, height: 100 },
+      _refund: { x: 40, y: 360, width: 200, height: 120 },
+      _done: { x: 40, y: 560, width: 30, height: 30 },
+    })
     expect(report).toMatchObject({ elements: 4, relationships: 3, layout: 'umldi', notes: [] })
+  })
+
+  it("reads another tool's connectors between ports of parts (#43): each end's port on the part its partWithPort names, the part's port once", () => {
+    const { diagram, places, report } = readXmiDiagram(CAMEO_PARTS_XMI)
+    expect(diagram.elements).toEqual([
+      { id: '_car', kind: 'box', name: 'Car', uml: { metaclass: 'Class' } },
+      { id: '_pedal', kind: 'box', name: 'pedal', attachedTo: '_car', uml: { metaclass: 'Port' } },
+      { id: '_engine', kind: 'box', name: 'engine', inside: '_car', uml: { metaclass: 'Property', type: 'Engine' } },
+      { id: '_front', kind: 'box', name: 'front', inside: '_car', uml: { metaclass: 'Property', type: 'Wheel' } },
+      { id: '_rear', kind: 'box', name: 'rear', inside: '_car', uml: { metaclass: 'Property', type: 'Wheel' } },
+      { id: '_engineType', kind: 'box', name: 'Engine', uml: { metaclass: 'Class' } },
+      { id: '_intake', kind: 'box', name: 'intake', attachedTo: '_engineType', uml: { metaclass: 'Port' } },
+      { id: '_axle', kind: 'box', name: 'axle', attachedTo: '_engineType', uml: { metaclass: 'Port', type: 'Torque' } },
+      { id: '_wheel', kind: 'box', name: 'Wheel', uml: { metaclass: 'Class' } },
+      { id: '_hub', kind: 'box', name: 'hub', attachedTo: '_wheel', uml: { metaclass: 'Port', type: 'Torque' } },
+      { id: '_torque', kind: 'box', name: 'Torque', uml: { metaclass: 'Interface' } },
+      // A port reached through a part is that part's, on its border: the port of its type, once for each part.
+      { id: '_engine__intake', kind: 'box', name: 'intake', attachedTo: '_engine', uml: { metaclass: 'Port' } },
+      { id: '_engine__axle', kind: 'box', name: 'axle', attachedTo: '_engine', uml: { metaclass: 'Port', type: 'Torque' } },
+      { id: '_front__hub', kind: 'box', name: 'hub', attachedTo: '_front', uml: { metaclass: 'Port', type: 'Torque' } },
+      { id: '_rear__hub', kind: 'box', name: 'hub', attachedTo: '_rear', uml: { metaclass: 'Port', type: 'Torque' } },
+    ])
+    expect(diagram.relationships).toEqual([
+      { from: '_pedal', to: '_engine__intake', label: 'throttle', uml: { metaclass: 'Connector' } },
+      { from: '_engine__axle', to: '_front__hub', label: 'drives', uml: { metaclass: 'Connector' } },
+      { from: '_engine__axle', to: '_rear__hub', label: 'drives', uml: { metaclass: 'Connector' } },
+    ])
+    // A port's shape in a part's places none of the type's ports; the car where its shape is, with its size.
+    expect(places).toEqual({ _car: { x: 20, y: 20, width: 760, height: 420 }, _pedal: { x: 10, y: 200, width: 20, height: 20 } })
+    expect(report).toMatchObject({ elements: 15, relationships: 3, layout: 'umldi', notes: [] })
+  })
+
+  it("reads another tool's sequence diagram whose ref refers to an interaction of the file (#43): the ref names it, read whole beside", () => {
+    const read = (interaction: boolean) => readXmiDiagram(CAMEO_REF_XMI, { interaction })
+    const { diagram, report } = read(false)
+    // The interaction no other refers to is the diagram's, though written second.
+    expect(diagram).toMatchObject({ title: 'Checkout', notation: 'umlSequence' })
+    expect(diagram.elements).toEqual([
+      { id: '_customer', kind: 'box', name: 'Customer' },
+      { id: '_cart', kind: 'box', name: 'Cart' },
+    ])
+    expect(diagram.interaction).toEqual({
+      lifelines: [{ object: '_customer' }, { object: '_cart' }],
+      fragments: [
+        { id: 'm1', kind: 'sync', from: '_customer', to: '_cart', text: 'buy()' },
+        { id: 'f1', operator: 'ref', operands: [], text: 'Pay', interaction: '_paying', covers: ['_cart'] },
+        { id: 'm2', kind: 'reply', from: '_cart', to: '_customer', text: 'done' },
+      ],
+    })
+    expect(diagram.referred).toEqual({
+      _paying: {
+        name: 'Pay',
+        boxes: [
+          { id: '_payCart', kind: 'box', name: 'Cart' },
+          { id: '_payBank', kind: 'box', name: 'Bank' },
+        ],
+        interaction: {
+          lifelines: [{ object: '_payCart' }, { object: '_payBank' }],
+          fragments: [
+            { id: 'm1', kind: 'sync', from: '_payCart', to: '_payBank', text: 'charge()' },
+            { id: 'm2', kind: 'reply', from: '_payBank', to: '_payCart', text: 'charged' },
+          ],
+        },
+      },
+    })
+    // Nothing of it is skipped; asked for a sequence diagram, the same.
+    expect(report.notes).toEqual([])
+    expect(read(true).diagram).toEqual(diagram)
+  })
+
+  it('gives back a port of a part of no type and its connector, written as UML has them (#43)', () => {
+    const untyped: Diagram = { ...ORDERS, elements: ORDERS.elements.map((one) => (one.id === 'engine' ? { ...one, uml: { metaclass: 'Property' as const } } : one)) }
+    expect(roundTrip(untyped)).toEqual(untyped)
   })
 })

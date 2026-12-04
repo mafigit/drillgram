@@ -5,8 +5,8 @@ import type { Diagram, DiagramLayout, UmlMetaclass, ViewNotation } from '../../i
 // Reading XMI is an entry of its own (J72): importing it puts the reader in place for `xmiFormat.parse`.
 import { readXmiDiagram } from '../../xmiReadEntry'
 import { CHECKOUT, MACHINE, ORDERS, OVERVIEW, PAYING, PLATFORM, RULES, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'
-import { DC_NS, UMLDI_NS, readXmi, xmiProblems } from '../../uml/testing/xmiSchema'
-import type { XmlElement } from '../../uml/testing/xmiSchema'
+import { DC_NS, UMLDI_NS, readXmi, xmiFileProblems, xmiProblems } from '../../uml/testing/xmiSchema'
+import type { XmiFile, XmlElement } from '../../uml/testing/xmiSchema'
 
 // The layout in XMI (#42): UML's diagram interchange (UMLDI, UML 2.5.1 Annex B; DI and DC of OMG's
 // Diagram Definition 1.1), positions and sizes only. Each view a diagram of its kind, each box a
@@ -20,7 +20,7 @@ function laidOut(diagram: Diagram): Diagram {
   return { ...diagram, layout: { boxes, lines: [] } }
 }
 
-const diagramsOf = (text: string) => readXmi(text).root.children.filter((one) => one.ns === UMLDI_NS)
+const diagramsOf = (text: string | XmiFile) => (typeof text === 'string' ? readXmi(text) : text).root.children.filter((one) => one.ns === UMLDI_NS)
 const owned = (element: XmlElement): XmlElement[] => element.children.filter((one) => one.local === 'ownedElement').flatMap((one) => [one, ...owned(one)])
 const shapes = (diagram: XmlElement) => owned(diagram).filter((one) => one.attributes['xmi:type'] === 'umldi:UMLShape')
 const edges = (diagram: XmlElement) => owned(diagram).filter((one) => one.attributes['xmi:type'] === 'umldi:UMLEdge')
@@ -275,9 +275,12 @@ describe('XMI with its layout read back', () => {
     fc.assert(
       fc.property(diagram, (d) => {
         const text = xmiFormat.serialize(d)
-        expect(xmiProblems(text)).toEqual([])
+        // Read once for the check and the diagrams in it: a third reading of every file is a
+        // third of the test's time, and CI's runner is some 2.5 times slower than a laptop (#43).
+        const file = readXmi(text)
+        expect(xmiFileProblems(file)).toEqual([])
         expect(readXmiDiagram(text).places).toEqual(d.layout!.boxes)
-        const written = diagramsOf(text)[0]!
+        const written = diagramsOf(file)[0]!
         expect(edges(written)).toHaveLength(d.relationships.length)
       }),
       { numRuns: 200 },

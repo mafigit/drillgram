@@ -337,11 +337,14 @@ Project started 2026-11-03.
   requires (sockets). A line's form has "Connector", "Assembly connector" (a ball and socket on
   the line) and "Delegation connector" (an arrow, «delegate»). A component opens onto its
   composite structure: its parts with their ports, its own ports on the border of the frame
-  (2026-12-03, issue #42). A port is on every view its box is on: put on another view, a box
+  (2026-12-03, issue #42); the frame's "More actions", top right, adds one more ("Add port",
+  2026-12-03, issue #43). A port is on every view its box is on: put on another view, a box
   brings its ports where they are on its border elsewhere; Delete on a port deletes it. The key,
   the SVG and the PNG show all of it. PlantUML writes a component diagram (ports in their boxes,
-  lollipops, `-0)-`); XMI writes a connector between ports, also of two boxes, as a UML connector
-  (a part's port with `partWithPort`) and keeps the new parts in Drillgram's extension; an XMI
+  lollipops, `-0)-`); XMI writes a connector between ports as a UML connector (a part's port with
+  `partWithPort`; between the ports of two boxes in a class of the file's own whose parts the two
+  are, and a part of no type typed by a class of its own that owns its ports, #43) and keeps the
+  new parts in Drillgram's extension; an XMI
   import puts ports back on their boxes. Agents do all of it (`add_port`, also on the opened box's
   frame, `uml` with `type`, `multiplicity`, `provided`, `required`, a connector's `kind`;
   `read_diagram` lists `on_frame`). Hints (#42) say when a port is on what owns no ports, an
@@ -387,7 +390,8 @@ Project started 2026-11-03.
   of information with the reason, one that does not parse a hint on its note; nothing is refused.
   Worked out in the worker of the hints, once per model. Our own parser on Chevrotain and our own
   evaluator (the spike of `@stekoe/ocl.js` fell short: docs/agents/uml.md). XMI writes each as a
-  `uml:Constraint`, its class's `ownedRule`, its OCL an opaque expression. Agents:
+  `uml:Constraint`, its class's `ownedRule`, its OCL an opaque expression; D2 a page with a dashed
+  line to its box, where it is stuck kept in comments (#43). Agents:
   `add_constraint`, `edit_constraint`, `delete_constraint`, `check_constraints`.
 - OCL constraints, the gaps of #42 (2026-12-03): pre- and postconditions (and a body) are checked
   at each call of their operation in a sequence diagram on an object of an object diagram: the
@@ -400,13 +404,23 @@ Project started 2026-11-03.
   a line). XMI writes each clause as a `uml:Constraint` whose body is the expression alone, a pre-
   or postcondition its operation's `precondition` or `postcondition`, one on an association its
   rule; read back so, from other tools too.
+- OCL constraints, #43 (2026-12-03): the calls of a sequence diagram run in order, each on the
+  state the earlier ones left: after a call its receiver's attributes are what its postconditions
+  determine (`post: balance = balance@pre - amount`), the rest is not known and says why (a
+  precondition that does not hold, a combined fragment, an interaction use: docs/agents/uml.md has
+  the rule). An initial value (`init:`) is checked where a create message makes an object, against
+  its slot. A definition (`def:`) gives the objects of its class an attribute or an operation every
+  other constraint of the class reads; one that takes the name of a feature is a hint on its note.
+  `check_constraints` says what a postcondition `determines`, an initial value's outcome, and the
+  `conflicts`.
 - UML communication diagram (J112, 2026-12-02; UML 7/15, issue #32): an interaction is the
   workspace's (`Workspace.interactions`), and a view names it; "New communication diagram" beside
   a sequence diagram draws the same interaction again: its lifelines are cards, placed as any,
   one link per pair of lifelines (a plain line: a call and its reply share it, #42) lists the
   messages numbered by nesting (1, 1.1, 1.2), each with an arrow towards its receiver as the
   cards stand. A message added, changed or deleted in either view is in both. A workspace saved
-  before loads with the interaction moved off its view. PlantUML writes boxes and numbered links.
+  before loads with the interaction moved off its view. PlantUML writes boxes and numbered links;
+  D2 and a Mermaid flowchart a line each way a link carries messages, labelled with them (#43).
   Agents: `create_view` with an `interaction_id`; `read_diagram` gives each message's
   `nested_number`. Another tool's sequence diagram (Mermaid's, or XMI of an interaction alone)
   imported on a view that is no sequence diagram is a sequence diagram of its own, named after
@@ -457,6 +471,13 @@ Project started 2026-11-03.
   sequence diagram for each interaction it calls (#42). Agents: `import_diagram` with `xmi`,
   answered with the report. The export writes the view's layout too, as UMLDI (positions and
   sizes; no timing diagram), and Drillgram's own file comes back placed as it was drawn (#42).
+  Since #43 (2026-12-03): another tool's connector between ports of parts (`partWithPort`) comes
+  between ports on those parts, a sequence diagram whose ref refers to another interaction of the
+  file brings that one in too as a sequence diagram the ref opens, and a card comes as large as
+  the file has it (Drillgram's own and other tools', never smaller than its text). An independent
+  reader, Eclipse UML2 5.5.3 with OMG's UMLDI, DI and DC, reads every slice's file and finds it
+  valid (`deploy/xmi-check/check`; what it found and what it does not check in
+  [uml.md](../docs/agents/uml.md)).
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that
@@ -579,7 +600,11 @@ Project started 2026-11-03.
   room around the cards for what stands over the canvas: the title, the toolbar, air at the
   sides, the frame of an opened box, and the minimap when a card would lie under it
   (`canvas/fit.ts`, J21). It shows the frames around cards and the labels of the lines whole
-  too, which can reach past the cards (J13, J79).
+  too, which can reach past the cards (J13, J79). A list in the top right corner (a flow's steps,
+  an interaction's messages) is measured before an opened diagram is checked for a card out of
+  sight (`cameraView` in `DiagramEditor.vue`), and when it grows over a card that was in sight the
+  diagram is fitted beside it. A UML sequence diagram, which grows downwards, is fitted at the top
+  of the canvas, not in the middle (J107 on a tablet, issue #43).
 - C4 as on c4model.com (J20): every diagram has a title and a key; elements carry a description,
   a technology (containers, components) and an external mark; relationships a label and a
   technology; the title of a diagram is the name of the box it is inside. Open gaps are listed in

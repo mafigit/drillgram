@@ -204,9 +204,9 @@ export type WorkspaceEvent =
   | { type: 'viewArranged'; view: string; cards: ArrangedCard[] }
   /**
    * A diagram written as text (Mermaid, D2) was brought onto a diagram; `places` are where its
-   * elements are wanted there, by their ids in the file.
+   * elements are wanted there, by their ids in the file, and how large where the file says (XMI, #43).
    */
-  | { type: 'diagramImported'; view: string; diagram: Diagram; places?: Record<string, Point> }
+  | { type: 'diagramImported'; view: string; diagram: Diagram; places?: Record<string, Point & Partial<Size>> }
   /** A rule set of hints (J87) was switched on or off for the workspace, by its id ("c4"). */
   | { type: 'hintsSwitched'; ruleSet: string; on: boolean }
   /** A hint was ignored where it is, by its `hintKey`. */

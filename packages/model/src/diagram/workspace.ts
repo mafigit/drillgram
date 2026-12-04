@@ -2817,7 +2817,7 @@ export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayo
 
   const relationships: Relationship[] = []
   const seen = new Set<string>()
-  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle; uml?: UmlConnection; constraints?: string[] }) => {
+  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle; uml?: UmlConnection; constraints?: string[]; messages?: Relationship['messages'] }) => {
     const relationship: Relationship = {
       from,
       to,
@@ -2827,6 +2827,7 @@ export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayo
       ...(connection.line !== undefined && { line: connection.line }),
       ...(connection.uml !== undefined && { uml: connection.uml }),
       ...(connection.constraints !== undefined && connection.constraints.length > 0 && { constraints: connection.constraints }),
+      ...(connection.messages !== undefined && { messages: connection.messages }),
     }
     const key = JSON.stringify(relationship)
     if (seen.has(key)) return
@@ -2837,8 +2838,12 @@ export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayo
   for (const c of ws.model.connections) if (shown.has(c.id)) add(c.from, c.to, { ...c, constraints: constraintsOf(c.id) })
   // One level up a line says its one connection, or how many it stands for (`liftedLabel`).
   for (const lifted of liftedConnections(ws, viewId)) add(lifted.from, lifted.to, liftedLabel(lifted))
-  // A flow draws its numbered steps, and nothing else (J13).
-  for (const line of flowLines(ws, viewId)) add(line.from, line.to, { label: line.label })
+  // A flow draws its numbered steps, and nothing else (J13); a communication diagram its links,
+  // each with its messages for the writers that draw a line each way (J112, #43).
+  for (const line of flowLines(ws, viewId)) {
+    const messages = line.messages?.map(({ number, message }) => ({ number, text: message.text, ...(message.from !== line.from && { back: true as const }) }))
+    add(line.from, line.to, { label: line.label, ...(messages && messages.length > 0 && { messages }) })
+  }
   if (boundaryKind && !view.flow && !view.interaction) {
     const outside = new Set(placed.filter((o) => !isInside(o.id)).map((o) => o.id))
     const explicit = new Set<string>()
@@ -3124,13 +3129,14 @@ function importDeployment(ws: Workspace, view: View, diagram: Diagram, places: R
  *   the open diagram's own object, what stands outside that frame stands outside the object too:
  *   beside it, one level up.
  * The open diagram gets the objects it can show, each at its place in `places` (by the file's id)
- * when that is free, and the connections between them.
+ * when that is free, and the connections between them. A place that says a size (XMI's, #43) gives
+ * the card that size, unless the card has one of its own (a port, a note, a pseudostate: `ownSize`).
  */
 export function importDiagram(
   ws: Workspace,
   viewId: string,
   diagram: Diagram,
-  places: Readonly<Record<string, Point>> = {},
+  places: Readonly<Record<string, Point & Partial<Size>>> = {},
 ): Workspace {
   const view = findView(ws, viewId)
   if (!view) return ws
@@ -3233,25 +3239,31 @@ export function importDiagram(
   const stuckOn = new Map(
     diagram.elements.flatMap((element) => (element.attachedTo === undefined || element.shape !== 'stickyNote' ? [] : [[ids.get(element.id)!, ids.get(element.attachedTo)!] as const])),
   )
-  const show = (onView: View, wanted: (id: string) => Point | undefined, only?: string) => {
+  const show = (onView: View, wanted: (id: string) => (Point & Partial<Size>) | undefined, only?: string) => {
     let shown = onView
     const lands = objects.filter((object) => (only === undefined || object.parent === only) && landsOn(result, onView, object))
     const landing = new Set(lands.map((object) => object.id))
     const onACard = (object: ModelObject) => landing.has(stuckOn.get(object.id) ?? '')
+    // Where a card is wanted, without the size a file may say with it.
+    const point = (id: string): Point | undefined => {
+      const given = wanted(id)
+      return given && { x: given.x, y: given.y }
+    }
     for (const object of lands.filter((one) => !onACard(one))) {
-      const at = wanted(object.id)
-      const size = ownSize(object)
+      const given = wanted(object.id)
+      const at = point(object.id)
+      const size = ownSize(object) ?? (given && isSize({ width: given.width, height: given.height }) ? { width: given.width!, height: given.height! } : undefined)
       shown = place(shown, object.id, at && isFree(shown, at, undefined, size) ? at : undefined, size)
     }
     // A note stuck on a card lies where it is wanted, on anything; else over the card's top right corner.
     for (const object of lands.filter(onACard)) {
       const on = stuckOn.get(object.id)!
       const card = { ...shown.positions[on]!, ...cardSize(shown, on) }
-      const at = wanted(object.id) ?? { x: card.x + card.width - STICKY_NOTE.width / 2, y: card.y - STICKY_NOTE.height / 2 }
+      const at = point(object.id) ?? { x: card.x + card.width - STICKY_NOTE.width / 2, y: card.y - STICKY_NOTE.height / 2 }
       shown = withAttached(place(shown, object.id, at, STICKY_NOTE), { ...shown.attached, [object.id]: on })
     }
     // A port on its box's border where the file has it, or on the frame (J109).
-    shown = withPorts(result, shown, wanted)
+    shown = withPorts(result, shown, point)
     // A flow shows no connection of the model (J13).
     const added = connections
       .filter((c) => !shown.flow && isPlaced(shown, c.from) && isPlaced(shown, c.to))

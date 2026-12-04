@@ -1333,7 +1333,8 @@ Test: `apps/web/e2e/j51-several-views.spec.ts`
 2. Press "New view" beside the title, name it "Deployment" and add it.
 3. On "Deployment" add the container "Queue" and move "Web App". Go to "Structure" and back.
 4. Add a view "Flow" without the cards of this view. Rename it to "Checkout flow" with a
-   double-click on its tab, delete it with the button in its tab, and undo.
+   double-click on its tab. Press the button in its tab, "Keep" where it asks, then again and
+   "Delete"; undo.
 7. Add two views to a box and go from tab to tab.
 5. Go to the Overview, open "Online Shop", reload the page.
 6. On the Overview add a view "Team map" without cards, add the existing "Online Shop" to it;
@@ -1351,7 +1352,9 @@ connections and the frame. Each view keeps its own cards and places: "Queue" is 
 "Online Shop" but stands on "Deployment" only (the other views are offered it as an existing
 object), and "Web App" moved there stays where it was on "Structure". Nothing comes onto an added
 view by itself, on the Overview either. An added view is renamed and deleted; the first view is
-neither. A deleted view leaves for the first view and one undo brings it back. Opening a box
+neither. The button in the tab asks first ("Delete the view "Checkout flow"? Undo brings it
+back.", "Keep" or "Delete"). A deleted view leaves for the first view and one undo brings it
+back, opened and fitted. Opening a box
 from a first view leads to its first view (from an added view: J74). The views are kept over a reload. Going from tab to tab moves no tab
 and no button: the title beside them names the box only, and every added tab has its own delete
 button.

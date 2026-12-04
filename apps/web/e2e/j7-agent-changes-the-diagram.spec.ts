@@ -1890,8 +1890,8 @@ test('J7 An agent checks a definition, an initial value at a create message and 
     const withdraw = await call('add_constraint', { box_id: account.id, specification: 'context Account::withdraw(amount : Integer) : Integer\npre enough: amount <= balance\npost: balance = balance@pre - amount' })
     await call('create_interaction', { name: 'Open', lifeline_box_ids: [clerk.id, acc.id] })
     const made = await call('add_message', { from: clerk.id, to: acc.id, kind: 'create', text: 'new' })
-    const first = await call('add_message', { from: clerk.id, to: acc.id, kind: 'sync', text: 'withdraw(30)' })
-    const second = await call('add_message', { from: clerk.id, to: acc.id, kind: 'sync', text: 'withdraw(80)' })
+    const first = await call('add_message', { from: clerk.id, to: acc.id, kind: 'sync', text: 'withdraw(30)', operation: 'withdraw' })
+    const second = await call('add_message', { from: clerk.id, to: acc.id, kind: 'sync', text: 'withdraw(80)', operation: 'withdraw' })
 
     const at = (message: Record<string, unknown>, text: string) => ({ interaction_id: expect.any(String), message_id: message.id, text })
     const shadows = "defines balance, which Class 'Account' has: a definition may not take the name of an attribute, an association end or an operation of its classifier (OCL 2.4, 7.4.4)"

@@ -62,6 +62,19 @@ describe('fitPadding', () => {
     expect(fitPadding([card(0, 0)], CANVAS, { corner: STEPS }).right).toBe(24)
   })
 
+  it('keeps no room for a minimap that goes once the whole diagram is in sight (J45)', () => {
+    // The diagram that went below the minimap above fits whole without it: the minimap hides, so no room is kept.
+    const cards = [card(0, 0), card(2400, 0), card(1200, 900)]
+    expect(fitPadding(cards, CANVAS, { minimap: MINIMAP }).top).toBe(56)
+    // Too wide to show whole even at the smallest zoom: the minimap stays, and the fit keeps clear of it.
+    const wide = [card(0, 0), card(9000, 0), card(4500, 2600)]
+    expect(fitPadding(wide, CANVAS, { minimap: MINIMAP }).top).toBe(150)
+    expect(fitPadding(wide, CANVAS, {})).toEqual(fitPadding(wide, CANVAS, { minimap: undefined }))
+    // A panel that is there anyway (the steps of a flow) is the corner: the minimap is none of it.
+    const STEPS = { width: 344, height: 540 }
+    expect(fitPadding([card(0, 0), card(320, 0), card(640, 0)], CANVAS, { corner: STEPS, minimap: MINIMAP }).right).toBe(344)
+  })
+
   it('fits nothing without cards', () => {
     expect(fitPadding([], CANVAS, { corner: MINIMAP }).top).toBe(56)
   })

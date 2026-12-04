@@ -197,7 +197,8 @@ export class DiagramEditor {
   async outOfSight(things: Locator[], over: Record<string, Locator>): Promise<string[]> {
     const screen = this.page.viewportSize()
     if (!screen) throw new Error('The page has no size')
-    const covers = await Promise.all(Object.entries(over).map(async ([name, locator]) => ({ name, box: await locator.boundingBox() })))
+    // What is not there covers nothing (the minimap of a diagram in sight, J45): `boundingBox` would wait for it.
+    const covers = await Promise.all(Object.entries(over).map(async ([name, locator]) => ({ name, box: (await locator.count()) > 0 ? await locator.boundingBox() : null })))
     const found: string[] = []
     for (const thing of things) {
       const box = await thing.boundingBox()

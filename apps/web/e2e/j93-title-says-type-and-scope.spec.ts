@@ -21,6 +21,11 @@ test('J93 A view drawn in C4 is titled with its type and its scope; any other wi
   // views inside the boxes take the notation on from the Overview.
   await editor.drillDown('Online Shop')
   await expect(editor.heading).toHaveText('Container View: Online Shop')
+  // The notation taken on is the one "Add shape" opens on, and "Notation" says where it comes from.
+  await page.getByRole('button', { name: 'Add shape' }).click()
+  await expect(page.getByRole('tab', { name: 'C4', exact: true, selected: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(editor.notation).toHaveAccessibleName('Notation: C4 diagram, taken on from around it')
   await editor.addElement('Container', 'Web App')
   await editor.drillDown('Web App')
   // A Component diagram names its system too, as the book does.

@@ -1296,18 +1296,24 @@ field takes several lines; Ctrl or Cmd with Enter saves.
 Test: `apps/web/e2e/j45-minimap.spec.ts`
 
 1. Open the app and add the software systems "Online Shop" and "Billing".
-2. Drag inside the minimap.
-3. Connect "Online Shop" to "Billing", open "Online Shop" and add the containers "Web App" and
-   "API".
-4. Open the history, then close it.
+2. Drag the canvas until "Online Shop" is out of sight, then drag inside the minimap.
+3. Press "Fit to screen".
+4. Connect "Online Shop" to "Billing", open "Online Shop" and add the containers "Web App" and
+   "API", dragging the canvas each time until a card is out of sight.
+5. Open the history, then close it.
 
-Expected: an empty diagram has no minimap. With cards on it, the minimap stands in the top right
-corner of the canvas and shows the whole diagram small, the part on screen marked. Dragging in
-it moves the view: the cards go to another place on the screen. Inside a box the minimap also shows its frame:
+Expected: an empty diagram has no minimap, and neither has one that is in sight whole: the
+minimap shows only while some card or frame is out of sight, so it never covers a diagram that
+fits. Then it stands in the top right corner of the canvas and shows the whole diagram small,
+the part on screen marked. Dragging in it moves the view: the cards go to another place on the
+screen. "Fit to screen" shows the whole diagram and the minimap goes; the fit keeps no room for
+it then, only where even the smallest zoom cannot show the diagram whole and the minimap stays.
+Inside a box the minimap also shows its frame:
 around the cards that are its parts ("Web App"), not around a neighbour ("Billing"), and wider
 when a second part stands beside the first. While the history is open, which
 takes the same corner, the minimap is away; it is back when the history closes. A card never
-lies under the minimap after it was added: the view fits itself instead.
+lies under the minimap after it was added: the view fits itself instead. A diagram with camera
+marks (J73) keeps its minimap, which carries them.
 
 ## J46 Code elements
 
@@ -2495,8 +2501,8 @@ Test: `apps/web/e2e/j89-uml-class-diagram.spec.ts`
    give it the attribute `+number: String`.
 5. Reload, export the diagram as Mermaid, add the empty view "Read back" and import the file.
 
-Expected: a view's notation is a hint (`View.notation`): it opens "Add shape" on its library
-and makes the Mermaid export a class diagram; it refuses nothing, and any shape still goes
+Expected: a view's notation is a hint (`View.notation`): it opens "Add shape" on its library,
+also in the views inside its boxes that have none of their own (J93), and makes the Mermaid export a class diagram; it refuses nothing, and any shape still goes
 anywhere. The UML library has Class, Interface, Enumeration and Data Type, each a box with
 `uml` data, whatever its kind. Its form has a row per attribute and per operation (and per
 literal of an enumeration), written as UML writes them; Enter makes the next row. The card is
@@ -2651,7 +2657,9 @@ Test: `apps/web/e2e/j93-title-says-type-and-scope.spec.ts`
 Expected: opening a box is no C4 level. In no notation a view is titled with its name alone:
 "Overview", "Online Shop". A view drawn in the notation C4 (`View.notation`, as J89's) is titled as
 C4 titles a diagram, with its type and its scope; the views inside its boxes that have no notation
-of their own take it on, the nearest notation up the boxes decides. The C4 example (J21, J90)
+of their own take it on, the nearest notation up the boxes decides. "Add shape" opens there on the
+library of the notation taken on (C4), and "Notation" says it, as taken on from around it; the
+view keeps no notation of its own. The C4 example (J21, J90)
 is drawn in C4; the AWS and Google Cloud ones in none. The model keeps no diagram
 types (docs/agents/c4.md): the type is read off what a view shows (`viewType`). The Overview is a
 "System Landscape View: Overview"; inside a software system a "Container View: Online Shop",

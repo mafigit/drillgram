@@ -12,6 +12,7 @@ import {
   diagramOfView,
   diagramTitle,
   drillDown,
+  effectiveNotation,
   emptyWorkspace,
   ensureViewInside,
   groupCards,
@@ -24,6 +25,7 @@ import {
   viewType,
 } from '../workspace'
 import type { Workspace } from '../workspace'
+import { VIEW_NOTATIONS } from '../../uml/model'
 
 // C4's diagrams are titled with their type and scope ("Container View: Internet Banking
 // System"). The model has no diagram types (docs/agents/c4.md): the type is read off what a view
@@ -117,6 +119,41 @@ describe('viewType', () => {
     const ws = shop()
     expect(serializeWorkspace(ws)).not.toContain('Container')
     expect(viewType(parseWorkspace(serializeWorkspace(ws)), 'inside-OnlineShop')).toBe('Container')
+  })
+})
+
+describe('effectiveNotation', () => {
+  // The notation a view is drawn in, for the library "Add shape" opens on: its own, else the
+  // nearest one up the boxes, as decides whether it is drawn in C4 (J93). Nothing is written.
+  it('is none in no notation, the view\'s own, else the nearest up the boxes', () => {
+    expect(plainShop().views.map((view) => effectiveNotation(plainShop(), view.id))).toEqual(plainShop().views.map(() => undefined))
+    let ws = shop()
+    expect(effectiveNotation(ws, ROOT_VIEW_ID)).toBe('c4')
+    expect(effectiveNotation(ws, 'inside-OnlineShop')).toBe('c4')
+    expect(effectiveNotation(ws, 'inside-Orders')).toBe('c4')
+    expect(ws.views.find((view) => view.id === 'inside-OnlineShop')!.notation).toBeUndefined()
+    ws = setViewNotation(ws, 'inside-WebApp', 'umlClass')
+    expect(effectiveNotation(ws, 'inside-WebApp')).toBe('umlClass')
+    expect(effectiveNotation(ws, 'inside-Orders')).toBe('umlClass')
+    expect(effectiveNotation(ws, 'inside-OnlineShop')).toBe('c4')
+    // An added view takes its box's.
+    ws = addView(ws, 'inside-WebApp', 'Runtime', true)
+    expect(effectiveNotation(ws, ws.views.at(-1)!.id)).toBe('umlClass')
+    expect(effectiveNotation(ws, 'no-such-view')).toBeUndefined()
+  })
+
+  it('is C4 wherever the view is drawn in C4, and a view\'s own wins', () => {
+    const views = plainShop().views.map((view) => view.id)
+    fc.assert(
+      fc.property(fc.array(fc.tuple(fc.constantFrom(...views), fc.option(fc.constantFrom(...VIEW_NOTATIONS), { nil: undefined }))), (picks) => {
+        let ws = plainShop()
+        for (const [view, notation] of picks) ws = setViewNotation(ws, view, notation)
+        for (const view of ws.views) {
+          if (view.notation !== undefined) expect(effectiveNotation(ws, view.id)).toBe(view.notation)
+          if (viewType(ws, view.id) !== undefined) expect(effectiveNotation(ws, view.id)).toBe('c4')
+        }
+      }),
+    )
   })
 })
 

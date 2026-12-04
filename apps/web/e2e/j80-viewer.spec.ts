@@ -136,8 +136,9 @@ test('J80 An exported diagram is shown read-only by the viewer, in a page of its
   await page.reload()
   await expect(viewer.element('Billing')).toBeVisible()
   const minimap = viewer.canvas.getByRole('img', { name: 'Minimap' })
-  const [billing, map] = [(await viewer.element('Billing').boundingBox())!, (await minimap.boundingBox())!]
-  expect(billing.x + billing.width <= map.x || billing.y >= map.y + map.height).toBe(true)
+  // Shown whole, there is no minimap (J45); where there is one, the cards are clear of it.
+  const [billing, map] = [(await viewer.element('Billing').boundingBox())!, (await minimap.count()) > 0 ? await minimap.boundingBox() : null]
+  expect(!map || billing.x + billing.width <= map.x || billing.y >= map.y + map.height).toBe(true)
 
   // On a large screen, where every card would be in sight where it stands: the diagram is in the
   // middle all the same.

@@ -9,6 +9,12 @@ test('J45 A minimap at the top right shows the diagram and moves the view', asyn
 
   const shop = await editor.addElement('Software System', 'Online Shop')
   await editor.addElement('Software System', 'Billing')
+  // The whole diagram is in sight: no minimap over it.
+  await expect(shop).toBeInViewport()
+  await expect(minimap).toHaveCount(0)
+  // A card out of sight: the minimap shows the rest.
+  await editor.pan({ x: -1200, y: 0 })
+  await expect(shop).not.toBeInViewport()
   await expect(minimap).toBeVisible()
   // In the top right corner of the canvas.
   const [map, canvas] = [(await minimap.boundingBox())!, (await editor.canvas.boundingBox())!]
@@ -33,10 +39,15 @@ test('J45 A minimap at the top right shows the diagram and moves the view', asyn
 
   // Inside a box, its frame is in the minimap too, around the cards that are its parts.
   await expect(minimap.getByTestId('minimap-frame')).toHaveCount(0)
+  // Fitted, the whole diagram is in sight: the minimap goes.
   await editor.fitToScreen()
+  await expect(minimap).toHaveCount(0)
+  await expect(shop).toBeInViewport()
   await editor.connect('Online Shop', 'Billing', 'Pays')
   await editor.drillDown('Online Shop')
   await editor.addElement('Container', 'Web App')
+  await expect(minimap).toHaveCount(0)
+  await editor.pan({ x: -1200, y: 0 })
   const frame = minimap.getByTestId('minimap-frame')
   await expect(frame).toBeVisible()
   // Two cards: "Web App" inside the frame, the neighbour "Billing" outside it.
@@ -56,6 +67,7 @@ test('J45 A minimap at the top right shows the diagram and moves the view', asyn
   // The frame in the minimap goes with its cards: wider after a second part was added beside the first.
   const widthBefore = (await frame.boundingBox())!.width / (await minimap.boundingBox())!.width
   await editor.addElement('Container', 'API')
+  await editor.pan({ x: -1200, y: 0 })
   await expect(cards).toHaveCount(3)
   await expect.poll(async () => (await frame.boundingBox())!.width / (await minimap.boundingBox())!.width).toBeGreaterThan(widthBefore)
 

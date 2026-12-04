@@ -43,11 +43,17 @@ The app opens on the Overview: the boxes that stand inside no other box.
 5. Reload the page.
 6. In a fresh app: pick a container, type "Node.js" as its technology, leave the title empty and
    press Add. Then type "Shop API" and press Enter.
+7. In a fresh app: add "Customer" and "Online Shop" and draw a line from one to the other.
+8. In a fresh app: add "Online Shop", click the empty canvas, then click "Online Shop".
 
 Expected: both elements and the labelled relationship are still there. In step 6 the form stays
 open with the technology kept, the title field is marked and says "Give it a name.", and the
 cursor is in it; with the title typed the mark goes, and Enter adds "Shop API", which then has
-the keyboard's focus.
+the keyboard's focus. In step 7 the form for the new line's label stands beside the line, under
+it or right of it, and past the cards at its ends: it covers neither the line nor a card. In step
+8, on a desktop, the toolbar's buttons stay where they were; "Group" and "Delete" come on its
+right. Where that would reach the zoom buttons (a tablet) the toolbar moves left to keep clear of
+them.
 
 ## J3 Open a box and go back
 
@@ -486,8 +492,16 @@ Test: `apps/web/e2e/j9-pan-and-zoom.spec.ts`
 3. Pan by dragging the empty canvas.
 4. Choose "Fit to screen".
 
+5. Zoom out three steps, then in again.
+6. In a fresh app: load the example; then "Fit to screen".
+
 Expected: zooming makes the element larger, panning moves it, and after "Fit to screen" the whole
-element is inside the canvas.
+element is inside the canvas. Zoomed out below 0.7 a card says its name alone, larger (its
+description and kind would be a few pixels high); a sticky note keeps its words, and the
+selected card all of it, to be worked on. In step 6 no
+card lies under the key or the title, as the diagram opens and after the fit: the fit keeps
+beside the key or above it, whichever shows the diagram larger. The title has a faint ground of
+the canvas, so a card panned under it does not print through.
 
 ## J10 Reuse an object on a second diagram
 
@@ -1769,7 +1783,9 @@ wider than the screen. The row of the views wraps rather than run off the screen
 buttons, the matrix, tags, graph, tree and decisions beside them, and the key stand above the
 toolbar of the canvas, not under it; the key folds into
 its name. The card follows the finger and lands where it was let go, on the grid. After a
-reload the diagram is in sight, whole, not the empty corner of it; a card that is added comes
+reload the diagram is in sight, whole, not the empty corner of it; "Fit to screen" says "The whole
+diagram does not fit this screen: drag to see the rest." where the smallest zoom cannot show it
+all, until the view is zoomed or panned; a card that is added comes
 into sight even where the whole diagram cannot be shown. The form for the label of a
 connection is as big as any form and on the screen, however small the diagram is shown. The
 list of shapes stays clear of the edges of the screen, its search waits for a tap (the

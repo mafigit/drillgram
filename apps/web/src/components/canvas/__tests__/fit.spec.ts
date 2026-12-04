@@ -66,3 +66,21 @@ describe('fitPadding', () => {
     expect(fitPadding([], CANVAS, { corner: MINIMAP }).top).toBe(56)
   })
 })
+
+describe('fitPadding with the key', () => {
+  const KEY = { width: 240, height: 210 }
+
+  it('leaves a diagram as it is when no card would lie under the key', () => {
+    expect(fitPadding([card(0, 0), card(300, 0)], CANVAS, { key: KEY })).toEqual({ top: 56, bottom: 80, left: 24, right: 24 })
+  })
+
+  it('keeps the cards clear of the key, beside or above it, whichever shows them larger', () => {
+    // Wider than the screen, a card in the bottom left corner.
+    const cards = [card(0, 0), card(2400, 0), card(0, 900), card(2400, 900)]
+    const padding = fitPadding(cards, CANVAS, { key: KEY })
+    for (const box of fitted(cards, padding)) {
+      const underKey = box.x < KEY.width && box.y + box.height > CANVAS.height - KEY.height
+      expect(underKey).toBe(false)
+    }
+  })
+})

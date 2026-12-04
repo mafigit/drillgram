@@ -36,3 +36,34 @@ test('J2 A box without a title is not added, and the form says why', async ({ pa
   // The keyboard goes on from the new card.
   await expect(editor.element('Shop API')).toBeFocused()
 })
+
+test('J2 The form for a new line\'s label stands beside the line, not on it', async ({ page, editor }) => {
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.connect('Customer', 'Online Shop')
+  const form = page.getByRole('textbox', { name: 'Relationship label' }).locator('xpath=ancestor::form[1]')
+  await expect(form).toBeVisible()
+  const line = editor.canvas.locator('.vue-flow__edge').last().locator('path.vue-flow__edge-path')
+  const covered = async () => {
+    const box = (await form.boundingBox())!
+    const points = await editor.pointsOfPath(line)
+    return points.filter((p) => p.x > box.x && p.x < box.x + box.width && p.y > box.y && p.y < box.y + box.height).length
+  }
+  await expect.poll(covered).toBe(0)
+  await expect.poll(async () => editor.outOfSight([editor.element('Online Shop'), editor.element('Customer')], { form })).toEqual([])
+})
+
+test('J2 The toolbar\'s buttons stay where they are when a card is selected', async ({ page, editor, viewport }) => {
+  test.skip((viewport?.width ?? 0) < 1024, 'Narrower, the toolbar with Group and Delete needs the room up to the zoom buttons: it moves left to keep clear of them')
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.clickCanvas()
+  const toolbar = page.getByRole('toolbar', { name: 'Diagram tools' })
+  const addShape = toolbar.getByRole('button', { name: 'Add shape' })
+  await expect(toolbar.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+  const before = (await addShape.boundingBox())!
+  await editor.element('Online Shop').click()
+  await expect(toolbar.getByRole('button', { name: 'Delete' })).toBeVisible()
+  await expect.poll(async () => Math.round((await addShape.boundingBox())!.x)).toBe(Math.round(before.x))
+})

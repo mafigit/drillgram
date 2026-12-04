@@ -52,3 +52,35 @@ test('J9 Fit keeps the cards clear of the key and of the title', async ({ editor
   await editor.fitToScreen()
   await expect.poll(async () => editor.outOfSight(await editor.cards.all(), { key, title })).toEqual([])
 })
+
+test('J9 After a reload the whole diagram is in sight, not the corner of it at full size', async ({ editor, page }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Load an example' }).click()
+  await expect(editor.element('Web Shop')).toBeVisible()
+  await page.reload()
+  await expect(editor.element('Web Shop')).toBeVisible()
+  await expect(editor.key).toBeVisible()
+  const key = editor.key.locator('xpath=..')
+  await expect.poll(async () => editor.outOfSight(await editor.cards.all(), { key })).toEqual([])
+})
+
+test('J9 Fitted far out, names stay readable and lines keep their labels for the selected card', async ({ editor, page, hasTouch }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Load an example' }).click()
+  await expect(editor.element('Web Shop')).toBeVisible()
+  // A name at least 12 px of the screen (a hair less for rounding), down to the zoom where 34 px of
+  // the diagram, three lines in a card, is the most it takes.
+  const onScreen = () =>
+    editor.element('Order Management').locator('[data-card-name]').evaluate((name) => {
+      const zoom = Number(getComputedStyle(name.closest('.vue-flow')!).getPropertyValue('--zoom'))
+      return parseFloat(getComputedStyle(name).fontSize) * zoom - Math.min(12, 34 * zoom)
+    })
+  await expect.poll(onScreen).toBeGreaterThanOrEqual(-0.5)
+  // A line's label waits where a pointer can show it; the lines of the selected card show theirs.
+  // On a touch screen it stays.
+  const label = editor.relationship('Places orders in').locator('.vue-flow__edge-text')
+  if (hasTouch) await expect(label).toBeVisible()
+  else await expect(label).toBeHidden()
+  await editor.element('Web Shop').click()
+  await expect(label).toBeVisible()
+})

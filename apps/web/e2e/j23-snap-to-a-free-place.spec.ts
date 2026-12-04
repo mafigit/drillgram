@@ -42,6 +42,13 @@ test('J23 A card dropped on another one lands on the previewed free place', asyn
   await expect.poll(async () => boxOf(billing)).toEqual(previewBox)
   expect(gap(await boxOf(billing), await boxOf(shop))).toBeGreaterThanOrEqual(20)
 
+  // After a reload it is where it landed, beside Online Shop as it was: the view may be fitted
+  // to the diagram now, so the place is measured from Online Shop, in widths of a card.
+  const beside = async () => {
+    const [b, s] = [await boxOf(editor.element('Billing')), await boxOf(editor.element('Online Shop'))]
+    return [Math.round(((b.x - s.x) / s.width) * 50) / 50, Math.round(((b.y - s.y) / s.width) * 50) / 50]
+  }
+  const before = await beside()
   await page.reload()
-  await expect.poll(async () => boxOf(editor.element('Billing'))).toEqual(previewBox)
+  await expect.poll(beside).toEqual(before)
 })

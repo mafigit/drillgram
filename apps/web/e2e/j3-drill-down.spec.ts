@@ -65,3 +65,20 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await editor.page.keyboard.press('Alt+ArrowUp')
   await expect(editor.title).toHaveText('Overview')
 })
+
+test('J3 A box with nothing inside opens fitted, its frame out of the corner and clear of the title', async ({ editor, page }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Load an example' }).click()
+  await expect(editor.element('Recommendations')).toBeVisible()
+  await editor.drillDown('Recommendations')
+  await expect(editor.title).toHaveText('Recommendations')
+  // The frame is out of the top left corner the Overview's zoom left it in, nothing under the title.
+  const canvas = (await editor.canvas.boundingBox())!
+  await expect
+    .poll(async () => {
+      const frame = (await editor.boundary.boundingBox())!
+      return frame.x + frame.width / 2 > canvas.x + canvas.width / 4 && frame.y + frame.height / 2 > canvas.y + canvas.height / 4
+    })
+    .toBe(true)
+  expect(await editor.outOfSight(await editor.cards.all(), { title: page.getByRole('heading', { level: 2 }) })).toEqual([])
+})

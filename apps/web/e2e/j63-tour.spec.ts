@@ -160,7 +160,8 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await expect(editor.tour).toHaveCount(0)
   // What was done on the way stays.
   await expect(editor.element('Gift Cards')).toBeVisible()
-  await expect(editor.relationship('Buys books in')).toBeVisible()
+  // (Its label waits, zoomed far out, until a card at its end is selected: the line is there.)
+  await expect(editor.relationship('Buys books in')).toHaveCount(1)
 
   // It was seen: it does not come again.
   await page.reload()

@@ -79,7 +79,8 @@ before, still opens to them). The breadcrumb lists the boxes on the way down ("O
 each of them free to be pressed: no button of the top bar lies on it, on a tablet neither.
 "Web App" is on the diagram inside "Online Shop" only; "Online Shop" is a card on the Overview.
 Opened while empty, a box says "Nothing inside "Online Shop" yet. "Add shape" below gives it
-parts." A box's magnifier is grey while nothing is inside it and green once something is, with a dot
+parts." Every box opens fitted, an empty one with the boxes around it too (the example's
+"Recommendations"), not in the corner the diagram before left the view in. A box's magnifier is grey while nothing is inside it and green once something is, with a dot
 at its foot, so not by colour alone: the key has "Has parts" then. It is named "Open Online
 Shop", "Open Online Shop, 1 part" once something is inside. The card with the keyboard's focus
 has a ring; Enter opens it, Alt+↑ goes up a level.
@@ -502,14 +503,19 @@ Test: `apps/web/e2e/j9-pan-and-zoom.spec.ts`
 4. Choose "Fit to screen".
 
 5. Zoom out three steps, then in again.
-6. In a fresh app: load the example; then "Fit to screen".
+6. In a fresh app: load the example; then "Fit to screen". Reload.
+7. Select "Web Shop".
 
 Expected: zooming makes the element larger, panning moves it, and after "Fit to screen" the whole
 element is inside the canvas. Zoomed out below 0.7 a card says its name alone, larger (its
-description and kind would be a few pixels high); a sticky note keeps its words, and the
+description and kind would be a few pixels high): at least 12 px of the screen, down to the zoom
+where 34 px of the diagram (three lines in a card) is the most it takes. A line's label waits
+there, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
+on a touch screen, and on a flow's steps or a communication's messages, it stays; a sticky note keeps its words, and the
 selected card all of it, to be worked on. In step 6 no
 card lies under the key or the title, as the diagram opens and after the fit: the fit keeps
-beside the key or above it, whichever shows the diagram larger. The title has a faint ground of
+beside the key or above it, whichever shows the diagram larger. After a reload the whole
+diagram is in sight again, not the top left corner of it at full size. The title has a faint ground of
 the canvas, so a card panned under it does not print through.
 
 ## J10 Reuse an object on a second diagram

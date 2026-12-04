@@ -1819,7 +1819,7 @@ Expected: every button of the top bar is on the screen and takes a press, in two
 and "Connect agent" too, where the app has it (with a server it has both); the page is no
 wider than the screen. The row of the views wraps rather than run off the screen: "New view",
 "New flow" and the notation's button are all on it. The breadcrumb's "Overview" is there to be pressed. The zoom
-buttons, the matrix, tags, graph, tree and decisions beside them, and the key stand above the
+buttons, "Model views" beside them (each entry of its menu on the screen), and the key stand above the
 toolbar of the canvas, not under it; the key folds into
 its name. The card follows the finger and lands where it was let go, on the grid. After a
 reload the diagram is in sight, whole, not the empty corner of it; "Fit to screen" says "The whole
@@ -2808,14 +2808,16 @@ Test: `apps/web/e2e/j98-model-graph-and-tree.spec.ts`
    Shop" the containers "Web App" (Vue), "API" (Go, "Takes the orders") and "Database"
    (PostgreSQL), connected ("Calls", "Reads from" [SQL], "Charges through"). On the Overview's
    view "Deployment" the deployment node "Server" (Ubuntu), with "API" deployed in it.
-2. Press "Model graph" beside "Dependency matrix". Press "API"; zoom with the wheel, drag, press
+2. Open "Model views" with the zoom, bottom right, and press "Model graph". Press "API"; zoom with the wheel, drag, press
    "Fit". Export the
    graph as SVG, PNG and JSON. Double-click "Database". Open the graph again, press "Customer" and
    "Open on its diagram".
 3. Lock the workspace. Press "Model tree"; filter for "postgres", clear the filter, press
    "Database". Open the graph.
 4. Export for the viewer and open the graph and the tree there.
-5. In a fresh app: load the example and select "Web Shop"; press "Edit" in the bar over it,
+5. Open "Model views" and read its entries; press "Decisions", open the menu again, press it once
+   more; the same with "Tags and perspectives"; lock the workspace and open the menu.
+6. In a fresh app: load the example and select "Web Shop"; press "Edit" in the bar over it,
    Escape, then "Open". Back on the Overview select "Web Shop", zoom in to 0.75, fit, select
    "Customer".
 
@@ -2839,9 +2841,16 @@ filter keeps the lines whose name, kind or technology has the word, with the box
 A press on a line opens its diagram with the box selected. An agent reads the graph with
 `read_model_graph` (J7).
 
-Their buttons stand with the matrix, the tags and the decisions in a bar of their own above the
-zoom, on a desktop and a tablet alike: with a card selected, none of them and none of the
-zoom's lies under the toolbar of the canvas or under another (on a phone: J65).
+The other views of the model are one menu, "Model views", in a bar of its own above the zoom
+(where the header has no room, the count of hints J87 stands beside it): its name in words from
+a wide screen (lg) up, below that an icon with that name. A finger never sees a tooltip, so each
+entry says its name beside its icon: "Dependency matrix", "Model graph", "Model tree", "Tags and
+perspectives", "Decisions" and "New sequence diagram". An entry does what its button did;
+"Tags and perspectives" and "Decisions" are checked while their panel is open, and pressed again
+close it. Locked and in the viewer "New sequence diagram" is not offered, the rest only look.
+With a card selected, neither the menu's button nor the zoom's lies under the toolbar of the
+canvas or under another, nor does an entry of the open menu, on a desktop and a tablet alike
+(on a phone: J65).
 
 Zoomed far out (below 0.7) a selected card's main actions stand in a bar of their own over it,
 at full size whatever the zoom (the card's own buttons shrink with it below 24 px, WCAG 2.5.8):

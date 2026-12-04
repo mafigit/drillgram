@@ -64,7 +64,7 @@ test('J87 A container without a technology gets a hint, which the technology cle
 test('J87 The count of hints changes, and no button beside it moves', async ({ editor, page, consoleErrors }) => {
   // Where every button of the header and of the view's controls stands, by its name.
   const places = async () => {
-    const buttons = [...(await page.getByRole('banner').getByRole('button').all()), page.getByRole('button', { name: 'Dependency matrix' })]
+    const buttons = [...(await page.getByRole('banner').getByRole('button').all()), editor.modelViewsButton]
     const boxes = await Promise.all(buttons.map(async (button) => [(await button.getAttribute('aria-label')) ?? (await button.innerText()), await button.boundingBox()] as const))
     return Object.fromEntries(boxes.filter(([name, box]) => box !== null && !/^(\d+ hints?|Hints off)$/.test(name)))
   }

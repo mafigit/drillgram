@@ -15,6 +15,9 @@ export type ElementDetails = { description?: string; technology?: string; extern
 export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'PlantUML' | 'XMI' | 'Viewer'
 export type DiagramKind = 'System Landscape' | 'Free-form'
 /** The parts of a transition of a state machine (J105), each in a field of its own. */
+/** The entries of "Model views" (J98), in their order. */
+export const MODEL_VIEWS = ['Dependency matrix', 'Model graph', 'Model tree', 'Tags and perspectives', 'Decisions', 'New sequence diagram'] as const
+export type ModelView = (typeof MODEL_VIEWS)[number]
 export type TransitionParts = { trigger?: string; guard?: string; effect?: string }
 /** What a marker of hints on a card or a line is called: "Hint: …", or "2 hints: …" (J87). */
 const HINT_MARK = /^(Hint|\d+ hints): /
@@ -498,9 +501,32 @@ export class DiagramEditor {
     return this.page.getByRole('region', { name: `Where used: ${name}`, exact: true })
   }
 
+  /** "Model views", with the zoom bottom right (J98): one menu of the other ways to look at the model. */
+  get modelViewsButton(): Locator {
+    return this.page.getByRole('button', { name: 'Model views', exact: true })
+  }
+
+  /** The menu "Model views" opens. */
+  get modelViewsMenu(): Locator {
+    return this.page.getByRole('menu', { name: 'Model views' })
+  }
+
+  /** An entry of "Model views" by its name; one that opens a panel is checked while it is open. */
+  modelViewEntry(name: ModelView): Locator {
+    const menu = this.modelViewsMenu
+    return menu.getByRole('menuitem', { name, exact: true }).or(menu.getByRole('menuitemcheckbox', { name, exact: true }))
+  }
+
+  /** Press an entry of "Model views", the menu opened first. */
+  async modelView(name: ModelView): Promise<void> {
+    if (!(await this.modelViewsMenu.isVisible())) await this.modelViewsButton.click()
+    await this.modelViewEntry(name).click()
+    await expect(this.modelViewsMenu).toBeHidden()
+  }
+
   /** Open the dependency matrix of the box that is open, or of the Overview (J88). */
   async openMatrix(): Promise<void> {
-    await this.page.getByRole('button', { name: 'Dependency matrix' }).click()
+    await this.modelView('Dependency matrix')
   }
 
   /** The dependency matrix (J88). */
@@ -1224,10 +1250,10 @@ export class DiagramEditor {
     return this.page.getByRole('complementary', { name: 'Tags and perspectives' })
   }
 
-  /** Open the panel of the tags, with the button among the controls of the view. */
+  /** Open the panel of the tags, from "Model views". */
   async openTags(): Promise<void> {
     if (await this.tagsPanel.isVisible()) return
-    await this.page.getByRole('button', { name: 'Tags and perspectives' }).click()
+    await this.modelView('Tags and perspectives')
     await expect(this.tagsPanel).toBeVisible()
   }
 
@@ -1277,7 +1303,7 @@ export class DiagramEditor {
 
   /** Open the whole model as a graph (J98), from the controls of the canvas; the dialog. */
   async openModelGraph(): Promise<Locator> {
-    await this.page.getByRole('button', { name: 'Model graph' }).click()
+    await this.modelView('Model graph')
     return this.page.getByRole('dialog', { name: 'Model graph' })
   }
 
@@ -1311,7 +1337,7 @@ export class DiagramEditor {
 
   /** Open the model as a tree (J98), from the controls of the canvas; the dialog. */
   async openModelTree(): Promise<Locator> {
-    await this.page.getByRole('button', { name: 'Model tree' }).click()
+    await this.modelView('Model tree')
     return this.page.getByRole('dialog', { name: 'Model tree' })
   }
 
@@ -1360,7 +1386,7 @@ export class DiagramEditor {
 
   /** Add a UML sequence diagram (J107) to the box that is open, beside its views; it opens. */
   async newSequenceDiagram(name: string): Promise<void> {
-    await this.page.getByRole('button', { name: 'New sequence diagram' }).click()
+    await this.modelView('New sequence diagram')
     const form = this.page.getByRole('form', { name: 'New sequence diagram' })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
     await form.getByRole('button', { name: 'Add sequence diagram' }).click()
@@ -1743,9 +1769,9 @@ export class DiagramEditor {
     return this.page.getByRole('list', { name: `${which} comments` }).getByRole('listitem')
   }
 
-  /** "Decisions" with the zoom, bottom right (J101): the architecture decisions of the workspace. */
+  /** "Decisions" in "Model views" (J101): the architecture decisions of the workspace. */
   async openDecisions(): Promise<void> {
-    await this.page.getByRole('button', { name: 'Decisions', exact: true }).click()
+    await this.modelView('Decisions')
     await expect(this.decisionsPanel).toBeVisible()
   }
 

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
-import { DiagramEditor } from './pages/editor.ts'
+import { DiagramEditor, MODEL_VIEWS } from './pages/editor.ts'
 import { viewerURL } from './support/viewer.ts'
 
 // J98 See the model as a graph and as a tree: docs/journeys.md#j98-see-the-model-as-a-graph-and-as-a-tree
@@ -168,9 +168,64 @@ test('J98 The graph and the tree in the viewer, read-only', async ({ page, edito
   expect(consoleErrors).toEqual([])
 })
 
-// The graph and the tree stand with the zoom beside the matrix, the tags and the decisions (J88,
-// J12, J101): together they must not run under the toolbar of the canvas, which grows while a
-// card is selected, nor under each other, on a desktop and on a tablet (a phone: J65).
+// The other views of the model are one menu beside the zoom, each entry named in words: a row of
+// icons named only in their tooltips said nothing to a finger, which never sees a tooltip.
+test('J98 "Model views" is one labelled menu: each entry with its icon and its name, an open panel checked', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Shop', { description: 'Sells books' })
+  const button = editor.modelViewsButton
+  await expect(button).toBeVisible()
+  // Its name in words where there is room (lg and up), an icon named "Model views" below.
+  const wide = page.viewportSize()!.width >= 1024
+  if (wide) await expect(button.getByText('Model views', { exact: true })).toBeVisible()
+  else expect((await button.boundingBox())!.width).toBeLessThanOrEqual(40)
+  // No longer a row of icons of their own.
+  for (const name of MODEL_VIEWS) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+
+  await button.click()
+  await expect(editor.modelViewsMenu).toBeVisible()
+  for (const name of MODEL_VIEWS) {
+    const entry = editor.modelViewEntry(name)
+    await expect(entry, name).toBeVisible()
+    await expect(entry, name).toHaveText(name)
+    await expect(entry.locator('svg'), name).toBeVisible()
+  }
+  // A panel that is closed is not checked; Escape closes the menu.
+  await expect(editor.modelViewEntry('Decisions')).toHaveAttribute('aria-checked', 'false')
+  await expect(editor.modelViewEntry('Tags and perspectives')).toHaveAttribute('aria-checked', 'false')
+  await page.keyboard.press('Escape')
+  await expect(editor.modelViewsMenu).toBeHidden()
+
+  // An entry does what its button did: a panel opens, and the entry says it is open.
+  await editor.modelView('Decisions')
+  await expect(editor.decisionsPanel).toBeVisible()
+  await button.click()
+  await expect(editor.modelViewEntry('Decisions')).toHaveAttribute('aria-checked', 'true')
+  await editor.modelView('Decisions')
+  await expect(editor.decisionsPanel).toBeHidden()
+  await editor.modelView('Tags and perspectives')
+  await expect(editor.tagsPanel).toBeVisible()
+  await button.click()
+  await expect(editor.modelViewEntry('Tags and perspectives')).toHaveAttribute('aria-checked', 'true')
+  await editor.modelView('Tags and perspectives')
+  await expect(editor.tagsPanel).toBeHidden()
+  await editor.openMatrix()
+  await expect(editor.matrix).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(editor.matrix).toBeHidden()
+
+  // Locked, a new sequence diagram is not offered: it changes the workspace. The rest only look.
+  await editor.lockButton.click()
+  await button.click()
+  await expect(editor.modelViewEntry('New sequence diagram')).toHaveCount(0)
+  for (const name of MODEL_VIEWS.filter((name) => name !== 'New sequence diagram')) await expect(editor.modelViewEntry(name), name).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(consoleErrors).toEqual([])
+})
+
+// "Model views" stands with the zoom (and, where the header has no room, the count of hints, J87):
+// they must not run under the toolbar of the canvas, which grows while a card is selected, nor
+// under each other, on a desktop and on a tablet (a phone: J65). Nor must the menu's entries.
 test('J98 The buttons beside the zoom keep clear of the toolbar and of each other, with a card selected', async ({ page, editor }) => {
   await editor.open()
   await page.getByRole('button', { name: 'Load an example' }).click()
@@ -178,7 +233,7 @@ test('J98 The buttons beside the zoom keep clear of the toolbar and of each othe
   await expect(editor.element('Web Shop').getByRole('button', { name: 'Edit' })).toBeVisible()
   const toolbar = page.getByRole('toolbar', { name: 'Diagram tools' })
   await expect(toolbar.getByRole('button', { name: 'Delete' })).toBeEnabled()
-  const names = ['Dependency matrix', 'Tags and perspectives', 'Model graph', 'Model tree', 'Decisions', 'Zoom out', 'Zoom in', 'Fit to screen', 'Keyboard shortcuts']
+  const names = ['Model views', 'Zoom out', 'Zoom in', 'Fit to screen', 'Keyboard shortcuts']
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   for (const name of names) {
     const others = Object.fromEntries(names.filter((other) => other !== name).map((other) => [`button "${other}"`, button(other)]))
@@ -187,6 +242,13 @@ test('J98 The buttons beside the zoom keep clear of the toolbar and of each othe
   }
   // Nor does the key in the other corner, which lists more now (J92).
   expect(await editor.outOfSight(await editor.key.getByRole('listitem').all(), { toolbar })).toEqual([])
+  await editor.modelViewsButton.click()
+  for (const name of MODEL_VIEWS) {
+    const entry = editor.modelViewEntry(name)
+    expect(await editor.onScreen(entry), name).toBe(true)
+    expect(await editor.reachable(entry), name).toBe(true)
+    expect(await editor.outOfSight([entry], { toolbar }), name).toEqual([])
+  }
 })
 
 test('J98 A selected card\'s main actions stand in a bar of their own, at full size however far out the diagram is', async ({ page, editor }) => {

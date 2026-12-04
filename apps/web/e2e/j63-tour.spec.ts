@@ -50,11 +50,11 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await expectShownWhole(editor.element('Checkout'))
   await expect(editor.tour).toContainText('Play flow')
 
-  // "New sequence diagram" is no tab: it is with the controls of the view, and the tour shows it there.
+  // "New sequence diagram" is no tab: it is in "Model views" with the controls of the view, and the tour shows it there.
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('A UML sequence diagram')
   await expect(editor.title).toHaveText('Web Shop')
-  await editor.expectTourPointsAt(page.getByRole('button', { name: 'New sequence diagram' }))
+  await editor.expectTourPointsAt(editor.modelViewsButton)
   await expect(editor.tour).toContainText('New sequence diagram')
 
   await editor.tourPress('Next')

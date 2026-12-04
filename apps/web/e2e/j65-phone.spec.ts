@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures.ts'
 import type { Locator, Page } from '@playwright/test'
+import { MODEL_VIEWS } from './pages/editor.ts'
 
 // J65 On a phone: docs/journeys.md#j65-on-a-phone
 // A narrow screen and a finger: runs on the phone project only.
@@ -47,15 +48,21 @@ test('J65 Every button of the top bar is on the screen, and the way back can be 
 test('J65 Nothing on the canvas lies under its toolbar', async ({ page, editor }) => {
   await editor.open()
   await loadExample(page)
-  // With the zoom, the matrix, the tags, the graph, the tree and the decisions (J88, J12, J98, J101).
+  // With the zoom, "Model views": the matrix, the tags, the graph, the tree and the decisions (J88, J12, J98, J101).
   const toolbar = page.getByRole('toolbar', { name: 'Diagram tools' })
-  const names = ['Zoom out', 'Zoom in', 'Fit to screen', 'Keyboard shortcuts', 'Dependency matrix', 'Tags and perspectives', 'Model graph', 'Model tree', 'Decisions']
-  for (const name of names) {
-    const button = page.getByRole('button', { name, exact: true })
+  const names = ['Zoom out', 'Zoom in', 'Fit to screen', 'Keyboard shortcuts']
+  for (const [name, button] of [...names.map((name) => [name, page.getByRole('button', { name, exact: true })] as const), ['Model views', editor.modelViewsButton] as const]) {
     expect(await editor.onScreen(button), name).toBe(true)
     expect(await editor.reachable(button), name).toBe(true)
     expect(await editor.outOfSight([button], { toolbar }), name).toEqual([])
   }
+  await editor.modelViewsButton.tap()
+  for (const name of MODEL_VIEWS) {
+    expect(await editor.onScreen(editor.modelViewEntry(name)), name).toBe(true)
+    expect(await editor.reachable(editor.modelViewEntry(name)), name).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(editor.modelViewsMenu).toBeHidden()
   // The key folds away on a phone; open, all of it can be read.
   await page.getByRole('button', { name: 'Key', exact: true }).tap()
   for (const entry of await editor.key.getByRole('listitem').all()) {

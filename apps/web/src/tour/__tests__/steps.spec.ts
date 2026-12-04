@@ -73,10 +73,10 @@ describe('tourSteps', () => {
     expect(step('inside').at).toBe('inside')
   })
 
-  it('points at "New sequence diagram" with the controls of the view, back inside the box (#42)', () => {
-    expect(step('sequence').target).toEqual(['button[aria-label="New sequence diagram"]'])
+  it('points at "Model views", where "New sequence diagram" is, with the controls of the view, back inside the box (#42)', () => {
+    expect(step('sequence').target).toEqual(['button[aria-label="Model views"]'])
     expect(step('sequence').at).toBe('inside')
-    for (const said of ['New sequence diagram', 'lifeline', 'communication', 'timing', 'Mermaid']) expect(step('sequence').text).toContain(said)
+    for (const said of ['New sequence diagram', 'Model views', 'lifeline', 'communication', 'timing', 'Mermaid']) expect(step('sequence').text).toContain(said)
   })
 
   it('tells a flow on the flow of the example, its steps in the light', () => {

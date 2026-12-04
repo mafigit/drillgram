@@ -259,9 +259,19 @@ test('J98 A selected card\'s main actions stand in a bar of their own, at full s
   const toolbar = page.getByRole('toolbar', { name: 'Selected card' })
   // Clear of the toolbar, the buttons beside the zoom, the title, and the cards the fit placed.
   await expect(toolbar).toBeVisible()
-  const over = { tools: page.getByRole('toolbar', { name: 'Diagram tools' }), zoom: page.getByRole('button', { name: 'Zoom out' }), title: page.getByRole('heading', { level: 2 }) }
+  const over = {
+    tools: page.getByRole('toolbar', { name: 'Diagram tools' }),
+    zoom: page.getByRole('button', { name: 'Zoom out' }),
+    title: page.getByRole('heading', { level: 2 }),
+    key: editor.key.locator('xpath=..'),
+  }
   expect(await editor.outOfSight([toolbar], over)).toEqual([])
   expect(await editor.outOfSight(await editor.cards.all(), { bar: toolbar })).toEqual([])
+  // The card itself says only its name and kind far out: the bar says what it is and does.
+  const about = toolbar.getByText('Lets customers browse and buy books.')
+  await expect(about).toBeVisible()
+  await expect(about).toContainText('Software system')
+  await expect(about).toHaveAttribute('title', 'Software system · Lets customers browse and buy books.')
   for (const name of ['Open', 'Edit', 'Icons', 'Connect to…']) {
     const button = toolbar.getByRole('button', { name, exact: true })
     await expect(button, name).toBeVisible()
@@ -284,4 +294,25 @@ test('J98 A selected card\'s main actions stand in a bar of their own, at full s
   await editor.element('Customer').click()
   await expect(toolbar.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
   await expect(toolbar.getByRole('button', { name: 'Open', exact: true })).toHaveCount(0)
+})
+
+test('J98 The bar of a selected card keeps clear of the key and the other panels, on a low screen too', async ({ page, editor, hasTouch }) => {
+  if (!hasTouch) await page.setViewportSize({ width: 1280, height: 600 })
+  await editor.open()
+  await page.getByRole('button', { name: 'Load an example' }).click()
+  await expect(editor.element('Web Shop')).toBeVisible()
+  const toolbar = page.getByRole('toolbar', { name: 'Selected card' })
+  const over = {
+    tools: page.getByRole('toolbar', { name: 'Diagram tools' }),
+    zoom: page.getByRole('button', { name: 'Zoom out' }),
+    title: page.getByRole('heading', { level: 2 }),
+    key: editor.key.locator('xpath=..'),
+  }
+  // The cards of the lowest rows, beside the key and over the toolbar.
+  for (const name of ['Sign-in Provider', 'Customer Accounts', 'Inventory', 'E-mail Provider', 'SMS Gateway', 'Card Processor']) {
+    await editor.element(name).click()
+    await expect(toolbar, name).toBeVisible()
+    await expect.poll(() => editor.outOfSight([toolbar], over), name).toEqual([])
+    expect(await editor.outOfSight([editor.element(name)], { bar: toolbar }), name).toEqual([])
+  }
 })

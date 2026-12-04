@@ -2922,9 +2922,12 @@ where a keyboard is at hand) lies under the toolbar of the canvas or under anoth
 Zoomed far out (below 0.9) a selected card's main actions stand in a bar of their own over it,
 at full size whatever the zoom (the card's own buttons shrink with it below 24 px, WCAG 2.5.8):
 "Open" (not for a person, which opens nothing), "Edit", "Icons" and "Connect to…". It follows
-the card as the view moves, goes under it where there is no room above, and keeps clear of the
-toolbar, the buttons beside the zoom and the title. Nearer, the card's own buttons are big
-enough and there is no bar.
+the card as the view moves, goes under it where there is no room above, beside it where neither
+is free, and keeps clear of the toolbar, the buttons beside the zoom, the title and the key, on
+a low screen (1280 x 600) too, for the cards beside the key and over the toolbar; it covers
+none of the cards. Under its buttons it says in a line, muted, what the far card does not: its
+kind and description ("Software system · Lets customers browse and buy books."), cut short with
+"…" and whole in its title. Nearer, the card's own buttons are big enough and there is no bar.
 
 ## J99 A landscape gathered from the workspaces of its teams
 

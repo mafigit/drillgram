@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { vFocus } from '../lib/focus'
 
 // Import: a diagram written as text (Mermaid's C4 diagram, or D2 as the export writes it), pasted
 // or opened from a file, goes onto the open diagram. The editor places it (`bring`), which may take
@@ -198,10 +199,13 @@ async function bring() {
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
+      <!-- An entry that opens a dialog keeps the cursor in its field: the closing menu would give it
+           back to its button a moment after the field took it. -->
       <DropdownMenuContent
         align="end"
         :side-offset="4"
         class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-64 rounded-lg p-1 text-sm shadow-md ring-1"
+        @close-auto-focus="(event: Event) => (chosen !== undefined || miro) && event.preventDefault()"
       >
         <DropdownMenuItem
           v-for="item in FORMATS"
@@ -256,6 +260,7 @@ async function bring() {
       <form class="grid gap-3" @submit.prevent="bring">
         <Textarea
           v-model="text"
+          v-focus
           :aria-label="chosen.format.name"
           :placeholder="chosen.example"
           rows="12"
@@ -308,6 +313,7 @@ async function bring() {
       </DialogHeader>
       <form class="grid gap-3" @submit.prevent="bringBoard">
         <Textarea
+          v-focus
           aria-label="Miro items"
           :model-value="pasted?.summary ?? ''"
           readonly
@@ -327,11 +333,13 @@ async function bring() {
         <p class="text-muted-foreground -mt-2 ml-6 text-xs">In Miro: Board, Export, Export as image, Vector PDF. Frame titles are not in it.</p>
         <details class="text-sm" :open="byLink" @toggle="byLink = ($event.target as HTMLDetailsElement).open">
           <summary class="text-muted-foreground hover:text-foreground cursor-pointer">Or read a whole board, with an access token</summary>
-          <div class="mt-3 grid gap-3">
+          <!-- Drawn once opened: then the link takes the cursor, as the first field of a form does. -->
+          <div v-if="byLink" class="mt-3 grid gap-3">
             <label class="flex flex-col gap-1.5 text-sm font-medium">
               Board link
               <Input
                 v-model="board"
+                v-focus
                 inputmode="url"
                 placeholder="https://miro.com/app/board/…"
                 autocomplete="off"

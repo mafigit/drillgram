@@ -3038,8 +3038,13 @@ Test: `apps/web/e2e/j108-uml-xmi-export.spec.ts`
    the attribute `+number: String`.
 3. Export the diagram as XMI.
 4. Pick "Any shapes" under "Notation" and open "Export".
-5. Open the app afresh, import J102's class diagram and export it as XMI; make the workspace
-   "From XMI", import that file there as XMI, close the report and export as XMI again.
+5. Open the app afresh, import J102's class diagram, make "Order" larger by its bottom right
+   corner and export it as XMI; make the workspace "From XMI", import that file there as XMI,
+   close the report and export as XMI again.
+6. Open the app afresh, pick "UML component diagram", add the component "Checkout" with the port
+   "orders" and open it; add the part "engine" with no type, the port "shaft" on it, and a
+   delegation connector from "orders" to "shaft". Export as XMI; make the workspace "Read back",
+   import that file there as XMI, close the report and open "Checkout".
 
 Expected: the file (`.xmi`) is XMI 2.5.1 of a UML 2.5.1 model, valid as the structural check of
 the tests says (`packages/model/src/uml/testing/xmiSchema.ts`, issue #36: OMG's schema files may
@@ -3057,7 +3062,14 @@ to each other as the cards on the canvas do, a `umldi:UMLEdge` of each of the fi
 "places" from the shape of "Customer" to that of "Order" along two points or more. "XMI" is in the
 export menu for a view in any notation. Imported into the empty workspace, the report says "5
 elements and 5 relationships read, laid out as in the file.", each shape of the file exported again
-stands where it stood from the first, and the cards stand to each other as before.
+stands where it stood from the first, and the cards stand to each other as before, each as large as
+it was: "Order" too (#43). The part of no type (#43): "shaft" is a `uml:Port` of a `uml:Class` of
+the file's own named "engine", which types the part (in UML a port is a classifier's), and the
+delegation a `uml:Connector` whose end at "shaft" names "engine" as its `partWithPort`; the file
+is valid. Read back, "engine" has no type, "shaft" is on it and the connector runs between them.
+Every port is composite; a connector between the ports of two components is owned by a class of
+the file's own, "<diagram> context", whose parts the two are (J109; found by Eclipse UML2, see
+[uml.md](agents/uml.md)).
 
 ## J109 A UML component diagram
 
@@ -3327,6 +3339,12 @@ Test: `apps/web/e2e/j114-uml-xmi-import.spec.ts`
    stereotype of its profile, an information flow, its diagrams with their geometry and a timing
    diagram that shows no interaction); close the report.
 4. Import `<nothing/>` as XMI.
+5. Open the app afresh and import as XMI a made-up file of MagicDraw (`CAMEO_PARTS_XMI`: a class
+   "Car" of the parts "engine", "front" and "rear", the last two of one type, wired port to port
+   through its parts with `partWithPort`, its shape 760 by 420); close the report and open "Car".
+6. Open the app afresh and import as XMI a made-up file of MagicDraw (`CAMEO_REF_XMI`: the
+   interactions "Pay" and, after it, "Checkout", whose `ref` refers to "Pay"); close the report
+   and press the ref's "Open".
 
 Expected: in the empty workspace the class diagram comes back as it was: its five classifiers
 with their features, its four relationships, the notation "UML class diagram"; a dialog
@@ -3337,6 +3355,13 @@ diagram had them ("Order" right of "Customer", "Party" under it), "Customer" has
 and the report says "6 elements and 3 relationships read, laid out as in the file. 1
 InformationFlow skipped: not supported." (its timing diagram is read as the interaction it shows,
 none, #42). What is no XMI is said at the field ("no UML model") and nothing comes in.
+MagicDraw's composite structure (#43): "15 elements and 3 relationships read, laid out as in the
+file."; "Car" is as large as its shape (760 by 420, against "Engine" of a card's usual size). In
+"Car" the three connectors run between ports on the parts they are reached through: "intake" and
+"axle" on "engine", a "hub" on "front" and one on "rear". MagicDraw's sequence diagram (#43): the
+report skips nothing; "Checkout" opens as a sequence diagram with "buy()" and "done" and its ref;
+"Pay" is a sequence diagram of its own beside it, which the ref opens, with "charge()" and
+"charged".
 
 ## J115 A UML timing diagram
 

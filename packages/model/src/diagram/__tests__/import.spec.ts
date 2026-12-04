@@ -96,6 +96,49 @@ describe('importDiagram', () => {
   })
 })
 
+describe('importDiagram with the sizes a file gives (#43)', () => {
+  const DIAGRAM = {
+    level: 'context' as const,
+    elements: [
+      { id: 'order', kind: 'box' as const, name: 'Order', uml: { metaclass: 'Class' as const } },
+      { id: 'customer', kind: 'box' as const, name: 'Customer' },
+      { id: 'web', kind: 'box' as const, name: 'web', attachedTo: 'order', uml: { metaclass: 'Port' as const } },
+      { id: 'note', kind: 'box' as const, name: 'Check first', shape: 'stickyNote' as const, attachedTo: 'customer' },
+      { id: 'start', kind: 'box' as const, name: 'Start', uml: { metaclass: 'Pseudostate' as const, kind: 'initial' as const } },
+    ],
+    relationships: [],
+  }
+  const PLACES = {
+    order: { x: 40, y: 40, width: 400, height: 240 },
+    customer: { x: 600, y: 40, width: 220, height: 120 },
+    web: { x: 430, y: 100, width: 60, height: 60 },
+    note: { x: 760, y: 0, width: 300, height: 300 },
+    start: { x: 40, y: 400, width: 90, height: 90 },
+  }
+
+  it('gives a card the size the file says; a card that has its own size (a port, a note, a pseudostate) keeps it', () => {
+    const ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, DIAGRAM, PLACES)
+    validateWorkspace(ws)
+    const id = (name: string) => ws.model.objects.find((o) => o.name === name)!.id
+    const shown = view(ws, ROOT_VIEW_ID)
+    expect(shown.positions[id('Order')]).toEqual({ x: 40, y: 40 })
+    expect(shown.sizes?.[id('Order')]).toEqual({ width: 400, height: 240 })
+    // A card's usual size is kept as none.
+    expect(shown.sizes?.[id('Customer')]).toBeUndefined()
+    expect(shown.sizes?.[id('web')]).not.toEqual({ width: 60, height: 60 })
+    expect(shown.sizes?.[id('Check first')]).toEqual({ width: 160, height: 160 })
+    expect(shown.sizes?.[id('Start')]).not.toEqual({ width: 90, height: 90 })
+  })
+
+  it('does the same through the event of an import, and without sizes as before', () => {
+    const ws = applyEvent(emptyWorkspace(), { type: 'diagramImported', view: ROOT_VIEW_ID, diagram: DIAGRAM, places: PLACES })
+    const order = ws.model.objects.find((o) => o.name === 'Order')!.id
+    expect(view(ws, ROOT_VIEW_ID).sizes?.[order]).toEqual({ width: 400, height: 240 })
+    const bare = applyEvent(emptyWorkspace(), { type: 'diagramImported', view: ROOT_VIEW_ID, diagram: DIAGRAM, places: { order: { x: 40, y: 40 } } })
+    expect(view(bare, ROOT_VIEW_ID).sizes?.[order]).toBeUndefined()
+  })
+})
+
 describe('importedLines', () => {
   it('are the lines the open diagram draws between the imported cards, by the ids of the file, with what they say', () => {
     const diagram = flowchartFormat.parse(`flowchart LR

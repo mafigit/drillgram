@@ -30,11 +30,11 @@ const VALID = `<?xml version="1.0" encoding="UTF-8"?>
   </uml:Model>
   <uml:Profile xmi:id="p" name="Tags" URI="urn:example:tags">
     <metaclassReference xmi:type="uml:ElementImport" xmi:id="p.e">
-      <importedElement href="http://www.omg.org/spec/UML/20161101/UML.xmi#Element"/>
+      <importedElement xmi:type="uml:Class" href="http://www.omg.org/spec/UML/20161101/UML.xmi#Element"/>
     </metaclassReference>
     <packagedElement xmi:type="uml:Stereotype" xmi:id="p.s" name="Tagged">
       <ownedAttribute xmi:type="uml:Property" xmi:id="p.s.base" name="base_Element" association="p.x">
-        <type href="http://www.omg.org/spec/UML/20161101/UML.xmi#Element"/>
+        <type xmi:type="uml:Class" href="http://www.omg.org/spec/UML/20161101/UML.xmi#Element"/>
       </ownedAttribute>
       <ownedAttribute xmi:type="uml:Property" xmi:id="p.s.on" name="on">
         <type href="http://www.omg.org/spec/UML/20161101/PrimitiveTypes.xmi#Boolean"/>

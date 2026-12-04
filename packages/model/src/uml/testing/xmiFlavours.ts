@@ -341,3 +341,118 @@ export const CAMEO_OVERVIEW_XMI = `<?xml version="1.0" encoding="UTF-8"?>
   </umldi:UMLInteractionDiagram>
 </xmi:XMI>
 `
+
+/**
+ * MagicDraw / Cameo, XMI 2.5.1 with UMLDI, a composite structure (UML 2.5.1, 11.2 to 11.8): a class
+ * "Car" with three parts, two of one type, whose ports are their types' (a port is a feature of its
+ * classifier, 11.8.14). Its connectors join ports of parts: each end names the port as its `role`
+ * and the part it is reached through as `partWithPort` (11.8.10), one end a port of the car itself.
+ * A diagram of the kind composite structure shows the car, its parts and their ports, the ports'
+ * shapes nested in their parts' (a port is shown on the border of the part it is reached through).
+ */
+export const CAMEO_PARTS_XMI = `<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20131001" xmlns:umldi="http://www.omg.org/spec/UML/20131001/UMLDI" xmlns:dc="http://www.omg.org/spec/DD/20131001/DC">
+  <xmi:Documentation>
+    <xmi:exporter>MagicDraw Clean XMI Exporter</xmi:exporter>
+    <xmi:exporterVersion>2021x</xmi:exporterVersion>
+  </xmi:Documentation>
+  <uml:Model xmi:type="uml:Model" xmi:id="_model" name="Vehicles">
+    <packagedElement xmi:type="uml:Class" xmi:id="_car" name="Car">
+      <ownedAttribute xmi:type="uml:Port" xmi:id="_pedal" name="pedal" aggregation="composite"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="_engine" name="engine" aggregation="composite" type="_engineType"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="_front" name="front" aggregation="composite" type="_wheel"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="_rear" name="rear" aggregation="composite" type="_wheel"/>
+      <ownedConnector xmi:type="uml:Connector" xmi:id="_throttle" name="throttle">
+        <end xmi:type="uml:ConnectorEnd" xmi:id="_throttle_pedal" role="_pedal"/>
+        <end xmi:type="uml:ConnectorEnd" xmi:id="_throttle_engine" role="_intake" partWithPort="_engine"/>
+      </ownedConnector>
+      <ownedConnector xmi:type="uml:Connector" xmi:id="_driveFront" name="drives">
+        <end xmi:type="uml:ConnectorEnd" xmi:id="_driveFront_engine" role="_axle" partWithPort="_engine"/>
+        <end xmi:type="uml:ConnectorEnd" xmi:id="_driveFront_wheel" role="_hub" partWithPort="_front"/>
+      </ownedConnector>
+      <ownedConnector xmi:type="uml:Connector" xmi:id="_driveRear" name="drives">
+        <end xmi:type="uml:ConnectorEnd" xmi:id="_driveRear_engine" role="_axle" partWithPort="_engine"/>
+        <end xmi:type="uml:ConnectorEnd" xmi:id="_driveRear_wheel" role="_hub" partWithPort="_rear"/>
+      </ownedConnector>
+    </packagedElement>
+    <packagedElement xmi:type="uml:Class" xmi:id="_engineType" name="Engine">
+      <ownedAttribute xmi:type="uml:Port" xmi:id="_intake" name="intake" aggregation="composite"/>
+      <ownedAttribute xmi:type="uml:Port" xmi:id="_axle" name="axle" aggregation="composite" type="_torque"/>
+    </packagedElement>
+    <packagedElement xmi:type="uml:Class" xmi:id="_wheel" name="Wheel">
+      <ownedAttribute xmi:type="uml:Port" xmi:id="_hub" name="hub" aggregation="composite" type="_torque"/>
+    </packagedElement>
+    <packagedElement xmi:type="uml:Interface" xmi:id="_torque" name="Torque"/>
+  </uml:Model>
+  <umldi:UMLCompositeStructureDiagram xmi:id="_structure" name="Car" modelElement="_car">
+    <ownedElement xmi:type="umldi:UMLShape" xmi:id="_carShape" modelElement="_car">
+      <bounds xmi:type="dc:Bounds" x="20" y="20" width="760" height="420"/>
+      <ownedElement xmi:type="umldi:UMLShape" xmi:id="_pedalShape" modelElement="_pedal">
+        <bounds xmi:type="dc:Bounds" x="10" y="200" width="20" height="20"/>
+      </ownedElement>
+      <ownedElement xmi:type="umldi:UMLShape" xmi:id="_engineShape" modelElement="_engine">
+        <bounds xmi:type="dc:Bounds" x="80" y="160" width="200" height="100"/>
+        <ownedElement xmi:type="umldi:UMLShape" xmi:id="_engineIntakeShape" modelElement="_intake">
+          <bounds xmi:type="dc:Bounds" x="70" y="200" width="20" height="20"/>
+        </ownedElement>
+        <ownedElement xmi:type="umldi:UMLShape" xmi:id="_engineAxleShape" modelElement="_axle">
+          <bounds xmi:type="dc:Bounds" x="270" y="200" width="20" height="20"/>
+        </ownedElement>
+      </ownedElement>
+      <ownedElement xmi:type="umldi:UMLShape" xmi:id="_frontShape" modelElement="_front">
+        <bounds xmi:type="dc:Bounds" x="460" y="60" width="200" height="100"/>
+        <ownedElement xmi:type="umldi:UMLShape" xmi:id="_frontHubShape" modelElement="_hub">
+          <bounds xmi:type="dc:Bounds" x="450" y="100" width="20" height="20"/>
+        </ownedElement>
+      </ownedElement>
+      <ownedElement xmi:type="umldi:UMLShape" xmi:id="_rearShape" modelElement="_rear">
+        <bounds xmi:type="dc:Bounds" x="460" y="280" width="200" height="100"/>
+        <ownedElement xmi:type="umldi:UMLShape" xmi:id="_rearHubShape" modelElement="_hub">
+          <bounds xmi:type="dc:Bounds" x="450" y="320" width="20" height="20"/>
+        </ownedElement>
+      </ownedElement>
+    </ownedElement>
+  </umldi:UMLCompositeStructureDiagram>
+</xmi:XMI>
+`
+
+/**
+ * MagicDraw / Cameo, XMI 2.5.1, a plain sequence diagram that refers to another (UML 2.5.1,
+ * 17.7): two interactions of the file, "Pay" written first; "Checkout" covers its lifelines with an
+ * interaction use whose `refersTo` is "Pay" (17.7.6), between two messages. No layout.
+ */
+export const CAMEO_REF_XMI = `<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20131001">
+  <xmi:Documentation>
+    <xmi:exporter>MagicDraw Clean XMI Exporter</xmi:exporter>
+    <xmi:exporterVersion>2021x</xmi:exporterVersion>
+  </xmi:Documentation>
+  <uml:Model xmi:type="uml:Model" xmi:id="_model" name="Shop">
+    <packagedElement xmi:type="uml:Interaction" xmi:id="_paying" name="Pay">
+      <ownedAttribute xmi:type="uml:Property" xmi:id="_payCartPart" name="cart"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="_payBankPart" name="bank"/>
+      <lifeline xmi:type="uml:Lifeline" xmi:id="_payCart" name="Cart" represents="_payCartPart"/>
+      <lifeline xmi:type="uml:Lifeline" xmi:id="_payBank" name="Bank" represents="_payBankPart"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_chargeSend" covered="_payCart" message="_charge"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_chargeReceive" covered="_payBank" message="_charge"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_chargedSend" covered="_payBank" message="_charged"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_chargedReceive" covered="_payCart" message="_charged"/>
+      <message xmi:type="uml:Message" xmi:id="_charge" name="charge()" messageSort="synchCall" sendEvent="_chargeSend" receiveEvent="_chargeReceive"/>
+      <message xmi:type="uml:Message" xmi:id="_charged" name="charged" messageSort="reply" sendEvent="_chargedSend" receiveEvent="_chargedReceive"/>
+    </packagedElement>
+    <packagedElement xmi:type="uml:Interaction" xmi:id="_checkingOut" name="Checkout">
+      <ownedAttribute xmi:type="uml:Property" xmi:id="_customerPart" name="customer"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="_cartPart" name="cart"/>
+      <lifeline xmi:type="uml:Lifeline" xmi:id="_customer" name="Customer" represents="_customerPart"/>
+      <lifeline xmi:type="uml:Lifeline" xmi:id="_cart" name="Cart" represents="_cartPart"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_buySend" covered="_customer" message="_buy"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_buyReceive" covered="_cart" message="_buy"/>
+      <fragment xmi:type="uml:InteractionUse" xmi:id="_payUse" covered="_cart" refersTo="_paying"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_doneSend" covered="_cart" message="_done"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_doneReceive" covered="_customer" message="_done"/>
+      <message xmi:type="uml:Message" xmi:id="_buy" name="buy()" messageSort="synchCall" sendEvent="_buySend" receiveEvent="_buyReceive"/>
+      <message xmi:type="uml:Message" xmi:id="_done" name="done" messageSort="reply" sendEvent="_doneSend" receiveEvent="_doneReceive"/>
+    </packagedElement>
+  </uml:Model>
+</xmi:XMI>
+`

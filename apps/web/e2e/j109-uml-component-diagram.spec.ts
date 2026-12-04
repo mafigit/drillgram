@@ -118,6 +118,9 @@ function named(file: ReturnType<typeof readXmi>, type: string, name: string) {
 }
 
 /** The connectors of an XMI file, each with the box that owns it and its ends: [role, partWithPort], by name. */
+/** The name of the file's model: the diagram's title. */
+const modelName = (file: ReturnType<typeof readXmi>) => [...file.byId.values()].find((one) => one.local === 'Model')?.attributes.name
+
 function connectorsOf(file: ReturnType<typeof readXmi>) {
   const name = (id: string | undefined) => (id === undefined ? undefined : file.byId.get(id)?.attributes.name)
   return [...file.byId.values()]
@@ -141,7 +144,10 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   const overviewXmi = await text(await editor.exportAs('XMI'))
   expect(xmiProblems(overviewXmi)).toEqual([])
   const overview = readXmi(overviewXmi)
-  expect(connectorsOf(overview)).toEqual([{ owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'api', undefined]] }])
+  // No component owns both ports: UML asks the owner of a connector to own its roles, or the parts
+  // whose ports they are (`roles`, 11.8.10). A class of the file's own, named after the diagram, has
+  // the two components as its parts, and each end reaches its port through its part (#43).
+  expect(connectorsOf(overview)).toEqual([{ owner: `${modelName(overview)} context`, ends: [['uml:ConnectorEnd', 'orders', 'Checkout'], ['uml:ConnectorEnd', 'api', 'Order Service']] }])
   expect([...overview.byId.values()].filter((one) => one.attributes['xmi:type'] === 'uml:Dependency')).toEqual([])
 
   // Opened, the component is the frame of its composite structure: its port sits on that frame.
@@ -180,8 +186,8 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   expect(xmiProblems(insideXmi)).toEqual([])
   const inside = readXmi(insideXmi)
   expect(connectorsOf(inside)).toEqual([
-    { owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'api', undefined]] },
     { owner: 'Checkout', ends: [['uml:ConnectorEnd', 'orders', undefined], ['uml:ConnectorEnd', 'shaft', 'engine']] },
+    { owner: `${modelName(inside)} context`, ends: [['uml:ConnectorEnd', 'orders', 'Checkout'], ['uml:ConnectorEnd', 'api', 'Order Service']] },
   ])
   // A part's port is one of the part's type.
   expect(named(inside, 'Port', 'shaft').parent!.attributes).toMatchObject({ 'xmi:type': 'uml:Class', name: 'Engine' })

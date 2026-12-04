@@ -189,6 +189,7 @@ drawn; the metamodel keeps it on the other member end, so the XMI export moves i
 | The profiles: `uml:Profile`s, their stereotypes and extensions, the instances of a stereotype with their tagged values (`planProfiles`) | `uml/xmiProfile.ts` |
 | OCL constraints: a `uml:Constraint`, a namespace's `ownedRule` or the model's, its OCL a `uml:OpaqueExpression` | `uml/xmiConstraint.ts` |
 | The layout: the view as a diagram of UMLDI, its boxes shapes, its lines edges (`umlDiagramInterchange`, `DIAGRAM_KINDS`); what the editor draws (`Diagram.layout`, `diagramOfView(…, drawn)`) | `uml/xmiDiagramInterchange.ts`, `diagram/model.ts`, apps/web `drawnView` |
+| An independent reader of the files: Eclipse UML2 on EMF, with OMG's UMLDI, DI and DC (#43, below); the samples it reads | `deploy/xmi-check/` (`check`, `Dockerfile`, `XmiCheck.java`), apps/web `lib/__tests__/xmiSamples.spec.ts` |
 
 How the file is made, so that it reads back (#37):
 
@@ -202,6 +203,9 @@ How the file is made, so that it reads back (#37):
   `instances`; a relationship's technology is the tag of the stereotype `Relationship`, which is
   applied to every relationship that is no UML one too. A box's own stereotypes are those of a
   profile `Stereotypes` of the file; a name that is no XML name is made one, the name as given kept.
+  A profile refers to a metaclass of UML by an `href` into OMG's `UML.xmi` that says it is a class
+  (`xmi:type="uml:Class"`, `metaclassHref`): the properties that refer to it are typed by abstract
+  metaclasses, and a reader makes the element it is told before it reads that file (#43).
   A stereotype a profile of the workspace defines is that profile's (UML 15/15, below).
 - **Types.** A feature's type is the box of that name, else UML's primitive type, else a
   `uml:PrimitiveType` of its own in the package `Types` (`role="types"`).
@@ -227,18 +231,35 @@ How the file is made, so that it reads back (#37):
   composite states' regions by name, entry and exit points as connection points, transitions with
   a `uml:Trigger` of a `uml:AnyReceiveEvent`, a guard it owns (`ownedRule`), an effect; one
   `uml:Activity` with its nodes (an action a `uml:OpaqueAction`, an object node a
-  `uml:CentralBufferNode`), flows, partitions and interruptible regions (`interruptingEdge`); the
+  `uml:CentralBufferNode`; a call behavior action that names no behaviour calls an activity of
+  its own of its name, `<id>-behavior`, as UML asks it to call one, #43), flows, partitions and
+  interruptible regions (`interruptingEdge`); the
   diagram's `uml:Interaction` with lifelines representing its properties, messages of their sort
   between occurrences, combined fragments, `ref` a `uml:InteractionUse` (that refers to the
-  interaction it names, J116), a timing diagram's state invariants and time and duration constraints
+  interaction it names, J116; one that names none to an interaction of its own of its name,
+  `<id>-refers`, which Drillgram's extension says is none of the workspace's, #43), a timing
+  diagram's state invariants and time and duration constraints
   (J115, #42, below), and each interaction a node or a ref names written whole (#42); a `uml:Component`, ports
   and parts owned by their box (a part's port by the part's type), a connector with its ends (its kind, derived in
-  UML, kept); nodes nested, a manifestation in its artifact, a deployment in its node, a
+  UML, kept), every port composite as UML asks (`port_aggregation`); nodes nested, a manifestation in its artifact, a deployment in its node, a
   communication path; an object with its classifier and slots (`definingFeature`, the value an
   opaque expression as written), a link an instance of its association with a slot per end.
+- **A part's ports and the connectors between ports** (#43, `uml/xmiStructure.ts`). In UML a port
+  is a feature of a classifier (11.8.14): a part's ports are its type's. A part of no type with
+  ports gets a `uml:Class` of the file's own in "Types", named as the part
+  (`drillgram-part-type-<part>`, `XmiContext.partTypeOf`), which types it and owns its ports; its
+  extension says `role="partType"`, so the part reads back with no type. Its connectors are
+  `uml:Connector`s whose end names the part as `partWithPort`. The owner of a connector must own its
+  roles, or the parts whose ports they are (`roles`, 11.8.10): between the ports of two boxes (two
+  components on the Overview, a component's port and its frame's) no box does, so a `uml:Class` of
+  the file's own, named after the diagram ("Orders context", unlike any box: UML asks the members
+  of a namespace to be distinguishable), `drillgram-context`, has a part for each of the two boxes
+  (`drillgram-context-<box>`, typed by the box), owns the connector, and each end reaches its port
+  through its part. Its extension says `role="context"`; the import passes it by. A connector UML
+  has no owner for (a port of one box and a part in another) is what no slice maps.
 - **What a mapping has no place for** (a use case with operations, a state with attributes, a port
-  of a box that owns none or of a part of no type, an association of a port, a link
-  of no association; any part a line's metaclass has not) is written by `xmiUnmappedMapper`
+  of a box that owns none, an association of a port, a link of no association, a connector UML has
+  no owner for; any part a line's metaclass has not) is written by `xmiUnmappedMapper`
   (`uml/xmiUnmapped.ts`), last in `XMI_MAPPERS`: a box as a `uml:Class` with its features, a
   connection as a `uml:Dependency`, the metaclass and its parts in Drillgram's extension. A mapping
   asks `hasOnly`/`connectionHasOnly` (`uml/xmiParts.ts`) before it takes a box or a line. So no view
@@ -297,9 +318,54 @@ How the file is made, so that it reads back (#37):
   element of DI itself is written (`UMLShape` and `UMLEdge` are DI's `Shape` and `Edge` in UMLDI's
   namespace), so `di` is not declared; a profile never takes `umldi`, `dc` or `di` as its prefix.
   UMLDI is what MagicDraw and Cameo write in their XMI 2.5.1 (as the made-up file of the tests,
-  `CAMEO_XMI`); Papyrus keeps its own notation files and takes the model alone. No other tool has
-  opened one of these files yet: the structural check (`xmiProblems`) checks the diagrams by the
-  metaclasses and properties of OMG's files.
+  `CAMEO_XMI`); Papyrus keeps its own notation files and takes the model alone. The structural
+  check (`xmiProblems`) checks the diagrams by the metaclasses and properties of OMG's files; an
+  independent reader reads them too (below). No commercial tool (MagicDraw, Cameo) has opened one:
+  there is no licence of one.
+
+## An independent reader (#43)
+
+`deploy/xmi-check/check` reads Drillgram's files with another implementation of UML than ours,
+headless in a container that is thrown away, and fails on what it rejects:
+
+- **The tool:** Eclipse UML2 5.5.3 (the release R202211161811 of 2022-11-16, the latest; its
+  `XMI2UMLResource` reads OMG's XMI) on EMF 2.38 (ecore), 2.39 (ecore.xmi) and 2.40 (common), on
+  Temurin's JDK 21, pinned by digest; jars from Eclipse's update site and Maven Central by their
+  checksums (`deploy/xmi-check/Dockerfile`). Nothing of it is in the app or the repository (EPL-2.0).
+- **The model:** read as UML2 reads OMG's XMI, then checked by EMF's `Diagnostician` with UML2's
+  validator: multiplicities, references and their opposites, unresolved references, the attributes
+  and elements of no property, and the constraints of UML that UML2 implements
+  (`port_aggregation`, `roles`, `members_distinguishable`, a required `refersTo` or `behavior`).
+  The file's profiles are defined (`Profile.define`) and its stereotype applications read and
+  checked as their instances.
+- **The diagrams:** OMG's own `UMLDI.xmi` (https://www.omg.org/spec/UML/20161101/UMLDI.xmi),
+  `DI.xmi` and `DC.xmi` (https://www.omg.org/spec/DD/20131001/), fetched by their checksums, are read
+  with UML2 and made Ecore (`UMLUtil.convertToEcore`), a reference to UML's `Element` one to UML2's;
+  the file's diagrams are then read as their instances and checked by EMF the same way: their
+  metaclasses, properties, multiplicities (with OMG's defaults), what they own and the type of what
+  they show (`modelElement`). The OCL constraints of UMLDI and DI are not evaluated.
+- **Where it differs from the file, said plainly:** UML2 5.5.3 knows UML 2.5 (namespace
+  `…/UML/20131001`), not 2.5.1 (`…/20161101`): the check reads the file's UML namespace and its
+  `href`s into UML 2.5.1 as 2.5's (2.5.1 revised 2.5's text and constraints, not its
+  metaclasses). UMLDI makes `UMLDiagram` a `PackageableElement` of UML too; that generalization
+  is left out of the Ecore made, as a class made at run time cannot extend UML2's, and UML's
+  derived `ownedElement` would hide UMLDI's of that name. Two messages are UML2's, not the file's,
+  and left out: UML2 splits `Activity::node` and `group` into an owned and an unowned list, and its
+  own files write both (`node="…"` beside the nested nodes, which canonical XMI does not), so a
+  node and the activity that holds it "do not refer to each other" in any file without that, UML2's
+  own too; alike UMLDI's `ownedElement` and `owningElement`, which redefine DI's, for an element and
+  the one it is nested in.
+- **The command:** `deploy/xmi-check/check <file.xmi>…`, or `deploy/xmi-check/check --samples
+  <image>` with the image of the check (`bin/docker-build -f apps/web/e2e/Dockerfile -t <image> .`):
+  that writes the samples (apps/web `lib/__tests__/xmiSamples.spec.ts`: the diagram of every slice
+  in `uml/testing/xmiDiagrams.ts`, without and with a layout, and a part of no type with a port;
+  `DRILLGRAM_XMI_SAMPLES`) and reads them. It needs Docker and, to build, the network. Not part of
+  `bin/ci-check`: run it when the XMI export changes.
+- **What it found (2026-12-03), fixed since and checked by `xmiProblems` too:** ports not
+  composite; an interaction use of no `refersTo` and a call behavior action of no `behavior`; a
+  connector between the ports of two boxes owned by a box that owns one of them only; `href`s to
+  UML's metaclasses without `xmi:type`, so the profiles' metaclass references did not resolve. Since,
+  all 26 samples are read and valid.
 
 ## An XMI mapping for a new diagram
 
@@ -344,7 +410,10 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   Drillgram has is a box in the box around it (a package, a component, a state's region; a port is
   stuck on its box, a part composite of no association stands in it); a package around all is
   unwrapped. Each relationship between two boxes is a relationship (an association's ends by their
-  types, Enterprise Architect's destination-first order turned; a pin's flow is its action's).
+  types, Enterprise Architect's destination-first order turned; a pin's flow is its action's). A
+  connector's end at a port reached through a part (`partWithPort`, #43) is that part's port: a
+  box of the port's name stuck on the part, made once for each part and port, so the line runs
+  between the ports on the right parts' borders; the type's own port stays on the type.
   Types and references as attributes, `xmi:idref` children or `href`s; Enterprise Architect's own
   types (`EAJava_String`) by their name; an unlimited bound `-1` is `*`.
 - **A constraint of a box** (`ownedRule`) in OCL, or in no language said, is a constraint (J113)
@@ -360,17 +429,29 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   outside a sequence diagram (but those an overview calls, below).
 - **Layout:** UMLDI's shapes (`umldi:UMLShape`, `dc:Bounds`) when the file has them, else
   Enterprise Architect's diagram geometry (`xmiReadLayout.ts`): the first diagram that shows a box
-  places it, of any kind (a timing diagram and an interaction overview too, #42). The editor puts
+  places it, of any kind (a timing diagram and an interaction overview too, #42), with its size
+  (#43); a port's shape drawn in a part's places none of the type's ports. The editor puts
   each card there, spread until none lies on another, those without a place in a row under them;
+  a card is as large as the file says (Drillgram's own and other tools' alike: `sizedByFile` in
+  `DiagramEditor.vue`, the event's `places` with `width` and `height`, `View.sizes`), never smaller
+  than its text needs, as a card resized by hand (J68); a card that has a size of its own (a port,
+  a sticky note, a pseudostate, a control node: `ownSize`) keeps it. A frame is as large as what
+  it holds, and a box inside another comes onto that box's view, arranged: neither takes a size from
+  the file;
   a file without layout is arranged by the layout engine. The file is read in a worker (`apps/web`
   `workers/xmi.worker.ts`), as "Arrange" runs. The reader is `@drillgram/model/xmi-read`
   (`xmiReadEntry.ts`), apart from the model's index (J72): importing it puts it in place for
   `xmiFormat.parse`; the report is light (`uml/xmiReport.ts`).
 - **An interaction** (`interaction: true`, which the editor asks when a sequence diagram is open,
   and without being asked from a file that holds nothing else, #42, which then comes in as a
-  sequence diagram of its own, or a timing diagram, below): the file's first, its lifelines boxes
-  of their names, its messages in the order of their sending occurrences, its combined fragments
-  and interaction uses.
+  sequence diagram of its own, or a timing diagram, below): the file's first that no interaction
+  use of the file refers to, its lifelines boxes of their names, its messages in the order of their
+  sending occurrences, its combined fragments and interaction uses. An interaction use is a `ref`
+  that names the interaction it refers to (#43): that one and those its refs refer to in turn are
+  read whole (`Diagram.referred`) and come in as sequence diagrams of their own beside the view,
+  as an overview's do (`importNamedInteractions`, from `importInteractionAnywhere`); the refs
+  brought in name them by their ids in the workspace. An open sequence diagram that takes the
+  interaction stays open.
 - **A timing diagram** (#42, `xmiReadInteraction.ts`): an interaction whose lifelines have state
   invariants, or that a UMLDI diagram of the kind `timing` shows, read from a file of it alone, is
   a timing diagram (`notation: umlTiming`): imported, a timing diagram of its own beside the view,
@@ -778,7 +859,8 @@ they are first). The flows are the activity's `ControlFlow`, with their guards.
   a `uml:CallBehaviorAction` whose `behavior` is the interaction it names: a `uml:Interaction` of
   that name beside the activity, its id the workspace's (`drillgram-referred-<id>`,
   `referredXmiId`), written once also when a ref of the diagram names it, and whole (#42): its
-  lifelines, messages and fragments, as the diagram's interaction is written (XMI, above). Which
+  lifelines, messages and fragments, as the diagram's interaction is written (XMI, above); a node
+  that names none calls an interaction of its own of its name, as UML asks (#43). Which
   node it was and the interaction's id are in Drillgram's extension, so the file reads back as
   it was; another tool's overview comes in with its interactions (Reading XMI). A ref is a
   `uml:InteractionUse` that refers to its interaction the same way (`uml/xmiInteraction.ts`).

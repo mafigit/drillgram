@@ -9,6 +9,12 @@ export const UML_NAMESPACE = 'http://www.omg.org/spec/UML/20161101'
 /** Where UML's primitive types and metaclasses are, for an `href`. */
 export const UML_PRIMITIVES = `${UML_NAMESPACE}/PrimitiveTypes.xmi#`
 export const UML_METAMODEL = `${UML_NAMESPACE}/UML.xmi#`
+/**
+ * A reference to a metaclass of UML by 'href', as the property 'tag': it says it is a class ('xmi:type'),
+ * as a reader makes an element of the type it is told before it reads UML.xmi, and Element, Type and
+ * PackageableElement, the types of such properties, are abstract (#43, found by Eclipse UML2).
+ */
+export const metaclassHref = (tag: string, metaclass: string): XmiNode => ({ tag, attributes: { 'xmi:type': 'uml:Class', href: `${UML_METAMODEL}${metaclass}` } })
 export const UML_PRIMITIVE_TYPES: readonly string[] = ['Boolean', 'Integer', 'Real', 'String', 'UnlimitedNatural']
 /** Who wrote what is in an `xmi:Extension`: the app, by its name and its home. */
 export const DRILLGRAM_EXTENDER = { extender: 'Drillgram', extenderID: 'https://github.com/mafigit/drillgram' }
@@ -153,6 +159,13 @@ export interface XmiContext {
    * name, a primitive type of UML, and a box that cannot own ports (an interface).
    */
   classifierOf(name: string | undefined): string | undefined
+  /**
+   * The class of the file's own that types a part of no type whose ports are written (#43): in UML a
+   * port is a feature of a classifier (11.8.14), and a part's ports are its type's. Named as the part,
+   * in the package "Types", marked as no type of the part's in Drillgram's extension. `make` makes it
+   * (a port of the part asks so); without, it is the one made, if any.
+   */
+  partTypeOf(part: string, make?: boolean): string | undefined
   /** The box with this id: an element of the diagram or one of its frames. */
   boxOf(id: string | undefined): DiagramElement | undefined
   /**

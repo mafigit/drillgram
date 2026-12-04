@@ -417,10 +417,11 @@ export class DiagramEditor {
 
   /**
    * Select a card and drag one of its corners by an offset in pixels of the diagram; `scale` is
-   * how many screen pixels one of them takes.
+   * how many screen pixels one of them takes. `select`: where the card is clicked to select it, its
+   * name (the default) or the card (a UML class's name stands under the card's tools, #43).
    */
-  async resize(name: string, corner: Corner, by: Point, scale = 1): Promise<void> {
-    const grab = await this.holdCorner(name, corner, by, scale)
+  async resize(name: string, corner: Corner, by: Point, scale = 1, select: 'name' | 'card' = 'name'): Promise<void> {
+    const grab = await this.holdCorner(name, corner, by, scale, select)
     await this.page.mouse.move(grab.x + by.x * scale, grab.y + by.y * scale, { steps: 8 })
     await this.page.mouse.up()
   }
@@ -429,9 +430,9 @@ export class DiagramEditor {
    * The same, but the mouse stays down: the card is still being resized. Gives where the corner
    * was grabbed, on the screen, so the test can move on from there.
    */
-  async holdCorner(name: string, corner: Corner, by: Point, scale = 1): Promise<Point> {
+  async holdCorner(name: string, corner: Corner, by: Point, scale = 1, select: 'name' | 'card' = 'name'): Promise<Point> {
     const card = this.element(name)
-    await card.getByText(name, { exact: true }).click()
+    await (select === 'name' ? card.getByText(name, { exact: true }) : card).click()
     const handle = card.getByTestId(`resize-${corner}`)
     const box = await handle.boundingBox()
     if (!box) throw new Error(`The corner ${corner} of "${name}" is not visible`)

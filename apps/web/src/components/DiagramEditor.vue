@@ -151,6 +151,7 @@ import {
   callableOperations,
   stereotypesAvailable,
   xmiReportText,
+  ownSize,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
@@ -641,11 +642,16 @@ function dropLifeline(id: string, x: number) {
 async function bringInteraction(diagram: Diagram, signal?: AbortSignal) {
   const was = store.workspace.value
   const before = new Set(workspace.value.views.map((v) => v.id))
+  // The interaction the open view draws: when the import goes into it, it stays open, though the
+  // interactions the file's refs name come as sequence diagrams of their own beside it (#43).
+  const open = view.value.interaction
+  const drawnBefore = open === undefined ? undefined : workspace.value.interactions?.[open]
   signal?.throwIfAborted()
   const event: WorkspaceEvent = { type: 'diagramImported', view: viewId.value, diagram }
   const saved = signal ? store.dispatchSaved(event) : dispatch(event)
   if (store.workspace.value === was) throw new Error('Nothing of this sequence diagram could be brought here.')
-  const made = workspace.value.views.find((v) => !before.has(v.id) && v.interaction !== undefined)
+  const into = open !== undefined && workspace.value.interactions?.[open] !== drawnBefore
+  const made = into ? undefined : workspace.value.views.find((v) => !before.has(v.id) && v.interaction !== undefined)
   if (made) await router.push(viewPath(made.id, ROOT_VIEW_ID))
   if (saved && !(await saved)) throw new Error('Drillgram could not save the imported diagram.')
 }
@@ -2827,7 +2833,8 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Reado
   const inFile = new Set(cardElements.map((element) => element.id))
   // Where the file had them (XMI's layout, J114), spread as far as the cards need; those it has no
   // place for in a row under them. The layout engine arranges a file with no layout.
-  const placed = laidOut(cardElements.map((element) => element.id), given, new Set(cardElements.flatMap((element) => (element.attachedTo !== undefined ? [element.id] : []))))
+  const sized = sizedByFile(cardElements, given)
+  const placed = laidOut(cardElements.map((element) => element.id), sized.places, new Set(cardElements.flatMap((element) => (element.attachedTo !== undefined ? [element.id] : []))))
   let laid = placed ?? cardElements.map((element, i) => ({
     id: element.id,
     x: (i % 4) * (CARD.width + 100),
@@ -2876,7 +2883,8 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Reado
     else looseNotes.push({ id: element.id, x: from + row++ * (STICKY_NOTE.width + CARD_GAP), y: under, ...STICKY_NOTE })
   }
   const notesNow = [...onCards, ...clearOfCards([...cardsNow, ...staying], looseNotes, CARD_GAP, SNAP_GRID)]
-  const places = Object.fromEntries([...cardsNow, ...notesNow].map((card) => [card.id, { x: card.x, y: card.y }]))
+  // A card the file gives a size keeps it (#43).
+  const places = Object.fromEntries([...cardsNow, ...notesNow].map((card) => [card.id, { x: card.x, y: card.y, ...(sized.kept.has(card.id) && { width: card.width, height: card.height }) }]))
   if (workspace.value !== asked.workspace || viewId.value !== asked.view) {
     throw new Error('The diagram changed meanwhile. Import it again.')
   }
@@ -2893,6 +2901,27 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Reado
   const shown = Object.keys(view.value.positions).filter((id) => !before.has(id))
   if (shown.length > 0) added.value = { id: shown.at(-1)!, whole: true }
   if (saved && !(await saved)) throw new Error('Drillgram could not save the imported diagram.')
+}
+
+/**
+ * The places a file gives its cards with the sizes it gives them (XMI's layout, #43): a card is as
+ * large as the file says, but never smaller than its text needs (`cardRoom`), as a card resized by
+ * hand (J68); one that has a size of its own (a port, a sticky note, a pseudostate, a control node)
+ * keeps that. `kept`: the cards whose size the file gives, which the import keeps.
+ */
+function sizedByFile(elements: readonly Diagram['elements'][number][], given: Readonly<Record<string, Point & Partial<Size>>>): { places: Record<string, Point & Partial<Size>>; kept: Set<string> } {
+  const kept = new Set<string>()
+  const places = Object.fromEntries(
+    Object.entries(given).map(([id, at]) => {
+      const element = elements.find((one) => one.id === id)
+      if (!element || at.width === undefined || at.height === undefined || ownSize(element)) return [id, at]
+      const { name, kind, description, technology, external, shape, columns, uml } = element
+      const room = cardRoom({ name, kind, description, technology, external, shape, columns, uml, icons: 0 })
+      kept.add(id)
+      return [id, { x: at.x, y: at.y, width: Math.max(at.width, room.width), height: Math.max(at.height, room.height) }]
+    }),
+  )
+  return { places, kept }
 }
 
 /**

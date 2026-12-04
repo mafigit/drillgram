@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Reads XMI files with Eclipse UML2 and checks them, the diagrams against OMG's UMLDI, DI and DC
+# (deploy/xmi-check/Dockerfile, XmiCheck.java; docs/agents/uml.md, "An independent reader").
+#
+#   deploy/xmi-check/check <file.xmi>...        the files given
+#   deploy/xmi-check/check --samples <image>    the samples of every slice, with and without their
+#                                               layout, written in the app's image of the check
+#                                               (apps/web/e2e/Dockerfile, built beforehand)
+#
+# Needs Docker and the network for the build (the jars and OMG's files, by their checksums); the
+# check itself runs without. Not part of bin/ci-check: run it when the XMI export changes.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+img="drillgram-xmi-check-$$-$RANDOM"
+work=$(mktemp -d)
+trap 'docker rmi -f "$img" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+bin/docker-build -t "$img" deploy/xmi-check
+
+if [ "${1:-}" = "--samples" ]; then
+  app=${2:?the image of the app, built from apps/web/e2e/Dockerfile}
+  docker run --rm --network none -e DRILLGRAM_XMI_SAMPLES=/samples "$app" sh -c \
+    'cd apps/web && pnpm exec vitest run src/lib/__tests__/xmiSamples.spec.ts >&2 && cd /samples && tar c .' >"$work/samples.tar"
+  docker run --rm -i --network none "$img" <"$work/samples.tar"
+else
+  [ $# -gt 0 ] || { echo "usage: deploy/xmi-check/check <file.xmi>... | --samples <image>" >&2; exit 2; }
+  for file in "$@"; do cp "$file" "$work/"; done
+  tar -C "$work" -c . | docker run --rm -i --network none "$img"
+fi

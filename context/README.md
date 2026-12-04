@@ -423,6 +423,11 @@ Project started 2026-11-03.
   same state, its calls saying through which ref (`via`). A `def` on a stereotype is read by the
   stereotype's constraints on each box it is applied to. An object with no link at an end of its
   class has that end null or empty.
+- A ref read from a file, #45 (2026-12-04): D2 and Mermaid say a ref's text only. Imported, it
+  names the workspace's interaction of the name its text gives (its sequence diagram's name, its
+  arguments left aside), when exactly one other than its own has it, and OCL walks into it; else
+  it names none, and the list of fragments, `read_diagram` (`no_interaction`) and OCL's hint say
+  why. XMI's refs the file links to none are named so too.
 - UML communication diagram (J112, 2026-12-02; UML 7/15, issue #32): an interaction is the
   workspace's (`Workspace.interactions`), and a view names it; "New communication diagram" beside
   a sequence diagram draws the same interaction again: its lifelines are cards, placed as any,

@@ -378,7 +378,10 @@ which opens, and answers with its `view_id` (#42); `read_diagram` there gives it
 ("Customer" the box there was) and messages; the communication diagram draws what it drew. Its
 D2 imported on "Sign in" is a communication diagram of its own (#44): `read_diagram` there gives
 `notation: umlCommunication` and the same messages, numbers and operation ("2: placeOrder()" a
-call of `placeOrder`), and its D2 is the D2 it was read from.
+call of `placeOrder`), and its D2 is the D2 it was read from. A Mermaid sequence diagram "Visit"
+imported on the communication diagram with `ref Sign in(bob)` and `ref Bonus` (#45): its first ref
+names the interaction of "Sign in" (`interaction_id`), its arguments left aside; the second names
+none, and `read_diagram` says why: `no_interaction: no interaction is called "Bonus"`.
 
 An agent's timing diagram (J115) is a person's: `add_state_change` on a view of no interaction is
 refused, naming `create_interaction`; `create_view` with the `interaction_id` and `notation:
@@ -3416,6 +3419,23 @@ Expected: after steps 2 and 3 there are no hints (each leaves 70 on its own). Af
 call of "Fee" runs on the 70 "Month" left and leaves 40: one hint, on "savings", "Object 'savings'
 breaks the invariant covered of Class 'Account' after the call withdraw(30) in ref Fee: balance >=
 50". Nothing is refused, no error card shows.
+
+**A ref read from a file names the interaction of its name** (#45), the sixth test:
+
+1. Build the fifth test's steps 1 and 2: "Account", its constraints, "savings" and the sequence
+   diagram "Fee".
+2. Open the Overview and import as Mermaid the sequence diagram "Month" of another tool: the call
+   `withdraw(30)` from Clerk to savings, then `Note over Clerk,savings: ref Fee` and `Note over
+   Clerk,savings: ref Bonus`.
+3. Press the "Open" of the fragment "ref Fee".
+
+Expected: "Month" opens as a sequence diagram of its own. Its ref Fee names the interaction "Fee"
+(the name of its sequence diagram, which is the name the ref's text gives), so OCL walks into it as
+into one picked by hand: the call of "Fee" runs on the 70 Month's withdraw(30) left, and the one
+hint is the fifth test's, "Object 'savings' breaks the invariant covered of Class 'Account' after the
+call withdraw(30) in ref Fee: balance >= 50". The ref Bonus names none, has no "Open", and the list
+of fragments says why under it: "Names no interaction: no interaction is called "Bonus"". The
+"Open" of ref Fee opens "Fee". No error card shows.
 
 ## J114 A UML model from XMI
 

@@ -1041,10 +1041,14 @@ export class DiagramEditor {
     return this.hintsPanel.getByRole('list', { name: 'Hints found' }).getByRole('listitem')
   }
 
-  /** Open the hints: press the count in the header. */
+  /**
+   * Open the hints: press the count in the header. The count opens and closes them, so they must
+   * be closed first: a failure then says which of the two went wrong (J87 on WebKit, once, #45).
+   */
   async openHints(): Promise<void> {
+    await expect(this.hintsPanel, 'The hints are open already: pressing the count would close them').toHaveCount(0)
     await this.hintCount.click()
-    await expect(this.hintsPanel).toBeVisible()
+    await expect(this.hintsPanel, 'The count was pressed and the hints did not open').toBeVisible()
   }
 
   /** Press a hint in the panel: its view opens with its card or line. */

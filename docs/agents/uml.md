@@ -467,7 +467,8 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   that names the interaction it refers to (#43): that one and those its refs refer to in turn are
   read whole (`Diagram.referred`) and come in as sequence diagrams of their own beside the view,
   as an overview's do (`importNamedInteractions`, from `importInteractionAnywhere`); the refs
-  brought in name them by their ids in the workspace. An open sequence diagram that takes the
+  brought in name them by their ids in the workspace, one the file links to none the interaction of
+  its name (#45, The sequence diagram). An open sequence diagram that takes the
   interaction stays open.
 - **A timing diagram** (#42, `xmiReadInteraction.ts`): an interaction whose lifelines have state
   invariants, or that a UMLDI diagram of the kind `timing` shows, read from a file of it alone, is
@@ -714,6 +715,31 @@ with a new interaction by `interactionAdded` (`create_interaction`, which answer
 - **A workspace saved before** (until 2026-12-02, `View.interaction` an interaction itself) loads
   with each such interaction moved into the workspace under a new id, which the view names
   (`interactionsApart`, run by `upgrade` in `parseWorkspace`).
+- **A ref read from a file names the interaction of its name** (#45). D2 and Mermaid (a sequence
+  diagram's `Note over …: ref Fee`, a communication diagram's comment) say a ref's text only, so it
+  came in naming no interaction, and OCL did not walk into it. The import that names XMI's refs by
+  the file's ids (`importNamedInteractions`) names one the file links to none
+  (`interactionOfRef`, `uml/interactionOverview.ts`): the interaction of the workspace whose name is
+  the name the text gives, those the same file brought counted too.
+  - **The name** is what UML's notation of an interaction use says it is (UML 2.5.1, 17.7.4:
+    `[attribute =] name [(arguments)] [: return value]`): the text without the attribute, the
+    arguments and the return value, trimmed (`refInteractionName`: `paid = Fee(30): 70` is `Fee`).
+    The model has no place of its own for the arguments: the ref keeps its text as written. An
+    interaction's name is the name of the view that draws it as a sequence diagram, else of any view
+    of it (`interactionName`, which the forms, XMI's names and `namedInteractions` use too).
+    Exactly, its case too: UML's names are.
+  - **One, else none.** It names the interaction only when exactly one has the name; with none or
+    several it names none rather than guess, and when the interaction it is in has the name (the
+    file's "sd Fee" with a "ref Fee", brought into "Fee" or beside it as a new "Fee") it names none
+    either: a ref never names the interaction it is in, which OCL would not walk into anyway.
+  - **It says why.** Under such a ref the list of fragments says "Names no interaction: 2
+    interactions are called "Fee"" ("no interaction is called "Bonus"", "it is in the interaction
+    called "Fee"", "it was given its name only" for one picked as a name only); `read_diagram` says
+    it as the fragment's `no_interaction`, and OCL's hint after it adds it ("it names no
+    interaction of the workspace, and 2 interactions are called "Fee"").
+  - The importers that read a ref's text: Mermaid's sequence diagram, D2's and Mermaid's
+    communication diagram (#44), XMI (a `uml:InteractionUse` whose `refersTo` the file does not
+    carry). PlantUML and D2's `sequence_diagram` are written only.
 
 For the slices that build on it, an interaction is addressed by its id: a timing diagram (UML
 13/15) is one more view of an interaction that puts its bands where `interactionLayout` puts the
@@ -774,7 +800,7 @@ UML 7/15: the interaction of a sequence diagram, drawn as boxes and links (UML 2
   the same text (a property test, `communication.spec.ts`). A file without the comment reads as
   before, boxes and lines. What only a timing diagram draws (states over time, time constraints,
   when a message is sent) is no part of a communication diagram and not written; a `ref` keeps its
-  text, not the interaction it names.
+  text, and the import names the interaction of that name (#45, the sequence diagram, above).
 - PlantUML writes it in its own
   writer (`uml/plantumlCommunication.ts`: an `actor` for a person, a `rectangle` for any other box,
   a link `--` with what it says, its arrows as written left to right, the direction it is laid
@@ -1253,7 +1279,8 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   first; "at the call withdraw(30) in ref Fee"). One that refers back to an interaction it is in is
   not walked into again, and after it nothing is known of an object that interaction changes ("it
   refers back to an interaction it is in, which is not walked into again"); after one that names no
-  interaction of the workspace nothing is known of the objects of its lifelines. The interaction it
+  interaction of the workspace nothing is known of the objects of its lifelines, and the hint says
+  why when the workspace does (#45: "…, and 2 interactions are called "Fee""). The interaction it
   refers to runs on its own too, from the object diagram. **Invariants between calls** (#44; OCL
   2.4, 7.3.3: an invariant holds whenever no operation runs): after each call every invariant of
   the objects' classes is checked again on the state the call left, on each object of its context

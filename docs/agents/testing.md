@@ -142,6 +142,10 @@ Every change is test-driven. No production code without a failing test that dema
 - On failure, the trace, screenshot and video are kept in `test-results/` and the HTML report in
   `playwright-report/` (both git-ignored). Open a trace with
   `pnpm --filter @drillgram/web exec playwright show-trace <trace.zip>`.
+- `bin/ci-check` runs them in a container, and copies what failed out of it to
+  `test-results/ci-check/` (in a run of all projects, one folder per project that failed). CI
+  keeps the same as the artifact `failed-<part>-<job>` for 14 days. A journey that failed once
+  is found by its trace, not by running it again until it fails.
 - The viewer (J80) is its own build: Playwright serves it with `e2e/serve-viewer` (port 4175,
   `e2e/support/viewer.ts`) beside the server, and a journey hands it a file through
   `page.route`, as a static host would.

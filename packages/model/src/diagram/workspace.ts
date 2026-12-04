@@ -3,7 +3,7 @@ import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KI
 import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramLayout, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, ReferredInteraction, Relationship, TableColumn } from './model'
 import { copyUml, isViewNotation, notationInside, opensOntoInteraction, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
 import { interactionViewOf } from '../uml/interactionOverviewEvents'
-import { inlineMessageLines, isInteractionNode, viewOfInteraction } from '../uml/interactionOverview'
+import { inlineMessageLines, interactionName, isInteractionNode } from '../uml/interactionOverview'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { combinedFragments, interactionByIds } from '../uml/interaction'
 import { communicationLines, isCommunicationView } from '../uml/communication'
@@ -4011,9 +4011,8 @@ function withReferred(ws: Workspace, view: View, boxes: readonly ModelObject[], 
     const interaction = there(id)
     if (!interaction || (interaction.lifelines.length === 0 && interaction.fragments.length === 0)) continue
     refsOf(interaction)
-    const drawn = ws.views.find((v) => v.id === viewOfInteraction(ws, id, 'umlSequence')) ?? ws.views.find((v) => v.interaction === id)
     referred[id] = {
-      name: drawn?.name ?? by,
+      name: interactionName(ws, id) ?? by,
       boxes: interaction.lifelines.map(({ object }) => {
         const box = ws.model.objects.find((o) => o.id === object)
         return { id: idOf(object), kind: box?.kind ?? 'box', name: box?.name ?? object }

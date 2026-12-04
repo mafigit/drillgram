@@ -304,3 +304,40 @@ test('J113 Invariants are checked again after each call, and a ref is walked int
   await expect(editor.hints).toHaveText([COVERED_AFTER])
   expect(consoleErrors).toEqual([])
 })
+
+test('J113 A ref in an imported sequence diagram names the interaction of its name and is walked into; one that names none says why (#45)', async ({ editor, page, consoleErrors, browserName }) => {
+  test.slow(browserName === 'webkit', 'A class, an object and a sequence diagram built by hand: long in WebKit on a CI runner.')
+  await editor.open()
+  await editor.addClass('Account', { attributes: ['+balance: Integer'], operations: ['+withdraw(amount: Integer): Integer'] })
+  const add = async (specification: string) => {
+    await editor.cardAction('Account', 'Add constraint')
+    const form = page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Constraint' }).fill(specification)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(form).toHaveCount(0)
+  }
+  await add(PAY)
+  await add('inv covered: balance >= 50')
+  await editor.addObjectOf('savings', 'Account', { balance: '100' })
+  await editor.newSequenceDiagram('Fee')
+  await editor.addClass('Clerk')
+  await editor.addExisting('savings')
+  await editor.addMessage('Clerk', 'savings', 'Synchronous call', 'withdraw(30)')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+
+  // On the Overview, another tool's "Month": it pays 30 and uses Fee, then Bonus, which no interaction is called.
+  await editor.views.nth(0).click()
+  await editor.importMermaid(
+    ['sequenceDiagram', '  title Month', '  Clerk->>savings: withdraw(30)', '  Note over Clerk,savings: ref Fee', '  Note over Clerk,savings: ref Bonus'].join('\n'),
+  )
+  await expect(page.getByRole('tab', { name: 'Month', exact: true })).toHaveAttribute('aria-selected', 'true')
+  // Its ref Fee names "Fee": Fee's call runs on the 70 Month's left, and leaves 40.
+  await expect(editor.hintCount).toHaveAccessibleName('1 hint')
+  await expect(editor.hintMark('savings')).toHaveAccessibleName(`Hint: ${COVERED_AFTER}`)
+  await expect(page.getByRole('button', { name: 'Open fragment ref Bonus' })).toHaveCount(0)
+  await expect(page.getByText('Names no interaction: no interaction is called "Bonus"')).toBeVisible()
+  await page.getByRole('button', { name: 'Open fragment ref Fee' }).click()
+  await expect(page.getByRole('tab', { name: 'Fee', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.errors).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})

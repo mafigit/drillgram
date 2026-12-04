@@ -137,6 +137,7 @@ import {
   linkedFrom,
   workspaceSources,
   combinedFragments,
+  whyRefNamesNone,
   fragmentName,
   interactionLayout,
   interactionOfView,
@@ -607,6 +608,8 @@ const shownFragments = computed<ShownFragment[]>(() =>
     operator: f.operator,
     guards: f.operands.map((operand) => operand.guard),
     ...(f.interaction !== undefined && { interaction: f.interaction }),
+    // A ref that names no interaction says why (#45).
+    ...(f.operator === 'ref' && f.interaction === undefined && { unnamed: `Names no interaction: ${whyRefNamesNone(workspace.value, f.text, view.value.interaction)}` }),
   })),
 )
 /** What a message to each lifeline can call: the operations of its box's class, an object's of its classifier, with those inherited. */

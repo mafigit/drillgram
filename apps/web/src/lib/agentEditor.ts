@@ -1201,6 +1201,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
             ...(check.context && { context: { ...(check.context.id !== undefined && which(check.context.id)), name: check.context.name, level: check.context.level } }),
             ...(check.problem && { problem: check.problem }),
             ...(check.unchecked && { unchecked: check.unchecked }),
+            // A definition not read (#43): it takes the name of a feature, or of an earlier definition.
+            ...(check.conflicts && { conflicts: check.conflicts }),
             results: check.results.map((result) => ({
               ...which(result.element),
               name: named(result.element),
@@ -1208,11 +1210,16 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
               ...(result.name !== undefined && result.kind === undefined && { invariant: result.name }),
               ...(result.derivation && { derives: result.derivation.property }),
               // A pre- or postcondition or a body (#42): of which operation, at which call.
-              ...(result.kind !== undefined && { clause_kind: result.kind, ...(result.name !== undefined && { clause_name: result.name }), operation: result.operation }),
+              ...(result.kind !== undefined && { clause_kind: result.kind, ...(result.name !== undefined && { clause_name: result.name }), ...(result.operation !== undefined && { operation: result.operation }) }),
+              // An initial value at a create message (#43): of which attribute.
+              ...(result.initial && { initial: result.initial.property }),
               ...(result.call && { call: { interaction_id: result.call.interaction, message_id: result.call.message, text: result.call.text } }),
               outcome: result.outcome,
               ...(result.reason !== undefined && { reason: result.reason }),
               ...(result.derivation?.said !== undefined && { said: result.derivation.said, derived: result.derivation.value }),
+              ...(result.initial?.said !== undefined && { said: result.initial.said, initial_value: result.initial.value }),
+              // What a postcondition determined of the receiver after the call, which the next calls see (#43).
+              ...(result.determines && { determines: result.determines }),
             })),
           })),
       }

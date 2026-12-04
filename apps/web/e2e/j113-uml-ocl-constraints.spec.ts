@@ -139,12 +139,13 @@ test('J113 A constraint on an association: a note tied to the line, checked agai
   expect(consoleErrors).toEqual([])
 })
 
-const WITHDRAW = 'context Account::withdraw(amount : Integer) : Integer\npre enough: amount <= balance\npost: result = balance@pre - amount'
+const WITHDRAW = 'context Account::withdraw(amount : Integer) : Integer\npre enough: amount <= balance\npost: result = balance@pre - amount\npost: balance = balance@pre - amount'
 const UNCHECKED = "Constraint 'enough' is not checked: no sequence diagram calls Account::withdraw"
 const PRE_BROKEN = "Object 'savings' breaks the precondition enough of Account::withdraw at the call withdraw(500): amount <= balance"
 const POST_BROKEN = "Object 'savings' breaks a postcondition of Account::withdraw at the call withdraw(500): result = balance@pre - amount"
+const POST_UNKNOWN = "Object 'savings' cannot be checked against a postcondition of Account::withdraw at the call withdraw(500), balance = balance@pre - amount: balance after withdraw(500) is not known: its precondition enough does not hold, and a postcondition holds only where the preconditions held (UML 2.5.1, 9.6.3)"
 
-test('J113 Pre- and postconditions run at the calls of a sequence diagram: what the object cannot pay and a wrong reply are hints; unchecked, the note says so', async ({ editor, page, consoleErrors, browserName }) => {
+test('J113 Pre- and postconditions run at the calls of a sequence diagram, in order: what the object cannot pay and a wrong reply are hints; unchecked, the note says so', async ({ editor, page, consoleErrors, browserName }) => {
   test.slow(browserName === 'webkit', 'A class, an object and a sequence diagram built by hand: long in WebKit on a CI runner.')
   await editor.open()
   await editor.addClass('Account', { attributes: ['+balance: Integer'], operations: ['+withdraw(amount: Integer): Integer'] })
@@ -167,14 +168,76 @@ test('J113 Pre- and postconditions run at the calls of a sequence diagram: what 
   await editor.addMessage('savings', 'Clerk', 'Reply', 'withdraw: 70')
   await expect(editor.hintCount).toHaveAccessibleName('No hints')
 
-  // One it cannot pay, and a reply that says otherwise than the postcondition: a hint for each, on the object.
+  // The next call sees the balance the first left (70, as its postcondition determines it), not
+  // the object diagram's 100: its reply, 20, is right only there (#43).
+  await editor.addMessage('Clerk', 'savings', 'Synchronous call', 'withdraw(50)')
+  await editor.addMessage('savings', 'Clerk', 'Reply', 'withdraw: 20')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+
+  // One it cannot pay, and a reply that says otherwise than the postcondition: a hint for each, on
+  // the object; what the call leaves is not known, and says why.
   await editor.addMessage('Clerk', 'savings', 'Synchronous call', 'withdraw(500)')
   await editor.addMessage('savings', 'Clerk', 'Reply', 'withdraw: 0')
-  await expect(editor.hintCount).toHaveAccessibleName('2 hints')
+  await expect(editor.hintCount).toHaveAccessibleName('3 hints')
   await expect(editor.errors).toHaveCount(0)
   await editor.openHints()
-  await expect(editor.hints).toHaveText([PRE_BROKEN, POST_BROKEN])
+  await expect(editor.hints).toHaveText([PRE_BROKEN, POST_BROKEN, POST_UNKNOWN])
   await page.keyboard.press('Escape')
-  await expect(editor.hintMark('savings')).toHaveAccessibleName(/^2 hints: /)
+  await expect(editor.hintMark('savings')).toHaveAccessibleName(/^3 hints: /)
+  expect(consoleErrors).toEqual([])
+})
+
+const DEFINED = 'def: overdrawn : Boolean = balance < 0\ninv solvent: not overdrawn'
+const INIT = 'context Account::balance : Integer\ninit: 0'
+const SOLVENT = "Object 'fresh' breaks the invariant solvent of Class 'Account': not overdrawn"
+const SHADOWS = "Constraint 'balance' defines balance, which Class 'Account' has: a definition may not take the name of an attribute, an association end or an operation of its classifier (OCL 2.4, 7.4.4)"
+const NOT_CREATED = /^Constraint '.*' is not checked: no sequence diagram creates an object of Account$/
+const INIT_BROKEN = "Object 'fresh' has balance = -5 where new creates it, but Class 'Account' gives balance the initial value 0: 0"
+
+test('J113 A definition gives the constraints of its class an attribute and may not take a feature\'s name; an initial value is checked where a create message makes the object', async ({ editor, page, consoleErrors, browserName }) => {
+  test.slow(browserName === 'webkit', 'A class, an object and a sequence diagram built by hand: long in WebKit on a CI runner.')
+  await editor.open()
+  await editor.addClass('Account', { attributes: ['+balance: Integer'] })
+  const add = async (specification: string) => {
+    await editor.cardAction('Account', 'Add constraint')
+    const form = page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Constraint' }).fill(specification)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(form).toHaveCount(0)
+  }
+
+  // The invariant reads what the definition defines: an object overdrawn breaks it.
+  await add(DEFINED)
+  await editor.addObjectOf('fresh', 'Account', { balance: '-5' })
+  await expect(editor.hintMark('fresh')).toHaveAccessibleName(`Hint: ${SOLVENT}`)
+
+  // A definition that takes the name of an attribute: a hint on its note (OCL 2.4, 7.4.4).
+  await add('def: balance : Integer = 1')
+  await expect(editor.hintMark('balance')).toHaveAccessibleName(`Hint: ${SHADOWS}`)
+
+  // An initial value: not checked while nothing creates an Account, then at the create message
+  // against the slot the object diagram gives the object.
+  await add(INIT)
+  await editor.openHints()
+  await expect(editor.hints).toHaveText([SOLVENT, SHADOWS, NOT_CREATED])
+  // The hints hold the corner the sequence diagram's panel takes: closed first, by their count.
+  await editor.hintCount.click()
+  await expect(editor.hintsPanel).toBeHidden()
+  await editor.newSequenceDiagram('Open')
+  await editor.addClass('Clerk')
+  await editor.addExisting('fresh')
+  await editor.addMessage('Clerk', 'fresh', 'Create', 'new')
+  await expect(editor.hintCount).toHaveAccessibleName('3 hints')
+  await expect(editor.errors).toHaveCount(0)
+  await editor.openHints()
+  await expect(editor.hints).toHaveText([SOLVENT, SHADOWS, INIT_BROKEN])
+  await page.keyboard.press('Escape')
+
+  // The object made with balance = 0 starts as the initial value says, and is not overdrawn.
+  await editor.openEditForm('fresh')
+  const edit = page.getByRole('form', { name: 'Edit box' })
+  await edit.getByRole('group', { name: 'Slots' }).getByRole('textbox', { name: 'Slot', exact: true }).first().fill('balance = 0')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(editor.hintCount).toHaveAccessibleName('1 hint')
   expect(consoleErrors).toEqual([])
 })

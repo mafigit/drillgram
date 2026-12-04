@@ -1872,6 +1872,69 @@ test('J7 An agent puts an OCL constraint on an association: a note tied to the l
   }
 })
 
+test('J7 An agent checks a definition, an initial value at a create message and calls in order with check_constraints (#43)', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const account = await call('add_box', { name: 'Account', uml: { metaclass: 'Class', attributes: [{ name: 'balance', type: 'Integer' }], operations: [{ name: 'withdraw', parameters: [{ name: 'amount', type: 'Integer' }], returnType: 'Integer' }] } })
+    const acc = await call('add_box', { name: 'acc', uml: { metaclass: 'InstanceSpecification', classifier: 'Account', slots: [{ feature: 'balance', value: '100' }] } })
+    const clerk = await call('add_box', { name: 'Clerk', uml: { metaclass: 'Class' } })
+    const defined = await call('add_constraint', { box_id: account.id, specification: 'def: overdrawn : Boolean = balance < 0\ndef: balance : Integer = 1\ninv solvent: not overdrawn' })
+    const initial = await call('add_constraint', { box_id: account.id, specification: 'context Account::balance : Integer\ninit: 0' })
+    const withdraw = await call('add_constraint', { box_id: account.id, specification: 'context Account::withdraw(amount : Integer) : Integer\npre enough: amount <= balance\npost: balance = balance@pre - amount' })
+    await call('create_interaction', { name: 'Open', lifeline_box_ids: [clerk.id, acc.id] })
+    const made = await call('add_message', { from: clerk.id, to: acc.id, kind: 'create', text: 'new' })
+    const first = await call('add_message', { from: clerk.id, to: acc.id, kind: 'sync', text: 'withdraw(30)' })
+    const second = await call('add_message', { from: clerk.id, to: acc.id, kind: 'sync', text: 'withdraw(80)' })
+
+    const at = (message: Record<string, unknown>, text: string) => ({ interaction_id: expect.any(String), message_id: message.id, text })
+    const shadows = "defines balance, which Class 'Account' has: a definition may not take the name of an attribute, an association end or an operation of its classifier (OCL 2.4, 7.4.4)"
+    const context = { box_id: account.id, name: 'Account', level: 'instances' }
+    const { constraints } = await call('check_constraints')
+    expect(constraints).toEqual([
+      // The invariant reads what the definition defines; the definition of balance is not read, and said.
+      {
+        id: defined.id, name: 'overdrawn', specification: expect.any(String), context, conflicts: [shadows],
+        results: [{ box_id: acc.id, name: 'acc', clause: 'not overdrawn', invariant: 'solvent', outcome: 'holds' }],
+      },
+      // The initial value at the create message, against the slot the object diagram gives acc.
+      {
+        id: initial.id, name: expect.any(String), specification: expect.any(String), context,
+        results: [{ box_id: acc.id, name: 'acc', clause: '0', clause_kind: 'init', initial: 'balance', call: at(made, 'new'), outcome: 'breaks', said: '100', initial_value: '0' }],
+      },
+      // The second call sees the 70 the first left, which its postcondition determines.
+      {
+        id: withdraw.id, name: 'enough', specification: expect.any(String), context,
+        results: [
+          { box_id: acc.id, name: 'acc', clause: 'amount <= balance', clause_kind: 'pre', clause_name: 'enough', operation: 'Account::withdraw', call: at(first, 'withdraw(30)'), outcome: 'holds' },
+          { box_id: acc.id, name: 'acc', clause: 'balance = balance@pre - amount', clause_kind: 'post', operation: 'Account::withdraw', call: at(first, 'withdraw(30)'), outcome: 'holds', determines: { balance: '70' } },
+          { box_id: acc.id, name: 'acc', clause: 'amount <= balance', clause_kind: 'pre', clause_name: 'enough', operation: 'Account::withdraw', call: at(second, 'withdraw(80)'), outcome: 'breaks' },
+          {
+            box_id: acc.id, name: 'acc', clause: 'balance = balance@pre - amount', clause_kind: 'post', operation: 'Account::withdraw', call: at(second, 'withdraw(80)'), outcome: 'undecided',
+            reason: 'balance after withdraw(80) is not known: its precondition enough does not hold, and a postcondition holds only where the preconditions held (UML 2.5.1, 9.6.3)',
+          },
+        ],
+      },
+    ])
+    // check_diagram says the same as hints.
+    const hints = (await call('check_diagram')).hints as { rule: string; rule_set: string; box_id: string }[]
+    expect(hints.filter((hint) => hint.rule_set === 'ocl' && hint.rule !== 'ocl.undecided').map((hint) => [hint.rule, hint.box_id])).toEqual([
+      ['ocl.definition', defined.id],
+      ['ocl.init', acc.id],
+      ['ocl.precondition', acc.id],
+    ])
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test("J7 An agent imports another tool's interaction overview and timing diagram as XMI, and exports them whole (#42)", async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

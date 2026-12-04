@@ -537,9 +537,13 @@ export const agentTools = {
   check_constraints: tool('Check the OCL constraints of the workspace, or one (constraint_id): for each its id, name, specification, '
     + 'context (box_id or relationship_id, name, level: instances, model, stereotype or element) and what each element it is '
     + 'about (box_id or relationship_id) says of each invariant and derivation, and of each pre- and postcondition and body at '
-    + 'each call (clause_kind, operation, call: interaction_id, message_id, text): holds, breaks, or undecided with the reason; '
-    + 'what of it is not checked (unchecked: no call of its operation); or, when it is not checked at all, the problem (where it '
-    + 'does not parse: line and column). A constraint that breaks never blocks an edit: check_diagram has it as a hint.',
+    + 'each call (clause_kind, operation, call: interaction_id, message_id, text), the calls of a sequence diagram in order, each on '
+    + 'the state the earlier left (determines: what a postcondition set of the receiver, attr = expr over the state before, the '
+    + 'parameters and result), and of each initial value at a create message (clause_kind init, initial: the attribute, said and '
+    + 'initial_value where it breaks): holds, breaks, or undecided with the reason; what of it is not checked (unchecked: no call '
+    + 'of its operation, no create message); what of its definitions is not read (conflicts: a def that takes the name of a '
+    + 'feature); or, when it is not checked at all, the problem (where it does not parse: line and column). A constraint that '
+    + 'breaks never blocks an edit: check_diagram has it as a hint.',
     z.object({ constraint_id: id.optional() }), 'read'),
 } as const
 

@@ -61,7 +61,7 @@ Project started 2026-11-03.
 - Tags and perspectives (J12, 2026-12-01): boxes carry tags in groups (`Workspace.tags`,
   `ModelObject.tags`, `packages/model/src/diagram/tags.ts`), at most one tag of a group per box
   (a perspective shows one value of its group). "Tags" on a card opens `TagForm.vue`; the
-  panel "Tags and perspectives" (`TagsPanel.vue`, its button among the controls of the view)
+  panel "Tags and perspectives" (`TagsPanel.vue`, an entry of "Model views" with the controls of the view)
   renames and deletes tags and groups, all events (`objectTagged`, `objectUntagged`,
   `tagRenamed`, `tagRemoved`, `tagGroupRenamed`, `tagGroupRemoved`). Focus on a tag, hide a
   tag and the perspective (a badge with the box's tag of the group on every card, the rest
@@ -581,7 +581,7 @@ Project started 2026-11-03.
   deployed, or through the box that holds it where one of its connections is drawn one level up),
   its connections and its parts' with one end outside it, the flows whose steps go through it, the
   nodes it is deployed in. An entry opens its view with the card selected. "Dependency matrix"
-  with the zoom in the bottom right corner (beside the view tabs it covered the labels of
+  in "Model views" with the zoom in the bottom right corner (beside the view tabs it covered the labels of
   connectors near the top once the notation's button was there too; the header has no room on a
   tablet) opens the read-only matrix of the open box's parts, or of the Overview
   (`dependencyMatrix`, `DependencyMatrix.vue`): a cell counts the connections from row to column,
@@ -592,7 +592,7 @@ Project started 2026-11-03.
   `impactText`); any other delete goes at once, as before. Agents: `find_usages`,
   `read_dependency_matrix`.
 - Other views of the model (J98, 2026-12-01; the book, ch. 12: alternative visualisations):
-  "Model graph" and "Model tree" beside "Dependency matrix" with the zoom, read-only, also locked
+  "Model graph" and "Model tree" beside "Dependency matrix" in "Model views", read-only, also locked
   and in the viewer. The graph (`ModelGraph.vue`) is the whole model (`modelGraph` in
   `packages/model/src/diagram/graph.ts`: every box but sticky notes, every connection, each part
   to its box, what is deployed to its node) laid out by a small force simulation of our own
@@ -604,10 +604,13 @@ Project started 2026-11-03.
   (`ModelTree.vue`, `modelTree`) nests the boxes as `boxesIn` (the rows of the dependency
   matrix) has them, so under a deployment node also what is deployed in it, with a filter and
   the description as a tooltip. Agents: `read_model_graph`; the tree is `read_workspace`.
-  The matrix, hints (on a tablet), tags, graph, tree and decisions buttons stand in a bar of
-  their own above the zoom on every width (`CanvasControls.vue`): in one bar with the zoom the
-  toolbar of the canvas, which grows while a card is selected, ran over them (J98 checks it on a
-  desktop and a tablet, J65 on a phone).
+  The matrix, graph, tree, tags, decisions and "New sequence diagram" are one menu, "Model
+  views" (`ModelViewsMenu.vue`; its name in words from lg up, an icon below), each entry its
+  icon and its name: as a row of icons they were named only in tooltips, which a finger never
+  sees. Tags and decisions are checkbox entries, checked while their panel is open. The menu's
+  button and, on a tablet, the count of hints stand in a bar of their own above the zoom
+  (`CanvasControls.vue`): in one bar with the zoom the toolbar of the canvas, which grows while a
+  card is selected, ran over them (J98 checks it on a desktop and a tablet, J65 on a phone).
 - Red at the frame (J40): a connector that runs only to the frame of the opened box (the box is
   connected, none of its parts yet) is red, line and label, on the canvas, in the key ("Not yet
   to a part") and in the SVG and PNG export.
@@ -813,8 +816,8 @@ Project started 2026-11-03.
   about (`TourGuide.vue` in `DiagramEditor.vue`), working together among them, with a server and
   without one; and one more where the app can share a workspace with an agent ("Connect agent": the flag
   `agentSharingAvailable` in `lib/agentSharing.ts`, which the button and the tour both go by).
-  Besides the Overview and the inside of "Web Shop" (where it shows "New sequence diagram" with
-  the controls of the view, J107) it opens the example's flow "Checkout" and
+  Besides the Overview and the inside of "Web Shop" (where it shows "Model views", which holds "New
+  sequence diagram", with the controls of the view, J107) it opens the example's flow "Checkout" and
   its view "Deployment", and shows them whole (`whole`: the canvas keeps the zoom of the diagram
   before, too small for a small one). The page under it stays the app: seven steps
   ask for something (open a box, go back, add a shape, connect, move, arrange, open the
@@ -907,7 +910,7 @@ Project started 2026-11-03.
   `decisionRemoved` are `WorkspaceEvent`s (history, undo, reload, shared sessions, the
   workspace file); `keptDecisions` carries them over every other change, as `keptHintSettings`
   does the hints, and lets go of a box or connection that is deleted. The viewer's file carries
-  them. "Decisions" with the zoom (`CanvasControls` slot, beside the dependency matrix) opens
+  them. "Decisions" in "Model views" with the zoom (`ModelViewsMenu.vue`) opens
   `components/decisions/DecisionsPanel.vue` in the top right corner: the list (filter by status),
   one opened (sections through `lib/markdown.ts`, its boxes open where they stand, selected), the
   form. A card whose box has decisions has a badge above its top edge ("2 decisions",

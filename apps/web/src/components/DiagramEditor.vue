@@ -26,12 +26,7 @@ import {
   Trash2Icon,
   GroupIcon,
   ChartNoAxesGanttIcon,
-  Grid3x3Icon,
-  TagsIcon,
-  ListTreeIcon,
   WaypointsIcon,
-  NetworkIcon,
-  ScrollTextIcon,
   SquarePlusIcon,
   XIcon,
   UngroupIcon,
@@ -210,7 +205,7 @@ import ShapePicker from './ShapePicker.vue'
 import ShareMenu from './ShareMenu.vue'
 import TourGuide from './TourGuide.vue'
 import ViewTabs from './ViewTabs.vue'
-import NewSequenceDiagram from './NewSequenceDiagram.vue'
+import ModelViewsMenu from './ModelViewsMenu.vue'
 import UsagesPanel from './UsagesPanel.vue'
 import type { ShownUsages } from './UsagesPanel.vue'
 import DependencyMatrix from './DependencyMatrix.vue'
@@ -624,6 +619,16 @@ const shownFragments = computed<ShownFragment[]>(() =>
 const lifelineOperations = computed(() =>
   Object.fromEntries(shownLifelines.value.map((l) => [l.id, callableOperations(workspace.value.model, l.id)])),
 )
+/** An entry of "Model views" (ModelViewsMenu.vue): a dialog opens, a panel opens or closes. */
+function openModelView(view: 'matrix' | 'graph' | 'tree' | 'tags' | 'decisions') {
+  if (view === 'matrix') matrixOpen.value = true
+  else if (view === 'graph') graphOpen.value = true
+  else if (view === 'tree') treeOpen.value = true
+  else if (view === 'tags') showTags.value = !showTags.value
+  else if (showDecisions.value) showDecisions.value = false
+  else openDecisions()
+}
+
 function addInteraction(name: string) {
   const before = new Set(workspace.value.views.map((v) => v.id))
   dispatch({ type: 'interactionAdded', view: viewId.value, name })
@@ -4537,22 +4542,21 @@ const activityKey = computed(() => {
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
           <CanvasControls :reveal="added" :centre="found" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView">
-            <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
-                 not beside the tabs: there, with the notation's button, the row grew over the labels
-                 of connectors near the top of the canvas; the header has no room left on a tablet. -->
-            <!-- "New sequence diagram" (J107) here for the same reason (J37, J85); it changes the
-                 workspace, so not while locked nor in the viewer. -->
-            <NewSequenceDiagram v-if="!locked && !readOnly" @add="addInteraction" />
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Dependency matrix"
-              title="Dependency matrix: how many connections go from box to box here"
-              :aria-pressed="matrixOpen"
-              @click="matrixOpen = true"
-            >
-              <Grid3x3Icon aria-hidden="true" />
-            </Button>
+            <!-- The other views of the model (J98), one menu named in words: the dependency matrix
+                 (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
+                 and perspectives (J12) and the decisions (J101), the reader's; "New sequence
+                 diagram" (J107), which changes the workspace, so not while locked nor in the
+                 viewer. With the controls of the view, not beside the tabs: there the row grew
+                 over the labels of connectors near the top of the canvas (J37, J85); the header
+                 has no room left on a tablet. -->
+            <ModelViewsMenu
+              :sequence="!locked && !readOnly"
+              :tags="showTags"
+              :tagged="tagLens.focus.length > 0 || tagLens.hidden.length > 0 || perspectiveGroup !== undefined"
+              :decisions="showDecisions"
+              @open="openModelView"
+              @sequence="addInteraction"
+            />
             <!-- The count of hints (J87) where the header has no room for it: the marker and the
                  number, its name in words. -->
             <Button
@@ -4575,37 +4579,6 @@ const activityKey = computed(() => {
                 class="bg-background absolute -top-1 -right-1 min-w-4 rounded-full px-0.5 text-center text-[10px] leading-4 font-semibold tabular-nums"
                 >{{ notationHints.length }}</span
               >
-            </Button>
-            <!-- Tags and perspectives (J12): the reader's settings, so also when locked and in the viewer. -->
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Tags and perspectives"
-              title="Tags and perspectives: focus on a tag, hide one, or look through a group of them"
-              :aria-pressed="showTags"
-              :class="{ 'bg-accent': showTags || tagLens.focus.length > 0 || tagLens.hidden.length > 0 || perspectiveGroup !== undefined }"
-              @click="showTags = !showTags"
-            >
-              <TagsIcon aria-hidden="true" />
-            </Button>
-            <!-- Other views of the model (J98), read-only as the matrix. -->
-            <Button variant="ghost" size="icon" aria-label="Model graph" title="Model graph: every box and connection, laid out by their links" :aria-pressed="graphOpen" @click="graphOpen = true">
-              <NetworkIcon aria-hidden="true" />
-            </Button>
-            <Button variant="ghost" size="icon" aria-label="Model tree" title="Model tree: every box as it stands in the others" :aria-pressed="treeOpen" @click="treeOpen = true">
-              <ListTreeIcon aria-hidden="true" />
-            </Button>
-            <!-- Decisions (J101): read-only too, so here with the matrix, also in the viewer. -->
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Decisions"
-              title="Decisions: why the boxes are as they are"
-              :aria-pressed="showDecisions"
-              :class="{ 'bg-accent': showDecisions }"
-              @click="showDecisions ? (showDecisions = false) : openDecisions()"
-            >
-              <ScrollTextIcon aria-hidden="true" />
             </Button>
           </CanvasControls>
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />

@@ -580,7 +580,7 @@ The card's "Tags" opens its form ("Tags of Payment Service"): the tags it has, e
 and "Tag group" and "Tag name", which offer those there are and make new ones. Tagging, taking a
 tag off, renaming and deleting a tag or a group are changes of the workspace: in the history
 ("Tagged "Payment Service" PCI (Compliance)"), undone like any, kept over a reload and seen by
-whoever shares it. The panel "Tags and perspectives" (its button is among the controls of the
+whoever shares it. The panel "Tags and perspectives" (an entry of "Model views" with the controls of the
 view) lists the groups with their tags and how many boxes have each. "Focus PCI" shows only the
 boxes with that tag, "Hide PCI" hides them; a line to a box that is not shown goes with it.
 "Perspective Ownership" puts on every card its tag of the group as a badge, with the tooltip
@@ -1754,7 +1754,7 @@ steps that follow ("Step 1 of 22"; one more where the app shares a workspace wit
 "Connect agent") says what a part of the app is
 for, with a frame of light around that part and the card beside it, never on it. After the
 views of "Web Shop" the tour opens the example's flow "Checkout" inside "Shop API" (J13), with
-its list of steps in the light, then goes back inside "Web Shop" to light "New sequence diagram"
+its list of steps in the light, then goes back inside "Web Shop" to light "Model views", where "New sequence diagram" is,
 with the controls of the view (J107: no tab beside the views); after the selection of several cards, the Overview's view
 "Deployment", with a frame inside frames in the light (J77, J79), and goes back to the Overview
 for the step after it. Both are shown whole, as "Fit to screen" shows them, the flow's cards beside
@@ -2330,7 +2330,7 @@ Test: `apps/web/e2e/j85-line-styles.spec.ts`
 Expected: the form of a connection has a row "Line" under its colours: solid, dashed and dotted,
 the one in use marked (C4: solid for synchronous, dashed for asynchronous, as the key says). The
 label lies under the row of the views' tabs at the top of the canvas, and nothing of that row
-covers its middle (the matrix and "New sequence diagram" stand with the controls of the view). A
+covers its middle (the matrix and "New sequence diagram" stand in "Model views" with the controls of the view). A
 press draws the line so at once and the form stays open; each press is one change. The key lists
 "Relationship, dashed" or "Relationship, dotted" for a line drawn so, and only then. It is kept
 over a reload. The SVG export draws the dashes; D2 writes them as the line's `stroke-dash` and
@@ -2449,7 +2449,7 @@ Test: `apps/web/e2e/j88-where-used.spec.ts`
    "Checkout" with a step along "Reads from". Go to the first view, "Structure".
 3. Select "API" and press "Where used" in "More actions" on its card. Press "Online Shop: Runtime", then
    "Online Shop: Checkout", then the connection "Writes to". Close the panel.
-4. Add the container "Cache". Press "Dependency matrix"; press the cell from "API" to
+4. Add the container "Cache". Press "Dependency matrix" in "Model views"; press the cell from "API" to
    "Database"; check "Hide empty rows and columns". Close it with Escape. Go to the Overview,
    add the person "Customer", connect it to "Online Shop" ("Buys from") and open the matrix.
 5. On the first view of "Online Shop", delete "API"; press "Cancel". Delete it again and press
@@ -2472,7 +2472,7 @@ those steps: "Online Shop: Checkout", step 1. **Deployment**: the nodes it is de
 is not, the card that holds it); a connection opens a view where it is drawn at the box. The
 panel stays open until it is closed.
 
-"Dependency matrix", with the zoom in the bottom right corner, opens, read-only, the matrix of the
+"Dependency matrix", in "Model views" with the zoom in the bottom right corner, opens, read-only, the matrix of the
 box that is open, or of the Overview: rows and columns are its boxes (the Overview's are those
 that stand in no other; a deployment node's also what is deployed in it), and a cell says how many
 connections go from the row to the column, its parts' connections included; an empty cell says
@@ -2937,7 +2937,7 @@ Test: `apps/web/e2e/j101-decisions.spec.ts`
 
 1. Open the app, add the software system "Online Shop", open it and add the containers "API" and
    "Database"; connect "API" to "Database" ("Reads from", SQL).
-2. Select "API" and "Database". Press "Decisions" with the zoom in the bottom right corner, then
+2. Select "API" and "Database". Press "Decisions" in "Model views" with the zoom in the bottom right corner, then
    "New decision". Type the title "Use PostgreSQL for orders", the context "Orders need
    transactions.", the decision "We use **PostgreSQL**." and the consequences "We run a database
    server." and press "Add".
@@ -3120,7 +3120,7 @@ partitions are frames of that view again, of their style, "Send invoice" inside 
 
 Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
 
-1. Open the app and press "New sequence diagram" with the controls of the view, bottom right; call it
+1. Open the app and press "New sequence diagram" in "Model views" with the controls of the view, bottom right; call it
    "Checkout".
 2. Add the person "Customer", the software system "Shop" and the container "Order" to it.
 3. Under "Add message" in the list beside the canvas, add a synchronous call "placeOrder()" from

@@ -17,6 +17,8 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await expect(editor.breadcrumb).toContainText('Online Shop')
   await expect(editor.boundary).toContainText('Online Shop')
   await expect(editor.element('Online Shop')).toHaveCount(0)
+  // Empty, it says what is missing and how to give it parts.
+  await expect(editor.page.getByText('Nothing inside "Online Shop" yet. "Add shape" below gives it parts.')).toBeVisible()
   await editor.addElement('Container', 'Web App')
 
   // Any kind inside any kind, as deep as wanted: a person in the container, a plain box in the person.

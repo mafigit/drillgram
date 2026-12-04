@@ -746,7 +746,7 @@ test('J7 An agent checks the diagrams against the rules of their notation and fi
     await call('edit_box', { box_id: api.id, technology: 'Go' })
     expect(await call('check_diagram')).toMatchObject({ hints: [] })
     await expect(editor.hintMark('API')).toHaveCount(0)
-    await expect(editor.hintCount).toHaveAccessibleName('No hints')
+    await expect(editor.hintCount).toHaveAccessibleName('0 hints')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

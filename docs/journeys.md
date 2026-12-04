@@ -48,7 +48,8 @@ The app opens on the Overview: the boxes that stand inside no other box.
 
 Expected: both elements and the labelled relationship are still there. In step 6 the form stays
 open with the technology kept, the title field is marked and says "Give it a name.", and the
-cursor is in it; with the title typed the mark goes, and Enter adds "Shop API", which then has
+cursor is in it; what it is in UML ("Not UML") comes after the technology, as most boxes are no
+UML element; with the title typed the mark goes, and Enter adds "Shop API", which then has
 the keyboard's focus. In step 7 the form for the new line's label stands beside the line, under
 it or right of it, and past the cards at its ends: it covers neither the line nor a card. In step
 8, on a desktop, the toolbar's buttons stay where they were; "Group" and "Delete" come on its
@@ -73,7 +74,8 @@ box is the frame there, not a card. Any kind goes inside any kind, as deep as wa
 breadcrumb lists the boxes on the way down ("Overview", "Online Shop", "Web App", "Operator"),
 each of them free to be pressed: no button of the top bar lies on it, on a tablet neither.
 "Web App" is on the diagram inside "Online Shop" only; "Online Shop" is a card on the Overview.
-A box's magnifier is grey while nothing is inside it and green once something is, with a dot
+Opened while empty, a box says "Nothing inside "Online Shop" yet. "Add shape" below gives it
+parts." A box's magnifier is grey while nothing is inside it and green once something is, with a dot
 at its foot, so not by colour alone: the key has "Has parts" then. It is named "Open Online
 Shop", "Open Online Shop, 1 part" once something is inside. The card with the keyboard's focus
 has a ring; Enter opens it, Alt+↑ goes up a level.
@@ -1915,7 +1917,7 @@ Test: `apps/web/e2e/j69-sticky-notes.spec.ts`
 
 Expected: a sticky note is a square of yellow paper with its text alone, Markdown, no title,
 no "Open" and no "Icons"; "Colour" gives it other paper (J70). A double-click opens its text in
-place, with no handle of the card over the field. Its first line names it in lists and the history. Loose, it is a card as any other
+place, with no handle of the card over the field. Its first line names it in lists and the history: "Added a sticky note "Ask legal"". Loose, it is a card as any other
 and stays where it is when "Checkout" moves. While it is dragged over a card, that card is
 outlined: let go, the note sticks on it, right there, lying over the card ("Stuck "Ask legal"
 on "Checkout"", one change), with a red pin ("Stuck on Checkout"). It goes where the card goes,
@@ -2368,7 +2370,7 @@ box with UML data the header has no count. A hint never refuses an edit and neve
 card: it is a small
 marker on the card (top left, beside "Open": a double-click anywhere on the card still reaches
 the card) or the line ("Hint: …", one marker for several, "2 hints: …"), listed in the key, and
-the count in the header ("1 hint", "3 hints", "No hints", "Hints off"; on a tablet or a phone
+the count in the header ("1 hint", "3 hints", "0 hints", "Hints off": "No hints" read as a setting; on a tablet or a phone
 the marker and the number, with the controls of the view: the header has no room there). The count opens
 the panel "Hints": one line per hint saying what is wrong and why ("Container 'API' has no
 technology: C4 asks for one on every container"); pressing it opens the view and selects the
@@ -2586,7 +2588,9 @@ Test: `apps/web/e2e/j92-key-explains-everything.spec.ts`
 Expected: C4 asks for a key that explains every colour, shape, icon, border and line ("every
 visual variation is a claim"). The key lists each of these that is on the diagram, once, drawn as
 it looks: the kinds, each as the card's chip shows it (the kind's glyph in its colour on a 14%
-tint of it, the same on the card before its type); each shape a kind is drawn in ("Container, Database shape", its outline);
+tint of it, the same on the card before its type); a kind's entry says what C4 means by it
+before the workspace's own words (its tooltip, and the field's placeholder when pressed: "An
+application or data store of a system; opens into its components"); each shape a kind is drawn in ("Container, Database shape", its outline);
 each icon by its name ("PostgreSQL", the icon itself); each colour of a card ("Card, blue",
 filled with it); each colour and style of a line ("Relationship, orange", "Relationship,
 dashed"); a line one level up that stands for its parts' connections ("Relationship of their
@@ -2627,8 +2631,9 @@ types (docs/agents/c4.md): the type is read off what a view shows (`viewType`). 
 inside a container a "Component View: Online Shop - Web App" (its system first, as the book
 names "Internet Banking System - API Application"), inside a component a "Code View: Orders"; a flow
 is a "Dynamic View: Online Shop - Place an order"; the System Context view of a box (J95) a
-"System Context View: Online Shop", its box alone, its tab "Online Shop: System Context" (a System Context view starts in C4, whatever is around it); a view whose cards are deployment nodes, and
-the view inside a deployment node, a "Deployment View: Overview - Live" and "Deployment View:
+"System Context View: Online Shop", its box alone, its tab "Online Shop: System Context" (a System Context view starts in C4, whatever is around it); a view whose cards are deployment nodes, one whose
+deployment nodes are frames around its cards (the example's "Deployment"), and the view inside a
+deployment node, a "Deployment View: Overview - Live" and "Deployment View:
 Data centre". An added view is of its box's type, its name after a dash: "Container View: Online
 Shop - Runtime", "System Landscape View: Overview - Live" while it has no node yet. Inside a plain
 box (or another kind C4 has no diagram for) the title is the box's name alone: "Ideas". The

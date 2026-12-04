@@ -19,6 +19,11 @@ test('J2 A box without a title is not added, and the form says why', async ({ pa
   await editor.open()
 
   await editor.pickShape('Container')
+  // What it is in UML comes after the technology: most boxes are no UML element.
+  const after = await page.getByRole('textbox', { name: 'Technology' }).evaluate(
+    (technology) => !!(technology.compareDocumentPosition(document.querySelector('select[aria-label="UML"]')!) & Node.DOCUMENT_POSITION_FOLLOWING),
+  )
+  expect(after).toBe(true)
   await page.getByRole('textbox', { name: 'Technology' }).fill('Node.js')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
 

@@ -383,3 +383,12 @@ describe('workspaceBrought', () => {
     expect(applyEvent(empty, { type: 'workspaceBrought', workspace: broken })).toBe(empty)
   })
 })
+
+describe('objectAdded', () => {
+  it('says a sticky note as what it is, not as a box', () => {
+    const ws = emptyWorkspace()
+    const add = (details: object) => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Check the backups', details }) as WorkspaceEvent
+    expect(describeEvent(ws, add({ shape: 'stickyNote', description: 'Check the backups' }))).toBe('Added a sticky note "Check the backups"')
+    expect(describeEvent(ws, add({}))).toBe('Added box "Check the backups"')
+  })
+})

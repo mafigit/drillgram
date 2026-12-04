@@ -94,6 +94,11 @@ describe('viewType', () => {
     expect(viewType(ws, order!)).toBe('Dynamic')
     expect(viewType(ws, brainstorm!)).toBe('Dynamic')
     expect(viewType(ws, live!)).toBe('System Landscape')
+    // Deployment nodes drawn as frames around the cards (J52), as the examples have them.
+    const framed = { ...ws, views: ws.views.map((v) => (v.id === live ? { ...v, groups: [{ id: 'g1', name: 'AWS', type: 'Deployment Node: Amazon Web Services', members: [] }] } : v)) }
+    expect(viewType(framed, live!)).toBe('Deployment')
+    const team = { ...ws, views: ws.views.map((v) => (v.id === live ? { ...v, groups: [{ id: 'g1', name: 'Team', members: [] }] } : v)) }
+    expect(viewType(team, live!)).toBe('System Landscape')
     ws = addObject(ws, live!, 'deploymentNode', 'Data centre')
     expect(viewType(ws, live!)).toBe('Deployment')
     ws = drillDown(ws, live!, 'Datacentre')!.workspace

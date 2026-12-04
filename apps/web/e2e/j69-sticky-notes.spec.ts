@@ -82,6 +82,10 @@ test('J69 A sticky note is its Markdown alone, without a title', async ({ editor
   await expect(note.getByText('Ask', { exact: true })).toHaveCSS('font-weight', '700')
   await expect(note.getByRole('listitem')).toHaveText(['call them'])
   await expect(note.locator('[data-card-name]')).toHaveCount(0)
+  // The history calls it what it is.
+  await editor.openHistory()
+  await expect(editor.history).toContainText('Added a sticky note "Ask legal"')
+  await editor.openHistory()
 
   // A double-click opens its text in place, with nothing of the card over the field.
   await note.getByRole('listitem').dblclick()

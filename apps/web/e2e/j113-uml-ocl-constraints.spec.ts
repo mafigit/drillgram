@@ -34,7 +34,7 @@ test('J113 An invariant on a class: an object that breaks it gets a hint, fixing
   await expect(constraint.getByTestId('constraint-text')).toHaveText('{inv: self.age >= 0}')
   await expect(editor.pinOf('inv: self.age >= 0')).toHaveAccessibleName('Stuck on Person')
   await expect(editor.key).toContainText('Constraint: {OCL} in a note')
-  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
 
   // An object of the class with age = -1 breaks it: a hint on the object, nothing refused.
   await editor.addObjectOf('p1', 'Person', { age: '-1' })
@@ -51,13 +51,13 @@ test('J113 An invariant on a class: an object that breaks it gets a hint, fixing
   const edit = page.getByRole('form', { name: 'Edit box' })
   await edit.getByRole('group', { name: 'Slots' }).getByRole('textbox', { name: 'Slot', exact: true }).first().fill('age = 30')
   await edit.getByRole('button', { name: 'Save' }).click()
-  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
   await expect(editor.hintMarks).toHaveCount(0)
 
   // Kept over a reload.
   await page.reload()
   await expect(editor.element('inv: self.age >= 0').getByTestId('constraint-text')).toHaveText('{inv: self.age >= 0}')
-  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
 
   // Written to XMI: an owned rule of the class, its OCL an opaque expression, the body the
   // expression alone, as other tools read it (#42).
@@ -121,7 +121,7 @@ test('J113 A constraint on an association: a note tied to the line, checked agai
   await editor.openRelationshipForm('places')
   await page.getByRole('textbox', { name: 'Target multiplicity' }).fill('*')
   await page.getByRole('textbox', { name: 'Relationship label' }).press('Enter')
-  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
 
   // Kept over a reload.
   await editor.waitUntilSaved()
@@ -189,13 +189,13 @@ test('J113 Pre- and postconditions run at the calls of a sequence diagram, in or
   await editor.addExisting('savings')
   await editor.addMessage('Clerk', 'savings', 'Synchronous call', 'withdraw(30)')
   await editor.addMessage('savings', 'Clerk', 'Reply', 'withdraw: 70')
-  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
 
   // The next call sees the balance the first left (70, as its postcondition determines it), not
   // the object diagram's 100: its reply, 20, is right only there (#43).
   await editor.addMessage('Clerk', 'savings', 'Synchronous call', 'withdraw(50)')
   await editor.addMessage('savings', 'Clerk', 'Reply', 'withdraw: 20')
-  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
 
   // One it cannot pay, and a reply that says otherwise than the postcondition: a hint for each, on
   // the object; what the call leaves is not known, and says why.
@@ -288,14 +288,14 @@ test('J113 Invariants are checked again after each call, and a ref is walked int
   await editor.addClass('Clerk')
   await editor.addExisting('savings')
   await editor.addMessage('Clerk', 'savings', 'Synchronous call', 'withdraw(30)')
-  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
 
   // "Month" pays 30 and then uses Fee: Fee's call runs on the 70 Month's left, and leaves 40.
   await editor.newSequenceDiagram('Month')
   await editor.addExisting('Clerk')
   await editor.addExisting('savings')
   await editor.addMessage('Clerk', 'savings', 'Synchronous call', 'withdraw(30)')
-  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
   await editor.addRefFragment('Fee')
   await expect(editor.hintCount).toHaveAccessibleName('1 hint')
   await expect(editor.errors).toHaveCount(0)
@@ -323,7 +323,7 @@ test('J113 A ref in an imported sequence diagram names the interaction of its na
   await editor.addClass('Clerk')
   await editor.addExisting('savings')
   await editor.addMessage('Clerk', 'savings', 'Synchronous call', 'withdraw(30)')
-  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
 
   // On the Overview, another tool's "Month": it pays 30 and uses Fee, then Bonus, which no interaction is called.
   await editor.views.nth(0).click()

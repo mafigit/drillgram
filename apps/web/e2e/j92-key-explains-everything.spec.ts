@@ -55,6 +55,11 @@ test('J92 The key lists every colour, shape, icon and line on the diagram, and s
   expect(hue).not.toBe(grey)
   await expect(cardKind).toHaveCSS('color', hue)
   for (const chip of [kindSign, cardKind]) expect(await chip.evaluate((sign) => getComputedStyle(sign).backgroundColor)).toMatch(/\/ 0\.14\)$/)
+  // A kind says what C4 means by it before any words of the workspace's own.
+  await expect(editor.key.getByRole('button', { name: 'What Container means' })).toHaveAttribute('title', /An application or data store of a system/)
+  await editor.key.getByRole('button', { name: 'What Container means' }).click()
+  await expect(editor.key.getByRole('textbox', { name: 'Meaning of Container' })).toHaveAttribute('placeholder', 'An application or data store of a system; opens into its components')
+  await page.keyboard.press('Escape')
   await expect(editor.key).not.toContainText('Box')
 
   // A press on an entry says what it means, for the whole workspace.

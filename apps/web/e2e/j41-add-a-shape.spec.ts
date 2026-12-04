@@ -7,9 +7,17 @@ test('J41 "Add shape" offers each library on a tab; C4 is one of them', async ({
   await editor.open()
   await expect(editor.title).toHaveText('Overview')
 
-  // The libraries. Every shape goes on every diagram: no kind says what lives in what.
+  // The libraries. Every shape goes on every diagram: no kind says what lives in what. A few on
+  // tabs, Basic and C4 first; the others under "More libraries", and one picked there stays near.
+  const tabs = editor.page.getByRole('tablist', { name: 'Shape libraries' }).getByRole('tab')
   await editor.page.getByRole('button', { name: 'Add shape' }).click()
-  await expect(editor.page.getByRole('tablist', { name: 'Shape libraries' }).getByRole('tab')).toHaveText(['Basic', 'Flowchart', 'C4', 'Code', 'UML', 'UML state', 'UML activity', 'UML component', 'UML deployment', 'UML profile', 'UML interaction overview', 'Network', 'AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare'])
+  await expect(tabs).toHaveText(['Basic', 'C4'])
+  await editor.page.getByRole('button', { name: 'More libraries' }).click()
+  await expect(tabs).toHaveText(['Basic', 'Flowchart', 'C4', 'Code', 'UML', 'UML state', 'UML activity', 'UML component', 'UML deployment', 'UML profile', 'UML interaction overview', 'Network', 'AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare'])
+  await editor.page.getByRole('tab', { name: 'Kubernetes' }).click()
+  await editor.page.keyboard.press('Escape')
+  await editor.page.getByRole('button', { name: 'Add shape' }).click()
+  await expect(tabs).toHaveText(['Basic', 'C4', 'Kubernetes'])
   await editor.page.getByRole('tab', { name: 'C4' }).click()
   const labels = () => editor.page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
   const C4 = ['Add Person', 'Add Software System', 'Add Container', 'Add Component', 'Add Infrastructure Node', 'Add Deployment Node']
@@ -60,7 +68,7 @@ test('J41 The shapes of every library are found by a search', async ({ editor, p
   await search.fill('unicorn')
   await expect(page.getByRole('status')).toHaveText('No shape found.')
   await search.fill('')
-  await expect(page.getByRole('tablist', { name: 'Shape libraries' }).getByRole('tab')).toHaveText(['Basic', 'Flowchart', 'C4', 'Code', 'UML', 'UML state', 'UML activity', 'UML component', 'UML deployment', 'UML profile', 'UML interaction overview', 'Network', 'AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare'])
+  await expect(page.getByRole('tablist', { name: 'Shape libraries' }).getByRole('tab')).toHaveText(['Basic', 'C4'])
 
   // A language by what it has: the form opens for just that. Enter takes the first shape found.
   await search.fill('trait')

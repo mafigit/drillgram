@@ -608,7 +608,7 @@ export class DiagramEditor {
   async addClass(name: string, members: { attributes?: string[]; operations?: string[]; abstract?: boolean; from?: [library: string, shape: string] } = {}): Promise<Locator> {
     const [library, shape] = members.from ?? ['UML', 'Class']
     await this.page.getByRole('button', { name: 'Add shape' }).click()
-    await this.page.getByRole('tab', { name: library, exact: true }).click()
+    await this.pickLibrary(library)
     await this.page.getByRole('button', { name: `Add ${shape}`, exact: true }).click()
     const form = this.page.getByRole('form', { name: 'New box' })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
@@ -670,7 +670,7 @@ export class DiagramEditor {
    */
   async addUmlShape(library: string, label: string, name: string, details: { stereotypes?: string } = {}): Promise<Locator> {
     await this.page.getByRole('button', { name: 'Add shape' }).click()
-    await this.page.getByRole('tab', { name: library, exact: true }).click()
+    await this.pickLibrary(library)
     await this.page.getByRole('button', { name: `Add ${label}`, exact: true }).click()
     const form = this.page.getByRole('form', { name: /^New / })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
@@ -1526,10 +1526,18 @@ export class DiagramEditor {
   }
 
   /** Add a shape from a shape library to a free-form diagram. */
+  /** In the open "Add shape", the tab of a library: from "More libraries" when it is not among the few shown. */
+  async pickLibrary(library: string): Promise<void> {
+    await expect(this.page.getByRole('tablist', { name: 'Shape libraries' })).toBeVisible()
+    // By its exact name: "UML" is not "UML state" or "UML activity".
+    const tab = this.page.getByRole('tab', { name: library, exact: true })
+    if ((await tab.count()) === 0) await this.page.getByRole('button', { name: 'More libraries' }).click()
+    await tab.click()
+  }
+
   async addShape(library: string, shape: string, text: string): Promise<Locator> {
     await this.page.getByRole('button', { name: 'Add shape' }).click()
-    // By its exact name: "UML" is not "UML state" or "UML activity".
-    await this.page.getByRole('tab', { name: library, exact: true }).click()
+    await this.pickLibrary(library)
     await this.page.getByRole('button', { name: `Add ${shape}`, exact: true }).click()
     await this.page.getByRole('textbox', { name: 'Title' }).fill(text)
     await this.page.keyboard.press('Enter')

@@ -1162,7 +1162,8 @@ inside the frame and leaves the neighbours around it.
 Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
 
 1. Open the app and press "Add shape" in the toolbar.
-2. Look at the tabs, then at the "C4" tab.
+2. Look at the tabs, press "More libraries", pick "Kubernetes"; open "Add shape" again and look
+   at the tabs, then at the "C4" tab.
 3. From "Basic", add a "Box" "Idea" with the description "Something to try".
 4. From "C4", add a software system "Online Shop" and connect "Idea" to it ("Shapes").
 5. Open "Online Shop" and look at the "C4" tab there.
@@ -1170,8 +1171,11 @@ Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
 7. Drag "Add shape" onto the canvas, let go, name it "Idea"; drag it once more and let go back on
    the toolbar.
 
-Expected: the start diagram is titled "Overview". The tabs are "Basic", "Flowchart", "C4", "Code" (J46),
-"Network" (J75) and a library per cloud (J76); C4 offers
+Expected: the start diagram is titled "Overview". A few libraries are on tabs: "Basic" and "C4",
+the one of the view's notation (J89), the one open and the three picked from last; "More
+libraries" shows them all: "Basic", "Flowchart", "C4", "Code" (J46), the UML ones, "Network"
+(J75) and a library per cloud (J76). After "Kubernetes" was picked the tabs are "Basic", "C4"
+and "Kubernetes". C4 offers
 "Add Person", "Add Software System", "Add Container", "Add Component", "Add Infrastructure
 Node" (J82) and "Add Deployment Node" (J83), on every diagram alike. The box shows its name and description and no kind line; it has an "Open" button like
 every box, and the key lists "Box". The software system says "Software system" on its last line; the connector is
@@ -1180,7 +1184,7 @@ drawn. "Notes" belongs to "Online Shop": it stands inside the frame, and not on 
 The picker has a search over every library: a part of a shape's name, of what it is for or of
 its library finds it, names first ("contain" finds "Container"); a language is found by what it
 has, as that ("trait" finds "Rust trait", and the form opens for a Rust trait). Enter takes the
-first shape found; "No shape found." says so; the search emptied, the libraries are back.
+first shape found; "No shape found." says so; the search emptied, the tabs are back.
 
 Dragged onto the canvas, "Add shape" opens no library: an outline of a card follows the pointer,
 and let go, the title of a plain Box is asked right there; the box lands with its middle where

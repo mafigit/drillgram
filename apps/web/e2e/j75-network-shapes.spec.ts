@@ -25,7 +25,7 @@ test('J75 The Network library draws routers, switches and firewalls as shapes', 
 
   // The library offers the shapes of a network drawing.
   await page.getByRole('button', { name: 'Add shape' }).click()
-  await page.getByRole('tab', { name: 'Network' }).click()
+  await editor.pickLibrary('Network')
   const offered = await page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
   expect(offered).toEqual(NETWORK.map((name) => `Add ${name}`))
   await page.keyboard.press('Escape')

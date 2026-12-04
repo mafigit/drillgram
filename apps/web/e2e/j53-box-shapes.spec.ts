@@ -75,7 +75,7 @@ test('J53 A box takes a shape that says what it is: a database is a cylinder', a
 test('J53 The Flowchart library has the rest of the shapes; a text has no outline, a comment a brace', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await page.getByRole('button', { name: 'Add shape' }).click()
-  await page.getByRole('tab', { name: 'Flowchart' }).click()
+  await editor.pickLibrary('Flowchart')
   const offered = await page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
   expect(offered).toEqual(
     expect.arrayContaining(['Add Trapezoid', 'Add Manual operation', 'Add Documents', 'Add Disk', 'Add Comment', 'Add Browser', 'Add Data store', 'Add Or', 'Add Junction', 'Add Speech bubble']),

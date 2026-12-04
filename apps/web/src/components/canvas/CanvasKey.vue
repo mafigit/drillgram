@@ -177,7 +177,7 @@ function cancel() {
               'is-tinted': entry.sign.type === 'groupStyle' && entry.sign.style.tinted,
               'rounded-md border': entry.sign.type === 'fill' || entry.sign.type === 'note',
               'bg-card rounded-md border opacity-25': entry.sign.type === 'untagged',
-              'text-muted-foreground': ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'umlFlow', 'umlGuard', 'umlInterrupting', 'umlStructure', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
+              'text-muted-foreground': (entry.sign.type !== 'line' || entry.sign.colour !== 'destructive') && ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'umlFlow', 'umlGuard', 'umlInterrupting', 'umlStructure', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
               'text-destructive': entry.sign.type === 'line' && entry.sign.colour === 'destructive',
             }"
             :style="

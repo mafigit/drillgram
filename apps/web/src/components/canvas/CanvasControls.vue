@@ -82,13 +82,17 @@ function fit() {
   return setViewport(props.top ? { ...view, y: padding.top - bounds.y * view.zoom } : view)
 }
 
+/** The smallest zoom the canvas allows (DiagramEditor.vue `min-zoom`, fit.ts). */
+const MIN_ZOOM = 0.2
+
 // "Fit to screen" where even the smallest zoom cannot show it all (a phone, a large diagram): it
 // says so, until the view is zoomed or panned.
 const notAll = ref(false)
 async function fitAndSay() {
   await fit()
   await nextTick()
-  notAll.value = getNodes.value.length > 0 && !allInSight()
+  // Only where the smallest zoom was reached: a card at the edge of the minimap is no diagram too big.
+  notAll.value = getNodes.value.length > 0 && transform.value[2] <= MIN_ZOOM + 0.001 && !allInSight()
   const fitted = [...transform.value]
   const stop = watch(transform, (now) => {
     if (now.some((value, i) => Math.abs(value - fitted[i]!) > 0.5)) {

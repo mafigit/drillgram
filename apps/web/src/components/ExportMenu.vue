@@ -65,3 +65,7 @@ const entries = computed<MenuEntry[]>(() =>
 )
 defineExpose({ entries, working })
 </script>
+
+<template>
+  <!-- Nothing of its own on the page: its entries are in the File menu (FileMenu.vue). -->
+</template>

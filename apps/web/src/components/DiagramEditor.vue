@@ -5241,6 +5241,7 @@ const activityKey = computed(() => {
           </Button>
 
           <div v-if="selectedGroupable.length > 0 || selectedGrouped || selected.length > 0" ref="toolbarSelection" class="flex items-center gap-1">
+          <span class="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />
           <Popover v-if="selectedGroupable.length > 0" v-model:open="grouping">
             <PopoverTrigger as-child>
               <Button variant="ghost" size="lg" title="Put the selected cards in a frame with a name (Ctrl or Cmd with G)">
@@ -5257,7 +5258,15 @@ const activityKey = computed(() => {
             <UngroupIcon aria-hidden="true" />
             <span class="max-lg:sr-only">Ungroup</span>
           </Button>
-          <Button v-if="selected.length > 0" variant="ghost" size="lg" aria-label="Delete" title="Delete the selected cards" @click="removeSelected">
+          <Button
+            v-if="selected.length > 0"
+            variant="ghost"
+            size="lg"
+            class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            aria-label="Delete"
+            title="Delete the selected cards"
+            @click="removeSelected"
+          >
             <Trash2Icon aria-hidden="true" />
             <span class="max-sm:sr-only">Delete</span>
           </Button>

@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
 
 // Start over: everything in the workspace goes, the change log too, on the server and so for
 // everybody it is shared with. It cannot be taken back, so it asks first and says what goes. Asked
@@ -9,6 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 const emit = defineEmits<{ clear: [] }>()
 
 const asking = ref(false)
+/** "Export first what you want to keep": the workspace as a file, as the workspace menu saves it. */
+const { askExport } = useWorkspaceMenu()
 
 defineExpose({ ask: () => (asking.value = true) })
 
@@ -29,6 +32,7 @@ function clear() {
         </DialogDescription>
       </DialogHeader>
       <DialogFooter>
+        <Button variant="outline" class="sm:mr-auto" @click="askExport">Export workspace</Button>
         <Button variant="ghost" @click="asking = false">Cancel</Button>
         <Button variant="destructive" @click="clear">Clear everything</Button>
       </DialogFooter>

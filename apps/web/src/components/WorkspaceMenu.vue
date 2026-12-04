@@ -53,8 +53,9 @@ function ask(what: 'new' | 'rename' | 'delete') {
   name.value = what === 'rename' ? (open.value?.name ?? '') : ''
   asking.value = what
 }
-// "New workspace" asked for elsewhere (Gather, J99): the same dialog.
+// "New workspace" asked for elsewhere (Gather, J99): the same dialog; the file (Clear, J43): the same export.
 watch(useWorkspaceMenu().newAsked, () => ask('new'))
+watch(useWorkspaceMenu().exportAsked, () => exportFile())
 
 /** One piece of work of a dialog: the dialog closes when it is done, and stays with the reason when not. */
 const act = (work: () => Promise<void>) =>

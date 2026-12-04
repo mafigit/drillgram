@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ShapesIcon } from '@lucide/vue'
+import { ChevronDownIcon, ShapesIcon } from '@lucide/vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import type { BoxShape, ElementKind, PseudostateKind, UmlMetaclass, ViewNotation } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
@@ -53,18 +53,42 @@ function storedTab(): string | undefined {
   }
 }
 const chosen = ref(storedTab())
+/** The libraries picked from last, the latest first: they stay on the tabs. */
+const RECENT_KEY = 'drillgram.shapeLibraries'
+function storedRecent(): string[] {
+  try {
+    const kept: unknown = JSON.parse(window.localStorage.getItem(RECENT_KEY) ?? '[]')
+    return Array.isArray(kept) ? kept.filter((name): name is string => typeof name === 'string') : []
+  } catch {
+    return []
+  }
+}
+const recent = ref(storedRecent())
 const tab = computed({
   get: () => libraries.value.find((library) => library.name === (notationTab.value ?? chosen.value))?.name ?? libraries.value[0]?.name ?? '',
   set: (name: string) => {
     notationTab.value = undefined
     chosen.value = name
+    recent.value = [name, ...recent.value.filter((other) => other !== name)].slice(0, 3)
     try {
       window.localStorage.setItem(TAB_KEY, name)
+      window.localStorage.setItem(RECENT_KEY, JSON.stringify(recent.value))
     } catch {
       // Private windows may refuse: the first tab is then shown next time.
     }
   },
 })
+// Seventeen libraries made six rows of tabs: on them Basic and C4, the view's notation's, the one
+// open and the three picked from last; the others under "More libraries".
+const ALWAYS = ['Basic', 'C4']
+const allLibraries = ref(false)
+watch(open, (now) => now && (allLibraries.value = false))
+const shownLibraries = computed(() => {
+  if (allLibraries.value) return libraries.value
+  const near = new Set([...ALWAYS, tab.value, ...recent.value, ...(props.notation ? [NOTATION_LIBRARY[props.notation]] : [])])
+  return libraries.value.filter((library) => near.has(library.name))
+})
+const moreLibraries = computed(() => !allLibraries.value && shownLibraries.value.length < libraries.value.length)
 
 // Searching: with something typed, the tabs give way to what was found, in every library.
 const query = ref('')
@@ -127,16 +151,28 @@ function pickFirst() {
         </button>
       </div>
       <TabsRoot v-else v-model="tab" class="flex flex-col">
-        <TabsList aria-label="Shape libraries" class="flex flex-wrap gap-1 border-b p-1.5">
-          <TabsTrigger
-            v-for="library in libraries"
-            :key="library.name"
-            :value="library.name"
-            class="data-[state=active]:bg-accent text-muted-foreground data-[state=active]:text-foreground rounded-md px-2.5 py-1 text-sm font-medium"
+        <div class="flex flex-wrap items-center gap-1 border-b p-1.5">
+          <TabsList aria-label="Shape libraries" class="flex flex-wrap gap-1">
+            <TabsTrigger
+              v-for="library in shownLibraries"
+              :key="library.name"
+              :value="library.name"
+              class="data-[state=active]:bg-accent text-muted-foreground data-[state=active]:text-foreground rounded-md px-2.5 py-1 text-sm font-medium"
+            >
+              {{ library.name }}
+            </TabsTrigger>
+          </TabsList>
+          <button
+            v-if="moreLibraries"
+            type="button"
+            aria-expanded="false"
+            class="text-muted-foreground hover:text-foreground hover:bg-accent flex items-center gap-1 rounded-md px-2.5 py-1 text-sm font-medium"
+            @click="allLibraries = true"
           >
-            {{ library.name }}
-          </TabsTrigger>
-        </TabsList>
+            More libraries
+            <ChevronDownIcon class="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
         <TabsContent v-for="library in libraries" :key="library.name" :value="library.name" class="flex max-h-80 flex-col gap-0.5 overflow-y-auto p-1.5">
           <p class="text-muted-foreground px-2 pb-1 text-xs">{{ library.about }}</p>
           <button

@@ -3,8 +3,7 @@ import { test, expect } from './fixtures.ts'
 
 // J91 One deployment diagram per environment:
 // docs/journeys.md#j91-one-deployment-diagram-per-environment
-test('J91 The same containers are deployed in Development and in Live, each drawn with its own instances', async ({ editor, page, consoleErrors, browserName }) => {
-  test.slow(browserName === 'webkit', 'Two environments built by hand, each opened and checked: more than 30 seconds in WebKit on a CI runner.')
+test('J91 The same containers are deployed in Development and in Live, each drawn with its own instances', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Software System', 'Internet Banking System')
   await editor.addElement('Software System', 'Core Banking System', { external: true })

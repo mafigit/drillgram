@@ -135,8 +135,7 @@ test('J90 An example goes onto no sequence diagram: its cards are lifelines', as
   expect(consoleErrors).toEqual([])
 })
 
-test('J90 Every example opens whole on the screen', async ({ page, editor, consoleErrors, browserName }) => {
-  test.slow(browserName === 'webkit', 'Every example of the catalogue opened in turn: more than 30 seconds in WebKit on a CI runner.')
+test('J90 Every example opens whole on the screen', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   for (const [, examples] of CATALOGUE) {
     for (const name of examples) {

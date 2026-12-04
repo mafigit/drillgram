@@ -3034,6 +3034,8 @@ const notationHints = computed(() => {
   const ignored = new Set(workspace.value.hints?.ignored ?? [])
   return hintsFound.value.filter((hint) => on.has(hint.ruleSet) && !ignored.has(hintKey(hint)))
 })
+/** The words the count says before any hint: its button is never narrower than these. */
+const HINT_COUNT_WIDEST = ['Hints off', 'No hints']
 const hintCount = computed(() => {
   if (hintRuleSets.value.every((set) => !set.on)) return 'Hints off'
   const n = notationHints.value.length
@@ -4129,7 +4131,13 @@ const activityKey = computed(() => {
           @click="openHints()"
         >
           <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
-          <span>{{ hintCount }}</span>
+          <!-- Never narrower than "No hints", what it says before the hints come in: the buttons
+               beside it stay where they are when they come, a moment after a change (a press
+               meant for History landed on Redo; #45). A count of many hints may be wider. -->
+          <span class="grid text-left">
+            <span v-for="widest in HINT_COUNT_WIDEST" :key="widest" class="invisible col-start-1 row-start-1">{{ widest }}</span>
+            <span class="col-start-1 row-start-1">{{ hintCount }}</span>
+          </span>
         </Button>
         <AgentConnectionDialog v-if="AgentConnectionDialog" :run-tool="onAgentTool" />
       </template>
@@ -4443,8 +4451,8 @@ const activityKey = computed(() => {
             <Button
               v-if="hintRuleSets.length > 0"
               variant="ghost"
-              size="sm"
-              class="h-8 gap-0.5 px-1.5 lg:hidden"
+              size="icon"
+              class="relative lg:hidden"
               :aria-label="hintCount"
               title="Hints: where the diagrams break the rules of their notation"
               :aria-pressed="showHints"
@@ -4452,7 +4460,14 @@ const activityKey = computed(() => {
               @click="openHints()"
             >
               <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
-              <span v-if="notationHints.length > 0">{{ notationHints.length }}</span>
+              <!-- The number on the marker, taking no room of its own: the controls beside it stay
+                   where they are when it comes and goes (#45). -->
+              <span
+                v-if="notationHints.length > 0"
+                aria-hidden="true"
+                class="bg-background absolute -top-1 -right-1 min-w-4 rounded-full px-0.5 text-center text-[10px] leading-4 font-semibold tabular-nums"
+                >{{ notationHints.length }}</span
+              >
             </Button>
             <!-- Tags and perspectives (J12): the reader's settings, so also when locked and in the viewer. -->
             <Button

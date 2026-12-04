@@ -74,6 +74,11 @@ Every change is test-driven. No production code without a failing test that dema
   machine; with 14 workers on 14 cores the bursts are the same, but the machine has no CPU to
   give it and the browsers, and journeys fail now and then (measured 2026-12-03: 0 of 144 at a
   load of 15, 7 of 144 at 24).
+- The app's service worker is blocked in the journeys (`serviceWorkers: 'block'` in
+  `playwright.config.ts`), but in those about it (J6, J62, J72, `pwa-offline`, `pwa-update`),
+  which say `test.use({ serviceWorkers: 'allow' })`. Its precache of some 60 files took 12 s once
+  on a busy machine, and a reload in it waited for the page's own files until the page stayed
+  white (J7, #45). The app also starts it only after the page has loaded (`lib/afterFirstLoad.ts`).
 - A browser notes a refused request in its console ("401", "409"). A journey that makes the
   server refuse something on purpose takes that note out of `consoleErrors` by its status, and
   nothing else.
@@ -160,3 +165,7 @@ Every change is test-driven. No production code without a failing test that dema
   `@playwright/test` version (pinned exactly) when upgrading. It runs the journeys one project
   after the other, WebKit's with fewer workers: WebKit on Linux is about five times slower a
   step than Chromium, and all projects in one run starved its workers until J42 timed out.
+- A journey has 30 s in Chromium and 90 s in the WebKit projects (webkit, tablet, phone), set
+  once in `playwright.config.ts`. No journey asks for more time of its own (`test.slow()`): one
+  that grows slow is caught in Chromium, and WebKit's time on a CI runner varies too much for
+  each journey to guess it (J83 ran out at 31 s once, after 19 to 25 s before; #45).

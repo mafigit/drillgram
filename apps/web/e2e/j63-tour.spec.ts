@@ -6,7 +6,6 @@ import type { Locator } from '@playwright/test'
 test.use({ tour: true })
 
 test('J63 The first visit starts a tour that leads through the app on the example', async ({ page, editor, consoleErrors }) => {
-  test.slow(true, 'The whole tour, every step of it: more than 30 seconds in WebKit on a CI runner.')
   /** The diagram is shown as "Fit to screen" shows it, not at the zoom of the one before: a card of it is as big. */
   async function expectShownWhole(card: Locator) {
     const shown = (await card.boundingBox())!.width

@@ -5,8 +5,7 @@ import { viewerURL } from './support/viewer.ts'
 
 // J92 The key explains every colour, shape, icon and line:
 // docs/journeys.md#j92-the-key-explains-every-colour-shape-icon-and-line
-test('J92 The key lists every colour, shape, icon and line on the diagram, and says what each means', async ({ editor, page, consoleErrors, browserName }, testInfo) => {
-  test.slow(browserName === 'webkit', 'Every kind of colour, shape, icon and line, each given a meaning: near 30 seconds in WebKit on a CI runner.')
+test('J92 The key lists every colour, shape, icon and line on the diagram, and says what each means', async ({ editor, page, consoleErrors }, testInfo) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.addElement('Software System', 'Payments', { external: true })

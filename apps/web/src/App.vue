@@ -1,10 +1,16 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { RouterView } from 'vue-router'
 import AgentPresence from './components/AgentPresence.vue'
 import ErrorCards from './components/ErrorCards.vue'
 import FolderGate from './components/FolderGate.vue'
 import ReloadPrompt from './components/ReloadPrompt.vue'
+import { afterFirstLoad } from './lib/afterFirstLoad'
 import { browserOnly } from './lib/api'
+
+// The service worker (registered by the prompt for its updates) starts once the page is there.
+const loaded = ref(false)
+void afterFirstLoad().then(() => (loaded.value = true))
 </script>
 
 <template>
@@ -19,7 +25,7 @@ import { browserOnly } from './lib/api'
   <FolderGate v-if="browserOnly" />
   <!-- The top right corner, under the bar: what the app has to say by itself, over the page. -->
   <div class="pointer-events-none fixed top-14 right-4 z-50 flex flex-col items-end gap-2 *:pointer-events-auto">
-    <ReloadPrompt />
+    <ReloadPrompt v-if="loaded" />
     <ErrorCards />
   </div>
 </template>

@@ -7,8 +7,6 @@ import type { XmlElement } from '../../../packages/model/src/uml/testing/xmiSche
 // J116 A UML interaction overview diagram: docs/journeys.md#j116-a-uml-interaction-overview-diagram
 
 test('J116 Two interaction uses behind a decision, each opening into its sequence diagram, kept and exported', async ({ editor, page, consoleErrors }) => {
-  // Two sequence diagrams and an overview drawn by hand: WebKit takes its time over each.
-  test.slow()
   await editor.open()
 
   // An interaction that is there: the sequence diagram "Refund".

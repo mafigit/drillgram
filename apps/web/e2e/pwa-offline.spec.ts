@@ -3,6 +3,8 @@ import { test, expect } from './fixtures.ts'
 // The app shell is precached by the service worker, so it starts without a network connection.
 // Service-worker inspection is reliable only in Chromium (spike #1).
 test.skip(({ browserName }) => browserName !== 'chromium', 'Service-worker tests run in Chromium only')
+// About the service worker: it runs here (blocked in the other journeys, playwright.config.ts).
+test.use({ serviceWorkers: 'allow' })
 
 test('the app shell loads offline after the service worker is ready', async ({
   page,

@@ -16,8 +16,7 @@ async function ordering(editor: DiagramEditor): Promise<void> {
   await editor.newTimingDiagram('Order timing')
 }
 
-test('J115 A timing diagram: two lifelines, three state changes, a duration constraint and a message; kept, and written as PlantUML', async ({ page, editor, consoleErrors, browserName }) => {
-  test.slow(browserName === 'webkit', 'Two diagrams built by hand, reloaded and exported: long in WebKit on a CI runner.')
+test('J115 A timing diagram: two lifelines, three state changes, a duration constraint and a message; kept, and written as PlantUML', async ({ page, editor, consoleErrors }) => {
   await ordering(editor)
   // A view of its own beside the sequence diagram, of the same interaction: its lifelines are
   // bands along a time axis, their cards at their left; no lifeline runs down, no row.

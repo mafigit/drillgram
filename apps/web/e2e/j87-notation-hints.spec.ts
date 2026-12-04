@@ -61,6 +61,27 @@ test('J87 A container without a technology gets a hint, which the technology cle
   expect(consoleErrors).toEqual([])
 })
 
+test('J87 The count of hints changes, and no button beside it moves', async ({ editor, page, consoleErrors }) => {
+  // Where every button of the header and of the view's controls stands, by its name.
+  const places = async () => {
+    const buttons = [...(await page.getByRole('banner').getByRole('button').all()), page.getByRole('button', { name: 'Dependency matrix' })]
+    const boxes = await Promise.all(buttons.map(async (button) => [(await button.getAttribute('aria-label')) ?? (await button.innerText()), await button.boundingBox()] as const))
+    return Object.fromEntries(boxes.filter(([name, box]) => box !== null && !/^(\d+ hints?|No hints|Hints off)$/.test(name)))
+  }
+  await editor.open()
+  await editor.addElement('Software System', 'Shop', { description: 'Sells books' })
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  const before = await places()
+  // A press meant for History landed on Redo when the count came in a moment later (J61, #45).
+  await editor.addElement('Software System', 'Payments')
+  await expect(editor.hintCount).toHaveAccessibleName('1 hint')
+  expect(await places()).toEqual(before)
+  await editor.addElement('Software System', 'Billing')
+  await expect(editor.hintCount).toHaveAccessibleName('2 hints')
+  expect(await places()).toEqual(before)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J87 A hint on a line opens the line, and one ignored here stays ignored after a reload', async ({ editor, page, consoleErrors }) => {
   const NO_LABEL = "Relationship 'Web' to 'API' has no label: C4 asks every relationship to say what it is for"
   const NO_PROTOCOL = "Relationship 'Web' to 'API' has no technology: C4 asks for the protocol between containers"
@@ -213,8 +234,6 @@ test('J87 An association between two actors, and an include from an actor, get a
 })
 
 test('J87 Ports and connectors that UML would not draw so get hints: a port on an interface, an interface that is a component, an assembly of other interfaces, a delegation across no border, a connector to an actor', async ({ editor, page, consoleErrors }) => {
-  // A component diagram drawn by hand: WebKit takes its time over each card and line.
-  test.slow()
   const ON_INTERFACE = "Port 'plug' is on Interface 'IOrders': UML gives ports to classes, components and nodes, and shows them on parts"
   const NO_INTERFACE = "Port 'api' provides 'Checkout', which is Component 'Checkout', no interface: UML provides and requires interfaces only"
   const ASSEMBLY = "Connector 'out' to 'api' is an assembly of 'out', which requires 'IOrders', and 'api', which provides 'Checkout': UML's assembly joins an interface required to the same interface provided"
@@ -253,7 +272,6 @@ test('J87 Ports and connectors that UML would not draw so get hints: a port on a
 })
 
 test('J87 An object of a class that is not there, a slot of another type and a link of no association get hints; so does «device» on an execution environment', async ({ editor, consoleErrors }) => {
-  test.slow()
   const NOT_OF_TYPE = "Object 'order1' has 'total = 4.5', which is no Integer, the type of 'total': UML wants a value of the attribute's type"
   const NO_CLASS = "Object 'ann' is of 'Customer', which the workspace has no classifier of: UML's object is an instance of a classifier"
   const NO_ASSOCIATION = "Link 'ann' to 'order1' names no association: UML's link is an instance of an association"
@@ -288,7 +306,6 @@ test('J87 An object of a class that is not there, a slot of another type and a l
 })
 
 test('J87 An interaction overview gets hints: nodes that name no interaction yet, a decision without guards, a flow back into the initial node', async ({ editor, page, consoleErrors }) => {
-  test.slow()
   const CHECKOUT = "Interaction Use 'Checkout' names no interaction yet: UML's node of an interaction overview stands for an interaction; opening it makes one"
   const GUARDS = "Decision Node 'Paid' has 2 flows going out without a guard: UML then takes any of them; give each a guard, one of them else"
   const INITIAL = "Initial Node 'Start' has a flow coming in: UML's initial node starts flows and takes none"

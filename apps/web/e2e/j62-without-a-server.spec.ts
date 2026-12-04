@@ -1,6 +1,10 @@
 import { test, expect } from './fixtures.ts'
 import { DiagramEditor } from './pages/editor.ts'
 
+// The site works offline through its service worker (blocked in the other journeys,
+// playwright.config.ts).
+test.use({ serviceWorkers: 'allow' })
+
 // J62 The app without a server: docs/journeys.md#j62-the-app-without-a-server
 test('J62 The app opens on a workspace this browser keeps, and nobody signs in', async ({ page, editor, consoleErrors }) => {
   const asked: string[] = []

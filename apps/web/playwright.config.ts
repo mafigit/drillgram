@@ -9,6 +9,8 @@ const browserOnlyPort = 4174
 const browserOnlyURL = `http://127.0.0.1:${browserOnlyPort}`
 /** Journeys that only run in the browser-only build. */
 const WITHOUT_A_SERVER = /j(62-without-a-server|71-folder)\.spec\.ts$/
+/** A journey's time in WebKit: three times the 30 s of Chromium (see `projects`). */
+const WEBKIT_TIMEOUT = 90_000
 /**
  * J19: two browsers of this machine connect to each other (WebRTC). The check runs without a
  * network, where a machine has only its own loopback address. Chromium offers that one only
@@ -46,13 +48,22 @@ export default defineConfig<Options>({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
+    // Not the app's service worker, but in the journeys about it (J6, J62, J72, pwa-offline,
+    // pwa-update). On a first visit it fetches some 60 files to keep; from the test server
+    // (HTTP/1.1, six connections at a time) that took 12 s once, and a reload in it waited for
+    // the page's own files until the page stayed white (J7, #45).
+    serviceWorkers: 'block',
   },
+  // A journey has 30 s in Chromium, where one that grows slow is caught. WebKit (the desktop
+  // Safari, the tablet and the phone) is about five times slower a step on Linux, and on a CI
+  // runner a journey built by hand took 20 to 52 s there: it has three times as long, the time
+  // `test.slow()` gave journeys one by one before (J83 ran out at 31 s with no step stuck, #45).
   projects: [
     { name: 'chromium', testIgnore: WITHOUT_A_SERVER, use: { ...devices['Desktop Chrome'], ...PEER_TO_PEER } },
-    { name: 'webkit', testIgnore: WITHOUT_A_SERVER, use: { ...devices['Desktop Safari'] } },
-    { name: 'tablet', testIgnore: WITHOUT_A_SERVER, use: { ...devices['iPad Pro 11'], hasTouch: true } },
+    { name: 'webkit', testIgnore: WITHOUT_A_SERVER, timeout: WEBKIT_TIMEOUT, use: { ...devices['Desktop Safari'] } },
+    { name: 'tablet', testIgnore: WITHOUT_A_SERVER, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPad Pro 11'], hasTouch: true } },
     // A narrow screen and a finger (J65): its own journey only, the others are for wider screens.
-    { name: 'phone', testMatch: /j65-phone\.spec\.ts$/, use: { ...devices['iPhone 15'] } },
+    { name: 'phone', testMatch: /j65-phone\.spec\.ts$/, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
     // The same app without a server: its own journey, and those of the others that are about
     // what a workspace keeps (the cards, the change log, clearing, several workspaces), and the
     // tour (J63): the site without a server is where most first visits are. And the two parts

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Panel, getViewportForBounds, storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
 import { KeyboardIcon, MaximizeIcon, MinusIcon, PlusIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -136,6 +136,14 @@ watch(
   ([root, far]) => root?.classList.toggle('is-far', far),
   { immediate: true },
 )
+// Its name is 12 px of the screen at the least, up to 34 px of the diagram (three lines in a
+// card), in steps of 2: a style that changes only in steps leaves the cards alone while the zoom glides.
+const farName = computed(() => Math.min(34, Math.max(22, Math.ceil(12 / transform.value[2] / 2) * 2)))
+watch(
+  () => [vueFlowRef.value, farName.value] as const,
+  ([root, size]) => root?.style.setProperty('--far-name', `${size}px`),
+  { immediate: true },
+)
 
 /** Brings a card to the middle of the canvas, at the zoom there is. */
 function centreOn(node: { position: { x: number; y: number }; width?: unknown; height?: unknown }, duration = 300) {
@@ -183,8 +191,9 @@ watch(
   },
 )
 
-// The app opens, or comes back after a reload, on a diagram none of whose cards is in sight: a
-// phone shows only the top left corner of a diagram at full size. Then all of it is shown.
+// The app opens, or comes back after a reload, on a diagram not all of whose cards are in sight:
+// all of it is shown, not the top left corner of it at full size. A first card added to an empty
+// diagram is in sight: it stays where it was put.
 let opened = false
 watch(
   () => getNodes.value.length > 0 && dimensions.value.width > 0,
@@ -193,15 +202,15 @@ watch(
     opened = true
     await then(async () => {
       await nextTick()
-      if (props.readOnly || !getNodes.value.some((node) => inSight(node))) await fit()
+      if (props.readOnly || !allInSight()) await fit()
     })
   },
   { immediate: true },
 )
 
-// Another diagram opens: if a card of it is out of sight (above or left of the screen too, as the
-// neighbours of a framed object can be), show the whole of it. Not when a search is on its way
-// to one card. A diagram named only once the panel in its corner is measured, after a reload onto
+// Another diagram opens: the whole of it is shown, as it opened after a reload, whatever the
+// diagram before left the camera at (a box with nothing inside sat in its corner). Not when a
+// search is on its way to one card. A diagram named only once the panel in its corner is measured, after a reload onto
 // it, is opened so too: the camera is the one opening it from another diagram gives (#44).
 watch(
   () => props.diagram,
@@ -210,7 +219,7 @@ watch(
       await nextTick()
       await nextTick()
       if (toCentre !== undefined) return
-      if (getNodes.value.some((node) => !inSight(node))) await fit()
+      await fit()
     }),
 )
 

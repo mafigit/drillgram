@@ -3369,6 +3369,8 @@ const edges = computed<ConnectionEdge[]>(() => {
       line,
       ...(uml && { uml }),
       flowing: faded.value.flowing.has(id),
+      // A flow's numbered steps and a communication's messages are the diagram: their labels stay zoomed far out.
+      ...((flowView.value || communicationView.value) && { keepLabel: true }),
       ...routes.value.get(id),
       ...(hintsHere.value.lines.has(id) && { hints: hintsHere.value.lines.get(id) }),
     },

@@ -219,7 +219,8 @@ technical: kind tags ("Container: Vue 3"), code text, counts.
 **On the canvas, sizes are the diagram's, not the screen's** (they shrink with the zoom), and two
 families keep their own steps outside the ramp: Markdown on a card and a sticky note (headings
 14, 13 and 12px over Card Text, a note's text 13px), and a card's name when zoomed out below 0.7
-(22px of the diagram, about 11 to 15px on the screen, its description hidden). The shapes of a
+(22 to 34px of the diagram, at least 12px on the screen down to zoom 0.35, its description
+hidden; a line's label then waits for a pointer or a selected card, except on touch screens). The shapes of a
 notation keep that notation's corners (a UML classifier, port, fragment or timing band 2 to 4px,
 a table's key 8.5px): they are drawn as UML and C4 draw them, not as the app's chrome.
 

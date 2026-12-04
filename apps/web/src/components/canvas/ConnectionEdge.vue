@@ -185,15 +185,18 @@ const formStyle = computed(() => {
       :d="line.path"
       :style="data?.colour ? { stroke: `var(--line-${data.colour})` } : undefined"
     />
-    <EdgeText
-      v-if="label"
-      :x="line.labelX"
-      :y="line.labelY"
-      :label="label"
-      label-show-bg
-      :label-bg-padding="[6, 3]"
-      :label-bg-border-radius="4"
-    />
+    <!-- Zoomed far out the label waits (main.css `.is-far`): shown on the selected card's lines. -->
+    <g class="edge-label" :class="{ 'is-near': data?.flowing || data?.keepLabel }">
+      <EdgeText
+        v-if="label"
+        :x="line.labelX"
+        :y="line.labelY"
+        :label="label"
+        label-show-bg
+        :label-bg-padding="[6, 3]"
+        :label-bg-border-radius="4"
+      />
+    </g>
     <!-- Hints (J87): the line breaks a rule of its notation; pressed, the marker opens them. -->
     <g
       v-if="hintAt && data?.hints"

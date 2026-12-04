@@ -452,8 +452,17 @@
   }
 
   .card-name {
-    font-size: 22px;
+    font-size: var(--far-name, 22px);
     -webkit-line-clamp: 3;
+  }
+}
+
+/* Zoomed far out a line's label would be a few pixels high: it waits until the line is pointed
+   at, or a card at one end is selected (ConnectionEdge.vue `is-near`). Where nothing points (a
+   touch screen) it stays: a finger finds the line by its label. */
+@media (hover: hover) {
+  .is-far .vue-flow__edge:not(:hover) .edge-label:not(.is-near) {
+    display: none;
   }
 }
 

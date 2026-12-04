@@ -51,6 +51,8 @@ export type ConnectionEdge = Edge<
     labelling: boolean
     /** A card at one of its ends is selected: dashes flow along it, from source to target. */
     flowing?: boolean
+    /** Its label stays zoomed far out: a flow's step, a communication's message. */
+    keepLabel?: boolean
     /** The colour of the line; the usual grey without. */
     colour?: LineColour
     /** Dashed or dotted; solid without (J85). */

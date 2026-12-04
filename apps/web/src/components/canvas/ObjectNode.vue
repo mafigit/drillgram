@@ -14,7 +14,7 @@ import { iconUrl, useTechIcons } from '../../composables/useTechIcons'
 import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
-import { cardType } from './kinds'
+import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
 import { ARTIFACT_SIGN } from './structureShapes'
 import { RAKE, activitySign } from './activityNodes'
@@ -189,6 +189,8 @@ const text = computed(() => {
 
 /** The last line: the kind, "external" for what is not ours, and the technology where there is one. */
 const type = computed(() => cardType(props.data))
+/** A C4 kind's chip before its type, in the kind's colour (DESIGN.md: the fixed key). Not on a plain box, a sticky note or a UML shape: their type is their sign. */
+const kindChip = computed(() => props.data.kind !== 'box' && !props.data.uml && !isNote.value)
 
 const cornerOf = (event: MouseEvent) => {
   const corner = (event.currentTarget as HTMLElement).getBoundingClientRect()
@@ -515,6 +517,13 @@ function commitText() {
       data-testid="card-type"
       class="card-type text-muted-foreground w-full truncate font-mono text-[10px] leading-tight"
       :class="{ 'px-12': data.instances }"
+      ><span
+        v-if="kindChip"
+        data-testid="card-kind"
+        class="kind-chip mr-1 inline-grid size-3.5 place-items-center rounded-sm align-[-3px]"
+        :style="{ '--kind': `var(--kind-${data.kind})` }"
+        aria-hidden="true"
+        ><component :is="KIND_ICON[data.kind]" class="size-2.5" /></span
       >{{ type }}</span
     >
     <!-- C4's instance count of a deployment node, bottom right: "x1..10" (J84). -->
@@ -747,6 +756,10 @@ function commitText() {
 }
 .hint-mark {
   left: calc(0.5rem + 1.5rem * clamp(1, calc(1 / var(--zoom, 1)), 2.5));
+}
+/* What the card says keeps clear of the grown magnifier, on both sides to stay in the middle. */
+.object-card:has(> .card-open) .card-body {
+  padding-inline: calc(1.5rem * (clamp(1, calc(1 / var(--zoom, 1)), 2.5) - 1));
 }
 
 /* Something is inside: a dot at the magnifier's foot, besides its green. */

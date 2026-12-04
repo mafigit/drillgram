@@ -8,7 +8,7 @@ colors:
   table-ground: "oklch(0.985 0 0)"
   grid-dot: "oklch(0.87 0 0)"
   fold-grey: "oklch(0.97 0 0)"
-  pencil-grey: "oklch(0.556 0 0)"
+  pencil-grey: "oklch(0.53 0 0)"
   rule-line: "oklch(0.922 0 0)"
   focus-grey: "oklch(0.708 0 0)"
   survey-red: "oklch(0.577 0.245 27.325)"
@@ -168,7 +168,8 @@ diagram holds. Values above are the Light theme; every theme redefines the same 
 - **Grid Dot**: the dot grid of the canvas.
 - **Fold Grey**: hover and pressed fills, secondary buttons, muted panels.
 - **Pencil Grey**: secondary text (descriptions, kind tags, labels), connector strokes, the
-  plain box kind.
+  plain box kind. Every theme keeps it at 4.5:1 or more on the page, cards, Fold Grey, popovers
+  and the canvas (J54 measures it).
 - **Rule Line**: borders and input strokes (in dark themes a 10–15% white line instead).
 - **Focus Grey**: the focus ring, at half strength around the control. Solarized and
   Catppuccin give it their blue or lavender; that is the only place a theme's accent reaches

@@ -3271,7 +3271,7 @@ const labelBoxes = computed<Box[]>(() => [
 ])
 
 // Focus: clicking a card keeps it, its connectors and the cards at their other ends clear, and
-// fades the rest. Clicking the empty canvas takes the selection, and with it the focus, away.
+// fades the rest; a card with no connector fades nothing. Clicking the empty canvas takes the selection, and with it the focus, away.
 const faded = computed(() => {
   // Playing a flow (J13): the step that is on, its line and its two cards, in focus.
   const played = playedLine.value
@@ -3299,7 +3299,9 @@ const faded = computed(() => {
       } else edges.add(link.id)
     }
   }
-  const cards = selected.size === 0 ? [] : nodes.value.map((n) => n.id).filter((id) => !clear.has(id))
+  // A selection connected to nothing has nothing to bring forward: nothing fades then.
+  if (flowing.size === 0) return { cards: new Set<string>(), edges: new Set<string>(), flowing }
+  const cards = nodes.value.map((n) => n.id).filter((id) => !clear.has(id))
   return { cards: new Set(cards), edges, flowing }
 })
 /** Under a perspective (J12) the cards without a tag of its group fade; sticky notes are no boxes to tag. */

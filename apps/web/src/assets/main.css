@@ -86,7 +86,7 @@
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
     --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
+    --muted-foreground: oklch(0.53 0 0);
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
@@ -194,7 +194,7 @@
     --secondary: #eee8d5;
     --secondary-foreground: #073642;
     --muted: #eee8d5;
-    --muted-foreground: #586e75;
+    --muted-foreground: #4f6369;
     --accent: #eee8d5;
     --accent-foreground: #073642;
     --destructive: #dc322f;
@@ -232,7 +232,7 @@
     --secondary: #0f4a58;
     --secondary-foreground: #eee8d5;
     --muted: #0f4a58;
-    --muted-foreground: #93a1a1;
+    --muted-foreground: #adb8b8;
     --accent: #0f4a58;
     --accent-foreground: #eee8d5;
     --destructive: #e5534f;
@@ -281,7 +281,7 @@
     --secondary: #e6e9ef;
     --secondary-foreground: #4c4f69;
     --muted: #e6e9ef;
-    --muted-foreground: #6c6f85;
+    --muted-foreground: #5c5f77;
     --accent: #e6e9ef;
     --accent-foreground: #4c4f69;
     --destructive: #d20f39;
@@ -333,7 +333,7 @@
     --secondary: #45475a;
     --secondary-foreground: #cdd6f4;
     --muted: #45475a;
-    --muted-foreground: #a6adc8;
+    --muted-foreground: #bac2de;
     --accent: #45475a;
     --accent-foreground: #cdd6f4;
     --destructive: #f38ba8;
@@ -445,12 +445,13 @@
   border-radius: var(--radius-xl);
 }
 
+/* Stepped back, still to be read: a faded card's name keeps about 4:1 (under 2:1 at 0.25). */
 .vue-flow__node:has(.is-faded) {
-  opacity: 0.25;
+  opacity: 0.55;
 }
 
 .vue-flow__edge.faded {
-  opacity: 0.15;
+  opacity: 0.35;
 }
 
 /* The connectors of a selected card flow (canvas/ConnectionEdge.vue): dots run along the line

@@ -79,9 +79,10 @@ test('J9 Fitted far out, names stay readable and lines keep their labels for the
     })
   await expect.poll(onScreen).toBeGreaterThanOrEqual(-0.5)
   // A line's label waits where a pointer can show it; the lines of the selected card show theirs.
-  // On a touch screen it stays.
+  // On a touch screen it stays while it can be read: below 0.4 it waits there too.
   const label = editor.relationship('Places orders in').locator('.vue-flow__edge-text')
-  if (hasTouch) await expect(label).toBeVisible()
+  const zoom = await editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  if (hasTouch && zoom >= 0.4) await expect(label).toBeVisible()
   else await expect(label).toBeHidden()
   await editor.element('Web Shop').click()
   await expect(label).toBeVisible()

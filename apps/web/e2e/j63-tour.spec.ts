@@ -5,7 +5,7 @@ import type { Locator } from '@playwright/test'
 // A browser the tour was never shown to: every other journey starts after it.
 test.use({ tour: true })
 
-test('J63 The first visit starts a tour that leads through the app on the example', async ({ page, editor, consoleErrors }) => {
+test('J63 The first visit starts a tour that leads through the app on the example', async ({ page, editor, consoleErrors, hasTouch }) => {
   /** The diagram is shown as "Fit to screen" shows it, not at the zoom of the one before: a card of it is as big. */
   async function expectShownWhole(card: Locator) {
     const shown = (await card.boundingBox())!.width
@@ -129,7 +129,8 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('The canvas')
   await expect(editor.title).toHaveText('Overview')
-  await editor.expectTourPointsAt(page.getByRole('button', { name: 'Zoom out' }), page.getByRole('button', { name: 'Keyboard shortcuts' }))
+  // A touch screen without a keyboard has no keys to list: the light ends at "Fit to screen".
+  await editor.expectTourPointsAt(page.getByRole('button', { name: 'Zoom out' }), page.getByRole('button', { name: hasTouch ? 'Fit to screen' : 'Keyboard shortcuts' }))
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('The File menu')
   await editor.expectTourPointsAt(editor.fileButton)

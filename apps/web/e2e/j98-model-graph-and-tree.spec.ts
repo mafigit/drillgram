@@ -175,8 +175,8 @@ test('J98 "Model views" is one labelled menu: each entry with its icon and its n
   await editor.addElement('Software System', 'Shop', { description: 'Sells books' })
   const button = editor.modelViewsButton
   await expect(button).toBeVisible()
-  // Its name in words where there is room (lg and up), an icon named "Model views" below.
-  const wide = page.viewportSize()!.width >= 1024
+  // Its name in words where there is room (a tablet and up), an icon named "Model views" on a phone.
+  const wide = page.viewportSize()!.width >= 640
   if (wide) await expect(button.getByText('Model views', { exact: true })).toBeVisible()
   else expect((await button.boundingBox())!.width).toBeLessThanOrEqual(40)
   // No longer a row of icons of their own.
@@ -226,14 +226,15 @@ test('J98 "Model views" is one labelled menu: each entry with its icon and its n
 // "Model views" stands with the zoom (and, where the header has no room, the count of hints, J87):
 // they must not run under the toolbar of the canvas, which grows while a card is selected, nor
 // under each other, on a desktop and on a tablet (a phone: J65). Nor must the menu's entries.
-test('J98 The buttons beside the zoom keep clear of the toolbar and of each other, with a card selected', async ({ page, editor }) => {
+test('J98 The buttons beside the zoom keep clear of the toolbar and of each other, with a card selected', async ({ page, editor, hasTouch }) => {
   await editor.open()
   await page.getByRole('button', { name: 'Load an example' }).click()
   await editor.element('Web Shop').click()
   await expect(editor.element('Web Shop').getByRole('button', { name: 'Edit' })).toBeVisible()
   const toolbar = page.getByRole('toolbar', { name: 'Diagram tools' })
   await expect(toolbar.getByRole('button', { name: 'Delete' })).toBeEnabled()
-  const names = ['Model views', 'Zoom out', 'Zoom in', 'Fit to screen', 'Keyboard shortcuts']
+  // A touch screen lists no keys without a keyboard (J35).
+  const names = ['Model views', 'Zoom out', 'Zoom in', 'Fit to screen', ...(hasTouch ? [] : ['Keyboard shortcuts'])]
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   for (const name of names) {
     const others = Object.fromEntries(names.filter((other) => other !== name).map((other) => [`button "${other}"`, button(other)]))

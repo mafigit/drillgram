@@ -1,11 +1,18 @@
 import { test, expect } from './fixtures.ts'
 
 // J35 Keyboard shortcuts: docs/journeys.md#j35-keyboard-shortcuts
-test('J35 The canvas lists its keyboard shortcuts, and A arranges the diagram', async ({ editor, consoleErrors }) => {
+test('J35 The canvas lists its keyboard shortcuts, and A arranges the diagram', async ({ editor, consoleErrors, hasTouch }) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.addElement('Software System', 'Billing')
   await editor.connect('Online Shop', 'Billing', 'Pays')
+
+  // A touch screen has no keys to list until a keyboard comes: its first key outside a field.
+  if (hasTouch) {
+    await expect(editor.page.getByRole('button', { name: 'Keyboard shortcuts' })).toHaveCount(0)
+    await editor.clickCanvas()
+    await editor.page.keyboard.press('Shift')
+  }
 
   // The legend opens from the panel at the bottom right and says what each key does.
   await editor.page.getByRole('button', { name: 'Keyboard shortcuts' }).click()

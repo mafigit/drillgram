@@ -520,9 +520,15 @@ Test: `apps/web/e2e/j8-tablet.spec.ts`. Tablet project only (touch).
    "Places orders in".
 4. Pinch to zoom in.
 5. Reload the page.
+6. In a fresh app, load the example and tap "Web Shop"; press "Edit" in the bar over it, then
+   Escape. Tap "Analytics" twice, one tap right after the other.
 
 Expected: the pinch zooms the canvas in; after the reload both elements and the labelled
-relationship are still there.
+relationship are still there. A tap on a card selects it, and nothing else: the card shows its
+buttons and, zoomed far out, its text under the finger once selected, and the tap is still the
+card's, not that of a button that came there (it opened the box, or the card's form). Its
+actions are its buttons and, below zoom 0.7, the bar over it ("Selected card"), whose "Edit"
+opens the form. A double tap writes on the card, as a double-click does.
 
 ## J9 Pan and zoom
 
@@ -542,7 +548,9 @@ element is inside the canvas. Zoomed out below 0.7 a card says its name alone, l
 description and kind would be a few pixels high): at least 12 px of the screen, down to the zoom
 where 34 px of the diagram (three lines in a card) is the most it takes. A line's label waits
 there, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
-on a touch screen, and on a flow's steps or a communication's messages, it stays; a sticky note keeps its words, and the
+on a touch screen it stays while it can be read (zoomed out below 0.4 it waits there too, for a
+card at one end selected or a tap on the line), and on a flow's steps or a communication's
+messages it stays; a sticky note keeps its words, and the
 selected card all of it, to be worked on. In step 6 no
 card lies under the key or the title, as the diagram opens and after the fit: the fit keeps
 beside the key or above it, whichever shows the diagram larger. After a reload the whole
@@ -1098,7 +1106,8 @@ Test: `apps/web/e2e/j35-keyboard-shortcuts.spec.ts`
 3. Click the empty canvas and press A.
 4. Add a software system and type "aa" as its name.
 
-Expected: in step 2 a legend lists what the keys do: Arrange (A), Undo, Redo, Delete the
+Expected: in step 2 a legend lists what the keys do (on a touch screen the button is there once
+a key was pressed outside a field, a keyboard at hand; without one it would list nothing of use): Arrange (A), Undo, Redo, Delete the
 selection, Add to the selection, Select with a frame, Quick menu, Open the card with the focus
 (Enter), Up a level (Alt ↑), Edit the line with the focus (Enter), Delete the line with the focus
 (Delete). Escape closes it. In step 3
@@ -1845,17 +1854,24 @@ Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, t
 6. Press "Add shape" and pick a person.
 7. Add two cards, press "Select several" and tap both, then one of them again.
 8. In a browser the tour was never shown to, start the tour and go through it.
+9. With the example, tap "Web Shop", press "Edit" in the bar over it; double tap "Analytics".
+10. With the example, tap "Web Shop", then the empty canvas, then the line "Places orders in".
 
 Expected: every button of the top bar is on the screen and takes a press, in two rows, "File"
 and "Connect agent" too, where the app has it (with a server it has both); the page is no
 wider than the screen. The row of the views wraps rather than run off the screen: "New view",
 "New flow" and the notation's button are all on it. The breadcrumb's "Overview" is there to be pressed. The zoom
 buttons, "Model views" beside them (each entry of its menu on the screen), and the key stand above the
-toolbar of the canvas, not under it; the key folds into
+toolbar of the canvas, not under it. Without a keyboard there is no "Keyboard shortcuts". A
+button there with an icon alone opens what says its name at once: the menu "Model views", the
+panel "Hints"; the key folds into
 its name. The card follows the finger and lands where it was let go, on the grid. After a
-reload the diagram is in sight, whole, not the empty corner of it; "Fit to screen" says "The whole
+reload the diagram is in sight, whole, not the empty corner of it: the example all of it, as
+wide as it is (a phone zooms out to 0.1, elsewhere 0.2). The title of the view and its tabs take
+one row over the canvas: the title says the box, which the breadcrumb says there too. "Fit to
+screen" shows it whole as well, and says "The whole
 diagram does not fit this screen: drag to see the rest." where the smallest zoom cannot show it
-all, until the view is zoomed or panned (only at the smallest zoom: a card at the edge of the
+all (a card taken far beyond the others), until the view is zoomed or panned (only at the smallest zoom: a card at the edge of the
 minimap is no diagram too big); a card that is added comes
 into sight even where the whole diagram cannot be shown. The form for the label of a
 connection is as big as any form and on the screen, however small the diagram is shown. The
@@ -1868,7 +1884,10 @@ person (sharing, users) keeps "Name", where a contact is what fits.
 toolbar with "Group" and "Delete" keeps to the screen. The tour brings "Web Shop" near enough
 to press its magnifier, its light is never beyond the screen in any of its steps, and it
 speaks of taps and fingers, not of clicks, keys or scrolling; at the history the diagram stays in
-sight beside the tour.
+sight beside the tour. A tap on a card selects it and offers its actions (the bar "Selected card"
+far out, with "Edit"), as on the tablet (J8); a double tap writes on it. Far out, where a line's
+label would be a few pixels high, it waits: shown for a selected card at one end of the line and
+for a tap on the line, hidden again with a tap on the empty canvas.
 
 ## J66 Lock a workspace to look at it
 
@@ -2875,13 +2894,13 @@ A press on a line opens its diagram with the box selected. An agent reads the gr
 
 The other views of the model are one menu, "Model views", in a bar of its own above the zoom
 (where the header has no room, the count of hints J87 stands beside it): its name in words from
-a wide screen (lg) up, below that an icon with that name. A finger never sees a tooltip, so each
+a tablet (sm) up; on a phone an icon with that name, and the menu says it at its top. A finger never sees a tooltip, so each
 entry says its name beside its icon: "Dependency matrix", "Model graph", "Model tree", "Tags and
 perspectives", "Decisions" and "New sequence diagram". An entry does what its button did;
 "Tags and perspectives" and "Decisions" are checked while their panel is open, and pressed again
 close it. Locked and in the viewer "New sequence diagram" is not offered, the rest only look.
-With a card selected, neither the menu's button nor the zoom's lies under the toolbar of the
-canvas or under another, nor does an entry of the open menu, on a desktop and a tablet alike
+With a card selected, neither the menu's button nor the zoom's (nor "Keyboard shortcuts",
+where a keyboard is at hand) lies under the toolbar of the canvas or under another, nor does an entry of the open menu, on a desktop and a tablet alike
 (on a phone: J65).
 
 Zoomed far out (below 0.7) a selected card's main actions stand in a bar of their own over it,

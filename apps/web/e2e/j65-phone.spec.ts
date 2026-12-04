@@ -50,19 +50,27 @@ test('J65 Nothing on the canvas lies under its toolbar', async ({ page, editor }
   await loadExample(page)
   // With the zoom, "Model views": the matrix, the tags, the graph, the tree and the decisions (J88, J12, J98, J101).
   const toolbar = page.getByRole('toolbar', { name: 'Diagram tools' })
-  const names = ['Zoom out', 'Zoom in', 'Fit to screen', 'Keyboard shortcuts']
+  const names = ['Zoom out', 'Zoom in', 'Fit to screen']
   for (const [name, button] of [...names.map((name) => [name, page.getByRole('button', { name, exact: true })] as const), ['Model views', editor.modelViewsButton] as const]) {
     expect(await editor.onScreen(button), name).toBe(true)
     expect(await editor.reachable(button), name).toBe(true)
     expect(await editor.outOfSight([button], { toolbar }), name).toEqual([])
   }
+  // No keyboard at hand: no list of its keys.
+  await expect(page.getByRole('button', { name: 'Keyboard shortcuts' })).toHaveCount(0)
+  // A button with an icon alone: what it opens says what it is, at once.
   await editor.modelViewsButton.tap()
+  await expect(editor.modelViewsMenu.getByText('Model views', { exact: true })).toBeVisible()
   for (const name of MODEL_VIEWS) {
     expect(await editor.onScreen(editor.modelViewEntry(name)), name).toBe(true)
     expect(await editor.reachable(editor.modelViewEntry(name)), name).toBe(true)
   }
   await page.keyboard.press('Escape')
   await expect(editor.modelViewsMenu).toBeHidden()
+  const hints = page.getByRole('button', { name: /^(\d+ hints?|Hints off)$/ })
+  await hints.tap()
+  await expect(page.getByRole('complementary', { name: 'Hints' }).getByRole('heading', { name: /^Hints/ })).toBeVisible()
+  await hints.tap()
   // The key folds away on a phone; open, all of it can be read.
   await page.getByRole('button', { name: 'Key', exact: true }).tap()
   for (const entry of await editor.key.getByRole('listitem').all()) {
@@ -87,11 +95,33 @@ test('J65 The diagram is in sight when the app opens, and a card that is added c
   await loadExample(page)
   await page.reload()
   await expect(editor.element('Web Shop')).toBeVisible()
-  await expect.poll(() => cardsInSight(page, editor.cards)).toBeGreaterThan(3)
+  // All of the example, as wide as it is.
+  const all = await editor.cards.count()
+  await expect.poll(() => cardsInSight(page, editor.cards)).toBe(all)
+  // The title of the view and its tabs take one row over the canvas: the breadcrumb names the box.
+  const [views, notation, canvas] = await Promise.all([
+    page.getByRole('tablist', { name: 'Views' }).boundingBox(),
+    page.getByRole('button', { name: /^Notation/ }).boundingBox(),
+    editor.canvas.boundingBox(),
+  ])
+  expect(Math.abs(notation!.y + notation!.height / 2 - (views!.y + views!.height / 2))).toBeLessThan(8)
+  expect(views!.y + views!.height - canvas!.y).toBeLessThanOrEqual(56)
 
-  // Fit shows as much as the smallest zoom allows, and says when that is not the whole diagram.
+  // Fit shows the whole diagram, and says so where even the smallest zoom cannot show it all.
   await page.getByRole('button', { name: 'Fit to screen' }).tap()
   const notAll = page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen' })
+  await expect.poll(() => cardsInSight(page, editor.cards)).toBe(all)
+  await expect(notAll).toHaveCount(0)
+  // A card taken far beyond the others makes the diagram too wide for any zoom: to the right
+  // edge, the view moved on, and there again.
+  const toTheEdge = async () => {
+    const from = (await editor.element('Recommendations').boundingBox())!
+    await editor.fingerDrag('Recommendations', { x: canvas!.width - 20 - from.x - from.width, y: 0 })
+  }
+  await toTheEdge()
+  await editor.fingerPan({ x: -(canvas!.width - 80), y: 0 })
+  await toTheEdge()
+  await page.getByRole('button', { name: 'Fit to screen' }).tap()
   await expect(notAll).toBeVisible()
   await page.getByRole('button', { name: 'Zoom in' }).tap()
   await expect(notAll).toHaveCount(0)
@@ -127,6 +157,48 @@ test('J65 Adding a shape: its list stays on the screen, the keyboard stays down,
   await page.getByRole('tab', { name: 'C4' }).tap()
   await page.getByRole('button', { name: 'Add Person', exact: true }).tap()
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveAttribute('autocomplete', 'off')
+})
+
+test('J65 A tap selects a card and offers what can be done with it; a double tap writes on it', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await loadExample(page)
+  // Shown whole, far out: the card shows its text once selected, and its buttons. The tap is
+  // the card's, not theirs: it neither opens the box nor its form.
+  await editor.element('Web Shop').tap()
+  await expect(editor.element('Web Shop')).toHaveClass(/selected/)
+  await expect(editor.element('Customer')).toBeVisible()
+  await expect(page.getByRole('form', { name: 'Edit software system' })).toHaveCount(0)
+  const bar = page.getByRole('toolbar', { name: 'Selected card' })
+  await expect(bar).toBeVisible()
+  await bar.getByRole('button', { name: 'Edit' }).tap()
+  await expect(page.getByRole('form', { name: 'Edit software system' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('form', { name: 'Edit software system' })).toHaveCount(0)
+
+  // Two taps one after the other write on the card, as a double-click does.
+  await editor.doubleTap('Analytics')
+  await expect(editor.element('Analytics').getByRole('textbox')).toBeFocused()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J65 Far out a line keeps its label for its selected card and for a tap on it', async ({ page, editor }) => {
+  await editor.open()
+  await loadExample(page)
+  // A few pixels high at this zoom: no more than noise.
+  const label = editor.relationship('Places orders in').locator('.vue-flow__edge-text')
+  await expect(label).toBeHidden()
+  await editor.element('Web Shop').tap()
+  await expect(label).toBeVisible()
+  await editor.canvas.tap({ position: { x: 200, y: 300 } })
+  await expect(label).toBeHidden()
+  // The line, tapped where no card and no other line is.
+  const others = await editor.relationships.evaluateAll((lines) => lines.length)
+  expect(others).toBeGreaterThan(1)
+  const points = await editor.pointsAlong(editor.relationship('Places orders in'))
+  const free = await page.evaluate((points) => points.find((p) => document.elementFromPoint(p.x, p.y)?.closest('[data-testid="relationship"]')?.textContent?.includes('Places orders in')), points)
+  expect(free).toBeDefined()
+  await page.touchscreen.tap(free!.x, free!.y)
+  await expect(label).toBeVisible()
 })
 
 test('J65 Several cards are selected by tapping them one after the other', async ({ page, editor }) => {

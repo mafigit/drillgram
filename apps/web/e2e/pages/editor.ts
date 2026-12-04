@@ -1915,6 +1915,13 @@ export class DiagramEditor {
     return this.element(name)
   }
 
+  /** Two taps on a card's middle, one right after the other: a finger's double-click. */
+  async doubleTap(name: string): Promise<void> {
+    const at = await centre(this.element(name))
+    await this.page.touchscreen.tap(at.x, at.y)
+    await this.page.touchscreen.tap(at.x, at.y)
+  }
+
   async dragToConnect(from: string, to: string): Promise<void> {
     const handle = this.element(from).getByTestId('connection-handle')
     const start = await centre(handle)
@@ -1943,6 +1950,22 @@ export class DiagramEditor {
     const steps = 12
     const at = (step: number) => [{ x: start.x + (by.x * step) / steps, y: start.y + (by.y * step) / steps }]
     // A frame between two moves, as a hand makes them: the page answers a move before the next.
+    await this.touchGesture(Array.from({ length: steps + 1 }, (_, step) => at(step)), 20)
+  }
+
+  /** Drag the empty canvas with one finger, from the first place of it with no card or line on it from the top. */
+  async fingerPan(by: Point): Promise<void> {
+    const start = await this.canvas.evaluate((canvas) => {
+      const box = canvas.getBoundingClientRect()
+      for (let y = box.top + 60; y < box.bottom; y += 10) {
+        for (let x = box.left + 20; x < box.right; x += 20) {
+          if (document.elementFromPoint(x, y)?.classList.contains('vue-flow__pane')) return { x, y }
+        }
+      }
+      throw new Error('No empty place on the canvas')
+    })
+    const steps = 12
+    const at = (step: number) => [{ x: start.x + (by.x * step) / steps, y: start.y + (by.y * step) / steps }]
     await this.touchGesture(Array.from({ length: steps + 1 }, (_, step) => at(step)), 20)
   }
 

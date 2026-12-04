@@ -47,6 +47,8 @@ The app opens on the Overview: the boxes that stand inside no other box.
 8. In a fresh app: add "Online Shop", click the empty canvas, then click "Online Shop".
 9. In a fresh app: add "Customer" and "Online Shop"; in "Customer"'s actions press "Connect to…",
    type "Online", press Enter, type "Places orders in" and press Enter.
+10. In a fresh app: add "Customer" and "Online Shop"; point at "Customer", select "Online Shop",
+    then drag from "Customer"'s handle.
 
 Expected: both elements and the labelled relationship are still there. In step 6 the form stays
 open with the technology kept, the title field is marked and says "Give it a name.", and the
@@ -58,7 +60,9 @@ it or right of it, and past the cards at its ends: it covers neither the line no
 right, after a divider, "Delete" in the destructive red. Where that would reach the zoom buttons (a tablet) the toolbar moves left to keep clear of
 them. In step 9 the line is drawn without a drag: "Connect to…" lists the other cards of the
 view, found by typing, the cursor in its field; the one picked is connected as a drawn line is,
-and the label is asked for at once.
+and the label is asked for at once. In step 10 a card's handle to connect is not shown at rest:
+it shows on the card under the pointer, on the selected card and, while a line is drawn, on
+every card. A touch screen has no pointer that hovers: there the handle is always shown.
 
 ## J3 Open a box and go back
 
@@ -1425,7 +1429,7 @@ back.", "Keep" or "Delete"). A deleted view leaves for the first view and one un
 back, opened and fitted. Opening a box
 from a first view leads to its first view (from an added view: J74). The views are kept over a reload. Going from tab to tab moves no tab
 and no button: the title beside them names the box only, and every added tab has its own delete
-button.
+button: a bin, not a × that reads as "close", 24 px at least and not faded.
 Delete deletes an object on the first view of the box it is a part of (the Overview for one in
 no box), from every view; as it stands on another view too, it asks first (J88): "Takes it off
 1 view." On any other view it takes the card off that view only: in step 8
@@ -1717,7 +1721,9 @@ and can be changed. A change made in a tab that has not seen what another one di
 as between two browsers of a server (J60); the next change works as ever. The imprint
 ("Imprint / Impressum") names who runs the site, the privacy policy says in English and in
 German what happens to data; each leads to the other and back to the app, where the diagram
-still is, and both are there offline.
+still is, and both are there offline. "About this site" also credits the libraries the app is
+built on: Vue Flow, which draws the canvas, by name, and all of them in "Third-party notices"
+(`THIRD-PARTY-NOTICES.txt`); the canvas itself carries no link to Vue Flow (J92).
 
 ## J63 A tour on the first visit
 
@@ -1776,6 +1782,8 @@ Test: `apps/web/e2e/j64-workspace-file.spec.ts`. Also on the project `browser-on
 4. Open "Online Shop", redo, open the history. Reload.
 
 Also: choose a file that is no workspace, twice; choose a workspace file of a later version.
+And: in the File menu press "Export", then "Workspace file"; then "Import", "Workspace file", and
+choose the file.
 
 Expected: the browser saves a file named after the workspace (`my-workspace.drillgram.json`):
 JSON that says it is a workspace of Drillgram, with the name and the change log, an entry a
@@ -1785,7 +1793,8 @@ the box, and the undone change still there to redo, with the whole history. It h
 of the workspace it came from, or that name with "(imported)" where a workspace has it
 already. It stays over a reload. A file that is no workspace is refused on a card ("This
 file is not a workspace of Drillgram"), the same file again too, and one of a later version
-with the advice to reload the app; nothing is made of them.
+with the advice to reload the app; nothing is made of them. The File menu lists the workspace
+file under Import and Export too ("Workspace file"), and does with it what the workspace menu does.
 
 ## J65 On a phone
 
@@ -2613,13 +2622,15 @@ dashed"); a line one level up that stands for its parts' connections ("Relations
 parts, one level down"); a deployment node's count ("x3", "Number of instances"); sticky notes;
 external, frames, steps and UML as before. A sticky note is no "Box" there. Every entry can say
 what it means, in words of the workspace's own: a press on it opens a field, Enter keeps the
-words, an empty field takes them off, Escape leaves it as it was. A meaning belongs to the
+words, an empty field takes them off, Escape leaves it as it was. That it can be pressed shows:
+a pencil after its words, on hover and on keyboard focus. A meaning belongs to the
 workspace, by the entry's ID (`kind:container`, `fill:blue`, `line-colour:orange`,
 `icon:postgresql`, `shape:container:cylinder`, `lifted`, `instances`, …): it holds on every view
 the entry is on, stands under the entry's words on the canvas and in the SVG and PNG, wraps when
 long (the key stays narrow; on a phone it still folds), is one change in the history ('Said "Card,
 blue" means "Changes in this release"'), undone and done again, kept over a reload and shared
-with whoever works on the workspace. A locked workspace and the viewer show the meanings and
+with whoever works on the workspace. No link of the canvas library stands under the key: Vue Flow is
+credited under "About this site" (J62). A locked workspace and the viewer show the meanings and
 change none: the entries are no buttons there. An agent reads the key with `read_diagram` and
 says what an entry means with `set_key_meaning` (J7).
 

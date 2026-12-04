@@ -58,8 +58,14 @@ test('J51 A box has several views, each with its own cards and layout', async ({
   await page.getByRole('textbox', { name: 'View title' }).fill('Checkout flow')
   await page.keyboard.press('Enter')
   await expect(editor.views).toHaveText(['Structure', 'Deployment', 'Checkout flow'])
-  // The button asks first: Keep leaves the view, Delete takes it.
-  await page.getByRole('button', { name: 'Delete the view Checkout flow' }).click()
+  // The button asks first: Keep leaves the view, Delete takes it. A bin, not a "close" ×, large
+  // enough to hit (24 px) and not faded.
+  const bin = page.getByRole('button', { name: 'Delete the view Checkout flow' })
+  await page.mouse.move(0, 0)
+  const size = (await bin.boundingBox())!
+  expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(24)
+  await expect(bin).toHaveCSS('opacity', '1')
+  await bin.click()
   const asking = page.getByRole('dialog', { name: 'Delete the view Checkout flow' })
   await expect(asking).toContainText('Undo brings it back.')
   await asking.getByRole('button', { name: 'Keep' }).click()

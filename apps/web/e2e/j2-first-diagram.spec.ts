@@ -102,3 +102,33 @@ test('J2 Two cards are connected without a drag: "Connect to…" in a card\'s ac
   await page.keyboard.press('Enter')
   await expect(editor.relationship('Places orders in')).toHaveCount(1)
 })
+
+test('J2 A card\'s handle to connect shows on hover, on the selected card and while a line is drawn', async ({ page, editor, hasTouch }) => {
+  test.skip(hasTouch, 'A touch screen has no hover: there the handle is always shown')
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.clickCanvas()
+  const handle = (name: string) => editor.element(name).getByTestId('connection-handle')
+  await page.mouse.move(0, 0)
+  await expect(handle('Customer')).toHaveCSS('opacity', '0')
+  await expect(handle('Online Shop')).toHaveCSS('opacity', '0')
+
+  await editor.element('Customer').hover()
+  await expect(handle('Customer')).toHaveCSS('opacity', '1')
+  await expect(handle('Online Shop')).toHaveCSS('opacity', '0')
+
+  await editor.element('Online Shop').click()
+  await page.mouse.move(0, 0)
+  await expect(handle('Online Shop')).toHaveCSS('opacity', '1')
+  await expect(handle('Customer')).toHaveCSS('opacity', '0')
+  await editor.clickCanvas()
+
+  // While a line is drawn every card shows where lines start and end.
+  const from = (await handle('Customer').boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 60, from.y + 120, { steps: 6 })
+  await expect(handle('Online Shop')).toHaveCSS('opacity', '1')
+  await page.mouse.up()
+})

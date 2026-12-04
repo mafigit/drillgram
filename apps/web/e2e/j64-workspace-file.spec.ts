@@ -87,3 +87,22 @@ test('J64 A file that is no workspace is refused in words, and nothing is made o
   await expect(page.getByRole('menuitemradio')).toHaveText(['My workspace'])
   expect(consoleErrors).toEqual([])
 })
+
+test('J64 The File menu saves and opens a workspace file too, as the workspace menu does', async ({ page, editor, consoleErrors }, testInfo) => {
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+
+  const saving = page.waitForEvent('download')
+  await editor.fileMenu(['Export', 'Workspace file'])
+  const download = await saving
+  expect(download.suggestedFilename()).toBe('my-workspace.drillgram.json')
+  const file = testInfo.outputPath('my-workspace.drillgram.json')
+  await download.saveAs(file)
+
+  const choosing = page.waitForEvent('filechooser')
+  await editor.fileMenu(['Import', 'Workspace file'])
+  await (await choosing).setFiles(file)
+  await expect(editor.workspace).toContainText('My workspace (imported)')
+  await expect(editor.element('Customer')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

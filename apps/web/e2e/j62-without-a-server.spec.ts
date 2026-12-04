@@ -104,11 +104,17 @@ test('J62 The site says who runs it and what happens to data', async ({ page, co
   // The way from the app is short: the same link is one press away again.
   await page.getByRole('button', { name: 'About this site' }).click()
   await expect(page.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy.html')
+  // The libraries the app is built on are credited here, the canvas's (Vue Flow) by name.
+  await expect(page.getByRole('dialog', { name: 'About this site' })).toContainText('Vue Flow')
+  await expect(page.getByRole('link', { name: 'Third-party notices' })).toHaveAttribute('href', '/THIRD-PARTY-NOTICES.txt')
   expect(consoleErrors).toEqual([])
 
   // The service worker answers an address that is no file with the app. These two are files,
   // and they are there without a connection too.
   await editor.waitForServiceWorker()
+  // The notices are a file of the site too, not an address the app answers.
+  await page.goto('/THIRD-PARTY-NOTICES.txt')
+  await expect(page.locator('body')).toContainText('@xyflow/vue')
   await context.setOffline(true)
   await page.goto('/imprint.html')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Imprint / Impressum')

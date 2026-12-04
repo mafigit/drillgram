@@ -5,7 +5,7 @@ import { viewerURL } from './support/viewer.ts'
 
 // J92 The key explains every colour, shape, icon and line:
 // docs/journeys.md#j92-the-key-explains-every-colour-shape-icon-and-line
-test('J92 The key lists every colour, shape, icon and line on the diagram, and says what each means', async ({ editor, page, consoleErrors }, testInfo) => {
+test('J92 The key lists every colour, shape, icon and line on the diagram, and says what each means', async ({ editor, page, consoleErrors, hasTouch }, testInfo) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.addElement('Software System', 'Payments', { external: true })
@@ -60,6 +60,20 @@ test('J92 The key lists every colour, shape, icon and line on the diagram, and s
   await expect(editor.key.getByRole('textbox', { name: 'Meaning of Container' })).toHaveAttribute('placeholder', 'An application or data store of a system; opens into its components')
   await page.keyboard.press('Escape')
   await expect(editor.key).not.toContainText('Box')
+  // An entry shows that it can be changed: a pencil on hover and on keyboard focus, none at rest;
+  // on a touch screen, where nothing hovers, always.
+  const words = editor.key.getByRole('button', { name: 'What Card, blue means' })
+  const pencil = words.getByTestId('key-pencil')
+  await page.mouse.move(0, 0)
+  await expect(pencil).toHaveCSS('opacity', hasTouch ? '1' : '0')
+  await words.hover()
+  await expect(pencil).toHaveCSS('opacity', '1')
+  await page.mouse.move(0, 0)
+  await words.focus()
+  await expect(pencil).toHaveCSS('opacity', '1')
+  await words.blur()
+  // The canvas library is credited where the site is told of, not in a link under the key.
+  await expect(page.getByRole('link', { name: 'Vue Flow' })).toHaveCount(0)
 
   // A press on an entry says what it means, for the whole workspace.
   await editor.mean('Card, blue', 'Changes in this release')

@@ -196,6 +196,10 @@ const cornerOf = (event: MouseEvent) => {
 }
 const pickIcons = (event: MouseEvent) => actions?.pickIcons(props.id, cornerOf(event))
 const edit = (event: MouseEvent) => actions?.edit(props.id, cornerOf(event))
+const openLabel = computed(() => {
+  const { name, parts } = props.data
+  return parts === 0 ? `Open ${name}` : `Open ${name}, ${parts} ${parts === 1 ? 'part' : 'parts'}`
+})
 // Where used (J88) and what the C4 book brought (tags, leaving a card off, Compose, System
 // Context) are in "More actions": as buttons they took a second row over the card's name.
 const more = useTemplateRef<{ $el: HTMLElement }>('more')
@@ -531,17 +535,19 @@ function commitText() {
     >
 
     <!-- A pseudostate (J105) holds nothing: on its small card the button would cover it. -->
+    <!-- Green with a dot while something is inside: not by colour alone (the key says it too). -->
     <Button
       v-if="data.opens && !isVertexSign"
       variant="ghost"
       size="icon-xs"
       class="card-open nodrag nopan absolute top-1 left-1"
-      :class="data.hasParts ? 'text-(--line-green) hover:text-(--line-green)' : 'text-muted-foreground'"
-      aria-label="Open"
-      :title="`Open ${data.name}`"
+      :class="data.parts > 0 ? 'text-(--line-green) hover:text-(--line-green)' : 'text-muted-foreground'"
+      :aria-label="openLabel"
+      :title="openLabel"
       @click="actions?.open(id)"
     >
       <ZoomInIcon aria-hidden="true" />
+      <span v-if="data.parts > 0" data-testid="has-parts" class="card-open-parts" aria-hidden="true" />
     </Button>
 
     <!-- Decisions (J101): why the box is so. A badge standing on the top edge, above the Open
@@ -732,6 +738,29 @@ function commitText() {
   pointer-events: none !important;
 }
 
+/* The magnifier stays at least 24 px on the screen (WCAG 2.5.8) as the diagram is zoomed out to
+   0.4 (the desktop's fit), the hint's marker beside it; further out it would cover the card's name. */
+.card-open {
+  --open-scale: clamp(1, calc(1 / var(--zoom, 1)), 2.5);
+  scale: var(--open-scale);
+  transform-origin: top left;
+}
+.hint-mark {
+  left: calc(0.5rem + 1.5rem * clamp(1, calc(1 / var(--zoom, 1)), 2.5));
+}
+
+/* Something is inside: a dot at the magnifier's foot, besides its green. */
+.card-open-parts {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+  box-shadow: 0 0 0 1.5px var(--card);
+}
+
 /* Touch screens have no hover: keep the handle visible. */
 @media (hover: none) {
   .connect-handle {
@@ -750,6 +779,11 @@ function commitText() {
     position: absolute;
     inset: calc(-1 * min(12px / var(--zoom, 1), 40px));
     border-radius: 9999px;
+  }
+
+  /* The magnifier is scaled up already: its room grows no further with it. */
+  .card-open::after {
+    inset: calc(-1 * min(12px / var(--zoom, 1), 40px) / var(--open-scale, 1));
   }
 
   /* On the small card of a pseudostate (J105) the room reaches out of the card only: else it

@@ -856,6 +856,20 @@ function showAdded(before: Set<string>): string | undefined {
   return id
 }
 
+/** A card's node once it is drawn: it comes on one of the next turns, or not at all. */
+async function cardNodeOnScreen(id: string, turns = 3): Promise<HTMLElement | undefined> {
+  for (let turn = 0; turn < turns; turn++) {
+    await nextTick()
+    const node = [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].find((el) => el.dataset.id === id)
+    if (node) return node
+  }
+}
+
+/** Give a card the keyboard focus once it is drawn. */
+async function focusCard(id: string) {
+  ;(await cardNodeOnScreen(id))?.focus({ preventScroll: true })
+}
+
 const AgentConnectionDialog = agentSharingAvailable && !readOnly
   ? defineAsyncComponent(() => import('./AgentConnectionDialog.vue'))
   : undefined
@@ -1308,6 +1322,8 @@ function commitAdding() {
     const uml = umlOfForm(newDetails.value.uml) ?? undefined
     const event = addBoxEvent(kind, newName.value, { ...newDetails.value, uml, ...(icons && { icons }) }, addingAt.value, droppedAt.value)
     const id = addToView(event)
+    // Added by a person: the keyboard goes on from the new card, not from the top of the page.
+    if (id) void focusCard(id)
     // A note let go on a card sticks on it (J69), as one dragged there does.
     const to = event.type === 'objectAdded' ? event.at : undefined
     if (id && to && droppedAt.value && isNoteCard(id)) {
@@ -1334,8 +1350,9 @@ const existing = computed(() => {
 })
 
 function placeExisting(objectId: string) {
-  addToView({ type: 'objectPlaced', view: viewId.value, object: objectId, at: addingAt.value })
+  const id = addToView({ type: 'objectPlaced', view: viewId.value, object: objectId, at: addingAt.value })
   stopAdding()
+  if (id) void focusCard(id)
 }
 
 // Icons: the picker floats at the corner of the card it was opened from. Every press in it is
@@ -1632,7 +1649,8 @@ function rebuildNodes() {
   const selected = new Set(selectNext ?? nodes.value.filter((n) => n.selected).map((n) => n.id))
   selectNext = undefined
   const names = new Map(workspace.value.model.objects.map((object) => [object.id, object.name]))
-  const parents = new Set(workspace.value.model.objects.map((object) => object.parent))
+  const parts = new Map<string | undefined, number>()
+  for (const object of workspace.value.model.objects) parts.set(object.parent, (parts.get(object.parent) ?? 0) + 1)
   // A sticky note stuck on a card has a pin (J69); a port stuck on its box (J109) its side instead.
   const stuckOn = (object: ModelObject) => {
     const on = view.value.attached?.[object.id]
@@ -1679,7 +1697,7 @@ function rebuildNodes() {
         opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !isPort(object),
         // A box on the Overview has a System Context view (J95); locked, only one there is opens.
         context: contextable(object) && (!locked.value || contextViewOf(workspace.value, object.id) !== undefined),
-        hasParts: parents.has(object.id),
+        parts: parts.get(object.id) ?? 0,
         // A code element without an icon of its own shows its language's.
         icons: object.icons ?? (object.kind === 'code' ? [languageIcon(object.technology)].filter((icon) => icon !== undefined) : []),
         stuckOn: stuckOn(object),
@@ -3056,6 +3074,17 @@ async function showHint(hint: Hint) {
   labelling.value = id
 }
 
+/** "Open its form" on a card's hint: its view opens with the card, and the card's form beside it. */
+async function editHint(hint: Hint) {
+  if (hint.element.kind !== 'object' || locked.value) return
+  await showHint(hint)
+  // Another view comes after the route's change and its layout.
+  const node = await cardNodeOnScreen(hint.element.id, 20)
+  if (!node) return
+  const corner = node.getBoundingClientRect()
+  startEditing(hint.element.id, { x: corner.right, y: corner.top })
+}
+
 const links = computed(() => {
   const shown = new Set(view.value.connections)
   // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]". An
@@ -3645,6 +3674,30 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       return
     }
   }
+  // Escape closes the panel in the top right corner, as its button does; a dialog or menu keeps its own.
+  if (event.key === 'Escape' && cornerTaken.value && !(event.target instanceof Element && event.target.closest('[role=dialog], [role=menu]'))) {
+    showHistory.value = showComments.value = showHints.value = showTags.value = showDecisions.value = false
+    usagesOf.value = undefined
+    driftOf.value = undefined
+    return
+  }
+  // Enter opens the card with the focus, Alt+↑ goes up a level: as the magnifier and the breadcrumb do.
+  if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && event.target instanceof HTMLElement && event.target.matches('.vue-flow__node')) {
+    const card = nodes.value.find((node) => node.id === (event.target as HTMLElement).dataset.id)
+    if (card?.type === 'object' && (card.data as { opens?: boolean }).opens) {
+      event.preventDefault()
+      open(card.id)
+      return
+    }
+  }
+  if (event.key === 'ArrowUp' && event.altKey && !event.ctrlKey && !event.metaKey) {
+    const up = trail.value.at(-2)
+    if (up) {
+      event.preventDefault()
+      void router.push(viewPath(up.viewId, ROOT_VIEW_ID))
+    }
+    return
+  }
   // "C" places a comment (J17): that is no change, a locked workspace takes it too.
   if (!readOnly && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'c') {
     comments.placing.value = !comments.placing.value
@@ -4230,7 +4283,7 @@ const activityKey = computed(() => {
                tab says which view, as the heading does to a screen reader): it is as wide on
                every view, and the tabs stay in place. The type of the diagram (J93) stands small
                over the box's name, in the room above the row: the row grows no wider for it. -->
-          <Panel position="top-left" class="flex items-center gap-2.5">
+          <Panel position="top-left" class="flex max-w-[calc(100%-30px)] flex-wrap items-center gap-2.5">
             <h2 class="relative text-base font-semibold">
               <span
                 v-if="heading.type"
@@ -4313,6 +4366,7 @@ const activityKey = computed(() => {
             :meanings="keyMeanings"
             :editable="!locked"
             :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
+            :parts="nodes.some((node) => node.type === 'object' && (node.data as { opens?: boolean; parts?: number }).opens && ((node.data as { parts?: number }).parts ?? 0) > 0)"
             @mean="mean"
             :left-off="leftOff"
             :locked="locked"
@@ -4853,6 +4907,7 @@ const activityKey = computed(() => {
         :rule-sets="hintRuleSets"
         :locked="locked"
         @go="showHint"
+        @edit="editHint"
         @ignore="(hint: Hint) => dispatch({ type: 'hintIgnored', hint: hintKey(hint) })"
         @switch="(ruleSet: string, on: boolean) => dispatch({ type: 'hintsSwitched', ruleSet, on })"
       />

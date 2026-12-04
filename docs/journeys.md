@@ -41,8 +41,13 @@ The app opens on the Overview: the boxes that stand inside no other box.
 3. Add a software system "Online Shop".
 4. Connect "Customer" to "Online Shop" and label the relationship "Places orders in".
 5. Reload the page.
+6. In a fresh app: pick a container, type "Node.js" as its technology, leave the title empty and
+   press Add. Then type "Shop API" and press Enter.
 
-Expected: both elements and the labelled relationship are still there.
+Expected: both elements and the labelled relationship are still there. In step 6 the form stays
+open with the technology kept, the title field is marked and says "Give it a name.", and the
+cursor is in it; with the title typed the mark goes, and Enter adds "Shop API", which then has
+the keyboard's focus.
 
 ## J3 Open a box and go back
 
@@ -55,13 +60,18 @@ inside it is a part of it. No kind says what may live in what, and there are no 
 2. Open "Online Shop" and add a container "Web App".
 3. Open "Web App" and add a person "Operator"; open "Operator" and add a box "Checklist".
 4. Go back to "Online Shop" with the breadcrumb, then to "Overview".
+5. Give "Online Shop" the keyboard's focus, press Enter, then Alt+↑.
 
 Expected: opening a box leads straight to the diagram inside it, titled with the box's name; the
 box is the frame there, not a card. Any kind goes inside any kind, as deep as wanted. The
 breadcrumb lists the boxes on the way down ("Overview", "Online Shop", "Web App", "Operator"),
 each of them free to be pressed: no button of the top bar lies on it, on a tablet neither.
 "Web App" is on the diagram inside "Online Shop" only; "Online Shop" is a card on the Overview.
-A box's magnifier is grey while nothing is inside it and green once something is.
+A box's magnifier is grey while nothing is inside it and green once something is, with a dot
+at its foot, so not by colour alone: the key has "Has parts" then. It is named "Open Online
+Shop", "Open Online Shop, 1 part" once something is inside, and stays at least 24 px on the
+screen as the diagram is zoomed out, down to 0.4. The card with the keyboard's focus has a
+ring; Enter opens it, Alt+↑ goes up a level.
 
 ## J4 Edit safely
 
@@ -938,8 +948,9 @@ Test: `apps/web/e2e/j31-timeline.spec.ts`
    timeline, one notch up and one down.
 
 Expected: in step 2 the change log lists the three changes in order, each with what changed and
-when. In step 3 the diagram shows only "Online Shop", and still does after step 4. After step 5
-"Billing" and the connector are back. After step 6 the change log has two changes: the two that
+when. In step 3 the diagram shows only "Online Shop", and still does after step 4; the history
+says "A change now drops the 2 later changes." After step 5 "Billing" and the connector are back
+and that line is gone. After step 6 the change log has two changes: the two that
 were undone are dropped. In step 7 the change log still has its three changes after the reload,
 the connector is still undone, and redo brings it back. In step 8 the wheel takes the connector
 away and brings it back.
@@ -1021,7 +1032,8 @@ Test: `apps/web/e2e/j35-keyboard-shortcuts.spec.ts`
 4. Add a software system and type "aa" as its name.
 
 Expected: in step 2 a legend lists what the keys do: Arrange (A), Undo, Redo, Delete the
-selection, Add to the selection, Select with a frame, Quick menu. Escape closes it. In step 3
+selection, Add to the selection, Select with a frame, Quick menu, Open the card with the focus
+(Enter), Up a level (Alt ↑). Escape closes it. In step 3
 the diagram is arranged, as by the Arrange button (busy, then at rest). In step 4 the letters
 go into the name and nothing is arranged.
 
@@ -1347,7 +1359,8 @@ Test: `apps/web/e2e/j51-several-views.spec.ts`
 2. Press "New view" beside the title, name it "Deployment" and add it.
 3. On "Deployment" add the container "Queue" and move "Web App". Go to "Structure" and back.
 4. Add a view "Flow" without the cards of this view. Rename it to "Checkout flow" with a
-   double-click on its tab, delete it with the button in its tab, and undo.
+   double-click on its tab. Press the button in its tab, "Keep" where it asks, then again and
+   "Delete"; undo.
 7. Add two views to a box and go from tab to tab.
 5. Go to the Overview, open "Online Shop", reload the page.
 6. On the Overview add a view "Team map" without cards, add the existing "Online Shop" to it;
@@ -1365,7 +1378,9 @@ connections and the frame. Each view keeps its own cards and places: "Queue" is 
 "Online Shop" but stands on "Deployment" only (the other views are offered it as an existing
 object), and "Web App" moved there stays where it was on "Structure". Nothing comes onto an added
 view by itself, on the Overview either. An added view is renamed and deleted; the first view is
-neither. A deleted view leaves for the first view and one undo brings it back. Opening a box
+neither. The button in the tab asks first ("Delete the view "Checkout flow"? Undo brings it
+back.", "Keep" or "Delete"). A deleted view leaves for the first view and one undo brings it
+back, opened and fitted. Opening a box
 from a first view leads to its first view (from an added view: J74). The views are kept over a reload. Going from tab to tab moves no tab
 and no button: the title beside them names the box only, and every added tab has its own delete
 button.
@@ -1742,7 +1757,8 @@ Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, t
 
 Expected: every button of the top bar is on the screen and takes a press, in two rows, "Share"
 and "Connect agent" too, where the app has them (with a server it has both); the page is no
-wider than the screen. The breadcrumb's "Overview" is there to be pressed. The zoom
+wider than the screen. The row of the views wraps rather than run off the screen: "New view",
+"New flow" and the notation's button are all on it. The breadcrumb's "Overview" is there to be pressed. The zoom
 buttons, the matrix, tags, graph, tree and decisions beside them, and the key stand above the
 toolbar of the canvas, not under it; the key folds into
 its name. The card follows the finger and lands where it was let go, on the grid. After a
@@ -2287,7 +2303,8 @@ Test: `apps/web/e2e/j87-notation-hints.spec.ts`
 1. Open the app, add the software system "Shop" (described). Open it and add the container
    "API" (described, no technology).
 2. Press the count of hints in the header. Go back to the Overview and press the hint.
-3. Give "API" the technology "Go" in its form.
+3. Press Escape, open the hints again and press the hint's pencil ("Open its form"). Give "API"
+   the technology "Go" in the form.
 4. In another workspace: "Shop" with the containers "Web" and "API" (described, with their
    technology), connected without a label. Open the hints, press the hint about the label and
    type "Calls". Press "Ignore here" on the hint about the technology, reload, then undo.
@@ -2325,7 +2342,9 @@ the count in the header ("1 hint", "3 hints", "No hints", "Hints off"; on a tabl
 the marker and the number, with the controls of the view: the header has no room there). The count opens
 the panel "Hints": one line per hint saying what is wrong and why ("Container 'API' has no
 technology: C4 asks for one on every container"); pressing it opens the view and selects the
-card, or opens the line's label to be typed. The technology clears the hint at once, in the
+card, or opens the line's label to be typed. A card's hint has a pencil too, "Open its form"
+(not when locked): its view opens with the card and its form beside it. Escape closes the
+panel, as it closes every panel of the top right corner. The technology clears the hint at once, in the
 marker, the count and the list. C4's rules (docs/agents/c4.md): a relationship without a label;
 one between containers without a technology; a container or component without a technology;
 an element without a description; an infrastructure or deployment node on a view that is no

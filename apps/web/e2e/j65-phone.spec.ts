@@ -29,6 +29,10 @@ test('J65 Every button of the top bar is on the screen, and the way back can be 
   }
   // Nothing of the page lies beyond its right edge.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
+  // The row of the views wraps rather than run off the screen: its buttons can all be pressed.
+  for (const button of [page.getByRole('button', { name: 'New view' }), page.getByRole('button', { name: 'New flow' }), page.getByRole('button', { name: /^Notation/ })]) {
+    expect(await editor.onScreen(button), String(button)).toBe(true)
+  }
 
   await editor.drillDown('Web Shop')
   await expect(editor.element('Shop API')).toBeVisible()

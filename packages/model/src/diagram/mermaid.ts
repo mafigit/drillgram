@@ -339,8 +339,9 @@ function parse(text: string): Diagram {
         ([, header]) => header === content,
       )
       if (!found) {
+        // The import reads the other Mermaid types before this one (pastedKind.ts): name them too.
         throw new DiagramFormatError(
-          `Expected a C4Context, C4Container, C4Component or C4Deployment header, got: ${content}`,
+          `A Mermaid diagram starts with its type, such as C4Container, flowchart TD, classDiagram, sequenceDiagram or stateDiagram-v2. This one starts with "${content}".`,
           line,
         )
       }

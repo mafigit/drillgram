@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 // The views of the box that is open (of the Overview, on the Overview): one tab each, the first
 // view first. A box can have several views, each with its own cards and layout: its structure,
 // how it is deployed, a flow through it. "+" adds one; a view that was added is renamed with a
-// double-click on its tab and deleted with the button in it. A flow (J13) is such a view that
+// double-click on its tab and deleted with the button in it, which asks first. A flow (J13) is such a view that
 // tells numbered steps: its tab has its sign, and "New flow" adds one. A UML sequence diagram
 // (J107) is one whose cards are lifelines with messages between them, its tab with its sign
 // ("New sequence diagram" stands with the controls of the view: NewSequenceDiagram.vue). A
@@ -58,6 +58,14 @@ function addFlow() {
   flowName.value = ''
 }
 
+// Deleting: the button asks first, in a small popover at the tab.
+const removing = ref<string>()
+
+function remove(viewId: string) {
+  removing.value = undefined
+  emit('remove', viewId)
+}
+
 // Renaming: in the tab itself. Enter or leaving the field saves, Escape does not.
 const renaming = ref<string>()
 const renamed = ref('')
@@ -81,7 +89,7 @@ function commitRenaming() {
 </script>
 
 <template>
-  <div class="flex items-center gap-1" data-tour="views">
+  <div class="flex flex-wrap items-center gap-1" data-tour="views">
     <!-- Nothing here changes its width with the view that is open: every added tab has its own
          delete button, so going from tab to tab moves no tab and no button. -->
     <div role="tablist" aria-label="Views" class="bg-muted/70 flex items-center gap-0.5 rounded-lg p-0.5">
@@ -134,16 +142,29 @@ function commitRenaming() {
               aria-hidden="true"
             />{{ view.name }}
           </RouterLink>
-          <button
+          <Popover
             v-if="changeable(view.id)"
-            type="button"
-            class="hover:bg-muted hover:text-foreground mr-1 grid size-5 place-items-center rounded opacity-60 hover:opacity-100"
-            :aria-label="`Delete the view ${view.name}`"
-            title="Delete this view"
-            @click="emit('remove', view.id)"
+            :open="removing === view.id"
+            @update:open="(open: boolean) => (removing = open ? view.id : undefined)"
           >
-            <XIcon class="size-3.5" aria-hidden="true" />
-          </button>
+            <PopoverTrigger as-child>
+              <button
+                type="button"
+                class="hover:bg-muted hover:text-foreground mr-1 grid size-5 place-items-center rounded opacity-60 hover:opacity-100"
+                :aria-label="`Delete the view ${view.name}`"
+                title="Delete this view"
+              >
+                <XIcon class="size-3.5" aria-hidden="true" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" class="w-64">
+              <p class="text-sm">Delete the view “{{ view.name }}”? Undo brings it back.</p>
+              <div class="mt-3 flex justify-end gap-2">
+                <Button v-focus variant="ghost" size="sm" @click="removing = undefined">Keep</Button>
+                <Button variant="destructive" size="sm" @click="remove(view.id)">Delete</Button>
+              </div>
+            </PopoverContent>
+          </Popover>
         </template>
       </div>
     </div>

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { EyeOffIcon, LightbulbIcon, TriangleAlertIcon } from '@lucide/vue'
+import { EyeOffIcon, LightbulbIcon, PencilIcon, TriangleAlertIcon } from '@lucide/vue'
 import type { Hint } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 
 // The hints of the workspace (J87): what breaks a rule of the notation its shapes come from, one
 // line each, with the reason. Soft: a hint refuses nothing. A press on one opens its view with its
-// card or line; "Ignore here" takes it away for that element, and each rule set the workspace
+// card or line; a card's pencil opens its form too, to put it right; "Ignore here" takes it away for that element, and each rule set the workspace
 // uses can be switched off and on. Both are changes of the workspace.
 defineProps<{
   hints: readonly Hint[]
@@ -14,7 +14,7 @@ defineProps<{
   /** Looked at, not changed (J66): nothing to ignore or switch. */
   locked: boolean
 }>()
-const emit = defineEmits<{ go: [hint: Hint]; ignore: [hint: Hint]; switch: [ruleSet: string, on: boolean] }>()
+const emit = defineEmits<{ go: [hint: Hint]; edit: [hint: Hint]; ignore: [hint: Hint]; switch: [ruleSet: string, on: boolean] }>()
 </script>
 
 <template>
@@ -53,6 +53,17 @@ const emit = defineEmits<{ go: [hint: Hint]; ignore: [hint: Hint]; switch: [rule
           <LightbulbIcon v-else class="hint-icon mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>{{ hint.message }}</span>
         </button>
+        <Button
+          v-if="!locked && hint.element.kind === 'object'"
+          variant="ghost"
+          size="icon-xs"
+          class="text-muted-foreground mt-0.5 shrink-0"
+          aria-label="Open its form"
+          title="Open its form, to put it right"
+          @click="emit('edit', hint)"
+        >
+          <PencilIcon aria-hidden="true" />
+        </Button>
         <Button
           v-if="!locked"
           variant="ghost"

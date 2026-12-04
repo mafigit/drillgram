@@ -19,8 +19,8 @@ export type ObjectNode = Node<
     opens: boolean
     /** Whether it has a System Context view to open, or can have one made (J95): a box on the Overview. */
     context?: boolean
-    /** Whether anything is inside it, in its frame: its magnifier is green then. */
-    hasParts: boolean
+    /** How many boxes are inside it, in its frame: its magnifier is green and marked then. */
+    parts: number
     /** Names of the icons on the card's corner, in their order. */
     icons: string[]
     /** The name of the card a sticky note is stuck on, which it goes along with. */

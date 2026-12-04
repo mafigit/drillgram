@@ -10,10 +10,12 @@ test('J35 The canvas lists its keyboard shortcuts, and A arranges the diagram', 
   // The legend opens from the panel at the bottom right and says what each key does.
   await editor.page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
   const legend = editor.page.getByRole('list', { name: 'Keyboard shortcuts' })
-  for (const what of ['Search', 'Arrange', 'Undo', 'Redo', 'Delete the selection', 'Add to the selection', 'Select with a frame', 'Quick menu']) {
+  for (const what of ['Search', 'Arrange', 'Undo', 'Redo', 'Delete the selection', 'Add to the selection', 'Select with a frame', 'Quick menu', 'Open the card with the focus', 'Up a level']) {
     await expect(legend.getByRole('listitem').filter({ hasText: what })).toHaveCount(1)
   }
   await expect(legend.getByRole('listitem').filter({ hasText: 'Arrange' })).toContainText('A')
+  await expect(legend.getByRole('listitem').filter({ hasText: 'Open the card with the focus' })).toContainText('Enter')
+  await expect(legend.getByRole('listitem').filter({ hasText: 'Up a level' })).toContainText('↑')
   await editor.page.keyboard.press('Escape')
   await expect(legend).toHaveCount(0)
 

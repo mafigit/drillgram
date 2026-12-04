@@ -32,11 +32,15 @@ test('J31 The timeline shows every change and leads back and forth', async ({ pa
   await page.mouse.up()
   await expect(editor.element('Billing')).toHaveCount(0)
   await expect(editor.changes).toHaveCount(3)
+  // Back in time, the history says what a new change would drop.
+  const drops = editor.history.getByText('A change now drops the 2 later changes.')
+  await expect(drops).toBeVisible()
 
   await editor.redo()
   await expect(editor.element('Billing')).toBeVisible()
   await editor.redo()
   await expect(editor.relationship('Pays')).toBeVisible()
+  await expect(drops).toHaveCount(0)
 
   // A new change after going back: the changes that were undone are dropped.
   await editor.holdTimelineAt(1)
@@ -47,6 +51,7 @@ test('J31 The timeline shows every change and leads back and forth', async ({ pa
     /Added software system "Warehouse"/,
   ])
   await expect(page.getByRole('button', { name: 'Redo' })).toBeDisabled()
+  await expect(editor.history.getByText(/A change now drops/)).toHaveCount(0)
 })
 
 test('J31 The change log survives a reload', async ({ page, editor }) => {

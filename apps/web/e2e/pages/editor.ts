@@ -1012,6 +1012,11 @@ export class DiagramEditor {
     await this.page.getByRole('button', { name: 'History' }).click()
   }
 
+  /** The history panel: the timeline, the change log and what a change would drop. */
+  get history(): Locator {
+    return this.page.getByRole('complementary', { name: 'History' })
+  }
+
   /** The entries of the change log, oldest first. */
   get changes(): Locator {
     return this.page.getByRole('list', { name: 'Change log' }).getByRole('listitem')
@@ -1095,7 +1100,7 @@ export class DiagramEditor {
 
   /** The magnifier on an element's card that opens it. */
   openButton(name: string): Locator {
-    return this.element(name).getByRole('button', { name: 'Open', exact: true })
+    return this.element(name).getByRole('button', { name: new RegExp(`^Open ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(,|$)`) })
   }
 
   /** Go back up by clicking a breadcrumb entry: "Overview", a system's name or "Containers". */

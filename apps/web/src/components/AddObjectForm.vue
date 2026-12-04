@@ -242,6 +242,38 @@ function add() {
       </select>
       <Input v-else v-model="code.construct" aria-label="What it is" placeholder="What it is, e.g. Zig struct" class="h-9 min-w-0 flex-1" />
     </div>
+    <select v-if="hasShape && !isNote && !uml.metaclass" v-model="details.shape" aria-label="Shape" class="form-select">
+      <option value="">Rectangle</option>
+      <optgroup label="Basic">
+        <option v-for="shape in BASIC_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
+      </optgroup>
+      <optgroup label="Flowchart">
+        <option v-for="shape in BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape) && !NETWORK_SHAPES.includes(shape))" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
+      </optgroup>
+      <optgroup label="Network">
+        <option v-for="shape in NETWORK_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
+      </optgroup>
+    </select>
+    <ColumnsField v-if="isTable" v-model="details.columns" @save="add()" />
+    <div v-if="hasTechnology" class="flex gap-1.5">
+      <Input
+        v-model="details.technology"
+        aria-label="Technology"
+        placeholder="Technology, e.g. Vue 3 or PostgreSQL"
+        class="h-9 grow"
+      />
+      <!-- C4's instance count of a deployment node: "1..10" is drawn "x1..10" (J84). -->
+      <Input
+        v-if="kind === 'deploymentNode'"
+        v-model="details.instances"
+        aria-label="Instances"
+        title="How many instances it runs, e.g. 1..10"
+        placeholder="x1..10"
+        maxlength="20"
+        class="h-9 w-24"
+      />
+    </div>
+    <!-- What it is in UML: under the technology, as most boxes are no UML element. -->
     <div v-if="!isNote" class="flex items-center gap-2">
       <select v-model="uml.metaclass" aria-label="UML" title="What it is in UML" class="form-select min-w-0 flex-1">
         <option value="">Not UML</option>
@@ -335,37 +367,6 @@ function add() {
         <input v-model="uml.required" aria-label="Required interfaces" placeholder="Required interfaces, e.g. IPayments" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
       </template>
     </template>
-    <select v-if="hasShape && !isNote && !uml.metaclass" v-model="details.shape" aria-label="Shape" class="form-select">
-      <option value="">Rectangle</option>
-      <optgroup label="Basic">
-        <option v-for="shape in BASIC_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
-      </optgroup>
-      <optgroup label="Flowchart">
-        <option v-for="shape in BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape) && !NETWORK_SHAPES.includes(shape))" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
-      </optgroup>
-      <optgroup label="Network">
-        <option v-for="shape in NETWORK_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
-      </optgroup>
-    </select>
-    <ColumnsField v-if="isTable" v-model="details.columns" @save="add()" />
-    <div v-if="hasTechnology" class="flex gap-1.5">
-      <Input
-        v-model="details.technology"
-        aria-label="Technology"
-        placeholder="Technology, e.g. Vue 3 or PostgreSQL"
-        class="h-9 grow"
-      />
-      <!-- C4's instance count of a deployment node: "1..10" is drawn "x1..10" (J84). -->
-      <Input
-        v-if="kind === 'deploymentNode'"
-        v-model="details.instances"
-        aria-label="Instances"
-        title="How many instances it runs, e.g. 1..10"
-        placeholder="x1..10"
-        maxlength="20"
-        class="h-9 w-24"
-      />
-    </div>
     <!-- Markdown; Enter makes a new line here, so Ctrl or Cmd with Enter saves. -->
     <p v-if="linked && details.description" data-testid="linked-description" class="text-muted-foreground max-h-32 overflow-y-auto rounded-md border px-2 py-1.5 text-sm whitespace-pre-wrap">{{ details.description }}</p>
     <MarkdownField

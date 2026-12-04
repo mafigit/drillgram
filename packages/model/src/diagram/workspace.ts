@@ -2720,6 +2720,8 @@ export function viewType(ws: Workspace, viewId: string): C4ViewType | undefined 
   if (view.name !== undefined) {
     const objects = new Map(ws.model.objects.map((o) => [o.id, o]))
     if (Object.keys(view.positions).some((id) => isDeploymentNode(objects.get(id)))) return 'Deployment'
+    // Or the nodes are frames around the cards (J52), as the examples draw them.
+    if (view.groups?.some((group) => group.type?.startsWith('Deployment Node'))) return 'Deployment'
   }
   if (view.scope === undefined) return 'System Landscape'
   switch (scope?.kind) {

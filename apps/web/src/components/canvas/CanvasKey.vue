@@ -4,7 +4,7 @@ import { Panel } from '@xyflow/vue'
 import { useNarrow } from '../../composables/useTouch'
 import { ChevronUpIcon, LightbulbIcon, ScrollTextIcon, TagsIcon, ZoomInIcon } from '@lucide/vue'
 import { FILL_COLOUR_HEX } from '@drillgram/model'
-import { KIND_ICON } from './kinds'
+import { KIND_ABOUT, KIND_ICON } from './kinds'
 import { LINE_DASHES } from './lineStyles'
 import { boxShape } from './shapes'
 import { activityKeyParts } from './activityNodes'
@@ -33,6 +33,9 @@ const props = defineProps<{
   /** Looked at, not changed (J66): a name in the note shows nothing again. */
   locked?: boolean
 }>()
+
+/** What C4 means by a kind, said before any words of the workspace's own (they replace it). */
+const builtIn = (entry: KeyEntry) => (entry.sign.type === 'kind' && entry.sign.kind !== 'box' ? KIND_ABOUT[entry.sign.kind] : undefined)
 
 const emit = defineEmits<{
   /** Say what an entry means; empty words take the meaning off. */
@@ -315,7 +318,7 @@ function cancel() {
               data-testid="key-words"
               :aria-label="`What ${entry.words} means`"
               class="hover:decoration-muted-foreground cursor-text text-left underline-offset-2 hover:underline hover:decoration-dotted"
-              :title="meanings[entry.id] ? `What ${entry.words} means: press to change it` : `Say what ${entry.words} means`"
+              :title="meanings[entry.id] ? `What ${entry.words} means: press to change it` : builtIn(entry) ? `${builtIn(entry)}. Press to say it in your words` : `Say what ${entry.words} means`"
               @click="start(entry)"
             >{{ entry.words }}</button>
             <span v-else data-testid="key-words">{{ entry.words }}</span>
@@ -326,7 +329,7 @@ function cancel() {
               type="text"
               maxlength="300"
               :aria-label="`Meaning of ${entry.words}`"
-              placeholder="What it means"
+              :placeholder="builtIn(entry) ?? 'What it means'"
               class="nodrag nopan border-input bg-background mt-1 w-full rounded-md border px-1.5 py-0.5 text-xs outline-none focus-visible:ring-1"
               @keydown.enter.prevent="save(entry)"
               @keydown.escape.prevent.stop="cancel"

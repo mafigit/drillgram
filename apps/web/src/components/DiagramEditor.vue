@@ -3036,7 +3036,8 @@ const notationHints = computed(() => {
 const hintCount = computed(() => {
   if (hintRuleSets.value.every((set) => !set.on)) return 'Hints off'
   const n = notationHints.value.length
-  return n === 0 ? 'No hints' : n === 1 ? '1 hint' : `${n} hints`
+  // "0 hints", not "No hints": that read as a setting, as "Hints off" is one.
+  return n === 1 ? '1 hint' : `${n} hints`
 })
 const showHints = ref(false)
 /** Open the hints, in the corner the history and the comments take; `open` false closes them. */
@@ -4986,6 +4987,8 @@ const activityKey = computed(() => {
         class="text-muted-foreground pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-3 text-sm"
       >
         <p v-if="flowView">No steps yet. Add the first in the list of steps: its cards come with it.</p>
+        <!-- Inside a box: what is missing is its parts. -->
+        <p v-else-if="framed && !locked">Nothing inside "{{ framed.about.name }}" yet. "Add shape" below gives it parts.</p>
         <p v-else>Nothing here yet. Add something from the bar below.</p>
         <Button
           v-if="workspace.model.objects.length === 0 && !locked"

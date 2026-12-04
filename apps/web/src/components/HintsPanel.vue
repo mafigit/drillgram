@@ -21,7 +21,7 @@ const emit = defineEmits<{ go: [hint: Hint]; edit: [hint: Hint]; ignore: [hint: 
   <aside aria-label="Hints" class="bg-popover/90 flex w-80 flex-col gap-2 rounded-2xl border p-3 text-sm shadow-lg backdrop-blur">
     <h3 class="flex items-baseline justify-between font-semibold">
       Hints
-      <span class="text-muted-foreground text-xs font-normal">{{ hints.length === 0 ? 'No hints' : hints.length === 1 ? '1 hint' : `${hints.length} hints` }}</span>
+      <span class="text-muted-foreground text-xs font-normal">{{ hints.length === 1 ? '1 hint' : `${hints.length} hints` }}</span>
     </h3>
     <!-- The workspace's settings: each rule set it uses, on or off. -->
     <div class="flex flex-wrap gap-x-4 gap-y-1">

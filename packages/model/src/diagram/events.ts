@@ -543,6 +543,8 @@ function described(before: Workspace, event: WorkspaceEvent): string {
   }
   switch (event.type) {
     case 'objectAdded':
+      // A sticky note (J69) is a box only to the model.
+      if (event.details?.shape === 'stickyNote' && event.details.uml === undefined) return `Added a sticky note "${event.name.trim()}"`
       return `Added ${KIND[event.kind]} "${event.name.trim()}"`
     case 'viewAdded':
       return `Added the ${event.interaction === undefined ? 'view' : (INTERACTION_DIAGRAM[event.notation ?? 'umlCommunication'] ?? 'view')} "${event.name.trim()}"`

@@ -43,7 +43,7 @@ true to the system as it changes.
 - Sharing a workspace under a link: others edit live and see each other's pointers (WebRTC).
 - Import from Mermaid, D2, Docker Compose and XMI; export to SVG, PNG, Mermaid, D2, PlantUML,
   XMI and a workspace file with its history.
-- A first-visit tour of about three minutes, on an example.
+- A first-visit tour of about four minutes, on an example.
 
 ## Capabilities and Constraints
 

@@ -18,6 +18,8 @@ test('J72 A file of an earlier build is not found, a page of the app is', async 
 test.describe('with the service worker', () => {
   // Service-worker inspection is reliable only in Chromium (spike #1).
   test.skip(({ browserName }) => browserName !== 'chromium', 'Service-worker tests run in Chromium only')
+  // About the service worker: it runs here (blocked in the other journeys, playwright.config.ts).
+  test.use({ serviceWorkers: 'allow' })
 
   test('J72 The app opens when the copy the browser keeps asks for files that are gone', async ({ page, editor, consoleErrors }) => {
     await editor.open()

@@ -46,6 +46,15 @@ test('J92 The key lists every colour, shape, icon and line on the diagram, and s
   await expect(editor.keyEntry('Relationship, orange').getByTestId('key-sign')).toHaveAttribute('data-colour', 'orange')
   await expect(editor.keyEntry('Container, Database shape').getByTestId('key-sign')).toHaveAttribute('data-shape', 'cylinder')
   await expect(editor.key).not.toContainText('Card, green')
+  // A kind in its colour, on the card and in the key alike: the glyph on a 14% tint, not grey.
+  const kindSign = editor.keyEntry('Container').getByTestId('key-sign')
+  const cardKind = editor.element('Orders DB').getByTestId('card-kind')
+  await expect(cardKind).toBeVisible()
+  const grey = await editor.element('Orders DB').getByTestId('card-type').evaluate((type) => getComputedStyle(type).color)
+  const hue = await kindSign.evaluate((sign) => getComputedStyle(sign).color)
+  expect(hue).not.toBe(grey)
+  await expect(cardKind).toHaveCSS('color', hue)
+  for (const chip of [kindSign, cardKind]) expect(await chip.evaluate((sign) => getComputedStyle(sign).backgroundColor)).toMatch(/\/ 0\.14\)$/)
   await expect(editor.key).not.toContainText('Box')
 
   // A press on an entry says what it means, for the whole workspace.

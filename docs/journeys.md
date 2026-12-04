@@ -801,15 +801,17 @@ Test: `apps/web/e2e/j22-focus-on-one-object.spec.ts`
 1. Open the app and add a person "Customer" and the software systems "Online Shop", "Mail Server"
    and "Billing".
 2. Connect "Customer" to "Online Shop" ("Buys in") and "Mail Server" to "Billing" ("Sends invoices
-   for").
+   for"). Add the software system "Archive", connected to nothing.
 3. Click "Online Shop".
-4. Click the empty canvas.
+4. Click the empty canvas, then "Archive".
 
 Expected: after the click on "Online Shop", it and "Customer" and the relationship between them
-stay clear; "Mail Server", "Billing" and their relationship fade. The relationship of the
+stay clear; "Mail Server", "Billing", "Archive" and the other relationship fade, to 0.55: stepped
+back, still readable. The relationship of the
 selected card shows which way it runs: dashes flow along it from "Customer" to "Online Shop",
 also with "Customer" selected (with reduced motion they stand still). After the click on the
-canvas everything is clear again and nothing flows.
+canvas everything is clear again and nothing flows. "Archive" is connected to nothing, so with it
+selected nothing fades.
 
 ## J23 Cards snap to a free place
 
@@ -1472,13 +1474,16 @@ Test: `apps/web/e2e/j54-themes.spec.ts`
 1. Open the app, add a box and press "Theme" in the top bar.
 2. Choose "Solarized Dark", reload the page.
 3. Choose "Solarized Light", "Catppuccin Mocha", "Catppuccin Latte", then "Dark", then "Light".
+4. In each of the six themes, measure the muted text against the grounds it stands on.
 
 Expected: the menu lists Light, Dark, Solarized Light, Solarized Dark, Catppuccin Latte and
 Catppuccin Mocha, each with a swatch, the one in use ticked. A theme applies at once, to the top
 bar, the canvas and the cards (Solarized Dark: base03 under the app, cards on base02; Solarized
 Light: base3; Catppuccin Mocha: base under the app, cards on surface0; Catppuccin Latte: base),
 and is kept over a reload. Solarized Dark and Catppuccin Mocha are dark themes for everything
-that follows the dark theme.
+that follows the dark theme. In every theme the muted text (descriptions, kinds, hints, the
+search's key) keeps 4.5:1 on the page, a card, the muted ground of an external card, a popover
+and the canvas (WCAG 2.2 AA).
 
 ## J55 A connection with a colour
 
@@ -2558,7 +2563,8 @@ Test: `apps/web/e2e/j92-key-explains-everything.spec.ts`
 
 Expected: C4 asks for a key that explains every colour, shape, icon, border and line ("every
 visual variation is a claim"). The key lists each of these that is on the diagram, once, drawn as
-it looks: the kinds; each shape a kind is drawn in ("Container, Database shape", its outline);
+it looks: the kinds, each as the card's chip shows it (the kind's glyph in its colour on a 14%
+tint of it, the same on the card before its type); each shape a kind is drawn in ("Container, Database shape", its outline);
 each icon by its name ("PostgreSQL", the icon itself); each colour of a card ("Card, blue",
 filled with it); each colour and style of a line ("Relationship, orange", "Relationship,
 dashed"); a line one level up that stands for its parts' connections ("Relationship of their

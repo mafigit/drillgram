@@ -177,9 +177,11 @@ test('J2 Two cards are connected without a drag: "Connect to…" in a card\'s ac
   await expect(picker.getByRole('option', { name: /Customer/ })).toHaveCount(0)
   await page.keyboard.type('Online')
   await page.keyboard.press('Enter')
-  // The line is drawn and its label asked for, as after a drag.
-  await expect(page.getByRole('textbox', { name: 'Relationship label' })).toBeFocused()
+  // The line is drawn and its label asked for, as after a drag: typed at once, nothing is lost
+  // to the closing picker.
   await page.keyboard.type('Places orders in')
+  await expect(page.getByRole('textbox', { name: 'Relationship label' })).toHaveValue('Places orders in')
+  await expect(page.getByRole('textbox', { name: 'Relationship label' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(editor.relationship('Places orders in')).toHaveCount(1)
 })

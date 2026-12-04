@@ -204,7 +204,7 @@ test('J19 Two browsers that find no direct way work together through the site, w
   await editor.fileMenu(['Share'])
   await editor.shareDialog.getByRole('button', { name: 'Stop sharing' }).click()
   await expect(ben.page.getByRole('heading', { name: 'This session is over' })).toBeVisible()
-  await expect(ben.page.getByRole('status')).toContainText('stopped sharing')
+  await expect(ben.page.getByRole('status').filter({ hasText: 'stopped sharing' })).toBeVisible()
   expect(consoleErrors).toEqual([])
 })
 

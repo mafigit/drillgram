@@ -100,9 +100,16 @@ test('J87 A hint on a line opens the line, and one ignored here stays ignored af
   await editor.openHints()
   await expect(editor.hints).toHaveText([NO_LABEL, NO_PROTOCOL])
 
+  // Its pencil opens the line's form, as a card's hint opens the card's.
+  await editor.editHint(NO_LABEL)
+  const label = page.getByRole('textbox', { name: 'Relationship label' })
+  await expect(label).toBeFocused()
+  await label.press('Escape')
+  await expect(label).toHaveCount(0)
+  if ((await editor.hintsPanel.count()) === 0) await editor.openHints()
+
   // The hint opens the line's label to be typed.
   await editor.goToHint(NO_LABEL)
-  const label = page.getByRole('textbox', { name: 'Relationship label' })
   await expect(label).toBeVisible()
   await label.fill('Calls')
   await label.press('Enter')

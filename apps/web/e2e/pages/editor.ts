@@ -154,6 +154,28 @@ export class DiagramEditor {
     return this.canvas.getByRole('group', { name, exact: true })
   }
 
+  /**
+   * A line as the keyboard reaches it, by its accessible name: its ends and its label, "Online
+   * Shop to Billing: Pays".
+   */
+  line(name: string): Locator {
+    return this.canvas.getByRole('button', { name, exact: true })
+  }
+
+  /** What the editor last said to a screen reader of where it is (a polite live region): "Opened Online Shop, 1 part". */
+  get announcement(): Locator {
+    return this.page.getByRole('status', { name: 'Where you are' })
+  }
+
+  /** Press Tab (Shift+Tab with `back`) until the thing given has the focus: the keyboard reaches it. */
+  async tabTo(target: Locator, { back = false, presses = 30 } = {}): Promise<void> {
+    for (let press = 0; press < presses; press++) {
+      if ((await target.count()) === 1 && (await target.evaluate((el) => el === document.activeElement))) return
+      await this.page.keyboard.press(back ? 'Shift+Tab' : 'Tab')
+    }
+    await expect(target, `Not reached in ${presses} presses of Tab`).toBeFocused()
+  }
+
   /** A relationship on the canvas, by its label. */
   relationship(label: string): Locator {
     return this.canvas.getByTestId('relationship').filter({ hasText: label })
@@ -1094,6 +1116,11 @@ export class DiagramEditor {
   /** Press a hint in the panel: its view opens with its card or line. */
   async goToHint(text: string): Promise<void> {
     await this.hints.filter({ hasText: text }).getByRole('button', { name: text }).click()
+  }
+
+  /** Press a hint's pencil ("Open its form"): its card's form, or its line's. */
+  async editHint(text: string): Promise<void> {
+    await this.hints.filter({ hasText: text }).getByRole('button', { name: 'Open its form' }).click()
   }
 
   /** Ignore a hint where it is ("Ignore here"). */

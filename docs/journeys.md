@@ -67,7 +67,8 @@ it or right of it, and past the cards at its ends: it covers neither the line no
 right, after a divider, "Delete" in the destructive red. Where that would reach the zoom buttons (a tablet) the toolbar moves left to keep clear of
 them. In step 9 the line is drawn without a drag: "Connect to…" lists the other cards of the
 view, found by typing, the cursor in its field; the one picked is connected as a drawn line is,
-and the label is asked for at once. In step 10 a card's handle to connect is not shown at rest:
+and the label is asked for at once: what is typed right after Enter goes into it, not back to
+the button the picker came from. In step 10 a card's handle to connect is not shown at rest:
 it shows on the card under the pointer, on the selected card and, while a line is drawn, on
 every card. A touch screen has no pointer that hovers: there the handle is always shown.
 In step 11 the form shows the label, the technology,
@@ -93,6 +94,8 @@ diagram types.
    "Checklist".
 4. Go back to "Online Shop" with the breadcrumb, then to "Overview".
 5. Give "Online Shop" the keyboard's focus, press Enter, then Alt+↑.
+6. In a fresh app add the described software systems "Online Shop" and "Billing", give "Online
+   Shop" the focus and press Tab.
 
 Expected: opening a box leads straight to the diagram inside it, titled with the box's name; the
 box is the frame there, not a card. Any kind goes inside any kind, as deep as wanted. A person
@@ -107,6 +110,11 @@ parts." Every box opens fitted, an empty one with the boxes around it too (the e
 at its foot, so not by colour alone: the key has "Has parts" then. It is named "Open Online
 Shop", "Open Online Shop, 1 part" once something is inside. The card with the keyboard's focus
 has a ring in the page's ink, 2 px of the screen at any zoom; Enter opens it, Alt+↑ goes up a level.
+Opened, the keyboard's focus is on the box's first part, or on its frame while it is empty; back
+up, on the box it came out of, whether by Alt+↑ or the breadcrumb (WCAG 2.4.3). A screen reader
+hears where it is: "Opened Online Shop, 1 part", "Opened Online Shop, nothing inside yet", "Back
+on Overview". A card is one stop of Tab: its magnifier is none (Enter opens the card), so Tab
+goes from "Online Shop" to "Billing".
 
 ## J4 Edit safely
 
@@ -1092,7 +1100,8 @@ Test: `apps/web/e2e/j35-keyboard-shortcuts.spec.ts`
 
 Expected: in step 2 a legend lists what the keys do: Arrange (A), Undo, Redo, Delete the
 selection, Add to the selection, Select with a frame, Quick menu, Open the card with the focus
-(Enter), Up a level (Alt ↑). Escape closes it. In step 3
+(Enter), Up a level (Alt ↑), Edit the line with the focus (Enter), Delete the line with the focus
+(Delete). Escape closes it. In step 3
 the diagram is arranged, as by the Arrange button (busy, then at rest). In step 4 the letters
 go into the name and nothing is arranged.
 
@@ -1131,11 +1140,15 @@ Test: `apps/web/e2e/j37-edit-what-is-there.spec.ts`
 4. Double-click the connector's label "Pays", type "Charges" and the technology "HTTPS", press
    Enter.
 5. Double-click the label again and press "Delete relationship". Undo.
+6. From the keyboard: Shift+Tab from "Web Shop" to the line, Enter, Escape, Delete. Undo.
 
 Expected: the form of step 2 opens at the card with what the card says now, and saving is one
 change: the card shows the new name, the description and "External"; undo brings the old card
 back whole. After step 4 the connector says "Charges [HTTPS]". Step 5 deletes the connector and
-leaves both cards; undo brings it back. A connector that stands for connections inside its
+leaves both cards; undo brings it back. In step 6 the keyboard reaches every line, just before
+the cards, named by its ends and its label ("Web Shop to Billing: Charges [HTTPS]") and ringed
+while it has the focus (WCAG 2.1.1); Enter opens its form as the double-click does, Escape gives
+the focus back to the line, and Delete deletes it, as "Delete relationship" does. A connector that stands for connections inside its
 cards (a thick one) is changed on the diagram those are on.
 
 ## J38 How a card is laid out
@@ -1212,7 +1225,7 @@ Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
 
 Expected: the start diagram is titled "Overview". A few libraries are on tabs: "Basic" and "C4",
 the one of the view's notation (J89), the one open and the three picked from last; "More
-libraries" shows them all: "Basic", "Flowchart", "C4", "Code" (J46), the UML ones, "Network"
+libraries" (`aria-expanded`) shows them all, and pressed again takes them away: "Basic", "Flowchart", "C4", "Code" (J46), the UML ones, "Network"
 (J75) and a library per cloud (J76). After "Kubernetes" was picked the tabs are "Basic", "C4"
 and "Kubernetes". C4 offers
 "Add Person", "Add Software System", "Add Container", "Add Component", "Add Infrastructure
@@ -2388,8 +2401,8 @@ Test: `apps/web/e2e/j87-notation-hints.spec.ts`
 3. Press Escape, open the hints again and press the hint's pencil ("Open its form"). Give "API"
    the technology "Go" in the form.
 4. In another workspace: "Shop" with the containers "Web" and "API" (described, with their
-   technology), connected without a label. Open the hints, press the hint about the label and
-   type "Calls". Press "Ignore here" on the hint about the technology, reload, then undo.
+   technology), connected without a label. Open the hints, press the pencil of the hint about
+   the label, then Escape; press the hint about the label and type "Calls". Press "Ignore here" on the hint about the technology, reload, then undo.
 5. In another: the plain boxes "Web" and "API", connected without a label; then the container
    "Queue", with nothing said. Open the hints, switch "C4 rules" off, reload, and on again.
 6. In another: the UML classes "Party" and "Customer", "Customer" a generalization of "Party".
@@ -2424,8 +2437,8 @@ the count in the header ("1 hint", "3 hints", "0 hints", "Hints off": "No hints"
 the marker and the number, with the controls of the view: the header has no room there). The count opens
 the panel "Hints": one line per hint saying what is wrong and why ("Container 'API' has no
 technology: C4 asks for one on every container"); pressing it opens the view and selects the
-card, or opens the line's label to be typed. A card's hint has a pencil too, "Open its form"
-(not when locked): its view opens with the card and its form beside it. Escape closes the
+card, or opens the line's label to be typed. Each hint has a pencil too, "Open its form"
+(not when locked): its view opens with the card and its form beside it, or with the line's form. Escape closes the
 panel, as it closes every panel of the top right corner. The technology clears the hint at once, in the
 marker, the count and the list. C4's rules (docs/agents/c4.md): a relationship without a label;
 one between containers without a technology; a container or component without a technology;

@@ -12,8 +12,18 @@ test('J41 "Add shape" offers each library on a tab; C4 is one of them', async ({
   const tabs = editor.page.getByRole('tablist', { name: 'Shape libraries' }).getByRole('tab')
   await editor.page.getByRole('button', { name: 'Add shape' }).click()
   await expect(tabs).toHaveText(['Basic', 'C4'])
-  await editor.page.getByRole('button', { name: 'More libraries' }).click()
-  await expect(tabs).toHaveText(['Basic', 'Flowchart', 'C4', 'Code', 'UML', 'UML state', 'UML activity', 'UML component', 'UML deployment', 'UML profile', 'UML interaction overview', 'Network', 'AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare'])
+  // "More libraries" says whether it shows them all, and takes them away again.
+  const more = editor.page.getByRole('button', { name: 'More libraries' })
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  await more.click()
+  const ALL = ['Basic', 'Flowchart', 'C4', 'Code', 'UML', 'UML state', 'UML activity', 'UML component', 'UML deployment', 'UML profile', 'UML interaction overview', 'Network', 'AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare']
+  await expect(tabs).toHaveText(ALL)
+  await expect(more).toHaveAttribute('aria-expanded', 'true')
+  await more.click()
+  await expect(tabs).toHaveText(['Basic', 'C4'])
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  await more.click()
+  await expect(tabs).toHaveText(ALL)
   await editor.page.getByRole('tab', { name: 'Kubernetes' }).click()
   await editor.page.keyboard.press('Escape')
   await editor.page.getByRole('button', { name: 'Add shape' }).click()
@@ -66,7 +76,7 @@ test('J41 The shapes of every library are found by a search', async ({ editor, p
 
   // Nothing found is said; the search emptied, the libraries are back.
   await search.fill('unicorn')
-  await expect(page.getByRole('status')).toHaveText('No shape found.')
+  await expect(page.getByRole('status').filter({ hasText: 'No shape' })).toHaveText('No shape found.')
   await search.fill('')
   await expect(page.getByRole('tablist', { name: 'Shape libraries' }).getByRole('tab')).toHaveText(['Basic', 'C4'])
 

@@ -19,6 +19,9 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await expect(editor.element('Online Shop')).toHaveCount(0)
   // Empty, it says what is missing and how to give it parts.
   await expect(editor.page.getByText('Nothing inside "Online Shop" yet. "Add shape" below gives it parts.')).toBeVisible()
+  // The keyboard goes on from the frame, and a screen reader hears where it is (WCAG 2.4.3).
+  await expect(editor.boundary).toBeFocused()
+  await expect(editor.announcement).toHaveText('Opened Online Shop, nothing inside yet')
   await editor.addElement('Container', 'Web App')
 
   // Any kind inside any kind, as deep as wanted: a person and a plain box in the container, a box
@@ -41,6 +44,9 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await editor.backTo('Online Shop')
   await expect(editor.title).toHaveText('Online Shop')
   await expect(editor.element('Web App')).toBeVisible()
+  // Back up, the keyboard is on the box it came out of.
+  await expect(editor.element('Web App')).toBeFocused()
+  await expect(editor.announcement).toHaveText('Back on Online Shop')
   await expect(editor.element('Runbook')).toHaveCount(0)
 
   await editor.backTo('Overview')
@@ -54,7 +60,9 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await expect(editor.canvas.getByTestId('key-parts')).toHaveText('Has parts')
 
   // From the keyboard: the card with the focus shows it, Enter opens it and Alt+↑ goes back up.
-  // Tab to its magnifier and back: focus that came by the keyboard, in every browser.
+  // A card is one stop of Tab: its magnifier is not one, Enter opens the card.
+  await expect(editor.openButton('Online Shop')).toHaveAttribute('tabindex', '-1')
+  // Tab away and back: focus that came by the keyboard, in every browser.
   await editor.element('Online Shop').focus()
   await editor.page.keyboard.press('Tab')
   await editor.page.keyboard.press('Shift+Tab')
@@ -73,8 +81,24 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   expect(ring.onScreen).toBeCloseTo(2, 0)
   await editor.page.keyboard.press('Enter')
   await expect(editor.title).toHaveText('Online Shop')
+  // Opened: the keyboard is on its first part, and the level is said.
+  await expect(editor.element('Web App')).toBeFocused()
+  await expect(editor.announcement).toHaveText('Opened Online Shop, 1 part')
   await editor.page.keyboard.press('Alt+ArrowUp')
   await expect(editor.title).toHaveText('Overview')
+  await expect(editor.element('Online Shop')).toBeFocused()
+  await expect(editor.announcement).toHaveText('Back on Overview')
+})
+
+test('J3 Each card is one stop of Tab', async ({ editor }) => {
+  await editor.open()
+  // Described: a card with a hint (J87) has its marker as a stop of its own.
+  await editor.addElement('Software System', 'Online Shop', { description: 'Sells books' })
+  await editor.addElement('Software System', 'Billing', { description: 'Sends invoices' })
+  await editor.clickCanvas()
+  await editor.element('Online Shop').focus()
+  await editor.page.keyboard.press('Tab')
+  await expect(editor.element('Billing')).toBeFocused()
 })
 
 test('J3 A box with nothing inside opens fitted, its frame out of the corner and clear of the title', async ({ editor, page }) => {

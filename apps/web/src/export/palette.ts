@@ -10,7 +10,7 @@ export const LIGHT = {
   'card-foreground': 'oklch(0.145 0 0)',
   popover: 'oklch(1 0 0)',
   muted: 'oklch(0.97 0 0)',
-  'muted-foreground': 'oklch(0.556 0 0)',
+  'muted-foreground': 'oklch(0.53 0 0)',
   border: 'oklch(0.922 0 0)',
   destructive: 'oklch(0.577 0.245 27.325)',
   'kind-box': 'oklch(0.556 0 0)',

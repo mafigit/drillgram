@@ -43,11 +43,17 @@ The app opens on the Overview: the boxes that stand inside no other box.
 5. Reload the page.
 6. In a fresh app: pick a container, type "Node.js" as its technology, leave the title empty and
    press Add. Then type "Shop API" and press Enter.
+7. In a fresh app: add "Customer" and "Online Shop" and draw a line from one to the other.
+8. In a fresh app: add "Online Shop", click the empty canvas, then click "Online Shop".
 
 Expected: both elements and the labelled relationship are still there. In step 6 the form stays
 open with the technology kept, the title field is marked and says "Give it a name.", and the
 cursor is in it; with the title typed the mark goes, and Enter adds "Shop API", which then has
-the keyboard's focus.
+the keyboard's focus. In step 7 the form for the new line's label stands beside the line, under
+it or right of it, and past the cards at its ends: it covers neither the line nor a card. In step
+8, on a desktop, the toolbar's buttons stay where they were; "Group" and "Delete" come on its
+right. Where that would reach the zoom buttons (a tablet) the toolbar moves left to keep clear of
+them.
 
 ## J3 Open a box and go back
 
@@ -69,9 +75,8 @@ each of them free to be pressed: no button of the top bar lies on it, on a table
 "Web App" is on the diagram inside "Online Shop" only; "Online Shop" is a card on the Overview.
 A box's magnifier is grey while nothing is inside it and green once something is, with a dot
 at its foot, so not by colour alone: the key has "Has parts" then. It is named "Open Online
-Shop", "Open Online Shop, 1 part" once something is inside, and stays at least 24 px on the
-screen as the diagram is zoomed out, down to 0.4. The card with the keyboard's focus has a
-ring; Enter opens it, Alt+↑ goes up a level.
+Shop", "Open Online Shop, 1 part" once something is inside. The card with the keyboard's focus
+has a ring; Enter opens it, Alt+↑ goes up a level.
 
 ## J4 Edit safely
 
@@ -487,8 +492,16 @@ Test: `apps/web/e2e/j9-pan-and-zoom.spec.ts`
 3. Pan by dragging the empty canvas.
 4. Choose "Fit to screen".
 
+5. Zoom out three steps, then in again.
+6. In a fresh app: load the example; then "Fit to screen".
+
 Expected: zooming makes the element larger, panning moves it, and after "Fit to screen" the whole
-element is inside the canvas.
+element is inside the canvas. Zoomed out below 0.7 a card says its name alone, larger (its
+description and kind would be a few pixels high); a sticky note keeps its words, and the
+selected card all of it, to be worked on. In step 6 no
+card lies under the key or the title, as the diagram opens and after the fit: the fit keeps
+beside the key or above it, whichever shows the diagram larger. The title has a faint ground of
+the canvas, so a card panned under it does not print through.
 
 ## J10 Reuse an object on a second diagram
 
@@ -801,15 +814,17 @@ Test: `apps/web/e2e/j22-focus-on-one-object.spec.ts`
 1. Open the app and add a person "Customer" and the software systems "Online Shop", "Mail Server"
    and "Billing".
 2. Connect "Customer" to "Online Shop" ("Buys in") and "Mail Server" to "Billing" ("Sends invoices
-   for").
+   for"). Add the software system "Archive", connected to nothing.
 3. Click "Online Shop".
-4. Click the empty canvas.
+4. Click the empty canvas, then "Archive".
 
 Expected: after the click on "Online Shop", it and "Customer" and the relationship between them
-stay clear; "Mail Server", "Billing" and their relationship fade. The relationship of the
+stay clear; "Mail Server", "Billing", "Archive" and the other relationship fade, to 0.55: stepped
+back, still readable. The relationship of the
 selected card shows which way it runs: dashes flow along it from "Customer" to "Online Shop",
 also with "Customer" selected (with reduced motion they stand still). After the click on the
-canvas everything is clear again and nothing flows.
+canvas everything is clear again and nothing flows. "Archive" is connected to nothing, so with it
+selected nothing fades.
 
 ## J23 Cards snap to a free place
 
@@ -1472,13 +1487,16 @@ Test: `apps/web/e2e/j54-themes.spec.ts`
 1. Open the app, add a box and press "Theme" in the top bar.
 2. Choose "Solarized Dark", reload the page.
 3. Choose "Solarized Light", "Catppuccin Mocha", "Catppuccin Latte", then "Dark", then "Light".
+4. In each of the six themes, measure the muted text against the grounds it stands on.
 
 Expected: the menu lists Light, Dark, Solarized Light, Solarized Dark, Catppuccin Latte and
 Catppuccin Mocha, each with a swatch, the one in use ticked. A theme applies at once, to the top
 bar, the canvas and the cards (Solarized Dark: base03 under the app, cards on base02; Solarized
 Light: base3; Catppuccin Mocha: base under the app, cards on surface0; Catppuccin Latte: base),
 and is kept over a reload. Solarized Dark and Catppuccin Mocha are dark themes for everything
-that follows the dark theme.
+that follows the dark theme. In every theme the muted text (descriptions, kinds, hints, the
+search's key) keeps 4.5:1 on the page, a card, the muted ground of an external card, a popover
+and the canvas (WCAG 2.2 AA).
 
 ## J55 A connection with a colour
 
@@ -1765,7 +1783,9 @@ wider than the screen. The row of the views wraps rather than run off the screen
 buttons, the matrix, tags, graph, tree and decisions beside them, and the key stand above the
 toolbar of the canvas, not under it; the key folds into
 its name. The card follows the finger and lands where it was let go, on the grid. After a
-reload the diagram is in sight, whole, not the empty corner of it; a card that is added comes
+reload the diagram is in sight, whole, not the empty corner of it; "Fit to screen" says "The whole
+diagram does not fit this screen: drag to see the rest." where the smallest zoom cannot show it
+all, until the view is zoomed or panned; a card that is added comes
 into sight even where the whole diagram cannot be shown. The form for the label of a
 connection is as big as any form and on the screen, however small the diagram is shown. The
 list of shapes stays clear of the edges of the screen, its search waits for a tap (the
@@ -2558,7 +2578,8 @@ Test: `apps/web/e2e/j92-key-explains-everything.spec.ts`
 
 Expected: C4 asks for a key that explains every colour, shape, icon, border and line ("every
 visual variation is a claim"). The key lists each of these that is on the diagram, once, drawn as
-it looks: the kinds; each shape a kind is drawn in ("Container, Database shape", its outline);
+it looks: the kinds, each as the card's chip shows it (the kind's glyph in its colour on a 14%
+tint of it, the same on the card before its type); each shape a kind is drawn in ("Container, Database shape", its outline);
 each icon by its name ("PostgreSQL", the icon itself); each colour of a card ("Card, blue",
 filled with it); each colour and style of a line ("Relationship, orange", "Relationship,
 dashed"); a line one level up that stands for its parts' connections ("Relationship of their

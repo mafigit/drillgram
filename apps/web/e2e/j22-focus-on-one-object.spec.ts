@@ -9,9 +9,10 @@ test('J22 Clicking an object fades everything it is not directly connected to, i
   await editor.addElement('Software System', 'Billing')
   await editor.connect('Customer', 'Online Shop', 'Buys in')
   await editor.connect('Mail Server', 'Billing', 'Sends invoices for')
+  await editor.addElement('Software System', 'Archive')
 
   const clear = ['Customer', 'Online Shop']
-  const faded = ['Mail Server', 'Billing']
+  const faded = ['Mail Server', 'Billing', 'Archive']
   const expectAllClear = async () => {
     for (const name of [...clear, ...faded]) await expect(editor.element(name)).toHaveCSS('opacity', '1')
     await expect(editor.relationship('Buys in')).toHaveCSS('opacity', '1')
@@ -22,7 +23,8 @@ test('J22 Clicking an object fades everything it is not directly connected to, i
 
   await editor.element('Online Shop').click()
   for (const name of clear) await expect(editor.element(name)).toHaveCSS('opacity', '1')
-  for (const name of faded) await expect(editor.element(name)).not.toHaveCSS('opacity', '1')
+  // Stepped back, still readable.
+  for (const name of faded) await expect(editor.element(name)).toHaveCSS('opacity', '0.55')
   await expect(editor.relationship('Buys in')).toHaveCSS('opacity', '1')
   await expect(editor.relationship('Sends invoices for')).not.toHaveCSS('opacity', '1')
 
@@ -41,4 +43,8 @@ test('J22 Clicking an object fades everything it is not directly connected to, i
   await editor.clickCanvas()
   await expectAllClear()
   await expect(editor.canvas.getByTestId('connection-flow')).toHaveCount(0)
+
+  // A card connected to nothing has nothing to bring forward: nothing fades.
+  await editor.element('Archive').click()
+  await expectAllClear()
 })

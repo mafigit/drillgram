@@ -100,7 +100,7 @@ function cancel() {
   <!-- Bottom left: new cards start top left and grow to the right, so this corner stays free longest. -->
   <!-- Above the toolbar of the canvas below the xl width: it takes the whole width on a phone, and
        on a tablet it reaches under the key, which lists every colour, shape and line (J92). -->
-  <Panel v-if="entries.length > 0 || (leftOff?.length ?? 0) > 0" position="bottom-left" class="mb-6! flex flex-col items-start gap-2 max-xl:mb-20!">
+  <Panel v-if="entries.length > 0 || (leftOff?.length ?? 0) > 0" data-canvas-key position="bottom-left" class="mb-6! flex flex-col items-start gap-2 max-xl:mb-20!">
     <!-- Not shown for brevity (J94): what the view leaves off, as the C4 book asks a diagram to say.
          A name pressed shows it again. -->
     <div
@@ -156,14 +156,14 @@ function cancel() {
       </p>
       <ul v-if="!narrow || unfolded" aria-label="Key" class="flex flex-col gap-1.5">
         <li v-for="entry in entries" :key="entry.id" class="flex items-start gap-2">
-          <!-- The sign, drawn as the diagram draws the thing. No colours for kinds: a card says its kind in words. -->
+          <!-- The sign, drawn as the diagram draws the thing: a kind as the card's chip, its glyph on a tint of its colour. -->
           <span
             data-testid="key-sign"
             class="grid h-5 w-5 shrink-0 place-items-center"
             :data-colour="entry.sign.type === 'line' && entry.sign.colour !== 'destructive' ? entry.sign.colour : undefined"
             :data-shape="entry.sign.type === 'shape' ? entry.sign.shape : undefined"
             :class="{
-              'bg-muted text-muted-foreground rounded-md': entry.sign.type === 'kind',
+              'kind-chip rounded-md': entry.sign.type === 'kind',
               'bg-muted rounded-md border': entry.sign.type === 'external',
               'enclosing rounded-md border-2 border-dashed': entry.sign.type === 'enclosing',
               'card-group rounded-md border border-dashed': entry.sign.type === 'group',
@@ -188,7 +188,9 @@ function cancel() {
                       ? { backgroundColor: FILL_COLOUR_HEX.yellow }
                       : entry.sign.type === 'line' && entry.sign.colour && entry.sign.colour !== 'destructive'
                         ? { color: `var(--line-${entry.sign.colour})` }
-                        : undefined
+                        : entry.sign.type === 'kind'
+                          ? { '--kind': `var(--kind-${entry.sign.kind})` }
+                          : undefined
             "
           >
             <component :is="KIND_ICON[entry.sign.kind]" v-if="entry.sign.type === 'kind'" class="size-3" aria-hidden="true" />

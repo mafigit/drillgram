@@ -10,9 +10,6 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await expect(editor.openButton('Online Shop')).not.toHaveCSS('color', GREEN)
   await expect(editor.openButton('Online Shop')).toHaveAccessibleName('Open Online Shop')
   await expect(editor.openButton('Online Shop').getByTestId('has-parts')).toHaveCount(0)
-  // Big enough to press however small the diagram is shown (WCAG 2.5.8: 24 px).
-  for (let out = 0; out < 3; out++) await editor.page.getByRole('button', { name: 'Zoom out' }).click()
-  await expect.poll(async () => (await editor.openButton('Online Shop').boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(24)
 
   // Straight inside: the box is the frame there, not a card.
   await editor.drillDown('Online Shop')

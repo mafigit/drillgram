@@ -34,7 +34,14 @@ export type FitPadding = { top: number; bottom: number; left: number; right: num
 export function fitPadding(
   cards: readonly Box[],
   canvas: { width: number; height: number },
-  room: { framed?: boolean; corner?: { width: number; height: number }; minZoom?: number; maxZoom?: number },
+  room: {
+    framed?: boolean
+    corner?: { width: number; height: number }
+    /** The key, bottom left: its width from the left edge, its height from the bottom one. */
+    key?: { width: number; height: number }
+    minZoom?: number
+    maxZoom?: number
+  },
 ): FitPadding {
   const side = AIR + (room.framed ? FRAME.side : 0)
   const padding = {
@@ -43,9 +50,7 @@ export function fitPadding(
     left: side,
     right: side,
   }
-  const corner = room.corner
-  if (!corner || cards.length === 0 || padding.top >= corner.height) return padding
-
+  if (cards.length === 0) return padding
   const left = Math.min(...cards.map((card) => card.x))
   const top = Math.min(...cards.map((card) => card.y))
   const bounds = {
@@ -54,12 +59,34 @@ export function fitPadding(
     width: Math.max(...cards.map((card) => card.x + card.width)) - left,
     height: Math.max(...cards.map((card) => card.y + card.height)) - top,
   }
-  const view = getViewportForBounds(bounds, canvas.width, canvas.height, room.minZoom ?? 0.2, room.maxZoom ?? 1, padding)
-  const under = cards.some(
-    (card) => (card.x + card.width) * view.zoom + view.x > canvas.width - corner.width && card.y * view.zoom + view.y < corner.height,
-  )
-  if (!under) return padding
-  // Below a corner that is wider than tall (the minimap); beside one that is taller (the steps of
-  // a flow, J13), which would leave little room under it; with the room a frame takes beside its cards.
-  return corner.height <= corner.width ? { ...padding, top: corner.height } : { ...padding, right: corner.width + padding.right - AIR }
+  const viewWith = (around: FitPadding) => getViewportForBounds(bounds, canvas.width, canvas.height, room.minZoom ?? 0.2, room.maxZoom ?? 1, around)
+  const onScreen = (card: Box, view: { x: number; y: number; zoom: number }) => ({
+    left: card.x * view.zoom + view.x,
+    right: (card.x + card.width) * view.zoom + view.x,
+    top: card.y * view.zoom + view.y,
+    bottom: (card.y + card.height) * view.zoom + view.y,
+  })
+  const clearOfCorner = (around: FitPadding): FitPadding => {
+    const corner = room.corner
+    if (!corner || around.top >= corner.height) return around
+    const view = viewWith(around)
+    const under = cards.some((card) => onScreen(card, view).right > canvas.width - corner.width && onScreen(card, view).top < corner.height)
+    if (!under) return around
+    // Below a corner that is wider than tall (the minimap); beside one that is taller (the steps of
+    // a flow, J13), which would leave little room under it; with the room a frame takes beside its cards.
+    return corner.height <= corner.width ? { ...around, top: corner.height } : { ...around, right: corner.width + around.right - AIR }
+  }
+  const fitted = clearOfCorner(padding)
+  const key = room.key
+  // On a phone the key stands in the row above the toolbar, in its room already.
+  if (!key || canvas.width < NARROW) return fitted
+  const underKey = (around: FitPadding) => {
+    const view = viewWith(around)
+    return cards.some((card) => onScreen(card, view).left < key.width && onScreen(card, view).bottom > canvas.height - key.height)
+  }
+  if (!underKey(fitted)) return fitted
+  // Beside the key or above it: whichever shows the diagram larger.
+  const beside = clearOfCorner({ ...padding, left: Math.max(padding.left, key.width + AIR) })
+  const above = clearOfCorner({ ...padding, bottom: Math.max(padding.bottom, key.height + AIR) })
+  return viewWith(beside).zoom >= viewWith(above).zoom ? beside : above
 }

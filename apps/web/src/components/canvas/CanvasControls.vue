@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { Panel, getViewportForBounds, storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
 import { KeyboardIcon, MaximizeIcon, MinusIcon, PlusIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -53,7 +53,15 @@ const props = defineProps<{
 const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
 const { transform, dimensions, vueFlowRef } = storeToRefs(useVueFlowStore())
 
-/** The whole diagram on the canvas, clear of the title, the toolbar and the minimap (fit.ts); at its top when it grows downwards (`top`). */
+/** The room the key takes bottom left (CanvasKey.vue), as it stands now: from the left edge and from the bottom. */
+function keyRoom(): { width: number; height: number } | undefined {
+  const canvas = vueFlowRef.value?.getBoundingClientRect()
+  const key = vueFlowRef.value?.querySelector('[data-canvas-key]')?.getBoundingClientRect()
+  if (!canvas || !key || key.width === 0) return undefined
+  return { width: key.right - canvas.left, height: canvas.bottom - key.top }
+}
+
+/** The whole diagram on the canvas, clear of the title, the toolbar, the minimap and the key (fit.ts); at its top when it grows downwards (`top`). */
 function fit() {
   const cards = getNodes.value.map((node) => ({
     x: node.position.x,
@@ -62,7 +70,7 @@ function fit() {
     height: typeof node.height === 'number' ? node.height : CARD.height,
   }))
   const beyond = [...(props.frames ?? []), ...(props.labels ?? [])]
-  const padding = fitPadding([...cards, ...beyond], dimensions.value, { framed: props.framed, corner: props.corner })
+  const padding = fitPadding([...cards, ...beyond], dimensions.value, { framed: props.framed, corner: props.corner, key: keyRoom() })
   // Frames reach further than their cards (their names stand above them), and so can labels:
   // then their bounds.
   if (beyond.length === 0 || cards.length === 0) return fitView({ padding, maxZoom: 1 })
@@ -72,6 +80,22 @@ function fit() {
   const bounds = { x, y, width: Math.max(...all.map((box) => box.x + box.width)) - x, height: Math.max(...all.map((box) => box.y + box.height)) - y }
   const view = getViewportForBounds(bounds, dimensions.value.width, dimensions.value.height, 0.2, 1, padding)
   return setViewport(props.top ? { ...view, y: padding.top - bounds.y * view.zoom } : view)
+}
+
+// "Fit to screen" where even the smallest zoom cannot show it all (a phone, a large diagram): it
+// says so, until the view is zoomed or panned.
+const notAll = ref(false)
+async function fitAndSay() {
+  await fit()
+  await nextTick()
+  notAll.value = getNodes.value.length > 0 && !allInSight()
+  const fitted = [...transform.value]
+  const stop = watch(transform, (now) => {
+    if (now.some((value, i) => Math.abs(value - fitted[i]!) > 0.5)) {
+      notAll.value = false
+      stop()
+    }
+  })
 }
 
 /**
@@ -102,6 +126,14 @@ function allInSight(): boolean {
 watch(
   () => [vueFlowRef.value, transform.value[2]] as const,
   ([root, zoom]) => root?.style.setProperty('--zoom', String(zoom)),
+  { immediate: true },
+)
+// Zoomed far out a card says its name alone, larger (main.css `.is-far`): its description would be
+// a few pixels high. A class that changes only at the threshold, not on every step of the zoom.
+const FAR = 0.7
+watch(
+  () => [vueFlowRef.value, transform.value[2] < FAR] as const,
+  ([root, far]) => root?.classList.toggle('is-far', far),
   { immediate: true },
 )
 
@@ -226,6 +258,9 @@ watch(
     <div v-if="$slots.default" class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">
       <slot />
     </div>
+    <p v-if="notAll" role="status" class="bg-popover/90 max-w-56 rounded-lg border px-2 py-1 text-xs shadow-sm backdrop-blur">
+      The whole diagram does not fit this screen: drag to see the rest.
+    </p>
     <div class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">
       <Button variant="ghost" size="icon" aria-label="Zoom out" @click="zoomOut()">
         <MinusIcon aria-hidden="true" />
@@ -233,7 +268,7 @@ watch(
       <Button variant="ghost" size="icon" aria-label="Zoom in" @click="zoomIn()">
         <PlusIcon aria-hidden="true" />
       </Button>
-      <Button variant="ghost" size="icon" aria-label="Fit to screen" @click="fit()">
+      <Button variant="ghost" size="icon" aria-label="Fit to screen" @click="fitAndSay()">
         <MaximizeIcon aria-hidden="true" />
       </Button>
       <span class="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />

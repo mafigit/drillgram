@@ -82,6 +82,13 @@ test('J65 The diagram is in sight when the app opens, and a card that is added c
   await expect(editor.element('Web Shop')).toBeVisible()
   await expect.poll(() => cardsInSight(page, editor.cards)).toBeGreaterThan(3)
 
+  // Fit shows as much as the smallest zoom allows, and says when that is not the whole diagram.
+  await page.getByRole('button', { name: 'Fit to screen' }).tap()
+  const notAll = page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen' })
+  await expect(notAll).toBeVisible()
+  await page.getByRole('button', { name: 'Zoom in' }).tap()
+  await expect(notAll).toHaveCount(0)
+
   await editor.addElement('Software System', 'Gift Cards')
   await expect.poll(() => editor.onScreen(editor.element('Gift Cards'))).toBe(true)
 })

@@ -103,7 +103,7 @@ const hintAt = computed(() => {
   return { x: line.value.labelX - room, y: line.value.labelY }
 })
 
-// The form for the label is drawn on the canvas, by the line. Where the diagram is shown small
+// The form for the label is drawn on the canvas, beside the line's middle. Where the diagram is shown small
 // (a big one on a phone) it keeps its own size, and it stays on the screen: what is typed is as
 // big as on any form, and the form is never half outside.
 const { transform, dimensions } = storeToRefs(useVueFlowStore())
@@ -111,14 +111,43 @@ const form = ref<HTMLElement>()
 const formSize = useElementSize(form, undefined, { box: 'border-box' })
 /** Between the form and the edge of the canvas, in px of the screen. */
 const EDGE = 8
+/** Between the form and the line, in px of the screen. */
+const BESIDE = 12
+/** Whether the line runs more across than down where its label goes: the part of it nearest the label. */
+const across = computed(() => {
+  const points = course.value?.points ?? []
+  if (!line.value || points.length < 2) return true
+  const at = { x: line.value.labelX, y: line.value.labelY }
+  let nearest = { dx: 1, dy: 0, far: Infinity }
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1]!, points[i]!]
+    const far = Math.hypot((a.x + b.x) / 2 - at.x, (a.y + b.y) / 2 - at.y)
+    if (far < nearest.far && (a.x !== b.x || a.y !== b.y)) nearest = { dx: b.x - a.x, dy: b.y - a.y, far }
+  }
+  return Math.abs(nearest.dx) >= Math.abs(nearest.dy)
+})
 const formStyle = computed(() => {
   if (!line.value) return undefined
   const [x, y, zoom] = transform.value
   const scale = Math.max(1, 1 / zoom)
   const [width, height] = [formSize.width.value * scale * zoom, formSize.height.value * scale * zoom]
   const within = (at: number, half: number, size: number) => (size < 2 * (half + EDGE) ? size / 2 : Math.min(Math.max(at, half + EDGE), size - half - EDGE))
-  const centreX = within(line.value.labelX * zoom + x, width / 2, dimensions.value.width)
-  const centreY = within(line.value.labelY * zoom + y, height / 2, dimensions.value.height)
+  // Beside the line, not on it: under a line that runs across, right of one that runs down, and
+  // past the cards at its ends it would cover there.
+  const [atX, atY] = [line.value.labelX * zoom + x, line.value.labelY * zoom + y]
+  const boxes = [source.value, target.value].flatMap((node) =>
+    node ? [{ left: node.internals.positionAbsolute.x * zoom + x, top: node.internals.positionAbsolute.y * zoom + y, width: (node.measured.width ?? CARD.width) * zoom, height: (node.measured.height ?? CARD.height) * zoom }] : [],
+  )
+  let [wantX, wantY] = [atX, atY]
+  if (across.value) {
+    const below = boxes.filter((box) => box.left < atX + width / 2 && box.left + box.width > atX - width / 2).map((box) => box.top + box.height)
+    wantY = Math.max(atY, ...below) + BESIDE + height / 2
+  } else {
+    const right = boxes.filter((box) => box.top < atY + height / 2 && box.top + box.height > atY - height / 2).map((box) => box.left + box.width)
+    wantX = Math.max(atX, ...right) + BESIDE + width / 2
+  }
+  const centreX = within(wantX, width / 2, dimensions.value.width)
+  const centreY = within(wantY, height / 2, dimensions.value.height)
   return {
     transform: `translate(${(centreX - x) / zoom}px, ${(centreY - y) / zoom}px) scale(${scale}) translate(-50%, -50%)`,
     transformOrigin: '0 0',

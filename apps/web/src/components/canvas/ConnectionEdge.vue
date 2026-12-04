@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, inject, ref } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { BaseEdge, EdgeLabelRenderer, EdgeText, storeToRefs, useInternalNode, useVueFlowStore } from '@xyflow/vue'
 import type { EdgeProps, InternalNode } from '@xyflow/vue'
-import { BracesIcon, LightbulbIcon, Trash2Icon } from '@lucide/vue'
+import { BracesIcon, ChevronDownIcon, LightbulbIcon, Trash2Icon } from '@lucide/vue'
 import { LINE_COLOURS, LINE_STYLES } from '@drillgram/model'
 import type { Point } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
@@ -107,6 +107,36 @@ const hintAt = computed(() => {
   const room = typeof props.label === 'string' ? labelSize(props.label).width / 2 + 12 : 0
   return { x: line.value.labelX - room, y: line.value.labelY }
 })
+
+// "Style" in the form: the colour, the line, what it is in UML and a constraint wait under it, so
+// that the form asks for the label and its technology first. Opened, it stays open for the tab
+// (`sessionStorage`); a line with a style of its own opens it by itself.
+const STYLE_KEY = 'drillgram.lineForm.style'
+const styleOpen = ref(false)
+function styleRemembered(): boolean {
+  try {
+    return window.sessionStorage.getItem(STYLE_KEY) === 'open'
+  } catch {
+    return false
+  }
+}
+watch(
+  () => props.data?.labelling,
+  (labelling) => {
+    if (!labelling || !actions) return
+    const styled = actions.labelColour.value !== undefined || actions.labelLine.value !== undefined || actions.labelKind.value !== ''
+    styleOpen.value = styled || styleRemembered()
+  },
+  { immediate: true },
+)
+function toggleStyle() {
+  styleOpen.value = !styleOpen.value
+  try {
+    window.sessionStorage.setItem(STYLE_KEY, styleOpen.value ? 'open' : 'closed')
+  } catch {
+    // Storage refused (a private window): the next form starts closed.
+  }
+}
 
 // The form for the label is drawn on the canvas, beside the line's middle. Where the diagram is shown small
 // (a big one on a phone) it keeps its own size, and it stays on the screen: what is typed is as
@@ -257,7 +287,20 @@ const formStyle = computed(() => {
         >
           <Trash2Icon aria-hidden="true" />
         </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          class="text-muted-foreground"
+          :aria-expanded="styleOpen"
+          :aria-controls="`${id}-style`"
+          @click="toggleStyle()"
+        >
+          Style
+          <ChevronDownIcon data-icon="inline-end" class="transition-transform" :class="{ 'rotate-180': styleOpen }" aria-hidden="true" />
+        </Button>
         </div>
+        <div v-if="styleOpen" :id="`${id}-style`" class="flex flex-col gap-1.5">
         <!-- The colour of the line: a press colours it at once, the form stays open. -->
         <div role="radiogroup" aria-label="Colour" class="flex items-center gap-1.5 px-1 pb-0.5">
           <button
@@ -360,6 +403,7 @@ const formStyle = computed(() => {
               <path d="M1 2h22" stroke="currentColor" stroke-width="2" :stroke-dasharray="style ? LINE_DASHES[style] : undefined" />
             </svg>
           </button>
+        </div>
         </div>
         <button type="submit" class="sr-only">Save</button>
       </form>

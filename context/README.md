@@ -190,6 +190,9 @@ Project started 2026-11-03.
   crossed. A label stands inside or outside a frame, not across its line, unless the frame holds
   both ends of its line (`keepOff` of `routeWithClearLabels`). The canvas, the export and the viewer draw the same routes (`routes` in
   `DiagramEditor.vue`).
+- The form of a connection (`ConnectionEdge.vue`) asks for the label and technology first;
+  colour, line style, UML kind and constraint wait under "Style" (J2), open while the tab
+  remembers it so (`sessionStorage`) or when the line has one of them already.
 - Connection colours (J55): a connection can have one of eight colours (`LINE_COLOURS`,
   `colour` on a connection), set in its form and stored as a name; each theme draws the name in
   its own tone (`--line-<name>` in `assets/main.css`). `LINE_COLOUR_HEX` has the value for files

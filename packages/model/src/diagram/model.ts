@@ -385,7 +385,8 @@ export interface Relationship {
   /**
    * The messages along it on a communication diagram (J112, #43), in their order: each its number
    * by nesting and its text, `back` when it goes from `to` to `from`. What a writer draws as a
-   * graph (D2, a Mermaid flowchart): a line each way. Only written; no format reads them back.
+   * graph (D2, a Mermaid flowchart): a line each way. Only written: read back, those lines and the
+   * comment of `Diagram.communication` give `Diagram.interaction` (#44).
    */
   messages?: LinkedMessage[]
 }
@@ -454,8 +455,8 @@ export interface Diagram {
   referred?: Record<string, ReferredInteraction>
   /**
    * The frames of the view around some of its elements (its groups), outer frames first: what a
-   * writer of a notation needs of them (an activity's partitions and interruptible regions). Only
-   * written; no format reads them back. Absent when the view has none.
+   * writer of a notation needs of them (an activity's partitions and interruptible regions).
+   * Written by the notations' writers; D2 reads them back too (#44). Absent when the view has none.
    */
   frames?: DiagramFrame[]
   /**

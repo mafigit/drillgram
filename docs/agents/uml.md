@@ -93,7 +93,7 @@ the third (J104) the use case diagram.
 | Its Mermaid (both ways), PlantUML and D2 | `uml/mermaidSequence.ts`, `uml/plantumlSequence.ts`, `uml/d2Sequence.ts` |
 | On the canvas, beside it, in the picture | `canvas/InteractionLayer.vue`, `InteractionPanel.vue`, `export/interactionSvg.ts` |
 | The interactions of a workspace, by their ids: kept, moved out of an old view, checked | `uml/interactions.ts` |
-| A communication diagram (J112): which view is one, the numbers by nesting, its lines; its PlantUML and Mermaid flowchart | `uml/communication.ts`, `uml/plantumlCommunication.ts`, `uml/mermaidCommunication.ts` |
+| A communication diagram (J112): which view is one, the numbers by nesting, its lines; its PlantUML and Mermaid flowchart; what its lines cannot say, in D2's and Mermaid's comment, and the interaction read back (#44) | `uml/communication.ts`, `uml/plantumlCommunication.ts`, `uml/mermaidCommunication.ts`, `uml/communicationText.ts` |
 | The notations that draw an interaction, what each is called (J107, J112, J115) | `uml/interactionViews.ts` (`INTERACTION_NOTATIONS`, `interactionNotation`) |
 | A timing diagram (J115): its state changes, constraints and timelines, their events; its bands; its PlantUML | `uml/timing.ts`, `uml/timingEvents.ts`, `uml/interactionLayout.ts` (`timingLayout`), `uml/plantumlTiming.ts` |
 | On the canvas, beside it, in the picture | `canvas/TimingLayer.vue`, `TimingPanel.vue` (in `InteractionPanel.vue`), `export/timingSvg.ts` |
@@ -573,15 +573,48 @@ which D2 does not draw:
   (`Relationship.constraints`); a line that is no UML is written as a block for it (#43).
 - `# UML drawn only`: a block D2 draws for the eye alone, not read back (#43): the dashed line
   from a note to the box it is stuck on, the lollipop of an interface a box provides (a circle 16
-  across, the interface's name under it, `<box>-provides-<n>`, no element's id) and its line.
+  across, the interface's name under it, `<box>-provides-<n>`, no element's id) and its line; the
+  socket of an interface a box requires (`<box>-requires-<n>`) and an assembly's ball and socket
+  (`<source>-assembly-<n>`) with their lines (#44, below).
+- `# UML frame <style>`: the first line of the block of a frame of the view, `frame-<id>` (#44,
+  below).
+- `# UML interaction {…}`: at the top, a communication diagram's interaction beyond its lines
+  (#44, the communication diagram below).
 
 Reading, a box's or a line's UML is what those say over what its label, fields and arrowheads say,
 and its label without what it draws of that is the label of any box or line. What is drawn is drawn
 as the canvas draws it (`drawnUml`, `drawnOnLine`; `endMark`, `umlDashed` in the app).
 
+**What D2 has no shape for** (#44): D2 v0.7.1 has no half circle, as a shape or as an arrowhead
+(it knows triangle, arrow, diamond, circle, box, cross and the crow's feet; `half-circle`,
+`semicircle`, `socket`, `arc` are refused). It takes an image as a shape, and the image may be an
+SVG in the file itself (`shape: image`, `icon: "data:image/svg+xml;base64,…"`): so a socket is
+drawn as UML draws it, a half circle 16 across with the interface's name under it, left of its box
+(`<socket> -- <box>`, as the canvas puts a required interface on a card's left side), and an
+assembly as its socket with the ball in it (20 by 16) in the middle of its line, between two lines
+drawn only, its label on the second; the connector's own block stays, for what it says, but is not
+drawn (`style.opacity: 0`, which the reading takes). A picture cannot turn with its line: it opens
+away from where its line comes from in D2's own layout, which runs from left to right
+(`direction: right`) with dagre and ELK, so a socket's line comes from the right and an assembly's
+from its source, which requires. A layout that turns a line round (a cycle) can show one the other
+way. What a box requires and what kind a connector is the comments keep, as before.
+
+**Frames** (#44): the frames of a view in a UML notation (`Diagram.frames`: an activity's
+partitions and interruptible regions, any group) are D2 containers: a block `frame-<id>` with the
+frame's name, its first line `# UML frame <style>`, its elements and the frames in it, written where
+its first element stands. A partition is solid, an interruptible region dashed and rounded, any other
+frame dashed. Everything in a frame is named by its way down (`"frame-g1"."Take"`). A frame stands
+in the boundary when every element it holds is the boundary's; one that holds elements of both is
+written at the top, and its elements come back outside the boundary. Read back, the frames are
+`Diagram.frames` again (outer frames first, in the order they are written), and `importDiagram`
+makes them frames of the view around the same cards, of their styles, one inside another
+(`groupCards`, the innermost first), with the file's ids where the view has none of them, so a
+view's D2 imported onto a view without frames writes the same again.
+
 The output is checked with D2 v0.7.1 (`terrastruct/d2:v0.7.1`, input on stdin): every diagram of
 `uml/testing/xmiDiagrams.ts`, a class with names in quotes and a communication diagram compile
-(2026-12-04). A name of a feature that would not read back plain (a space, a bracket, a colon, a
+(2026-12-04), and the sockets, assemblies and frames of `ORDERS` and `SHIPPING` drawn so were looked
+at (#44). A name of a feature that would not read back plain (a space, a bracket, a colon, a
 quote, a sign before it) is written in double quotes, as `uml/members.ts` reads it (#43); Mermaid
 writes it so too, but a brace, which ends its class.
 
@@ -591,7 +624,7 @@ What D2 kept of the UML data before issue #42, and keeps now:
 | --- | --- | --- |
 | A classifier with no outline of its own: keyword, stereotypes, name, `{abstract}`, its C4 kind | drawn and read back (`shape: class`) | the same |
 | Attributes, operations, literals: visibility, types, multiplicities, defaults, static, read-only, derived, query, abstract, parameters with direction | fields and methods, read back | the same; a feature of any name, in quotes where it needs them (#43) |
-| A classifier's visibility, tagged values, provided and required interfaces, a profile applied | lost | kept in the comment; a provided interface drawn as a lollipop beside the box (#43); a required one not (D2 has no half circle), nor tags |
+| A classifier's visibility, tagged values, provided and required interfaces, a profile applied | lost | kept in the comment; a provided interface drawn as a lollipop beside the box (#43), a required one as a socket, a half circle in a picture (#44); tags not drawn |
 | A class with the stereotype of another classifier's keyword («interface», «component») | read back as that classifier | `# UML Class` |
 | Every other box of UML: an actor drawn as a person, a use case, a classifier with an outline, a state, a pseudostate and its kind, a final state, an activity's nodes, a port, a part, a node, an execution environment, a package, a profile, an object, a constraint, an interaction use, an inline interaction | lost: a plain box | kept; drawn: keyword and stereotypes over the name, `name : Type [2]` of a port and a part, `name : Classifier` and the slots of an object, a constraint's `{…}` under its name, a node and an execution environment in 3D (`3d: true`) |
 | The box a port stands on | lost | kept in the comment; not drawn (D2 places by an object only in TALA, `near`); imported, the port stands on its box's border, as from XMI |
@@ -604,16 +637,16 @@ What D2 kept of the UML data before issue #42, and keeps now:
 | A stereotype's extension of a metaclass | the metaclass only | a filled triangle |
 | A transition: trigger, guard, effect | its label | the same; one with a guard alone was refused, now written |
 | A flow: guard, interrupting | lost | the guard drawn `[paid]`, both kept; one that interrupts has ⚡ over its label (#43), as D2 draws no lightning on a line |
-| A connector: assembly, delegation | lost | kept; a delegation «delegate» with an arrow; D2 has no ball and socket (no half circle), so an assembly is a plain line |
-| A communication diagram (J112) | boxes and one arrow per link | a line each way a link carries messages, its arrow at the receiver, a message a row (`1: placeOrder()`); read back as those boxes and lines (#43) |
+| A connector: assembly, delegation | lost | kept; a delegation «delegate» with an arrow; an assembly through its ball and socket, a picture in the middle of its line (#44) |
+| A communication diagram (J112) | boxes and one arrow per link | a line each way a link carries messages, its arrow at the receiver, a message a row (`1: placeOrder()`, #43); read back as the interaction, with the comment of what the lines cannot say (#44) |
+| The frames of a view: an activity's partitions and interruptible regions | lost | containers around their elements, read back as the frames of the view (#44) |
 | A link: its association | lost | its label, kept |
 | A timing diagram (J115) | written as a sequence diagram | refused in words (issue #38, above) |
 
 **Not kept**, as for any box in D2: an outline D2 has not (a filled circle, a final state's, a 3D
-box as an outline: written as a plain box); a box inside another but the boundary's (`inside`, a
-composite state's `region`); the frames of the view (an activity's partitions and interruptible
-regions: D2 draws a container by nesting the keys of what it holds, which would change every path
-in the file, and no format reads frames back, #43); the workspace's profiles (`Diagram.profiles`). A sequence diagram is D2's `sequence_diagram`, written
+box as an outline: written as a plain box); a box inside another but the boundary's and the
+frames' (`inside`, a composite state's `region`); a frame's colour and how strongly it fills; the
+workspace's profiles (`Diagram.profiles`). A sequence diagram is D2's `sequence_diagram`, written
 only (`uml/d2Sequence.ts`).
 
 
@@ -702,16 +735,37 @@ UML 7/15: the interaction of a sequence diagram, drawn as boxes and links (UML 2
   Mermaid draw a graph (#43): a line each way a link carries messages, its arrow at the receiver,
   labelled with those messages, one a row (`1: placeOrder()`): D2's connections, a Mermaid
   flowchart (`uml/mermaidCommunication.ts`, checked with mermaid-cli 11.4.2). UML's small arrow
-  beside each message is the line's own there. Both read back as those boxes and lines, not as a
-  communication diagram: the picture holds no kind of message and no order but the numbers.
-  PlantUML writes it in its own
+  beside each message is the line's own there.
+- **Read back as the interaction** (#44). The lines say each message's number, sender, receiver
+  and text, not its kind, its operation, the order of the lifelines, the fragments around it (the
+  numbers say no order where a message of a lifeline that handles no call comes between, and the
+  operands of an `alt` number on). `diagramOfView` gives that as `Diagram.communication`
+  (`uml/communicationText.ts`, `communicationOutline`: the lifelines in order, the tree of
+  fragments, each message by its number with its kind and operation, a fragment with its guards,
+  text and covered lifelines), and D2 and Mermaid write it in a comment neither draws: `# UML
+  interaction {…}` at the top, `%% UML interaction {…}` after `flowchart LR`. Mermaid also writes
+  the title as its accessible title (`accTitle`, not drawn; mermaid-cli 11.4.2 makes it the SVG's
+  title) and after each box `%% UML <id> {"kind":…,"uml":…}`, what the box does not draw. Read
+  with the comment (`interactionOfOutline`; for Mermaid `isCommunicationFlowchart`, which
+  `parseDiagramText` asks before any flowchart), the file is `Diagram.interaction` with the
+  notation `umlCommunication`, its messages and fragments numbered anew (`m1`, `f1`, …); a message
+  in the comment that no line carries, a lifeline that is no box, refuse the file. The import then
+  does what it does for any interaction (`importInteractionAnywhere`, `importedInteractionNotation`):
+  into the communication diagram that is open, after what it has, else into a communication
+  diagram of its own beside the view, named after the file without "sd " ("Communication diagram"
+  without a title): "Imported the communication diagram "Links"". So export, import and export give
+  the same text (a property test, `communication.spec.ts`). A file without the comment reads as
+  before, boxes and lines. What only a timing diagram draws (states over time, time constraints,
+  when a message is sent) is no part of a communication diagram and not written; a `ref` keeps its
+  text, not the interaction it names.
+- PlantUML writes it in its own
   writer (`uml/plantumlCommunication.ts`: an `actor` for a person, a `rectangle` for any other box,
   a link `--` with what it says, its arrows as written left to right, the direction it is laid
   out in), checked with PlantUML 1.2025.4 (the one link, 2026-12-03). The key says "Link: its
   messages, numbered by nesting".
 - **Agents** read every message's `nested_number` in `read_diagram` and each view's
   `interaction_id`; `add_message` and the other tools of messages work on a communication diagram
-  too.
+  too, and `import_diagram` brings its D2 or Mermaid back as the interaction (#44, J7).
 
 ## The timing diagram (J115)
 

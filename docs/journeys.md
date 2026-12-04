@@ -204,7 +204,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
     delete the fragment. Then make a communication diagram "Checkout links" of its
     interaction (`create_view` with its `interaction_id`), add the asynchronous message "track()"
     there, read the diagram, export PlantUML, open the sequence diagram again; try an interaction
-    that is not there.
+    that is not there. Import there a Mermaid sequence diagram "Sign in"; export the communication
+    diagram's D2 and import it on "Sign in".
 25. Through MCP, draw the Overview as a UML state machine diagram; add the initial pseudostate
     "Start", the states "Idle" and "Running" and the final state "Done"; connect them by
     transitions (trigger "start"; trigger "stop" with the effect "save()") and "Idle" to itself
@@ -364,7 +365,10 @@ fourth message; the diagram read there gives the interaction with its id and eac
 interaction that is not there is an error. `import_diagram` of a Mermaid sequence diagram on a view
 that is no sequence diagram (here the communication diagram) makes the sequence diagram "Sign in",
 which opens, and answers with its `view_id` (#42); `read_diagram` there gives its lifelines
-("Customer" the box there was) and messages; the communication diagram draws what it drew.
+("Customer" the box there was) and messages; the communication diagram draws what it drew. Its
+D2 imported on "Sign in" is a communication diagram of its own (#44): `read_diagram` there gives
+`notation: umlCommunication` and the same messages, numbers and operation ("2: placeOrder()" a
+call of `placeOrder`), and its D2 is the D2 it was read from.
 
 An agent's timing diagram (J115) is a person's: `add_state_change` on a view of no interaction is
 refused, naming `create_interaction`; `create_view` with the `interaction_id` and `notation:
@@ -2958,7 +2962,8 @@ Test: `apps/web/e2e/j106-uml-activity-diagram.spec.ts`
    items" and to "Send invoice", both to "Joined", and "Joined" to "Done".
 4. Group "Send invoice" as "Accounting" and "Pack items" as "Warehouse", each with the style
    "Partition". Press "Arrange".
-5. Reload, then export the diagram as PlantUML and as Mermaid.
+5. Reload, then export the diagram as PlantUML, as Mermaid and as D2. Add the empty view "Read
+   back" and import the D2 there.
 
 Expected: the library "UML activity" has Action, Call Behavior Action, Object Node and the
 control nodes (Initial, Activity Final, Flow Final, Decision, Merge, Fork, Join Node), each a
@@ -2977,7 +2982,11 @@ its lanes named first, then the flow from `start`, the decision as `if (Paid?) t
 `else ([else])` … `endif`, the fork as `fork` … `fork again` … `end fork`, each action in its
 lane (`|Warehouse|`), `stop` for the activity final and `end` for the flow final. Mermaid writes
 a flowchart: each node in its shape (`f-circ`, `diam`, `fork`, `fr-circ`), each partition a
-subgraph, the guards as the labels of the arrows (`Paid -->|"[paid]"| Split`).
+subgraph, the guards as the labels of the arrows (`Paid -->|"[paid]"| Split`). D2 (#44) draws
+each partition as a container around its nodes: a block `"frame-g1": "Accounting"` whose first
+line is `# UML frame umlPartition`, with "Send invoice" in it. Read back onto "Read back", the
+partitions are frames of that view again, of their style, "Send invoice" inside "Accounting" and
+"Pack items" inside "Warehouse".
 
 ## J107 A UML sequence diagram
 
@@ -3122,7 +3131,11 @@ D2 (issue #42) writes "Checkout" as a `shape: class` with «component» over its
 provided interface as `# UML {"type":"OrdersApi","provided":["IOrders"]}`, `# UML port of
 OrderService`, the assembly's `# UML {"kind":"assembly"}`. The interface "api" provides is drawn as a
 lollipop beside it (#43): a small circle `"api-provides-1": "IOrders"` joined by a plain line, both
-`# UML drawn only`; D2 has no half circle for the socket. Imported onto "Read back" it is the
+`# UML drawn only`. D2 has no half circle (#44): the socket "orders" requires is a picture of one,
+`"orders-requires-1": "IOrders"` (`shape: image`, an SVG in the file), joined to "orders" from its
+left by a plain line; the assembly runs through a picture of its ball in its socket,
+`"orders-assembly-1"`, by two plain lines, all `# UML drawn only`, and its own line is kept but
+not drawn (`style.opacity: 0`). Imported onto "Read back" it is the
 same diagram: «component», `api : OrdersApi` with its lollipop, `orders` with its socket, the
 assembly's ball and socket, and each port on its component's border.
 A component opens onto its composite structure (the notation "UML composite structure diagram"):
@@ -3222,6 +3235,8 @@ Test: `apps/web/e2e/j112-uml-communication-diagram.spec.ts`
    "Shop", undo.
 4. Open the tab "Checkout"; delete message 2 there; open "Checkout links" again.
 5. Reload; export SVG, PlantUML, Mermaid and D2.
+6. Open "Structure" and import the D2 there; open "Structure" again and import the Mermaid there.
+   Export each imported view in the format it came in.
 
 Expected: the communication diagram is a view of its own beside the sequence diagram, its tab
 marked with its sign (`data-communication`), and shows the same interaction
@@ -3243,7 +3258,14 @@ Customer`, `Customer -- Shop : 1: placeOrder() → / 1.1: confirmed ← / 1.2: r
 Mermaid and D2 draw it as a graph (#43): a line each way the link carries messages, its arrow at
 the receiver, a message a row: a Mermaid flowchart (`flowchart LR`, `Customer -->|"1:
 placeOrder()<br>2: track()"| Shop`, `Shop -->|"1.1: confirmed<br>1.2: refused"| Customer`), D2's
-connections (`"Customer" -> "Shop": "1: placeOrder()\n2: track()"`).
+connections (`"Customer" -> "Shop": "1: placeOrder()\n2: track()"`). Each also has, in a comment
+neither tool draws, what the lines cannot say (#44): `# UML interaction {"lifelines":[…` in D2,
+`%% UML interaction {…}` in Mermaid, with each message's kind and the `alt`. Each read back is the
+interaction again: imported on "Structure", a communication diagram of its own named "Checkout
+links" opens, with the one link "1: placeOrder() / 1.1: confirmed / 1.2: refused / 2: track()"
+(each with its arrow) and in the list beside the canvas the same messages in the same `alt`
+(`alt [paid]`, `alt [else]`); exported again, it is the file it was read from. Three views are then
+called "Checkout links".
 
 ## J113 OCL constraints
 

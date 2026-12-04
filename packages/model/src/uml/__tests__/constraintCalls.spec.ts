@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { ROOT_VIEW_ID, addConstraint, addInteraction, addInteractionMessage, addObject, applyEvent, checkWorkspace, connect, emptyWorkspace } from '../../index'
+import { ROOT_VIEW_ID, addConstraint, addInteraction, addInteractionMessage, addObject, applyEvent, callableOperations, checkWorkspace, connect, emptyWorkspace } from '../../index'
 import type { InteractionOperator, MessageInput, UmlElement, Workspace } from '../../index'
 // OCL's parser and evaluator are an entry of their own (J72): importing it puts them in place for the hints.
 import { checkConstraints } from '../../oclEntry'
@@ -185,6 +185,28 @@ describe('the calls of a sequence diagram, in order', () => {
       { kind: 'sync', text: 'withdraw(60)' },
     ])
     expect(said(ws)).toEqual([])
+  })
+
+  it("call an operation an object's class inherits, named by the message's operation, as the editor and an agent offer it", () => {
+    let ws = box(bank(), 'Savings', { metaclass: 'Class', operations: [{ name: 'addInterest' }] })
+    ws = connect(ws, L, idOf(ws, 'Savings'), idOf(ws, 'Account'), undefined, { metaclass: 'Generalization' })
+    ws = object(ws, 'rainy', 'Savings', { balance: '100' })
+    ws = calls(ws, [
+      { kind: 'sync', text: 'withdraw(30)', operation: 'withdraw' },
+      { kind: 'sync', text: 'getBalance()', operation: 'getBalance' },
+      { kind: 'sync', text: 'withdraw(80)', operation: 'withdraw' },
+    ], 'Withdraw', 'rainy')
+    const offered = callableOperations(ws.model, idOf(ws, 'rainy'))
+    expect(offered).toEqual(['addInterest', 'withdraw', 'deposit', 'getBalance'])
+    // Account's contract runs at the calls of the operation Savings inherits; the inherited query keeps the 70.
+    const results = checkConstraints(ws)[0]!.results
+    expect(results.map((result) => [result.call?.text, result.kind, result.outcome, result.determines])).toEqual([
+      ['withdraw(30)', 'pre', 'holds', undefined],
+      ['withdraw(30)', 'post', 'holds', { balance: '70' }],
+      ['withdraw(80)', 'pre', 'breaks', undefined],
+      ['withdraw(80)', 'post', 'undecided', undefined],
+    ])
+    for (const result of results) expect(offered).toContain(result.operation!.split('::')[1])
   })
 
   it('determine nothing where a precondition does not hold: what comes after is not known, and says why', () => {

@@ -13,12 +13,12 @@ import {
   interactionOfRef,
   mermaidCommunicationFormat,
   mermaidSequenceFormat,
-  readXmiDiagram,
   refInteractionName,
   validateWorkspace,
   xmiFormat,
 } from '../../index'
 import type { CombinedFragment, Diagram, Workspace } from '../../index'
+import { readXmiDiagram } from '../xmiRead'
 
 // A ref (an interaction use, UML 2.5.1, 17.7) read back from a file that says only its text (D2,
 // Mermaid) is linked on import to the interaction of the workspace that its text names (#45).
@@ -80,13 +80,11 @@ describe('a ref imported from Mermaid or D2 (#45)', () => {
 
   it('stays unlinked when no interaction or several have its name, and says why', () => {
     const ws = named('Fee', 'Fee')
-    const { ws: after, refs, into } = imported(ws, mermaid('Month', 'Fee', 'Bonus', ''))
-    expect(refs.map((r) => r.interaction)).toEqual([undefined, undefined, undefined])
-    expect(refs.map((r) => interactionOfRef(after, r.text ?? '', into))).toEqual([
-      { why: '2 interactions are called "Fee"' },
-      { why: 'no interaction is called "Bonus"' },
-      { why: 'its text names no interaction' },
-    ])
+    const { ws: after, refs, into } = imported(ws, mermaid('Month', 'Fee', 'Bonus'))
+    expect(refs.map((r) => r.interaction)).toEqual([undefined, undefined])
+    expect(refs.map((r) => interactionOfRef(after, r.text ?? '', into))).toEqual([{ why: '2 interactions are called "Fee"' }, { why: 'no interaction is called "Bonus"' }])
+    // A ref of no text (made by an agent or in XMI) names none either.
+    expect(interactionOfRef(after, ' ', into)).toEqual({ why: 'its text names no interaction' })
   })
 
   it('never names the interaction it is in, though another has its name: it stays unlinked', () => {

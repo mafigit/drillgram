@@ -1008,6 +1008,17 @@ test('J7 An agent draws a UML sequence diagram: lifelines, messages, an alt frag
       interaction: { messages: [{ text: 'new(customer)', nested_number: '1' }, { text: 'placeOrder()', operation: 'placeOrder', nested_number: '2' }, { text: 'confirmed', kind: 'reply', nested_number: '2.1' }, { text: 'track()', nested_number: '3' }] },
     })
     expect((await call('export_diagram', { format: 'd2' })).text).toBe(d2)
+
+    // A ref a file says the text of only names the interaction of that name (#45): "Sign in", its
+    // arguments left aside; one no interaction is called names none, and read_diagram says why.
+    await call('open_view', { view_id: imported.view_id })
+    const signIn = ((await call('read_diagram')).interaction as { id: string }).id
+    await call('open_view', { view_id: links.id })
+    await call('import_diagram', { format: 'mermaid', text: 'sequenceDiagram\n  title Visit\n  Customer->>Auth: hello()\n  Note over Customer,Auth: ref Sign in(bob)\n  Note over Customer,Auth: ref Bonus' })
+    expect(await call('read_diagram')).toMatchObject({
+      view: { name: 'Visit' },
+      interaction: { fragments: [{ operator: 'ref', text: 'Sign in(bob)', interaction_id: signIn }, { operator: 'ref', text: 'Bonus', no_interaction: 'no interaction is called "Bonus"' }] },
+    })
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

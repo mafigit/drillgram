@@ -100,7 +100,7 @@ function cancel() {
   <!-- Bottom left: new cards start top left and grow to the right, so this corner stays free longest. -->
   <!-- Above the toolbar of the canvas below the xl width: it takes the whole width on a phone, and
        on a tablet it reaches under the key, which lists every colour, shape and line (J92). -->
-  <Panel v-if="entries.length > 0 || (leftOff?.length ?? 0) > 0" position="bottom-left" class="mb-6! flex flex-col items-start gap-2 max-xl:mb-20!">
+  <Panel v-if="entries.length > 0 || (leftOff?.length ?? 0) > 0" data-canvas-key position="bottom-left" class="mb-6! flex flex-col items-start gap-2 max-xl:mb-20!">
     <!-- Not shown for brevity (J94): what the view leaves off, as the C4 book asks a diagram to say.
          A name pressed shows it again. -->
     <div

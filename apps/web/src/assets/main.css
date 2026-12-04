@@ -438,6 +438,25 @@
   color: var(--card-foreground);
 }
 
+.view-title-panel {
+  background: color-mix(in oklch, var(--canvas) 85%, transparent);
+}
+
+/* Zoomed far out (CanvasControls.vue): a card says its name alone, larger, on a card that has one;
+   a sticky note keeps its words, they are all it has, and the selected card all of it, to be
+   worked on. */
+.is-far .vue-flow__node:not(.selected) .object-card:not(.is-note) {
+  .card-text,
+  .card-type {
+    display: none;
+  }
+
+  .card-name {
+    font-size: 22px;
+    -webkit-line-clamp: 3;
+  }
+}
+
 /* The card with the keyboard's focus says so (DESIGN.md: 3 px of the ring's grey at half). */
 .vue-flow__node:focus-visible {
   outline: 3px solid color-mix(in oklch, var(--ring) 50%, transparent);

@@ -3627,6 +3627,32 @@ function tourHistory(open: boolean) {
   showHistory.value = open
   if (!open && history.value.cursor < history.value.log.length) travel(history.value.log.length)
 }
+// The toolbar stands in the middle by what it always has: what a selection adds (Group, Delete)
+// comes on its right, and the other buttons stay where they were. It keeps to the screen.
+const toolbar = useTemplateRef<HTMLElement>('toolbar')
+const toolbarWidth = useElementSize(toolbar, undefined, { box: 'border-box' }).width
+const toolbarSelection = useTemplateRef<HTMLElement>('toolbarSelection')
+const toolbarAdded = useElementSize(toolbarSelection, undefined, { box: 'border-box' }).width
+const toolbarRoom = useElementSize(() => toolbar.value?.parentElement ?? undefined).width
+const toolbarStyle = computed(() => {
+  const [width, added, room] = [toolbarWidth.value, toolbarAdded.value, toolbarRoom.value]
+  const bar = toolbar.value
+  if (added === 0 || room === 0 || !bar || !toolbarSelection.value) return undefined
+  // Up to the last button shown before the added ones, with the toolbar's padding and border.
+  let before = toolbarSelection.value.previousElementSibling as HTMLElement | null
+  while (before && before.offsetWidth === 0) before = before.previousElementSibling as HTMLElement | null
+  const style = getComputedStyle(bar)
+  const base = before
+    ? parseFloat(style.borderLeftWidth) + before.offsetLeft + before.offsetWidth + parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth)
+    : width - added
+  // On a wider screen the zoom buttons stand bottom right (CanvasControls.vue): it keeps clear of them.
+  const EDGE = 16
+  const canvas = bar.parentElement!.getBoundingClientRect()
+  const zoom = room >= 640 ? bar.parentElement!.querySelector('[aria-label="Zoom out"]')?.parentElement?.getBoundingClientRect() : undefined
+  const right = zoom ? zoom.left - canvas.left - 8 : room - EDGE
+  return { left: `${Math.max(EDGE, Math.min(room / 2 - base / 2, right - width))}px`, translate: 'none' }
+})
+
 /** The cards a step of the tour asks to work on, brought near on a phone (CanvasControls). */
 const tourNear = shallowRef<{ ids: string[]; room: number }>()
 async function tourBringNear(names: string[], room: number) {
@@ -4288,7 +4314,8 @@ const activityKey = computed(() => {
                tab says which view, as the heading does to a screen reader): it is as wide on
                every view, and the tabs stay in place. The type of the diagram (J93) stands small
                over the box's name, in the room above the row: the row grows no wider for it. -->
-          <Panel position="top-left" class="flex max-w-[calc(100%-30px)] flex-wrap items-center gap-2.5">
+          <!-- A faint ground of the canvas behind it: a card panned under the title does not print through. -->
+          <Panel position="top-left" class="view-title-panel -m-1 flex max-w-[calc(100%-30px)] flex-wrap items-center gap-2.5 rounded-lg p-1">
             <h2 class="relative text-base font-semibold">
               <span
                 v-if="heading.type"
@@ -5051,9 +5078,11 @@ const activityKey = computed(() => {
       <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" />
 
       <div
+        ref="toolbar"
         role="toolbar"
         aria-label="Diagram tools"
         class="bg-popover/90 absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-1 rounded-2xl border p-1.5 shadow-lg backdrop-blur"
+        :style="toolbarStyle"
       >
         <template v-if="locked">
           <p v-if="readOnly" class="text-muted-foreground flex items-center gap-2 px-2 text-sm">
@@ -5173,6 +5202,7 @@ const activityKey = computed(() => {
             <ListChecksIcon aria-hidden="true" />
           </Button>
 
+          <div v-if="selectedGroupable.length > 0 || selectedGrouped || selected.length > 0" ref="toolbarSelection" class="flex items-center gap-1">
           <Popover v-if="selectedGroupable.length > 0" v-model:open="grouping">
             <PopoverTrigger as-child>
               <Button variant="ghost" size="lg" title="Put the selected cards in a frame with a name (Ctrl or Cmd with G)">
@@ -5193,6 +5223,7 @@ const activityKey = computed(() => {
             <Trash2Icon aria-hidden="true" />
             <span class="max-sm:sr-only">Delete</span>
           </Button>
+          </div>
         </template>
       </div>
     </div>

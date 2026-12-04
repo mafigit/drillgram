@@ -60,18 +60,22 @@ them.
 
 Test: `apps/web/e2e/j3-drill-down.spec.ts`
 
-Everything is a box: a plain one or one of C4's shapes. Any box can be opened, and what is added
-inside it is a part of it. No kind says what may live in what, and there are no diagram types.
+Everything is a box: a plain one or one of C4's shapes. Any box but a person can be opened, and
+what is added inside it is a part of it. No kind says what may live in what, and there are no
+diagram types.
 
 1. Open the app and add a software system "Online Shop".
 2. Open "Online Shop" and add a container "Web App".
-3. Open "Web App" and add a person "Operator"; open "Operator" and add a box "Checklist".
+3. Open "Web App", add a person "Operator" and a box "Runbook"; open "Runbook" and add a box
+   "Checklist".
 4. Go back to "Online Shop" with the breadcrumb, then to "Overview".
 5. Give "Online Shop" the keyboard's focus, press Enter, then Alt+↑.
 
 Expected: opening a box leads straight to the diagram inside it, titled with the box's name; the
-box is the frame there, not a card. Any kind goes inside any kind, as deep as wanted. The
-breadcrumb lists the boxes on the way down ("Overview", "Online Shop", "Web App", "Operator"),
+box is the frame there, not a card. Any kind goes inside any kind, as deep as wanted. A person
+has no magnifier: it is someone, not a thing with parts (one that has parts already, from
+before, still opens to them). The breadcrumb lists the boxes on the way down ("Overview",
+"Online Shop", "Web App", "Runbook"),
 each of them free to be pressed: no button of the top bar lies on it, on a tablet neither.
 "Web App" is on the diagram inside "Online Shop" only; "Online Shop" is a card on the Overview.
 Opened while empty, a box says "Nothing inside "Online Shop" yet. "Add shape" below gives it

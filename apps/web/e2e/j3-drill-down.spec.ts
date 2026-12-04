@@ -21,15 +21,18 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await expect(editor.page.getByText('Nothing inside "Online Shop" yet. "Add shape" below gives it parts.')).toBeVisible()
   await editor.addElement('Container', 'Web App')
 
-  // Any kind inside any kind, as deep as wanted: a person in the container, a plain box in the person.
+  // Any kind inside any kind, as deep as wanted: a person and a plain box in the container, a box
+  // in the box. A person is someone, not a thing with parts: it does not open.
   await editor.drillDown('Web App')
   // A container's diagram names its system first (J93).
   await expect(editor.title).toHaveText('Web App')
   await editor.addElement('Person', 'Operator')
-  await editor.drillDown('Operator')
-  await expect(editor.title).toHaveText('Operator')
+  await expect(editor.element('Operator').getByRole('button', { name: /^Open/ })).toHaveCount(0)
+  await editor.addElement('Box', 'Runbook')
+  await editor.drillDown('Runbook')
+  await expect(editor.title).toHaveText('Runbook')
   await editor.addElement('Box', 'Checklist')
-  await expect(editor.breadcrumb).toHaveText(/Overview.*Online Shop.*Web App.*Operator/)
+  await expect(editor.breadcrumb).toHaveText(/Overview.*Online Shop.*Web App.*Runbook/)
   // Each way back can be pressed: no button of the top bar lies on it, on a tablet neither.
   for (const level of ['Overview', 'Online Shop', 'Web App']) {
     expect(await editor.reachable(editor.breadcrumb.getByRole('link', { name: level })), level).toBe(true)
@@ -38,7 +41,7 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await editor.backTo('Online Shop')
   await expect(editor.title).toHaveText('Online Shop')
   await expect(editor.element('Web App')).toBeVisible()
-  await expect(editor.element('Operator')).toHaveCount(0)
+  await expect(editor.element('Runbook')).toHaveCount(0)
 
   await editor.backTo('Overview')
   await expect(editor.title).toHaveText('Overview')

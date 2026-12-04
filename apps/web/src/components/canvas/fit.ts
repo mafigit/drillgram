@@ -29,20 +29,48 @@ export type FitPadding = { top: number; bottom: number; left: number; right: num
  * full size, so the frame's own measures are enough on the screen. `corner`: the room the
  * minimap (or the steps of a flow) takes top right. Only a diagram that would put a card under
  * it starts below it, or beside it when it is taller than wide:
- * a wide diagram loses nothing by that, and a small one stays in the middle.
+ * a wide diagram loses nothing by that, and a small one stays in the middle. `minimap`: the room
+ * of a minimap that shows only while the diagram does not fit (J45): kept only where the diagram
+ * cannot be shown whole without it, else the minimap hides and its room would be lost.
  */
-export function fitPadding(
-  cards: readonly Box[],
-  canvas: { width: number; height: number },
-  room: {
-    framed?: boolean
-    corner?: { width: number; height: number }
-    /** The key, bottom left: its width from the left edge, its height from the bottom one. */
-    key?: { width: number; height: number }
-    minZoom?: number
-    maxZoom?: number
-  },
-): FitPadding {
+export function fitPadding(cards: readonly Box[], canvas: { width: number; height: number }, room: FitRoom & { minimap?: Corner }): FitPadding {
+  const { minimap, ...rest } = room
+  if (!minimap || rest.corner) return padded(cards, canvas, rest)
+  const without = padded(cards, canvas, rest)
+  return whole(cards, canvas, without, rest) ? without : padded(cards, canvas, { ...rest, corner: minimap })
+}
+
+type Corner = { width: number; height: number }
+type FitRoom = {
+  framed?: boolean
+  corner?: Corner
+  /** The key, bottom left: its width from the left edge, its height from the bottom one. */
+  key?: Corner
+  minZoom?: number
+  maxZoom?: number
+}
+
+/** The box around all the cards. */
+function boundsOf(cards: readonly Box[]): Box {
+  const left = Math.min(...cards.map((card) => card.x))
+  const top = Math.min(...cards.map((card) => card.y))
+  return {
+    x: left,
+    y: top,
+    width: Math.max(...cards.map((card) => card.x + card.width)) - left,
+    height: Math.max(...cards.map((card) => card.y + card.height)) - top,
+  }
+}
+
+/** Whether a fit with this padding shows all the cards: not where even the smallest zoom is too large. */
+function whole(cards: readonly Box[], canvas: Corner, padding: FitPadding, room: FitRoom): boolean {
+  if (cards.length === 0) return true
+  const bounds = boundsOf(cards)
+  const { zoom } = getViewportForBounds(bounds, canvas.width, canvas.height, room.minZoom ?? 0.2, room.maxZoom ?? 1, padding)
+  return bounds.width * zoom <= canvas.width - padding.left - padding.right + 0.5 && bounds.height * zoom <= canvas.height - padding.top - padding.bottom + 0.5
+}
+
+function padded(cards: readonly Box[], canvas: Corner, room: FitRoom): FitPadding {
   const side = AIR + (room.framed ? FRAME.side : 0)
   const padding = {
     top: TITLE_ROOM + (room.framed ? FRAME.top : 0),
@@ -51,14 +79,7 @@ export function fitPadding(
     right: side,
   }
   if (cards.length === 0) return padding
-  const left = Math.min(...cards.map((card) => card.x))
-  const top = Math.min(...cards.map((card) => card.y))
-  const bounds = {
-    x: left,
-    y: top,
-    width: Math.max(...cards.map((card) => card.x + card.width)) - left,
-    height: Math.max(...cards.map((card) => card.y + card.height)) - top,
-  }
+  const bounds = boundsOf(cards)
   const viewWith = (around: FitPadding) => getViewportForBounds(bounds, canvas.width, canvas.height, room.minZoom ?? 0.2, room.maxZoom ?? 1, around)
   const onScreen = (card: Box, view: { x: number; y: number; zoom: number }) => ({
     left: card.x * view.zoom + view.x,

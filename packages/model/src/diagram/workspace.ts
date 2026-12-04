@@ -2684,19 +2684,30 @@ export function viewTitle(ws: Workspace, viewId: string): string {
 export type C4ViewType = 'System Landscape' | 'System Context' | 'Container' | 'Component' | 'Code' | 'Dynamic' | 'Deployment'
 
 /**
- * Whether a view is drawn in C4: the nearest notation decides, its own, else that of its box's
- * first view, else that of the view its box stands on, up to the Overview.
+ * The notation a view is drawn in: its own, else that of its box's first view, else that of the
+ * view its box stands on, up to the Overview (J93). The library "Add shape" opens on (J89); the
+ * view keeps none of its own by it.
  */
-function drawnInC4(ws: Workspace, view: View): boolean {
+export function effectiveNotation(ws: Workspace, viewId: string): ViewNotation | undefined {
+  const view = findView(ws, viewId)
+  return view && nearestNotation(ws, view)
+}
+
+function nearestNotation(ws: Workspace, view: View): ViewNotation | undefined {
   const first = (scope: string | undefined) => ws.views.find((v) => v.scope === scope && v.name === undefined)
   let at: View | undefined = view
   for (let step = 0; at && step <= ws.views.length; step++) {
-    if (at.notation !== undefined) return at.notation === 'c4'
+    if (at.notation !== undefined) return at.notation
     if (at.name !== undefined) at = first(at.scope)
-    else if (at.scope === undefined) return false
+    else if (at.scope === undefined) return undefined
     else at = first(ws.model.objects.find((o) => o.id === at!.scope)?.parent)
   }
-  return false
+  return undefined
+}
+
+/** Whether a view is drawn in C4: the nearest notation decides (`effectiveNotation`). */
+function drawnInC4(ws: Workspace, view: View): boolean {
+  return nearestNotation(ws, view) === 'c4'
 }
 
 /**

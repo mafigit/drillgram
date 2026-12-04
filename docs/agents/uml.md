@@ -39,7 +39,8 @@ the third (J104) the use case diagram.
   (`UML_METACLASS_GROUPS`). A slice puts its metaclasses in its library's list, never a slice of
   `UML_CLASSIFIERS` or a filter of it.
 - **A notation is a hint.** `View.notation` (`VIEW_NOTATIONS`) picks the library "Add shape"
-  opens on (`NOTATION_LIBRARY`) and the export's dialect (Mermaid writes a `classDiagram` for
+  opens on (`NOTATION_LIBRARY`; a view without one takes the nearest up the boxes,
+  `effectiveNotation`, J93) and the export's dialect (Mermaid writes a `classDiagram` for
   `umlClass`, PlantUML its class diagram). It never limits what a view holds. UML's hints follow
   the `uml` data, not the notation: a class on a view of no notation is checked too.
 - **Its own module.** The UML code lives in `packages/model/src/uml/`; `workspace.ts`,

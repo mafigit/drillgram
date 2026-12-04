@@ -121,6 +121,7 @@ import {
   findViewInside,
   impactText,
   NOTATION_LABEL,
+  effectiveNotation,
   UML_ACTIVITY_EDGES,
   UML_ACTIVITY_NODES,
   VIEW_NOTATIONS,
@@ -1609,6 +1610,14 @@ function setRelationshipKind(kind: RelationshipKind | '') {
 // The notation of the view (J89): a hint that picks the library "Add shape" opens on and the
 // dialect the export writes. It never limits what the view holds.
 const notation = computed(() => view.value.notation)
+/** The notation the view is drawn in: its own, else the one it takes on from around it (J93), which "Add shape" opens on. */
+const drawnIn = computed(() => effectiveNotation(workspace.value, viewId.value))
+/** The notation the view would take on without one of its own: what "Notation" offers as none. */
+const aroundIt = computed(() =>
+  notation.value === undefined
+    ? drawnIn.value
+    : effectiveNotation({ ...workspace.value, views: workspace.value.views.map((one) => (one.id === viewId.value ? { ...one, notation: undefined } : one)) }, viewId.value),
+)
 const notationOpen = ref(false)
 function setNotation(value: string) {
   dispatch({ type: 'viewNotationSet', view: viewId.value, ...(isViewNotation(value) && { notation: value }) })
@@ -3556,12 +3565,18 @@ const cornerTaken = computed(
     showHistory.value || showComments.value || showHints.value || usagesShown.value || showTags.value || driftOf.value !== undefined || showDecisions.value,
 )
 
-// The minimap stands in the top right corner, over the canvas. A card that is added or comes
-// into a newly opened diagram under it counts as out of sight: the view then fits itself.
-// On a flow (J13) the list of its steps takes that corner.
-const minimapShown = computed(
+// The minimap stands in the top right corner, over the canvas, while the diagram does not fit
+// (J45): some card or frame out of sight. A card that is added or comes into a newly opened
+// diagram under it counts as out of sight: the view then fits itself, and the minimap goes.
+// On a flow (J13) the list of its steps takes that corner. A diagram with camera marks (J73)
+// keeps it: the marks are on it.
+const minimapRoom = computed(
   () => nodes.value.length > 0 && !cornerTaken.value && !flowView.value && !interactionView.value && !communicationView.value && !timingView.value,
 )
+/** Whether the whole diagram is in sight, as CanvasControls says. */
+const diagramFits = ref(true)
+const minimapKept = computed(() => minimapRoom.value && Object.keys(cameraMarks.value).length > 0)
+const minimapShown = computed(() => minimapRoom.value && (minimapKept.value || !diagramFits.value))
 // The history, the comments and the hints take the corner of "Where used" (J88); a box that is gone takes its panel along.
 watch([showHistory, showComments, showHints, usagesShown], ([history, comments, hints, usages]) => {
   if (history || comments || hints || !usages) usagesOf.value = undefined
@@ -4443,12 +4458,19 @@ const activityKey = computed(() => {
                   variant="ghost"
                   size="sm"
                   class="text-muted-foreground h-7 gap-1 px-1.5 text-xs"
-                  :aria-label="notation ? `Notation: ${NOTATION_LABEL[notation]}` : 'Notation'"
-                  :title="notation ? `Drawn as a ${NOTATION_LABEL[notation]}` : 'Notation: draw this view in C4 or UML'"
+                  :aria-label="notation ? `Notation: ${NOTATION_LABEL[notation]}` : drawnIn ? `Notation: ${NOTATION_LABEL[drawnIn]}, taken on from around it` : 'Notation'"
+                  :title="
+                    notation
+                      ? `Drawn as a ${NOTATION_LABEL[notation]}`
+                      : drawnIn
+                        ? `Drawn as a ${NOTATION_LABEL[drawnIn]}, as the view around it`
+                        : 'Notation: draw this view in C4 or UML'
+                  "
                   :disabled="locked"
                 >
                   <PencilRulerIcon aria-hidden="true" />
-                  <span v-if="notation">{{ notation === 'c4' ? 'C4' : 'UML' }}</span>
+                  <!-- Taken on from around it (J93): said too, as no choice of this view's own. -->
+                  <span v-if="drawnIn" :class="{ 'opacity-70': !notation }">{{ drawnIn === 'c4' ? 'C4' : 'UML' }}</span>
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="start" class="flex w-64 flex-col gap-2">
@@ -4458,7 +4480,7 @@ const activityKey = computed(() => {
                   class="form-select"
                   @change="setNotation(($event.target as HTMLSelectElement).value)"
                 >
-                  <option value="">Any shapes</option>
+                  <option value="">{{ aroundIt ? `As around it: ${NOTATION_LABEL[aroundIt]}` : 'Any shapes' }}</option>
                   <option v-for="one in VIEW_NOTATIONS.filter((n) => !isInteractionNotation(n))" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
                 </select>
                 <p class="text-muted-foreground text-xs">
@@ -4514,7 +4536,7 @@ const activityKey = computed(() => {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="cameraView" :corner="minimapShown ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView">
+          <CanvasControls :reveal="added" :centre="found" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->
@@ -5275,7 +5297,7 @@ const activityKey = computed(() => {
         />
 
         <template v-else>
-          <ShapePicker :kinds="kinds" :notation="notation" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
+          <ShapePicker :kinds="kinds" :notation="drawnIn" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
           <Button
             variant="ghost"

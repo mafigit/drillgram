@@ -26,8 +26,14 @@ const props = defineProps<{
    * then, the diagram is opened as when another one was open before.
    */
   diagram?: string
-  /** Room the minimap takes in the top right corner, when it is shown: a card under it is out of sight. */
+  /** Room a panel takes in the top right corner, there whatever is in sight: a card under it is out of sight. */
   corner?: { width: number; height: number }
+  /**
+   * Room the minimap takes in the top right corner, which shows only while the diagram does not
+   * fit (`fits`, J45): a card under it is out of sight then. A fit keeps it only where the
+   * diagram cannot be shown whole without it.
+   */
+  minimap?: { width: number; height: number }
   /** The open diagram draws a frame around its cards (an opened box): a fit leaves room for it. */
   framed?: boolean
   /** The frames around cards (groups, J52 and J79), which reach out past their cards: a fit shows them whole. */
@@ -50,6 +56,13 @@ const props = defineProps<{
   top?: boolean
 }>()
 
+type Room = { width: number; height: number }
+
+const emit = defineEmits<{
+  /** Whether every card and every frame is in sight, the minimap aside: it shows only while not (J45). */
+  fits: [boolean]
+}>()
+
 const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
 const { transform, dimensions, vueFlowRef } = storeToRefs(useVueFlowStore())
 
@@ -70,7 +83,7 @@ function fit() {
     height: typeof node.height === 'number' ? node.height : CARD.height,
   }))
   const beyond = [...(props.frames ?? []), ...(props.labels ?? [])]
-  const padding = fitPadding([...cards, ...beyond], dimensions.value, { framed: props.framed, corner: props.corner, key: keyRoom() })
+  const padding = fitPadding([...cards, ...beyond], dimensions.value, { framed: props.framed, corner: props.corner, minimap: props.minimap, key: keyRoom() })
   // Frames reach further than their cards (their names stand above them), and so can labels:
   // then their bounds.
   if (beyond.length === 0 || cards.length === 0) return fitView({ padding, maxZoom: 1 })
@@ -108,7 +121,7 @@ async function fitAndSay() {
  * is no card, and a card at the edge of the screen has its frame cut off. `corner`: the room taken
  * top right, the one there is unless another is asked about.
  */
-function inSight(node: { position: { x: number; y: number }; width?: unknown; height?: unknown }, corner = props.corner): boolean {
+function inSight(node: { position: { x: number; y: number }; width?: unknown; height?: unknown }, corner: Room | null = cornerRoom.value ?? null): boolean {
   const [x, y, zoom] = transform.value
   const left = node.position.x * zoom + x
   const top = node.position.y * zoom + y
@@ -120,11 +133,18 @@ function inSight(node: { position: { x: number; y: number }; width?: unknown; he
   return !corner || right <= canvasWidth - corner.width || top >= corner.height
 }
 
-/** Whether every card and every frame is in sight. */
-function allInSight(): boolean {
+/** Whether every card and every frame is in sight, clear of what stands in the corner (`corner`: that there is now). */
+function allInSight(corner: Room | null = cornerRoom.value ?? null): boolean {
   const frames = (props.frames ?? []).map((frame) => ({ position: { x: frame.x, y: frame.y }, width: frame.width, height: frame.height }))
-  return [...getNodes.value, ...frames].every((node) => inSight(node))
+  return [...getNodes.value, ...frames].every((node) => inSight(node, corner))
 }
+
+// The minimap shows while the diagram does not fit, whatever lies where it would stand: its own
+// room is no reason for it to show, nor to hide, and so it never shows and hides by turns.
+const fits = computed(() => allInSight(null))
+watch(fits, (now) => emit('fits', now), { immediate: true })
+/** What stands in the top right corner now: a panel, else the minimap while it shows. */
+const cornerRoom = computed(() => props.corner ?? (props.minimap && !fits.value ? props.minimap : undefined))
 
 // The zoom, for what keeps its size on the screen however the diagram is shown (ObjectNode.vue).
 watch(

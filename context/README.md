@@ -616,8 +616,8 @@ Project started 2026-11-03.
 - Canvas on Vue Flow (J9): pan, zoom, fit to screen, drag a card to move it (saved). A fit
   (the button, a diagram that opens with a card out of sight, a new card out of sight) leaves
   room around the cards for what stands over the canvas: the title, the toolbar, air at the
-  sides, the frame of an opened box, and the minimap when a card would lie under it
-  (`canvas/fit.ts`, J21). It shows the frames around cards and the labels of the lines whole
+  sides, the frame of an opened box, and the minimap when a card would lie under it and the
+  diagram cannot be shown whole without that room (else the minimap hides; `canvas/fit.ts`, J21, J45). It shows the frames around cards and the labels of the lines whole
   too, which can reach past the cards (J13, J79). A list in the top right corner (a flow's steps,
   an interaction's messages) is measured before an opened diagram is checked for a card out of
   sight (`cameraView` in `DiagramEditor.vue`, unset on a reload onto such a diagram until then, so
@@ -704,9 +704,11 @@ Project started 2026-11-03.
   picture export draws the text as plain lines; D2 keeps the Markdown, Mermaid writes it on one
   line.
 - Minimap (J45): the whole diagram small, in the top right corner of the canvas, with the part
-  on screen marked and, inside a box, its frame; dragging in it moves the view, the wheel over it zooms. Not on an empty
-  diagram or a phone, and it makes room for the history. A card that would lie under it counts
-  as out of sight, so the view fits itself.
+  on screen marked and, inside a box, its frame; dragging in it moves the view, the wheel over it zooms. Shown only
+  while some card or frame is out of sight (`CanvasControls.vue` emits `fits`, computed without
+  the minimap's room so it never shows and hides by turns), or while the diagram has camera marks.
+  Not on an empty diagram or a phone, and it makes room for the history. A card that would lie
+  under it counts as out of sight, so the view fits itself.
 - Camera marks (J73): hold M and press 1 to 9 to keep the view (its middle and zoom) as a mark;
   M alone lights the marks up as numbers on the minimap, then a number glides the view there
   (`canvas/CanvasMarks.vue`, keys and storage in `canvas/cameraMarks.ts`, drawn by

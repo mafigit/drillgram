@@ -173,8 +173,8 @@ diagram holds. Values above are the Light theme; every theme redefines the same 
 - **Rule Line**: borders and input strokes (in dark themes a 10–15% white line instead).
 - **Focus Grey**: the focus ring, at half strength around the control. Solarized and
   Catppuccin give it their blue or lavender; that is the only place a theme's accent reaches
-  chrome. A card with the keyboard's focus is ringed in Chart Ink instead, 2px of the screen at
-  any zoom: half-strength grey had 1.5:1 on the canvas, WCAG 1.4.11 wants 3:1.
+  chrome. A card or a line with the keyboard's focus is ringed in Chart Ink instead, 2px of the
+  screen at any zoom: half-strength grey had 1.5:1 on the canvas, WCAG 1.4.11 wants 3:1.
 - **Survey Red**: destructive actions, error cards, and the line of a relationship that is not
   yet a part ("Not yet to a part").
 

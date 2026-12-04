@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 
 // The hints of the workspace (J87): what breaks a rule of the notation its shapes come from, one
 // line each, with the reason. Soft: a hint refuses nothing. A press on one opens its view with its
-// card or line; a card's pencil opens its form too, to put it right; "Ignore here" takes it away for that element, and each rule set the workspace
+// card or line; its pencil opens the card's form or the line's too, to put it right; "Ignore here" takes it away for that element, and each rule set the workspace
 // uses can be switched off and on. Both are changes of the workspace.
 defineProps<{
   hints: readonly Hint[]
@@ -54,7 +54,7 @@ const emit = defineEmits<{ go: [hint: Hint]; edit: [hint: Hint]; ignore: [hint: 
           <span>{{ hint.message }}</span>
         </button>
         <Button
-          v-if="!locked && hint.element.kind === 'object'"
+          v-if="!locked"
           variant="ghost"
           size="icon-xs"
           class="text-muted-foreground mt-0.5 shrink-0"

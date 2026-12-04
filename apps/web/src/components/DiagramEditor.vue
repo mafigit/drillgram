@@ -767,8 +767,11 @@ function open(objectId: string) {
     dispatch({ type: 'interactionOpened', view: viewId.value, object: objectId, name: object.name })
   }
   const opened = drillDown(workspace.value, viewId.value, objectId)
-  if (opened) router.push(viewPath(opened.viewId, ROOT_VIEW_ID))
-  else if (object && opensOntoInteraction(object.uml)) showError(`"${object.name}" has no sequence diagram yet: unlock the diagram to make one by opening it.`)
+  if (opened) {
+    const parts = (nodes.value.find((node) => node.id === objectId)?.data as { parts?: number } | undefined)?.parts ?? 0
+    arriving = { at: viewId.value, opened: { name: object?.name ?? '', parts } }
+    router.push(viewPath(opened.viewId, ROOT_VIEW_ID))
+  } else if (object && opensOntoInteraction(object.uml)) showError(`"${object.name}" has no sequence diagram yet: unlock the diagram to make one by opening it.`)
 }
 /** A ref fragment's interaction (J116) opened, as a node of an interaction overview opens: its sequence diagram, made when there is none. */
 function openInteraction(interaction: string, name: string) {
@@ -885,6 +888,56 @@ async function cardNodeOnScreen(id: string, turns = 3): Promise<HTMLElement | un
 async function focusCard(id: string) {
   ;(await cardNodeOnScreen(id))?.focus({ preventScroll: true })
 }
+
+// Opening a box and going back up (WCAG 2.4.3): the keyboard goes on from the box's first part (its
+// frame while it is empty), or from the box it came out of; a screen reader hears where it is.
+const whereYouAre = ref('')
+/** The frame of the opened box, which takes the focus while nothing is inside. */
+const openedFrame = ref<HTMLElement>()
+/** Set just before the view changes by opening a box or going up; `at`: the view it leaves. */
+let arriving: { at: string; opened?: { name: string; parts: number }; from?: string } | undefined
+
+/** Go up to a view of the breadcrumb, the keyboard then on the box this view is inside. */
+function goUp(event?: MouseEvent) {
+  if (event && (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return
+  arriving = { at: viewId.value, from: view.value.scope }
+}
+
+function say(words: string) {
+  whereYouAre.value = ''
+  void nextTick(() => (whereYouAre.value = words))
+}
+
+/** Focus what `find` gives once it is drawn and can take it (Vue Flow shows a card once measured), within some frames. */
+async function focusWhenDrawn(find: () => HTMLElement | undefined, frames = 30) {
+  for (let turn = 0; turn < frames; turn++) {
+    await nextTick()
+    const target = find()
+    target?.focus({ preventScroll: true })
+    if (target && document.activeElement === target) return
+    await new Promise((done) => requestAnimationFrame(done))
+  }
+}
+
+watch(viewId, (_now, before) => {
+  const arrival = arriving
+  arriving = undefined
+  if (!arrival || arrival.at !== before) return
+  const node = (id: string) => [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].find((el) => el.dataset.id === id)
+  if (arrival.opened) {
+    const { name, parts } = arrival.opened
+    say(parts === 0 ? `Opened ${name}, nothing inside yet` : `Opened ${name}, ${parts} ${parts === 1 ? 'part' : 'parts'}`)
+    const empty = Object.keys(view.value.positions).length === 0
+    void focusWhenDrawn(() =>
+      empty ? openedFrame.value : [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].find((el) => Object.hasOwn(view.value.positions, el.dataset.id ?? '')),
+    )
+    return
+  }
+  say(`Back on ${title.value}`)
+  const from = arrival.from
+  const back = from === undefined ? undefined : [from, ...boxesAround(workspace.value, from).reverse().map((box) => box.id)].find((id) => Object.hasOwn(view.value.positions, id))
+  if (back !== undefined) void focusWhenDrawn(() => node(back))
+})
 
 const AgentConnectionDialog = agentSharingAvailable && !readOnly
   ? defineAsyncComponent(() => import('./AgentConnectionDialog.vue'))
@@ -1449,6 +1502,28 @@ function connectTo(to: string) {
   const from = connectingFrom.value
   connectingFrom.value = undefined
   if (from !== undefined) onConnect({ source: from, target: to, sourceHandle: null, targetHandle: null })
+  if (labelling.value !== null) void typeAheadIntoLabel()
+}
+
+// The line's form can come some frames after the pick (WebKit on Linux: 700 ms). What is typed
+// meanwhile is its label (the keydown handler keeps it here), not keys of the canvas: "a"
+// arranged the diagram, "c" placed a comment.
+let typedAhead: { text: string; commit: boolean } | undefined
+async function typeAheadIntoLabel() {
+  typedAhead = { text: '', commit: false }
+  const field = () => document.querySelector<HTMLInputElement>('.vue-flow__edgelabel-renderer form input') ?? undefined
+  await focusWhenDrawn(field, 120)
+  const ahead = typedAhead
+  typedAhead = undefined
+  const input = field()
+  if (!ahead || !input || document.activeElement !== input) return
+  if (ahead.text !== '') {
+    // Before what went into the field itself once it was there.
+    input.value = ahead.text + input.value
+    input.setSelectionRange(input.value.length, input.value.length)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  if (ahead.commit) input.form?.requestSubmit()
 }
 
 // A double-click on a connector opens its label as it is, to change it or to delete the
@@ -1468,11 +1543,39 @@ function onCanvasDoubleClick(event: MouseEvent) {
   if (!first || event.timeStamp - first.at > 600) return
   if (Math.hypot(event.clientX - first.x, event.clientY - first.y) > 8) return
   const connection = workspace.value.model.connections.find((c) => c.id === first.id)
-  if (!connection) return
+  if (connection) editLine(connection)
+}
+
+/** Open a line's form with what it says now. */
+function editLine(connection: { id: string; label?: string; technology?: string; uml?: UmlConnection }) {
   newLabel.value = connection.label ?? ''
   newTechnology.value = connection.technology ?? ''
   newEnds.value = endsFormOf(connection.uml)
   labelling.value = connection.id
+}
+
+// A line's form opened from the keyboard gives the focus back to the line when it closes.
+let lineToRefocus: string | undefined
+watch(labelling, (now) => {
+  const id = lineToRefocus
+  if (now === id) return
+  lineToRefocus = undefined
+  if (now !== null || id === undefined) return
+  void nextTick(() => document.querySelector<SVGElement>(`.vue-flow__edge[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }))
+})
+
+/** Enter on the line with the focus opens its form, Delete deletes it: as the double-click and "Delete relationship" do. */
+function lineKey(id: string, key: 'enter' | 'delete') {
+  const connection = workspace.value.model.connections.find((c) => c.id === id)
+  if (!connection || locked.value) return
+  if (key === 'delete') {
+    dispatch({ type: 'connectionsRemoved', connections: [id] })
+    // The keyboard goes on from the card the line came from.
+    void focusCard(connection.from)
+    return
+  }
+  editLine(connection)
+  lineToRefocus = id
 }
 
 // Editing a card: the form it was made with, filled with what it says now, floating at its
@@ -3128,10 +3231,12 @@ async function showHint(hint: Hint) {
   labelling.value = id
 }
 
-/** "Open its form" on a card's hint: its view opens with the card, and the card's form beside it. */
+/** "Open its form" on a hint: its view opens with the card and the card's form beside it, or with the line's form. */
 async function editHint(hint: Hint) {
-  if (hint.element.kind !== 'object' || locked.value) return
+  if (locked.value) return
   await showHint(hint)
+  // A line's form is what pressing its hint opens.
+  if (hint.element.kind !== 'object') return
   // Another view comes after the route's change and its layout.
   const node = await cardNodeOnScreen(hint.element.id, 20)
   if (!node) return
@@ -3391,10 +3496,14 @@ const edges = computed<ConnectionEdge[]>(() => {
         color: colour ? `var(--line-${colour})` : 'var(--muted-foreground)',
       },
     }),
-    // Not focusable: a focusable edge is a `group` named after its ends, like the objects.
-    focusable: false,
+    // A line of this diagram is reached by the keyboard (WCAG 2.1.1, J37): a button named after its
+    // ends and its label, not Vue Flow's `group` (the cards are those) nor its "edge". A lifted
+    // line is changed on the diagram its connections are on.
+    focusable: !lifted,
     ariaLabel: `${name.get(from)} to ${name.get(to)}${label ? `: ${label}` : ''}`,
     domAttributes: {
+      // `tabindex` in lower case: Vue Flow writes `tabIndex`, which an SVG element does not know.
+      ...(!lifted && { tabindex: '0', role: 'button', 'aria-roledescription': undefined, 'aria-describedby': 'line-keys' }),
       'data-testid': 'relationship',
       ...(colour && { 'data-colour': colour }),
       ...(line && { 'data-line': line }),
@@ -3797,6 +3906,19 @@ async function tourShowWhole() {
 }
 
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  // Typed while the form of a line drawn by "Connect to…" is on its way: its label.
+  const nowhere = event.target === document.body || (event.target instanceof Element && event.target.closest('[role=dialog][data-state=closed]'))
+  if (typedAhead && nowhere && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (event.key === 'Escape') {
+      typedAhead = undefined
+      labelling.value = null
+    } else if (event.key === 'Enter') typedAhead.commit = true
+    else if (event.key === 'Backspace') typedAhead.text = typedAhead.text.slice(0, -1)
+    else if (event.key.length === 1) typedAhead.text += event.key
+    else return
+    event.preventDefault()
+    return
+  }
   // Escape leaves the icons, wherever the cursor is.
   if (event.key === 'Escape' && iconsOf.value) {
     iconsOf.value = undefined
@@ -3829,6 +3951,15 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     driftOf.value = undefined
     return
   }
+  // On the line with the focus (J37): Enter opens its form, Delete deletes it. The line itself, not its marker of hints.
+  const onLine = event.target instanceof Element && event.target.matches('.vue-flow__edge') && !event.ctrlKey && !event.metaKey && !event.altKey
+  const lineKeyed = event.key === 'Enter' ? 'enter' : event.key === 'Delete' || event.key === 'Backspace' ? 'delete' : undefined
+  const lineId = onLine ? (event.target as Element).getAttribute('data-id') : null
+  if (lineId && lineKeyed) {
+    event.preventDefault()
+    lineKey(lineId, lineKeyed)
+    return
+  }
   // Enter opens the card with the focus, Alt+↑ goes up a level: as the magnifier and the breadcrumb do.
   if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && event.target instanceof HTMLElement && event.target.matches('.vue-flow__node')) {
     const card = nodes.value.find((node) => node.id === (event.target as HTMLElement).dataset.id)
@@ -3842,6 +3973,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     const up = trail.value.at(-2)
     if (up) {
       event.preventDefault()
+      goUp()
       void router.push(viewPath(up.viewId, ROOT_VIEW_ID))
     }
     return
@@ -4215,7 +4347,7 @@ const activityKey = computed(() => {
                 {{ entry.label }}
               </BreadcrumbPage>
               <BreadcrumbLink v-else as-child class="text-muted-foreground truncate">
-                <RouterLink :to="viewPath(entry.viewId, ROOT_VIEW_ID)">{{ entry.label }}</RouterLink>
+                <RouterLink :to="viewPath(entry.viewId, ROOT_VIEW_ID)" @click="goUp">{{ entry.label }}</RouterLink>
               </BreadcrumbLink>
             </BreadcrumbItem>
           </template>
@@ -4699,7 +4831,9 @@ const activityKey = computed(() => {
               </div>
               <div
                 v-if="boundary"
+                ref="openedFrame"
                 data-testid="boundary"
+                tabindex="-1"
                 class="boundary pointer-events-none absolute top-0 left-0 rounded-3xl border-2 border-dashed"
                 :style="{
                   '--kind': `var(--kind-${boundary.kind})`,
@@ -5190,6 +5324,10 @@ const activityKey = computed(() => {
         </div>
       </Teleport>
 
+      <!-- What a screen reader hears of where it is after opening a box or going up (J3). -->
+      <p role="status" aria-live="polite" aria-label="Where you are" class="sr-only">{{ whereYouAre }}</p>
+      <!-- What the keys do on a line with the focus (J37), for a screen reader. -->
+      <p id="line-keys" hidden>Enter opens its form, Delete deletes it.</p>
       <ConnectToDialog :from="connectFrom" :cards="connectTargets" @pick="connectTo" @close="connectingFrom = undefined" />
       <ExampleCatalogue v-model:open="showCatalogue" :here="catalogueHere" :adding="addingExample" @add="addExample" />
       <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" />

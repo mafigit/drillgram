@@ -547,10 +547,12 @@ function commitText() {
 
     <!-- A pseudostate (J105) holds nothing: on its small card the button would cover it. -->
     <!-- Green with a dot while something is inside: not by colour alone (the key says it too). -->
+    <!-- No stop of Tab: Enter on the card opens it (DiagramEditor.vue), one stop a card. -->
     <Button
       v-if="data.opens && !isVertexSign"
       variant="ghost"
       size="icon-xs"
+      tabindex="-1"
       class="card-open nodrag nopan absolute top-1 left-1"
       :class="data.parts > 0 ? 'text-(--line-green) hover:text-(--line-green)' : 'text-muted-foreground'"
       :aria-label="openLabel"

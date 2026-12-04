@@ -505,7 +505,9 @@ Project started 2026-11-03.
 - Open a box (J3): opening a box leads to the diagram inside it, where it is the frame around
   its parts; back with the breadcrumb, which lists the boxes on the way down; each diagram has
   its own address (`/view/inside-<id>`). The start diagram is the "Overview": the boxes that
-  stand inside no other.
+  stand inside no other. Opened or left (Enter, Alt+↑, the magnifier, the breadcrumb), the
+  keyboard goes on from the first part (the frame while empty) or the box it came out of, and a
+  polite live region says the level (`arriving` and `whereYouAre` in `DiagramEditor.vue`).
 - Connections show one level up (J18): a connection of a part of a box is drawn inside that box,
   with its other end outside the frame, and also on every diagram above, between the cards that
   hold its ends: one line per pair of cards and direction, made by the first such connection,
@@ -735,7 +737,9 @@ Project started 2026-11-03.
   that takes it off other views or deletes flow steps, it asks first (J88).
 - Edit what is there (J37): "Edit" on a selected card opens its form (name, description,
   technology, external) as one change; a double-click on a connector opens its label to change
-  it or to delete the connector.
+  it or to delete the connector. Tab reaches a connector of the diagram (a `button` named by its
+  ends and label; Vue Flow's `tabIndex` does not work on SVG, so `tabindex` is set too): Enter
+  opens its form, Delete deletes it.
 - The File menu (`FileMenu.vue`) holds Import, Export, Share and Clear; each part keeps its
   dialogs (`ImportMenu`, `ExportMenu`, `ShareMenu`, `ClearWorkspace`) and gives the menu its
   entries (`MenuEntry`), as a menu's entries are gone once it closes.

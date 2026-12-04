@@ -88,7 +88,8 @@ const shownLibraries = computed(() => {
   const near = new Set([...ALWAYS, tab.value, ...recent.value, ...(props.notation ? [NOTATION_LIBRARY[props.notation]] : [])])
   return libraries.value.filter((library) => near.has(library.name))
 })
-const moreLibraries = computed(() => !allLibraries.value && shownLibraries.value.length < libraries.value.length)
+// Shown while it has libraries to show, and while they are shown, to take them away again.
+const moreLibraries = computed(() => allLibraries.value || shownLibraries.value.length < libraries.value.length)
 
 // Searching: with something typed, the tabs give way to what was found, in every library.
 const query = ref('')
@@ -165,12 +166,12 @@ function pickFirst() {
           <button
             v-if="moreLibraries"
             type="button"
-            aria-expanded="false"
+            :aria-expanded="allLibraries"
             class="text-muted-foreground hover:text-foreground hover:bg-accent flex items-center gap-1 rounded-md px-2.5 py-1 text-sm font-medium"
-            @click="allLibraries = true"
+            @click="allLibraries = !allLibraries"
           >
             More libraries
-            <ChevronDownIcon class="size-3.5" aria-hidden="true" />
+            <ChevronDownIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': allLibraries }" aria-hidden="true" />
           </button>
         </div>
         <TabsContent v-for="library in libraries" :key="library.name" :value="library.name" class="flex max-h-80 flex-col gap-0.5 overflow-y-auto p-1.5">

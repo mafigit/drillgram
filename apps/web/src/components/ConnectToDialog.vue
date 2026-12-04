@@ -13,6 +13,19 @@ defineProps<{
   cards: { id: string; name: string; kind: ElementKind }[]
 }>()
 const emit = defineEmits<{ pick: [to: string]; close: [] }>()
+
+// A card picked: its line's label is asked for next and takes the cursor (DiagramEditor.vue). The
+// closing dialog would give the focus back to the button it came from, and what is typed next
+// went there.
+let picked = false
+function pick(to: string) {
+  picked = true
+  emit('pick', to)
+}
+function closed(event: Event) {
+  if (picked) event.preventDefault()
+  picked = false
+}
 </script>
 
 <template>
@@ -21,12 +34,13 @@ const emit = defineEmits<{ pick: [to: string]; close: [] }>()
     :title="from ? `Connect &quot;${from.name}&quot; to` : ''"
     description="Pick the card the line goes to; its label is asked for next."
     @update:open="(open: boolean) => open || emit('close')"
+    @close-auto-focus="closed"
   >
     <CommandInput placeholder="Find a card" aria-label="Find a card" />
     <CommandList aria-label="Cards to connect to">
       <CommandEmpty>No card found.</CommandEmpty>
       <CommandGroup>
-      <CommandItem v-for="card in cards" :key="card.id" :value="card.name" @select="emit('pick', card.id)">
+      <CommandItem v-for="card in cards" :key="card.id" :value="card.name" @select="pick(card.id)">
         <span class="kind-chip grid size-5 place-items-center rounded-md" :style="{ '--kind': `var(--kind-${card.kind})` }">
           <component :is="KIND_ICON[card.kind]" class="size-3" aria-hidden="true" />
         </span>

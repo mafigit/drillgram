@@ -23,9 +23,12 @@ import type { UmlStereotype } from './profile'
 //   diagram whose receiver is an object of an object diagram, the calls in order, each on the state
 //   the earlier ones left; an initial value where a create message makes an object (#43). How is
 //   oclCalls.ts's. Where nothing calls the operation, or creates an object of the class, the
-//   constraint says it is not checked (`unchecked`).
+//   constraint says it is not checked (`unchecked`). An invariant of a class is checked again after
+//   each call, where it reads an object the call changed (#44); a call inside an interaction use
+//   says through which (`via`).
 // - A definition (`def:`, #43) is read by every expression of its context, in any constraint
-//   (oclDefinitions.ts, oclLayers.ts); one that takes the name of a feature is a `conflict`.
+//   (oclDefinitions.ts, oclLayers.ts); one that takes the name of a feature is a `conflict`. One
+//   of a stereotype (#44) by the stereotype's constraints, on its instance on each box.
 //
 // Worked out once per model and interactions (design.md: long work runs off the main thread, here
 // in the worker of the hints, and not again): the answer is kept for what it was worked out for,
@@ -48,6 +51,8 @@ export interface ConstraintCall {
   interaction: string
   message: string
   text: string
+  /** The interaction uses (`ref`) the call was reached through, the outermost first (#44): where each stands, which fragment, what it says. */
+  via?: { interaction: string; fragment: string; text: string }[]
 }
 
 /** What one element says of one clause. */
@@ -58,9 +63,10 @@ export interface ConstraintResult {
   clause: string
   /** The clause's name, when it has one. */
   name?: string
-  /** Of a pre- or postcondition or a body (#42): which, of which operation, at which call; of an initial value (#43): at which create message. */
+  /** Of a pre- or postcondition or a body (#42): which, of which operation, at which call; of an initial value (#43): at which create message. Absent for an invariant, also one checked after a call (#44, `call`). */
   kind?: Extract<OclClauseKind, 'pre' | 'post' | 'body' | 'init'>
   operation?: string
+  /** Where it was checked: at a call, or after it (an invariant, #44). */
   call?: ConstraintCall
   outcome: 'holds' | 'breaks' | 'undecided'
   /** Why it cannot be decided. */
@@ -163,7 +169,7 @@ function judgeDerivation(clause: OclClause, property: string, object: OclObject,
 function worldsOf(model: Model) {
   let instances: ReturnType<typeof instanceWorld> | undefined
   let elements: ReturnType<typeof elementWorld> | undefined
-  const definitions: { instances: OclDefinition[]; elements: OclDefinition[] } = { instances: [], elements: [] }
+  const definitions: { instances: OclDefinition[]; elements: OclDefinition[]; stereotypes: Map<string, OclDefinition[]> } = { instances: [], elements: [], stereotypes: new Map() }
   let definedInstances: { objects: ReadonlyMap<string, OclObject>; world: OclWorld } | undefined
   let definedElements: { elements: ReadonlyMap<string, OclObject>; world: OclWorld } | undefined
   const plainInstances = () => (instances ??= instanceWorld(model))
@@ -183,7 +189,13 @@ function worldsOf(model: Model) {
   }
 }
 
-function check(ws: Workspace): ConstraintCheck[] {
+/** The checks of a workspace, and the definitions of its stereotypes, which a profile's hints read (#44). */
+interface Checked {
+  checks: ConstraintCheck[]
+  stereotypes: ReadonlyMap<string, OclDefinition[]>
+}
+
+function check(ws: Workspace): Checked {
   const model = ws.model
   const worlds = worldsOf(model)
   // First each constraint's text and contexts; then the definitions all of them read; then what each says.
@@ -204,8 +216,10 @@ function check(ws: Workspace): ConstraintCheck[] {
   const definitions = definitionsOf(model, declarations, () => worlds.plainElements().elements)
   worlds.definitions.instances.push(...definitions.instances)
   worlds.definitions.elements.push(...definitions.elements)
-  const calls = declarations.length === 0 ? undefined : callChecks(ws, declarations, { ...worlds.instances(), attributes: worlds.plainInstances().attributes }, definitions.instances)
-  return read.map(({ base, problem, declarations: own }): ConstraintCheck => {
+  for (const [id, defined] of definitions.stereotypes) worlds.definitions.stereotypes.set(id, defined)
+  // The calls lay the definitions and their states over the objects as the object diagram has them.
+  const calls = declarations.length === 0 ? undefined : callChecks(ws, declarations, worlds.plainInstances(), definitions.instances)
+  const checks = read.map(({ base, problem, declarations: own }): ConstraintCheck => {
     if (problem) return { ...base, problem, results: [] }
     const results = own!.flatMap(({ context, declared }) => resultsOf(ws, context, declared, worlds))
     results.push(...(calls?.results.get(base.id) ?? []))
@@ -214,6 +228,7 @@ function check(ws: Workspace): ConstraintCheck[] {
     const context = own![0]?.context
     return { ...base, ...(context && { context }), results, ...(unchecked.length > 0 && { unchecked }), ...(conflicts.length > 0 && { conflicts }) }
   })
+  return { checks, stereotypes: definitions.stereotypes }
 }
 
 function syntaxProblem(error: OclSyntaxError): ConstraintCheck['problem'] {
@@ -252,7 +267,7 @@ function resultsOf(ws: Workspace, context: ConstraintContext, declared: OclConte
     const stereotype = (object.uml?.stereotypes ?? []).map((name) => stereotypeFor(ws, object.id, name)).find((one) => one?.id === context.id)
     const element = elements.get(object.id)
     if (!stereotype || !element) continue
-    const self = stereotypeInstance(element, object, stereotype)
+    const self = stereotypeInstance(element, object, stereotype, { definitions: worlds.definitions.stereotypes.get(context.id!) ?? [], world })
     for (const clause of invariants) results.push(judge(clause, self, world, object.id))
   }
   return results
@@ -266,8 +281,9 @@ export function modelVersion(model: Model, interactions?: Workspace['interaction
   return JSON.stringify(interactions === undefined ? model : [model, interactions])
 }
 
-const byModel = new WeakMap<Model, { interactions: Workspace['interactions']; checks: ConstraintCheck[] }>()
-let last: { version: string; checks: ConstraintCheck[] } | undefined
+const byModel = new WeakMap<Model, { interactions: Workspace['interactions']; checked: Checked }>()
+let last: { version: string; checked: Checked } | undefined
+const NOTHING: Checked = { checks: [], stereotypes: new Map() }
 
 /**
  * Every constraint of the workspace checked: its context, and what each element it is about says
@@ -276,25 +292,30 @@ let last: { version: string; checks: ConstraintCheck[] } | undefined
  * asked again for them, or for ones alike, the very same answer.
  */
 export function checkConstraints(ws: Workspace): ConstraintCheck[] {
-  const kept = byModel.get(ws.model)
-  if (kept && kept.interactions === ws.interactions) return kept.checks
-  if (constraintsOf(ws.model).length === 0) return remember(ws, [])
-  const version = modelVersion(ws.model, ws.interactions)
-  if (last?.version === version) return remember(ws, last.checks)
-  const checks = check(ws)
-  last = { version, checks }
-  return remember(ws, checks)
+  return checked(ws).checks
 }
 
-function remember(ws: Workspace, checks: ConstraintCheck[]): ConstraintCheck[] {
-  byModel.set(ws.model, { interactions: ws.interactions, checks })
-  return checks
+function checked(ws: Workspace): Checked {
+  const kept = byModel.get(ws.model)
+  if (kept && kept.interactions === ws.interactions) return kept.checked
+  if (constraintsOf(ws.model).length === 0) return remember(ws, NOTHING)
+  const version = modelVersion(ws.model, ws.interactions)
+  if (last?.version === version) return remember(ws, last.checked)
+  const done = check(ws)
+  last = { version, checked: done }
+  return remember(ws, done)
+}
+
+function remember(ws: Workspace, done: Checked): Checked {
+  byModel.set(ws.model, { interactions: ws.interactions, checked: done })
+  return done
 }
 
 /**
  * What a stereotype's constraint (`UmlStereotype.constraints`, UML 15/15's hook) says of a box the
- * stereotype is applied to: of each invariant, as the stereotype's instance on that box. Nothing for
- * a text that does not parse (its note has that hint).
+ * stereotype is applied to: of each invariant, as the stereotype's instance on that box, with what
+ * the stereotype's definitions define (#44). Nothing for a text that does not parse (its note has
+ * that hint).
  */
 export function checkStereotypeConstraint(ws: Workspace, objectId: string, stereotype: UmlStereotype, specification: string): ConstraintResult[] {
   const parsed = parsedConstraint(specification)
@@ -303,7 +324,7 @@ export function checkStereotypeConstraint(ws: Workspace, objectId: string, stere
   const { elements, world } = elementsOf(ws.model)
   const element = elements.get(objectId)
   if (!element) return []
-  const self = stereotypeInstance(element, box, stereotype)
+  const self = stereotypeInstance(element, box, stereotype, { definitions: checked(ws).stereotypes.get(stereotype.id) ?? [], world })
   return parsed.value.contexts.flatMap((declared) => declared.clauses.filter((clause) => clause.kind === 'inv').map((clause) => judge(clause, self, world, objectId)))
 }
 

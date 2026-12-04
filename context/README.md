@@ -413,6 +413,14 @@ Project started 2026-11-03.
   other constraint of the class reads; one that takes the name of a feature is a hint on its note.
   `check_constraints` says what a postcondition `determines`, an initial value's outcome, and the
   `conflicts`.
+- OCL constraints, #44 (2026-12-04): after each call the invariants are checked again on the state
+  it left, where they read what the call changed, and their hint says after which call. A
+  postcondition that sets an association end (`owner = to`, `accounts = accounts@pre->including(a)`)
+  is carried to the next call; an argument of a class's type names an object; the objects at the
+  other end of a link the call changes do not know that end after it. A `ref` is walked into on the
+  same state, its calls saying through which ref (`via`). A `def` on a stereotype is read by the
+  stereotype's constraints on each box it is applied to. An object with no link at an end of its
+  class has that end null or empty.
 - UML communication diagram (J112, 2026-12-02; UML 7/15, issue #32): an interaction is the
   workspace's (`Workspace.interactions`), and a view names it; "New communication diagram" beside
   a sequence diagram draws the same interaction again: its lifelines are cards, placed as any,

@@ -12,10 +12,12 @@ import type { ConstraintContext } from './oclCheck'
 // class is defined for the objects of that class and of those that specialize it, whichever
 // constraint it stands in; one of a metaclass for the boxes of that metaclass or a kind of it; one
 // of any other box for that box. Each world gets its own (oclLayers.ts): the objects those of the
-// classes, the boxes of the model the others. A stereotype's context defines nothing yet.
+// classes, the boxes of the model the others. One of a stereotype (#44) is a feature of the
+// stereotype's instance (oclModel.ts `stereotypeInstance`), read by the stereotype's constraints on
+// each box it is applied to, with that instance as self.
 //
 // A definition may not take the name of an attribute, an association end or an operation of its
-// classifier (7.4.4), nor one its context defines already: such a one is not read (the feature,
+// classifier (7.4.4; of a stereotype, a tag), nor one its context defines already: such a one is not read (the feature,
 // or the first definition, is), and says so on its note (`ocl.definition`).
 
 /** A declaration of a constraint whose context was found. */
@@ -30,6 +32,8 @@ export interface Definitions {
   instances: OclDefinition[]
   /** For the boxes and connections of the model. */
   elements: OclDefinition[]
+  /** For the instance of each stereotype, by the stereotype's box (#44). */
+  stereotypes: Map<string, OclDefinition[]>
   /** Of each constraint, by its id: what of its definitions is not read, and why. */
   conflicts: Map<string, string[]>
 }
@@ -71,21 +75,23 @@ function featureNames(model: Model, id: string): Set<string> {
  * property of that name.
  */
 export function definitionsOf(model: Model, declarations: readonly DeclaredContext[], elements: () => ReadonlyMap<string, OclObject>): Definitions {
-  const found: Definitions = { instances: [], elements: [], conflicts: new Map() }
+  const found: Definitions = { instances: [], elements: [], stereotypes: new Map(), conflicts: new Map() }
   const first = new Map<string, ModelObject>()
   for (const { constraint, context, declared } of declarations) {
     for (const clause of declared.clauses) {
-      if (clause.kind !== 'def' || clause.name === undefined || context.level === 'stereotype') continue
+      if (clause.kind !== 'def' || clause.name === undefined) continue
       const name = clause.name
       const conflict = (reason: string) => found.conflicts.set(constraint.id, [...(found.conflicts.get(constraint.id) ?? []), `defines ${name}, ${reason}`])
       const where = `${context.level} ${context.id ?? context.name}`
       const of: OclDefinition['of'] =
-        context.level === 'instances' ? (object) => object.isKindOf(context.name) : context.level === 'model' ? (object) => object.isKindOf(context.name) : (object) => object.id === context.id
-      // A feature of that name.
+        context.level === 'instances' || context.level === 'model' ? (object) => object.isKindOf(context.name) : context.level === 'stereotype' ? () => true : (object) => object.id === context.id
+      // A feature of that name: of a stereotype, a tag.
       const shadows =
         context.level === 'instances'
           ? context.id !== undefined && featureNames(model, context.id).has(name)
-          : [...elements().values()].some((element) => of(element) && element.property(name) !== undefined)
+          : context.level === 'stereotype'
+            ? (model.objects.find((o) => o.id === context.id)?.uml?.attributes ?? []).some((tag) => tag.name === name)
+            : [...elements().values()].some((element) => of(element) && element.property(name) !== undefined)
       if (shadows) {
         conflict(`which ${contextName(model, context)} has: ${SHADOWS}`)
         continue
@@ -98,7 +104,8 @@ export function definitionsOf(model: Model, declarations: readonly DeclaredConte
       }
       first.set(key, constraint)
       const definition: OclDefinition = { name, ...(clause.parameters !== undefined && { parameters: clause.parameters }), expression: clause.expression, of }
-      ;(context.level === 'instances' ? found.instances : found.elements).push(definition)
+      if (context.level === 'stereotype') found.stereotypes.set(context.id!, [...(found.stereotypes.get(context.id!) ?? []), definition])
+      else (context.level === 'instances' ? found.instances : found.elements).push(definition)
     }
   }
   return found

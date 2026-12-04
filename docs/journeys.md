@@ -406,8 +406,24 @@ initial value `context Account::balance : Integer init: 0`; and `withdraw` with 
 `conflicts` (it defines balance, which the class has) and "acc" holds `solvent`; the initial value
 is `clause_kind: init` at `new` and breaks (`said: 100`, `initial_value: 0`); at `withdraw(30)` the
 precondition holds and the postcondition holds with `determines: {balance: 70}`, at `withdraw(80)`
-the precondition breaks and the postcondition is undecided, with the reason. `check_diagram` has
-`ocl.definition` on the note, `ocl.init` and `ocl.precondition` on "acc".
+the precondition breaks and the postcondition is undecided, with the reason; `solvent` is checked
+again after each call (#44, with its `call`): it holds after `withdraw(30)` and is undecided after
+`withdraw(80)`, the balance not known. `check_diagram` has `ocl.definition` on the note, `ocl.init`
+and `ocl.precondition` on "acc".
+
+`check_constraints` says what #44 adds: "Customer" (`vip`) and "Account" are associated as `owns`
+(an account's `owner`, one; a customer's `accounts`, many), "acc" owned by "ann" (no VIP), "bob" a
+VIP; on "Account" `context Account::transfer(to : Customer) post: owner = to` and `context
+Account::upgrade() pre premium: owner.vip`, on "Customer" `inv few: accounts->size() <= 1`. The
+sequence diagram "Move" calls `transfer(bob)`; "Month" uses it (`ref Move`) and then calls
+`upgrade()`. The postcondition holds with `determines: {owner: 'bob'}`, on its own and walked into
+from "Month", where its `call` has `via` the ref (its interaction, fragment and text); the
+precondition of `upgrade()` holds, on the owner "Move" left. `few` holds on "ann" and "bob" in the
+object diagram and is undecided after `transfer(bob)` (each time) and after `upgrade()`: which
+accounts they have is not known, the reason says why. Then the profile "Persistence" gets «Entity»
+(`table: String`) and on it `def: named : Boolean = table <> null` and `inv stored: named`;
+"Customer" has «Entity» with a table, "Account" without: `check_constraints` says it holds on
+"Customer" and breaks on "Account", and `check_diagram` has `uml.stereotype-constraint` on "Account".
 
 An agent's import of XMI (J114, issue #37) is a person's: the classes and use cases come in where
 the file's diagram had them, the diagram it reads is a UML class diagram with "Customer" a class
@@ -3343,6 +3359,22 @@ an object of Account". At the create message it is checked against the slot the 
 gives "fresh": "Object 'fresh' has balance = -5 where new creates it, but Class 'Account' gives
 balance the initial value 0: 0". With `balance = 0` only the hint on the definition of balance is
 left. Nothing is refused, no error card shows.
+
+**Invariants after each call, and a ref walked into** (#44), the fifth test:
+
+1. Add the class "Account" with `+balance: Integer` and `+withdraw(amount: Integer): Integer`, and
+   on it the constraints `context Account::withdraw(amount : Integer) : Integer`, `pre enough: amount
+   <= balance`, `post: balance = balance@pre - amount` (three lines), and `inv covered: balance >=
+   50`. Add the object "savings" of "Account" with `balance = 100`.
+2. Make the sequence diagram "Fee": the class "Clerk", the existing "savings", the call
+   `withdraw(30)`.
+3. Make the sequence diagram "Month": the existing "Clerk" and "savings", the call `withdraw(30)`.
+4. Add to "Month" the fragment `ref` of the interaction "Fee". Open the hints.
+
+Expected: after steps 2 and 3 there are no hints (each leaves 70 on its own). After step 4 the
+call of "Fee" runs on the 70 "Month" left and leaves 40: one hint, on "savings", "Object 'savings'
+breaks the invariant covered of Class 'Account' after the call withdraw(30) in ref Fee: balance >=
+50". Nothing is refused, no error card shows.
 
 ## J114 A UML model from XMI
 

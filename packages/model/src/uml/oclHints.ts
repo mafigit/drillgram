@@ -48,14 +48,16 @@ function clauseCalled(result: ConstraintResult): string {
 export function resultMessage(ws: Workspace, context: string, result: ConstraintResult): string | undefined {
   if (result.outcome === 'holds') return undefined
   const element = calledById(ws, result.element)
-  // A pre- or postcondition says of which operation and at which call (#42), an initial value at which create message (#43).
-  const of = result.call ? `${result.operation ?? context} at the call ${result.call.text}` : context
+  // A pre- or postcondition says of which operation and at which call (#42), an initial value at which create message (#43),
+  // an invariant after which call (#44); a call inside an interaction use, through which ref (#44).
+  const call = result.call && `${result.call.text}${[...(result.call.via ?? [])].reverse().map((use) => ` in ref ${use.text}`).join('')}`
+  const of = call === undefined ? context : result.kind === undefined && !result.initial ? `${context} after the call ${call}` : `${result.operation ?? context} at the call ${call}`
   const clause = clauseCalled(result)
   if (result.outcome === 'undecided') return `${element} cannot be checked against ${clause} of ${of}, ${result.clause}: ${result.reason}`
   if (result.derivation) return `${element} says ${result.derivation.property} = ${result.derivation.said}, but ${context} derives ${result.derivation.value}: ${result.clause}`
   if (result.initial) {
     const { property, said, value } = result.initial
-    return `${element} has ${property} = ${said} where ${result.call?.text ?? 'its creation'} creates it, but ${context} gives ${property} the initial value ${value}: ${result.clause}`
+    return `${element} has ${property} = ${said} where ${call ?? 'its creation'} creates it, but ${context} gives ${property} the initial value ${value}: ${result.clause}`
   }
   return `${element} breaks ${clause} of ${of}: ${result.clause}`
 }

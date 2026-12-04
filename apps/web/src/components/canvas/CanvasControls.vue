@@ -167,12 +167,21 @@ watch(
   ([root, zoom]) => root?.style.setProperty('--zoom', String(zoom)),
   { immediate: true },
 )
-// Zoomed far out a card says its name alone, larger (main.css `.is-far`): its description would be
-// a few pixels high. A class that changes only at the threshold, not on every step of the zoom.
-const FAR = 0.7
+// Zoomed far out a card says its name alone, larger (main.css `.is-far`): below 0.9 its description
+// (11 px of the diagram) would be under 10 px of the screen, its kind (10 px) under 9. A class
+// that changes only at the threshold, not on every step of the zoom.
+const FAR = 0.9
 watch(
   () => [vueFlowRef.value, transform.value[2] < FAR] as const,
   ([root, far]) => root?.classList.toggle('is-far', far),
+  { immediate: true },
+)
+// A line's label (12 px of the diagram) waits further out, below 0.7 (main.css `.is-far-labels`):
+// down to there it is 8 px of the screen or more, and a line without its label says nothing.
+const FAR_LABELS = 0.7
+watch(
+  () => [vueFlowRef.value, transform.value[2] < FAR_LABELS] as const,
+  ([root, far]) => root?.classList.toggle('is-far-labels', far),
   { immediate: true },
 )
 // Further out a line's label is a few pixels high, unread even where nothing hovers to show it

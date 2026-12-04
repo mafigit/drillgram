@@ -441,27 +441,79 @@
   background: color-mix(in oklch, var(--canvas) 85%, transparent);
 }
 
-/* Zoomed far out (CanvasControls.vue): a card says its name alone, larger, on a card that has one;
-   a sticky note keeps its words, they are all it has, and the selected card all of it, to be
-   worked on. */
-.is-far .vue-flow__node:not(.selected) .object-card:not(.is-note) {
-  .card-text,
+/* Zoomed far out (CanvasControls.vue): a card says its name alone, larger, on a card that has one,
+   and the selected card too (its bar says the rest, DiagramEditor.vue); a sticky note keeps its
+   words, they are all it has. A long word is never cut mid-letter. The kind stays: its chip on the card's corner, as large as the name, and the top edge in its
+   colour (an external system's grey). */
+.is-far .vue-flow__node .object-card:not(.is-note) {
+  .card-text {
+    display: none;
+  }
+
   .card-type {
     display: none;
   }
 
+  .card-name-row {
+    container-type: inline-size;
+  }
+
+  /* Its longest word (`--word` letters, ObjectNode.vue) fits the line: smaller where it must, down
+     to 12 px of the screen; longer still, it goes on in the next line. */
   .card-name {
-    font-size: var(--far-name, 22px);
+    display: -webkit-box;
+    font-size: max(
+      min(var(--far-name, 22px), calc(12px / var(--zoom, 1))),
+      min(var(--far-name, 22px), calc(100cqi / (var(--word, 1) * 0.64)))
+    );
     -webkit-line-clamp: 3;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+
+  &.has-kind {
+    .card-type {
+      display: block;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: auto;
+      padding: 0;
+      overflow: visible;
+      font-size: 0;
+      transform: translate(-30%, -30%);
+      /* The chip's tint over the card's paper, not over the line round the card. */
+      border-radius: calc(var(--far-name, 22px) / 4);
+      background: var(--card);
+    }
+
+    .kind-chip {
+      display: grid;
+      margin: 0;
+      width: var(--far-name, 22px);
+      height: var(--far-name, 22px);
+      border-radius: 25%;
+      box-shadow: 0 0 0 1px var(--border);
+
+      svg {
+        width: 70%;
+        height: 70%;
+      }
+    }
+
+    &:not(.is-shaped) {
+      border-top: max(3px, calc(3px / var(--zoom, 1))) solid var(--kind);
+    }
   }
 }
 
-/* Zoomed far out a line's label would be a few pixels high: it waits until the line is pointed
-   at, or a card at one end is selected (ConnectionEdge.vue `is-near`). Where nothing points (a
-   touch screen) it stays, a finger finds the line by its label, while it can be read: below 0.4
-   (CanvasControls.vue `is-farther`) it waits there too, for a card at one end or a tap on the line. */
+/* Zoomed far out (below 0.7, CanvasControls.vue `is-far-labels`) a line's label would be a few
+   pixels high: it waits until the line is pointed at, or a card at one end is selected
+   (ConnectionEdge.vue `is-near`). Where nothing points (a touch screen) it stays, a finger finds
+   the line by its label, while it can be read: below 0.4 (`is-farther`) it waits there too, for a
+   card at one end or a tap on the line. */
 @media (hover: hover) {
-  .is-far .vue-flow__edge:not(:hover) .edge-label:not(.is-near) {
+  .is-far-labels .vue-flow__edge:not(:hover) .edge-label:not(.is-near) {
     display: none;
   }
 }

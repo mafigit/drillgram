@@ -3610,7 +3610,7 @@ const soleCard = computed(() => {
 })
 // The bar stands over the card, as the card is on the screen now (it follows a pan, a zoom, a
 // drag), or under it where there is no room above: it never covers the card it is about. Only
-// zoomed far out (below 0.7, CanvasControls.vue `is-far`), where the card's own buttons shrink
+// zoomed far out (below 0.9, CanvasControls.vue `is-far`), where the card's own buttons shrink
 // below 24 px; nearer they are big enough, and the bar would stand on the cards around it.
 const selectionBar = useTemplateRef<HTMLElement>('selectionBar')
 const selectionBarStyle = ref<Record<string, string>>({ visibility: 'hidden' })

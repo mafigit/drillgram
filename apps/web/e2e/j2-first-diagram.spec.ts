@@ -83,3 +83,22 @@ test('J2 The toolbar\'s buttons stay where they are when a card is selected', as
   })
   await expect(toolbar.getByRole('button', { name: 'Delete' })).toHaveCSS('color', red)
 })
+
+test('J2 Two cards are connected without a drag: "Connect to…" in a card\'s actions', async ({ page, editor }) => {
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.cardAction('Customer', 'Connect to…')
+  const picker = page.getByRole('dialog', { name: 'Connect "Customer" to' })
+  await expect(picker.getByRole('textbox', { name: 'Find a card' })).toBeFocused()
+  await expect(picker.getByRole('option', { name: /Online Shop/ })).toBeVisible()
+  // Itself is not offered; the keyboard picks the other.
+  await expect(picker.getByRole('option', { name: /Customer/ })).toHaveCount(0)
+  await page.keyboard.type('Online')
+  await page.keyboard.press('Enter')
+  // The line is drawn and its label asked for, as after a drag.
+  await expect(page.getByRole('textbox', { name: 'Relationship label' })).toBeFocused()
+  await page.keyboard.type('Places orders in')
+  await page.keyboard.press('Enter')
+  await expect(editor.relationship('Places orders in')).toHaveCount(1)
+})

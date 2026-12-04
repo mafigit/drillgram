@@ -45,6 +45,8 @@ The app opens on the Overview: the boxes that stand inside no other box.
    press Add. Then type "Shop API" and press Enter.
 7. In a fresh app: add "Customer" and "Online Shop" and draw a line from one to the other.
 8. In a fresh app: add "Online Shop", click the empty canvas, then click "Online Shop".
+9. In a fresh app: add "Customer" and "Online Shop"; in "Customer"'s actions press "Connect to…",
+   type "Online", press Enter, type "Places orders in" and press Enter.
 
 Expected: both elements and the labelled relationship are still there. In step 6 the form stays
 open with the technology kept, the title field is marked and says "Give it a name.", and the
@@ -54,7 +56,9 @@ the keyboard's focus. In step 7 the form for the new line's label stands beside 
 it or right of it, and past the cards at its ends: it covers neither the line nor a card. In step
 8, on a desktop, the toolbar's buttons stay where they were; "Group" and "Delete" come on its
 right, after a divider, "Delete" in the destructive red. Where that would reach the zoom buttons (a tablet) the toolbar moves left to keep clear of
-them.
+them. In step 9 the line is drawn without a drag: "Connect to…" lists the other cards of the
+view, found by typing, the cursor in its field; the one picked is connected as a drawn line is,
+and the label is asked for at once.
 
 ## J3 Open a box and go back
 
@@ -83,7 +87,7 @@ parts." Every box opens fitted, an empty one with the boxes around it too (the e
 "Recommendations"), not in the corner the diagram before left the view in. A box's magnifier is grey while nothing is inside it and green once something is, with a dot
 at its foot, so not by colour alone: the key has "Has parts" then. It is named "Open Online
 Shop", "Open Online Shop, 1 part" once something is inside. The card with the keyboard's focus
-has a ring; Enter opens it, Alt+↑ goes up a level.
+has a ring in the page's ink, 2 px of the screen at any zoom; Enter opens it, Alt+↑ goes up a level.
 
 ## J4 Edit safely
 

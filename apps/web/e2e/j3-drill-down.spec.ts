@@ -60,6 +60,17 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await editor.page.keyboard.press('Shift+Tab')
   await expect(editor.element('Online Shop')).toBeFocused()
   await expect(editor.element('Online Shop')).toHaveCSS('outline-style', 'solid')
+  // In the ink of the page, 2 px of the screen however the diagram is zoomed (WCAG 1.4.11: 3:1).
+  const ring = await editor.element('Online Shop').evaluate((card) => {
+    const probe = document.body.appendChild(document.createElement('span'))
+    probe.style.color = 'var(--foreground)'
+    const ink = getComputedStyle(probe).color
+    probe.remove()
+    const zoom = Number(getComputedStyle(card.closest('.vue-flow')!).getPropertyValue('--zoom'))
+    return { ink, colour: getComputedStyle(card).outlineColor, onScreen: Math.round(parseFloat(getComputedStyle(card).outlineWidth) * zoom * 10) / 10 }
+  })
+  expect(ring.colour).toBe(ring.ink)
+  expect(ring.onScreen).toBeCloseTo(2, 0)
   await editor.page.keyboard.press('Enter')
   await expect(editor.title).toHaveText('Online Shop')
   await editor.page.keyboard.press('Alt+ArrowUp')

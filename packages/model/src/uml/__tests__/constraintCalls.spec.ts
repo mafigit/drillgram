@@ -265,7 +265,7 @@ describe('the calls of a sequence diagram, in order', () => {
     const id = ws.views.at(-1)!.interaction!
     const [first, second, use] = ws.interactions![id]!.fragments
     ws = { ...ws, interactions: { ...ws.interactions, [id]: { ...ws.interactions![id]!, fragments: [first!, use!, second!] } } }
-    expect(said(ws).filter((line) => !line.includes('postcondition'))).toContain(preUndecided('withdraw(10)', 'balance after ref Fee is not known: it names no interaction of the workspace'))
+    expect(said(ws).filter((line) => !line.includes('postcondition'))).toContain(preUndecided('withdraw(10)', 'balance after ref Fee is not known: it names no interaction of the workspace, and no interaction is called "Fee"'))
   })
 
   it('give each precondition at call k what a fold of the earlier amounts says (property)', () => {

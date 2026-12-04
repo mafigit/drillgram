@@ -91,7 +91,8 @@ Test: `apps/web/e2e/j4-edit-safely.spec.ts`
 5. Add a software system "Shop" in a fresh app, undo with Ctrl+Z (Cmd+Z on a Mac), redo with
    Ctrl+Shift+Z.
 
-Expected: each undo restores the state before the step, and each redo applies the step again.
+Expected: the Undo and Redo buttons name the keys of the computer ("Undo (⌘+Z)" on a Mac,
+"Undo (Ctrl+Z)" elsewhere). Each undo restores the state before the step, and each redo applies the step again.
 
 ## J5 Export
 

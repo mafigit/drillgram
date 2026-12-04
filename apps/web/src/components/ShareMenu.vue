@@ -1,21 +1,25 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { CheckIcon, CopyIcon, LoaderCircleIcon, UsersIcon } from '@lucide/vue'
+import { CheckIcon, CopyIcon, LoaderCircleIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverAnchor, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle } from '@/components/ui/popover'
 import { keepName, keptName } from '../collab/name'
 import type { Sharing } from '../collab/sharing'
 import { useBusy } from '../composables/useBusy'
 import { showError } from '../composables/useErrors'
 
 // Working together (J19): who has the workspace shares it under a link, and whoever opens
-// the link changes it with them, browser to browser (collab/). In the top bar: who is here,
-// and the button to share, to see the link again, to stop or to leave.
+// the link changes it with them, browser to browser (collab/). In the top bar: who is here; "Share"
+// in the File menu (FileMenu.vue, `open`) opens the panel to share, to see the link again, to stop
+// or to leave, under the File button.
 const props = defineProps<{ sharing: Sharing }>()
 const router = useRouter()
 const { busy, run } = useBusy()
+
+const opened = ref(false)
+defineExpose({ open: () => (opened.value = true) })
 
 const name = ref(keptName())
 const on = computed(() => props.sharing.state.value === 'on')
@@ -64,12 +68,10 @@ async function copy() {
         <span aria-hidden="true">{{ [...person.name][0]?.toUpperCase() }}</span>
       </li>
     </ul>
-    <Popover>
-      <PopoverTrigger as-child>
-        <Button variant="ghost" size="icon" aria-label="Share" title="Work on this workspace together" :class="{ 'bg-accent': on }">
-          <UsersIcon aria-hidden="true" />
-        </Button>
-      </PopoverTrigger>
+    <Popover v-model:open="opened">
+      <PopoverAnchor as-child>
+        <span class="block h-8 w-0" aria-hidden="true" />
+      </PopoverAnchor>
       <PopoverContent align="end" class="w-80" aria-label="Share">
         <template v-if="host && !on">
           <PopoverHeader>

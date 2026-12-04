@@ -1,18 +1,16 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { EraserIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 // Start over: everything in the workspace goes, the change log too, on the server and so for
-// everybody it is shared with. It cannot be taken back, so it asks first and says what goes.
-defineProps<{
-  /** Nothing to clear: no object, no diagram of its own and no change in the log. */
-  disabled?: boolean
-}>()
+// everybody it is shared with. It cannot be taken back, so it asks first and says what goes. Asked
+// for from the File menu (FileMenu.vue, `ask`).
 const emit = defineEmits<{ clear: [] }>()
 
 const asking = ref(false)
+
+defineExpose({ ask: () => (asking.value = true) })
 
 function clear() {
   asking.value = false
@@ -21,16 +19,6 @@ function clear() {
 </script>
 
 <template>
-  <Button
-    variant="ghost"
-    size="icon"
-    aria-label="Clear workspace"
-    title="Clear the workspace: start over"
-    :disabled="disabled"
-    @click="asking = true"
-  >
-    <EraserIcon aria-hidden="true" />
-  </Button>
   <Dialog v-model:open="asking">
     <DialogContent class="sm:max-w-md">
       <DialogHeader>

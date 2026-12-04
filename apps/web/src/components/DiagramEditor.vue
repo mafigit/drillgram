@@ -184,6 +184,7 @@ import AppHeader from './AppHeader.vue'
 import ExistingObjectPicker from './ExistingObjectPicker.vue'
 import ClearWorkspace from './ClearWorkspace.vue'
 import ExportMenu from './ExportMenu.vue'
+import FileMenu from './FileMenu.vue'
 import FullScreenButton from './FullScreenButton.vue'
 import ImportMenu from './ImportMenu.vue'
 import ExampleCatalogue from './ExampleCatalogue.vue'
@@ -1044,6 +1045,11 @@ function updateFromCompose(entry: DriftEntry & { kind: 'differing' }) {
 // Gather from workspaces (J99): the landscape of other workspaces, read through the API, comes
 // onto the Overview as one change. A workspace that cannot be read is said on a card.
 const gatherDialog = useTemplateRef<InstanceType<typeof GatherDialog>>('gatherDialog')
+// The File menu (FileMenu.vue) shows the entries of these; their dialogs are theirs.
+const importMenu = useTemplateRef<InstanceType<typeof ImportMenu>>('importMenu')
+const exportMenu = useTemplateRef<InstanceType<typeof ExportMenu>>('exportMenu')
+const shareMenu = useTemplateRef<InstanceType<typeof ShareMenu>>('shareMenu')
+const clearMenu = useTemplateRef<InstanceType<typeof ClearWorkspace>>('clearMenu')
 const gatheredSources = computed(() => workspaceSources(store.workspace.value))
 async function gatherWorkspaces(chosen: { workspace: string; name: string }[], update: boolean) {
   const { sources, unread } = await readLandscapes(chosen)
@@ -4204,19 +4210,19 @@ const activityKey = computed(() => {
           >
         </Button>
         <ImportMenu
+          ref="importMenu"
           :bring="bringDiagram"
           :bring-xmi="bringXmi"
-          :disabled="locked"
           :gather="viewId === ROOT_VIEW_ID && !guest"
           @examples="showCatalogue = true"
           @gather="gatherDialog?.start()"
         />
         <GatherDialog v-if="viewId === ROOT_VIEW_ID && !guest" ref="gatherDialog" :current="workspaceKey" :sources="gatheredSources" :gather="gatherWorkspaces" />
-        <!-- To empty a shared workspace is for the one who shares it. -->
-        <ClearWorkspace :disabled="locked || !canClear || guest" @clear="clearWorkspace" />
+        <ClearWorkspace ref="clearMenu" @clear="clearWorkspace" />
         </template>
         <FullScreenButton v-if="readOnly" />
         <ExportMenu
+          ref="exportMenu"
           :scene="exportScene"
           :diagram="() => diagramOfView(workspace, viewId, drawnView())"
           :viewer="viewerFile"
@@ -4225,9 +4231,18 @@ const activityKey = computed(() => {
           :states="() => stateDiagramOfView(workspace, viewId)"
           :flow="flowView"
           :plantuml="!flowView && plantumlWrites(notation)"
-          :disabled="nodes.length === 0"
         />
-        <ShareMenu v-if="sharing" :sharing="sharing" />
+        <!-- To empty a shared workspace is for the one who shares it. -->
+        <FileMenu
+          :imports="readOnly ? undefined : (importMenu?.entries ?? [])"
+          :import-disabled="locked"
+          :exports="exportMenu?.entries ?? []"
+          :export-disabled="nodes.length === 0"
+          :exporting="exportMenu?.working"
+          :share="sharing && shareMenu ? { on: sharing.state.value === 'on', open: shareMenu.open } : undefined"
+          :clear="readOnly ? undefined : { disabled: locked || !canClear || guest, ask: () => clearMenu?.ask() }"
+        />
+        <ShareMenu v-if="sharing" ref="shareMenu" :sharing="sharing" />
       </template>
     </AppHeader>
 

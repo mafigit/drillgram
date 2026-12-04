@@ -7,7 +7,7 @@ import { addMessage, combinedFragments, emptyInteraction, interactionMessages, i
 import type { Interaction, InteractionFragment, MessageInput, MessagePlace } from './interaction'
 import { nextInteractionId } from './interactions'
 import { interactionNotation, isInteractionNotation } from './interactionViews'
-import { isInteractionNode } from './interactionOverview'
+import { interactionOfRef, isInteractionNode } from './interactionOverview'
 import { addStateChange, addTimeConstraint, setTimelineStyle, timeConstraintText } from './timing'
 import type { InteractionNotation } from './interactionViews'
 
@@ -195,7 +195,8 @@ export function importInteractionAnywhere(ws: Workspace, viewId: string, diagram
  * brought in with it on the view `viewId`: each a sequence diagram of its own beside that view,
  * named as the file names it, its lifelines the boxes of their names (`importInteraction`). The
  * boxes the import added (`imported` after `before`) and the refs of those interactions then name
- * them by their ids in the workspace; a ref that names one the file does not carry names none.
+ * them by their ids in the workspace; a ref that names one the file does not carry, or none (the
+ * text of D2's and Mermaid's, #45), names the interaction of its name (`interactionOfRef`), else none.
  * `into`: the interaction the diagram's own was brought into (#43), whose fragments from `from` on
  * are the file's, its refs named so too.
  */
@@ -212,17 +213,25 @@ export function importNamedInteractions(before: Workspace, imported: Workspace, 
     made.set(id, view.interaction!)
   }
   const fresh = new Set(made.values())
-  const renamed = (fragments: readonly InteractionFragment[]): InteractionFragment[] =>
+  const brought = next
+  // A ref names the interaction the file names by its id, now by its id in the workspace; one the
+  // file names none of (D2's, Mermaid's, which say its text only, #45) the interaction of its name,
+  // those just brought counted too, when exactly one other than its own has it.
+  const byName = (text: string | undefined, inside: string) => {
+    const target = interactionOfRef(brought, text ?? '', inside)
+    return 'interaction' in target ? target.interaction : undefined
+  }
+  const renamed = (fragments: readonly InteractionFragment[], inside: string): InteractionFragment[] =>
     fragments.map((fragment) => {
       if (isMessage(fragment)) return fragment
       const { interaction, ...rest } = fragment
-      const now = interaction === undefined ? undefined : made.get(interaction)
-      return { ...rest, ...(now !== undefined && { interaction: now }), operands: fragment.operands.map((operand) => ({ ...operand, fragments: renamed(operand.fragments) })) }
+      const now = (interaction === undefined ? undefined : made.get(interaction)) ?? (fragment.operator === 'ref' ? byName(fragment.text, inside) : undefined)
+      return { ...rest, ...(now !== undefined && { interaction: now }), operands: fragment.operands.map((operand) => ({ ...operand, fragments: renamed(operand.fragments, inside) })) }
     })
   const interactions = Object.fromEntries(
     Object.entries(next.interactions ?? {}).map(([id, one]) => {
-      if (fresh.has(id)) return [id, { ...one, fragments: renamed(one.fragments) }]
-      if (id === into?.interaction) return [id, { ...one, fragments: [...one.fragments.slice(0, into.from), ...renamed(one.fragments.slice(into.from))] }]
+      if (fresh.has(id)) return [id, { ...one, fragments: renamed(one.fragments, id) }]
+      if (id === into?.interaction) return [id, { ...one, fragments: [...one.fragments.slice(0, into.from), ...renamed(one.fragments.slice(into.from), id)] }]
       return [id, one]
     }),
   )

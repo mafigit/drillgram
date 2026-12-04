@@ -43,6 +43,8 @@ export interface ShownFragment {
   guards: (string | undefined)[]
   /** A `ref`'s interaction, by its id (J116): it opens onto that interaction's sequence diagram. */
   interaction?: string
+  /** A `ref` that names no interaction: why (#45), "Names no interaction: no interaction is called "Bonus"". */
+  unnamed?: string
 }
 
 const props = defineProps<{
@@ -339,6 +341,8 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
               <p class="min-w-0 flex-1 break-words">
                 <span class="font-mono font-medium">{{ fragment.name }}</span>
                 <span class="text-muted-foreground"> {{ fragment.guards.map((g) => (g ? `[${g}]` : '[ ]')).join(' ') }}</span>
+                <!-- A ref that names no interaction (#45) says why: it opens nothing, and OCL does not walk into it. -->
+                <span v-if="fragment.unnamed" class="text-muted-foreground block text-xs">{{ fragment.unnamed }}</span>
               </p>
               <!-- A ref that names an interaction (J116) opens onto its sequence diagram, locked too. -->
               <Button

@@ -11,6 +11,7 @@ import type { ObjectState, OclDefinition, OclLayered, OclReads, OclState } from 
 import { generalNames, literalValue } from './oclModel'
 import type { InstanceEnd } from './oclModel'
 import { generalizationChain } from './instanceSpecifications'
+import { interactionOfRef } from './interactionOverview'
 import type { ConstraintCall, ConstraintContext, ConstraintResult } from './oclCheck'
 import type { DeclaredContext } from './oclDefinitions'
 
@@ -55,7 +56,8 @@ import type { DeclaredContext } from './oclDefinitions'
 //   (#44): the calls of the interaction it refers to run on the state the calls before it left, and
 //   say through which ref they ran (`via`). One that refers back to an interaction it is in is not
 //   walked into again, and one that names no interaction of the workspace cannot be: after it,
-//   nothing is known of an object the interaction changes (of the objects of its lifelines).
+//   nothing is known of an object the interaction changes (of the objects of its lifelines), and it
+//   says why it names none when the workspace says (no interaction or several of its name, #45).
 // - After a call that changed an object, every invariant of the objects' classes is checked again on
 //   the state it left (#44), where it reads an object the call changed (another's invariant may read
 //   it by a link or allInstances): an invariant must hold whenever no operation runs (OCL 2.4,
@@ -534,7 +536,10 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
             state = run(fragment.interaction!, referred, state, [...stack, fragment.interaction!], [...via, { interaction: interactionId, fragment: fragment.id, text }])
             continue
           }
-          const why = referred ? 'it refers back to an interaction it is in, which is not walked into again' : 'it names no interaction of the workspace'
+          const named = referred ? undefined : interactionOfRef(ws, text, interactionId)
+          const why = referred
+            ? 'it refers back to an interaction it is in, which is not walked into again'
+            : `it names no interaction of the workspace${named && 'why' in named ? `, and ${named.why}` : ''}`
           state = forget(state, referredChanges(fragment, interaction, new Set(stack)), (name) => `${name} after ref ${text} is not known: ${why}`)
           continue
         }

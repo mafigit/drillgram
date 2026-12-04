@@ -1,5 +1,6 @@
 import {
   exampleNamed,
+  whyRefNamesNone,
   cardSize,
   ROOT_VIEW_ID,
   applyEvent,
@@ -321,6 +322,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         id: f.id, operator: f.operator,
         operands: f.operands.map((operand) => ({ ...(operand.guard && { guard: operand.guard }), message_ids: operand.fragments.filter(isMessage).map((m) => m.id) })),
         ...(f.text && { text: f.text }), ...(f.interaction && { interaction_id: f.interaction }), ...(f.covers && { covers: f.covers }),
+        // A ref that names no interaction says why (#45).
+        ...(f.operator === 'ref' && !f.interaction && { no_interaction: whyRefNamesNone(editor.workspace(), f.text, of.interaction) }),
         ...(fragmentAround(interaction, f.id) && { fragment_id: fragmentAround(interaction, f.id)!.id }),
       })),
       // A timing diagram (J115): how each band is drawn, the state changes in the order of time, the constraints.

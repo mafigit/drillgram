@@ -1,5 +1,5 @@
-import { INTERACTION_NODE_TAG, inlineMessageLines, isInteractionNode, viewOfInteraction } from '@drillgram/model'
-import type { UmlInteractionNode, Workspace } from '@drillgram/model'
+import { INTERACTION_NODE_TAG, inlineMessageLines, isInteractionNode, namedInteractions } from '@drillgram/model'
+import type { UmlInteractionNode } from '@drillgram/model'
 
 // The nodes of a UML interaction overview (J116) as the canvas, the form and the key draw them. Each
 // is a frame with a word in its top left corner, as UML frames a diagram: "ref" for an interaction
@@ -28,19 +28,10 @@ export function frameTag(metaclass: string | undefined): string | undefined {
 export { inlineMessageLines }
 
 /**
- * The interactions a node or a ref fragment can name, each by the name of the view that draws it
- * as a sequence diagram (else of any view of it), in the order of their views; those no view
- * shows are left out, as they cannot be told apart.
+ * The interactions a node or a ref fragment can name, each by its name: the model's
+ * (`namedInteractions`), which an import names a ref's interaction by too (#45).
  */
-export function namedInteractions(ws: Workspace): { id: string; name: string }[] {
-  const named = new Map<string, string>()
-  for (const id of Object.keys(ws.interactions ?? {})) {
-    const viewId = viewOfInteraction(ws, id, 'umlSequence') ?? ws.views.find((view) => view.interaction === id)?.id
-    const name = ws.views.find((view) => view.id === viewId)?.name
-    if (name !== undefined) named.set(id, name)
-  }
-  return [...named].map(([id, name]) => ({ id, name }))
-}
+export { namedInteractions }
 
 /** A node of an interaction overview as the key draws it, in a box 20 wide and 14 high: its frame, the pentagon in its corner; an inline interaction's messages as short lines. */
 export function interactionNodeKeyParts(node: UmlInteractionNode): string[] {

@@ -9,6 +9,7 @@ import type { OclObject, OclValue, OclWorld } from './oclEvaluate'
 import { layered } from './oclLayers'
 import type { ObjectState, OclDefinition, OclLayered, OclState } from './oclLayers'
 import { generalNames, literalValue } from './oclModel'
+import { generalizationChain } from './instanceSpecifications'
 import type { ConstraintContext, ConstraintResult } from './oclCheck'
 import type { DeclaredContext } from './oclDefinitions'
 
@@ -433,13 +434,11 @@ function resultBase(element: string, clause: CallClause, spec: OperationSpec): C
   return { element, clause: clause.source, ...(clause.name !== undefined && { name: clause.name }), operation: spec.qualified, kind: clause.kind, outcome: 'undecided' }
 }
 
-/** The operation of that name an object's class has, or a class it specializes. */
+/** The operation of that name an object's class has, or the nearest class it specializes: one `callableOperations` offers for a message to it. */
 function operationOf(model: Model, object: OclObject, name: string): UmlOperation | undefined {
   const box = model.objects.find((o) => o.name === object.type && isClassifier(o.uml?.metaclass))
   if (!box) return undefined
-  const generals = generalNames(model, box.id)
-  for (const one of model.objects) {
-    if (!generals.has(one.name) || !isClassifier(one.uml?.metaclass)) continue
+  for (const one of generalizationChain(model, box.id)) {
     const found = one.uml?.operations?.find((operation) => operation.name === name)
     if (found) return found
   }

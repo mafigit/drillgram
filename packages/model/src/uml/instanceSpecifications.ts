@@ -74,8 +74,12 @@ export function callableOperations(model: Pick<Model, 'objects' | 'connections'>
   return [...new Set(generalizationChain(model, holder.id).flatMap((one) => (one.uml?.operations ?? []).map((operation) => operation.name)))]
 }
 
-/** A box and the boxes it specializes by Generalization, however far up, nearest first, each once (a cycle of generalizations is a hint, not a loop). */
-function generalizationChain(model: Pick<Model, 'objects' | 'connections'>, id: string): ModelObject[] {
+/**
+ * A box and the boxes it specializes by Generalization, however far up, nearest first, each once (a
+ * cycle of generalizations is a hint, not a loop): where its attributes, its operations and OCL's
+ * kinds of an object are looked up.
+ */
+export function generalizationChain(model: Pick<Model, 'objects' | 'connections'>, id: string): ModelObject[] {
   const seen = new Set<string>()
   const chain: ModelObject[] = []
   let level = [id]

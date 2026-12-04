@@ -666,6 +666,7 @@ export class DiagramEditor {
     await this.page.mouse.down()
     await this.page.mouse.move(end.x, end.y, { steps: 5 })
     await this.page.mouse.up()
+    await this.openLineStyle()
     await this.page.getByRole('combobox', { name: 'UML relationship' }).selectOption(kind)
     if (ends.source !== undefined) await this.page.getByRole('textbox', { name: 'Source multiplicity' }).fill(ends.source)
     if (ends.target !== undefined) await this.page.getByRole('textbox', { name: 'Target multiplicity' }).fill(ends.target)
@@ -808,6 +809,7 @@ export class DiagramEditor {
       await this.page.mouse.move(card.x + card.width / 2, card.y + card.height / 2, { steps: 5 })
       await this.page.mouse.up()
     }
+    await this.openLineStyle()
     await this.page.getByRole('combobox', { name: 'UML relationship' }).selectOption('Transition')
     await this.fillTransition(parts)
   }
@@ -919,6 +921,16 @@ export class DiagramEditor {
     await this.dblclickLabel(label)
   }
 
+  /**
+   * Open "Style" in the open form of a line: its colour, line style, UML kind and constraint wait
+   * under it. Open already (remembered, or the line has a style of its own), it stays open.
+   */
+  async openLineStyle(): Promise<void> {
+    const style = this.page.getByRole('button', { name: 'Style', exact: true })
+    if ((await style.getAttribute('aria-expanded')) !== 'true') await style.click()
+    await expect(style).toHaveAttribute('aria-expanded', 'true')
+  }
+
   private async dblclickLabel(label: string): Promise<void> {
     await this.relationship(label).getByText(label).dblclick({ force: true })
   }
@@ -929,6 +941,7 @@ export class DiagramEditor {
    */
   async addConstraintOnRelationship(label: string, specification: string): Promise<void> {
     await this.dblclickLabel(label)
+    await this.openLineStyle()
     await this.page.getByRole('button', { name: 'Add constraint' }).click()
     const form = this.page.getByRole('form', { name: 'New box' })
     await form.getByRole('textbox', { name: 'Constraint' }).fill(specification)

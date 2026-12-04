@@ -59,6 +59,54 @@ test('J2 The form for a new line\'s label stands beside the line, not on it', as
   await expect.poll(async () => editor.outOfSight([editor.element('Online Shop'), editor.element('Customer')], { form })).toEqual([])
 })
 
+test('J2 The form for a line\'s label asks for the label and technology first, its style under "Style"', async ({ page, editor }) => {
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.addElement('Software System', 'Payments')
+  await editor.connect('Customer', 'Online Shop')
+  const label = page.getByRole('textbox', { name: 'Relationship label' })
+  const style = page.getByRole('button', { name: 'Style' })
+  // Label, technology, Delete and "Style": colour, line, UML and constraint wait under it.
+  await expect(label).toBeFocused()
+  await expect(page.getByRole('textbox', { name: 'Relationship technology' })).toBeVisible()
+  await expect(style).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('radiogroup', { name: 'Colour' })).toHaveCount(0)
+  await expect(page.getByRole('radiogroup', { name: 'Line' })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'UML relationship' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add constraint' })).toHaveCount(0)
+  // Enter saves the label.
+  await label.fill('Places orders in')
+  await label.press('Enter')
+  await expect(editor.relationship('Places orders in')).toBeVisible()
+
+  // "Style" opens them, and stays open for the next line while the browser is open.
+  await editor.openRelationshipForm('Places orders in')
+  await expect(style).toHaveAttribute('aria-expanded', 'false')
+  await style.click()
+  await expect(style).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('radiogroup', { name: 'Colour' })).toBeVisible()
+  await expect(page.getByRole('radiogroup', { name: 'Line' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'UML relationship' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add constraint' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await editor.connect('Online Shop', 'Payments')
+  await expect(style).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await editor.openRelationshipForm('Places orders in')
+  await expect(style).toHaveAttribute('aria-expanded', 'true')
+
+  // Closed, it stays closed; a line with a colour of its own opens it by itself.
+  await page.getByRole('radiogroup', { name: 'Colour' }).getByRole('radio', { name: 'Orange' }).click()
+  await style.click()
+  await expect(style).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.press('Escape')
+  await editor.openRelationshipForm('Places orders in')
+  await expect(style).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('radio', { name: 'Orange' })).toBeChecked()
+})
+
 test('J2 The toolbar\'s buttons stay where they are when a card is selected', async ({ page, editor, viewport }) => {
   test.skip((viewport?.width ?? 0) < 1024, 'Narrower, the toolbar with Group and Delete needs the room up to the zoom buttons: it moves left to keep clear of them')
   // A desktop's screen: at 1280 px the toolbar with Group and Delete reaches nearly to the zoom buttons.

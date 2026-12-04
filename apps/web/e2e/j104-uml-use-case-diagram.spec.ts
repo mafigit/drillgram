@@ -30,6 +30,7 @@ test('J104 An actor and use cases joined by an include and an extend, inside the
   await editor.connectAs('Customer', 'Place order', 'Association')
   await editor.connectAs('Place order', 'Pay', 'Include')
   await editor.element('Apply voucher').getByTestId('connection-handle').dragTo(editor.element('Pay'))
+  await editor.openLineStyle()
   await page.getByRole('combobox', { name: 'UML relationship' }).selectOption('Extend')
   await page.getByRole('textbox', { name: 'Extension point' }).fill('Discount')
   await page.getByRole('textbox', { name: 'Relationship label' }).press('Enter')

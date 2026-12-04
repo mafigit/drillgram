@@ -30,6 +30,7 @@ test('J92 The key lists every colour, shape, icon and line on the diagram, and s
   await webApp.getByRole('button', { name: 'Blue' }).click()
   await editor.connect('Web App', 'Orders DB', 'Reads from', 'SQL')
   await editor.relationship('Reads from').getByText('Reads from').dblclick({ force: true })
+  await editor.openLineStyle()
   await page.getByRole('radiogroup', { name: 'Colour' }).getByRole('radio', { name: 'Orange' }).click()
   await page.keyboard.press('Escape')
   await page.getByRole('toolbar', { name: 'Diagram tools' }).getByRole('button', { name: 'Add sticky note' }).click()

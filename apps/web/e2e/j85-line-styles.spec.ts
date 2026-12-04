@@ -17,6 +17,8 @@ test('J85 A connection takes a line style in its form, at once, and keeps it', a
 
   // The form of a connection offers the lines; the one in use is ticked.
   await editor.openRelationshipForm('Sends events to')
+  // Under "Style": the label and its technology come first.
+  await editor.openLineStyle()
   const lines = page.getByRole('radiogroup', { name: 'Line' })
   await expect(lines.getByRole('radio')).toHaveCount(3)
   await expect(lines.getByRole('radio', { name: 'Solid' })).toBeChecked()

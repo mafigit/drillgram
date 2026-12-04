@@ -13,6 +13,8 @@ test('J55 A connection takes a colour in its form, at once, and keeps it', async
 
   // The form of a connection offers the colours; the one in use is ticked.
   await line.getByText('Calls').dblclick({ force: true })
+  // Under "Style": the label and its technology come first.
+  await editor.openLineStyle()
   const colours = page.getByRole('radiogroup', { name: 'Colour' })
   await expect(colours.getByRole('radio')).toHaveCount(9)
   await expect(colours.getByRole('radio', { name: 'No colour' })).toBeChecked()

@@ -49,6 +49,10 @@ The app opens on the Overview: the boxes that stand inside no other box.
    type "Online", press Enter, type "Places orders in" and press Enter.
 10. In a fresh app: add "Customer" and "Online Shop"; point at "Customer", select "Online Shop",
     then drag from "Customer"'s handle.
+11. In a fresh app: add "Customer", "Online Shop" and "Payments"; connect "Customer" to "Online
+    Shop", type "Places orders in" and press Enter. Open its form, press "Style", close it; draw a
+    line from "Online Shop" to "Payments"; reload and open the first form again. Press "Orange",
+    then "Style", close the form and open it again.
 
 Expected: both elements and the labelled relationship are still there. In step 6 the form stays
 open with the technology kept, the title field is marked and says "Give it a name.", and the
@@ -63,6 +67,11 @@ view, found by typing, the cursor in its field; the one picked is connected as a
 and the label is asked for at once. In step 10 a card's handle to connect is not shown at rest:
 it shows on the card under the pointer, on the selected card and, while a line is drawn, on
 every card. A touch screen has no pointer that hovers: there the handle is always shown.
+In step 11 the form shows the label, the technology,
+Delete and a button "Style" (`aria-expanded`); the colours, the line styles, what it is in UML
+and "Add constraint" wait under "Style". Enter saves the label. "Style" opened stays open for the
+next form, over a reload, while the browser is open; closed, it stays closed, but a line with a
+colour, a line style or a UML kind of its own opens it by itself.
 
 ## J3 Open a box and go back
 
@@ -1545,7 +1554,7 @@ Test: `apps/web/e2e/j55-connection-colours.spec.ts`
 4. Open the form again and press "No colour".
 5. Import a flowchart whose arrows have a `linkStyle` with a stroke.
 
-Expected: the form of a connection has a row of colours under its fields: none and eight
+Expected: the form of a connection has a row of colours under "Style" (J2): none and eight
 (red, orange, yellow, green, teal, blue, purple, pink), the one in use marked. A press colours
 the line and its arrowhead at once and the form stays open; each press is one change. The colour
 is a name, drawn in the theme's own tone of it; the label keeps its usual colour. It is kept
@@ -2330,7 +2339,7 @@ Test: `apps/web/e2e/j85-line-styles.spec.ts`
 3. Undo, reload; export the diagram as SVG and D2.
 4. Open the form again and press "Solid".
 
-Expected: the form of a connection has a row "Line" under its colours: solid, dashed and dotted,
+Expected: the form of a connection has a row "Line" under its colours, under "Style" (J2): solid, dashed and dotted,
 the one in use marked (C4: solid for synchronous, dashed for asynchronous, as the key says). The
 label lies under the row of the views' tabs at the top of the canvas, and nothing of that row
 covers its middle (the matrix and "New sequence diagram" stand in "Model views" with the controls of the view). A

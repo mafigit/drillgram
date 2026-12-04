@@ -59,6 +59,39 @@ test('J2 The form for a new line\'s label stands beside the line, not on it', as
   await expect.poll(async () => editor.outOfSight([editor.element('Online Shop'), editor.element('Customer')], { form })).toEqual([])
 })
 
+test('J2 The form for a new line\'s label keeps clear of the key, the toolbar and the other panels', async ({ page, editor }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Online Shop')
+  // Both low on the canvas, "Online Shop" bottom left, just right of the key: under the line
+  // there is only the key and the toolbar.
+  const canvas = (await editor.canvas.boundingBox())!
+  const key = (await editor.key.boundingBox())!
+  const putAt = async (name: string, x: number, bottom: number) => {
+    const box = (await editor.element(name).boundingBox())!
+    await editor.move(name, { x: x - box.x, y: bottom - (box.y + box.height) })
+  }
+  await putAt('Online Shop', key.x + key.width + 24, canvas.y + canvas.height - 40)
+  await putAt('Customer', key.x + key.width + 400, canvas.y + canvas.height - 40)
+  await editor.connect('Customer', 'Online Shop')
+  const label = page.getByRole('textbox', { name: 'Relationship label' })
+  await expect(label).toBeVisible()
+  const over = {
+    key: editor.key,
+    toolbar: page.getByRole('toolbar', { name: 'Diagram tools' }),
+    'zoom buttons': page.getByRole('button', { name: 'Zoom in' }),
+    minimap: editor.canvas.getByRole('img', { name: 'Minimap' }),
+    title: editor.title,
+  }
+  const fields = [label, page.getByRole('textbox', { name: 'Relationship technology' }), page.getByRole('button', { name: 'Delete relationship' }), page.getByRole('button', { name: 'Style' })]
+  await expect.poll(async () => editor.outOfSight(fields, over)).toEqual([])
+  // Opened, its style too.
+  await page.getByRole('button', { name: 'Style' }).click()
+  const style = [page.getByRole('radio', { name: 'Orange' }), page.getByRole('combobox', { name: 'UML relationship' }), page.getByRole('radio', { name: 'Dotted' })]
+  await expect.poll(async () => editor.outOfSight([...fields, ...style], over)).toEqual([])
+})
+
 test('J2 The form for a line\'s label asks for the label and technology first, its style under "Style"', async ({ page, editor }) => {
   await editor.open()
   await editor.addElement('Person', 'Customer')

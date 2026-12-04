@@ -53,6 +53,9 @@ The app opens on the Overview: the boxes that stand inside no other box.
     Shop", type "Places orders in" and press Enter. Open its form, press "Style", close it; draw a
     line from "Online Shop" to "Payments"; reload and open the first form again. Press "Orange",
     then "Style", close the form and open it again.
+12. In a fresh app at 1280x720: add "Customer" and "Online Shop", move both to the bottom of the
+    canvas, "Online Shop" just right of the key, and draw a line from "Customer" to it. Press
+    "Style".
 
 Expected: both elements and the labelled relationship are still there. In step 6 the form stays
 open with the technology kept, the title field is marked and says "Give it a name.", and the
@@ -71,7 +74,10 @@ In step 11 the form shows the label, the technology,
 Delete and a button "Style" (`aria-expanded`); the colours, the line styles, what it is in UML
 and "Add constraint" wait under "Style". Enter saves the label. "Style" opened stays open for the
 next form, over a reload, while the browser is open; closed, it stays closed, but a line with a
-colour, a line style or a UML kind of its own opens it by itself.
+colour, a line style or a UML kind of its own opens it by itself. In step 12 the form keeps
+clear of what floats over the canvas (the key, the toolbar, the zoom buttons, the minimap and the
+title): where its place beside the line is under one of them, it goes to the line's other side
+or up, and every field of it is whole on the screen, those under "Style" too.
 
 ## J3 Open a box and go back
 

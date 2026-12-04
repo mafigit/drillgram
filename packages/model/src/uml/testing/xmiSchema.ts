@@ -517,6 +517,11 @@ export function xmiProblems(text: string): string[] {
   } catch (error) {
     return [(error as Error).message]
   }
+  return xmiFileProblems(file)
+}
+
+/** The same, of a file `readXmi` has read: a test that looks further into the file reads it once. */
+export function xmiFileProblems(file: XmiFile): string[] {
   const problems: string[] = []
   const { root } = file
   if (root.ns !== XMI_NS || root.local !== 'XMI') return [`the root is not xmi:XMI of XMI 2.5.1 (${XMI_NS}) but ${root.local} of ${root.ns}`]

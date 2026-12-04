@@ -1026,7 +1026,7 @@ export class DiagramEditor {
     return this.page.getByRole('slider', { name: 'Timeline' })
   }
 
-  /** The count of hints in the header (J87): "3 hints", "1 hint", "No hints" or "Hints off". */
+  /** The count of hints in the header (J87): "3 hints", "1 hint", "0 hints" or "Hints off". */
   get hintCount(): Locator {
     return this.page.getByRole('button', { name: /^(\d+ hints?|No hints|Hints off)$/ })
   }

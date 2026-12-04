@@ -3034,8 +3034,8 @@ const notationHints = computed(() => {
   const ignored = new Set(workspace.value.hints?.ignored ?? [])
   return hintsFound.value.filter((hint) => on.has(hint.ruleSet) && !ignored.has(hintKey(hint)))
 })
-/** The words the count says before any hint: its button is never narrower than these. */
-const HINT_COUNT_WIDEST = ['Hints off', 'No hints']
+/** The words the count says before any hint: its button is never narrower than these (its digits all as wide). */
+const HINT_COUNT_WIDEST = ['Hints off', '0 hints']
 const hintCount = computed(() => {
   if (hintRuleSets.value.every((set) => !set.on)) return 'Hints off'
   const n = notationHints.value.length
@@ -4131,10 +4131,10 @@ const activityKey = computed(() => {
           @click="openHints()"
         >
           <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
-          <!-- Never narrower than "No hints", what it says before the hints come in: the buttons
+          <!-- Never narrower than "0 hints", what it says before the hints come in: the buttons
                beside it stay where they are when they come, a moment after a change (a press
                meant for History landed on Redo; #45). A count of many hints may be wider. -->
-          <span class="grid text-left">
+          <span class="grid text-left tabular-nums">
             <span v-for="widest in HINT_COUNT_WIDEST" :key="widest" class="invisible col-start-1 row-start-1">{{ widest }}</span>
             <span class="col-start-1 row-start-1">{{ hintCount }}</span>
           </span>

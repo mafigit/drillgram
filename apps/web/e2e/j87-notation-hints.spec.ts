@@ -66,11 +66,11 @@ test('J87 The count of hints changes, and no button beside it moves', async ({ e
   const places = async () => {
     const buttons = [...(await page.getByRole('banner').getByRole('button').all()), page.getByRole('button', { name: 'Dependency matrix' })]
     const boxes = await Promise.all(buttons.map(async (button) => [(await button.getAttribute('aria-label')) ?? (await button.innerText()), await button.boundingBox()] as const))
-    return Object.fromEntries(boxes.filter(([name, box]) => box !== null && !/^(\d+ hints?|No hints|Hints off)$/.test(name)))
+    return Object.fromEntries(boxes.filter(([name, box]) => box !== null && !/^(\d+ hints?|Hints off)$/.test(name)))
   }
   await editor.open()
   await editor.addElement('Software System', 'Shop', { description: 'Sells books' })
-  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
   const before = await places()
   // A press meant for History landed on Redo when the count came in a moment later (J61, #45).
   await editor.addElement('Software System', 'Payments')

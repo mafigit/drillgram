@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
 import { CARD, elbow } from './geometry'
-import { placeForm } from './formPlace'
+import { floatingPanels, placeForm } from './formPlace'
 import type { Box } from './geometry'
 import { labelSize } from './labelSize'
 import { LIFTED_DASHES, LINE_DASHES } from './lineStyles'
@@ -172,11 +172,7 @@ function inTheWay(): { panels: Box[]; cards: Box[] } {
       .map((element) => element.getBoundingClientRect())
       .filter((box) => box.width > 0 && box.height > 0)
       .map((box) => ({ x: box.left - origin.left, y: box.top - origin.top, width: box.width, height: box.height }))
-  const toolbar = canvas.ownerDocument.querySelector('[role="toolbar"][aria-label="Diagram tools"]')
-  return {
-    panels: boxes([...canvas.querySelectorAll('.vue-flow__panel:not(.pointer-events-none)'), ...(toolbar ? [toolbar] : [])]),
-    cards: boxes([...canvas.querySelectorAll('.vue-flow__node')]),
-  }
+  return { panels: floatingPanels(canvas, origin), cards: boxes([...canvas.querySelectorAll('.vue-flow__node')]) }
 }
 const formStyle = computed(() => {
   // Only the line being labelled has a form: no other reads the page.

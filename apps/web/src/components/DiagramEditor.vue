@@ -39,6 +39,7 @@ import '@xyflow/vue/style.css'
 import {
   CARD_GAP,
   ELEMENT_KINDS,
+  applyEvent,
   dayOf,
   decisionCounts,
   decisionsMarkdown,
@@ -248,6 +249,8 @@ import type { Side } from './canvas/besideFrame'
 import type { ColumnRow } from './canvas/columns'
 import type { Guide } from './canvas/alignment'
 import { CARD, elbow } from './canvas/geometry'
+import { placeInSight } from './canvas/cardPlace'
+import { floatingPanels } from './canvas/formPlace'
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { toOutlines } from './canvas/outlineEnds'
@@ -1395,8 +1398,12 @@ function commitAdding() {
     const icons = addingIcon.value ? [addingIcon.value] : undefined
     // What it is in UML (J89), from the rows of its form.
     const uml = umlOfForm(newDetails.value.uml) ?? undefined
-    const event = addBoxEvent(kind, newName.value, { ...newDetails.value, uml, ...(icons && { icons }) }, addingAt.value, droppedAt.value)
+    let event = addBoxEvent(kind, newName.value, { ...newDetails.value, uml, ...(icons && { icons }) }, addingAt.value, droppedAt.value)
+    // Asked for nowhere in particular ("Add shape"): where it is seen (F1).
+    const seen = addingAt.value === undefined && droppedAt.value === undefined ? placeSeen(event) : {}
+    if (seen.at && event.type === 'objectAdded') event = { ...event, at: seen.at }
     const id = addToView(event)
+    if (id && seen.unseen) void markArrived(id)
     // Added by a person: the keyboard goes on from the new card, not from the top of the page.
     if (id) void focusCard(id)
     // A note let go on a card sticks on it (J69), as one dragged there does.
@@ -1410,6 +1417,61 @@ function commitAdding() {
     }
   }
   stopAdding()
+}
+
+/**
+ * Where a card asked for nowhere in particular is seen (F1). Where the diagram puts it, if that is
+ * wholly on the canvas and under no panel but the title (its edge under the title is still seen,
+ * and an empty diagram's first card stands there). On the canvas but under the key, the toolbar or
+ * another panel: the free place in sight nearest to it (cardPlace.ts), clear of the frames of
+ * groups too. `unseen` where it is off the canvas, there is no such place, or in an opened box
+ * (whose frame decides what stands where): the canvas then goes to it (CanvasControls.vue
+ * `reveal`) and it is marked. Not on a flow or an interaction, which place their cards themselves.
+ */
+function placeSeen(event: WorkspaceEvent): { at?: Point; unseen?: boolean } {
+  const canvas = document.querySelector<HTMLElement>('.vue-flow')
+  const pane = canvas?.querySelector<HTMLElement>('.vue-flow__viewport')
+  if (event.type !== 'objectAdded' || !canvas || !pane || typeof DOMMatrixReadOnly === 'undefined') return {}
+  if (view.value.flow || drawing.value !== undefined || view.value.context !== undefined) return {}
+  const before = new Set(Object.keys(view.value.positions))
+  const trial = applyEvent(workspace.value, event).views.find((v) => v.id === viewId.value)
+  const id = trial && Object.keys(trial.positions).find((key) => !before.has(key))
+  if (!trial || id === undefined) return {}
+  const usual = trial.positions[id]!
+  const size = cardSize(trial, id)
+  const matrix = new DOMMatrixReadOnly(getComputedStyle(pane).transform)
+  const camera = { x: matrix.e, y: matrix.f, zoom: matrix.a }
+  const room = canvas.getBoundingClientRect()
+  const seen = { x: usual.x * camera.zoom + camera.x, y: usual.y * camera.zoom + camera.y, width: size.width * camera.zoom, height: size.height * camera.zoom }
+  const covers = (panel: Box) => seen.x < panel.x + panel.width && panel.x < seen.x + seen.width && seen.y < panel.y + panel.height && panel.y < seen.y + seen.height
+  if (seen.x < 0 || seen.y < 0 || seen.x + seen.width > room.width || seen.y + seen.height > room.height) return { unseen: true }
+  if (!floatingPanels(canvas, room, { title: false }).some(covers)) return {}
+  if (boundary.value !== undefined) return { unseen: true }
+  const at = placeInSight({
+    usual,
+    size,
+    cards: [
+      ...Object.entries(view.value.positions)
+        .filter(([card]) => !isAttached(card))
+        .map(([card, p]) => ({ ...p, ...cardSize(view.value, card) })),
+      ...groupFrames.value,
+    ],
+    gap: CARD_GAP,
+    camera,
+    room,
+    panels: floatingPanels(canvas, room),
+    grid: SNAP_GRID,
+  })
+  return at ? { at } : { unseen: true }
+}
+
+/** A card the view had to go to: a ring round it for a moment, so the eye finds it. */
+async function markArrived(id: string) {
+  const card = (await cardNodeOnScreen(id))?.querySelector<HTMLElement>('.object-card')
+  if (!card?.animate) return
+  const ring = getComputedStyle(card).getPropertyValue('--ring').trim() || 'currentColor'
+  const width = 6 / (Number(getComputedStyle(card).getPropertyValue('--zoom')) || 1)
+  card.animate([{ boxShadow: `0 0 0 ${width}px ${ring}` }, { boxShadow: `0 0 0 ${width}px transparent` }], { duration: 1600, easing: 'ease-out' })
 }
 
 // Adding an object that is already in the model: pick it from a list.

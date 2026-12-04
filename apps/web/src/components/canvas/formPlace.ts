@@ -1,5 +1,6 @@
 import type { Point } from '@drillgram/model'
 import type { Box } from './geometry'
+import { TOOLBAR_HEIGHT } from './fit'
 
 /** Between the form and the edge of the canvas, in px of the screen. */
 const EDGE = 8
@@ -7,6 +8,23 @@ const EDGE = 8
 const BESIDE = 12
 /** The steps in which a place is looked for when no side of the line has one (px). */
 const STEP = 16
+
+/**
+ * The panels that float over the canvas (the key, the zoom buttons, the minimap, the title) and
+ * the toolbar of the diagram's tools, in px from `origin`'s top left corner (the canvas's unless
+ * given). A form, a bar or a new card keeps clear of them. `title: false` leaves the title out:
+ * a card whose edge lies under it is still seen (an empty diagram's first card stands there).
+ */
+export function floatingPanels(canvas: Element, origin: DOMRect = canvas.getBoundingClientRect(), { title = true } = {}): Box[] {
+  const toolbar = canvas.ownerDocument.querySelector('[role="toolbar"][aria-label="Diagram tools"]')
+  const panels = title ? '.vue-flow__panel:not(.pointer-events-none)' : '.vue-flow__panel:not(.pointer-events-none):not(.view-title-panel)'
+  // The toolbar's own row: a form open in it (a new card's name) grows it upwards for a moment.
+  const row = (element: Element, box: DOMRect) => (element === toolbar ? Math.max(box.top, box.bottom - TOOLBAR_HEIGHT) : box.top)
+  return [...canvas.querySelectorAll(panels), ...(toolbar ? [toolbar] : [])]
+    .map((element) => [element, element.getBoundingClientRect()] as const)
+    .filter(([, box]) => box.width > 0 && box.height > 0)
+    .map(([element, box]) => ({ x: box.left - origin.left, y: row(element, box) - origin.top, width: box.width, height: box.bottom - row(element, box) }))
+}
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 

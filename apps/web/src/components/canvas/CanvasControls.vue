@@ -9,6 +9,7 @@ import { FRAME } from '@drillgram/model'
 import { CARD } from './geometry'
 import { fitPadding, toolbarRoom } from './fit'
 import { useKeyboard } from '../../composables/useTouch'
+import { floatingPanels } from './formPlace'
 
 const props = defineProps<{
   /**
@@ -133,6 +134,20 @@ function inSight(node: { position: { x: number; y: number }; width?: unknown; he
   return !corner || right <= canvasWidth - corner.width || top >= corner.height
 }
 
+/** Whether no panel floating over the canvas (formPlace.ts) but the title lies over a card. */
+function clearOfPanels(node: { position: { x: number; y: number }; width?: unknown; height?: unknown }): boolean {
+  const canvas = vueFlowRef.value
+  if (!canvas) return true
+  const [x, y, zoom] = transform.value
+  const card = {
+    x: node.position.x * zoom + x,
+    y: node.position.y * zoom + y,
+    width: (typeof node.width === 'number' ? node.width : CARD.width) * zoom,
+    height: (typeof node.height === 'number' ? node.height : CARD.height) * zoom,
+  }
+  return floatingPanels(canvas, undefined, { title: false }).every((p) => card.x >= p.x + p.width || p.x >= card.x + card.width || card.y >= p.y + p.height || p.y >= card.y + card.height)
+}
+
 /** Whether every card and every frame is in sight, clear of what stands in the corner (`corner`: that there is now). */
 function allInSight(corner: Room | null = cornerRoom.value ?? null): boolean {
   const frames = (props.frames ?? []).map((frame) => ({ position: { x: frame.x, y: frame.y }, width: frame.width, height: frame.height }))
@@ -196,10 +211,12 @@ watch(
     void then(async () => {
       await nextTick()
       const node = getNode(card.id)
-      if (!node || (card.whole ? allInSight() : inSight(node))) return
+      // One card is seen where no panel lies over it either: the key's corner is no place for it (F1).
+      const seen = (n: typeof node & object) => inSight(n) && clearOfPanels(n)
+      if (!node || (card.whole ? allInSight() : seen(node))) return
       await fit()
       // Too big to show whole at the smallest zoom (on a phone): the new card is what is shown.
-      if (!card.whole && !inSight(node)) await centreOn(node, 0)
+      if (!card.whole && !seen(node)) await centreOn(node, 0)
     })
   },
 )

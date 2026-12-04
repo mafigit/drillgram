@@ -24,8 +24,8 @@ test('J9 Zoom, pan and fit the diagram to the screen', async ({ editor, hasTouch
   await editor.fitToScreen()
   await expect(shop).toBeInViewport({ ratio: 1 })
 
-  // Zoomed far out a card says its name alone, larger: the rest would be too small to read. The
-  // selected card says all of it, to be worked on.
+  // Zoomed far out a card says its name alone, larger, and its kind by its chip: the rest would
+  // be too small to read.
   await editor.clickCanvas()
   const name = shop.getByText('Online Shop', { exact: true })
   const size = () => name.evaluate((element) => element.getBoundingClientRect().height)
@@ -33,10 +33,17 @@ test('J9 Zoom, pan and fit the diagram to the screen', async ({ editor, hasTouch
   const near = await size()
   for (let out = 0; out < 3; out++) await editor.page.getByRole('button', { name: 'Zoom out' }).click()
   await expect(shop.getByText('Sells books')).toBeHidden()
-  await expect(shop.getByTestId('card-type')).toBeHidden()
+  // Its kind is its chip alone.
+  await expect(shop.getByTestId('card-kind')).toBeVisible()
   await expect.poll(size).toBeGreaterThan(near * 0.8)
   for (let back = 0; back < 3; back++) await editor.page.getByRole('button', { name: 'Zoom in' }).click()
   await expect(shop.getByText('Sells books')).toBeVisible()
+  // One step out, below 0.9, the description would be under 10 px of the screen: it waits too.
+  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  await editor.page.getByRole('button', { name: 'Zoom out' }).click()
+  await expect.poll(zoom).toBeLessThan(0.9)
+  expect(await zoom()).toBeGreaterThan(0.7)
+  await expect(shop.getByText('Sells books')).toBeHidden()
 })
 
 test('J9 Fit keeps the cards clear of the key and of the title', async ({ editor, page }) => {
@@ -86,4 +93,54 @@ test('J9 Fitted far out, names stay readable and lines keep their labels for the
   else await expect(label).toBeHidden()
   await editor.element('Web Shop').click()
   await expect(label).toBeVisible()
+})
+
+test('J9 Far out a card says its whole name and its kind, and keeps saying it when selected', async ({ editor, page, hasTouch }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Load an example' }).click()
+  await expect(editor.element('Web Shop')).toBeVisible()
+  const long = 'Customer Relationship Management Integration Platform'
+  await editor.addElement('Software System', long)
+  await editor.fitToScreen()
+  const names = editor.canvas.locator('[data-card-name]')
+  const nameOnScreen = (card: string) =>
+    editor.element(card).locator('[data-card-name]').evaluate((name) => {
+      const zoom = Number(getComputedStyle(name.closest('.vue-flow')!).getPropertyValue('--zoom'))
+      return parseFloat(getComputedStyle(name).fontSize) * zoom
+    })
+  // 12 px of the screen, or 34 px of the diagram where that is less (a tablet's fit), a hair less for rounding.
+  const zoom = await editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const least = Math.min(12, 34 * zoom) - 0.5
+  await expect.poll(() => nameOnScreen('Recommendations')).toBeGreaterThanOrEqual(least)
+
+  // No name is cut mid-letter: a long word goes on in the next line ("Recommendations").
+  const cut = () => names.evaluateAll((all) => all.filter((name) => name.scrollWidth > name.clientWidth + 1).map((name) => name.textContent))
+  await expect.poll(cut).toEqual([])
+  // A name longer than the card has room for says itself whole where it is pointed at.
+  if (!hasTouch) {
+    const longName = editor.element(long).locator('[data-card-name]')
+    await longName.hover()
+    await expect(longName).toHaveAttribute('title', long)
+  }
+
+  // The kind: its chip at 12 px of the screen or more, in its own colour; a person's is not a system's.
+  const chip = (card: string) => editor.element(card).getByTestId('card-kind')
+  for (const card of ['Customer', 'Web Shop', 'Ad Network']) {
+    await expect(chip(card), card).toBeVisible()
+    expect((await chip(card).boundingBox())!.height, card).toBeGreaterThanOrEqual(least)
+  }
+  const colour = (card: string) => chip(card).evaluate((element) => getComputedStyle(element).color)
+  expect(await colour('Customer')).not.toEqual(await colour('Web Shop'))
+  // Its top edge in the kind's colour; an external system's in grey, not in a system's.
+  const edge = (card: string) => editor.element(card).evaluate((node) => getComputedStyle(node.querySelector('.object-card')!).borderTopColor)
+  expect(await edge('Web Shop')).not.toEqual(await edge('Ad Network'))
+  expect(await edge('Web Shop')).not.toEqual(await edge('Customer'))
+
+  // Selected, the card keeps its far look: its name as large, its description not a few pixels
+  // high (the bar over it says it, J98).
+  await editor.element('Web Shop').click()
+  await expect(page.getByRole('toolbar', { name: 'Selected card' })).toBeVisible()
+  await expect(editor.element('Web Shop').getByText('Lets customers browse and buy books.')).toBeHidden()
+  expect(await nameOnScreen('Web Shop')).toBeGreaterThanOrEqual(least)
+  await expect(editor.element('Web Shop').getByTestId('card-kind')).toBeVisible()
 })

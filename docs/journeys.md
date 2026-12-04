@@ -539,19 +539,27 @@ Test: `apps/web/e2e/j9-pan-and-zoom.spec.ts`
 3. Pan by dragging the empty canvas.
 4. Choose "Fit to screen".
 
-5. Zoom out three steps, then in again.
+5. Zoom out three steps, then in again; then out one step.
 6. In a fresh app: load the example; then "Fit to screen". Reload.
 7. Select "Web Shop".
+8. In a fresh app: load the example, add a software system "Customer Relationship Management
+   Integration Platform", "Fit to screen", point at its name; then select "Web Shop".
 
 Expected: zooming makes the element larger, panning moves it, and after "Fit to screen" the whole
-element is inside the canvas. Zoomed out below 0.7 a card says its name alone, larger (its
-description and kind would be a few pixels high): at least 12 px of the screen, down to the zoom
-where 34 px of the diagram (three lines in a card) is the most it takes. A line's label waits
-there, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
+element is inside the canvas. Zoomed out below 0.9 a card says its name alone, larger (its
+description would be under 10 px of the screen; one step out from 1, at 0.83, it waits): at
+least 12 px of the screen, down to the zoom where 34 px of the diagram (three lines in a card) is
+the most it takes. A long word goes on in the next line, never cut mid-letter
+("Recommendations"); a name longer than three lines ends in "…" and says itself whole where it
+is pointed at (its title). The kind stays: its chip at 12 px of the screen or more, in the kind's
+colour (a person's is not a system's), and the card's top edge in that colour, an external
+system's in grey. Further out, below 0.7, a line's label waits, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
 on a touch screen it stays while it can be read (zoomed out below 0.4 it waits there too, for a
 card at one end selected or a tap on the line), and on a flow's steps or a communication's
-messages it stays; a sticky note keeps its words, and the
-selected card all of it, to be worked on. In step 6 no
+messages it stays; a sticky note
+keeps its words. The selected card keeps its far look too (its full text would be a few pixels
+high): the bar over it (J98) says its kind and description in a line, cut short with "…" and
+whole in its title. In step 6 no
 card lies under the key or the title, as the diagram opens and after the fit: the fit keeps
 beside the key or above it, whichever shows the diagram larger. After a reload the whole
 diagram is in sight again, not the top left corner of it at full size. The title has a faint ground of
@@ -2911,7 +2919,7 @@ With a card selected, neither the menu's button nor the zoom's (nor "Keyboard sh
 where a keyboard is at hand) lies under the toolbar of the canvas or under another, nor does an entry of the open menu, on a desktop and a tablet alike
 (on a phone: J65).
 
-Zoomed far out (below 0.7) a selected card's main actions stand in a bar of their own over it,
+Zoomed far out (below 0.9) a selected card's main actions stand in a bar of their own over it,
 at full size whatever the zoom (the card's own buttons shrink with it below 24 px, WCAG 2.5.8):
 "Open" (not for a person, which opens nothing), "Edit", "Icons" and "Connect to…". It follows
 the card as the view moves, goes under it where there is no room above, and keeps clear of the

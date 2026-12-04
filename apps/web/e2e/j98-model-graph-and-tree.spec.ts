@@ -277,7 +277,7 @@ test('J98 A selected card\'s main actions stand in a bar of their own, at full s
   await editor.element('Web Shop').click()
   await expect(toolbar).toBeVisible()
   const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
-  while ((await zoom()) < 0.75) await page.getByRole('button', { name: 'Zoom in' }).click()
+  while ((await zoom()) < 0.95) await page.getByRole('button', { name: 'Zoom in' }).click()
   await expect(toolbar).toBeHidden()
   await editor.fitToScreen()
   // A person opens nothing (J3): no Open for it.

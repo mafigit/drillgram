@@ -97,6 +97,9 @@ test('J44 The text of a card is Markdown, and the card grows to hold it', async 
   expect(Math.abs((await boxOf(bare.getByRole('textbox', { name: 'Description' }))).width - fieldWidth)).toBeLessThan(2)
   await bare.getByRole('textbox', { name: 'Description' }).fill('- one\n- two')
   await editor.page.keyboard.press('ControlOrMeta+Enter')
+  // Zoomed far out a card says its name alone, the selected one too (J9): nearer, its list.
+  await editor.page.getByRole('button', { name: 'Zoom in' }).click()
+  await editor.page.getByRole('button', { name: 'Zoom in' }).click()
   await expect(bare.getByRole('listitem')).toHaveText(['one', 'two'])
   await expect.poll(() => height(plain)).toBe(120)
 
@@ -115,7 +118,8 @@ test('J44 The text of a card is Markdown, and the card grows to hold it', async 
   await expect(notes.getByRole('heading')).toHaveCount(0)
   await expect.poll(() => height(notes)).toBe(120)
   await editor.undo()
-  await expect(notes.getByRole('heading', { name: 'Plan' })).toBeVisible()
+  // There again (on a tablet the diagram is fitted far out by now: the card says its name alone, J9).
+  await expect(notes.getByRole('heading', { name: 'Plan', includeHidden: true })).toHaveCount(1)
   await expect.poll(() => height(notes)).toBeGreaterThan(160)
   expect(consoleErrors).toEqual([])
 })

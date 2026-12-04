@@ -72,8 +72,10 @@ test('J107 A sequence diagram: lifelines, a call and its reply, an alt of two op
     await expect(editor.key).toContainText(words)
   }
 
-  // Drag a lifeline: the heads change their order, the messages go along.
-  await editor.move('Customer', { x: 450, y: 0 })
+  // Drag a lifeline: the heads change their order, the messages go along. Half way past Shop,
+  // however far the canvas is zoomed (on a tablet out, beside the list of messages).
+  const apart = (await box(editor.element('Shop'))).x - (await box(editor.element('Customer'))).x
+  await editor.move('Customer', { x: apart * 1.5, y: 0 })
   await expect.poll(async () => (await box(editor.element('Customer'))).x).toBeGreaterThan((await box(editor.element('Shop'))).x)
   expect((await box(editor.element('Customer'))).x).toBeLessThan((await box(editor.element('Order'))).x)
   await editor.undo()

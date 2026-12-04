@@ -39,12 +39,17 @@ const props = defineProps<{
    * stand (a frame of any size), and only the keys that change nothing in the legend.
    */
   readOnly?: boolean
+  /**
+   * The diagram grows downwards, a row at a time (a UML sequence diagram, J107): a fit puts it at
+   * the top of the canvas, not in the middle, and what comes next has the room under it.
+   */
+  top?: boolean
 }>()
 
 const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
 const { transform, dimensions, vueFlowRef } = storeToRefs(useVueFlowStore())
 
-/** The whole diagram on the canvas, clear of the title, the toolbar and the minimap (fit.ts). */
+/** The whole diagram on the canvas, clear of the title, the toolbar and the minimap (fit.ts); at its top when it grows downwards (`top`). */
 function fit() {
   const cards = getNodes.value.map((node) => ({
     x: node.position.x,
@@ -61,15 +66,17 @@ function fit() {
   const x = Math.min(...all.map((box) => box.x))
   const y = Math.min(...all.map((box) => box.y))
   const bounds = { x, y, width: Math.max(...all.map((box) => box.x + box.width)) - x, height: Math.max(...all.map((box) => box.y + box.height)) - y }
-  return setViewport(getViewportForBounds(bounds, dimensions.value.width, dimensions.value.height, 0.2, 1, padding))
+  const view = getViewportForBounds(bounds, dimensions.value.width, dimensions.value.height, 0.2, 1, padding)
+  return setViewport(props.top ? { ...view, y: padding.top - bounds.y * view.zoom } : view)
 }
 
 /**
  * Whether a card is in sight: on the canvas, clear of the toolbar and of the minimap. On a
  * diagram with a frame around its cards, with the room the frame takes beyond them: the frame
- * is no card, and a card at the edge of the screen has its frame cut off.
+ * is no card, and a card at the edge of the screen has its frame cut off. `corner`: the room taken
+ * top right, the one there is unless another is asked about.
  */
-function inSight(node: { position: { x: number; y: number }; width?: unknown; height?: unknown }): boolean {
+function inSight(node: { position: { x: number; y: number }; width?: unknown; height?: unknown }, corner = props.corner): boolean {
   const [x, y, zoom] = transform.value
   const left = node.position.x * zoom + x
   const top = node.position.y * zoom + y
@@ -78,14 +85,13 @@ function inSight(node: { position: { x: number; y: number }; width?: unknown; he
   const room = props.framed ? { side: FRAME.side * zoom, top: FRAME.top * zoom, bottom: FRAME.bottom * zoom } : { side: 0, top: 0, bottom: 0 }
   const { width: canvasWidth, height: canvasHeight } = dimensions.value
   if (left - room.side < 0 || top - room.top < 0 || right + room.side > canvasWidth || bottom + room.bottom > canvasHeight - toolbarRoom(canvasWidth)) return false
-  const corner = props.corner
   return !corner || right <= canvasWidth - corner.width || top >= corner.height
 }
 
 /** Whether every card and every frame is in sight. */
 function allInSight(): boolean {
   const frames = (props.frames ?? []).map((frame) => ({ position: { x: frame.x, y: frame.y }, width: frame.width, height: frame.height }))
-  return [...getNodes.value, ...frames].every(inSight)
+  return [...getNodes.value, ...frames].every((node) => inSight(node))
 }
 
 // The zoom, for what keeps its size on the screen however the diagram is shown (ObjectNode.vue).
@@ -151,7 +157,7 @@ watch(
     opened = true
     await then(async () => {
       await nextTick()
-      if (props.readOnly || !getNodes.value.some(inSight)) await fit()
+      if (props.readOnly || !getNodes.value.some((node) => inSight(node))) await fit()
     })
   },
   { immediate: true },
@@ -169,6 +175,20 @@ watch(
       if (toCentre !== undefined) return
       if (getNodes.value.some((node) => !inSight(node))) await fit()
     }),
+)
+
+// The panel in the corner grows: the messages of a sequence diagram, the steps of a flow, one more
+// each time. A card in sight that it now covers is shown again: the whole diagram, beside the
+// panel. Not when the panel comes or goes, nor on another diagram (the watch above).
+watch(
+  () => [props.diagram, props.corner] as const,
+  ([diagram, corner], [was, before]) => {
+    if (diagram !== was || !corner || !before) return
+    void then(async () => {
+      await nextTick()
+      if (getNodes.value.some((node) => inSight(node, before) && !inSight(node, corner))) await fit()
+    })
+  },
 )
 
 // The card may not be drawn yet (the search opened another diagram): wait until it is.

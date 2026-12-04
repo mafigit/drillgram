@@ -3434,6 +3434,22 @@ const flowStepsRoom = computed(() => {
 })
 /** The minimap with the space around it, in px of the screen. */
 const MINIMAP_ROOM = { width: 210, height: 150 }
+/** A flow's steps or the messages of an interaction stand in the top right corner of this view. */
+const cornerPanelShown = computed(() => (flowView.value || interactionView.value || communicationView.value || timingView.value) && !cornerTaken.value)
+/**
+ * The diagram the canvas is told is open (CanvasControls shows it whole when a card is out of
+ * sight): once the panel in its corner is measured, a frame after it is drawn, so that the fit
+ * keeps the cards beside it. Told at once, the canvas fitted a sequence diagram as if its
+ * list of messages were not there, and on a tablet the list covered half of it (#43).
+ */
+const cameraView = ref(viewId.value)
+watch(
+  [viewId, () => !cornerPanelShown.value || flowStepsRoom.value !== undefined],
+  ([id, measured]) => {
+    if (measured) cameraView.value = id
+  },
+  { immediate: true },
+)
 /** The camera marks of the open diagram (J73), kept by CanvasMarks and drawn on the minimap. */
 const cameraMarks = ref<CameraMarks>({})
 const marksLit = ref(false)
@@ -4264,7 +4280,7 @@ const activityKey = computed(() => {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : (flowView || interactionView || communicationView || timingView) && !cornerTaken ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly">
+          <CanvasControls :reveal="added" :centre="found" :diagram="cameraView" :corner="minimapShown ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->

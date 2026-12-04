@@ -168,8 +168,7 @@ const PRE_BROKEN = "Object 'savings' breaks the precondition enough of Account::
 const POST_BROKEN = "Object 'savings' breaks a postcondition of Account::withdraw at the call withdraw(500): result = balance@pre - amount"
 const POST_UNKNOWN = "Object 'savings' cannot be checked against a postcondition of Account::withdraw at the call withdraw(500), balance = balance@pre - amount: balance after withdraw(500) is not known: its precondition enough does not hold, and a postcondition holds only where the preconditions held (UML 2.5.1, 9.6.3)"
 
-test('J113 Pre- and postconditions run at the calls of a sequence diagram, in order: what the object cannot pay and a wrong reply are hints; unchecked, the note says so', async ({ editor, page, consoleErrors, browserName }) => {
-  test.slow(browserName === 'webkit', 'A class, an object and a sequence diagram built by hand: long in WebKit on a CI runner.')
+test('J113 Pre- and postconditions run at the calls of a sequence diagram, in order: what the object cannot pay and a wrong reply are hints; unchecked, the note says so', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.addClass('Account', { attributes: ['+balance: Integer'], operations: ['+withdraw(amount: Integer): Integer'] })
   await editor.cardAction('Account', 'Add constraint')
@@ -217,8 +216,7 @@ const SHADOWS = "Constraint 'balance' defines balance, which Class 'Account' has
 const NOT_CREATED = /^Constraint '.*' is not checked: no sequence diagram creates an object of Account$/
 const INIT_BROKEN = "Object 'fresh' has balance = -5 where new creates it, but Class 'Account' gives balance the initial value 0: 0"
 
-test('J113 A definition gives the constraints of its class an attribute and may not take a feature\'s name; an initial value is checked where a create message makes the object', async ({ editor, page, consoleErrors, browserName }) => {
-  test.slow(browserName === 'webkit', 'A class, an object and a sequence diagram built by hand: long in WebKit on a CI runner.')
+test('J113 A definition gives the constraints of its class an attribute and may not take a feature\'s name; an initial value is checked where a create message makes the object', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.addClass('Account', { attributes: ['+balance: Integer'] })
   const add = async (specification: string) => {
@@ -268,8 +266,7 @@ test('J113 A definition gives the constraints of its class an attribute and may 
 const PAY = 'context Account::withdraw(amount : Integer) : Integer\npre enough: amount <= balance\npost: balance = balance@pre - amount'
 const COVERED_AFTER = "Object 'savings' breaks the invariant covered of Class 'Account' after the call withdraw(30) in ref Fee: balance >= 50"
 
-test('J113 Invariants are checked again after each call, and a ref is walked into on the state the calls before it left (#44)', async ({ editor, page, consoleErrors, browserName }) => {
-  test.slow(browserName === 'webkit', 'A class, an object and two sequence diagrams built by hand: long in WebKit on a CI runner.')
+test('J113 Invariants are checked again after each call, and a ref is walked into on the state the calls before it left (#44)', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.addClass('Account', { attributes: ['+balance: Integer'], operations: ['+withdraw(amount: Integer): Integer'] })
   const add = async (specification: string) => {
@@ -305,8 +302,7 @@ test('J113 Invariants are checked again after each call, and a ref is walked int
   expect(consoleErrors).toEqual([])
 })
 
-test('J113 A ref in an imported sequence diagram names the interaction of its name and is walked into; one that names none says why (#45)', async ({ editor, page, consoleErrors, browserName }) => {
-  test.slow(browserName === 'webkit', 'A class, an object and a sequence diagram built by hand: long in WebKit on a CI runner.')
+test('J113 A ref in an imported sequence diagram names the interaction of its name and is walked into; one that names none says why (#45)', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.addClass('Account', { attributes: ['+balance: Integer'], operations: ['+withdraw(amount: Integer): Integer'] })
   const add = async (specification: string) => {

@@ -3,8 +3,7 @@ import { test, expect } from './fixtures.ts'
 
 // J112 A UML communication diagram: docs/journeys.md#j112-a-uml-communication-diagram
 
-test('J112 The interaction of a sequence diagram drawn as a communication diagram: numbered by nesting, and an edit there shows in the sequence diagram', async ({ page, editor, consoleErrors, browserName }) => {
-  test.slow(browserName === 'webkit', 'A sequence diagram built by hand, then drawn again and reloaded: long in WebKit on a CI runner.')
+test('J112 The interaction of a sequence diagram drawn as a communication diagram: numbered by nesting, and an edit there shows in the sequence diagram', async ({ page, editor, consoleErrors }) => {
   // J107's interaction: a call, a create, two replies in an alt.
   await editor.open()
   await editor.newSequenceDiagram('Checkout')

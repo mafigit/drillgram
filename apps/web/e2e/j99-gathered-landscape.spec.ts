@@ -1,8 +1,7 @@
 import { test, expect } from './fixtures.ts'
 
 // J99 A landscape gathered from the workspaces of its teams: docs/journeys.md#j99-a-landscape-gathered-from-the-workspaces-of-its-teams
-test('J99 A landscape gathered from the workspaces of its teams, and updated from them', async ({ editor, page, consoleErrors, browserName }) => {
-  test.slow(browserName === 'webkit', 'Three workspaces built by hand and gathered twice: near 30 seconds in WebKit on a CI runner.')
+test('J99 A landscape gathered from the workspaces of its teams, and updated from them', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   // Each team keeps its own workspace.
   await editor.newWorkspace('Payments team')

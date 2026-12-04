@@ -160,3 +160,7 @@ Every change is test-driven. No production code without a failing test that dema
   `@playwright/test` version (pinned exactly) when upgrading. It runs the journeys one project
   after the other, WebKit's with fewer workers: WebKit on Linux is about five times slower a
   step than Chromium, and all projects in one run starved its workers until J42 timed out.
+- A journey has 30 s in Chromium and 90 s in the WebKit projects (webkit, tablet, phone), set
+  once in `playwright.config.ts`. No journey asks for more time of its own (`test.slow()`): one
+  that grows slow is caught in Chromium, and WebKit's time on a CI runner varies too much for
+  each journey to guess it (J83 ran out at 31 s once, after 19 to 25 s before; #45).

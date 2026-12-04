@@ -213,8 +213,6 @@ test('J87 An association between two actors, and an include from an actor, get a
 })
 
 test('J87 Ports and connectors that UML would not draw so get hints: a port on an interface, an interface that is a component, an assembly of other interfaces, a delegation across no border, a connector to an actor', async ({ editor, page, consoleErrors }) => {
-  // A component diagram drawn by hand: WebKit takes its time over each card and line.
-  test.slow()
   const ON_INTERFACE = "Port 'plug' is on Interface 'IOrders': UML gives ports to classes, components and nodes, and shows them on parts"
   const NO_INTERFACE = "Port 'api' provides 'Checkout', which is Component 'Checkout', no interface: UML provides and requires interfaces only"
   const ASSEMBLY = "Connector 'out' to 'api' is an assembly of 'out', which requires 'IOrders', and 'api', which provides 'Checkout': UML's assembly joins an interface required to the same interface provided"
@@ -253,7 +251,6 @@ test('J87 Ports and connectors that UML would not draw so get hints: a port on a
 })
 
 test('J87 An object of a class that is not there, a slot of another type and a link of no association get hints; so does «device» on an execution environment', async ({ editor, consoleErrors }) => {
-  test.slow()
   const NOT_OF_TYPE = "Object 'order1' has 'total = 4.5', which is no Integer, the type of 'total': UML wants a value of the attribute's type"
   const NO_CLASS = "Object 'ann' is of 'Customer', which the workspace has no classifier of: UML's object is an instance of a classifier"
   const NO_ASSOCIATION = "Link 'ann' to 'order1' names no association: UML's link is an instance of an association"
@@ -288,7 +285,6 @@ test('J87 An object of a class that is not there, a slot of another type and a l
 })
 
 test('J87 An interaction overview gets hints: nodes that name no interaction yet, a decision without guards, a flow back into the initial node', async ({ editor, page, consoleErrors }) => {
-  test.slow()
   const CHECKOUT = "Interaction Use 'Checkout' names no interaction yet: UML's node of an interaction overview stands for an interaction; opening it makes one"
   const GUARDS = "Decision Node 'Paid' has 2 flows going out without a guard: UML then takes any of them; give each a guard, one of them else"
   const INITIAL = "Initial Node 'Start' has a flow coming in: UML's initial node starts flows and takes none"

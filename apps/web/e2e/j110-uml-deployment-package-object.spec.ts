@@ -7,8 +7,6 @@ const text = async (download: Download) => readFile(await download.path(), 'utf8
 // J110 UML deployment, package and object diagrams:
 // docs/journeys.md#j110-uml-deployment-package-and-object-diagrams
 test('J110 A node with an artifact that manifests a component, a package that imports another, an object of a class with its slots filled, kept and exported', async ({ editor, page, consoleErrors }) => {
-  // Three diagrams drawn by hand: WebKit takes its time over each card and line.
-  test.slow()
   await editor.open()
   const offered = () => page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
 

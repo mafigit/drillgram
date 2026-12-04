@@ -22,8 +22,7 @@ async function checkout(editor: DiagramEditor): Promise<void> {
   ])
 }
 
-test('J107 A sequence diagram: lifelines, a call and its reply, an alt of two operands, a create message; kept, and read back from Mermaid', async ({ page, editor, consoleErrors, browserName }) => {
-  test.slow(browserName === 'webkit', 'A sequence diagram built by hand, reloaded, exported and imported again: long in WebKit on a CI runner.')
+test('J107 A sequence diagram: lifelines, a call and its reply, an alt of two operands, a create message; kept, and read back from Mermaid', async ({ page, editor, consoleErrors }) => {
   await checkout(editor)
 
   // The view is a sequence diagram: its tab says so, its notation is UML's.

@@ -6,8 +6,6 @@ const text = async (download: Download) => readFile(await download.path(), 'utf8
 
 // J106 A UML activity diagram: docs/journeys.md#j106-a-uml-activity-diagram
 test('J106 Two partitions, a decision with two guarded branches, a fork and a join and a flow final, kept and exported', async ({ editor, page, consoleErrors }) => {
-  // Sixteen cards and lines drawn by hand: WebKit takes its time over each.
-  test.slow()
   await editor.open()
 
   // The view's notation is a hint: "Add shape" opens on the activity's nodes.

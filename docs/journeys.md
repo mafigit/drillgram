@@ -2273,7 +2273,8 @@ Test: `apps/web/e2e/j87-notation-hints.spec.ts`
 1. Open the app, add the software system "Shop" (described). Open it and add the container
    "API" (described, no technology).
 2. Press the count of hints in the header. Go back to the Overview and press the hint.
-3. Give "API" the technology "Go" in its form.
+3. Press Escape, open the hints again and press the hint's pencil ("Open its form"). Give "API"
+   the technology "Go" in the form.
 4. In another workspace: "Shop" with the containers "Web" and "API" (described, with their
    technology), connected without a label. Open the hints, press the hint about the label and
    type "Calls". Press "Ignore here" on the hint about the technology, reload, then undo.
@@ -2311,7 +2312,9 @@ the count in the header ("1 hint", "3 hints", "No hints", "Hints off"; on a tabl
 the marker and the number, with the controls of the view: the header has no room there). The count opens
 the panel "Hints": one line per hint saying what is wrong and why ("Container 'API' has no
 technology: C4 asks for one on every container"); pressing it opens the view and selects the
-card, or opens the line's label to be typed. The technology clears the hint at once, in the
+card, or opens the line's label to be typed. A card's hint has a pencil too, "Open its form"
+(not when locked): its view opens with the card and its form beside it. Escape closes the
+panel, as it closes every panel of the top right corner. The technology clears the hint at once, in the
 marker, the count and the list. C4's rules (docs/agents/c4.md): a relationship without a label;
 one between containers without a technology; a container or component without a technology;
 an element without a description; an infrastructure or deployment node on a view that is no

@@ -44,8 +44,13 @@ test('J87 A container without a technology gets a hint, which the technology cle
   await expect(editor.title).toHaveText('Shop')
   await expect(editor.element('API').getByTestId('resize-top-left')).toBeVisible()
 
-  // The technology clears it.
-  await editor.openEditForm('API')
+  // Escape closes the hints, as it closes the other panels over the canvas.
+  await page.keyboard.press('Escape')
+  await expect(editor.hintsPanel).toHaveCount(0)
+  await editor.openHints()
+
+  // The technology clears it: the hint opens the form to put it right.
+  await editor.hintsPanel.getByRole('button', { name: 'Open its form' }).click()
   const form = page.getByRole('form', { name: 'Edit container' })
   await form.getByRole('textbox', { name: 'Technology' }).fill('Go')
   await form.getByRole('button', { name: 'Save' }).click()

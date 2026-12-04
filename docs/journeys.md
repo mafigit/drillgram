@@ -69,9 +69,8 @@ each of them free to be pressed: no button of the top bar lies on it, on a table
 "Web App" is on the diagram inside "Online Shop" only; "Online Shop" is a card on the Overview.
 A box's magnifier is grey while nothing is inside it and green once something is, with a dot
 at its foot, so not by colour alone: the key has "Has parts" then. It is named "Open Online
-Shop", "Open Online Shop, 1 part" once something is inside, and stays at least 24 px on the
-screen as the diagram is zoomed out, down to 0.4. The card with the keyboard's focus has a
-ring; Enter opens it, Alt+↑ goes up a level.
+Shop", "Open Online Shop, 1 part" once something is inside. The card with the keyboard's focus
+has a ring; Enter opens it, Alt+↑ goes up a level.
 
 ## J4 Edit safely
 

@@ -747,21 +747,6 @@ function commitText() {
   pointer-events: none !important;
 }
 
-/* The magnifier stays at least 24 px on the screen (WCAG 2.5.8) as the diagram is zoomed out to
-   0.4 (the desktop's fit), the hint's marker beside it; further out it would cover the card's name. */
-.card-open {
-  --open-scale: clamp(1, calc(1 / var(--zoom, 1)), 2.5);
-  scale: var(--open-scale);
-  transform-origin: top left;
-}
-.hint-mark {
-  left: calc(0.5rem + 1.5rem * clamp(1, calc(1 / var(--zoom, 1)), 2.5));
-}
-/* What the card says keeps clear of the grown magnifier, on both sides to stay in the middle. */
-.object-card:has(> .card-open) .card-body {
-  padding-inline: calc(1.5rem * (clamp(1, calc(1 / var(--zoom, 1)), 2.5) - 1));
-}
-
 /* Something is inside: a dot at the magnifier's foot, besides its green. */
 .card-open-parts {
   position: absolute;
@@ -792,11 +777,6 @@ function commitText() {
     position: absolute;
     inset: calc(-1 * min(12px / var(--zoom, 1), 40px));
     border-radius: 9999px;
-  }
-
-  /* The magnifier is scaled up already: its room grows no further with it. */
-  .card-open::after {
-    inset: calc(-1 * min(12px / var(--zoom, 1), 40px) / var(--open-scale, 1));
   }
 
   /* On the small card of a pseudostate (J105) the room reaches out of the card only: else it

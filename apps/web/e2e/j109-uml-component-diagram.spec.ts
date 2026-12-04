@@ -90,6 +90,11 @@ test('J109 Two components with ports, one providing and one requiring an interfa
   expect(d2).toContain('"Checkout": "«component»\\nCheckout" {\n  shape: class\n')
   expect(d2).toMatch(/"api": "api : OrdersApi" \{\n {2}# UML Port\n {2}# UML \{"type":"OrdersApi","provided":\["IOrders"\]\}\n {2}# UML port of OrderService\w*\n/)
   expect(d2).toContain('"orders" -- "api": "IOrders" {\n  # UML Connector\n  # UML {"kind":"assembly"}\n}')
+  // The interface the port provides is drawn as a lollipop beside it, a small circle with the
+  // interface's name under it (#43); D2 has no half circle for the one the other requires.
+  expect(d2).toContain('"api-provides-1": "IOrders" {\n  shape: circle\n')
+  expect(d2).toContain('"api" -- "api-provides-1": {\n  # UML drawn only\n}')
+  expect(d2).not.toContain('orders-requires')
 
   // Read back onto a view of its own, it is the same component diagram.
   await editor.addView('Read back', { empty: true })
@@ -99,6 +104,9 @@ test('J109 Two components with ports, one providing and one requiring an interfa
   await expect(editor.element('api').getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IOrders')
   await expect(editor.element('orders').getByTestId('uml-required')).toHaveAttribute('data-interface', 'IOrders')
   await expect(editor.umlRelationship('Connector').getByTestId('uml-assembly')).toHaveCount(1)
+  // D2 keeps the box a port is on (#43): the ports come back on their components' borders, as from XMI.
+  await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.element('Checkout')))).toBe(true)
+  await expect.poll(async () => onBorder(await offset(editor.element('api'), editor.element('Order Service')))).toBe(true)
   expect(consoleErrors).toEqual([])
 })
 

@@ -9,12 +9,14 @@ import {
   communicationLabel,
   communicationLines,
   connect,
+  d2Format,
   describeEvent,
   diagramOfView,
   emptyWorkspace,
   flowLines,
   interactionMessages,
   interactionOfView,
+  mermaidCommunicationFormat,
   messageNumbers,
   parseWorkspace,
   plantumlFormat,
@@ -265,6 +267,43 @@ describe('a communication diagram written (J112)', () => {
         'Customer -- Shop : 1: placeOrder() → / 1.2: confirmed ← / 1.3: refused ←',
         'Shop -- Order : 1.1: new →',
         '@enduml',
+        '',
+      ].join('\n'),
+    )
+  })
+})
+
+describe('a communication diagram as a graph in D2 and Mermaid (#43)', () => {
+  it('writes D2: a line each way a link carries messages, its arrow at the receiver, a message a row', () => {
+    const { ws, links } = linked()
+    const text = d2Format.serialize(diagramOfView(ws, links))
+    expect(text).toContain('# UML communication diagram\n')
+    expect(text).toContain('"Customer" -> "Shop": "1: placeOrder()"\n"Shop" -> "Customer": "1.2: confirmed\\n1.3: refused"\n"Shop" -> "Order": "1.1: new"\n')
+    expect(text).not.toContain('→')
+  })
+
+  it('reads the D2 back as boxes and those lines', () => {
+    const { ws, links } = linked()
+    const read = d2Format.parse(d2Format.serialize(diagramOfView(ws, links)))
+    expect(read.notation).toBe('umlCommunication')
+    expect(read.relationships.map((r) => [r.from, r.to, r.label])).toEqual([
+      ['Customer', 'Shop', '1: placeOrder()'],
+      ['Shop', 'Customer', '1.2: confirmed\n1.3: refused'],
+      ['Shop', 'Order', '1.1: new'],
+    ])
+  })
+
+  it('writes Mermaid a flowchart: the lifelines as boxes, a line each way with its messages', () => {
+    const { ws, links } = linked()
+    expect(mermaidCommunicationFormat.serialize(diagramOfView(ws, links))).toBe(
+      [
+        'flowchart LR',
+        '  Customer["Customer"]',
+        '  Shop["Shop"]',
+        '  Order["Order"]',
+        '  Customer -->|"1: placeOrder()"| Shop',
+        '  Shop -->|"1.2: confirmed<br>1.3: refused"| Customer',
+        '  Shop -->|"1.1: new"| Order',
         '',
       ].join('\n'),
     )

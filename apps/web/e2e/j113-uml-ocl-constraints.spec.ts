@@ -74,6 +74,12 @@ test('J113 An invariant on a class: an object that breaks it gets a hint, fixing
   const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
   expect(constraintSaid(svg).replace(/\s/g, '')).toBe('{inv:self.age&gt;=0}')
 
+  // D2 has no note: the constraint is a page with its braces, joined to its class by a dashed
+  // line, and the class it is stuck on is kept in a comment (#43).
+  const d2 = await readFile(await (await editor.exportAs('D2')).path(), 'utf8')
+  expect(d2).toMatch(/\{\n {2}shape: page\n {2}# UML Constraint\n {2}# UML \{"specification":"inv: self\.age >= 0"\}\n {2}# UML note on Person\w*\n/)
+  expect(d2).toMatch(/"\w+" -- "Person\w*": \{\n {2}# UML drawn only\n/)
+
   // Saved as it was typed when it does not parse: the hint on the note says where it fails.
   await editor.openEditForm('inv: self.age >= 0')
   const again = page.getByRole('form', { name: 'Edit box' })
@@ -83,6 +89,13 @@ test('J113 An invariant on a class: an object that breaks it gets a hint, fixing
   await expect(editor.hintMark('inv: self.age >=')).toHaveAccessibleName(new RegExp(`^Hint: ${UNPARSED.source.slice(1)}`))
   await editor.openHints()
   await expect(editor.hints).toHaveText([UNPARSED])
+  await page.keyboard.press('Escape')
+
+  // The D2 read back into a workspace of its own: the note stuck on its class again.
+  await editor.newWorkspace('From D2')
+  await editor.importDiagram('D2', d2)
+  await expect(editor.element('inv: self.age >= 0').getByTestId('constraint-text')).toHaveText('{inv: self.age >= 0}')
+  await expect(editor.pinOf('inv: self.age >= 0')).toHaveAccessibleName('Stuck on Person')
   expect(consoleErrors).toEqual([])
 })
 
@@ -130,10 +143,20 @@ test('J113 A constraint on an association: a note tied to the line, checked agai
   const body = rule.children.find((child) => child.local === 'specification')!.children.find((child) => child.local === 'body')
   expect(body?.text).toBe('self.memberEnd->exists(upper > 1)')
 
+  // D2 cannot join a line to a line: the line says its constraint in a comment (#43).
+  const d2 = await readFile(await (await editor.exportAs('D2')).path(), 'utf8')
+  expect(d2).toMatch(/"Person\w*" -- "Order\w*": "places" \{\n {2}# UML Association\n {2}# UML constrained by \w+\n/)
+
   // Read back into a workspace of its own: on the line again.
   await editor.newWorkspace('From XMI')
   const report = await editor.importXmi(xmi)
   await report.getByRole('button', { name: 'Close' }).click()
+  await expect(editor.element(MANY).getByTestId('constraint-text')).toHaveText(`{${MANY}}`)
+  await expect(editor.tethers).toHaveCount(1)
+
+  // And from D2: on the line again.
+  await editor.newWorkspace('From D2')
+  await editor.importDiagram('D2', d2)
   await expect(editor.element(MANY).getByTestId('constraint-text')).toHaveText(`{${MANY}}`)
   await expect(editor.tethers).toHaveCount(1)
   expect(consoleErrors).toEqual([])

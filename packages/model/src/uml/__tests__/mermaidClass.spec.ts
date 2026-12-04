@@ -176,9 +176,18 @@ describe('Mermaid class diagrams', () => {
   const visibility = fc.constantFrom('public', 'private', 'protected', 'package' as const)
   const flag = fc.option(fc.constant(true as const), { nil: undefined })
   const multiplicity = fc.constantFrom('1', '*', '0..1', '1..*', '2..5')
-  const attribute = fc.record({ name: word, type, visibility, multiplicity, defaultValue: word, isStatic: flag, isDerived: flag }, { requiredKeys: ['name', 'type'] })
+  // A feature's name can be any text but a brace, which ends a class in Mermaid: one that would not
+  // read back plain is written in double quotes.
+  const name = fc.oneof(
+    word,
+    fc
+      .string({ minLength: 1, maxLength: 10, unit: fc.constantFrom('a', 'Z', '_', '1', ' ', '(', ')', '[', ']', ':', '=', ',', '"', '\\', '+', '-', '#', '$', '*', 'ä') })
+      .map((text) => text.trim())
+      .filter((text) => text !== ''),
+  )
+  const attribute = fc.record({ name, type, visibility, multiplicity, defaultValue: word, isStatic: flag, isDerived: flag }, { requiredKeys: ['name', 'type'] })
   const operation = fc.record(
-    { name: word, parameters: fc.array(fc.record({ name: word, type }, { requiredKeys: ['name'] }), { maxLength: 2 }), returnType: type, visibility, isStatic: flag, isAbstract: flag },
+    { name, parameters: fc.array(fc.record({ name, type }, { requiredKeys: ['name'] }), { maxLength: 2 }), returnType: type, visibility, isStatic: flag, isAbstract: flag },
     { requiredKeys: ['name'] },
   )
   const uml = fc

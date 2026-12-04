@@ -1,5 +1,5 @@
 import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
-import { DiagramFormatError, d2Format, mermaidActivityFormat, mermaidClassFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, plantumlFormat, sequenceAsD2, sequenceAsMermaid, sequenceDiagramAsD2, writableAsMermaid, writeDiagramFile, xmiFormat } from '@drillgram/model'
+import { DiagramFormatError, d2Format, mermaidActivityFormat, mermaidClassFormat, mermaidCommunicationFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, plantumlFormat, sequenceAsD2, sequenceAsMermaid, sequenceDiagramAsD2, writableAsMermaid, writeDiagramFile, xmiFormat } from '@drillgram/model'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import { iconUrl } from '../composables/useTechIcons'
 import { diagramSvg } from './svg'
@@ -140,6 +140,8 @@ export function textOf(diagram: Diagram, format: TextFormat, sequence?: FlowSequ
   if (format === 'mermaid' && diagram.notation === 'umlClass') return mermaidClassFormat.serialize(diagram)
   // A view drawn as a UML activity diagram is written as a Mermaid flowchart (J106).
   if (format === 'mermaid' && diagram.notation === 'umlActivity') return mermaidActivityFormat.serialize(diagram)
+  // A communication diagram (J112) is a graph: a Mermaid flowchart (#43); D2 draws it as one too.
+  if (format === 'mermaid' && diagram.notation === 'umlCommunication') return mermaidCommunicationFormat.serialize(diagram)
   return format === 'mermaid' ? mermaidFormat.serialize(writableAsMermaid(diagram)) : d2Format.serialize(diagram)
 }
 

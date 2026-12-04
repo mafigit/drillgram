@@ -2817,7 +2817,7 @@ export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayo
 
   const relationships: Relationship[] = []
   const seen = new Set<string>()
-  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle; uml?: UmlConnection; constraints?: string[] }) => {
+  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle; uml?: UmlConnection; constraints?: string[]; messages?: Relationship['messages'] }) => {
     const relationship: Relationship = {
       from,
       to,
@@ -2827,6 +2827,7 @@ export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayo
       ...(connection.line !== undefined && { line: connection.line }),
       ...(connection.uml !== undefined && { uml: connection.uml }),
       ...(connection.constraints !== undefined && connection.constraints.length > 0 && { constraints: connection.constraints }),
+      ...(connection.messages !== undefined && { messages: connection.messages }),
     }
     const key = JSON.stringify(relationship)
     if (seen.has(key)) return
@@ -2837,8 +2838,12 @@ export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayo
   for (const c of ws.model.connections) if (shown.has(c.id)) add(c.from, c.to, { ...c, constraints: constraintsOf(c.id) })
   // One level up a line says its one connection, or how many it stands for (`liftedLabel`).
   for (const lifted of liftedConnections(ws, viewId)) add(lifted.from, lifted.to, liftedLabel(lifted))
-  // A flow draws its numbered steps, and nothing else (J13).
-  for (const line of flowLines(ws, viewId)) add(line.from, line.to, { label: line.label })
+  // A flow draws its numbered steps, and nothing else (J13); a communication diagram its links,
+  // each with its messages for the writers that draw a line each way (J112, #43).
+  for (const line of flowLines(ws, viewId)) {
+    const messages = line.messages?.map(({ number, message }) => ({ number, text: message.text, ...(message.from !== line.from && { back: true as const }) }))
+    add(line.from, line.to, { label: line.label, ...(messages && messages.length > 0 && { messages }) })
+  }
   if (boundaryKind && !view.flow && !view.interaction) {
     const outside = new Set(placed.filter((o) => !isInside(o.id)).map((o) => o.id))
     const explicit = new Set<string>()

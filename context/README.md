@@ -387,7 +387,8 @@ Project started 2026-11-03.
   of information with the reason, one that does not parse a hint on its note; nothing is refused.
   Worked out in the worker of the hints, once per model. Our own parser on Chevrotain and our own
   evaluator (the spike of `@stekoe/ocl.js` fell short: docs/agents/uml.md). XMI writes each as a
-  `uml:Constraint`, its class's `ownedRule`, its OCL an opaque expression. Agents:
+  `uml:Constraint`, its class's `ownedRule`, its OCL an opaque expression; D2 a page with a dashed
+  line to its box, where it is stuck kept in comments (#43). Agents:
   `add_constraint`, `edit_constraint`, `delete_constraint`, `check_constraints`.
 - OCL constraints, the gaps of #42 (2026-12-03): pre- and postconditions (and a body) are checked
   at each call of their operation in a sequence diagram on an object of an object diagram: the
@@ -415,7 +416,8 @@ Project started 2026-11-03.
   one link per pair of lifelines (a plain line: a call and its reply share it, #42) lists the
   messages numbered by nesting (1, 1.1, 1.2), each with an arrow towards its receiver as the
   cards stand. A message added, changed or deleted in either view is in both. A workspace saved
-  before loads with the interaction moved off its view. PlantUML writes boxes and numbered links.
+  before loads with the interaction moved off its view. PlantUML writes boxes and numbered links;
+  D2 and a Mermaid flowchart a line each way a link carries messages, labelled with them (#43).
   Agents: `create_view` with an `interaction_id`; `read_diagram` gives each message's
   `nested_number`. Another tool's sequence diagram (Mermaid's, or XMI of an interaction alone)
   imported on a view that is no sequence diagram is a sequence diagram of its own, named after

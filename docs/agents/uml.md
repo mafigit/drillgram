@@ -93,7 +93,7 @@ the third (J104) the use case diagram.
 | Its Mermaid (both ways), PlantUML and D2 | `uml/mermaidSequence.ts`, `uml/plantumlSequence.ts`, `uml/d2Sequence.ts` |
 | On the canvas, beside it, in the picture | `canvas/InteractionLayer.vue`, `InteractionPanel.vue`, `export/interactionSvg.ts` |
 | The interactions of a workspace, by their ids: kept, moved out of an old view, checked | `uml/interactions.ts` |
-| A communication diagram (J112): which view is one, the numbers by nesting, its lines; its PlantUML | `uml/communication.ts`, `uml/plantumlCommunication.ts` |
+| A communication diagram (J112): which view is one, the numbers by nesting, its lines; its PlantUML and Mermaid flowchart | `uml/communication.ts`, `uml/plantumlCommunication.ts`, `uml/mermaidCommunication.ts` |
 | The notations that draw an interaction, what each is called (J107, J112, J115) | `uml/interactionViews.ts` (`INTERACTION_NOTATIONS`, `interactionNotation`) |
 | A timing diagram (J115): its state changes, constraints and timelines, their events; its bands; its PlantUML | `uml/timing.ts`, `uml/timingEvents.ts`, `uml/interactionLayout.ts` (`timingLayout`), `uml/plantumlTiming.ts` |
 | On the canvas, beside it, in the picture | `canvas/TimingLayer.vue`, `TimingPanel.vue` (in `InteractionPanel.vue`), `export/timingSvg.ts` |
@@ -486,38 +486,53 @@ which D2 does not draw:
   `"technology":null` on a line says its label ends in brackets of its own (a transition's guard
   alone, `[ready]`), which would otherwise be read as its technology.
 - `# UML port of <box>`: the box a port stands on (`attachedTo`).
+- `# UML note on <box>` (or `# UML note`, stuck on nothing): the box is a sticky note, a constraint
+  among them, drawn as D2's `page`, UML's note, and the box it is stuck on (#43).
+- `# UML constrained by <note>, …`: in the block of a line, the constraints on it
+  (`Relationship.constraints`); a line that is no UML is written as a block for it (#43).
+- `# UML drawn only`: a block D2 draws for the eye alone, not read back (#43): the dashed line
+  from a note to the box it is stuck on, the lollipop of an interface a box provides (a circle 16
+  across, the interface's name under it, `<box>-provides-<n>`, no element's id) and its line.
 
 Reading, a box's or a line's UML is what those say over what its label, fields and arrowheads say,
 and its label without what it draws of that is the label of any box or line. What is drawn is drawn
 as the canvas draws it (`drawnUml`, `drawnOnLine`; `endMark`, `umlDashed` in the app).
+
+The output is checked with D2 v0.7.1 (`terrastruct/d2:v0.7.1`, input on stdin): every diagram of
+`uml/testing/xmiDiagrams.ts`, a class with names in quotes and a communication diagram compile
+(2026-12-04). A name of a feature that would not read back plain (a space, a bracket, a colon, a
+quote, a sign before it) is written in double quotes, as `uml/members.ts` reads it (#43); Mermaid
+writes it so too, but a brace, which ends its class.
 
 What D2 kept of the UML data before issue #42, and keeps now:
 
 | UML data | Before | Now |
 | --- | --- | --- |
 | A classifier with no outline of its own: keyword, stereotypes, name, `{abstract}`, its C4 kind | drawn and read back (`shape: class`) | the same |
-| Attributes, operations, literals: visibility, types, multiplicities, defaults, static, read-only, derived, query, abstract, parameters with direction | fields and methods, read back | the same; a feature whose name has a space is not read back (as in Mermaid) |
-| A classifier's visibility, tagged values, provided and required interfaces, a profile applied | lost | kept in the comment; not drawn (D2 has no lollipop, no compartment of tags) |
+| Attributes, operations, literals: visibility, types, multiplicities, defaults, static, read-only, derived, query, abstract, parameters with direction | fields and methods, read back | the same; a feature of any name, in quotes where it needs them (#43) |
+| A classifier's visibility, tagged values, provided and required interfaces, a profile applied | lost | kept in the comment; a provided interface drawn as a lollipop beside the box (#43); a required one not (D2 has no half circle), nor tags |
 | A class with the stereotype of another classifier's keyword («interface», «component») | read back as that classifier | `# UML Class` |
 | Every other box of UML: an actor drawn as a person, a use case, a classifier with an outline, a state, a pseudostate and its kind, a final state, an activity's nodes, a port, a part, a node, an execution environment, a package, a profile, an object, a constraint, an interaction use, an inline interaction | lost: a plain box | kept; drawn: keyword and stereotypes over the name, `name : Type [2]` of a port and a part, `name : Classifier` and the slots of an object, a constraint's `{…}` under its name, a node and an execution environment in 3D (`3d: true`) |
-| The box a port stands on | lost | kept in the comment; not drawn (D2 places by an object only in TALA, `near`) |
+| The box a port stands on | lost | kept in the comment; not drawn (D2 places by an object only in TALA, `near`); imported, the port stands on its box's border, as from XMI |
+| A sticky note, a constraint, and the box it is stuck on; the constraints on a line | lost: a plain box | a page with the note's text (a constraint's `{…}`), a dashed line to its box; both kept in comments, read back stuck and tied again (#43). D2 joins no line to a line: a line's constraint is not drawn to it |
 | The box a frame stands for (a package, a component) | lost | kept in the comment |
-| Association ends: multiplicity, role, navigability, aggregation and composition | arrowheads, their labels, the comment for an end not navigable | the same; an end with a diamond that is also navigable or not: in the comment |
+| Association ends: multiplicity, role, navigability, aggregation and composition | arrowheads, their labels, the comment for an end not navigable | the same, an end not navigable with D2's `cross` (#43; a file with the comment still reads); an end with a diamond that is also navigable or not: in the comment |
 | Generalization, realization, dependency | triangle, arrow, dashed | the same |
 | Include, extend (and its extension point) | arrow, dashed, the comment | and the keyword on the label: «include», «extend» (Discount) |
 | Manifestation, deployment, package import and merge, «apply» | the metaclass only: no arrow, not dashed | the arrow, dashed, the keyword; a private import «access» and kept |
 | A stereotype's extension of a metaclass | the metaclass only | a filled triangle |
 | A transition: trigger, guard, effect | its label | the same; one with a guard alone was refused, now written |
-| A flow: guard, interrupting | lost | the guard drawn `[paid]`, both kept; D2 has no lightning |
-| A connector: assembly, delegation | lost | kept; a delegation «delegate» with an arrow; D2 has no ball and socket |
+| A flow: guard, interrupting | lost | the guard drawn `[paid]`, both kept; one that interrupts has ⚡ over its label (#43), as D2 draws no lightning on a line |
+| A connector: assembly, delegation | lost | kept; a delegation «delegate» with an arrow; D2 has no ball and socket (no half circle), so an assembly is a plain line |
+| A communication diagram (J112) | boxes and one arrow per link | a line each way a link carries messages, its arrow at the receiver, a message a row (`1: placeOrder()`); read back as those boxes and lines (#43) |
 | A link: its association | lost | its label, kept |
 | A timing diagram (J115) | written as a sequence diagram | refused in words (issue #38, above) |
 
 **Not kept**, as for any box in D2: an outline D2 has not (a filled circle, a final state's, a 3D
-box as an outline, a sticky note: written as a plain box), and so where a sticky note or a
-constraint is stuck, on a box or on a line (a line's `constraints`, J113); a box inside another
-but the boundary's (`inside`, a composite state's `region`); the frames of the view (an
-activity's partitions and interruptible regions); the workspace's profiles (`Diagram.profiles`). A sequence diagram is D2's `sequence_diagram`, written
+box as an outline: written as a plain box); a box inside another but the boundary's (`inside`, a
+composite state's `region`); the frames of the view (an activity's partitions and interruptible
+regions: D2 draws a container by nesting the keys of what it holds, which would change every path
+in the file, and no format reads frames back, #43); the workspace's profiles (`Diagram.profiles`). A sequence diagram is D2's `sequence_diagram`, written
 only (`uml/d2Sequence.ts`).
 
 
@@ -602,7 +617,13 @@ UML 7/15: the interaction of a sequence diagram, drawn as boxes and links (UML 2
   alternatives: each starts from the calls open before it, the numbers go on (1.2 in one, 1.3 in
   the other). Guards and the kinds of the messages are not on the links.
 - **Written as boxes and lines.** `diagramOfView` gives its lines as relationships (no
-  `Diagram.interaction`), so Mermaid and D2 write a flowchart; PlantUML writes it in its own
+  `Diagram.interaction`), each with its messages (`Relationship.messages`, written only). D2 and
+  Mermaid draw a graph (#43): a line each way a link carries messages, its arrow at the receiver,
+  labelled with those messages, one a row (`1: placeOrder()`): D2's connections, a Mermaid
+  flowchart (`uml/mermaidCommunication.ts`, checked with mermaid-cli 11.4.2). UML's small arrow
+  beside each message is the line's own there. Both read back as those boxes and lines, not as a
+  communication diagram: the picture holds no kind of message and no order but the numbers.
+  PlantUML writes it in its own
   writer (`uml/plantumlCommunication.ts`: an `actor` for a person, a `rectangle` for any other box,
   a link `--` with what it says, its arrows as written left to right, the direction it is laid
   out in), checked with PlantUML 1.2025.4 (the one link, 2026-12-03). The key says "Link: its
@@ -1140,8 +1161,9 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   its OCL in braces in a monospaced font, its lines kept, no name (`constraintLines` in
   `export/svg.ts`), and the dashed line to a line it constrains. PlantUML writes a constraint as a
   note in braces (`note "{inv: …}" as adult`, tied with `adult .. Person`), one on a relationship
-  as `note on link : {…}` after it (`uml/plantumlClass.ts`). Mermaid and D2 have no notes: a
-  constraint is left as the box it is there.
+  as `note on link : {…}` after it (`uml/plantumlClass.ts`). Mermaid has no notes: a
+  constraint is left as the box it is there. D2 draws it as a page with a dashed line to its box
+  and keeps where it is stuck in comments (#43, the D2 section above).
 - **XMI** (`uml/xmiConstraint.ts`, among the slices' mappings in `XMI_MAPPERS`; #42): each clause
   a `uml:Constraint` (the first with the box's id, the others `<id>.2`, …) whose specification is a
   `uml:OpaqueExpression` with `OCL` as `language` and the expression alone as `body`

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
 import { CARD, elbow } from './geometry'
+import { placeForm } from './formPlace'
 import type { Box } from './geometry'
 import { labelSize } from './labelSize'
 import { LIFTED_DASHES, LINE_DASHES } from './lineStyles'
@@ -140,14 +141,10 @@ function toggleStyle() {
 
 // The form for the label is drawn on the canvas, beside the line's middle. Where the diagram is shown small
 // (a big one on a phone) it keeps its own size, and it stays on the screen: what is typed is as
-// big as on any form, and the form is never half outside.
-const { transform, dimensions } = storeToRefs(useVueFlowStore())
+// big as on any form, and the form is never half outside, nor under a panel over the canvas.
+const { transform, dimensions, vueFlowRef } = storeToRefs(useVueFlowStore())
 const form = ref<HTMLElement>()
 const formSize = useElementSize(form, undefined, { box: 'border-box' })
-/** Between the form and the edge of the canvas, in px of the screen. */
-const EDGE = 8
-/** Between the form and the line, in px of the screen. */
-const BESIDE = 12
 /** Whether the line runs more across than down where its label goes: the part of it nearest the label. */
 const across = computed(() => {
   const points = course.value?.points ?? []
@@ -161,30 +158,39 @@ const across = computed(() => {
   }
   return Math.abs(nearest.dx) >= Math.abs(nearest.dy)
 })
+/**
+ * What the form keeps clear of, in px of the canvas, read when it is placed: what floats over the
+ * canvas (its panels: the title, the minimap, the key, the zoom buttons; and the toolbar under
+ * it), and the cards, which lie over the form and take its presses.
+ */
+function inTheWay(): { panels: Box[]; cards: Box[] } {
+  const canvas = vueFlowRef.value
+  if (!canvas) return { panels: [], cards: [] }
+  const origin = canvas.getBoundingClientRect()
+  const boxes = (elements: Element[]) =>
+    elements
+      .map((element) => element.getBoundingClientRect())
+      .filter((box) => box.width > 0 && box.height > 0)
+      .map((box) => ({ x: box.left - origin.left, y: box.top - origin.top, width: box.width, height: box.height }))
+  const toolbar = canvas.ownerDocument.querySelector('[role="toolbar"][aria-label="Diagram tools"]')
+  return {
+    panels: boxes([...canvas.querySelectorAll('.vue-flow__panel:not(.pointer-events-none)'), ...(toolbar ? [toolbar] : [])]),
+    cards: boxes([...canvas.querySelectorAll('.vue-flow__node')]),
+  }
+}
 const formStyle = computed(() => {
-  if (!line.value) return undefined
+  // Only the line being labelled has a form: no other reads the page.
+  if (!line.value || !props.data?.labelling) return undefined
   const [x, y, zoom] = transform.value
   const scale = Math.max(1, 1 / zoom)
-  const [width, height] = [formSize.width.value * scale * zoom, formSize.height.value * scale * zoom]
-  const within = (at: number, half: number, size: number) => (size < 2 * (half + EDGE) ? size / 2 : Math.min(Math.max(at, half + EDGE), size - half - EDGE))
-  // Beside the line, not on it: under a line that runs across, right of one that runs down, and
-  // past the cards at its ends it would cover there.
-  const [atX, atY] = [line.value.labelX * zoom + x, line.value.labelY * zoom + y]
-  const boxes = [source.value, target.value].flatMap((node) =>
-    node ? [{ left: node.internals.positionAbsolute.x * zoom + x, top: node.internals.positionAbsolute.y * zoom + y, width: (node.measured.width ?? CARD.width) * zoom, height: (node.measured.height ?? CARD.height) * zoom }] : [],
+  const size = { width: formSize.width.value * scale * zoom, height: formSize.height.value * scale * zoom }
+  const ends = [source.value, target.value].flatMap((node) =>
+    node ? [{ x: node.internals.positionAbsolute.x * zoom + x, y: node.internals.positionAbsolute.y * zoom + y, width: (node.measured.width ?? CARD.width) * zoom, height: (node.measured.height ?? CARD.height) * zoom }] : [],
   )
-  let [wantX, wantY] = [atX, atY]
-  if (across.value) {
-    const below = boxes.filter((box) => box.left < atX + width / 2 && box.left + box.width > atX - width / 2).map((box) => box.top + box.height)
-    wantY = Math.max(atY, ...below) + BESIDE + height / 2
-  } else {
-    const right = boxes.filter((box) => box.top < atY + height / 2 && box.top + box.height > atY - height / 2).map((box) => box.left + box.width)
-    wantX = Math.max(atX, ...right) + BESIDE + width / 2
-  }
-  const centreX = within(wantX, width / 2, dimensions.value.width)
-  const centreY = within(wantY, height / 2, dimensions.value.height)
+  const at = { x: line.value.labelX * zoom + x, y: line.value.labelY * zoom + y }
+  const centre = placeForm({ at, across: across.value, size, ends, room: dimensions.value, ...inTheWay() })
   return {
-    transform: `translate(${(centreX - x) / zoom}px, ${(centreY - y) / zoom}px) scale(${scale}) translate(-50%, -50%)`,
+    transform: `translate(${(centre.x - x) / zoom}px, ${(centre.y - y) / zoom}px) scale(${scale}) translate(-50%, -50%)`,
     transformOrigin: '0 0',
   }
 })

@@ -1,0 +1,62 @@
+import type { Point } from '@drillgram/model'
+import type { Box } from './geometry'
+
+/** Between the form and the edge of the canvas, in px of the screen. */
+const EDGE = 8
+/** Between the form and the line, in px of the screen. */
+const BESIDE = 12
+/** The steps in which a place is looked for when no side of the line has one (px). */
+const STEP = 16
+
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+/**
+ * Where the middle of the form for a line's label goes, in px of the canvas: beside the line, not
+ * on it (under a line that runs across, right of one that runs down), past the cards at its ends
+ * it would cover there, and on the canvas. Where that is under a panel floating over the canvas
+ * (the key, the toolbar, the zoom buttons, the minimap, the title), on the line's other side, or
+ * on one of the other two; failing all four, the free place nearest to the first. Where it can,
+ * clear of every card (`cards`, the ends among them): a card lies over it and takes its presses.
+ */
+export function placeForm(o: {
+  at: Point
+  across: boolean
+  size: { width: number; height: number }
+  ends: readonly Box[]
+  cards?: readonly Box[]
+  room: { width: number; height: number }
+  panels: readonly Box[]
+}): Point {
+  const { at, size, ends, room, panels } = o
+  const cards = [...ends, ...(o.cards ?? [])]
+  const [halfW, halfH] = [size.width / 2, size.height / 2]
+  const within = (want: number, half: number, length: number) => (length < 2 * (half + EDGE) ? length / 2 : Math.min(Math.max(want, half + EDGE), length - half - EDGE))
+  const onCanvas = (p: Point): Point => ({ x: within(p.x, halfW, room.width), y: within(p.y, halfH, room.height) })
+  const boxAt = (p: Point): Box => ({ x: p.x - halfW, y: p.y - halfH, ...size })
+  // The cards at its ends that the form would cover there: across the form's width, or its height.
+  const inColumn = ends.filter((end) => end.x < at.x + halfW && end.x + end.width > at.x - halfW)
+  const inRow = ends.filter((end) => end.y < at.y + halfH && end.y + end.height > at.y - halfH)
+  const below = { x: at.x, y: Math.max(at.y, ...inColumn.map((end) => end.y + end.height)) + BESIDE + halfH }
+  const above = { x: at.x, y: Math.min(at.y, ...inColumn.map((end) => end.y)) - BESIDE - halfH }
+  const right = { x: Math.max(at.x, ...inRow.map((end) => end.x + end.width)) + BESIDE + halfW, y: at.y }
+  const left = { x: Math.min(at.x, ...inRow.map((end) => end.x)) - BESIDE - halfW, y: at.y }
+  const sides = (o.across ? [below, above, right, left] : [right, left, below, above]).map(onCanvas)
+
+  const free = (p: Point) => !panels.some((panel) => overlaps(boxAt(p), panel))
+  const clear = (p: Point) => {
+    const box = boxAt(p)
+    return !cards.some((card) => overlaps(box, card)) && !(at.x > box.x && at.x < box.x + box.width && at.y > box.y && at.y < box.y + box.height)
+  }
+  const beside = sides.find((p) => free(p) && clear(p))
+  if (beside) return beside
+  // Nowhere beside the line: the free place nearest to where it wanted to be, clear of the cards;
+  // else the first free side, or the free place nearest.
+  const wanted = sides[0]!
+  const places: Point[] = []
+  for (let y = halfH + EDGE; y <= room.height - halfH - EDGE; y += STEP) {
+    for (let x = halfW + EDGE; x <= room.width - halfW - EDGE; x += STEP) if (free({ x, y })) places.push({ x, y })
+  }
+  const far = (p: Point) => Math.hypot(p.x - wanted.x, p.y - wanted.y)
+  places.sort((a, b) => far(a) - far(b))
+  return places.find(clear) ?? sides.find(free) ?? places[0] ?? wanted
+}

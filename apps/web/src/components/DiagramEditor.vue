@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, markRaw, nextTick, provide, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { until, useElementSize, useEventListener } from '@vueuse/core'
+import { until, useElementSize, useEventListener, useRafFn } from '@vueuse/core'
 import {
   CopyPlusIcon,
+  ImagePlusIcon,
+  PencilIcon,
+  SplineIcon,
+  ZoomInIcon,
   EllipsisIcon,
   EyeIcon,
   EyeOffIcon,
@@ -1421,6 +1425,7 @@ function onConnect(connection: Connection) {
   newTechnology.value = ''
   newEnds.value = endsFormOf(undefined)
 }
+
 
 // "Connect to…" (a card's actions): the line a drag would draw, its other end picked from the
 // cards of the view; then its label is asked for, as after a drag.
@@ -3405,6 +3410,62 @@ const selected = computed(() => nodes.value.filter((n) => n.selected).map((n) =>
 /** Whether a selected card stands in a frame: then "Ungroup" has something to do. */
 const selectedGrouped = computed(() => selected.value.some((id) => view.value.groups?.some((group) => group.members.includes(id))))
 
+// One card selected: its main actions in a bar of their own, at full size
+// however far out the diagram is (its buttons on the card shrink with the zoom; WCAG 2.5.8).
+const soleCard = computed(() => {
+  if (locked.value || selected.value.length !== 1) return undefined
+  const node = nodes.value.find((n) => n.id === selected.value[0])
+  if (!node || node.type !== 'object' || isStickyNote(node.data)) return undefined
+  return { id: node.id, opens: (node.data as { opens?: boolean }).opens === true }
+})
+// The bar stands over the card, as the card is on the screen now (it follows a pan, a zoom, a
+// drag), or under it where there is no room above: it never covers the card it is about. Only
+// zoomed far out (below 0.7, CanvasControls.vue `is-far`), where the card's own buttons shrink
+// below 24 px; nearer they are big enough, and the bar would stand on the cards around it.
+const selectionBar = useTemplateRef<HTMLElement>('selectionBar')
+const selectionBarStyle = ref<Record<string, string>>({ visibility: 'hidden' })
+const { pause: stopFollowing, resume: followCard } = useRafFn(
+  () => {
+    const bar = selectionBar.value
+    const id = soleCard.value?.id
+    const card = id === undefined ? undefined : document.querySelector<HTMLElement>(`.vue-flow__node[data-id="${CSS.escape(id)}"]`)
+    if (!bar || !card || !bar.parentElement) return
+    if (!card.closest('.vue-flow')?.classList.contains('is-far')) {
+      if (selectionBarStyle.value.display !== 'none') selectionBarStyle.value = { display: 'none' }
+      return
+    }
+    const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
+    const GAP = 8
+    const half = bar.offsetWidth / 2
+    const x = Math.min(Math.max(at.left + at.width / 2 - room.left, half + GAP), room.width - half - GAP)
+    const above = at.top - room.top - bar.offsetHeight - GAP
+    const y = above >= GAP ? above : Math.min(at.bottom - room.top + GAP, room.height - bar.offsetHeight - GAP)
+    const style = { left: `${Math.round(x - half)}px`, top: `${Math.round(y)}px` }
+    if (style.left !== selectionBarStyle.value.left || style.top !== selectionBarStyle.value.top) selectionBarStyle.value = style
+  },
+  { immediate: false },
+)
+watch(
+  () => soleCard.value?.id,
+  (id) => {
+    selectionBarStyle.value = { visibility: 'hidden' }
+    if (id === undefined) stopFollowing()
+    else followCard()
+  },
+)
+
+/** Where the card's own buttons would open a form: its top right corner on the screen. */
+async function cardCornerOnScreen(id: string): Promise<Point> {
+  const corner = (await cardNodeOnScreen(id))?.getBoundingClientRect()
+  return corner ? { x: corner.right, y: corner.top } : { x: window.innerWidth / 2, y: window.innerHeight / 3 }
+}
+async function editSoleCard() {
+  if (soleCard.value) startEditing(soleCard.value.id, await cardCornerOnScreen(soleCard.value.id))
+}
+async function iconsOfSoleCard() {
+  if (soleCard.value) iconsOf.value = { id: soleCard.value.id, at: await cardCornerOnScreen(soleCard.value.id) }
+}
+
 // A box used elsewhere (on another view, in a flow) is not deleted at once: the delete says first
 // what goes with it (J88), counted from the delete itself.
 const deleting = ref<{ cards: string[]; title: string; text: string }>()
@@ -5136,6 +5197,27 @@ const activityKey = computed(() => {
       <ExampleCatalogue v-model:open="showCatalogue" :here="catalogueHere" :adding="addingExample" @add="addExample" />
       <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" />
 
+      <div
+        v-if="soleCard"
+        ref="selectionBar"
+        role="toolbar"
+        aria-label="Selected card"
+        class="bg-popover/90 absolute z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur"
+        :style="selectionBarStyle"
+      >
+        <Button v-if="soleCard.opens" variant="ghost" size="sm" aria-label="Open" title="Open it: the diagram inside (Enter)" @click="open(soleCard.id)">
+          <ZoomInIcon aria-hidden="true" /><span class="max-lg:sr-only">Open</span>
+        </Button>
+        <Button variant="ghost" size="sm" aria-label="Edit" title="Edit its name, description and more" @click="editSoleCard">
+          <PencilIcon aria-hidden="true" /><span class="max-lg:sr-only">Edit</span>
+        </Button>
+        <Button variant="ghost" size="sm" aria-label="Icons" title="Give it icons" @click="iconsOfSoleCard">
+          <ImagePlusIcon aria-hidden="true" /><span class="max-lg:sr-only">Icons</span>
+        </Button>
+        <Button variant="ghost" size="sm" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
+          <SplineIcon aria-hidden="true" /><span class="max-lg:sr-only">Connect to…</span>
+        </Button>
+      </div>
       <div
         ref="toolbar"
         role="toolbar"

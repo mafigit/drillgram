@@ -102,12 +102,21 @@ test("J114 Another tool's connectors between ports of parts come onto those part
   const [car, engine] = await Promise.all(['Car', 'Engine'].map((name) => editor.element(name).boundingBox()))
   expect(car!.width / car!.height).toBeCloseTo(760 / 420, 1)
   expect(car!.width / engine!.width).toBeCloseTo(760 / 220, 1)
+  // The ports the file places nowhere (#44): the engine's two on its border, apart, not in a row under the cards.
+  const sideOf = ({ x, y }: { x: number; y: number }) => (Math.abs(x) <= 0.02 ? 'left' : Math.abs(x - 1) <= 0.02 ? 'right' : Math.abs(y) <= 0.02 ? 'top' : 'bottom')
+  const typePorts = await Promise.all(['intake', 'axle'].map((port) => offset(editor.element(port), editor.element('Engine'))))
+  for (const at of typePorts) expect(onBorder(at)).toBe(true)
+  expect(sideOf(typePorts[0]!)).not.toBe(sideOf(typePorts[1]!))
+  expect(onBorder(await offset(editor.element('hub'), editor.element('Wheel')))).toBe(true)
 
   // Inside the car: each connector between the ports of the parts it reaches them through.
   await editor.drillDown('Car')
   await expect(editor.element('engine')).toBeVisible()
   await expect(editor.umlRelationship('Connector')).toHaveCount(3)
   for (const port of ['intake', 'axle']) await expect.poll(async () => onBorder(await offset(editor.element(port), editor.element('engine'))), port).toBe(true)
+  // Each on the side its connector goes to (#44): the intake towards the pedal on the left, the axle towards the wheels.
+  expect(sideOf(await offset(editor.element('intake'), editor.element('engine')))).toBe('left')
+  expect(sideOf(await offset(editor.element('axle'), editor.element('engine')))).toBe('right')
   // A hub on each wheel: the port of their type, once for each part.
   const hubs = editor.element('hub')
   await expect(hubs).toHaveCount(2)
@@ -119,6 +128,11 @@ test("J114 Another tool's connectors between ports of parts come onto those part
     return wheels.sort()
   }
   await expect.poll(wheelsOfHubs).toEqual(['front', 'rear'])
+  // Each hub towards the axle, on its wheel's left (#44).
+  for (const hub of await hubs.all()) {
+    const sides = await Promise.all(['front', 'rear'].map(async (wheel) => offset(hub, editor.element(wheel))))
+    expect(sides.filter(onBorder).map(sideOf)).toEqual(['left'])
+  }
   expect(consoleErrors).toEqual([])
 })
 

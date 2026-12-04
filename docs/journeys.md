@@ -3372,7 +3372,11 @@ none, #42). What is no XMI is said at the field ("no UML model") and nothing com
 MagicDraw's composite structure (#43): "15 elements and 3 relationships read, laid out as in the
 file."; "Car" is as large as its shape (760 by 420, against "Engine" of a card's usual size). In
 "Car" the three connectors run between ports on the parts they are reached through: "intake" and
-"axle" on "engine", a "hub" on "front" and one on "rear". MagicDraw's sequence diagram (#43): the
+"axle" on "engine", a "hub" on "front" and one on "rear". The file places none of these ports
+(#44): each stands on the side of its part its connector goes to, "intake" left towards "pedal",
+"axle" right towards the wheels, each "hub" left towards "axle"; on the Overview the ports of
+"Engine", wired to nothing, stand on its border on two sides, none in a row under the cards.
+MagicDraw's sequence diagram (#43): the
 report skips nothing; "Checkout" opens as a sequence diagram with "buy()" and "done" and its ref;
 "Pay" is a sequence diagram of its own beside it, which the ref opens, with "charge()" and
 "charged".

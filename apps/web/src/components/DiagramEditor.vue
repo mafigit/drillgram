@@ -856,16 +856,18 @@ function showAdded(before: Set<string>): string | undefined {
   return id
 }
 
-/** Give a card the keyboard focus once it is drawn (its node comes on the next turns). */
-async function focusCard(id: string) {
-  for (let turn = 0; turn < 3; turn++) {
+/** A card's node once it is drawn: it comes on one of the next turns, or not at all. */
+async function cardNodeOnScreen(id: string, turns = 3): Promise<HTMLElement | undefined> {
+  for (let turn = 0; turn < turns; turn++) {
     await nextTick()
     const node = [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].find((el) => el.dataset.id === id)
-    if (node) {
-      node.focus({ preventScroll: true })
-      return
-    }
+    if (node) return node
   }
+}
+
+/** Give a card the keyboard focus once it is drawn. */
+async function focusCard(id: string) {
+  ;(await cardNodeOnScreen(id))?.focus({ preventScroll: true })
 }
 
 const AgentConnectionDialog = agentSharingAvailable && !readOnly
@@ -3065,6 +3067,17 @@ async function showHint(hint: Hint) {
   labelling.value = id
 }
 
+/** "Open its form" on a card's hint: its view opens with the card, and the card's form beside it. */
+async function editHint(hint: Hint) {
+  if (hint.element.kind !== 'object' || locked.value) return
+  await showHint(hint)
+  // Another view comes after the route's change and its layout.
+  const node = await cardNodeOnScreen(hint.element.id, 20)
+  if (!node) return
+  const corner = node.getBoundingClientRect()
+  startEditing(hint.element.id, { x: corner.right, y: corner.top })
+}
+
 const links = computed(() => {
   const shown = new Set(view.value.connections)
   // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]". An
@@ -3651,6 +3664,13 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       play(event.key === 'Escape' ? undefined : to)
       return
     }
+  }
+  // Escape closes the panel in the top right corner, as its button does; a dialog or menu keeps its own.
+  if (event.key === 'Escape' && cornerTaken.value && !(event.target instanceof Element && event.target.closest('[role=dialog], [role=menu]'))) {
+    showHistory.value = showComments.value = showHints.value = showTags.value = showDecisions.value = false
+    usagesOf.value = undefined
+    driftOf.value = undefined
+    return
   }
   // "C" places a comment (J17): that is no change, a locked workspace takes it too.
   if (!readOnly && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'c') {
@@ -4860,6 +4880,7 @@ const activityKey = computed(() => {
         :rule-sets="hintRuleSets"
         :locked="locked"
         @go="showHint"
+        @edit="editHint"
         @ignore="(hint: Hint) => dispatch({ type: 'hintIgnored', hint: hintKey(hint) })"
         @switch="(ruleSet: string, on: boolean) => dispatch({ type: 'hintsSwitched', ruleSet, on })"
       />

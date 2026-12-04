@@ -39,6 +39,8 @@ const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width 
 export function placeForm(o: {
   at: Point
   across: boolean
+  /** Above the line (or the card) first, then below: a bar over a card. */
+  above?: boolean
   size: { width: number; height: number }
   ends: readonly Box[]
   cards?: readonly Box[]
@@ -58,7 +60,7 @@ export function placeForm(o: {
   const above = { x: at.x, y: Math.min(at.y, ...inColumn.map((end) => end.y)) - BESIDE - halfH }
   const right = { x: Math.max(at.x, ...inRow.map((end) => end.x + end.width)) + BESIDE + halfW, y: at.y }
   const left = { x: Math.min(at.x, ...inRow.map((end) => end.x)) - BESIDE - halfW, y: at.y }
-  const sides = (o.across ? [below, above, right, left] : [right, left, below, above]).map(onCanvas)
+  const sides = (o.above ? [above, below, right, left] : o.across ? [below, above, right, left] : [right, left, below, above]).map(onCanvas)
 
   const free = (p: Point) => !panels.some((panel) => overlaps(boxAt(p), panel))
   const clear = (p: Point) => {

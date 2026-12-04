@@ -250,7 +250,7 @@ import type { ColumnRow } from './canvas/columns'
 import type { Guide } from './canvas/alignment'
 import { CARD, elbow } from './canvas/geometry'
 import { placeInSight } from './canvas/cardPlace'
-import { floatingPanels } from './canvas/formPlace'
+import { floatingPanels, placeForm } from './canvas/formPlace'
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { toOutlines } from './canvas/outlineEnds'
@@ -265,7 +265,7 @@ import { useNotesHidden } from '../composables/useNotesHidden'
 import { startToolDrag } from '../composables/useToolDrag'
 import type { DragTool } from '../composables/useToolDrag'
 import { useNarrow, useTouch } from '../composables/useTouch'
-import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES } from './canvas/kinds'
+import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES, cardType } from './canvas/kinds'
 import { MOD } from './canvas/shortcuts'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
@@ -3606,31 +3606,52 @@ const soleCard = computed(() => {
   if (locked.value || selected.value.length !== 1) return undefined
   const node = nodes.value.find((n) => n.id === selected.value[0])
   if (!node || node.type !== 'object' || isStickyNote(node.data)) return undefined
-  return { id: node.id, opens: (node.data as { opens?: boolean }).opens === true }
+  const data = node.data as { opens?: boolean; kind: ElementKind; external?: boolean; technology?: string; description?: string }
+  // What the card says under its name, which zoomed far out it does not: its kind and description.
+  const kind = cardType({ kind: data.kind, external: data.external === true, technology: data.technology })
+  const about = [kind, data.description?.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ')
+  return { id: node.id, opens: data.opens === true, about }
 })
 // The bar stands over the card, as the card is on the screen now (it follows a pan, a zoom, a
-// drag), or under it where there is no room above: it never covers the card it is about. Only
-// zoomed far out (below 0.9, CanvasControls.vue `is-far`), where the card's own buttons shrink
-// below 24 px; nearer they are big enough, and the bar would stand on the cards around it.
+// drag), else under it, else beside it (formPlace.ts): it never covers the card it is about, nor
+// another card, the key or another panel over the canvas. Only zoomed far out (below 0.9,
+// CanvasControls.vue `is-far`), where the card's own buttons shrink below 24 px; nearer they are
+// big enough, and the bar would stand on the cards around it.
 const selectionBar = useTemplateRef<HTMLElement>('selectionBar')
 const selectionBarStyle = ref<Record<string, string>>({ visibility: 'hidden' })
+/** What the bar was last placed for: the card, the bar and the panels, where they were. */
+let selectionBarFor = ''
 const { pause: stopFollowing, resume: followCard } = useRafFn(
   () => {
     const bar = selectionBar.value
     const id = soleCard.value?.id
     const card = id === undefined ? undefined : document.querySelector<HTMLElement>(`.vue-flow__node[data-id="${CSS.escape(id)}"]`)
-    if (!bar || !card || !bar.parentElement) return
-    if (!card.closest('.vue-flow')?.classList.contains('is-far')) {
+    const canvas = card?.closest('.vue-flow')
+    if (!bar || !card || !canvas || !bar.parentElement) return
+    if (!canvas.classList.contains('is-far')) {
       if (selectionBarStyle.value.display !== 'none') selectionBarStyle.value = { display: 'none' }
+      selectionBarFor = ''
       return
     }
     const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
-    const GAP = 8
-    const half = bar.offsetWidth / 2
-    const x = Math.min(Math.max(at.left + at.width / 2 - room.left, half + GAP), room.width - half - GAP)
-    const above = at.top - room.top - bar.offsetHeight - GAP
-    const y = above >= GAP ? above : Math.min(at.bottom - room.top + GAP, room.height - bar.offsetHeight - GAP)
-    const style = { left: `${Math.round(x - half)}px`, top: `${Math.round(y)}px` }
+    const panels = floatingPanels(canvas, room)
+    const size = { width: bar.offsetWidth, height: bar.offsetHeight }
+    const asked = JSON.stringify([at, size, panels, room.width, room.height])
+    if (asked === selectionBarFor) return
+    selectionBarFor = asked
+    const box = (r: DOMRect) => ({ x: r.left - room.left, y: r.top - room.top, width: r.width, height: r.height })
+    const others = [...canvas.querySelectorAll('.vue-flow__node')].filter((node) => node !== card).map((node) => box(node.getBoundingClientRect()))
+    const middle = placeForm({
+      at: { x: at.left + at.width / 2 - room.left, y: at.top + at.height / 2 - room.top },
+      across: true,
+      above: true,
+      size,
+      ends: [box(at)],
+      cards: others.filter((other) => other.width > 0),
+      room,
+      panels,
+    })
+    const style = { left: `${Math.round(middle.x - size.width / 2)}px`, top: `${Math.round(middle.y - size.height / 2)}px` }
     if (style.left !== selectionBarStyle.value.left || style.top !== selectionBarStyle.value.top) selectionBarStyle.value = style
   },
   { immediate: false },
@@ -3645,6 +3666,7 @@ watch(
     selectionBarStyle.value = { visibility: 'hidden' }
     selectionBarReady.value = false
     clearTimeout(selectionBarWaits)
+    selectionBarFor = ''
     if (id === undefined) stopFollowing()
     else {
       followCard()
@@ -5413,10 +5435,11 @@ const activityKey = computed(() => {
         ref="selectionBar"
         role="toolbar"
         aria-label="Selected card"
-        class="bg-popover/90 absolute z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur"
+        class="bg-popover/90 absolute z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur"
         :class="{ 'pointer-events-none': !selectionBarReady }"
         :style="selectionBarStyle"
       >
+        <p v-if="soleCard.about" class="text-muted-foreground order-last w-0 min-w-full truncate px-2 pb-0.5 text-xs" :title="soleCard.about">{{ soleCard.about }}</p>
         <Button v-if="soleCard.opens" variant="ghost" size="sm" aria-label="Open" title="Open it: the diagram inside (Enter)" @click="open(soleCard.id)">
           <ZoomInIcon aria-hidden="true" /><span class="max-lg:sr-only">Open</span>
         </Button>

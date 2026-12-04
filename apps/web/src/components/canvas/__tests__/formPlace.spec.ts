@@ -77,3 +77,22 @@ describe('placeForm', () => {
     expect(at.x).toBe(150)
   })
 })
+
+describe('placeForm above a card (the bar of a selected card)', () => {
+  const card: Box = { x: 600, y: 300, width: 80, height: 40 }
+  const bar = { width: 300, height: 60 }
+  const middle = { x: 640, y: 320 }
+
+  it('stands over the card where there is room', () => {
+    const at = placeForm({ at: middle, across: true, above: true, size: bar, ends: [card], room: ROOM, panels: PANELS })
+    expect(at.y + bar.height / 2).toBeLessThanOrEqual(card.y)
+  })
+
+  it('goes beside the card where the key is under it and there is no room over it', () => {
+    const low: Box = { x: 260, y: 20, width: 80, height: 40 }
+    const key: Box = { x: 16, y: 80, width: 400, height: 560 }
+    const at = placeForm({ at: { x: 300, y: 40 }, across: true, above: true, size: bar, ends: [low], room: ROOM, panels: [key] })
+    expect(overlap(boxOf(at, bar), key)).toBe(false)
+    expect(overlap(boxOf(at, bar), low)).toBe(false)
+  })
+})

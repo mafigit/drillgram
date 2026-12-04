@@ -189,6 +189,7 @@ import FullScreenButton from './FullScreenButton.vue'
 import ImportMenu from './ImportMenu.vue'
 import ExampleCatalogue from './ExampleCatalogue.vue'
 import GatherDialog from './GatherDialog.vue'
+import ConnectToDialog from './ConnectToDialog.vue'
 import ComposeDriftPanel from './ComposeDriftPanel.vue'
 import { readLandscapes } from '../lib/landscapes'
 import HistoryPanel from './HistoryPanel.vue'
@@ -1421,6 +1422,24 @@ function onConnect(connection: Connection) {
   newEnds.value = endsFormOf(undefined)
 }
 
+// "Connect to…" (a card's actions): the line a drag would draw, its other end picked from the
+// cards of the view; then its label is asked for, as after a drag.
+const connectingFrom = ref<string>()
+const connectFrom = computed(() => {
+  const id = connectingFrom.value
+  return id === undefined ? undefined : { id, name: objectName(id) }
+})
+const connectTargets = computed(() =>
+  nodes.value
+    .filter((node) => node.type === 'object' && node.id !== connectingFrom.value && !isStickyNote(node.data))
+    .map((node) => ({ id: node.id, name: (node.data as { name: string }).name, kind: (node.data as { kind: ElementKind }).kind })),
+)
+function connectTo(to: string) {
+  const from = connectingFrom.value
+  connectingFrom.value = undefined
+  if (from !== undefined) onConnect({ source: from, target: to, sourceHandle: null, targetHandle: null })
+}
+
 // A double-click on a connector opens its label as it is, to change it or to delete the
 // connector. The first click makes Vue Flow draw the label again, so the second one can land
 // on the canvas behind it: the double-click counts for the connector the first click was on.
@@ -1598,6 +1617,7 @@ provide(CANVAS_ACTIONS, {
   edit: startEditing,
   copy: (objectId) => copyCards([objectId]),
   whereUsed: showUsages,
+  connectFrom: (id: string) => (connectingFrom.value = id),
   tags: (objectId, at) => locked.value || (tagsOfBox.value = { id: objectId, at }),
   leaveOff: (objectId) => dispatch({ type: 'cardsLeftOff', view: viewId.value, objects: [objectId] }),
   contextView: openContextView,
@@ -5112,6 +5132,7 @@ const activityKey = computed(() => {
         </div>
       </Teleport>
 
+      <ConnectToDialog :from="connectFrom" :cards="connectTargets" @pick="connectTo" @close="connectingFrom = undefined" />
       <ExampleCatalogue v-model:open="showCatalogue" :here="catalogueHere" :adding="addingExample" @add="addExample" />
       <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" />
 

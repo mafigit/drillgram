@@ -3,7 +3,7 @@ import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { BracesIcon, ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, SquarePlusIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
+import { BracesIcon, ContainerIcon, CopyIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, SplineIcon, SquarePlusIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
@@ -214,6 +214,8 @@ function openTags() {
 const moreActions = computed(() => [
   ...(!locked.value && !isNote.value ? [{ id: 'tags', label: 'Tags', icon: TagIcon, run: openTags }] : []),
   ...(!locked.value && props.data.leavable ? [{ id: 'leave', label: 'Leave off this view', icon: EyeOffIcon, run: () => actions?.leaveOff(props.id) }] : []),
+  // A line without a drag (WCAG 2.1.1): its other end picked from a list.
+  ...(!locked.value && !isNote.value ? [{ id: 'connect', label: 'Connect to…', icon: SplineIcon, run: () => actions?.connectFrom(props.id) }] : []),
   // Where its box stands, what it is connected to, the flows through it (J88): also locked.
   { id: 'used', label: 'Where used', icon: WaypointsIcon, run: () => actions?.whereUsed(props.id) },
   ...(props.data.kind === 'softwareSystem' ? [{ id: 'compose', label: 'Compare with Docker Compose', icon: ContainerIcon, run: () => actions?.compareCompose(props.id) }] : []),

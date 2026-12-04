@@ -466,10 +466,11 @@
   }
 }
 
-/* The card with the keyboard's focus says so (DESIGN.md: 3 px of the ring's grey at half). */
+/* The card with the keyboard's focus says so: 2 px of the page's ink on the screen however the
+   diagram is zoomed (WCAG 1.4.11 wants 3:1; the ring's grey at half had 1.5:1 on the canvas). */
 .vue-flow__node:focus-visible {
-  outline: 3px solid color-mix(in oklch, var(--ring) 50%, transparent);
-  outline-offset: 2px;
+  outline: calc(2px / var(--zoom, 1)) solid var(--foreground);
+  outline-offset: calc(2px / var(--zoom, 1));
   border-radius: var(--radius-xl);
 }
 

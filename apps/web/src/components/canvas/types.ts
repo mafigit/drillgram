@@ -89,6 +89,8 @@ export interface CanvasActions {
   copy: (objectId: string) => void
   /** Show where an object is used (J88): its views, connections, flows and deployment. */
   whereUsed: (objectId: string) => void
+  /** "Connect to…": a line from this card, its other end picked from a list (no drag). */
+  connectFrom: (objectId: string) => void
   /** Open the tags of an object (J12), at a point of the screen. */
   tags: (objectId: string, at: { x: number; y: number }) => void
   /** Leave a card off the open view, not shown for brevity (J94). */

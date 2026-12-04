@@ -337,7 +337,8 @@ Project started 2026-11-03.
   requires (sockets). A line's form has "Connector", "Assembly connector" (a ball and socket on
   the line) and "Delegation connector" (an arrow, «delegate»). A component opens onto its
   composite structure: its parts with their ports, its own ports on the border of the frame
-  (2026-12-03, issue #42). A port is on every view its box is on: put on another view, a box
+  (2026-12-03, issue #42); the frame's "More actions", top right, adds one more ("Add port",
+  2026-12-03, issue #43). A port is on every view its box is on: put on another view, a box
   brings its ports where they are on its border elsewhere; Delete on a port deletes it. The key,
   the SVG and the PNG show all of it. PlantUML writes a component diagram (ports in their boxes,
   lollipops, `-0)-`); XMI writes a connector between ports as a UML connector (a part's port with
@@ -599,7 +600,11 @@ Project started 2026-11-03.
   room around the cards for what stands over the canvas: the title, the toolbar, air at the
   sides, the frame of an opened box, and the minimap when a card would lie under it
   (`canvas/fit.ts`, J21). It shows the frames around cards and the labels of the lines whole
-  too, which can reach past the cards (J13, J79).
+  too, which can reach past the cards (J13, J79). A list in the top right corner (a flow's steps,
+  an interaction's messages) is measured before an opened diagram is checked for a card out of
+  sight (`cameraView` in `DiagramEditor.vue`), and when it grows over a card that was in sight the
+  diagram is fitted beside it. A UML sequence diagram, which grows downwards, is fitted at the top
+  of the canvas, not in the middle (J107 on a tablet, issue #43).
 - C4 as on c4model.com (J20): every diagram has a title and a key; elements carry a description,
   a technology (containers, components) and an external mark; relationships a label and a
   technology; the title of a diagram is the name of the box it is inside. Open gaps are listed in

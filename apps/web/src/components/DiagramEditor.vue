@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { until, useElementSize, useEventListener } from '@vueuse/core'
 import {
   CopyPlusIcon,
+  EllipsisIcon,
   EyeIcon,
   EyeOffIcon,
   StickyNoteIcon,
@@ -27,11 +28,13 @@ import {
   WaypointsIcon,
   NetworkIcon,
   ScrollTextIcon,
+  SquarePlusIcon,
   XIcon,
   UngroupIcon,
   Undo2Icon,
 } from '@lucide/vue'
 import { Background, EdgeLabelRenderer, MarkerType, MiniMap, Panel, VueFlow } from '@xyflow/vue'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import type { Connection, NodeDragEvent } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import {
@@ -1758,6 +1761,18 @@ const boundary = computed(() => {
 })
 
 /**
+ * What the frame of the opened box offers in its "More actions": what the box's card offers that
+ * belongs on the frame. A port (J109) goes on the frame, as `add_port` with the box's ID puts it
+ * there; not on a sequence, communication or timing diagram, whose frame stands round lifelines.
+ */
+const frameActions = computed(() => {
+  const about = framed.value?.about
+  if (!about || locked.value || isPort(about) || isStickyNote(about)) return []
+  if (sequence.value || interactionView.value || communicationView.value || timingView.value) return []
+  return [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => startAddingPort(about.id) }]
+})
+
+/**
  * The frame of the opened box around its cards and what runs between them (`linesInside`). With
  * nothing inside yet it stands where the first card will.
  */
@@ -3449,6 +3464,22 @@ const flowStepsRoom = computed(() => {
 })
 /** The minimap with the space around it, in px of the screen. */
 const MINIMAP_ROOM = { width: 210, height: 150 }
+/** A flow's steps or the messages of an interaction stand in the top right corner of this view. */
+const cornerPanelShown = computed(() => (flowView.value || interactionView.value || communicationView.value || timingView.value) && !cornerTaken.value)
+/**
+ * The diagram the canvas is told is open (CanvasControls shows it whole when a card is out of
+ * sight): once the panel in its corner is measured, a frame after it is drawn, so that the fit
+ * keeps the cards beside it. Told at once, the canvas fitted a sequence diagram as if its
+ * list of messages were not there, and on a tablet the list covered half of it (#43).
+ */
+const cameraView = ref(viewId.value)
+watch(
+  [viewId, () => !cornerPanelShown.value || flowStepsRoom.value !== undefined],
+  ([id, measured]) => {
+    if (measured) cameraView.value = id
+  },
+  { immediate: true },
+)
 /** The camera marks of the open diagram (J73), kept by CanvasMarks and drawn on the minimap. */
 const cameraMarks = ref<CameraMarks>({})
 const marksLit = ref(false)
@@ -4279,7 +4310,7 @@ const activityKey = computed(() => {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="viewId" :corner="minimapShown ? MINIMAP_ROOM : (flowView || interactionView || communicationView || timingView) && !cornerTaken ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly">
+          <CanvasControls :reveal="added" :centre="found" :diagram="cameraView" :corner="minimapShown ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView">
             <!-- Read-only (J88): also when locked, and in the viewer. With the controls of the view,
                  not beside the tabs: there, with the notation's button, the row grew over the labels
                  of connectors near the top of the canvas; the header has no room left on a tablet. -->
@@ -4478,6 +4509,38 @@ const activityKey = computed(() => {
                   <span class="text-muted-foreground text-xs">[{{ KIND_LABEL[boundary.kind] }}]</span>
                   <span v-if="boundary.instances" class="text-muted-foreground font-mono text-xs font-semibold">x{{ boundary.instances }}</span>
                 </p>
+                <!-- What the box's card offers on its frame (J109: "Add port"), in a menu as on the card. -->
+                <DropdownMenuRoot v-if="frameActions.length > 0" :modal="false">
+                  <DropdownMenuTrigger as-child>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      class="nodrag nopan text-muted-foreground pointer-events-auto absolute top-3 right-3"
+                      aria-label="More actions"
+                      :title="`More actions on ${boundary.name}`"
+                      @click.stop
+                    >
+                      <EllipsisIcon aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuContent
+                      align="end"
+                      :side-offset="4"
+                      class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-48 rounded-lg p-1 text-sm shadow-md ring-1"
+                    >
+                      <DropdownMenuItem
+                        v-for="action in frameActions"
+                        :key="action.id"
+                        class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+                        @select="action.run()"
+                      >
+                        <component :is="action.icon" class="text-muted-foreground size-4" aria-hidden="true" />
+                        {{ action.label }}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenuPortal>
+                </DropdownMenuRoot>
               </div>
               <!-- A UML sequence diagram (J107): its fragments, lifelines, activations and messages. -->
               <InteractionLayer

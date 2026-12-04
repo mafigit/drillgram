@@ -31,6 +31,8 @@ const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"'
 
 /** A text with XML's references read: the five entities and characters by number. */
 export function xmlDecode(text: string): string {
+  // Most values hold no reference: the import reads every attribute (#43).
+  if (!text.includes('&')) return text
   return text.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, name: string) => {
     if (name.startsWith('#x')) return String.fromCodePoint(parseInt(name.slice(2), 16))
     if (name.startsWith('#')) return String.fromCodePoint(parseInt(name.slice(1), 10))
@@ -40,14 +42,20 @@ export function xmlDecode(text: string): string {
 
 type Raw = Record<string, unknown>
 
-function build(raw: Raw, scope: Record<string, string>, parent?: XmiElement): XmiElement | undefined {
+/** Whether each namespace of one file is XMI's, asked once a namespace: every element's `xmi:id` asks. */
+type XmiNamespaces = Map<string, boolean>
+
+function build(raw: Raw, scope: Record<string, string>, xmi: XmiNamespaces, parent?: XmiElement): XmiElement | undefined {
   const tag = Object.keys(raw).find((key) => key !== ':@')
   if (tag === undefined || tag.startsWith('#') || tag.startsWith('?')) return undefined
-  const attributes = Object.fromEntries(Object.entries((raw[':@'] as Record<string, unknown> | undefined) ?? {}).map(([k, v]) => [k, xmlDecode(String(v))]))
-  const names = { ...scope }
+  const attributes: Record<string, string> = {}
+  for (const [name, value] of Object.entries((raw[':@'] as Record<string, unknown> | undefined) ?? {})) attributes[name] = xmlDecode(String(value))
+  // The namespaces in scope: the parent's, unless this element declares one of its own.
+  let names = scope
   for (const [name, value] of Object.entries(attributes)) {
-    if (name === 'xmlns') names[''] = value
-    else if (name.startsWith('xmlns:')) names[name.slice(6)] = value
+    if (name !== 'xmlns' && !name.startsWith('xmlns:')) continue
+    if (names === scope) names = { ...scope }
+    names[name === 'xmlns' ? '' : name.slice(6)] = value
   }
   const [prefix, local] = tag.includes(':') ? (tag.split(':', 2) as [string, string]) : ['', tag]
   const element: XmiElement = { ns: names[prefix] ?? '', local, attributes, children: [], text: '', parent }
@@ -55,7 +63,10 @@ function build(raw: Raw, scope: Record<string, string>, parent?: XmiElement): Xm
   for (const [name, value] of Object.entries(attributes)) {
     const at = name.indexOf(':')
     if (at < 0 || name.startsWith('xmlns')) continue
-    if (!isXmiNamespace(names[name.slice(0, at)] ?? '')) continue
+    const ns = names[name.slice(0, at)] ?? ''
+    let isXmi = xmi.get(ns)
+    if (isXmi === undefined) xmi.set(ns, (isXmi = isXmiNamespace(ns)))
+    if (!isXmi) continue
     const what = name.slice(at + 1)
     if (what === 'id' || (what === 'uuid' && element.id === undefined)) element.id = value
     if (what === 'type') element.type = value.slice(value.indexOf(':') + 1)
@@ -64,7 +75,7 @@ function build(raw: Raw, scope: Record<string, string>, parent?: XmiElement): Xm
   for (const child of (raw[tag] as Raw[]) ?? []) {
     if ('#text' in child) element.text += xmlDecode(String(child['#text']))
     else {
-      const built = build(child, names, element)
+      const built = build(child, names, xmi, element)
       if (built) element.children.push(built)
     }
   }
@@ -86,16 +97,23 @@ export function parseXml(text: string): XmiElement {
     ignorePiTags: true,
     processEntities: false,
     htmlEntities: false,
+    // No callback reads where a tag is: without it the parser does not write that path out for each tag and attribute.
+    jPath: false,
   })
-  const roots = (parser.parse(text) as Raw[]).map((raw) => build(raw, {})).filter((element): element is XmiElement => element !== undefined)
+  const roots = (parser.parse(text) as Raw[]).map((raw) => build(raw, {}, new Map())).filter((element): element is XmiElement => element !== undefined)
   if (roots.length !== 1) throw new DiagramFormatError('This is no XML: not one root element')
   return roots[0]!
 }
 
 /** Every element of a tree, the tree's root first, then its children's in order. */
 export function* xmiWalk(element: XmiElement): Generator<XmiElement> {
-  yield element
-  for (const child of element.children) yield* xmiWalk(child)
+  // A stack, not `yield*` a level: that hands each element up through every level above it.
+  const stack = [element]
+  while (stack.length > 0) {
+    const next = stack.pop()!
+    yield next
+    for (let at = next.children.length - 1; at >= 0; at--) stack.push(next.children[at]!)
+  }
 }
 
 /** The metaclass of an element of the model: its `xmi:type`, or its tag when that is UML's (`uml:Model`). */

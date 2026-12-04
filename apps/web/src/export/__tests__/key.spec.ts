@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { keyList } from '../key'
 import { diagramSvg } from '../svg'
+import { LIFTED_DASHES, LINE_DASHES } from '../../components/canvas/lineStyles'
 import type { Scene } from '../svg'
 
 // The key explains every colour, shape, icon and line on the diagram (J92), on the canvas
@@ -78,6 +79,14 @@ describe('keyList', () => {
     expect(signs['line-colour:orange']).toEqual({ type: 'line', colour: 'orange' })
     expect(signs['instances']).toEqual({ type: 'instances', count: '3' })
   })
+
+  it('draws a line of their parts, one level down, with a stroke of its own (F6)', () => {
+    const signs = Object.fromEntries(keyList(KEY).map((entry) => [entry.id, entry.sign]))
+    expect(signs['lifted']).toEqual({ type: 'line', lifted: true })
+    expect(signs['relationship']).toEqual({ type: 'line' })
+    // Not one a person can give a line: a dashed or dotted line is theirs (J85).
+    expect(Object.values(LINE_DASHES)).not.toContain(LIFTED_DASHES)
+  })
 })
 
 describe('the exported key', () => {
@@ -89,6 +98,12 @@ describe('the exported key', () => {
     for (const words of keyList(KEY).map((entry) => entry.words)) expect(text).toContain(words)
     expect(text).toContain('Changes in this release')
     expect(parse(svg).querySelector('image[href="data:image/svg+xml;base64,PHN2Zy8+"]')).not.toBeNull()
+  })
+
+  it('draws the sample of a line one level down as the line is drawn (F6)', () => {
+    const svg = diagramSvg(scene, { measure })
+    const samples = [...parse(svg).querySelectorAll('[data-key-sign="lifted"] path[stroke-dasharray]')]
+    expect(samples.map((path) => path.getAttribute('stroke-dasharray'))).toEqual([LIFTED_DASHES])
   })
 
   it('wraps a long meaning and makes room for it', () => {

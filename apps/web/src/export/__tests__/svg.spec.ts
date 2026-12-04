@@ -3,6 +3,7 @@ import fc from 'fast-check'
 import { diagramSvg, escapeXml, truncate, wrap } from '../svg'
 import type { Scene, SceneGroup } from '../svg'
 import { COLOURS } from '../palette'
+import { LIFTED_DASHES } from '../../components/canvas/lineStyles'
 
 /** Every character is 7 px wide, whatever the font. */
 const measure = (text: string) => text.length * 7
@@ -589,6 +590,11 @@ describe('a deployment node with its instance count and a dashed line (J84, J85)
     expect(type.endsWith('…')).toBe(true)
     // The type stands in the middle; it ends before the count begins.
     expect(measure(type) / 2 + 150).toBeLessThan(40 + 220 - 8 - measure('x1..10'))
+  })
+
+  it('draws a line one level down with its own stroke, not one of the dashes a person picks (F6)', () => {
+    const svg = diagramSvg({ ...scene, connectors: [{ ...SCENE.connectors[0]!, lifted: true }] }, { measure })
+    expect(svg).toMatch(new RegExp(`<path d="M 260 100 L 400 100"[^>]*stroke-dasharray="${LIFTED_DASHES}"`))
   })
 
   it('draws the dashes and says them on the key', () => {

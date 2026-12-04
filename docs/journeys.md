@@ -739,7 +739,10 @@ Expected: after step 4 one line runs from "Online Shop" to "Payment Service" on 
 with the label of the one connection it stands for, "Starts payment" (C4 labels every
 relationship). The second connection adds no line above: the line says "2 connections". The
 line stays while one of the two is left, saying that one, and goes with the last. In step 7 the Overview keeps the one line that was drawn there, with its label: a part
-that takes a connection of its box makes no second line between the boxes.
+that takes a connection of its box makes no second line between the boxes. Such a line is
+drawn with a stroke of its own, a long dash and a short one, which none of the line styles a
+person picks (J85) has: the key's entry "Relationship of their parts, one level down" draws its
+sample so, and so does the SVG export, line and key.
 
 ## J19 Work together on one diagram
 
@@ -2334,8 +2337,9 @@ covers its middle (the matrix and "New sequence diagram" stand in "Model views" 
 press draws the line so at once and the form stays open; each press is one change. The key lists
 "Relationship, dashed" or "Relationship, dotted" for a line drawn so, and only then. It is kept
 over a reload. The SVG export draws the dashes; D2 writes them as the line's `stroke-dash` and
-reads a short dash as dotted, a longer one as dashed. "Solid" gives the usual line back. Not yet:
-the line one level up (it is solid), the Mermaid exports.
+reads a short dash as dotted, a longer one as dashed. "Solid" gives the usual line back. The
+line one level up has a stroke of its own (J18), none of these three. Not yet: the Mermaid
+exports.
 
 ## J86 A frame with a colour and an opacity
 

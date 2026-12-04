@@ -580,7 +580,9 @@ Test: `apps/web/e2e/j15-diagram-as-code.spec.ts`
    framed around the containers "Web App" and "API".
 5. Import a Mermaid file with a line the app does not read.
 
-Expected: after the import both elements and the relationship are shown; the export downloads a
+Expected: the import dialog of a format opens with the cursor in its text area, and it stays there
+as the menu closes: what is pasted at once goes in (every journey that imports pastes so). After
+the import both elements and the relationship are shown; the export downloads a
 `.mmd` file that names "Web Shop". The D2 import puts "Customer" and "Online Shop" beside
 "Billing", with a line from "Customer" to "Online Shop" that says "Shops in" (it was made
 inside and shows one level up), and the diagram inside "Online Shop" holds "Web App" and "API" with "Calls [HTTPS]", and
@@ -1769,8 +1771,9 @@ The token is used for the one import and not kept.
 Also: paste what is no copy from Miro; open a file that is no PDF; a token Miro refuses; a link
 that is no board's.
 
-Expected: the field says what the paste or the PDF holds ("3 boxes and 1 connection from
-Miro", "… from board.pdf"). From the PDF, a frame is called "Frame" (Miro leaves its title
+Expected: the dialog opens with the cursor in "Miro items", so a paste goes in at once; opening
+"Or read a whole board, with an access token" puts it in "Board link". The field says what the
+paste or the PDF holds ("3 boxes and 1 connection from Miro", "… from board.pdf"). From the PDF, a frame is called "Frame" (Miro leaves its title
 out), a box is a closed outline, a connection an open line from box to box, towards its
 arrowhead, and a text beside such a line its caption; a text in no box is a box of its own.
 Every shape of Miro's Basic, Flowchart and Callouts libraries comes as one of ours, by its name
@@ -2987,6 +2990,8 @@ Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
    reload, open the history.
 9. Third test, tablet only: drag a message onto another row and a lifeline to another column with
    a finger.
+10. Fourth test, tablet only: build "Checkout" as in steps 1 to 4 and press "Fit to screen"; open
+   the Overview and "Checkout" again; open the Overview, move it, and open "Checkout" again.
 
 Expected: a sequence diagram is an added view (`View.interaction`) in UML's notation, its tab
 marked with its sign. Each box added to it is a lifeline: its card is the head, side by side in
@@ -3007,7 +3012,12 @@ and the activation; D2 writes a `sequence_diagram` with the fragment as a group;
 sequence diagram (`create Order`, `alt paid`, `activate`); Mermaid a `sequenceDiagram`
 (`create participant Order`, `alt paid` … `else else` … `end`), which the import reads back into
 another sequence diagram as it was, its participants the boxes of the same names. On a tablet a
-finger drags a message and a lifeline as the mouse does.
+finger drags a message and a lifeline as the mouse does. On a tablet the list of messages covers
+the right half of the canvas: when it grows over a lifeline's head that was in sight, the diagram
+is shown whole beside it. A fit puts a sequence diagram at the top of the canvas, which it grows
+down from: built, it stands as "Fit to screen" shows it. Opened again it is shown as it was when
+all of it is in sight, and fitted beside the list when it is not, which is the same camera: the
+canvas waits for the list to be measured before it decides.
 
 Another tool's sequence diagram imported on a view that is no sequence diagram (#42) is a
 sequence diagram of its own beside it, which opens: "Sign in", named after its title, its
@@ -3060,7 +3070,8 @@ Test: `apps/web/e2e/j109-uml-component-diagram.spec.ts`
 6. Add the empty view "Read back" and import that D2 onto it.
 7. In another test: export the diagram as XMI. Open "Checkout"; from "UML component" add the part
    "engine" of the type "Engine", give it the port "shaft" and connect "orders" to "shaft" as a
-   delegation connector. Move "engine" down and right, drag "orders" into the frame, reload; export
+   delegation connector. On the frame press "More actions", then "Add port": the port "audit" that
+   provides "IAudit". Move "engine" down and right, drag "orders" into the frame, reload; export
    as XMI.
 8. In a new workspace, import the first XMI file.
 9. In another test: add the component "Checkout" with the port "orders" on the Overview, add the
@@ -3093,11 +3104,14 @@ its parts, `engine : Engine [1]`, with their ports on their borders, its own por
 of its frame, as UML draws a composite structure: they come along by themselves, stay on the frame
 when it grows around a moved part, and a port dragged into the frame goes back onto its border;
 "Order Service" stands around the frame with its port "api", joined to "orders" by the assembly.
+The frame has "More actions" too, top right, with what the card offers there: "Add port" puts one
+more port of the component on the frame ("audit" with its lollipop), as `add_port` with the
+component's ID does; a locked diagram, and a sequence, communication or timing diagram, have none.
 In XMI the assembly between the ports of two components is a `uml:Connector` (owned by
 "Checkout", the box of its source, as no box holds both) whose `uml:ConnectorEnd`s have the ports
 as their `role`, no `uml:Dependency`; the delegation is a connector of "Checkout" from its own
 port to "shaft" with `partWithPort` "engine", and "shaft" is a `uml:Port` of the class "Engine",
-the part's type. Read in, the ports stand on their components' borders again, joined by the
+the part's type; "audit", added on the frame, is a `uml:Port` of "Checkout". Read in, the ports stand on their components' borders again, joined by the
 assembly. A component put on another view brings its ports, where they are on its border on the
 view it came from, also after a reload. Deleted, a port is gone from its box on every view.
 

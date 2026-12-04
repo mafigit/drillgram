@@ -130,3 +130,22 @@ test('J41 "Add shape" dragged onto the canvas puts a box where it is let go', as
   await expect(page.getByRole('tablist', { name: 'Shape libraries' })).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
+
+test('J41 A shape added on a full diagram lands in sight, clear of the key, the toolbar and the other panels', async ({ editor, page, hasTouch }) => {
+  if (!hasTouch) await page.setViewportSize({ width: 1440, height: 900 })
+  await editor.open()
+  await page.getByRole('button', { name: 'Load an example' }).click()
+  await expect(editor.element('Web Shop')).toBeVisible()
+  const over = {
+    key: editor.key.locator('xpath=..'),
+    toolbar: page.getByRole('toolbar', { name: 'Diagram tools' }),
+    zoom: page.getByRole('button', { name: 'Zoom out' }),
+    title: page.getByRole('heading', { level: 2 }),
+  }
+  for (const name of ['Gift Cards', 'Loyalty Points', 'Returns']) {
+    const card = await editor.addElement('Software System', name)
+    await expect(card, name).toBeVisible()
+    // On the screen with all of it (a hair of a pixel aside) and under no panel.
+    await expect.poll(() => editor.outOfSight([card], over), name).toEqual([])
+  }
+})

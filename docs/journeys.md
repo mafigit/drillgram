@@ -1231,6 +1231,8 @@ Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
 6. Add a "Box" "Notes" there, then go back to the Overview.
 7. Drag "Add shape" onto the canvas, let go, name it "Idea"; drag it once more and let go back on
    the toolbar.
+8. In a fresh app (1440 x 900 on a desktop) load the example and add the software systems "Gift
+   Cards", "Loyalty Points" and "Returns" from "Add shape".
 
 Expected: the start diagram is titled "Overview". A few libraries are on tabs: "Basic" and "C4",
 the one of the view's notation (J89), the one open and the three picked from last; "More
@@ -1250,6 +1252,12 @@ first shape found; "No shape found." says so; the search emptied, the tabs are b
 Dragged onto the canvas, "Add shape" opens no library: an outline of a card follows the pointer,
 and let go, the title of a plain Box is asked right there; the box lands with its middle where
 it was let go (the free place nearest). Let go back on the toolbar, nothing is added.
+
+Added from "Add shape" on a full diagram, a card lands where it is seen: in step 8 each of the
+three is wholly on the screen and under none of what floats over the canvas (the key, the
+toolbar, the zoom's buttons, the minimap, the title), at the free place in sight nearest to
+where the diagram would put it. Where no place in sight is free, the view goes to the card, and
+it is marked for a moment.
 
 ## J42 Around its frame, the opened object is a card of its own
 

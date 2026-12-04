@@ -201,7 +201,7 @@ export type KeySign =
   | { type: 'groupStyle'; style: GroupStyleLook }
   | { type: 'groupColour'; style?: GroupStyleLook; colour: LineColour }
   /** An arrow; `colour` a line colour or red for "not yet to a part"; dashed or dotted by `line`. */
-  | { type: 'line'; colour?: LineColour | 'destructive'; line?: LineStyle }
+  | { type: 'line'; colour?: LineColour | 'destructive'; line?: LineStyle; lifted?: true }
   | { type: 'umlClass' }
   | { type: 'umlAbstract' }
   | { type: 'umlRelationship'; kind: UmlKeyRelationship }
@@ -350,7 +350,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   for (const sign of key.structure ?? []) entries.push({ id: `uml:${sign}`, words: STRUCTURE_KEY[sign], sign: { type: 'umlStructure', sign } })
   for (const colour of key.lineColours ?? []) entries.push({ id: `line-colour:${colour}`, words: `Relationship, ${colour}`, sign: { type: 'line', colour } })
   for (const line of key.lineStyles ?? []) entries.push({ id: `line:${line}`, words: LINE_STYLE_LABEL[line], sign: { type: 'line', line } })
-  if (key.lifted) entries.push({ id: 'lifted', words: LIFTED_KEY, sign: { type: 'line' } })
+  if (key.lifted) entries.push({ id: 'lifted', words: LIFTED_KEY, sign: { type: 'line', lifted: true } })
   if (key.toFrame) entries.push({ id: 'to-frame', words: 'Not yet to a part', sign: { type: 'line', colour: 'destructive' } })
   // A flow (J13): its lines are its steps, each said with its number.
   if (key.steps) entries.push({ id: 'step', words: STEP_KEY, sign: { type: 'line' } })

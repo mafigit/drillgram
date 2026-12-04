@@ -3374,7 +3374,7 @@ const perspectiveKey = computed(() => {
 
 const edges = computed<ConnectionEdge[]>(() => {
   const name = new Map(workspace.value.model.objects.map((o) => [o.id, o.name]))
-  return links.value.map(({ id, from, to, label, colour, line, uml }) => ({
+  return links.value.map(({ id, from, to, label, colour, line, uml, lifted }) => ({
     id,
     source: from,
     target: to,
@@ -3398,6 +3398,7 @@ const edges = computed<ConnectionEdge[]>(() => {
       'data-testid': 'relationship',
       ...(colour && { 'data-colour': colour }),
       ...(line && { 'data-line': line }),
+      ...(lifted && { 'data-lifted': 'true' }),
       ...(uml && { 'data-uml': uml.metaclass }),
       // The line of the flow's step that is being played (J13).
       ...(playedLine.value?.id === id && { 'data-current': 'true' }),
@@ -3406,6 +3407,7 @@ const edges = computed<ConnectionEdge[]>(() => {
       labelling: labelling.value === id,
       colour,
       line,
+      ...(lifted && { lifted }),
       ...(uml && { uml }),
       flowing: faded.value.flowing.has(id),
       // A flow's numbered steps and a communication's messages are the diagram: their labels stay zoomed far out.
@@ -3940,7 +3942,7 @@ function exportScene(): Scene {
       corner && link.label
         ? { x: corner.x + labelSize(link.label).width / 2, y: corner.y + labelSize(link.label).height / 2 }
         : { x: line.labelX, y: line.labelY }
-    return [{ path: line.path, points, label: link.label, labelAt, ...(link.colour && { colour: link.colour }), ...(link.line && { line: link.line }), ...(link.uml && { uml: link.uml }) }]
+    return [{ path: line.path, points, label: link.label, labelAt, ...(link.colour && { colour: link.colour }), ...(link.line && { line: link.line }), ...(link.lifted && { lifted: true }), ...(link.uml && { uml: link.uml }) }]
   })
   for (const message of told?.messages ?? []) {
     const points = [

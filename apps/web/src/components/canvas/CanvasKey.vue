@@ -5,7 +5,7 @@ import { useNarrow } from '../../composables/useTouch'
 import { ChevronUpIcon, LightbulbIcon, PencilIcon, ScrollTextIcon, TagsIcon, ZoomInIcon } from '@lucide/vue'
 import { FILL_COLOUR_HEX } from '@drillgram/model'
 import { KIND_ABOUT, KIND_ICON } from './kinds'
-import { LINE_DASHES } from './lineStyles'
+import { LIFTED_DASHES, LINE_DASHES } from './lineStyles'
 import { boxShape } from './shapes'
 import { activityKeyParts } from './activityNodes'
 import { interactionNodeKeyParts } from './interactionNodes'
@@ -198,7 +198,7 @@ function cancel() {
           >
             <component :is="KIND_ICON[entry.sign.kind]" v-if="entry.sign.type === 'kind'" class="size-3" aria-hidden="true" />
             <svg v-else-if="entry.sign.type === 'line'" class="h-2 w-5" viewBox="0 0 20 8" aria-hidden="true">
-              <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="entry.sign.line ? LINE_DASHES[entry.sign.line] : undefined" />
+              <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="entry.sign.lifted ? LIFTED_DASHES : entry.sign.line ? LINE_DASHES[entry.sign.line] : undefined" />
               <path d="M14 1l6 3-6 3z" fill="currentColor" />
             </svg>
             <svg v-else-if="entry.sign.type === 'umlClass'" class="h-4 w-5" viewBox="0 0 20 16" aria-hidden="true">

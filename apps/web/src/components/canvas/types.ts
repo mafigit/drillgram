@@ -57,6 +57,8 @@ export type ConnectionEdge = Edge<
     colour?: LineColour
     /** Dashed or dotted; solid without (J85). */
     line?: LineStyle
+    /** It stands for the relationships of the parts of its ends, one level down (J18): a stroke of its own. */
+    lifted?: boolean
     /** What it is in UML (J89): its ends are drawn as UML draws them. */
     uml?: UmlConnection
     /** The points the connector runs through, from the layout engine. */

@@ -505,7 +505,10 @@ Project started 2026-11-03.
   hold its ends: one line per pair of cards and direction, made by the first such connection,
   saying that connection (label and technology) or "n connections" for several, and not to be
   changed there. Not where that diagram has a connection of its
-  own between the same two cards the same way round (no doubled line).
+  own between the same two cards the same way round (no doubled line). It is drawn dash-dot
+  (`LIFTED_DASHES` in `canvas/lineStyles.ts`, no line style a person picks), and so is its
+  sample in the key and the SVG export (`lifted` on the edge's data, the scene's connector and
+  the key's line sign).
 - A part of another box stands as that box (J81): on the diagram inside a box, the other end of
   a connection stands as the box that holds it beside the opened box (C4: another software
   system as the system on a Container diagram, a sibling container as itself on a Component
@@ -562,7 +565,7 @@ Project started 2026-11-03.
   form under the colours (event `connectionLined`), drawn with `LINE_DASHES`
   (`canvas/lineStyles.ts`) on the canvas and in the SVG export; the key lists "Relationship,
   dashed" or "dotted" for a style in use. D2 writes `style.stroke-dash` (5 dashed, 2 dotted) and
-  reads up to 3 as dotted. Not on the line one level up, nor in the Mermaid exports. Agents use
+  reads up to 3 as dotted. The line one level up has its own (J18). Not in the Mermaid exports. Agents use
   `set_relationship_line`.
 - A landscape gathered from the workspaces of its teams (J99, 2026-12-01; C4's maturity level 5):
   "Gather from workspaces" in the Import menu on the Overview brings the people and software systems of other

@@ -12,7 +12,7 @@ import { vFocus } from '@/lib/focus'
 import { CARD, elbow } from './geometry'
 import type { Box } from './geometry'
 import { labelSize } from './labelSize'
-import { LINE_DASHES } from './lineStyles'
+import { LIFTED_DASHES, LINE_DASHES } from './lineStyles'
 import { toOutlines } from './outlineEnds'
 import { joins, routePath } from './routePath'
 import { CANVAS_ACTIONS, CANVAS_DRAG, hintsLabel } from './types'
@@ -93,8 +93,13 @@ const assembly = computed(() => {
   const clear = size && { x: line.value.labelX - size.width / 2, y: line.value.labelY - size.height / 2, ...size }
   return assemblySign(course.value.points, clear)
 })
-/** A realization, a dependency, an include, an extend and an object flow (J106) are dashed, unless the line has a style of its own (J85). */
-const dashes = computed(() => (props.data?.line ? LINE_DASHES[props.data.line] : umlDashed(props.data?.uml) ? LINE_DASHES.dashed : undefined))
+/**
+ * A realization, a dependency, an include, an extend and an object flow (J106) are dashed, unless
+ * the line has a style of its own (J85). A line of their parts, one level down, has its own (J18).
+ */
+const dashes = computed(() =>
+  props.data?.lifted ? LIFTED_DASHES : props.data?.line ? LINE_DASHES[props.data.line] : umlDashed(props.data?.uml) ? LINE_DASHES.dashed : undefined,
+)
 
 /** Where the marker of its hints stands (J87): left of the label, or where a label would be. */
 const hintAt = computed(() => {

@@ -3,7 +3,7 @@ import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constr
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
-import { LINE_DASHES } from '../components/canvas/lineStyles'
+import { LIFTED_DASHES, LINE_DASHES } from '../components/canvas/lineStyles'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shapes'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
@@ -75,6 +75,8 @@ export interface SceneConnector {
   colour?: LineColour
   /** Dashed or dotted; solid without (J85). */
   line?: LineStyle
+  /** It stands for the relationships of the parts of its ends, one level down (J18): drawn with `LIFTED_DASHES`. */
+  lifted?: boolean
   /** What it is in UML (issue #41): its ends drawn as UML draws them, instead of the arrow. */
   uml?: UmlConnection
 }
@@ -789,7 +791,7 @@ function connector(connector: SceneConnector, measure: SvgOptions['measure']): s
   const { uml } = connector
   // A realization, a dependency, an include, an extend and an object flow (J106) are dashed, as on the canvas (ConnectionEdge.vue).
   const style = connector.line ?? (umlDashed(uml) ? 'dashed' : undefined)
-  const dashes = style ? ` stroke-dasharray="${LINE_DASHES[style]}"` : ''
+  const dashes = connector.lifted ? ` stroke-dasharray="${LIFTED_DASHES}"` : style ? ` stroke-dasharray="${LINE_DASHES[style]}"` : ''
   // A UML relationship has its ends instead of the arrow.
   const drawn = `<path d="${connector.path}" fill="none" stroke="${colour}" stroke-width="1.5"${dashes}${uml ? '' : ` marker-end="url(#${marker})"`}/>${uml ? umlEndMarks(uml, connector.points, colour) : ''}`
   // An assembly connector (J109): a ball and a socket in the middle of its line, clear of its label.
@@ -959,7 +961,7 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
     }
     case 'line': {
       const colour = sign.colour === undefined ? muted : sign.colour === 'destructive' ? COLOURS.destructive : LINE_COLOUR_HEX[sign.colour]
-      const dashes = sign.line ? ` stroke-dasharray="${LINE_DASHES[sign.line]}"` : ''
+      const dashes = sign.lifted ? ` stroke-dasharray="${LIFTED_DASHES}"` : sign.line ? ` stroke-dasharray="${LINE_DASHES[sign.line]}"` : ''
       return `<g transform="translate(${n(x)} ${n(y + 6)})"><path d="M0 4h15" stroke="${colour}" stroke-width="1.5"${dashes}/><path d="M14 1l6 3-6 3z" fill="${colour}"/></g>`
     }
     case 'umlClass':
@@ -1144,7 +1146,7 @@ function keyBox(size: NonNullable<ReturnType<typeof keySize>>, x: number, y: num
   let top = y + KEY.padTop + KEY.heading + 6
   for (const entry of size.entries) {
     parts.push(
-      keySign(entry.sign, x + KEY.padX, top, options),
+      `<g data-key-sign="${entry.id}">${keySign(entry.sign, x + KEY.padX, top, options)}</g>`,
       text({ x: x + KEY.padX + 28, y: top + KEY.row / 2, text: entry.words, font: FONT.small, size: 12, weight: 400, fill: COLOURS.foreground, anchor: 'start' }),
       // What the entry means (J92), under its words, in the muted colour.
       ...entry.meaning.map((line, i) =>

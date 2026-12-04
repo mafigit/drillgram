@@ -78,6 +78,20 @@ describe('the hints of a profile', () => {
     ])
   })
 
+  it('name a box by its metaclass as the palette and UML\'s other hints do: an object, a part, an inline interaction', () => {
+    // «Layer» extends Package, which none of them is (an interaction is a class, so «Entity» would fit it).
+    let ws = applyEvent(persistence(), { type: 'stereotypeDefined', profile: 'Persistence', stereotype: 'Layer', extends: ['Package'] })
+    ws = withBox(ws, 'order1', { metaclass: 'InstanceSpecification', stereotypes: ['Layer'] })
+    ws = withBox(ws, 'engine', { metaclass: 'Property', stereotypes: ['Layer'] })
+    ws = withBox(ws, 'Refund', { metaclass: 'Interaction', stereotypes: ['Layer'] })
+    const only = 'which extends Package only: UML applies a stereotype to an instance of a metaclass it extends'
+    expect(spoken(ws)).toEqual([
+      `uml.stereotype-metaclass order1: Object 'order1' has the stereotype «Layer», ${only}`,
+      `uml.stereotype-metaclass engine: Part 'engine' has the stereotype «Layer», ${only}`,
+      `uml.stereotype-metaclass Refund: Inline Interaction 'Refund' has the stereotype «Layer», ${only}`,
+    ])
+  })
+
   it('say when a tagged value does not fit the type of its tag, or names no tag of the stereotype', () => {
     const ws = withBox(persistence(), 'Order', { metaclass: 'Class', stereotypes: ['Entity'], taggedValues: { Entity: { rows: 'many', colour: 'red' } } })
     expect(spoken(ws)).toEqual([

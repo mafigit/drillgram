@@ -67,6 +67,13 @@ Every change is test-driven. No production code without a failing test that dema
   `server` is off: `account` makes nobody and signs nobody in, `newAccount` refuses. A journey
   that needs somebody else skips itself there (`test.skip(!server, …)`). A journey about what
   a workspace keeps belongs on that project's list.
+- Run `browser-only` with Playwright's default workers. Wrangler's local runtime serves the app
+  on about one thread (some 600 requests a second; the Go server of the other projects, 14,000),
+  and a test's first visit asks it some 85 files, the service worker's precache among them. At
+  the default workers that thread is busy in short bursts only, and the journeys pass on a busy
+  machine; with 14 workers on 14 cores the bursts are the same, but the machine has no CPU to
+  give it and the browsers, and journeys fail now and then (measured 2026-12-03: 0 of 144 at a
+  load of 15, 7 of 144 at 24).
 - A browser notes a refused request in its console ("401", "409"). A journey that makes the
   server refuse something on purpose takes that note out of `consoleErrors` by its status, and
   nothing else.

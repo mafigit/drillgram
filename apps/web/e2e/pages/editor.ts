@@ -1100,7 +1100,7 @@ export class DiagramEditor {
 
   /** The magnifier on an element's card that opens it. */
   openButton(name: string): Locator {
-    return this.element(name).getByRole('button', { name: 'Open', exact: true })
+    return this.element(name).getByRole('button', { name: new RegExp(`^Open ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(,|$)`) })
   }
 
   /** Go back up by clicking a breadcrumb entry: "Overview", a system's name or "Containers". */

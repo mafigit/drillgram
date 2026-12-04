@@ -60,13 +60,18 @@ inside it is a part of it. No kind says what may live in what, and there are no 
 2. Open "Online Shop" and add a container "Web App".
 3. Open "Web App" and add a person "Operator"; open "Operator" and add a box "Checklist".
 4. Go back to "Online Shop" with the breadcrumb, then to "Overview".
+5. Give "Online Shop" the keyboard's focus, press Enter, then Alt+↑.
 
 Expected: opening a box leads straight to the diagram inside it, titled with the box's name; the
 box is the frame there, not a card. Any kind goes inside any kind, as deep as wanted. The
 breadcrumb lists the boxes on the way down ("Overview", "Online Shop", "Web App", "Operator"),
 each of them free to be pressed: no button of the top bar lies on it, on a tablet neither.
 "Web App" is on the diagram inside "Online Shop" only; "Online Shop" is a card on the Overview.
-A box's magnifier is grey while nothing is inside it and green once something is.
+A box's magnifier is grey while nothing is inside it and green once something is, with a dot
+at its foot, so not by colour alone: the key has "Has parts" then. It is named "Open Online
+Shop", "Open Online Shop, 1 part" once something is inside, and stays at least 24 px on the
+screen as the diagram is zoomed out, down to 0.4. The card with the keyboard's focus has a
+ring; Enter opens it, Alt+↑ goes up a level.
 
 ## J4 Edit safely
 
@@ -1007,7 +1012,8 @@ Test: `apps/web/e2e/j35-keyboard-shortcuts.spec.ts`
 4. Add a software system and type "aa" as its name.
 
 Expected: in step 2 a legend lists what the keys do: Arrange (A), Undo, Redo, Delete the
-selection, Add to the selection, Select with a frame, Quick menu. Escape closes it. In step 3
+selection, Add to the selection, Select with a frame, Quick menu, Open the card with the focus
+(Enter), Up a level (Alt ↑). Escape closes it. In step 3
 the diagram is arranged, as by the Arrange button (busy, then at rest). In step 4 the letters
 go into the name and nothing is arranged.
 
@@ -1731,7 +1737,8 @@ Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, t
 
 Expected: every button of the top bar is on the screen and takes a press, in two rows, "Share"
 and "Connect agent" too, where the app has them (with a server it has both); the page is no
-wider than the screen. The breadcrumb's "Overview" is there to be pressed. The zoom
+wider than the screen. The row of the views wraps rather than run off the screen: "New view",
+"New flow" and the notation's button are all on it. The breadcrumb's "Overview" is there to be pressed. The zoom
 buttons, the matrix, tags, graph, tree and decisions beside them, and the key stand above the
 toolbar of the canvas, not under it; the key folds into
 its name. The card follows the finger and lands where it was let go, on the grid. After a

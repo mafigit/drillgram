@@ -3004,6 +3004,8 @@ Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
    a finger.
 10. Fourth test, tablet only: build "Checkout" as in steps 1 to 4 and press "Fit to screen"; open
    the Overview and "Checkout" again; open the Overview, move it, and open "Checkout" again.
+11. Fifth test: build "Checkout" as in steps 1 to 4; open the Overview, reload, open "Checkout";
+   reload.
 
 Expected: a sequence diagram is an added view (`View.interaction`) in UML's notation, its tab
 marked with its sign. Each box added to it is a lifeline: its card is the head, side by side in
@@ -3029,7 +3031,9 @@ the right half of the canvas: when it grows over a lifeline's head that was in s
 is shown whole beside it. A fit puts a sequence diagram at the top of the canvas, which it grows
 down from: built, it stands as "Fit to screen" shows it. Opened again it is shown as it was when
 all of it is in sight, and fitted beside the list when it is not, which is the same camera: the
-canvas waits for the list to be measured before it decides.
+canvas waits for the list to be measured before it decides. A reload onto it gives the camera
+that opening it from the Overview gives: on a tablet fitted beside the list too, as the canvas is
+told which diagram is open only once the list is measured (#44).
 
 Another tool's sequence diagram imported on a view that is no sequence diagram (#42) is a
 sequence diagram of its own beside it, which opens: "Sign in", named after its title, its

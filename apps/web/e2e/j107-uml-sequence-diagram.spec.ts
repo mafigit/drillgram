@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
 
@@ -189,18 +189,11 @@ test('J107 On a tablet a sequence diagram has one camera: built, opened again an
   test.skip(!hasTouch, 'The list beside the canvas covers half of it on the tablet project only')
   await checkout(editor)
   const panel = page.getByRole('complementary', { name: 'Sequence' })
-  const heads = ['Customer', 'Shop', 'Order']
-  /** The heads on the canvas, over the toolbar at its bottom, that the list of messages does not cover. */
-  const clear = async () => {
-    const [canvas, list, tools] = [await box(editor.canvas), await box(panel), await box(page.getByRole('toolbar', { name: 'Diagram tools' }))]
-    const shown = await Promise.all(heads.map(async (name) => box(editor.element(name))))
-    const onCanvas = (head: Awaited<ReturnType<typeof box>>) => head.x >= canvas.x && head.y >= canvas.y && head.y + head.height <= tools.y
-    return shown.filter((head) => onCanvas(head) && (head.x + head.width <= list.x || head.y >= list.y + list.height)).length
-  }
+  const clear = () => clearOfList(page, editor)
   const customer = () => box(editor.element('Customer'))
 
   // Built here, the diagram stands beside the list, its heads at the top: as "Fit to screen" shows it.
-  await expect.poll(clear).toBe(heads.length)
+  await expect.poll(clear).toBe(HEADS.length)
   const built = await customer()
   expect(built.y).toBeLessThan((await box(editor.canvas)).y + 150)
   await editor.fitToScreen()
@@ -221,9 +214,46 @@ test('J107 On a tablet a sequence diagram has one camera: built, opened again an
   await page.getByRole('tab', { name: 'Checkout' }).click()
   await expect(panel).toBeVisible()
   await expect.poll(customer).toEqual(built)
-  expect(await clear()).toBe(heads.length)
+  expect(await clear()).toBe(HEADS.length)
   expect(consoleErrors).toEqual([])
 })
+
+test('J107 A reload onto a sequence diagram shows it as opening it from another diagram does', async ({ page, editor, consoleErrors }) => {
+  await checkout(editor)
+  const panel = page.getByRole('complementary', { name: 'Sequence' })
+  const customer = () => box(editor.element('Customer'))
+
+  // Reloaded on the Overview, then opened: shown whole beside the list of messages where the list
+  // covers a head (on a tablet), as it was otherwise.
+  await editor.views.nth(0).click()
+  await expect(panel).toHaveCount(0)
+  await page.reload()
+  await page.getByRole('tab', { name: 'Checkout' }).click()
+  await expect(panel).toBeVisible()
+  await expect.poll(() => clearOfList(page, editor)).toBe(HEADS.length)
+  const opened = await customer()
+
+  // Reloaded on it: the same camera. The canvas waits for the list to be measured here too.
+  await page.reload()
+  await expect(panel).toBeVisible()
+  await expect.poll(customer).toEqual(opened)
+  expect(await clearOfList(page, editor)).toBe(HEADS.length)
+  expect(consoleErrors).toEqual([])
+})
+
+const HEADS = ['Customer', 'Shop', 'Order']
+
+/** The heads of "Checkout" on the canvas, over the toolbar at its bottom, that the list of messages does not cover. */
+async function clearOfList(page: Page, editor: DiagramEditor): Promise<number> {
+  const [canvas, list, tools] = [
+    await box(editor.canvas),
+    await box(page.getByRole('complementary', { name: 'Sequence' })),
+    await box(page.getByRole('toolbar', { name: 'Diagram tools' })),
+  ]
+  const shown = await Promise.all(HEADS.map(async (name) => box(editor.element(name))))
+  const onCanvas = (head: Awaited<ReturnType<typeof box>>) => head.x >= canvas.x && head.y >= canvas.y && head.y + head.height <= tools.y
+  return shown.filter((head) => onCanvas(head) && (head.x + head.width <= list.x || head.y >= list.y + list.height)).length
+}
 
 async function box(locator: Locator) {
   const found = await locator.boundingBox()

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ActivityIcon, ChartNoAxesGanttIcon, LocateFixedIcon, NetworkIcon, PlusIcon, WorkflowIcon, XIcon } from '@lucide/vue'
+import { ActivityIcon, ChartNoAxesGanttIcon, LocateFixedIcon, NetworkIcon, PlusIcon, Trash2Icon, WorkflowIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
@@ -150,11 +150,11 @@ function commitRenaming() {
             <PopoverTrigger as-child>
               <button
                 type="button"
-                class="hover:bg-muted hover:text-foreground mr-1 grid size-5 place-items-center rounded opacity-60 hover:opacity-100"
+                class="hover:bg-muted hover:text-destructive text-muted-foreground mr-0.5 grid size-6 place-items-center rounded"
                 :aria-label="`Delete the view ${view.name}`"
                 title="Delete this view"
               >
-                <XIcon class="size-3.5" aria-hidden="true" />
+                <Trash2Icon class="size-3.5" aria-hidden="true" />
               </button>
             </PopoverTrigger>
             <PopoverContent align="start" class="w-64">

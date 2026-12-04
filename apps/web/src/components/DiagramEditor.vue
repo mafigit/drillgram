@@ -4371,7 +4371,7 @@ const activityKey = computed(() => {
           :snap-grid="[SNAP_GRID, SNAP_GRID]"
           :nodes-draggable="!locked && !comments.placing.value"
           :nodes-connectable="!locked"
-          attribution-position="bottom-left"
+          :pro-options="{ hideAttribution: true }"
           @connect="onConnect"
           @pane-context-menu="(event: MouseEvent) => (event.preventDefault(), locked || (quickMenuAt = { x: event.clientX, y: event.clientY }))"
           @node-drag="onNodeDrag"

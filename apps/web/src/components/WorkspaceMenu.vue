@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CheckIcon, ChevronsUpDownIcon, FileDownIcon, FileUpIcon, LayersIcon, LoaderCircleIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
 import { WorkspaceFileError } from '@drillgram/model'
@@ -53,9 +53,14 @@ function ask(what: 'new' | 'rename' | 'delete') {
   name.value = what === 'rename' ? (open.value?.name ?? '') : ''
   asking.value = what
 }
-// "New workspace" asked for elsewhere (Gather, J99): the same dialog; the file (Clear, J43): the same export.
-watch(useWorkspaceMenu().newAsked, () => ask('new'))
-watch(useWorkspaceMenu().exportAsked, () => exportFile())
+// "New workspace" asked for elsewhere (Gather, J99): the same dialog; the file (Clear, J43, and
+// the File menu, J64): the same export, and the same file picker, opened while the press lasts.
+const asked = useWorkspaceMenu()
+watch(asked.newAsked, () => ask('new'))
+watch(asked.exportAsked, () => exportFile())
+watch(asked.importAsked, () => picker.value?.click(), { flush: 'sync' })
+onMounted(() => asked.here(true))
+onUnmounted(() => asked.here(false))
 
 /** One piece of work of a dialog: the dialog closes when it is done, and stays with the reason when not. */
 const act = (work: () => Promise<void>) =>

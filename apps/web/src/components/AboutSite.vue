@@ -82,10 +82,14 @@ const backToBrowser = () =>
         <FolderOpenIcon v-else aria-hidden="true" />
         Keep in a folder
       </Button>
+      <!-- The canvas library by name (its own link is off the canvas, DiagramEditor.vue); every
+           package of the build in the notices licences.vite.ts writes. -->
+      <p class="text-muted-foreground border-t pt-2.5 text-xs leading-snug">The canvas is drawn with Vue Flow (MIT).</p>
       <!-- Pages of their own, not the app's: plain links. -->
-      <nav aria-label="About this site" class="text-muted-foreground flex gap-3 border-t pt-2.5 text-xs">
+      <nav aria-label="About this site" class="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs">
         <a href="/imprint.html" class="hover:text-foreground underline underline-offset-2">Imprint</a>
         <a href="/privacy.html" class="hover:text-foreground underline underline-offset-2">Privacy</a>
+        <a href="/THIRD-PARTY-NOTICES.txt" class="hover:text-foreground underline underline-offset-2">Third-party notices</a>
       </nav>
     </PopoverContent>
   </Popover>

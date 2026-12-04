@@ -113,8 +113,9 @@ The web app needs it: see "The web app and the server" below.
   taken, as by the server: `heldAlready`). It keeps what the server keeps
   and nothing else: no users, no members. `/api/session` always names one user, who is no
   admin, so the router lets everybody in and nobody to `/users`; `AppHeader.vue` shows
-  `AboutSite.vue` where the account menu is: where the diagrams are, and links to the imprint
-  and the privacy policy. Those are `imprint.html` and `privacy.html` beside `index.html`,
+  `AboutSite.vue` where the account menu is: where the diagrams are, the credit to Vue Flow
+  (its own link is off the canvas), and links to the imprint, the privacy policy and
+  `THIRD-PARTY-NOTICES.txt` (kept from the service worker's fallback to the app, as `/api/` is). Those are `imprint.html` and `privacy.html` beside `index.html`,
   pages of their own (no Vue; `src/legal.ts` gives them the app's stylesheet and theme) and
   inputs of this build alone (`vite.config.ts`): the build with a server has neither. The
   service worker keeps them like every other file, so they are not answered with the app. Everything above `api.ts` is the same code.

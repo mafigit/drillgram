@@ -2,7 +2,7 @@
 import { nextTick, ref } from 'vue'
 import { Panel } from '@xyflow/vue'
 import { useNarrow } from '../../composables/useTouch'
-import { ChevronUpIcon, LightbulbIcon, ScrollTextIcon, TagsIcon, ZoomInIcon } from '@lucide/vue'
+import { ChevronUpIcon, LightbulbIcon, PencilIcon, ScrollTextIcon, TagsIcon, ZoomInIcon } from '@lucide/vue'
 import { FILL_COLOUR_HEX } from '@drillgram/model'
 import { KIND_ABOUT, KIND_ICON } from './kinds'
 import { LINE_DASHES } from './lineStyles'
@@ -317,10 +317,14 @@ function cancel() {
               type="button"
               data-testid="key-words"
               :aria-label="`What ${entry.words} means`"
-              class="hover:decoration-muted-foreground cursor-text text-left underline-offset-2 hover:underline hover:decoration-dotted"
+              class="group/key hover:decoration-muted-foreground cursor-text text-left underline-offset-2 hover:underline hover:decoration-dotted"
               :title="meanings[entry.id] ? `What ${entry.words} means: press to change it` : builtIn(entry) ? `${builtIn(entry)}. Press to say it in your words` : `Say what ${entry.words} means`"
               @click="start(entry)"
-            >{{ entry.words }}</button>
+            >{{ entry.words }}<!-- That it can be changed shows on hover and focus; always where nothing hovers (a touch screen). --><PencilIcon
+                data-testid="key-pencil"
+                class="text-muted-foreground ml-1 inline size-3 align-[-1px] opacity-0 group-hover/key:opacity-100 group-focus-visible/key:opacity-100 [@media(hover:none)]:opacity-100"
+                aria-hidden="true"
+            /></button>
             <span v-else data-testid="key-words">{{ entry.words }}</span>
             <input
               v-if="editing === entry.id"

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { FileCodeIcon, FileTextIcon, ImageIcon, PanelsTopLeftIcon } from '@lucide/vue'
+import { FileCodeIcon, FileDownIcon, FileTextIcon, ImageIcon, PanelsTopLeftIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
 import { showError } from '../composables/useErrors'
+import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
 import { exportDiagram } from '../export/download'
 import type { ExportFormat } from '../export/download'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
@@ -59,10 +60,13 @@ const FORMATS: { format: ExportFormat; label: string; hint: string; flowHint?: s
 const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label])) as Record<ExportFormat, string>
 /** What the menu offers: PlantUML only for a view in a UML notation it is written for, XMI for any view but a flow (issue #36). */
 const offered = computed(() => FORMATS.filter((item) => (item.format !== 'plantuml' || props.plantuml) && (item.format !== 'xmi' || !props.flow)))
+/** The whole workspace as a file (J64) is saved by the workspace menu, where there is one. */
+const workspaceMenu = useWorkspaceMenu()
 /** "Export" in the File menu. */
-const entries = computed<MenuEntry[]>(() =>
-  offered.value.map((item) => ({ key: item.format, icon: item.icon, label: item.label, hint: (props.flow && item.flowHint) || item.hint, select: () => void run(item.format) })),
-)
+const entries = computed<MenuEntry[]>(() => [
+  ...offered.value.map((item) => ({ key: item.format, icon: item.icon, label: item.label, hint: (props.flow && item.flowHint) || item.hint, select: () => void run(item.format) })),
+  ...(workspaceMenu.present.value ? [{ key: 'workspace', icon: FileDownIcon, label: 'Workspace file', hint: 'All of it, with its history', select: workspaceMenu.askExport }] : []),
+])
 defineExpose({ entries, working })
 </script>
 

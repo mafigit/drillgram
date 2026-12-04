@@ -63,7 +63,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm}'],
         navigateFallback: 'index.html',
         // The server's own addresses are not the app's: single sign-on sends the browser there.
-        navigateFallbackDenylist: [/^\/api\//],
+        // Nor is a text file of the site (THIRD-PARTY-NOTICES.txt, linked under "About this site").
+        navigateFallbackDenylist: [/^\/api\//, /\.txt$/],
         // The icon library is thousands of files: only the icons a diagram shows are kept for
         // offline use, as they are fetched.
         globIgnores: ['tech-icons/**'],

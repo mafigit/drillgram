@@ -718,7 +718,7 @@ function commitText() {
       :position="Position.Right"
       class="connect-handle"
       :is-valid-connection="mayEnd"
-      :class="{ invisible: locked || newText !== undefined, 'is-passive': takesDrop }"
+      :class="{ invisible: locked || newText !== undefined, 'is-passive': takesDrop, 'is-shown': selected || connection.inProgress }"
       data-testid="connection-handle"
       title="Drag to connect"
     />
@@ -733,11 +733,13 @@ function commitText() {
   height: 16px;
   border: 2px solid var(--background);
   background: var(--primary);
-  opacity: 0.4;
+  /* Not on every card at rest: on hover, on the selected card and while a line is drawn. */
+  opacity: 0;
   transition: opacity 100ms;
 }
 
-.object-card:hover .connect-handle {
+.object-card:hover .connect-handle,
+.connect-handle.is-shown {
   opacity: 1;
 }
 

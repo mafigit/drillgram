@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { vFocus } from '../lib/focus'
+import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
 
 // Import: a diagram written as text (Mermaid's C4 diagram, or D2 as the export writes it), pasted
 // or opened from a file, goes onto the open diagram. The editor places it (`bring`), which may take
@@ -68,12 +69,15 @@ const working = ref(false)
 /** What an import of XMI read and left out (J114): said in a dialog of its own once it is in. */
 const report = ref<string>()
 
+/** A workspace file (J64) is opened by the workspace menu, where there is one. */
+const workspaceMenu = useWorkspaceMenu()
 /** "Import" in the File menu. */
 const entries = computed<MenuEntry[]>(() => [
   ...FORMATS.map((item) => ({ key: item.format.id, icon: item.icon, label: item.format.name, hint: item.hint, dialog: true, select: () => start(item) })),
   { key: 'miro', icon: StickyNoteIcon, label: 'Miro', hint: 'Copied items, or a board', dialog: true, select: () => startMiro() },
   { key: 'examples', icon: LibraryBigIcon, label: 'Examples', hint: 'C4, AWS, Google Cloud', dialog: true, select: () => emit('examples') },
   ...(props.gather ? [{ key: 'gather', icon: CombineIcon, label: 'Gather from workspaces', hint: 'Their Overviews, here', dialog: true, select: () => emit('gather') }] : []),
+  ...(workspaceMenu.present.value ? [{ key: 'workspace', icon: FileUpIcon, label: 'Workspace file', hint: 'Opens as a workspace of its own', dialog: true, select: workspaceMenu.askImport }] : []),
 ])
 defineExpose({ entries })
 

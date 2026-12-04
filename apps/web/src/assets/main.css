@@ -395,7 +395,6 @@
   --xy-edge-label-color: var(--foreground);
   --xy-edge-label-background-color: var(--canvas);
   --xy-connectionline-stroke: var(--primary);
-  --xy-attribution-background-color: transparent;
   /* `clip`, not `hidden`: a hidden box can still be scrolled by the browser (focus, scrolling a
      half-visible card into view), and Vue Flow's coordinates assume it never is. */
   overflow: clip;
@@ -606,10 +605,6 @@
 .vue-flow__edge-text {
   font-size: 12px;
   font-weight: 500;
-}
-
-.vue-flow__attribution a {
-  color: var(--muted-foreground);
 }
 
 /* The quick menu (canvas/CanvasQuickMenu.vue): round buttons on a ring around the pointer. Each

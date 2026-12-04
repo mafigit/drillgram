@@ -996,6 +996,18 @@ test('J7 An agent draws a UML sequence diagram: lifelines, messages, an alt frag
     // The communication diagram it was imported on draws what it drew.
     await call('open_view', { view_id: links.id })
     await expect(editor.relationship('2: placeOrder()')).toBeVisible()
+
+    // Its D2 reads back as the interaction (#44): imported on the sequence diagram "Sign in", a
+    // communication diagram of its own with the same messages and numbers, whose D2 is the same.
+    const d2 = (await call('export_diagram', { format: 'd2' })).text as string
+    await call('open_view', { view_id: imported.view_id })
+    const again = await call('import_diagram', { format: 'd2', text: d2 })
+    expect(again.view_id).not.toBe(imported.view_id)
+    expect(await call('read_diagram')).toMatchObject({
+      view: { id: again.view_id, notation: 'umlCommunication' },
+      interaction: { messages: [{ text: 'new(customer)', nested_number: '1' }, { text: 'placeOrder()', operation: 'placeOrder', nested_number: '2' }, { text: 'confirmed', kind: 'reply', nested_number: '2.1' }, { text: 'track()', nested_number: '3' }] },
+    })
+    expect((await call('export_diagram', { format: 'd2' })).text).toBe(d2)
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

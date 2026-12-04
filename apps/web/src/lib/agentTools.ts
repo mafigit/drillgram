@@ -421,7 +421,9 @@ export const agentTools = {
     + 'Enterprise Architect, MagicDraw/Cameo and Papyrus as far as Drillgram has their elements), laid out as in the file when it has a layout (UMLDI), '
     + 'else arranged; an open sequence diagram takes the file\'s first interaction. A sequence diagram (Mermaid\'s sequenceDiagram, or XMI of an '
     + 'interaction and nothing else) imported on a view that is no sequence diagram becomes a sequence diagram of its own beside it, named after '
-    + 'its title, which opens: view_id is that view. Its participants are the boxes of their names. Answers with report (xmi): what was read and what was skipped.',
+    + 'its title, which opens: view_id is that view. Its participants are the boxes of their names. A communication diagram as Drillgram\'s D2 or '
+    + 'Mermaid export writes it is its interaction again (messages with their kinds, operations and fragments): into an open communication diagram, '
+    + 'else a communication diagram of its own the same way. Answers with report (xmi): what was read and what was skipped.',
     z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi']), text: z.string().min(1).max(2_000_000) }), 'add'),
   gather_workspaces: tool('Gather a landscape (C4 system landscape) from other workspaces the user can open, by name or ID: the people and '
     + 'software systems on each Overview and the relationships between them come onto this Overview as boxes linked to their source, as one '

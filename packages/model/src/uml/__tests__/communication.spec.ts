@@ -295,18 +295,22 @@ describe('a communication diagram as a graph in D2 and Mermaid (#43)', () => {
 
   it('writes Mermaid a flowchart: the lifelines as boxes, a line each way with its messages', () => {
     const { ws, links } = linked()
-    expect(mermaidCommunicationFormat.serialize(diagramOfView(ws, links))).toBe(
-      [
-        'flowchart LR',
-        '  Customer["Customer"]',
-        '  Shop["Shop"]',
-        '  Order["Order"]',
-        '  Customer -->|"1: placeOrder()"| Shop',
-        '  Shop -->|"1.2: confirmed<br>1.3: refused"| Customer',
-        '  Shop -->|"1.1: new"| Order',
-        '',
-      ].join('\n'),
-    )
+    // What a box does not draw (its kind) and what the lines cannot say are in comments (#44).
+    expect(mermaidCommunicationFormat.serialize(diagramOfView(ws, links)).split('\n')).toEqual([
+      'flowchart LR',
+      '  accTitle: sd Links',
+      expect.stringMatching(/^ {2}%% UML interaction \{.*\}$/),
+      '  Customer["Customer"]',
+      '  %% UML Customer {"kind":"person"}',
+      '  Shop["Shop"]',
+      '  %% UML Shop {"kind":"softwareSystem"}',
+      '  Order["Order"]',
+      '  %% UML Order {"kind":"container"}',
+      '  Customer -->|"1: placeOrder()"| Shop',
+      '  Shop -->|"1.2: confirmed<br>1.3: refused"| Customer',
+      '  Shop -->|"1.1: new"| Order',
+      '',
+    ])
   })
 })
 
@@ -322,5 +326,163 @@ describe('a workspace saved while the interaction was its view\'s (J107)', () =>
     expect(typeof named).toBe('string')
     expect(loaded.interactions![named]).toEqual(ws.interactions![id])
     expect(texts(loaded, sequence)).toEqual(['placeOrder()', 'new', 'confirmed', 'refused'])
+  })
+})
+
+// A communication diagram's D2 and Mermaid read back as an interaction (#44): the lines say each
+// message's number, sender, receiver and text; a comment, which neither tool draws, says what they
+// cannot (the lifelines in order, each message's kind and operation, the fragments around them).
+describe('a communication diagram read back from D2 and Mermaid (#44)', () => {
+  /** `linked` with the call naming its operation, and a loop around a message of its own. */
+  function ordering(): { ws: Workspace; links: string } {
+    const { ws: made, sequence, links } = linked()
+    let ws = applyEvent(made, { type: 'messageEdited', view: sequence, message: 'm1', operation: 'placeOrder' })
+    ws = applyEvent(ws, { type: 'messageAdded', view: sequence, kind: 'async', from: 'Customer', to: 'Shop', text: 'track()' })
+    ws = applyEvent(ws, { type: 'fragmentAdded', view: sequence, operator: 'loop', operands: [{ guard: 'every day', messages: ['m5'] }] })
+    return { ws, links }
+  }
+  const OUTLINE = {
+    lifelines: ['Customer', 'Order', 'Shop'],
+    fragments: [
+      { message: '1', kind: 'sync', operation: 'placeOrder' },
+      { message: '1.1', kind: 'create' },
+      { operator: 'alt', operands: [{ guard: 'paid', fragments: [{ message: '1.2', kind: 'reply' }] }, { guard: 'else', fragments: [{ message: '1.3', kind: 'reply' }] }] },
+      { operator: 'loop', operands: [{ guard: 'every day', fragments: [{ message: '2', kind: 'async' }] }] },
+    ],
+  }
+  /** The interaction as the file gives it: by the ids of its elements, its messages and fragments numbered anew. */
+  const READ: Interaction = {
+    lifelines: [{ object: 'Customer' }, { object: 'Order' }, { object: 'Shop' }],
+    fragments: [
+      { id: 'm1', kind: 'sync', from: 'Customer', to: 'Shop', text: 'placeOrder()', operation: 'placeOrder' },
+      { id: 'm2', kind: 'create', from: 'Shop', to: 'Order', text: 'new' },
+      { id: 'f1', operator: 'alt', operands: [{ guard: 'paid', fragments: [{ id: 'm3', kind: 'reply', from: 'Shop', to: 'Customer', text: 'confirmed' }] }, { guard: 'else', fragments: [{ id: 'm4', kind: 'reply', from: 'Shop', to: 'Customer', text: 'refused' }] }] },
+      { id: 'f2', operator: 'loop', operands: [{ guard: 'every day', fragments: [{ id: 'm5', kind: 'async', from: 'Customer', to: 'Shop', text: 'track()' }] }] },
+    ],
+  }
+
+  it('writes in D2 a comment with what the lines cannot say: the lifelines in order, each message by its number with its kind and operation, the fragments', () => {
+    const { ws, links } = ordering()
+    const text = d2Format.serialize(diagramOfView(ws, links))
+    expect(text).toContain(`\n# UML interaction ${JSON.stringify(OUTLINE)}\n`)
+    // The lines draw what they drew.
+    expect(text).toContain('"Customer" -> "Shop": "1: placeOrder()\\n2: track()"\n')
+  })
+
+  it('reads the D2 back as the interaction, by the ids of its elements, and as those boxes and lines', () => {
+    const { ws, links } = ordering()
+    const read = d2Format.parse(d2Format.serialize(diagramOfView(ws, links)))
+    expect(read.notation).toBe('umlCommunication')
+    expect(read.title).toBe('sd Links')
+    expect(read.interaction).toEqual(READ)
+    expect(read.relationships.map((r) => [r.from, r.to])).toEqual([['Customer', 'Shop'], ['Shop', 'Customer'], ['Shop', 'Order']])
+  })
+
+  it('writes in Mermaid the same comment and its title as an accessible title, neither of them drawn, and reads them back', () => {
+    const { ws, links } = ordering()
+    const text = mermaidCommunicationFormat.serialize(diagramOfView(ws, links))
+    expect(text.startsWith(`flowchart LR\n  accTitle: sd Links\n  %% UML interaction ${JSON.stringify(OUTLINE)}\n`)).toBe(true)
+    const read = mermaidCommunicationFormat.parse!(text)
+    expect(read.notation).toBe('umlCommunication')
+    expect(read.title).toBe('sd Links')
+    expect(read.interaction).toEqual(READ)
+  })
+
+  it('keeps in Mermaid the kind and the UML of a lifeline, which its box does not draw', () => {
+    let ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'person', 'Ann')
+    ws = applyEvent(ws, { type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Objects', lifelines: ['Ann'] })
+    const sequence = ws.views.at(-1)!.id
+    ws = applyEvent(ws, { type: 'objectAdded', view: sequence, kind: 'box', name: 'order', details: { uml: { metaclass: 'InstanceSpecification', classifier: 'Order' } } })
+    ws = applyEvent(ws, { type: 'messageAdded', view: sequence, kind: 'sync', from: 'Ann', to: 'order', text: 'pay()' })
+    ws = applyEvent(ws, { type: 'viewAdded', view: sequence, name: 'Objects links', copy: false, interaction: ws.views.find((v) => v.id === sequence)!.interaction! })
+    const text = mermaidCommunicationFormat.serialize(diagramOfView(ws, ws.views.at(-1)!.id))
+    expect(text).toContain('  %% UML Ann {"kind":"person"}\n')
+    expect(text).toContain('  %% UML order {"uml":{"metaclass":"InstanceSpecification","classifier":"Order"}}\n')
+    const read = mermaidCommunicationFormat.parse!(text)
+    expect(read.elements).toEqual([
+      { id: 'Ann', kind: 'person', name: 'Ann' },
+      { id: 'order', kind: 'box', name: 'order', uml: { metaclass: 'InstanceSpecification', classifier: 'Order' } },
+    ])
+  })
+
+  it('reads a file without the comment as before: boxes and lines, no interaction', () => {
+    const text = 'flowchart LR\n  A["A"]\n  B["B"]\n  A -->|"1: go()"| B\n'
+    expect(mermaidCommunicationFormat.parse!(text).interaction).toBeUndefined()
+    const { ws, links } = linked()
+    const d2 = d2Format.serialize(diagramOfView(ws, links)).replace(/^# UML interaction .*\n/m, '')
+    expect(d2Format.parse(d2).interaction).toBeUndefined()
+  })
+
+  it('refuses a comment that names a message no line carries, or a lifeline that is no box', () => {
+    const { ws, links } = ordering()
+    const text = d2Format.serialize(diagramOfView(ws, links))
+    expect(() => d2Format.parse(text.replace('"message":"1.1"', '"message":"7"'))).toThrow(/7/)
+    expect(() => d2Format.parse(text.replace('"lifelines":["Customer"', '"lifelines":["Nobody"'))).toThrow(/Nobody/)
+  })
+
+  it('imported on a view that is no drawing of an interaction, is a communication diagram of its own named after the file, which draws the same', () => {
+    const { ws, links } = ordering()
+    const diagram = d2Format.parse(d2Format.serialize(diagramOfView(ws, links)))
+    const fresh = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'box', 'Elsewhere')
+    expect(describeEvent(fresh, { type: 'diagramImported', view: ROOT_VIEW_ID, diagram })).toBe('Imported the communication diagram "Links"')
+    const imported = applyEvent(fresh, { type: 'diagramImported', view: ROOT_VIEW_ID, diagram })
+    const made = imported.views.at(-1)!
+    expect(made).toMatchObject({ name: 'Links', notation: 'umlCommunication' })
+    expect(lines(imported, made.id)).toEqual(lines(ws, links))
+    expect(interactionMessages(interactionOfView(imported, made.id)!).map((m) => [m.kind, m.text, m.operation])).toEqual([
+      ['sync', 'placeOrder()', 'placeOrder'],
+      ['create', 'new', undefined],
+      ['reply', 'confirmed', undefined],
+      ['reply', 'refused', undefined],
+      ['async', 'track()', undefined],
+    ])
+    expect(() => validateWorkspace(imported)).not.toThrow()
+  })
+
+  it('imported on a communication diagram, goes into its interaction, after what it has', () => {
+    const { ws, links } = linked()
+    const diagram = mermaidCommunicationFormat.parse!(mermaidCommunicationFormat.serialize(diagramOfView(ws, links)))
+    const imported = applyEvent(ws, { type: 'diagramImported', view: links, diagram })
+    expect(imported.views).toHaveLength(ws.views.length)
+    expect(texts(imported, links)).toEqual(['placeOrder()', 'new', 'confirmed', 'refused', 'placeOrder()', 'new', 'confirmed', 'refused'])
+  })
+
+  it('exports, imports and exports again the same text, in D2 and in Mermaid, for any interaction', () => {
+    const boxes = ['Customer', 'Shop', 'Order'] as const
+    const message = fc.record({
+      kind: fc.constantFrom('sync', 'async', 'reply', 'create', 'destroy' as const),
+      from: fc.constantFrom(...boxes),
+      to: fc.constantFrom(...boxes),
+      text: fc.constantFrom('a()', 'b', 'c d'),
+      operation: fc.option(fc.constantFrom('a', 'pay'), { nil: undefined }),
+    })
+    const around = fc.option(fc.record({ operator: fc.constantFrom('alt', 'opt', 'loop', 'par' as const), first: fc.nat(5), count: fc.integer({ min: 1, max: 2 }) }), { nil: undefined })
+    const roundTrip = (ws: Workspace, view: string, write: (w: Workspace, v: string) => string, read: (text: string) => ReturnType<typeof d2Format.parse>) => {
+      const text = write(ws, view)
+      const imported = applyEvent(emptyWorkspace(), { type: 'diagramImported', view: ROOT_VIEW_ID, diagram: read(text) })
+      return [text, write(imported, imported.views.at(-1)!.id)]
+    }
+    fc.assert(
+      fc.property(fc.array(message, { minLength: 1, maxLength: 7 }), around, (sent, fragment) => {
+        let ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'person', 'Customer')
+        ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Shop')
+        ws = addObject(ws, ROOT_VIEW_ID, 'container', 'Order')
+        ws = applyEvent(ws, { type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Any', lifelines: [...boxes] })
+        const sequence = ws.views.at(-1)!.id
+        for (const m of sent) ws = applyEvent(ws, { type: 'messageAdded', view: sequence, ...m })
+        const ids = interactionMessages(interactionOfView(ws, sequence)!).map((m) => m.id)
+        if (fragment) {
+          const messages = ids.slice(fragment.first, fragment.first + fragment.count)
+          if (messages.length > 0) ws = applyEvent(ws, { type: 'fragmentAdded', view: sequence, operator: fragment.operator, operands: [{ guard: 'g', messages }] })
+        }
+        ws = applyEvent(ws, { type: 'viewAdded', view: sequence, name: 'Any links', copy: false, interaction: ws.views.find((v) => v.id === sequence)!.interaction! })
+        const links = ws.views.at(-1)!.id
+        const [d2, d2Again] = roundTrip(ws, links, (w, v) => d2Format.serialize(diagramOfView(w, v)), (text) => d2Format.parse(text))
+        expect(d2Again).toBe(d2)
+        const [mermaid, mermaidAgain] = roundTrip(ws, links, (w, v) => mermaidCommunicationFormat.serialize(diagramOfView(w, v)), (text) => mermaidCommunicationFormat.parse!(text))
+        expect(mermaidAgain).toBe(mermaid)
+      }),
+      { numRuns: 60 },
+    )
   })
 })

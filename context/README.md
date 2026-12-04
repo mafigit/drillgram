@@ -209,7 +209,9 @@ Project started 2026-11-03.
   card into a frame it is not in (`groupFramesStayClear` in `@drillgram/model`, used by
   `landingPlace`, `onNodeDragStop` and `resizeCardTo`); a card that stood in a frame before may
   stay. The SVG and PNG export draw the frames (`groups` of the `Scene`) and "Group" in the
-  key. Open: the Mermaid and D2 export leave the frames out.
+  key. The Mermaid export of an activity writes them as subgraphs; D2 draws the frames of a view
+  in a UML notation as containers and reads them back as frames (#44, 2026-12-04); a C4 view's
+  frames are left out of both.
 - Frames as a cloud draws them (J77): a group can have a style (`ViewGroup.style`, one of
   `GROUP_STYLES` in `@drillgram/model`): AWS's VPC, subnets, region, zone and the like, Google
   Cloud's project, region, zone, VPC network and subnet, Azure's subscription, resource group,
@@ -428,7 +430,10 @@ Project started 2026-11-03.
   messages numbered by nesting (1, 1.1, 1.2), each with an arrow towards its receiver as the
   cards stand. A message added, changed or deleted in either view is in both. A workspace saved
   before loads with the interaction moved off its view. PlantUML writes boxes and numbered links;
-  D2 and a Mermaid flowchart a line each way a link carries messages, labelled with them (#43).
+  D2 and a Mermaid flowchart a line each way a link carries messages, labelled with them (#43),
+  and in a comment neither draws what the lines cannot say (kinds, operations, order, fragments):
+  imported, either is the interaction again, a communication diagram of its own or into the one
+  that is open (#44, 2026-12-04).
   Agents: `create_view` with an `interaction_id`; `read_diagram` gives each message's
   `nested_number`. Another tool's sequence diagram (Mermaid's, or XMI of an interaction alone)
   imported on a view that is no sequence diagram is a sequence diagram of its own, named after

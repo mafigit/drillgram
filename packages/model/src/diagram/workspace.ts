@@ -7,6 +7,7 @@ import { inlineMessageLines, isInteractionNode, viewOfInteraction } from '../uml
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { combinedFragments, interactionByIds } from '../uml/interaction'
 import { communicationLines, isCommunicationView } from '../uml/communication'
+import { communicationOutline } from '../uml/communicationText'
 import { interactionNotation } from '../uml/interactionViews'
 import type { InteractionNotation } from '../uml/interactionViews'
 import type { Message } from '../uml/interaction'
@@ -2940,6 +2941,8 @@ export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayo
     // A sequence diagram (J107): its interaction, by the elements' ids. A communication diagram
     // (J112) gives its boxes and numbered lines, as a flow does.
     ...(view.interaction !== undefined && !isCommunicationView(view) && ws.interactions?.[view.interaction] && { interaction: interactionByIds(ws.interactions[view.interaction]!, idOf) }),
+    // What a communication diagram's lines do not say of its interaction (#44), for D2 and Mermaid.
+    ...(isCommunicationView(view) && ws.interactions?.[view.interaction!] && { communication: communicationOutline(ws.interactions[view.interaction!]!, idOf) }),
     // An interaction overview (J116): the lines each inline interaction's frame shows, for PlantUML.
     ...withInlineMessages(ws, placed, idOf),
     // The interactions its nodes and refs name, whole (#42), for XMI.
@@ -3325,6 +3328,39 @@ export function importDiagram(
   // A class diagram brought onto a view without a notation makes it one: its export writes it back so.
   const shown = show(view, (id) => places[byNew.get(id) ?? ''])
   result = { ...result, views: replaceView(result, diagram.notation !== undefined && view.notation === undefined && !view.flow ? { ...shown, notation: diagram.notation } : shown) }
+  // The frames of the file (#44: D2's partitions), frames of the view around the same cards, each
+  // of its style, one inside another: the innermost made first, so that the one around it, made
+  // around all their cards, takes it in whole (`groupCards`).
+  const frames = diagram.frames ?? []
+  const deepMembers = (frame: DiagramFrame): string[] => [...frame.members, ...frames.filter((f) => f.parent === frame.id).flatMap(deepMembers)]
+  const depth = (frame: DiagramFrame): number => {
+    let found = 0
+    for (let at = frame.parent; at !== undefined && found < frames.length; at = frames.find((f) => f.id === at)?.parent) found++
+    return found
+  }
+  const hadGroups = new Set((view.groups ?? []).map((group) => group.id))
+  /** The frame of the view each frame of the file became, by their ids. */
+  const madeGroups = new Map<string, string>()
+  for (const frame of view.flow ? [] : [...frames].sort((a, b) => depth(b) - depth(a))) {
+    const cards = deepMembers(frame).flatMap((id) => (ids.has(id) ? [ids.get(id)!] : []))
+    const before = new Set((findView(result, viewId)?.groups ?? []).map((group) => group.id))
+    result = groupCards(result, viewId, cards, frame.name, undefined, frame.style)
+    const made = findView(result, viewId)?.groups?.find((group) => !before.has(group.id))
+    if (made) madeGroups.set(frame.id, made.id)
+  }
+  // They keep the file's ids where the view has none of them and they are ids of frames (`g1`):
+  // so a view's D2 imported onto a view without frames writes the same again.
+  const wanted = [...madeGroups.keys()]
+  if (wanted.length > 0 && wanted.length === frames.length && wanted.every((id) => /^g\d+$/.test(id) && !hadGroups.has(id))) {
+    const renamed = new Map([...madeGroups].map(([file, made]) => [made, file]))
+    const now = findView(result, viewId)!
+    const groups = (now.groups ?? []).map((group) => ({
+      ...group,
+      id: renamed.get(group.id) ?? group.id,
+      ...(group.parent !== undefined && { parent: renamed.get(group.parent) ?? group.parent }),
+    }))
+    result = { ...result, views: replaceView(result, withGroups(now, groups)) }
+  }
   // Every new box that has something inside gets its diagram, with those cards on it.
   const holders = [
     ...(ownFrame && frame !== undefined ? [frame] : []),

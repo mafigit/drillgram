@@ -61,7 +61,7 @@ import { addDecision, adrName, nextDecisionNumber, editDecision, keptDecisions, 
 import type { DecisionStatus } from './decisions'
 import { applyInteractionEvent, describeInteractionEvent, isInteractionEvent } from '../uml/interactionEvents'
 import type { InteractionEvent } from '../uml/interactionEvents'
-import { importInteractionAnywhere, importNamedInteractions, importedInteractionName, keptInteractionsAfter, showInteraction } from '../uml/sequenceDiagram'
+import { importInteractionAnywhere, importNamedInteractions, importedInteractionName, importedInteractionNotation, keptInteractionsAfter, showInteraction } from '../uml/sequenceDiagram'
 import { applyProfileEvent, describeProfileEvent, isProfileEvent } from '../uml/profileEvents'
 import type { ProfileEvent } from '../uml/profileEvents'
 import { applyInteractionOverviewEvent, describeInteractionOverviewEvent, isInteractionOverviewEvent } from '../uml/interactionOverviewEvents'
@@ -685,9 +685,9 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     case 'diagramImported': {
       // An interaction imported where no view of its notation is open is one of its own (#42).
       const on = before.views.find((v) => v.id === event.view)
-      const timing = event.diagram.notation === 'umlTiming'
-      if (event.diagram.interaction && interactionNotation(on) !== (timing ? 'umlTiming' : 'umlSequence')) {
-        return `Imported the ${timing ? 'timing' : 'sequence'} diagram "${importedInteractionName(event.diagram)}"`
+      const drawn = importedInteractionNotation(event.diagram)
+      if (event.diagram.interaction && interactionNotation(on) !== drawn) {
+        return `Imported the ${INTERACTION_DIAGRAM[drawn]} "${importedInteractionName(event.diagram)}"`
       }
       const count = event.diagram.elements.length
       // The interactions it names come as sequence diagrams (#42).

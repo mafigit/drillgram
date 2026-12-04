@@ -142,13 +142,20 @@ export function keptInteractionsAfter(before: Workspace, after: Workspace): Work
   return keptInteractions(carried)
 }
 
-/** The notation an interaction read from a file is drawn in: a timing diagram's (#42), else a sequence diagram's. */
-const importedNotation = (diagram: Diagram): InteractionNotation => (diagram.notation === 'umlTiming' ? 'umlTiming' : 'umlSequence')
+/**
+ * The notation an interaction read from a file is drawn in: a timing diagram's (#42), a
+ * communication diagram's (#44, D2's or Mermaid's that say their interaction), else a sequence diagram's.
+ */
+export const importedInteractionNotation = (diagram: Diagram): InteractionNotation =>
+  diagram.notation === 'umlTiming' || diagram.notation === 'umlCommunication' ? diagram.notation : 'umlSequence'
 
-/** What an interaction read from a file is called: its title without UML's "sd " of a frame, else "Sequence diagram" ("Timing diagram" for one). */
+/** What a drawing of an interaction read from a file is called when its file has no title. */
+const UNTITLED: Record<InteractionNotation, string> = { umlSequence: 'Sequence diagram', umlCommunication: 'Communication diagram', umlTiming: 'Timing diagram' }
+
+/** What an interaction read from a file is called: its title without UML's "sd " of a frame, else "Sequence diagram" ("Timing diagram", "Communication diagram" for one). */
 export function importedInteractionName(diagram: Diagram): string {
   const title = diagram.title?.trim().replace(/^sd\s+/, '').trim()
-  return title || (importedNotation(diagram) === 'umlTiming' ? 'Timing diagram' : 'Sequence diagram')
+  return title || UNTITLED[importedInteractionNotation(diagram)]
 }
 
 /**
@@ -165,7 +172,7 @@ export function importInteractionAnywhere(ws: Workspace, viewId: string, diagram
   if (!diagram.interaction) return ws
   const view = findView(ws, viewId)
   if (!view) return ws
-  const notation = importedNotation(diagram)
+  const notation = importedInteractionNotation(diagram)
   /** The refs it brought into the interaction of the view `target`, after those it had, named anew. */
   const withNamed = (imported: Workspace, target: string, had: number) => {
     const into = findView(imported, target)?.interaction

@@ -9,10 +9,12 @@ import {
   applyEvent,
   cardSize,
   connect,
+  d2Format,
   diagramOfView,
   drillDown,
   emptyWorkspace,
   groupCards,
+  importDiagram,
   isClassifier,
   isControlNode,
   notationInside,
@@ -133,5 +135,32 @@ describe('the activity diagram on the box model (J106)', () => {
         expect(() => validateWorkspace(ws)).not.toThrow()
       }),
     )
+  })
+})
+
+// D2 draws an activity's partitions and interruptible regions as containers (#44), and its import
+// makes them the frames of the view again.
+describe("an activity's frames through D2 (#44)", () => {
+  it('brings the partitions back as frames of the view, of their style, around the same cards, one inside another', () => {
+    let ws = orders()
+    ws = groupCards(ws, ROOT_VIEW_ID, ['Paid'], 'Refunds', undefined, 'umlInterruptibleRegion')
+    const accounting = ws.views[0]!.groups!.find((g) => g.name === 'Accounting')!.id
+    ws = applyEvent(ws, { type: 'groupEdited', view: ROOT_VIEW_ID, group: ws.views[0]!.groups!.find((g) => g.name === 'Refunds')!.id, name: 'Refunds', what: '', parent: accounting })
+    const written = d2Format.serialize(diagramOfView(ws, ROOT_VIEW_ID))
+    const target = setViewNotation(emptyWorkspace(), ROOT_VIEW_ID, 'umlActivity')
+    const imported = importDiagram(target, ROOT_VIEW_ID, d2Format.parse(written))
+    const frames = (w: Workspace) => {
+      const groups = w.views[0]!.groups ?? []
+      const name = (id: string | undefined) => groups.find((g) => g.id === id)?.name
+      return groups.map((g) => [g.name, g.style, name(g.parent), [...g.members].sort()]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+    }
+    expect(frames(imported)).toEqual(frames(ws))
+    expect(frames(imported)).toEqual([
+      ['Accounting', 'umlPartition', undefined, ['Checkpayment', 'Sendinvoice']],
+      ['Refunds', 'umlInterruptibleRegion', 'Accounting', ['Paid']],
+      ['Warehouse', 'umlPartition', undefined, ['Packitems']],
+    ])
+    expect(d2Format.serialize(diagramOfView(imported, ROOT_VIEW_ID))).toBe(written)
+    expect(() => validateWorkspace(imported)).not.toThrow()
   })
 })

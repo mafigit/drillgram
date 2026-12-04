@@ -1704,7 +1704,9 @@ function rebuildNodes() {
         // A sticky note is a note, not a box with an inside (J69).
         // A control node of a UML activity (J106) has nothing inside it to open.
         // A port (J109) neither: it is a point of its box's border.
-        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !isPort(object),
+        // A person (owner's call, 2026-12-04) neither: someone, not a thing with parts; one that has
+        // parts already, from before, still opens to them.
+        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !isPort(object) && (object.kind !== 'person' || parts.has(object.id)),
         // A box on the Overview has a System Context view (J95); locked, only one there is opens.
         context: contextable(object) && (!locked.value || contextViewOf(workspace.value, object.id) !== undefined),
         parts: parts.get(object.id) ?? 0,

@@ -148,6 +148,7 @@ import {
   placedMessages,
   SELF_MESSAGE,
   profilesOf,
+  callableOperations,
   stereotypesAvailable,
   xmiReportText,
 } from '@drillgram/model'
@@ -604,9 +605,9 @@ const shownFragments = computed<ShownFragment[]>(() =>
     ...(f.interaction !== undefined && { interaction: f.interaction }),
   })),
 )
-/** What a message to each lifeline can call: the operations of its box's class. */
+/** What a message to each lifeline can call: the operations of its box's class, an object's of its classifier, with those inherited. */
 const lifelineOperations = computed(() =>
-  Object.fromEntries(shownLifelines.value.map((l) => [l.id, (workspace.value.model.objects.find((o) => o.id === l.id)?.uml?.operations ?? []).map((op) => op.name)])),
+  Object.fromEntries(shownLifelines.value.map((l) => [l.id, callableOperations(workspace.value.model, l.id)])),
 )
 function addInteraction(name: string) {
   const before = new Set(workspace.value.views.map((v) => v.id))

@@ -337,7 +337,7 @@ export const agentTools = {
   add_message: tool('Add a message to the visible sequence diagram (or communication diagram of one), from the lifeline of one box to another '
     + '(or to itself). kind: sync '
     + '(a call; its sender waits), async, reply, create (makes its receiver, whose head then stands at this row) or destroy (its receiver '
-    + 'ends). Boxes that are no lifeline yet become ones. operation: the name of an operation of the receiver\'s UML class it calls. '
+    + 'ends). Boxes that are no lifeline yet become ones. operation: the name of an operation it calls, of the receiver\'s UML class (an object\'s: of its classifier) or one that class inherits. '
     + 'relationship_id: a relationship of the model it goes along. position: the row it gets, 1 first; or fragment_id and operand '
     + '(1 first) to add it at the end of that operand; the last row when omitted. Activations follow from the messages. at: when it '
     + 'is sent on a timing diagram\'s time axis (one without stands at its row number there).',

@@ -1002,6 +1002,41 @@ test('J7 An agent draws a UML sequence diagram: lifelines, messages, an alt frag
   }
 })
 
+test("J7 An agent's message to an object calls an operation of the object's class, or one its class inherits", async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const account = await call('add_box', { name: 'Account', uml: { metaclass: 'Class', operations: [{ name: 'withdraw' }] } })
+    const savings = await call('add_box', { name: 'SavingsAccount', uml: { metaclass: 'Class', operations: [{ name: 'addInterest' }] } })
+    await call('add_relationship', { from: savings.id, to: account.id, uml: { metaclass: 'Generalization' } })
+    const clerk = await call('add_box', { name: 'Clerk', kind: 'person' })
+    // An object has no operations of its own: a message to it calls its class's.
+    const acc = await call('add_box', { name: 'acc', uml: { metaclass: 'InstanceSpecification', classifier: 'SavingsAccount' } })
+    await call('create_interaction', { name: 'Withdraw', lifeline_box_ids: [clerk.id, acc.id] })
+    const inherited = await call('add_message', { from: clerk.id, to: acc.id, kind: 'sync', text: 'withdraw(30)', operation: 'withdraw' })
+    expect(inherited).toMatchObject({ from: clerk.id, to: acc.id, operation: 'withdraw' })
+    const own = await call('add_message', { from: clerk.id, to: acc.id, kind: 'sync', text: 'addInterest()' })
+    expect(await call('edit_message', { message_id: own.id, operation: 'addInterest' })).toMatchObject({ operation: 'addInterest' })
+    // One its class has not got is refused, with the ones there are.
+    const unknown = await client.callTool({ name: 'add_message', arguments: { from: clerk.id, to: acc.id, kind: 'sync', text: 'close()', operation: 'close' } })
+    expect(unknown.isError).toBe(true)
+    expect(JSON.stringify(unknown.content)).toContain(`Box ${acc.id} has no operation close: its operations are addInterest, withdraw.`)
+    // The editor offers the same operations for a message to it.
+    const form = page.getByRole('form', { name: 'Add message' })
+    await form.getByRole('combobox', { name: 'To' }).selectOption({ label: 'acc' })
+    await expect(form.getByRole('combobox', { name: 'Operation' }).getByRole('option')).toHaveText(['No operation', 'addInterest', 'withdraw'])
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent draws a UML activity: nodes, guarded flows, a partition and an interruptible region', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

@@ -12,6 +12,7 @@ import {
   checkWorkspace,
   connectable,
   dayOf,
+  callableOperations,
   decisionsAbout,
   supersededBy,
   dependencyMatrix,
@@ -368,10 +369,11 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     if (uml?.interaction !== undefined) knownInteraction(uml.interaction)
   }
   const fragmentNow = (id: string) => interactionOf(editor.view())?.fragments.find((item) => item.id === id) ?? {}
-  /** An operation a message names: one of its receiver's class, said with the ones there are when it is none. */
+  /** An operation a message names: one the editor offers for its receiver (its class's, an object's classifier's, with those inherited), said with the ones there are when it is none. */
   const operationOf = (receiver: string, operation: string | undefined) => {
     if (!operation) return
-    const known = (box(receiver).uml?.operations ?? []).map((op) => op.name)
+    box(receiver)
+    const known = callableOperations(model, receiver)
     if (!known.includes(operation)) {
       throw new Error(`Box ${receiver} has no operation ${operation}${known.length > 0 ? `: its operations are ${known.join(', ')}` : ': give it a UML class with operations first (edit_box uml)'}.`)
     }

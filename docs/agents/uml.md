@@ -118,7 +118,7 @@ the third (J104) the use case diagram.
 | A world with layers: the definitions (`def:`) of its constraints, the state the calls left (`layered`); which definitions there are and which are not read (`definitionsOf`) | `uml/oclLayers.ts`, `uml/oclDefinitions.ts` |
 | What OCL reads of a workspace: the objects (M1), the boxes as instances of their metaclasses (M2), a stereotype's instance | `uml/oclModel.ts` |
 | A constraint: the metaclass, its name and its text in braces, its clauses read off its words (`constraintClauses`); adding one to a box or a connection (`addConstraint`, `addConnectionConstraint`, `constraintAdded`) | `uml/constraint.ts`, `uml/constraints.ts` |
-| The checks, kept per model and interactions (`checkConstraints`); pre- and postconditions at calls, in order, and initial values at create messages (`callChecks`); OCL's rule set (`OCL_RULES`); a constraint in XMI | `uml/oclCheck.ts`, `uml/oclCalls.ts`, `uml/oclHints.ts`, `uml/xmiConstraint.ts` |
+| The checks, kept per model and interactions (`checkConstraints`); pre- and postconditions at calls, in order, refs walked into, invariants again after each call, and initial values at create messages (`callChecks`); OCL's rule set (`OCL_RULES`); a constraint in XMI | `uml/oclCheck.ts`, `uml/oclCalls.ts`, `uml/oclHints.ts`, `uml/xmiConstraint.ts` |
 | On the canvas: "Add constraint" on a card and in a line's form, the note's text, the dashed line to a line, the form's field and where it does not parse | `ObjectNode.vue`, `ConnectionEdge.vue`, `canvas/notes.ts` (`tetherToLine`), `AddObjectForm.vue`, `canvas/umlForm.ts` (`constraintProblem`) |
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
@@ -1121,7 +1121,8 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   message whose `operation`, else its text's name, is `withdraw`) on an object of `Account` (or a
   class that specializes it) checks the clauses there. The object as the object diagram has it is
   the state before the call; the message's arguments (`withdraw(30)`, `withdraw(amount = 30)`; `-`
-  says nothing) are the parameters, read as their types; the value its reply says (UML's reply
+  says nothing) are the parameters, read as their types (of a class's type, the object of the object
+  diagrams of that name, `transfer(bob)`, #44); the value its reply says (UML's reply
   syntax `withdraw: 70`, or a literal alone, `70`; the first reply back after the call) is
   `result`. A precondition is evaluated on that state; a postcondition on the object after the
   call, the state the postconditions determine (#43, below), where `@pre` (`balance@pre`,
@@ -1134,16 +1135,24 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   sequence diagram calls ("no sequence diagram calls Account::withdraw").
 - **The calls in order** (#43, `uml/oclCalls.ts`): each sequence diagram runs from the objects as
   the object diagram has them, each call on the state the earlier ones left, so a later
-  precondition sees what an earlier postcondition set. After a call only its receiver changes: its
-  attributes are what the postconditions of the operation called determine, every other property
-  of it (an attribute none determines, a link) is not known, and a clause that reads it is
-  undecided with the reason ("balance after withdraw(30) is not known: no postcondition of
+  precondition sees what an earlier postcondition set. After a call its receiver's attributes and
+  the ends of its links are what the postconditions of the operation called determine, every other
+  property of it (an attribute or an end none determines) is not known, and a clause that reads it
+  is undecided with the reason ("balance after withdraw(30) is not known: no postcondition of
   Account::withdraw determines it"), never guessed. **What determines**: a postcondition, or a part
-  of it joined by a top-level `and`, of the form `a = e` or `self.a = e`, where `a` is an
-  attribute of the receiver's class (or one it specializes) or a slot of the receiver, written
-  without `@pre`, and `e` gives a value that is no object (Integer, Real, String, Boolean, null,
-  an enumeration's literal, a collection or tuple of those) from the state before the call
-  (`@pre`), the parameters and `result` alone (`post: balance = balance@pre - amount`). One that
+  of it joined by a top-level `and`, of the form `a = e` or `self.a = e`, written without `@pre`,
+  where `e` gives its value from the state before the call (`@pre`), the parameters and `result`
+  alone, and either `a` is an attribute of the receiver's class (or one it specializes) or a slot
+  of the receiver and `e` gives a value that is no object (Integer, Real, String, Boolean, null, an
+  enumeration's literal, a collection or tuple of those: `post: balance = balance@pre - amount`),
+  or (#44) `a` is an end of an association of that class and `e` gives an object of the object
+  diagrams or null for an end of one (`post: owner = to`), a collection of such objects for an end
+  of many (`post: accounts = accounts@pre->including(a)`). That is the smallest set that says the
+  whole end: `accounts->includes(a)` says a is among them, not what else is, and determines
+  nothing. The objects whose link to the receiver the call adds or takes away do not know their end
+  of that association after it ("accounts after transfer(bob) is not known: the call changes the
+  owner of acc, at whose other end bob is"), the rest of them is as it was; where the receiver's end
+  before or after the call is not known, so is that end of every object that may be at it. One that
   reads the state after the call (`balance = balance + 0`), `e = a`, one under `or`, `implies`,
   `not`, `if` or `let`, and an inequality determine nothing; where `e` cannot be worked out (no
   reply for `result`) its reason is the attribute's. The first part that determines an attribute
@@ -1157,10 +1166,22 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   combined fragment: each operand starts from the state before it (a loop's first run); after it
   nothing is known of an object a call in it changes ("the model does not say which of its
   operands runs", "whether it runs", "how often it runs"); an operand of `par` knows nothing of an
-  object a call in another operand changes; `critical` runs as written. After an interaction use
-  nothing is known of an object the interaction it refers to changes (the objects of its lifelines
-  where it names none of the workspace): what it does is not followed into. Invariants are checked
-  against the object diagram, not after each call.
+  object a call in another operand changes; `critical` runs as written. **An interaction use**
+  (`ref`, #44) is walked into in place: the calls of the interaction it refers to run on the state
+  the calls before it left, and each says through which ref it ran (`call.via`, the outermost
+  first; "at the call withdraw(30) in ref Fee"). One that refers back to an interaction it is in is
+  not walked into again, and after it nothing is known of an object that interaction changes ("it
+  refers back to an interaction it is in, which is not walked into again"); after one that names no
+  interaction of the workspace nothing is known of the objects of its lifelines. The interaction it
+  refers to runs on its own too, from the object diagram. **Invariants between calls** (#44; OCL
+  2.4, 7.3.3: an invariant holds whenever no operation runs): after each call every invariant of
+  the objects' classes is checked again on the state the call left, on each object of its context
+  whose invariant reads a property the call changed (the receiver's, or another's that reads it by
+  a link or `allInstances`; `OclReads` in `uml/oclLayers.ts` notes what an evaluation read, a
+  definition's reads too). What reads nothing the call changed says what it said before, and is not
+  said again. Its result has the `call`, its hint says after which ("Object 'acc' breaks the
+  invariant covered of Class 'Account' after the call withdraw(30): balance >= 50"). A query and a
+  call on a class change nothing, and nothing is checked again after them.
 - **Initial values at create messages** (#43): `context Account::balance : Integer init: 0` is
   checked where a create message of a sequence diagram creates an object of `Account` (or a class
   that specializes it): its value against the slot the object diagram gives the created object
@@ -1177,10 +1198,16 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   object of it, one reached by a link or `allInstances` too, and on the state the calls left
   (`uml/oclLayers.ts`). An operation is called with or without `self` (`fee(30)`, the parser
   reads a bare call as one on the implicit object). On a metaclass box a definition is read by the
-  rules of the model, on any other box by that box's; a stereotype's defines nothing yet. One that
+  rules of the model, on any other box by that box's. On a stereotype (a constraint stuck on its
+  box, or `context Entity` naming it; #44) it is a feature of the stereotype's instance (UML 2.5.1,
+  12.3.3), worked out on it, so it reads the tags (`def: named : Boolean = table <> null`): every
+  constraint of the stereotype reads it on each box the stereotype is applied to, in
+  `check_constraints` and in the profile's hints (`uml.stereotype-constraint`). A box's own
+  constraints read the box, not the stereotype's instance, and do not see it. On a stereotype it may
+  not take the name of a tag. One that
   reads itself, or an operation given the wrong number of arguments, is undecided with the reason.
   A definition may not take the name of an attribute, an association end or an operation of its
-  classifier (7.4.4), nor one its context defines already: it is not read (the feature, or the
+  classifier (7.4.4; of a stereotype, a tag), nor one its context defines already: it is not read (the feature, or the
   first definition, is) and its note says so (`ocl.definition`, a warning;
   `ConstraintCheck.conflicts`).
 - **On a connection** (#42): a note whose `uml.connection` names the connection (`ELEMENT_PARTS`;
@@ -1200,8 +1227,10 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   does not parse.
 - **What `self` has** (`uml/oclModel.ts`): an object its slots, read as their attributes' types
   (an attribute of no type by the literal's form, an enumeration's literal as `Colour::red`), an
-  attribute with no slot `null`, its links by the role at the other end (or the class's name,
-  its first letter small), many or one by the association's end; `T.allInstances()` the objects
+  attribute with no slot `null`, its links by the role at the other end (the link's, else its
+  association's end there, else the class's name, its first letter small), many or one by the
+  association's end; an end of its class's associations it has no link at `null`, or an empty set
+  for an end of many (#44); `T.allInstances()` the objects
   of `T`. A box of the model has UML's names: `name`, `visibility`, `isAbstract`,
   `ownedAttribute` (each `name`, `type`, `multiplicity`, `lower`, `upper`, the flags),
   `ownedOperation`, `ownedLiteral`, `general`, `provided` and `required` (the interfaces named,
@@ -1214,7 +1243,7 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
 - **Hints** (`OCL_RULES`, `uml/oclHints.ts`, on while the workspace has a constraint; it owns
   every box, since a constraint can be about any): `ocl.invariant` (a warning on the element that
   breaks one, a box or a connection: "Object 'p1' breaks an invariant of Class 'Person': self.age
-  >= 0"), `ocl.derive` (a slot that says otherwise than the derivation), `ocl.precondition` and
+  >= 0"; after a call, "… of Class 'Account' after the call withdraw(30): …", #44), `ocl.derive` (a slot that says otherwise than the derivation), `ocl.precondition` and
   `ocl.postcondition` (at a call, above), `ocl.init` (an initial value at a create message),
   `ocl.definition` (on the note: a definition not read), `ocl.undecided` (information, with the reason),
   `ocl.unchecked` (information on the note: what of it is not checked), `ocl.syntax` (on the note:
@@ -1235,8 +1264,9 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   typed when saved, its hint on the note. The key says "Constraint: {OCL} in a note".
 - **MCP**: `add_constraint` (`box_id` or `relationship_id`), `edit_constraint`,
   `delete_constraint` and `check_constraints` (per constraint its context and level, what each
-  element says, at a call its `clause_kind`, `operation` and `call` and what a postcondition
-  `determines`, at a create message `clause_kind: init`, `initial`, `said` and `initial_value`,
+  element says, at a call its `clause_kind`, `operation` and `call` (with `via`, the refs it was
+  reached through, #44) and what a postcondition `determines` (an end's objects by their names,
+  `{owner: 'bob'}`), an invariant after a call its `call`, at a create message `clause_kind: init`, `initial`, `said` and `initial_value`,
   what is `unchecked`, and its definitions' `conflicts`).
   `check_diagram` has the hints.
 - **The picture**: the SVG (and the PNG made of it) draws a constraint's note as the canvas does,
@@ -1266,5 +1296,5 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   as it was, another tool's OCL constraint of a box as a constraint stuck on it (Reading XMI,
   above).
 - **Not yet**: a constraint in another language than OCL (`{ordered}`) is kept as OCL that does
-  not parse; invariants are not checked on the states between calls; a link a postcondition sets
-  is not carried; a stereotype's context defines nothing; an interaction use is not followed into.
+  not parse. A ref's lifelines are taken as the ones of the interaction it refers to (the same
+  boxes): UML's binding of one to another through gates is not read.

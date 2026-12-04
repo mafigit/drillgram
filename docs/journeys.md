@@ -2807,7 +2807,8 @@ Test: `apps/web/e2e/j99-gathered-landscape.spec.ts`. Also on the project `browse
 C4's maturity level 5: each team keeps its own workspace, and the organisation's landscape is
 gathered from them, not drawn again.
 
-1. Open the app. Make the workspace "Payments team" with the person "Customer", the software
+1. Open the app and press File, "Import", "Gather from workspaces"; press "New workspace" there,
+   then Escape. Make the workspace "Payments team" with the person "Customer", the software
    systems "Internet Banking" and "Core Banking System" (external), "Customer" connected to
    "Internet Banking" ("Uses") and that to "Core Banking System" ("Gets accounts from").
 2. Make the workspace "Core team" with "Core Banking System" ("Keeps the accounts") and the
@@ -2819,7 +2820,9 @@ gathered from them, not drawn again.
    landscape", press File, "Import", "Gather from workspaces", then "Update from sources". Open the history, undo,
    redo and reload.
 
-Expected: the dialog lists the other workspaces the user can open, not the open one, with the
+Expected: with no other workspace yet the dialog says so and what a landscape needs (a workspace
+per team, its people and systems on its Overview), and "New workspace" opens the workspace
+menu's dialog for one. Otherwise the dialog lists the other workspaces the user can open, not the open one, with the
 sources gathered before under "Sources". The button spins while the workspaces are read. The
 people and software systems that stand on each Overview, and one relationship per pair of them
 and direction for what connects them (their parts' relationships too, as the Overview draws them

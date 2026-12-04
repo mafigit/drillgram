@@ -4,6 +4,14 @@ import { test, expect } from './fixtures.ts'
 test('J99 A landscape gathered from the workspaces of its teams, and updated from them', async ({ editor, page, consoleErrors, browserName }) => {
   test.slow(browserName === 'webkit', 'Three workspaces built by hand and gathered twice: near 30 seconds in WebKit on a CI runner.')
   await editor.open()
+  // With no other workspace yet, Gather says what it needs and offers to make one.
+  await editor.openGather()
+  await expect(editor.gatherDialog).toContainText('There is no other workspace to gather from yet')
+  await editor.gatherDialog.getByRole('button', { name: 'New workspace' }).click()
+  await expect(editor.gatherDialog).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'New workspace' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
   // Each team keeps its own workspace.
   await editor.newWorkspace('Payments team')
   await editor.addElement('Person', 'Customer', { description: 'A customer of the bank' })

@@ -53,6 +53,8 @@ test('J40 Inside an object, its own connections run to its frame', async ({ edit
   expect(colours.lines).toEqual([colours.red, colours.red])
   expect(colours.labels).toEqual([colours.red, colours.red])
   await expect(editor.key).toContainText('Not yet to a part')
+  // The key draws it red, as the canvas does.
+  await expect(editor.keyEntry('Not yet to a part').getByTestId('key-sign')).toHaveCSS('color', colours.red)
 
   // Said for a card inside, a connection no longer runs to the frame as well.
   // Opened again, the diagram shows all of it, the neighbours above the frame too.

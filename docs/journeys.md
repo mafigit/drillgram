@@ -53,7 +53,7 @@ UML element; with the title typed the mark goes, and Enter adds "Shop API", whic
 the keyboard's focus. In step 7 the form for the new line's label stands beside the line, under
 it or right of it, and past the cards at its ends: it covers neither the line nor a card. In step
 8, on a desktop, the toolbar's buttons stay where they were; "Group" and "Delete" come on its
-right. Where that would reach the zoom buttons (a tablet) the toolbar moves left to keep clear of
+right, after a divider, "Delete" in the destructive red. Where that would reach the zoom buttons (a tablet) the toolbar moves left to keep clear of
 them.
 
 ## J3 Open a box and go back
@@ -1163,7 +1163,7 @@ Test: `apps/web/e2e/j40-neighbours-at-the-frame.spec.ts`
 Expected: the diagram inside "Online Shop" also shows "Customer" and "Payments", as cards outside the
 frame: who points at the system above its cards, what it points at below. Their connections,
 made a level up, are the system's own: each runs between the card and the frame, with its
-label, in red, and the key says "Not yet to a part". After step 3 the whole diagram is on screen, the cards above the frame too. After step 4
+label, in red, and the key says "Not yet to a part", its line drawn red there too. After step 3 the whole diagram is on screen, the cards above the frame too. After step 4
 the connection of "Customer" is said for a card inside, so the connector from "Customer" to
 the frame is gone; the one to "Payments" stays until step 5, after which nothing is red and the
 key drops the line. A neighbour that is a part of another
@@ -1250,7 +1250,7 @@ Test: `apps/web/e2e/j43-clear-the-workspace.spec.ts`
 Expected: "Clear workspace" stands apart at the end of the File menu, after Import, Export and
 Share. With nothing in the workspace it is not available. In step 2 the app asks
 first and says that every diagram, object and connection of the workspace goes, the change
-log too, and that this cannot be undone; "Cancel" changes nothing. After step 3 the workspace is
+log too, and that this cannot be undone; "Export workspace" there saves it as a file first (J64); "Cancel" changes nothing. After step 3 the workspace is
 as on the first day: on its first diagram, empty, with "Load an example" offered and nothing to
 undo. It stays empty after a reload, and works on: a new card can be added. The workspace
 itself stays, with its name; a new one is begun in the workspace menu (J58).
@@ -1805,7 +1805,8 @@ toolbar of the canvas, not under it; the key folds into
 its name. The card follows the finger and lands where it was let go, on the grid. After a
 reload the diagram is in sight, whole, not the empty corner of it; "Fit to screen" says "The whole
 diagram does not fit this screen: drag to see the rest." where the smallest zoom cannot show it
-all, until the view is zoomed or panned; a card that is added comes
+all, until the view is zoomed or panned (only at the smallest zoom: a card at the edge of the
+minimap is no diagram too big); a card that is added comes
 into sight even where the whole diagram cannot be shown. The form for the label of a
 connection is as big as any form and on the screen, however small the diagram is shown. The
 list of shapes stays clear of the edges of the screen, its search waits for a tap (the

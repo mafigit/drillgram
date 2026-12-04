@@ -61,6 +61,8 @@ test('J2 The form for a new line\'s label stands beside the line, not on it', as
 
 test('J2 The toolbar\'s buttons stay where they are when a card is selected', async ({ page, editor, viewport }) => {
   test.skip((viewport?.width ?? 0) < 1024, 'Narrower, the toolbar with Group and Delete needs the room up to the zoom buttons: it moves left to keep clear of them')
+  // A desktop's screen: at 1280 px the toolbar with Group and Delete reaches nearly to the zoom buttons.
+  await page.setViewportSize({ width: 1440, height: 900 })
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.clickCanvas()
@@ -71,4 +73,13 @@ test('J2 The toolbar\'s buttons stay where they are when a card is selected', as
   await editor.element('Online Shop').click()
   await expect(toolbar.getByRole('button', { name: 'Delete' })).toBeVisible()
   await expect.poll(async () => Math.round((await addShape.boundingBox())!.x)).toBe(Math.round(before.x))
+  // Delete says what it is: in the destructive colour, not as Group is.
+  const red = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('span'))
+    probe.style.color = 'var(--destructive)'
+    const colour = getComputedStyle(probe).color
+    probe.remove()
+    return colour
+  })
+  await expect(toolbar.getByRole('button', { name: 'Delete' })).toHaveCSS('color', red)
 })

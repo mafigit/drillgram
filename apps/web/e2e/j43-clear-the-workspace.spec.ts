@@ -23,6 +23,10 @@ test('J43 Clearing the workspace asks first, then leaves an empty app that stays
   await editor.fileMenu(['Clear workspace'])
   const dialog = page.getByRole('dialog', { name: 'Clear the workspace?' })
   await expect(dialog).toContainText('cannot be undone')
+  // What it asks to keep can be kept from there: the workspace as a file.
+  const download = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: 'Export workspace' }).click()
+  expect((await download).suggestedFilename()).toMatch(/\.json$/)
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(editor.boundary).toContainText('Online Shop')

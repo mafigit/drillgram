@@ -51,6 +51,8 @@ test('J9 Fit keeps the cards clear of the key and of the title', async ({ editor
   await expect.poll(async () => editor.outOfSight(await editor.cards.all(), { key, title })).toEqual([])
   await editor.fitToScreen()
   await expect.poll(async () => editor.outOfSight(await editor.cards.all(), { key, title })).toEqual([])
+  // It fits: nothing says it does not.
+  await expect(page.getByRole('status').filter({ hasText: 'does not fit' })).toHaveCount(0)
 })
 
 test('J9 After a reload the whole diagram is in sight, not the corner of it at full size', async ({ editor, page }) => {

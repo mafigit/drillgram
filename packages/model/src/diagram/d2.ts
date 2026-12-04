@@ -1,8 +1,8 @@
 import type { C4Level } from '../index'
 import type { DiagramFormat } from './format'
 import { refuseTimingDiagram } from '../uml/timing'
-import { DiagramFormatError, ELEMENT_ID, LINE_COLOUR_HEX, canHaveShape, nearestLineColour, validateDiagram } from './model'
-import type { Boundary, BoxShape, ColumnKey, Diagram, DiagramElement, ElementKind, LineColour, LinkedMessage, LineStyle, Relationship } from './model'
+import { DiagramFormatError, ELEMENT_ID, LINE_COLOUR_HEX, canHaveShape, isGroupStyle, nearestLineColour, validateDiagram } from './model'
+import type { Boundary, BoxShape, ColumnKey, Diagram, DiagramElement, DiagramFrame, ElementKind, LineColour, LinkedMessage, LineStyle, Relationship } from './model'
 import { isOperationText, parseAttribute, parseOperation, printAttribute, printOperation } from '../uml/members'
 import { CLASSIFIER_KEYWORD, CONNECTION_KEYWORD, NOTATION_LABEL, UML_CONNECTION_METACLASSES, UML_METACLASSES, isClassifier, isViewNotation, tidyAttribute, tidyUmlConnection, tidyUmlElement } from '../uml/model'
 import type { UmlAttribute, UmlClassifier, UmlConnection, UmlConnectionMetaclass, UmlElement, UmlEnd, UmlMetaclass, UmlOperation, ViewNotation } from '../uml/model'
@@ -11,6 +11,7 @@ import { typedName } from '../uml/component'
 import { printSlot } from '../uml/instance'
 import { constraintText } from '../uml/constraint'
 import { umlLineKeyword } from '../uml/useCase'
+import { interactionOfOutline, outlineComment, outlineOfComment } from '../uml/communicationText'
 
 // D2 (d2lang.com), in the C4 notation: every element is a box whose label says its name, its
 // kind and technology in brackets and its description, coloured as C4's own examples are; a
@@ -97,8 +98,8 @@ const D2_KEY: Record<ColumnKey, string> = { primary: 'primary_key', foreign: 'fo
 const OUR_KEY = new Map(Object.entries(D2_KEY).map(([ours, d2]) => [d2, ours as ColumnKey]))
 const OUR_SHAPE = new Map(Object.entries(D2_SHAPE).map(([ours, d2]) => [d2, ours as BoxShape]))
 
-/** A box's block, and the lollipops of the interfaces it provides beside it. */
-const elementBlock = (element: DiagramElement, indent: string): string[] => [...boxBlock(element, indent), ...lollipops(element, indent)]
+/** A box's block, and beside it the lollipops and sockets of the interfaces it provides and requires. */
+const elementBlock = (element: DiagramElement, indent: string): string[] => [...boxBlock(element, indent), ...lollipops(element, indent), ...sockets(element, indent)]
 
 function boxBlock(element: DiagramElement, indent: string): string[] {
   const colour = element.external ? (element.kind === 'person' ? EXTERNAL_PERSON : EXTERNAL) : COLOURS[element.kind]
@@ -202,10 +203,15 @@ const DRAWN_ONLY = '# UML drawn only'
 /** The key of the lollipop of the interface at `index` a box provides: no element's id, which has no hyphen. */
 const lollipopKey = (id: string, index: number) => `${id}-provides-${index + 1}`
 
+/** The key of the socket of the interface at `index` a box requires (#44). */
+const socketKey = (id: string, index: number) => `${id}-requires-${index + 1}`
+
+/** The key of the ball and socket of the assembly at `index` of those a box is the source of (#44). */
+const jointKey = (id: string, index: number) => `${id}-assembly-${index + 1}`
+
 /**
  * The lollipops of the interfaces a box provides (#43), beside it in its block's container: a small
- * circle, the interface's name under it, as UML draws one. D2 has no half circle for an interface a
- * box requires, nor for the socket of an assembly: those are kept in the comments only.
+ * circle, the interface's name under it, as UML draws one.
  */
 function lollipops(element: DiagramElement, indent: string): string[] {
   return (element.uml?.provided ?? []).flatMap((name, index) => [
@@ -219,6 +225,54 @@ function lollipops(element: DiagramElement, indent: string): string[] {
     `${indent}}`,
   ])
 }
+
+// D2 has no half circle, neither as a shape nor as an arrowhead (v0.7.1 knows triangle, arrow,
+// diamond, circle, box, cross and the crow's feet). What it has is an image as a shape, which may
+// be an SVG in the file itself (a `data:` address): so a socket and an assembly's ball and socket
+// are drawn as UML draws them (#44), as small pictures, read back by nothing (the comments of the
+// box and of the connector keep them). Which way a socket opens is fixed in its picture: it opens
+// away from its line, which D2's layout runs from left to right (`direction: right`): a socket
+// stands left of its box (`<socket> -- <box>`, as the canvas draws one), the ball and socket of
+// an assembly between its source, which requires, and its target, which provides.
+
+/** A picture in an SVG of its own, as D2 takes it for the icon of an image. */
+const svgIcon = (width: number, height: number, inner: string) =>
+  `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${inner}</svg>`)}`
+const UML_STROKE = 'fill="none" stroke="#666666" stroke-width="1.5"'
+/** A socket, a half circle open to the left, its back on the right, where its line comes from its box. */
+const SOCKET_ICON = svgIcon(16, 16, `<path d="M10 2A6 6 0 0 1 10 14" ${UML_STROKE}/>`)
+/** An assembly's socket, open to the right, with the ball in it, hollow. */
+const JOINT_ICON = svgIcon(20, 16, `<path d="M10 2A6 6 0 0 0 10 14" ${UML_STROKE}/><circle cx="14" cy="8" r="4.5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>`)
+
+/** The sockets of the interfaces a box requires (#44), beside it in its block's container, the interface's name under each. */
+function sockets(element: DiagramElement, indent: string): string[] {
+  return (element.uml?.required ?? []).flatMap((name, index) => [
+    `${indent}${quote(socketKey(element.id, index))}: ${quote(name)} {`,
+    `${indent}  shape: image`,
+    `${indent}  icon: "${SOCKET_ICON}"`,
+    `${indent}  width: 16`,
+    `${indent}  height: 16`,
+    `${indent}  label.near: outside-bottom-center`,
+    `${indent}  ${DRAWN_ONLY}`,
+    `${indent}}`,
+  ])
+}
+
+/** The ball and socket of an assembly (#44), beside its source in that one's block's container. */
+function joint(key: string, indent: string): string[] {
+  return [`${indent}${quote(key)}: "" {`, `${indent}  shape: image`, `${indent}  icon: "${JOINT_ICON}"`, `${indent}  width: 20`, `${indent}  height: 16`, `${indent}  ${DRAWN_ONLY}`, `${indent}}`]
+}
+
+/** Whether a line is an assembly connector, drawn through its ball and socket. */
+const isAssembly = (relationship: Relationship): relationship is Relationship & { uml: UmlConnection } =>
+  relationship.uml?.metaclass === 'Connector' && relationship.uml.kind === 'assembly'
+
+/**
+ * How a frame is drawn, by its style (#44), before its font colour: a partition solid, as UML
+ * draws a swimlane; an interruptible region dashed and rounded (UML 2.5.1, 15.6.4); any other
+ * dashed, as the canvas draws a plain frame.
+ */
+const FRAME_LOOK: Record<string, string> = { umlPartition: '', umlInterruptibleRegion: 'stroke-dash: 4; border-radius: 12; ', '': 'stroke-dash: 4; ' }
 
 /** The comments that keep a box's UML whole (or a frame's), and that it is a note, indented as its block. */
 function umlComments(element: { uml?: UmlElement; attachedTo?: string; shape?: BoxShape }, asClass: boolean, indent: string): string[] {
@@ -427,8 +481,12 @@ function partsSaid(uml: UmlConnection): Set<string> {
 /** The comment of a line's block that names the constraints on it (#43). */
 const constrainedBy = (relationship: Relationship) => (relationship.constraints !== undefined ? [`  # UML constrained by ${relationship.constraints.join(', ')}`] : [])
 
-/** A UML relationship as a block: its line with its arrowheads, what it is in UML, its labels and style. */
-function umlRelationshipBlock(relationship: Relationship & { uml: UmlConnection }, from: string, to: string): string[] {
+/**
+ * A UML relationship as a block: its line with its arrowheads, what it is in UML, its labels and
+ * style. An assembly (#44) is drawn `through` its ball and socket, two lines drawn only, its label
+ * on the second; its own line is kept, for what it says, but not drawn (`style.opacity: 0`).
+ */
+function umlRelationshipBlock(relationship: Relationship & { uml: UmlConnection }, from: string, to: string, through?: string): string[] {
   const uml = tidyUmlConnection(relationship.uml) ?? relationship.uml
   const heads = { source: arrowhead(uml, 'source'), target: arrowhead(uml, 'target') }
   const own = relationshipLabel(relationship)
@@ -445,15 +503,21 @@ function umlRelationshipBlock(relationship: Relationship & { uml: UmlConnection 
     return parts.length > 0 ? [`  ${side}-arrowhead: ${parts.join(' ')}`] : []
   }
   const dash = relationship.line ? STROKE_DASH[relationship.line] : umlDashed(uml.metaclass) ? UML_DASH : undefined
+  const style = [...(relationship.colour ? [`  style.stroke: "${LINE_COLOUR_HEX[relationship.colour]}"`] : []), ...(dash !== undefined ? [`  style.stroke-dash: ${dash}`] : [])]
+  const halves =
+    through === undefined
+      ? []
+      : [`${from} -- ${through}: {`, `  ${DRAWN_ONLY}`, ...style, '}', `${through} -- ${to}: ${label !== undefined ? `${quote(label)} ` : ''}{`, `  ${DRAWN_ONLY}`, ...style, '}']
   return [
+    ...halves,
     `${from} ${heads.source ? (heads.target ? '<->' : '<-') : heads.target ? '->' : '--'} ${to}: ${label !== undefined ? `${quote(label)} ` : ''}{`,
     `  # UML ${uml.metaclass}${uml.extensionPoint !== undefined ? `, extension point ${uml.extensionPoint}` : ''}`,
     ...(Object.keys(parts).length > 0 ? [`  # UML ${JSON.stringify(parts)}`] : []),
     ...constrainedBy(relationship),
     ...end('source'),
     ...end('target'),
-    ...(relationship.colour ? [`  style.stroke: "${LINE_COLOUR_HEX[relationship.colour]}"`] : []),
-    ...(dash !== undefined ? [`  style.stroke-dash: ${dash}`] : []),
+    ...style,
+    ...(through !== undefined ? ['  style.opacity: 0'] : []),
     '}',
   ]
 }
@@ -490,15 +554,58 @@ function serialize(diagram: Diagram): string {
 
   const members = new Set(boundary?.members)
   const around = new Set(enclosing?.members)
+  // The frames of the view (#44): an activity's partitions and interruptible regions, any group of
+  // a view in a UML notation. D2 draws a container by nesting the keys of what it holds, so each
+  // frame is a block, `frame-<id>`, with its elements and the frames in it, and everything in it
+  // is named by its way down. A frame stands in the boundary when every element it holds is the
+  // boundary's; else at the top, and so do its elements.
+  const frames = diagram.frames ?? []
+  const frameKey = (frame: DiagramFrame) => `frame-${frame.id}`
+  const frameOf = new Map<string, DiagramFrame>()
+  for (const frame of frames) for (const id of frame.members) if (!frameOf.has(id)) frameOf.set(id, frame)
+  const innerFrames = (frame: DiagramFrame | undefined) => frames.filter((f) => (frame === undefined ? f.parent === undefined || !frames.some((o) => o.id === f.parent) : f.parent === frame.id))
+  const held = (frame: DiagramFrame): string[] => [...frame.members.filter((id) => frameOf.get(id) === frame), ...innerFrames(frame).flatMap(held)]
+  const framesInBoundary = new Set(boundary ? frames.filter((frame) => held(frame).every((id) => members.has(id))).map((frame) => frame.id) : [])
+  const topFrame = (frame: DiagramFrame): DiagramFrame => {
+    let at = frame
+    for (let step = 0; at.parent !== undefined && step < frames.length; step++) at = frames.find((f) => f.id === at.parent) ?? at
+    return at
+  }
+  const inBoundary = (frame: DiagramFrame) => framesInBoundary.has(topFrame(frame).id)
+  /** The way down to a frame's block, its key last. */
+  const framePath = (frame: DiagramFrame): string => {
+    const outer = frame.parent === undefined ? undefined : frames.find((f) => f.id === frame.parent)
+    const above = outer ? `${framePath(outer)}.` : inBoundary(frame) ? down(`${quote(boundary!.id)}.`) : ''
+    return `${above}${quote(frameKey(frame))}`
+  }
   // The boundary around (J96) holds the boundary and its own members: D2 nests them, and names
   // what is inside by its way down.
   const down = (id: string) => (enclosing ? `${quote(enclosing.id)}.${id}` : id)
   const path = (id: string) =>
-    members.has(id)
-      ? down(`${quote(boundary!.id)}.${quote(id)}`)
-      : around.has(id) || (enclosing && id === boundary?.id)
-        ? down(quote(id))
-        : quote(id)
+    frameOf.has(id)
+      ? `${framePath(frameOf.get(id)!)}.${quote(id)}`
+      : members.has(id)
+        ? down(`${quote(boundary!.id)}.${quote(id)}`)
+        : around.has(id) || (enclosing && id === boundary?.id)
+          ? down(quote(id))
+          : quote(id)
+  /** The way to a key beside a box, in its block's container: a lollipop, a socket, a ball and socket. */
+  const beside = (id: string, key: string) => {
+    const at = path(id)
+    return `${at.slice(0, at.length - quote(id).length)}${quote(key)}`
+  }
+  // An assembly's ball and socket stands beside its source (#44).
+  const joints = new Map<string, string[]>()
+  const jointOf = new Map<Relationship, string>()
+  for (const relationship of diagram.relationships) {
+    if (!isAssembly(relationship)) continue
+    const keys = joints.get(relationship.from) ?? []
+    const key = jointKey(relationship.from, keys.length)
+    joints.set(relationship.from, [...keys, key])
+    jointOf.set(relationship, key)
+  }
+  /** A box's block, what stands beside it, and the balls and sockets of the assemblies it is the source of. */
+  const boxAndJoints = (element: DiagramElement, indent: string) => [...elementBlock(element, indent), ...(joints.get(element.id) ?? []).flatMap((key) => joint(key, indent))]
   const lines = [
     `# ${diagram.notation && diagram.notation !== 'c4' ? NOTATION_LABEL[diagram.notation] : `C4 ${diagram.level} diagram`}`,
     'vars: {',
@@ -507,6 +614,8 @@ function serialize(diagram: Diagram): string {
     ...(diagram.notation ? [`  notation: ${diagram.notation}`] : []),
     '}',
     'direction: right',
+    // What a communication diagram's lines do not say of its interaction (#44): read back with them.
+    ...(diagram.communication ? [`# ${outlineComment(diagram.communication)}`] : []),
   ]
   if (diagram.title !== undefined) {
     lines.push(
@@ -525,31 +634,59 @@ function serialize(diagram: Diagram): string {
     ...inside,
     `${indent}}`,
   ]
+  const at = new Map(diagram.elements.map((e, index) => [e.id, index]))
+  /** Where a block comes among others: where the first element it holds stands; at the end when it holds none. */
+  const firstOf = (ids: readonly string[]) => Math.min(Infinity, ...ids.map((id) => at.get(id) ?? Infinity))
+  /** Blocks in the order of their first elements. */
+  const ordered = (blocks: { first: number; lines: () => string[] }[]) => [...blocks].sort((a, b) => a.first - b.first).flatMap((one) => one.lines())
+  const frameBlock = (frame: DiagramFrame, indent: string): string[] => [
+    `${indent}${quote(frameKey(frame))}: ${quote(frame.name)} {`,
+    `${indent}  # UML frame${frame.style !== undefined ? ` ${frame.style}` : ''}`,
+    `${indent}  style: {fill: transparent; stroke: "#666666"; ${FRAME_LOOK[frame.style ?? ''] ?? FRAME_LOOK['']}font-color: "#444444"}`,
+    ...ordered([
+      ...diagram.elements.filter((e) => frameOf.get(e.id) === frame).map((e) => ({ first: at.get(e.id)!, lines: () => boxAndJoints(e, `${indent}  `) })),
+      ...innerFrames(frame).map((inner) => ({ first: firstOf(held(inner)), lines: () => frameBlock(inner, `${indent}  `) })),
+    ]),
+    `${indent}}`,
+  ]
+  const framesOf = (inBoundaryBlock: boolean, indent: string) =>
+    innerFrames(undefined)
+      .filter((frame) => inBoundary(frame) === inBoundaryBlock)
+      .map((frame) => ({ first: firstOf(held(frame)), lines: () => frameBlock(frame, indent) }))
   const boundaryBlock = (indent: string) =>
-    block(boundary!, indent, diagram.elements.filter((e) => members.has(e.id)).flatMap((e) => elementBlock(e, `${indent}  `)))
+    block(
+      boundary!,
+      indent,
+      ordered([
+        ...diagram.elements.filter((e) => members.has(e.id) && !frameOf.has(e.id)).map((e) => ({ first: at.get(e.id)!, lines: () => boxAndJoints(e, `${indent}  `) })),
+        ...framesOf(true, `${indent}  `),
+      ]),
+    )
   const outerBlock = () =>
-    block(enclosing!, '', [...diagram.elements.filter((e) => around.has(e.id)).flatMap((e) => elementBlock(e, '  ')), ...boundaryBlock('  ')])
-  const first = diagram.elements.find((e) => members.has(e.id) || around.has(e.id))
+    block(enclosing!, '', [...diagram.elements.filter((e) => around.has(e.id) && !frameOf.has(e.id)).flatMap((e) => boxAndJoints(e, '  ')), ...boundaryBlock('  ')])
   // The members are written together, inside the boundary, where the first of them stands.
-  for (const element of diagram.elements) {
-    if (!members.has(element.id) && !around.has(element.id)) lines.push(...elementBlock(element, ''))
-    else if (element === first) lines.push(...(enclosing ? outerBlock() : boundaryBlock('')))
-  }
-  if (boundary && first === undefined) lines.push(...(enclosing ? outerBlock() : boundaryBlock('')))
+  const inside = diagram.elements.filter((e) => members.has(e.id) || around.has(e.id)).map((e) => e.id)
+  lines.push(
+    ...ordered([
+      ...diagram.elements.filter((e) => !members.has(e.id) && !around.has(e.id) && !frameOf.has(e.id)).map((e) => ({ first: at.get(e.id)!, lines: () => boxAndJoints(e, '') })),
+      ...(boundary ? [{ first: firstOf(inside), lines: () => (enclosing ? outerBlock() : boundaryBlock('')) }] : []),
+      ...framesOf(false, ''),
+    ]),
+  )
   // A note stuck on a box: a dashed line to it, as UML ties a note (#43).
   for (const note of diagram.elements) {
     if (note.shape !== 'stickyNote' || note.attachedTo === undefined) continue
     lines.push(`${path(note.id)} -- ${path(note.attachedTo)}: {`, `  ${DRAWN_ONLY}`, `  style.stroke-dash: ${UML_DASH}`, '}')
   }
-  // A box's lollipops: a plain line to each, beside it.
+  // A box's lollipops and sockets: a plain line to each, beside it; a socket's runs to the box, so it stands left of it.
   for (const element of diagram.elements) {
-    const at = path(element.id)
-    const beside = (key: string) => `${at.slice(0, at.length - quote(element.id).length)}${quote(key)}`
-    for (const [index] of (element.uml?.provided ?? []).entries()) lines.push(`${at} -- ${beside(lollipopKey(element.id, index))}: {`, `  ${DRAWN_ONLY}`, '}')
+    for (const [index] of (element.uml?.provided ?? []).entries()) lines.push(`${path(element.id)} -- ${beside(element.id, lollipopKey(element.id, index))}: {`, `  ${DRAWN_ONLY}`, '}')
+    for (const [index] of (element.uml?.required ?? []).entries()) lines.push(`${beside(element.id, socketKey(element.id, index))} -- ${path(element.id)}: {`, `  ${DRAWN_ONLY}`, '}')
   }
   for (const relationship of diagram.relationships) {
     if (relationship.uml) {
-      lines.push(...umlRelationshipBlock(relationship as Relationship & { uml: UmlConnection }, path(relationship.from), path(relationship.to)))
+      const through = jointOf.get(relationship)
+      lines.push(...umlRelationshipBlock(relationship as Relationship & { uml: UmlConnection }, path(relationship.from), path(relationship.to), through && beside(relationship.from, through)))
       continue
     }
     // A link of a communication diagram (J112, #43): a line each way it carries messages, its
@@ -685,7 +822,10 @@ function parse(text: string): Diagram {
   /** The boundary the boundary stands in (J96): D2 nests them. */
   let enclosing: Boundary | undefined
   /** What the open braces belong to, outermost first. */
-  const open: ('vars' | 'title' | 'boundary' | 'element' | 'edge' | 'drawn')[] = []
+  const open: ('vars' | 'title' | 'boundary' | 'frame' | 'element' | 'edge' | 'drawn')[] = []
+  /** The frames of the view read (#44), and those whose blocks are open, outermost first. */
+  const frames: DiagramFrame[] = []
+  const openFrames: DiagramFrame[] = []
   /** The boundaries whose blocks are open, outermost first. */
   const opened: Boundary[] = []
   let notation: ViewNotation | undefined
@@ -697,6 +837,8 @@ function parse(text: string): Diagram {
   let openClass = false
   /** What the comments of the element whose block is open say of it as a note (#43). */
   let openNote: UmlSaid['note']
+  /** A communication diagram's interaction beyond its lines (#44): the JSON of its comment. */
+  let outline: { json: string; line: number } | undefined
 
   lines.forEach((raw, index) => {
     const line = index + 1
@@ -716,6 +858,12 @@ function parse(text: string): Diagram {
       return
     }
     if (within === 'boundary' && readUmlComment(framesSaid.at(-1)!, content, line)) return
+    // A communication diagram's interaction beyond its lines (#44), in a comment at the top.
+    const outlined = within === undefined && content.startsWith('#') ? outlineOfComment(content.slice(1)) : undefined
+    if (outlined !== undefined) {
+      outline = { json: outlined, line }
+      return
+    }
     if (content === '' || content.startsWith('#')) return
 
     if (content === '}') {
@@ -726,6 +874,7 @@ function parse(text: string): Diagram {
         if (said.metaclass !== undefined) opened.at(-1)!.uml = umlOfSaid(said, undefined, line)
         opened.pop()
       }
+      if (closed === 'frame') openFrames.pop()
       // A class's features as the model keeps them.
       const element = elements.at(-1)
       if (closed === 'element' && element?.uml) element.uml = tidyUmlElement(element.uml)!
@@ -779,7 +928,7 @@ function parse(text: string): Diagram {
       table.columns = [...(table.columns ?? []), { name: name.value, ...(type.value !== '' && { type: type.value }), ...(key !== undefined && { key }) }]
       return
     }
-    if (within === 'title' || within === 'element' || (within === 'boundary' && STYLE_LINE.test(content))) {
+    if (within === 'title' || within === 'element' || ((within === 'boundary' || within === 'frame') && STYLE_LINE.test(content))) {
       if (!STYLE_LINE.test(content)) throw new DiagramFormatError(`Unsupported line: ${content}`, line)
       // The shape of the element whose block this is, when it is one of ours.
       const shape = within === 'element' ? OUR_SHAPE.get(/^shape\s*:\s*([\w-]+)/.exec(content)?.[1] ?? '') : undefined
@@ -816,9 +965,9 @@ function parse(text: string): Diagram {
       let colour: LineColour | undefined
       let lineStyle: LineStyle | undefined
       const end = (keys: string[]) => {
-        // Inside the boundary around (J96): one step further down.
-        if (enclosing && keys.length > 1 && keys[0] === enclosing.id) keys = keys.slice(1)
-        if (keys.length === 2 && boundary && keys[0] === boundary.id) return parseId(keys[1]!, line)
+        // Inside the boundary around (J96), the boundary, frames (#44): one step further down each.
+        const container = (key: string) => key === enclosing?.id || key === boundary?.id || frames.some((frame) => `frame-${frame.id}` === key)
+        while (keys.length > 1 && container(keys[0]!)) keys = keys.slice(1)
         if (keys.length !== 1) throw new DiagramFormatError(`Unknown path: ${keys.join('.')}`, line)
         return parseId(keys[0]!, line)
       }
@@ -860,6 +1009,21 @@ function parse(text: string): Diagram {
 
     // A box: an element, or the boundary when it holds elements or is dashed.
     if (path.keys.length !== 1 || !rest.startsWith(':')) throw new DiagramFormatError(`Unsupported line: ${content}`, line)
+    // A frame of the view (#44): its first line says so, and its style.
+    const frameSaid = /^#\s*UML frame(?:\s+(\S+))?$/.exec(lines[index + 1]?.trim() ?? '')
+    if (frameSaid && path.keys[0]!.startsWith('frame-') && (within === undefined || within === 'boundary' || within === 'frame')) {
+      const read = readString(rest.slice(1).trimStart(), line)
+      if (read.rest.trim() !== '{') throw new DiagramFormatError(`Expected { after ${path.keys[0]}`, line)
+      const style = frameSaid[1]
+      if (style !== undefined && !isGroupStyle(style)) throw new DiagramFormatError(`Unknown style of a frame: ${style}`, line)
+      const id = path.keys[0]!.slice('frame-'.length)
+      if (id === '' || frames.some((frame) => frame.id === id)) throw new DiagramFormatError(`Not the id of a frame: ${JSON.stringify(id)}`, line)
+      const frame: DiagramFrame = { id, name: read.value, ...(style !== undefined && { style }), ...(openFrames.length > 0 && { parent: openFrames.at(-1)!.id }), members: [] }
+      frames.push(frame)
+      openFrames.push(frame)
+      open.push('frame')
+      return
+    }
     const id = parseId(path.keys[0]!, line)
     const read = readString(rest.slice(1).trimStart(), line)
     if (read.rest.trim() !== '{') throw new DiagramFormatError(`Expected { after ${id}`, line)
@@ -882,13 +1046,15 @@ function parse(text: string): Diagram {
       open.push('boundary')
       return
     }
-    if (within !== undefined && within !== 'boundary') throw new DiagramFormatError(`Unsupported line: ${content}`, line)
+    if (within !== undefined && within !== 'boundary' && within !== 'frame') throw new DiagramFormatError(`Unsupported line: ${content}`, line)
     // What its comments say of it in UML (issue #42), which its label and fields draw.
     const said = umlCommentsOf(lines, index)
     openNote = said.note
     openClass = isClassBlock(lines, index)
     elements.push(openClass ? parseClass(id, label, line, said) : parseUmlElement(id, label, line, said))
-    if (within === 'boundary') opened.at(-1)!.members.push(id)
+    // A member of the boundary whose block it is in, through any frames (#44), and of the frame it stands in.
+    if (open.includes('boundary')) opened.at(-1)!.members.push(id)
+    if (within === 'frame') openFrames.at(-1)!.members.push(id)
     open.push('element')
   })
 
@@ -902,9 +1068,27 @@ function parse(text: string): Diagram {
     ...(boundary && { boundary }),
     ...(enclosing && { enclosing }),
     ...(notation && { notation }),
+    // The frames of the view (#44), outer frames first.
+    ...(frames.length > 0 && { frames: [...frames].sort((a, b) => frameDepth(frames, a) - frameDepth(frames, b)) }),
+    // A communication diagram (#44): its comment and its lines are its interaction, by the ids of its boxes.
+    ...(outline && {
+      interaction: interactionOfOutline(
+        outline.json,
+        relationships.map((r) => ({ from: r.from, to: r.to, rows: relationshipLabel(r)?.split('\n') ?? [] })),
+        new Set(elements.map((e) => e.id)),
+        outline.line,
+      ),
+    }),
   }
   validateDiagram(diagram)
   return diagram
+}
+
+/** How many frames a frame stands in. */
+function frameDepth(frames: readonly DiagramFrame[], frame: DiagramFrame): number {
+  let depth = 0
+  for (let at = frame.parent; at !== undefined && depth < frames.length; at = frames.find((f) => f.id === at)?.parent) depth++
+  return depth
 }
 
 /** Whether the block opened on line `index` is drawn only for the eye: it says so itself, not in a block inside it. */
@@ -1073,6 +1257,8 @@ function readEdgeLine(edge: EdgeRead, content: string, line: number): void {
   const dash = /^style\.stroke-dash\s*:\s*(\d+(?:\.\d+)?)$/.exec(content)
   if (stroke) edge.colour = nearestLineColour(stroke[1]!)
   else if (dash) edge.dash = Number(dash[1])
+  // An assembly's own line is not drawn (#44): what it is, it says all the same.
+  else if (/^style\.opacity\s*:\s*0$/.test(content)) return
   else throw new DiagramFormatError(`Unsupported line: ${content}`, line)
 }
 

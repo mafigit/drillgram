@@ -4,6 +4,7 @@ import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { interactionProblem } from '../uml/interaction'
 import type { Interaction } from '../uml/interaction'
 import type { UmlProfile } from '../uml/profile'
+import type { CommunicationOutline } from '../uml/communicationText'
 
 /**
  * The shape of an object. `box` is the plain shape of the Basic library; `person` to `component`
@@ -431,6 +432,13 @@ export interface Diagram {
   notation?: ViewNotation
   /** A sequence diagram's interaction (J107): its lifelines and messages by the ids of the elements. */
   interaction?: Interaction
+  /**
+   * A communication diagram's interaction beyond what its lines say (#44): its lifelines in order,
+   * each message by its number with its kind and operation, the fragments around them
+   * (`uml/communicationText.ts`). Written by D2 and Mermaid in a comment; read back, they give the
+   * diagram its `interaction`. Absent on any other diagram.
+   */
+  communication?: CommunicationOutline
   /**
    * An interaction overview's inline interactions (J116, #42): by the id of each such node, a line
    * per message of the interaction it names, as its frame shows them (`inlineMessageLines`). Only

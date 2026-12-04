@@ -209,7 +209,9 @@ Project started 2026-11-03.
   card into a frame it is not in (`groupFramesStayClear` in `@drillgram/model`, used by
   `landingPlace`, `onNodeDragStop` and `resizeCardTo`); a card that stood in a frame before may
   stay. The SVG and PNG export draw the frames (`groups` of the `Scene`) and "Group" in the
-  key. Open: the Mermaid and D2 export leave the frames out.
+  key. The Mermaid export of an activity writes them as subgraphs; D2 draws the frames of a view
+  in a UML notation as containers and reads them back as frames (#44, 2026-12-04); a C4 view's
+  frames are left out of both.
 - Frames as a cloud draws them (J77): a group can have a style (`ViewGroup.style`, one of
   `GROUP_STYLES` in `@drillgram/model`): AWS's VPC, subnets, region, zone and the like, Google
   Cloud's project, region, zone, VPC network and subnet, Azure's subscription, resource group,
@@ -413,6 +415,14 @@ Project started 2026-11-03.
   other constraint of the class reads; one that takes the name of a feature is a hint on its note.
   `check_constraints` says what a postcondition `determines`, an initial value's outcome, and the
   `conflicts`.
+- OCL constraints, #44 (2026-12-04): after each call the invariants are checked again on the state
+  it left, where they read what the call changed, and their hint says after which call. A
+  postcondition that sets an association end (`owner = to`, `accounts = accounts@pre->including(a)`)
+  is carried to the next call; an argument of a class's type names an object; the objects at the
+  other end of a link the call changes do not know that end after it. A `ref` is walked into on the
+  same state, its calls saying through which ref (`via`). A `def` on a stereotype is read by the
+  stereotype's constraints on each box it is applied to. An object with no link at an end of its
+  class has that end null or empty.
 - UML communication diagram (J112, 2026-12-02; UML 7/15, issue #32): an interaction is the
   workspace's (`Workspace.interactions`), and a view names it; "New communication diagram" beside
   a sequence diagram draws the same interaction again: its lifelines are cards, placed as any,
@@ -420,7 +430,10 @@ Project started 2026-11-03.
   messages numbered by nesting (1, 1.1, 1.2), each with an arrow towards its receiver as the
   cards stand. A message added, changed or deleted in either view is in both. A workspace saved
   before loads with the interaction moved off its view. PlantUML writes boxes and numbered links;
-  D2 and a Mermaid flowchart a line each way a link carries messages, labelled with them (#43).
+  D2 and a Mermaid flowchart a line each way a link carries messages, labelled with them (#43),
+  and in a comment neither draws what the lines cannot say (kinds, operations, order, fragments):
+  imported, either is the interaction again, a communication diagram of its own or into the one
+  that is open (#44, 2026-12-04).
   Agents: `create_view` with an `interaction_id`; `read_diagram` gives each message's
   `nested_number`. Another tool's sequence diagram (Mermaid's, or XMI of an interaction alone)
   imported on a view that is no sequence diagram is a sequence diagram of its own, named after
@@ -602,7 +615,8 @@ Project started 2026-11-03.
   (`canvas/fit.ts`, J21). It shows the frames around cards and the labels of the lines whole
   too, which can reach past the cards (J13, J79). A list in the top right corner (a flow's steps,
   an interaction's messages) is measured before an opened diagram is checked for a card out of
-  sight (`cameraView` in `DiagramEditor.vue`), and when it grows over a card that was in sight the
+  sight (`cameraView` in `DiagramEditor.vue`, unset on a reload onto such a diagram until then, so
+  that a reload gives the camera opening it from another diagram gives, #44), and when it grows over a card that was in sight the
   diagram is fitted beside it. A UML sequence diagram, which grows downwards, is fitted at the top
   of the canvas, not in the middle (J107 on a tablet, issue #43).
 - C4 as on c4model.com (J20): every diagram has a title and a key; elements carry a description,

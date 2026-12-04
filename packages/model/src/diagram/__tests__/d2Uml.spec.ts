@@ -15,12 +15,12 @@ import { ACCOUNTS, CHECKOUT, MACHINE, ORDERS, OVERVIEW, PLATFORM, RULES, SALES, 
 const D2_SHAPES = new Set(['cylinder', 'queue', 'document', 'hexagon', 'diamond', 'circle', 'stadium', 'parallelogram', 'cloud', 'page', 'folder', 'step', 'callout', 'storedData', 'text', 'table', 'stickyNote'])
 
 /**
- * A diagram as D2 keeps it: one frame only, the boundary (no box `inside` another, no region, no
- * frames of the view), no shape D2 has not. Where a note or a port is stuck, and the constraints
- * on a line, it keeps (#43).
+ * A diagram as D2 keeps it: the boundary and the frames of the view (#44), no box `inside` another,
+ * no region, no shape D2 has not. Where a note or a port is stuck, and the constraints on a line,
+ * it keeps (#43).
  */
 function asKept(diagram: Diagram): Diagram {
-  const { frames: _frames, profiles: _profiles, ...rest } = diagram
+  const { profiles: _profiles, ...rest } = diagram
   return {
     ...rest,
     elements: diagram.elements.map(({ inside: _inside, region: _region, shape, ...element }): DiagramElement => ({
@@ -66,10 +66,12 @@ describe('what D2 draws of UML', () => {
   })
 
   it("writes an activity's guard in brackets, and a flow that interrupts with a lightning over its label (#43)", () => {
-    const text = d2Format.serialize(SHIPPING)
+    // Without its frames, whose blocks D2 names its nodes through (#44).
+    const { frames: _frames, ...plain } = SHIPPING
+    const text = d2Format.serialize(plain)
     expect(text).toContain('"Paid" -> "Ship": "[paid]" {\n  # UML ControlFlow\n  # UML {"guard":"paid"}\n  target-arrowhead: {shape: arrow}\n}\n')
     expect(text).toContain('"Take" -> "End": "⚡\\ncancel" {\n  # UML ControlFlow\n  # UML {"interrupting":true}\n  target-arrowhead: {shape: arrow}\n}\n')
-    expect(roundTrip(SHIPPING).relationships.find((r) => r.from === 'Take' && r.to === 'End')).toEqual({ from: 'Take', to: 'End', label: 'cancel', uml: { metaclass: 'ControlFlow', interrupting: true } })
+    expect(roundTrip(plain).relationships.find((r) => r.from === 'Take' && r.to === 'End')).toEqual({ from: 'Take', to: 'End', label: 'cancel', uml: { metaclass: 'ControlFlow', interrupting: true } })
     expect(text).toContain('"Ship" -> "Parcel": "parcel" {\n  # UML ObjectFlow\n  target-arrowhead: {shape: arrow}\n  style.stroke-dash: 5\n}\n')
   })
 
@@ -80,7 +82,8 @@ describe('what D2 draws of UML', () => {
     expect(text).toContain('"bill": "bill" {\n  # UML Port\n  # UML port of Billing\n  style:')
     expect(text).toContain('"Billing": "«component»\\nBilling" {\n  shape: class\n  # UML {"required":["IOrders"]}\n  style:')
     expect(text).toContain('"Orders"."web" -> "Orders"."engine": "«delegate»" {\n  # UML Connector\n  # UML {"kind":"delegation"}\n  target-arrowhead: {shape: arrow}\n}\n')
-    expect(text).toContain('"Orders"."engine" -- "Orders"."store": "stores" {\n  # UML Connector\n  # UML {"kind":"assembly"}\n}\n')
+    // An assembly's own line is kept but not drawn: it is drawn through its ball and socket (#44).
+    expect(text).toContain('"Orders"."engine" -- "Orders"."store": "stores" {\n  # UML Connector\n  # UML {"kind":"assembly"}\n  style.opacity: 0\n}\n')
   })
 
   it("writes an object's classifier and slots, a node in 3D, and a deployment's lines dashed with their keyword", () => {
@@ -99,8 +102,74 @@ describe('what D2 draws of UML', () => {
     // A port that provides it keeps it in its comment, which is what is read back.
     expect(text).toContain('# UML {"type":"Http","provided":["IOrders"]}')
     expect(roundTrip(ORDERS)).toEqual(ORDERS)
-    // Required, there is no half circle in D2: it is kept in the comment, not drawn.
-    expect(text).not.toContain('Billing-requires')
+  })
+
+  it('draws an interface a box requires as a socket beside it, drawn only: a half circle, its name under it (#44)', () => {
+    const text = d2Format.serialize(ORDERS)
+    // D2 has no half circle of its own: an image of one, in the file, opening away from the box.
+    const socket = /\n"Billing-requires-1": "IOrders" \{\n {2}shape: image\n {2}icon: "data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)"\n {2}width: 16\n {2}height: 16\n {2}label\.near: outside-bottom-center\n {2}# UML drawn only\n\}\n/.exec(text)
+    expect(socket).not.toBeNull()
+    expect(atob(socket![1]!)).toContain('<path d="M10 2A6 6 0 0 1 10 14"')
+    // The socket stands left of its box, as the canvas draws it: D2 lays a line out from left to right.
+    expect(text).toContain('"Billing-requires-1" -- "Billing": {\n  # UML drawn only\n}\n')
+    // The comment keeps it, which is what is read back.
+    expect(text).toContain('# UML {"required":["IOrders"]}')
+    expect(roundTrip(ORDERS)).toEqual(ORDERS)
+  })
+
+  it('draws an assembly as a ball in a socket in the middle of its line, its own line kept but not drawn (#44)', () => {
+    const text = d2Format.serialize(ORDERS)
+    const joint = /\n {2}"engine-assembly-1": "" \{\n {4}shape: image\n {4}icon: "data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)"\n {4}width: 20\n {4}height: 16\n {4}# UML drawn only\n {2}\}\n/.exec(text)
+    expect(joint).not.toBeNull()
+    // The socket the source's, which requires, open towards the ball, the target's, which provides.
+    expect(atob(joint![1]!)).toContain('<path d="M10 2A6 6 0 0 0 10 14"')
+    expect(atob(joint![1]!)).toContain('<circle cx="14" cy="8" r="4.5"')
+    expect(text).toContain('"Orders"."engine" -- "Orders"."engine-assembly-1": {\n  # UML drawn only\n}\n')
+    expect(text).toContain('"Orders"."engine-assembly-1" -- "Orders"."store": "stores" {\n  # UML drawn only\n}\n')
+    expect(text).toContain('"Orders"."engine" -- "Orders"."store": "stores" {\n  # UML Connector\n  # UML {"kind":"assembly"}\n  style.opacity: 0\n}\n')
+    expect(roundTrip(ORDERS)).toEqual(ORDERS)
+  })
+
+  it("draws an activity's partitions and interruptible regions as containers around their nodes, and reads them back (#44)", () => {
+    const text = d2Format.serialize(SHIPPING)
+    expect(text).toContain('\n"frame-sales": "Sales" {\n  # UML frame umlPartition\n  style: {fill: transparent; stroke: "#666666"; font-color: "#444444"}\n')
+    // A region inside a partition, dashed and rounded as UML draws one.
+    expect(text).toContain('\n  "frame-cancel": "Cancel" {\n    # UML frame umlInterruptibleRegion\n    style: {fill: transparent; stroke: "#666666"; stroke-dash: 4; border-radius: 12; font-color: "#444444"}\n    "Take": "Take order" {\n')
+    expect(text).toContain('"Begin" -> "frame-sales"."frame-cancel"."Take": {\n')
+    expect(text).toContain('"frame-sales"."frame-cancel"."Take" -> "frame-sales"."Paid": {\n')
+    expect(roundTrip(SHIPPING)).toEqual(SHIPPING)
+  })
+
+  it('reads back any frames of a view, one inside another, plain or styled, in a boundary or not (#44)', () => {
+    const ids = ['A', 'B', 'C', 'D', 'E']
+    const frame = fc.record({ style: fc.constantFrom(undefined, 'umlPartition', 'umlInterruptibleRegion', 'awsVpc' as const), parent: fc.option(fc.nat(3), { nil: undefined }), name: fc.constantFrom('Lane', 'Zone 1', 'Ä "q"') })
+    fc.assert(
+      fc.property(fc.array(frame, { minLength: 1, maxLength: 4 }), fc.array(fc.option(fc.nat(3), { nil: undefined }), { minLength: 5, maxLength: 5 }), fc.boolean(), (given, homes, bounded) => {
+        // Each frame stands in one before it, outer frames first; each element in one frame at most.
+        const frames = given.map((f, at) => ({
+          id: `g${at + 1}`,
+          name: f.name,
+          ...(f.style !== undefined && { style: f.style }),
+          ...(f.parent !== undefined && f.parent < at && { parent: `g${f.parent + 1}` }),
+          members: ids.filter((_, i) => homes[i] === at),
+        }))
+        const diagram: Diagram = {
+          level: bounded ? 'container' : 'context',
+          elements: ids.map((id) => ({ id, kind: 'box' as const, name: id, uml: { metaclass: 'Action' as const } })),
+          relationships: [{ from: 'A', to: 'E', uml: { metaclass: 'ControlFlow' } }],
+          frames,
+          ...(bounded && { boundary: { id: 'Act', kind: 'container' as const, name: 'Act', members: ids } }),
+        }
+        const read = roundTrip(diagram)
+        // Written where their first element stands, the frames come back in another order, outer frames first still.
+        expect([...(read.frames ?? [])].sort((a, b) => a.id.localeCompare(b.id))).toEqual(frames)
+        read.frames!.forEach((f, at) => expect(f.parent === undefined || read.frames!.slice(0, at).some((outer) => outer.id === f.parent)).toBe(true))
+        expect([...read.elements].sort((a, b) => a.id.localeCompare(b.id))).toEqual(diagram.elements)
+        expect(read.relationships).toEqual(diagram.relationships)
+        expect(read.boundary?.members.slice().sort()).toEqual(diagram.boundary?.members)
+        expect(d2Format.serialize(read)).toBe(d2Format.serialize(diagram))
+      }),
+    )
   })
 
   it('writes a private import as «access», and a constraint in braces', () => {

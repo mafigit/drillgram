@@ -7,10 +7,11 @@ import type { OclClause, OclContext, OclExpression, OclVariable } from './ocl'
 import { OclCollection, OclInvalid, OclTuple, evaluateOcl, isOclObject, oclTruth, printOcl } from './oclEvaluate'
 import type { OclObject, OclValue, OclWorld } from './oclEvaluate'
 import { layered } from './oclLayers'
-import type { ObjectState, OclDefinition, OclLayered, OclState } from './oclLayers'
+import type { ObjectState, OclDefinition, OclLayered, OclReads, OclState } from './oclLayers'
 import { generalNames, literalValue } from './oclModel'
+import type { InstanceEnd } from './oclModel'
 import { generalizationChain } from './instanceSpecifications'
-import type { ConstraintContext, ConstraintResult } from './oclCheck'
+import type { ConstraintCall, ConstraintContext, ConstraintResult } from './oclCheck'
 import type { DeclaredContext } from './oclDefinitions'
 
 // The constraints that run where a sequence diagram's messages reach an object of an object
@@ -23,17 +24,25 @@ import type { DeclaredContext } from './oclDefinitions'
 // - A precondition is evaluated on the state before the call, with the message's arguments as the
 //   parameters; a postcondition on the state after it, the reply's value as `result`, `@pre` the
 //   state before; a body on the state before, against the reply.
-// - The state after a call: only its receiver changes. Its attributes are what the postconditions of
-//   the operation called determine; every other of its properties (an attribute none determines, a
-//   link) is not known, and says why. A postcondition determines the attribute `a` where it, or a
-//   part of it joined by a top-level `and`, is `a = e` or `self.a = e`, with `a` an attribute of the
-//   receiver's class (or a class it specializes) or a slot of it, written without `@pre`, and `e`
-//   gives a value that is no object (Integer, Real, String, Boolean, null, an enumeration's literal,
-//   a collection or tuple of those) from the state before the call (`@pre`), the parameters and
-//   `result` alone: one that reads the state after the call determines nothing. The first part that
-//   determines an attribute does, in the order of the constraints and their clauses; a later one is
-//   checked against it. Nothing else counts: an equation the other way round (`e = a`), one under
-//   `or`, `implies`, `not`, `if` or `let`, an inequality.
+// - The state after a call: the receiver changes. Its attributes and the ends of its links are what
+//   the postconditions of the operation called determine; every other of its properties (an
+//   attribute none determines, an end none determines) is not known, and says why. A postcondition
+//   determines the property `a` where it, or a part of it joined by a top-level `and`, is `a = e` or
+//   `self.a = e`, written without `@pre`, from the state before the call (`@pre`), the parameters
+//   and `result` alone (one that reads the state after the call determines nothing), with
+//   - `a` an attribute of the receiver's class (or a class it specializes) or a slot of it, and `e`
+//     a value that is no object (Integer, Real, String, Boolean, null, an enumeration's literal, a
+//     collection or tuple of those); or
+//   - `a` an end of an association of that class (#44), and `e` an object of the object diagrams or
+//     null for an end of one (`owner = to`), a collection of such objects for an end of many
+//     (`accounts = accounts@pre->including(a)`).
+//   The first part that determines a property does, in the order of the constraints and their
+//   clauses; a later one is checked against it. Nothing else counts: an equation the other way round
+//   (`e = a`), one under `or`, `implies`, `not`, `if` or `let`, an inequality, `accounts->includes(a)`
+//   (it says a is among them, not what else is). The objects whose links to the receiver an end it
+//   determines adds or takes away do not know their end of that association after the call (which
+//   of their links remain is not said); the rest of them is as it was. An argument or a reply of a
+//   class's type names an object of the object diagrams (`transfer(bob)`).
 // - A postcondition holds only where the preconditions held (UML 2.5.1, 9.6.3): after a call whose
 //   precondition does not hold, or cannot be decided, nothing of the receiver is known.
 // - A query (an operation that says isQuery, or one with a body) changes nothing.
@@ -42,9 +51,15 @@ import type { DeclaredContext } from './oclDefinitions'
 // - A combined fragment: each operand starts from the state before it (a loop its first run); after
 //   it, nothing is known of an object a call in it changes (which operand runs, whether, how often:
 //   the model does not say). An operand of `par` knows nothing of an object a call in another
-//   operand changes; `critical` runs as written. After an interaction use, nothing is known of an
-//   object the interaction it refers to changes (of the objects of its lifelines, where it names
-//   none of the workspace).
+//   operand changes; `critical` runs as written. An interaction use (`ref`) is walked into in place
+//   (#44): the calls of the interaction it refers to run on the state the calls before it left, and
+//   say through which ref they ran (`via`). One that refers back to an interaction it is in is not
+//   walked into again, and one that names no interaction of the workspace cannot be: after it,
+//   nothing is known of an object the interaction changes (of the objects of its lifelines).
+// - After a call that changed an object, every invariant of the objects' classes is checked again on
+//   the state it left (#44), where it reads an object the call changed (another's invariant may read
+//   it by a link or allInstances): an invariant must hold whenever no operation runs (OCL 2.4,
+//   7.3.3). What reads none of them says what it said before.
 //
 // An initial value (`context Account::balance : Integer init: 0`) is checked where a create message
 // creates an object of its class (or one that specializes it): what it gives against the slot the
@@ -83,8 +98,11 @@ function splitTopLevel(text: string, separator: string): string[] {
   return parts
 }
 
+/** A value as a message writes it, read as its type: a literal, or (#44) the object of a class's type of that name. */
+type ReadValue = (text: string, type: string | undefined) => OclValue
+
 /** The arguments of a call as UML writes a message (`withdraw(30)`, `withdraw(amount = 30)`), bound to the parameters; `-` or none says nothing. */
-function argumentsOf(message: Message, parameters: readonly OclVariable[]): Record<string, OclValue> {
+function argumentsOf(message: Message, parameters: readonly OclVariable[], read: ReadValue): Record<string, OclValue> {
   const inside = /\((.*)\)\s*$/s.exec(message.text)?.[1]
   const said = inside === undefined || inside.trim() === '' ? [] : splitTopLevel(inside, ',').map((part) => part.trim())
   const named = new Map<string, string>()
@@ -97,19 +115,19 @@ function argumentsOf(message: Message, parameters: readonly OclVariable[]): Reco
   return Object.fromEntries(
     parameters.map((parameter, at) => {
       const value = named.get(parameter.name) ?? positional[at]
-      return [parameter.name, value === undefined || value === '-' || value === '' ? new OclInvalid(`the call does not say ${parameter.name}`) : literalValue(value, parameter.type)]
+      return [parameter.name, value === undefined || value === '-' || value === '' ? new OclInvalid(`the call does not say ${parameter.name}`) : read(value, parameter.type)]
     }),
   )
 }
 
 /** What a reply says its call returns: after its colon (`withdraw: 70`, UML's reply message), or the reply alone when it is a literal (`70`). */
-function replyValue(reply: Message | undefined, returnType: string | undefined): OclValue {
+function replyValue(reply: Message | undefined, returnType: string | undefined, read: ReadValue): OclValue {
   const missing = new OclInvalid('the call has no reply that says its result')
   if (!reply) return missing
   const parts = splitTopLevel(reply.text, ':')
   const said = parts.length > 1 ? parts.at(-1)!.trim() : reply.text.trim()
   if (parts.length === 1 && !/^([+-]?\d+(\.\d+)?|'.*'|".*"|true|false|null)$/s.test(said)) return missing
-  return said === '' ? missing : literalValue(said, returnType)
+  return said === '' ? missing : read(said, returnType)
 }
 
 /** The parameters of an operation: as its context declares them, else as the class has them. */
@@ -138,7 +156,7 @@ function equation(part: OclExpression): { name: string; value: OclExpression } |
   return undefined
 }
 
-/** Whether a value holds an object anywhere: links after a call are not carried. */
+/** Whether a value holds an object anywhere: an attribute's value after a call is none. */
 const holdsObject = (value: OclValue): boolean =>
   isOclObject(value) || (value instanceof OclCollection && value.items.some(holdsObject)) || (value instanceof OclTuple && Object.values(value.parts).some(holdsObject))
 
@@ -175,7 +193,19 @@ export interface CallChecks {
 /** The objects of the object diagrams, their world and their attributes (oclModel.ts `instanceWorld`). */
 export interface Instances extends OclLayered {
   attributes: ReadonlyMap<string, ReadonlySet<string>>
+  /** Of each object, the ends of its class's associations (#44). */
+  ends: ReadonlyMap<string, ReadonlyMap<string, InstanceEnd>>
 }
+
+/** An invariant of a class, checked again after each call (#44). */
+interface InvariantSpec {
+  constraint: string
+  context: ConstraintContext
+  clauses: OclClause[]
+}
+
+/** Where a call stands: in which interaction, through which interaction uses. */
+type Via = NonNullable<ConstraintCall['via']>
 
 const FRAGMENT_REASONS: Record<Exclude<InteractionOperator, 'ref' | 'critical'>, string> = {
   alt: 'the model does not say which of its operands runs',
@@ -184,6 +214,7 @@ const FRAGMENT_REASONS: Record<Exclude<InteractionOperator, 'ref' | 'critical'>,
   loop: 'the model does not say how often it runs',
   par: 'the model does not say in which order its operands run',
 }
+
 
 /** What runs at the messages of every sequence diagram of the workspace, and what of it is not checked. */
 export function callChecks(ws: Workspace, declarations: readonly DeclaredContext[], instances: Instances, definitions: readonly OclDefinition[]): CallChecks {
@@ -197,6 +228,7 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
 
   const operations = new Map<string, OperationSpec[]>()
   const inits: InitSpec[] = []
+  const invariants: InvariantSpec[] = []
   for (const { constraint, context, declared } of declarations) {
     const clauses = declared.clauses.filter((clause): clause is CallClause => clause.kind === 'pre' || clause.kind === 'post' || clause.kind === 'body')
     if (clauses.length > 0) {
@@ -215,8 +247,10 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
       if (!declared.property || context.level !== 'instances') notChecked(constraint.id, `an initial value needs its attribute, context ${context.level === 'instances' ? context.name : 'Class'}::attribute : Type`)
       else inits.push({ constraint: constraint.id, context, property: declared.property.name, clauses: initial, created: false })
     }
+    const held = declared.clauses.filter((clause) => clause.kind === 'inv')
+    if (held.length > 0 && context.level === 'instances') invariants.push({ constraint: constraint.id, context, clauses: held })
   }
-  if (operations.size === 0 && inits.length === 0) return checks
+  if (operations.size === 0 && inits.length === 0 && invariants.length === 0) return checks
 
   /** Whether a lifeline of a box (a class, not an object) is of a context: it or one that specializes it. */
   const classOf = (box: ModelObject | undefined, context: ConstraintContext) => box !== undefined && isClassifier(box.uml?.metaclass) && generalNames(model, box.id).has(context.name)
@@ -250,20 +284,98 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
     if (referred && !seen.has(fragment.interaction!)) return changedIn(referred.fragments, referred, new Set([...seen, fragment.interaction!]))
     return new Set(coveredLifelines(interaction, fragment).filter((id) => instances.objects.has(id)))
   }
+  /**
+   * The objects that are, or may be, at the other end of an end of an object (#44): their end of
+   * that association, not known from here on, and why; the rest of them as it was.
+   */
+  const loosen = (next: Map<string, ObjectState>, id: string, end: InstanceEnd, which: (other: string) => boolean, reason: (other: string) => string) => {
+    for (const [other, theirs] of instances.ends) {
+      if (other === id || theirs.get(end.opposite)?.association !== end.association || !which(other)) continue
+      const prior = next.get(other)
+      const known = new Map(prior?.known ?? [])
+      known.delete(end.opposite)
+      const why = reason(other)
+      next.set(other, { known, unknown: (property) => (property === end.opposite ? why : prior?.unknown(property)) })
+    }
+  }
+  /** Nothing known of these objects, and why; nor of the other end of their links. */
   const forget = (state: OclState, ids: Iterable<string>, unknown: (name: string) => string): OclState => {
     const next = new Map(state)
-    for (const id of ids) next.set(id, { known: new Map(), unknown })
+    const all = new Set(ids)
+    for (const id of all) next.set(id, { known: new Map(), unknown })
+    for (const id of all) for (const end of instances.ends.get(id)?.values() ?? []) loosen(next, id, end, (other) => !all.has(other), () => unknown(end.opposite))
     return next
   }
 
-  for (const [interactionId, interaction] of Object.entries(ws.interactions ?? {})) {
+  /** The classes whose objects a message names (#44): the classifiers of the workspace but the types of values. */
+  const valueTypes = new Set(['Enumeration', 'DataType', 'PrimitiveType'])
+  const classes = new Set(model.objects.filter((o) => isClassifier(o.uml?.metaclass) && !valueTypes.has(o.uml!.metaclass)).map((o) => o.name))
+  /** A value as a message writes it: of a class's type, the object of that name in this world. */
+  const readIn = (world: OclLayered): ReadValue => (text, type) => {
+    if (type === undefined || !classes.has(type)) return literalValue(text, type)
+    const said = text.trim()
+    if (said === 'null') return null
+    const box = model.objects.find((o) => o.name === said && world.objects.get(o.id)?.isKindOf(type) === true)
+    return box ? world.objects.get(box.id)! : new OclInvalid(`${said} is no object of ${type} in the object diagrams`)
+  }
+  const nameOf = (id: string) => model.objects.find((o) => o.id === id)?.name ?? id
+  /** A value as a postcondition determined it: an object by its name. */
+  const shown = (value: OclValue): string => {
+    if (isOclObject(value)) return nameOf(value.id)
+    if (value instanceof OclCollection) return `${value.kind}{${value.items.map(shown).join(', ')}}`
+    return printOcl(value)
+  }
+  const anObject = (value: OclValue) => isOclObject(value) && instances.objects.has(value.id)
+  /** Whether a value is one an end can have: an object of the object diagrams or null for an end of one, a collection of them for one of many. */
+  const fits = (value: OclValue, end: InstanceEnd) => (end.many ? value instanceof OclCollection && value.items.every(anObject) : value === null || anObject(value))
+  /** The objects an end's value reaches; nothing where that is not known. */
+  const reached = (value: OclValue | undefined): Set<string> | undefined => {
+    if (value === null || value === undefined) return new Set()
+    if (isOclObject(value)) return new Set([value.id])
+    if (value instanceof OclCollection && value.items.every(isOclObject)) return new Set(value.items.map((item) => (item as OclObject).id))
+    return undefined
+  }
+
+  const run = (interactionId: string, interaction: Interaction, start: OclState, stack: readonly string[], via: Via): OclState => {
     const messages = interactionMessages(interaction)
     const replyOf = (message: Message) => {
       if (message.kind !== 'sync') return undefined
       const at = messages.indexOf(message)
       return messages.slice(at + 1).find((later) => later.kind === 'reply' && later.from === message.to && later.to === message.from)
     }
-    const where = (message: Message) => ({ call: { interaction: interactionId, message: message.id, text: message.text } })
+    const where = (message: Message) => ({ call: { interaction: interactionId, message: message.id, text: message.text, ...(via.length > 0 && { via }) } })
+
+    /** Every invariant again on the state a call left, where it reads a property of an object the call changed (#44). */
+    const recheck = (message: Message, state: OclState, after: OclState) => {
+      const moved = [...after.keys()].filter((id) => after.get(id) !== state.get(id))
+      if (moved.length === 0 || invariants.length === 0) return
+      // What a state says of a property: its value, why it is not known, or else the object diagram's.
+      const said = (id: string, one: ObjectState | undefined, property: string) => {
+        if (one?.known.has(property)) return `= ${printOcl(one.known.get(property)!)}`
+        const why = one?.unknown(property)
+        if (why !== undefined) return why
+        const own = instances.objects.get(id)?.property(property)
+        return own === undefined ? undefined : `= ${printOcl(own)}`
+      }
+      const changed = (read: string) => {
+        const [id, property] = read.split('\n') as [string, string]
+        return moved.includes(id) && said(id, after.get(id), property) !== said(id, state.get(id), property)
+      }
+      const noted: OclReads = {}
+      const { objects, world } = layered(instances, definitions, after, undefined, noted)
+      for (const spec of invariants) {
+        for (const clause of spec.clauses) {
+          for (const object of objects.values()) {
+            if (!object.isKindOf(spec.context.name)) continue
+            const reads = new Set<string>()
+            noted.reads = reads
+            const outcome = judged(clause, object, world, {})
+            noted.reads = undefined
+            if ([...reads].some(changed)) push(spec.constraint, { element: object.id, clause: clause.source, ...(clause.name !== undefined && { name: clause.name }), ...where(message), ...outcome })
+          }
+        }
+      }
+    }
 
     const call = (message: Message, state: OclState): OclState => {
       const object = instances.objects.get(message.to)
@@ -282,7 +394,8 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
       const before = layered(instances, definitions, state)
       const self = before.objects.get(message.to)!
       const reply = replyOf(message)
-      const bound = specs.map((spec) => ({ spec, variables: argumentsOf(message, spec.parameters), result: replyValue(reply, spec.returnType) }))
+      const read = readIn(before)
+      const bound = specs.map((spec) => ({ spec, variables: argumentsOf(message, spec.parameters, read), result: replyValue(reply, spec.returnType, read) }))
       let failed: string | undefined
       for (const { spec, variables } of bound) {
         for (const clause of spec.clauses.filter((one) => one.kind === 'pre')) {
@@ -301,21 +414,24 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
         const known = new Map<string, OclValue>()
         const tried = new Map<string, string>()
         const attributes = instances.attributes.get(message.to) ?? new Set<string>()
+        const ends = instances.ends.get(message.to) ?? new Map<string, InstanceEnd>()
         if (failed === undefined) {
           const blank: OclObject = { type: self.type, id: self.id, before: self, isKindOf: (type) => self.isKindOf(type), property: (property) => (self.property(property) === undefined ? undefined : new OclInvalid(READS_AFTER)) }
           for (const { spec, variables, result: said } of bound) {
             for (const clause of spec.clauses.filter((one) => one.kind === 'post')) {
               for (const part of conjuncts(clause.expression)) {
                 const set = equation(part)
-                if (!set || !attributes.has(set.name) || known.has(set.name)) continue
+                if (!set || known.has(set.name)) continue
+                const end = attributes.has(set.name) ? undefined : ends.get(set.name)
+                if (!attributes.has(set.name) && !end) continue
                 const value = evaluateOcl(set.value, { self: blank, world: before.world, variables: { ...variables, result: said } })
                 if (value instanceof OclInvalid) {
                   if (value.reason !== READS_AFTER && !tried.has(set.name)) tried.set(set.name, value.reason)
                   continue
                 }
-                if (holdsObject(value)) continue
+                if (end ? !fits(value, end) : holdsObject(value)) continue
                 known.set(set.name, value)
-                determined.set(clause, { ...determined.get(clause), [set.name]: printOcl(value) })
+                determined.set(clause, { ...determined.get(clause), [set.name]: shown(value) })
               }
             }
           }
@@ -328,8 +444,19 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
               : (tried.get(property) ?? `no postcondition of ${operation} determines it`)
           return `${property} after ${message.text} is not known: ${why}`
         }
-        const state: ObjectState = { known, unknown }
-        after = new Map(after).set(message.to, state)
+        const next = new Map(after).set(message.to, { known, unknown } satisfies ObjectState)
+        // The objects whose link to the receiver the call adds or takes away: their end of it is not
+        // known (#44). Where the end before or after the call is not known, any that may be at it.
+        for (const [role, end] of ends) {
+          const now = known.has(role) ? reached(known.get(role)) : undefined
+          const then = reached(self.property(role))
+          const sure = now !== undefined && then !== undefined
+          loosen(next, message.to, end, (other) => !sure || now.has(other) !== then.has(other), (other) =>
+            sure
+              ? `${end.opposite} after ${message.text} is not known: the call changes the ${role} of ${nameOf(message.to)}, at whose other end ${nameOf(other)} is`
+              : `${end.opposite} after ${message.text} is not known: ${nameOf(other)} may be at the other end of the ${role} of ${nameOf(message.to)}, which is not known after it`)
+        }
+        after = next
       }
 
       const later = layered(instances, definitions, after, before)
@@ -348,6 +475,7 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
           else push(spec.constraint, { ...base, outcome: printOcl(value) === printOcl(said) ? 'holds' : 'breaks' })
         }
       }
+      recheck(message, state, after)
       return after
     }
 
@@ -399,7 +527,15 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
           continue
         }
         if (fragment.operator === 'ref') {
-          state = forget(state, referredChanges(fragment, interaction, new Set([interactionId])), (name) => `${name} after ref ${fragment.text ?? ''} is not known: what an interaction use does is not followed into`)
+          // Walked into in place, on this state (#44), unless it refers back to one it is in, or to none.
+          const text = fragment.text ?? ''
+          const referred = fragment.interaction === undefined ? undefined : ws.interactions?.[fragment.interaction]
+          if (referred && !stack.includes(fragment.interaction!)) {
+            state = run(fragment.interaction!, referred, state, [...stack, fragment.interaction!], [...via, { interaction: interactionId, fragment: fragment.id, text }])
+            continue
+          }
+          const why = referred ? 'it refers back to an interaction it is in, which is not walked into again' : 'it names no interaction of the workspace'
+          state = forget(state, referredChanges(fragment, interaction, new Set(stack)), (name) => `${name} after ref ${text} is not known: ${why}`)
           continue
         }
         if (fragment.operator === 'critical') {
@@ -407,7 +543,7 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
           continue
         }
         const operator = fragment.operator
-        const changed = fragment.operands.map((operand) => changedIn(operand.fragments, interaction, new Set([interactionId])))
+        const changed = fragment.operands.map((operand) => changedIn(operand.fragments, interaction, new Set(stack)))
         fragment.operands.forEach((operand, at) => {
           const others = operator === 'par' ? changed.flatMap((ids, which) => (which === at ? [] : [...ids])) : []
           const from = others.length > 0 ? forget(state, others, (name) => `${name} in this operand of par is not known: another of its operands may change it first`) : state
@@ -421,8 +557,10 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
       }
       return state
     }
-    walk(interaction.fragments, new Map())
+    return walk(interaction.fragments, start)
   }
+
+  for (const [interactionId, interaction] of Object.entries(ws.interactions ?? {})) run(interactionId, interaction, new Map(), [interactionId], [])
 
   for (const specs of operations.values()) for (const spec of specs) if (!spec.called) notChecked(spec.constraint, `no sequence diagram calls ${spec.qualified}`)
   for (const spec of inits) if (!spec.created) notChecked(spec.constraint, `no sequence diagram creates an object of ${spec.context.name}`)

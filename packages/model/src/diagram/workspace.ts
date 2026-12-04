@@ -7,6 +7,7 @@ import { inlineMessageLines, isInteractionNode, viewOfInteraction } from '../uml
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { combinedFragments, interactionByIds } from '../uml/interaction'
 import { communicationLines, isCommunicationView } from '../uml/communication'
+import { communicationOutline } from '../uml/communicationText'
 import { interactionNotation } from '../uml/interactionViews'
 import type { InteractionNotation } from '../uml/interactionViews'
 import type { Message } from '../uml/interaction'
@@ -16,7 +17,8 @@ import { transitionLabel, vertexSize } from '../uml/state'
 import { controlNodeSize } from '../uml/activity'
 import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
-import { PORT_SIZE, isPort, nextPortPlace, portPlace, portSize } from '../uml/component'
+import { PORT_SIZE, isPort, nextPortPlace, portPlace, portSide, portSize, portsAround } from '../uml/component'
+import type { BorderSide } from '../uml/component'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
 import { validateDecisions } from './decisions'
@@ -421,6 +423,53 @@ export function withPorts(ws: Workspace, view: View, wanted: (id: string) => Poi
     const { attached: was, ...rest } = withoutCards(shown, gone, kept)
     const left = Object.entries(was ?? {}).filter(([id]) => !gone.has(id))
     shown = withAttached(rest, Object.fromEntries(left))
+  }
+  return shown
+}
+
+/**
+ * The ports of an import a file places nowhere and no other view shows (#44), on their boxes
+ * on a view: none are placed on it yet (`free`), so `withPorts` only steps them along the border.
+ * Placed so first (`withPorts`), each goes then to the side of its box (a card, or the frame) its
+ * connectors go to, the others spread around the border (`portsAround`). What is at a
+ * connector's other end is where its card is, a port of these where its box is.
+ */
+function importedPorts(ws: Workspace, view: View, free: readonly ModelObject[]): View {
+  const ports = free.filter((port) => isPlaced(view, port.id))
+  if (ports.length === 0) return view
+  const moving = new Set(ports.map((port) => port.id))
+  const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
+  const frame = view.scope === undefined ? undefined : frameOf(ws, view)
+  const boxOf = (port: ModelObject): (Point & Size) | undefined =>
+    port.parent === view.scope ? frame : isPlaced(view, port.parent!) ? { ...view.positions[port.parent!]!, ...cardSize(view, port.parent!) } : undefined
+  const middle = (box: Point & Size): Point => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+  const at = (id: string): Point | undefined => {
+    const object = objects.get(id)
+    if (moving.has(id) && object) {
+      const box = boxOf(object)
+      return box && middle(box)
+    }
+    return isPlaced(view, id) && id !== view.scope ? middle({ ...view.positions[id]!, ...cardSize(view, id) }) : undefined
+  }
+  let shown = view
+  const byBox = new Map<string, ModelObject[]>()
+  for (const port of ports) byBox.set(port.parent!, [...(byBox.get(port.parent!) ?? []), port])
+  for (const [owner, own] of byBox) {
+    const box = boxOf(own[0]!)
+    if (!box) continue
+    // The box's other ports, by side: those that stand there already.
+    const taken: Partial<Record<BorderSide, number>> = {}
+    for (const other of ws.model.objects) {
+      if (!isPort(other) || other.parent !== owner || moving.has(other.id) || !isPlaced(view, other.id)) continue
+      const side = portSide(box, { ...view.positions[other.id]!, ...cardSize(view, other.id) })
+      taken[side] = (taken[side] ?? 0) + 1
+    }
+    const wanted = own.map((port) => {
+      const ends = ws.model.connections.flatMap((c) => (c.from === port.id ? [c.to] : c.to === port.id ? [c.from] : [])).flatMap((id) => at(id) ?? [])
+      const toward = ends.length === 0 ? undefined : { x: ends.reduce((sum, p) => sum + p.x, 0) / ends.length, y: ends.reduce((sum, p) => sum + p.y, 0) / ends.length }
+      return { id: port.id, size: cardSize(view, port.id), ...(toward && { toward }) }
+    })
+    for (const [id, place] of portsAround(box, wanted, taken)) shown = { ...shown, positions: { ...shown.positions, [id]: place } }
   }
   return shown
 }
@@ -2892,6 +2941,8 @@ export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayo
     // A sequence diagram (J107): its interaction, by the elements' ids. A communication diagram
     // (J112) gives its boxes and numbered lines, as a flow does.
     ...(view.interaction !== undefined && !isCommunicationView(view) && ws.interactions?.[view.interaction] && { interaction: interactionByIds(ws.interactions[view.interaction]!, idOf) }),
+    // What a communication diagram's lines do not say of its interaction (#44), for D2 and Mermaid.
+    ...(isCommunicationView(view) && ws.interactions?.[view.interaction!] && { communication: communicationOutline(ws.interactions[view.interaction!]!, idOf) }),
     // An interaction overview (J116): the lines each inline interaction's frame shows, for PlantUML.
     ...withInlineMessages(ws, placed, idOf),
     // The interactions its nodes and refs name, whole (#42), for XMI.
@@ -3241,7 +3292,8 @@ export function importDiagram(
   )
   const show = (onView: View, wanted: (id: string) => (Point & Partial<Size>) | undefined, only?: string) => {
     let shown = onView
-    const lands = objects.filter((object) => (only === undefined || object.parent === only) && landsOn(result, onView, object))
+    // A port of the box the view is inside goes onto its frame with `withPorts`, as any port (J109).
+    const lands = objects.filter((object) => (only === undefined || object.parent === only) && !isPort(object) && landsOn(result, onView, object))
     const landing = new Set(lands.map((object) => object.id))
     const onACard = (object: ModelObject) => landing.has(stuckOn.get(object.id) ?? '')
     // Where a card is wanted, without the size a file may say with it.
@@ -3262,8 +3314,11 @@ export function importDiagram(
       const at = point(object.id) ?? { x: card.x + card.width - STICKY_NOTE.width / 2, y: card.y - STICKY_NOTE.height / 2 }
       shown = withAttached(place(shown, object.id, at, STICKY_NOTE), { ...shown.attached, [object.id]: on })
     }
-    // A port on its box's border where the file has it, or on the frame (J109).
-    shown = withPorts(result, shown, point)
+    // A port on its box's border where the file has it, or on the frame (J109); one the file
+    // places nowhere and no other view shows, on the side its connectors go to (#44).
+    const elsewhere = (port: ModelObject) => result.views.some((v) => v.attached?.[port.id] === port.parent && isPlaced(v, port.id) && isPlaced(v, port.parent!))
+    const free = objects.filter((object) => isPort(object) && object.parent !== undefined && !isPlaced(shown, object.id) && point(object.id) === undefined && !elsewhere(object))
+    shown = importedPorts(result, withPorts(result, shown, point), free)
     // A flow shows no connection of the model (J13).
     const added = connections
       .filter((c) => !shown.flow && isPlaced(shown, c.from) && isPlaced(shown, c.to))
@@ -3273,6 +3328,39 @@ export function importDiagram(
   // A class diagram brought onto a view without a notation makes it one: its export writes it back so.
   const shown = show(view, (id) => places[byNew.get(id) ?? ''])
   result = { ...result, views: replaceView(result, diagram.notation !== undefined && view.notation === undefined && !view.flow ? { ...shown, notation: diagram.notation } : shown) }
+  // The frames of the file (#44: D2's partitions), frames of the view around the same cards, each
+  // of its style, one inside another: the innermost made first, so that the one around it, made
+  // around all their cards, takes it in whole (`groupCards`).
+  const frames = diagram.frames ?? []
+  const deepMembers = (frame: DiagramFrame): string[] => [...frame.members, ...frames.filter((f) => f.parent === frame.id).flatMap(deepMembers)]
+  const depth = (frame: DiagramFrame): number => {
+    let found = 0
+    for (let at = frame.parent; at !== undefined && found < frames.length; at = frames.find((f) => f.id === at)?.parent) found++
+    return found
+  }
+  const hadGroups = new Set((view.groups ?? []).map((group) => group.id))
+  /** The frame of the view each frame of the file became, by their ids. */
+  const madeGroups = new Map<string, string>()
+  for (const frame of view.flow ? [] : [...frames].sort((a, b) => depth(b) - depth(a))) {
+    const cards = deepMembers(frame).flatMap((id) => (ids.has(id) ? [ids.get(id)!] : []))
+    const before = new Set((findView(result, viewId)?.groups ?? []).map((group) => group.id))
+    result = groupCards(result, viewId, cards, frame.name, undefined, frame.style)
+    const made = findView(result, viewId)?.groups?.find((group) => !before.has(group.id))
+    if (made) madeGroups.set(frame.id, made.id)
+  }
+  // They keep the file's ids where the view has none of them and they are ids of frames (`g1`):
+  // so a view's D2 imported onto a view without frames writes the same again.
+  const wanted = [...madeGroups.keys()]
+  if (wanted.length > 0 && wanted.length === frames.length && wanted.every((id) => /^g\d+$/.test(id) && !hadGroups.has(id))) {
+    const renamed = new Map([...madeGroups].map(([file, made]) => [made, file]))
+    const now = findView(result, viewId)!
+    const groups = (now.groups ?? []).map((group) => ({
+      ...group,
+      id: renamed.get(group.id) ?? group.id,
+      ...(group.parent !== undefined && { parent: renamed.get(group.parent) ?? group.parent }),
+    }))
+    result = { ...result, views: replaceView(result, withGroups(now, groups)) }
+  }
   // Every new box that has something inside gets its diagram, with those cards on it.
   const holders = [
     ...(ownFrame && frame !== undefined ? [frame] : []),

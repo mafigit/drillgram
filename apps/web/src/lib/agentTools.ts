@@ -421,7 +421,9 @@ export const agentTools = {
     + 'Enterprise Architect, MagicDraw/Cameo and Papyrus as far as Drillgram has their elements), laid out as in the file when it has a layout (UMLDI), '
     + 'else arranged; an open sequence diagram takes the file\'s first interaction. A sequence diagram (Mermaid\'s sequenceDiagram, or XMI of an '
     + 'interaction and nothing else) imported on a view that is no sequence diagram becomes a sequence diagram of its own beside it, named after '
-    + 'its title, which opens: view_id is that view. Its participants are the boxes of their names. Answers with report (xmi): what was read and what was skipped.',
+    + 'its title, which opens: view_id is that view. Its participants are the boxes of their names. A communication diagram as Drillgram\'s D2 or '
+    + 'Mermaid export writes it is its interaction again (messages with their kinds, operations and fragments): into an open communication diagram, '
+    + 'else a communication diagram of its own the same way. Answers with report (xmi): what was read and what was skipped.',
     z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi']), text: z.string().min(1).max(2_000_000) }), 'add'),
   gather_workspaces: tool('Gather a landscape (C4 system landscape) from other workspaces the user can open, by name or ID: the people and '
     + 'software systems on each Overview and the relationships between them come onto this Overview as boxes linked to their source, as one '
@@ -537,9 +539,11 @@ export const agentTools = {
   check_constraints: tool('Check the OCL constraints of the workspace, or one (constraint_id): for each its id, name, specification, '
     + 'context (box_id or relationship_id, name, level: instances, model, stereotype or element) and what each element it is '
     + 'about (box_id or relationship_id) says of each invariant and derivation, and of each pre- and postcondition and body at '
-    + 'each call (clause_kind, operation, call: interaction_id, message_id, text), the calls of a sequence diagram in order, each on '
-    + 'the state the earlier left (determines: what a postcondition set of the receiver, attr = expr over the state before, the '
-    + 'parameters and result), and of each initial value at a create message (clause_kind init, initial: the attribute, said and '
+    + 'each call (clause_kind, operation, call: interaction_id, message_id, text; via: the ref fragments it was reached through, '
+    + 'outermost first, each interaction_id, fragment_id, text), the calls of a sequence diagram in order, each on the state the '
+    + 'earlier left, a ref walked into (determines: what a postcondition set of the receiver, attr = expr or end = object over the '
+    + 'state before, the parameters and result), each invariant again after a call that changed what it reads (call), '
+    + 'and of each initial value at a create message (clause_kind init, initial: the attribute, said and '
     + 'initial_value where it breaks): holds, breaks, or undecided with the reason; what of it is not checked (unchecked: no call '
     + 'of its operation, no create message); what of its definitions is not read (conflicts: a def that takes the name of a '
     + 'feature); or, when it is not checked at all, the problem (where it does not parse: line and column). A constraint that '

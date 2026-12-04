@@ -89,12 +89,17 @@ test('J109 Two components with ports, one providing and one requiring an interfa
   const d2 = await text(await editor.exportAs('D2'))
   expect(d2).toContain('"Checkout": "«component»\\nCheckout" {\n  shape: class\n')
   expect(d2).toMatch(/"api": "api : OrdersApi" \{\n {2}# UML Port\n {2}# UML \{"type":"OrdersApi","provided":\["IOrders"\]\}\n {2}# UML port of OrderService\w*\n/)
-  expect(d2).toContain('"orders" -- "api": "IOrders" {\n  # UML Connector\n  # UML {"kind":"assembly"}\n}')
+  // The assembly's own line is kept but not drawn (#44): it is drawn through a ball in a socket.
+  expect(d2).toContain('"orders" -- "api": "IOrders" {\n  # UML Connector\n  # UML {"kind":"assembly"}\n  style.opacity: 0\n}')
+  expect(d2).toContain('"orders" -- "orders-assembly-1": {\n  # UML drawn only\n}')
+  expect(d2).toContain('"orders-assembly-1" -- "api": "IOrders" {\n  # UML drawn only\n}')
+  expect(d2).toMatch(/"orders-assembly-1": "" \{\n {2}shape: image\n {2}icon: "data:image\/svg\+xml;base64,/)
   // The interface the port provides is drawn as a lollipop beside it, a small circle with the
-  // interface's name under it (#43); D2 has no half circle for the one the other requires.
+  // interface's name under it (#43); the one the other requires as a socket, a half circle (#44).
   expect(d2).toContain('"api-provides-1": "IOrders" {\n  shape: circle\n')
   expect(d2).toContain('"api" -- "api-provides-1": {\n  # UML drawn only\n}')
-  expect(d2).not.toContain('orders-requires')
+  expect(d2).toMatch(/"orders-requires-1": "IOrders" \{\n {2}shape: image\n {2}icon: "data:image\/svg\+xml;base64,/)
+  expect(d2).toContain('"orders-requires-1" -- "orders": {\n  # UML drawn only\n}')
 
   // Read back onto a view of its own, it is the same component diagram.
   await editor.addView('Read back', { empty: true })

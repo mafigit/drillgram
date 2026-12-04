@@ -137,5 +137,22 @@ test('J106 Two partitions, a decision with two guarded branches, a fork and a jo
   expect(mermaid).toMatch(/subgraph \w+ \["Accounting"\]\n\s+Sendinvoice\("Send invoice"\)\n\s+end/)
   expect(mermaid).toContain('Paid -->|"[paid]"| Split')
   expect(mermaid).toContain('Paid -->|"[else]"| Cancelled')
+
+  // D2 draws the lanes as containers around their nodes (#44), and reads them back as partitions
+  // around the same nodes.
+  const d2 = await text(await editor.exportAs('D2'))
+  expect(d2).toMatch(/\n"frame-g\d+": "Accounting" \{\n {2}# UML frame umlPartition\n {2}style: \{[^}]*\}\n {2}"Sendinvoice": /)
+  expect(d2).toMatch(/\n"frame-g\d+": "Warehouse" \{\n {2}# UML frame umlPartition\n {2}style: \{[^}]*\}\n {2}"Packitems": /)
+  await editor.addView('Read back', { empty: true })
+  await editor.importDiagram('D2', d2)
+  await expect(editor.group('Accounting')).toHaveAttribute('data-style', 'umlPartition')
+  await expect(editor.group('Warehouse')).toHaveAttribute('data-style', 'umlPartition')
+  const inside = async (card: string, frame: string) => {
+    const [c, f] = [(await editor.element(card).boundingBox())!, (await editor.group(frame).boundingBox())!]
+    return c.x >= f.x && c.y >= f.y && c.x + c.width <= f.x + f.width && c.y + c.height <= f.y + f.height
+  }
+  await expect.poll(() => inside('Send invoice', 'Accounting')).toBe(true)
+  await expect.poll(() => inside('Pack items', 'Warehouse')).toBe(true)
+  expect(await inside('Pack items', 'Accounting')).toBe(false)
   expect(consoleErrors).toEqual([])
 })

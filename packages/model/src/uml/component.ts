@@ -107,6 +107,47 @@ export function portPlace(box: Point & Size, size: Size, wanted: Point): Point {
   return { x: Math.round(on.x - size.width / 2), y: Math.round(on.y - size.height / 2) }
 }
 
+/**
+ * Where the ports of one box go that come with an import the file places nowhere (#44), their
+ * top-left corners: each on the side of the box its connectors go to (`toward`, the middle of
+ * what is at their other ends: the side it is furthest out of, the nearest side when it lies
+ * inside, as on the frame), one wired to nothing on the side with fewest ports (`taken`: the
+ * box's other ports on each side), right, left, bottom, top. The ports of one side stand evenly
+ * along it, in the order of what they go to.
+ */
+export function portsAround(box: Point & Size, ports: readonly { id: string; size: Size; toward?: Point }[], taken: Readonly<Partial<Record<BorderSide, number>>> = {}): Map<string, Point> {
+  const count: Record<BorderSide, number> = { right: 0, left: 0, bottom: 0, top: 0, ...taken }
+  const sides = new Map<BorderSide, { id: string; size: Size; along: number }[]>()
+  const put = (side: BorderSide, port: { id: string; size: Size }, along: number) => {
+    sides.set(side, [...(sides.get(side) ?? []), { ...port, along }])
+    count[side]++
+  }
+  for (const port of ports) {
+    if (port.toward === undefined) continue
+    const side = portSide(box, { ...port.toward, width: 0, height: 0 })
+    put(side, port, side === 'left' || side === 'right' ? port.toward.y : port.toward.x)
+  }
+  for (const port of ports) {
+    if (port.toward !== undefined) continue
+    let fewest: BorderSide = 'right'
+    for (const side of ['left', 'bottom', 'top'] as const) if (count[side] < count[fewest]) fewest = side
+    put(fewest, port, Infinity)
+  }
+  const places = new Map<string, Point>()
+  for (const [side, on] of sides) {
+    const ordered = [...on].sort((a, b) => a.along - b.along)
+    ordered.forEach((port, at) => {
+      const part = (at + 1) / (ordered.length + 1)
+      const middle =
+        side === 'left' || side === 'right'
+          ? { x: side === 'left' ? box.x : box.x + box.width, y: box.y + part * box.height }
+          : { x: box.x + part * box.width, y: side === 'top' ? box.y : box.y + box.height }
+      places.set(port.id, portPlace(box, port.size, { x: middle.x - port.size.width / 2, y: middle.y - port.size.height / 2 }))
+    })
+  }
+  return places
+}
+
 /** How far apart the ports a box is given one after the other stand on its border. */
 const PORT_STEP = 36
 

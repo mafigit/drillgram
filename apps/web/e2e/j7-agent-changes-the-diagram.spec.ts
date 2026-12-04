@@ -996,6 +996,18 @@ test('J7 An agent draws a UML sequence diagram: lifelines, messages, an alt frag
     // The communication diagram it was imported on draws what it drew.
     await call('open_view', { view_id: links.id })
     await expect(editor.relationship('2: placeOrder()')).toBeVisible()
+
+    // Its D2 reads back as the interaction (#44): imported on the sequence diagram "Sign in", a
+    // communication diagram of its own with the same messages and numbers, whose D2 is the same.
+    const d2 = (await call('export_diagram', { format: 'd2' })).text as string
+    await call('open_view', { view_id: imported.view_id })
+    const again = await call('import_diagram', { format: 'd2', text: d2 })
+    expect(again.view_id).not.toBe(imported.view_id)
+    expect(await call('read_diagram')).toMatchObject({
+      view: { id: again.view_id, notation: 'umlCommunication' },
+      interaction: { messages: [{ text: 'new(customer)', nested_number: '1' }, { text: 'placeOrder()', operation: 'placeOrder', nested_number: '2' }, { text: 'confirmed', kind: 'reply', nested_number: '2.1' }, { text: 'track()', nested_number: '3' }] },
+    })
+    expect((await call('export_diagram', { format: 'd2' })).text).toBe(d2)
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()
@@ -1901,7 +1913,15 @@ test('J7 An agent checks a definition, an initial value at a create message and 
       // The invariant reads what the definition defines; the definition of balance is not read, and said.
       {
         id: defined.id, name: 'overdrawn', specification: expect.any(String), context, conflicts: [shadows],
-        results: [{ box_id: acc.id, name: 'acc', clause: 'not overdrawn', invariant: 'solvent', outcome: 'holds' }],
+        // Again after each call (#44): after the second, whose precondition breaks, the balance is not known.
+        results: [
+          { box_id: acc.id, name: 'acc', clause: 'not overdrawn', invariant: 'solvent', outcome: 'holds' },
+          { box_id: acc.id, name: 'acc', clause: 'not overdrawn', invariant: 'solvent', call: at(first, 'withdraw(30)'), outcome: 'holds' },
+          {
+            box_id: acc.id, name: 'acc', clause: 'not overdrawn', invariant: 'solvent', call: at(second, 'withdraw(80)'), outcome: 'undecided',
+            reason: 'balance after withdraw(80) is not known: its precondition enough does not hold, and a postcondition holds only where the preconditions held (UML 2.5.1, 9.6.3)',
+          },
+        ],
       },
       // The initial value at the create message, against the slot the object diagram gives acc.
       {
@@ -1928,6 +1948,88 @@ test('J7 An agent checks a definition, an initial value at a create message and 
       ['ocl.definition', defined.id],
       ['ocl.init', acc.id],
       ['ocl.precondition', acc.id],
+    ])
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent checks invariants after each call, links a postcondition sets, calls inside a ref and a stereotype\'s definitions with check_constraints (#44)', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const customer = await call('add_box', { name: 'Customer', uml: { metaclass: 'Class', attributes: [{ name: 'vip', type: 'Boolean' }] } })
+    const account = await call('add_box', { name: 'Account', uml: { metaclass: 'Class', operations: [{ name: 'transfer', parameters: [{ name: 'to', type: 'Customer' }] }, { name: 'upgrade' }] } })
+    await call('add_relationship', { from: account.id, to: customer.id, label: 'owns', uml: { metaclass: 'Association', source: { role: 'accounts', multiplicity: '*' }, target: { role: 'owner', multiplicity: '1' } } })
+    const ann = await call('add_box', { name: 'ann', uml: { metaclass: 'InstanceSpecification', classifier: 'Customer', slots: [{ feature: 'vip', value: 'false' }] } })
+    const bob = await call('add_box', { name: 'bob', uml: { metaclass: 'InstanceSpecification', classifier: 'Customer', slots: [{ feature: 'vip', value: 'true' }] } })
+    const acc = await call('add_box', { name: 'acc', uml: { metaclass: 'InstanceSpecification', classifier: 'Account' } })
+    await call('add_relationship', { from: acc.id, to: ann.id, uml: { metaclass: 'Link', association: 'owns', source: { role: 'accounts' }, target: { role: 'owner' } } })
+    const clerk = await call('add_box', { name: 'Clerk', uml: { metaclass: 'Class' } })
+    const transfer = await call('add_constraint', { box_id: account.id, specification: 'context Account::transfer(to : Customer)\npost: owner = to' })
+    const upgrade = await call('add_constraint', { box_id: account.id, specification: 'context Account::upgrade()\npre premium: owner.vip' })
+    const few = await call('add_constraint', { box_id: customer.id, specification: 'inv few: accounts->size() <= 1' })
+
+    // "Move" moves acc to bob; "Month" uses it, then upgrades acc: on the state Move left, bob a VIP.
+    const move = await call('create_interaction', { name: 'Move', lifeline_box_ids: [clerk.id, acc.id] })
+    const moved = await call('add_message', { from: clerk.id, to: acc.id, kind: 'sync', text: 'transfer(bob)', operation: 'transfer' })
+    await call('create_interaction', { name: 'Month', lifeline_box_ids: [clerk.id, acc.id] })
+    const use = await call('add_fragment', { operator: 'ref', text: 'Move', interaction_id: move.interaction_id })
+    const upgraded = await call('add_message', { from: clerk.id, to: acc.id, kind: 'sync', text: 'upgrade()', operation: 'upgrade' })
+
+    const at = (message: Record<string, unknown>, text: string, via?: Record<string, unknown>) => ({
+      interaction_id: expect.any(String), message_id: message.id, text,
+      ...(via && { via: [{ interaction_id: expect.any(String), fragment_id: via.id, text: 'Move' }] }),
+    })
+    const checked = (await call('check_constraints')).constraints as { id: string; results: Record<string, unknown>[] }[]
+    const of = (constraint: Record<string, unknown>) => checked.find((one) => one.id === constraint.id)!.results
+    // The link the postcondition sets is carried: on its own and walked into from Month's ref.
+    expect(of(transfer)).toEqual([
+      { box_id: acc.id, name: 'acc', clause: 'owner = to', clause_kind: 'post', operation: 'Account::transfer', call: at(moved, 'transfer(bob)'), outcome: 'holds', determines: { owner: 'bob' } },
+      { box_id: acc.id, name: 'acc', clause: 'owner = to', clause_kind: 'post', operation: 'Account::transfer', call: at(moved, 'transfer(bob)', use), outcome: 'holds', determines: { owner: 'bob' } },
+    ])
+    expect(of(upgrade)).toEqual([
+      { box_id: acc.id, name: 'acc', clause: 'owner.vip', clause_kind: 'pre', clause_name: 'premium', operation: 'Account::upgrade', call: at(upgraded, 'upgrade()'), outcome: 'holds' },
+    ])
+    // The invariant of the customers, after the call that changed their links: which accounts they have is not known.
+    const why = (name: string) => `accounts after transfer(bob) is not known: the call changes the owner of acc, at whose other end ${name} is`
+    expect(of(few)).toEqual([
+      { box_id: ann.id, name: 'ann', clause: 'accounts->size() <= 1', invariant: 'few', outcome: 'holds' },
+      { box_id: bob.id, name: 'bob', clause: 'accounts->size() <= 1', invariant: 'few', outcome: 'holds' },
+      { box_id: ann.id, name: 'ann', clause: 'accounts->size() <= 1', invariant: 'few', call: at(moved, 'transfer(bob)'), outcome: 'undecided', reason: why('ann') },
+      { box_id: bob.id, name: 'bob', clause: 'accounts->size() <= 1', invariant: 'few', call: at(moved, 'transfer(bob)'), outcome: 'undecided', reason: why('bob') },
+      { box_id: ann.id, name: 'ann', clause: 'accounts->size() <= 1', invariant: 'few', call: at(moved, 'transfer(bob)', use), outcome: 'undecided', reason: why('ann') },
+      { box_id: bob.id, name: 'bob', clause: 'accounts->size() <= 1', invariant: 'few', call: at(moved, 'transfer(bob)', use), outcome: 'undecided', reason: why('bob') },
+      // No postcondition of upgrade says who owns acc after it: any customer may be its owner.
+      ...['ann', 'bob'].map((name) => ({
+        box_id: name === 'ann' ? ann.id : bob.id, name, clause: 'accounts->size() <= 1', invariant: 'few', call: at(upgraded, 'upgrade()'), outcome: 'undecided',
+        reason: `accounts after upgrade() is not known: ${name} may be at the other end of the owner of acc, which is not known after it`,
+      })),
+    ])
+
+    // A stereotype's definition, read by its invariant on each box it is applied to.
+    const defined = await call('define_stereotype', { profile: 'Persistence', name: 'Entity', extends: ['Class'], tags: [{ name: 'table', type: 'String' }] })
+    await call('open_view', { view_id: (defined.profile as { view_id: string }).view_id })
+    const stored = await call('add_constraint', { box_id: (defined.stereotype as { id: string }).id, specification: 'def: named : Boolean = table <> null\ninv stored: named' })
+    await call('apply_stereotype', { box_id: account.id, stereotype: 'Entity' })
+    await call('apply_stereotype', { box_id: customer.id, stereotype: 'Entity', tagged_values: { table: 'customers' } })
+    expect((await call('check_constraints', { constraint_id: stored.id })).constraints).toEqual([{
+      id: stored.id, name: 'named', specification: expect.any(String), context: { box_id: (defined.stereotype as { id: string }).id, name: 'Entity', level: 'stereotype' },
+      results: [
+        { box_id: customer.id, name: 'Customer', clause: 'named', invariant: 'stored', outcome: 'holds' },
+        { box_id: account.id, name: 'Account', clause: 'named', invariant: 'stored', outcome: 'breaks' },
+      ],
+    }])
+    const hints = (await call('check_diagram')).hints as { rule: string; box_id: string; message: string }[]
+    expect(hints.filter((hint) => hint.rule === 'uml.stereotype-constraint').map((hint) => [hint.box_id, hint.message])).toEqual([
+      [account.id, "Class 'Account' breaks the invariant stored of «Entity»: named"],
     ])
     expect(consoleErrors).toEqual([])
   } finally {

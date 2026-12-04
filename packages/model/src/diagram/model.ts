@@ -4,6 +4,7 @@ import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { interactionProblem } from '../uml/interaction'
 import type { Interaction } from '../uml/interaction'
 import type { UmlProfile } from '../uml/profile'
+import type { CommunicationOutline } from '../uml/communicationText'
 
 /**
  * The shape of an object. `box` is the plain shape of the Basic library; `person` to `component`
@@ -384,7 +385,8 @@ export interface Relationship {
   /**
    * The messages along it on a communication diagram (J112, #43), in their order: each its number
    * by nesting and its text, `back` when it goes from `to` to `from`. What a writer draws as a
-   * graph (D2, a Mermaid flowchart): a line each way. Only written; no format reads them back.
+   * graph (D2, a Mermaid flowchart): a line each way. Only written: read back, those lines and the
+   * comment of `Diagram.communication` give `Diagram.interaction` (#44).
    */
   messages?: LinkedMessage[]
 }
@@ -432,6 +434,13 @@ export interface Diagram {
   /** A sequence diagram's interaction (J107): its lifelines and messages by the ids of the elements. */
   interaction?: Interaction
   /**
+   * A communication diagram's interaction beyond what its lines say (#44): its lifelines in order,
+   * each message by its number with its kind and operation, the fragments around them
+   * (`uml/communicationText.ts`). Written by D2 and Mermaid in a comment; read back, they give the
+   * diagram its `interaction`. Absent on any other diagram.
+   */
+  communication?: CommunicationOutline
+  /**
    * An interaction overview's inline interactions (J116, #42): by the id of each such node, a line
    * per message of the interaction it names, as its frame shows them (`inlineMessageLines`). Only
    * written (PlantUML); no format reads them back. Absent when the diagram has none.
@@ -446,8 +455,8 @@ export interface Diagram {
   referred?: Record<string, ReferredInteraction>
   /**
    * The frames of the view around some of its elements (its groups), outer frames first: what a
-   * writer of a notation needs of them (an activity's partitions and interruptible regions). Only
-   * written; no format reads them back. Absent when the view has none.
+   * writer of a notation needs of them (an activity's partitions and interruptible regions).
+   * Written by the notations' writers; D2 reads them back too (#44). Absent when the view has none.
    */
   frames?: DiagramFrame[]
   /**

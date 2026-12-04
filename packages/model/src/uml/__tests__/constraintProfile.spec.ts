@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, addConstraint, addObject, applyEvent, checkWorkspace, emptyWorkspace, findViewInside, profilesOf } from '../../index'
 import type { UmlElement, Workspace } from '../../index'
 // OCL's parser and evaluator, an entry of their own (J72), in place for the profile's hints.
-import '../../oclEntry'
+import { checkConstraints } from '../../oclEntry'
 
 // The constraints of a stereotype (UML 10/15 on UML 15/15's hook): a constraint on a stereotype's
 // box is its constraint (`UmlStereotype.constraints`), checked on each box the stereotype is applied
@@ -56,5 +56,45 @@ describe('the constraints of a stereotype', () => {
     ws = withBox(ws, 'Order', { metaclass: 'Class', stereotypes: ['Entity'] })
     expect(said(ws)).toEqual([])
     expect(checkWorkspace(ws).some((hint) => hint.rule === 'ocl.syntax')).toBe(true)
+  })
+})
+
+// #44: a definition with a stereotype as its context (OCL 2.4, 7.4.4) is a feature of the
+// stereotype's instance, read by every constraint of the stereotype on each box it is applied to,
+// with that instance as self: its tags, the box as base_<Metaclass>.
+describe('the definitions of a stereotype', () => {
+  /** «Entity» with a constraint on its box, then more on it. */
+  const entity = (ws: Workspace) => ws.model.objects.find((o) => o.uml?.metaclass === 'Stereotype')!
+  const more = (ws: Workspace, specification: string) => addConstraint(ws, findViewInside(ws, ws.model.objects.find((o) => o.uml?.metaclass === 'Profile')!.id)!.id, entity(ws).id, specification)
+  const order = (ws: Workspace) => withBox(withBox(ws, 'Order', { metaclass: 'Class', stereotypes: ['Entity'], taggedValues: { Entity: { table: 'orders', rows: '12' } } }), 'Draft', { metaclass: 'Class', stereotypes: ['Entity'] })
+
+  it('are read by the constraints of the stereotype, on each box it is applied to, from its tags', () => {
+    const ws = order(persistence('def: named : Boolean = table <> null\ninv stored: named'))
+    expect(said(ws)).toEqual(["warning Draft: Class 'Draft' breaks the invariant stored of «Entity»: named"])
+    // check_constraints says the same, per box.
+    expect(checkConstraints(ws)[0]!.results.map((result) => [ws.model.objects.find((o) => o.id === result.element)!.name, result.outcome])).toEqual([
+      ['Order', 'holds'],
+      ['Draft', 'breaks'],
+    ])
+  })
+
+  it('are read by another constraint of the stereotype too, an operation with its arguments', () => {
+    let ws = persistence('def: wide(n : Integer) : Boolean = rows > n')
+    ws = order(more(ws, 'inv narrow: not wide(10)'))
+    expect(said(ws)).toEqual([
+      "warning Order: Class 'Order' breaks the invariant narrow of «Entity»: not wide(10)",
+      "info Draft: Class 'Draft' cannot be checked against the invariant narrow of «Entity», not wide(10): rows has no value",
+    ])
+  })
+
+  it('may not take the name of a tag: the tag is read, and its note says so', () => {
+    let ws = persistence("def: table : String = 'other'")
+    ws = order(more(ws, "inv: table = 'orders'"))
+    const note = ws.model.objects.find((o) => o.uml?.specification === "def: table : String = 'other'")!
+    expect(checkWorkspace(ws).filter((hint) => hint.rule === 'ocl.definition').map((hint) => [hint.element.id, hint.message])).toEqual([
+      [note.id, "Constraint 'table' defines table, which Stereotype 'Entity' has: a definition may not take the name of an attribute, an association end or an operation of its classifier (OCL 2.4, 7.4.4)"],
+    ])
+    // Order's table is 'orders', as the tag says, not 'other': it holds there.
+    expect(said(ws)).toEqual(["warning Draft: Class 'Draft' breaks an invariant of «Entity»: table = 'orders'"])
   })
 })

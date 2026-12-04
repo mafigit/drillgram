@@ -2862,8 +2862,12 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Reado
   const onDiagram = diagram.elements.filter((element) => element.inside === undefined)
   // Sticky notes are no part of the layout (J69): they come after it, made clear of the cards.
   const noteElements = onDiagram.filter((element) => element.shape === 'stickyNote')
-  const cardElements = onDiagram.filter((element) => element.shape !== 'stickyNote')
+  // A port stands on its box (J109): where the file has it, else the model puts it on the side its
+  // connectors go to (#44), never in a row of cards nor laid out as one.
+  const portOnBox = (element: Diagram['elements'][number]) => element.attachedTo !== undefined && element.uml?.metaclass === 'Port'
+  const cardElements = onDiagram.filter((element) => element.shape !== 'stickyNote' && !(portOnBox(element) && given[element.id] === undefined))
   const inFile = new Set(cardElements.map((element) => element.id))
+  const boxOfPort = new Map(onDiagram.flatMap((element) => (portOnBox(element) && !inFile.has(element.id) ? [[element.id, element.attachedTo!] as const] : [])))
   // Where the file had them (XMI's layout, J114), spread as far as the cards need; those it has no
   // place for in a row under them. The layout engine arranges a file with no layout.
   const sized = sizedByFile(cardElements, given)
@@ -2880,8 +2884,10 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Reado
         cards: laid,
         // The lines as the diagram will draw them: one level up, one per pair of boxes and way
         // round for what is inside them, with what it says (J15, J81).
+        // A line to a port is one to its box.
         connections: importedLines(workspace.value, viewId.value, diagram)
-          .filter((line) => inFile.has(line.from) && inFile.has(line.to))
+          .map((line) => ({ ...line, from: boxOfPort.get(line.from) ?? line.from, to: boxOfPort.get(line.to) ?? line.to }))
+          .filter((line, at, all) => inFile.has(line.from) && inFile.has(line.to) && line.from !== line.to && all.findIndex((one) => one.from === line.from && one.to === line.to) === at)
           .map((line) => ({ from: line.from, to: line.to, label: line.label ? labelSize(line.label) : undefined })),
       })
       laid = answer.cards.map((card) => ({ ...card, ...CARD }))
@@ -3499,9 +3505,11 @@ const cornerPanelShown = computed(() => (flowView.value || interactionView.value
  * The diagram the canvas is told is open (CanvasControls shows it whole when a card is out of
  * sight): once the panel in its corner is measured, a frame after it is drawn, so that the fit
  * keeps the cards beside it. Told at once, the canvas fitted a sequence diagram as if its
- * list of messages were not there, and on a tablet the list covered half of it (#43).
+ * list of messages were not there, and on a tablet the list covered half of it (#43). Unset until
+ * then on a reload onto such a diagram, which the canvas had decided about as soon as its cards
+ * were there, with the list unmeasured: the list covered "Shop" and "Order" (#44).
  */
-const cameraView = ref(viewId.value)
+const cameraView = ref<string>()
 watch(
   [viewId, () => !cornerPanelShown.value || flowStepsRoom.value !== undefined],
   ([id, measured]) => {

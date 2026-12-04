@@ -264,3 +264,43 @@ test('J113 A definition gives the constraints of its class an attribute and may 
   await expect(editor.hintCount).toHaveAccessibleName('1 hint')
   expect(consoleErrors).toEqual([])
 })
+
+const PAY = 'context Account::withdraw(amount : Integer) : Integer\npre enough: amount <= balance\npost: balance = balance@pre - amount'
+const COVERED_AFTER = "Object 'savings' breaks the invariant covered of Class 'Account' after the call withdraw(30) in ref Fee: balance >= 50"
+
+test('J113 Invariants are checked again after each call, and a ref is walked into on the state the calls before it left (#44)', async ({ editor, page, consoleErrors, browserName }) => {
+  test.slow(browserName === 'webkit', 'A class, an object and two sequence diagrams built by hand: long in WebKit on a CI runner.')
+  await editor.open()
+  await editor.addClass('Account', { attributes: ['+balance: Integer'], operations: ['+withdraw(amount: Integer): Integer'] })
+  const add = async (specification: string) => {
+    await editor.cardAction('Account', 'Add constraint')
+    const form = page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Constraint' }).fill(specification)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(form).toHaveCount(0)
+  }
+  await add(PAY)
+  await add('inv covered: balance >= 50')
+  await editor.addObjectOf('savings', 'Account', { balance: '100' })
+
+  // "Fee" on its own: 100 less 30 leaves 70, covered.
+  await editor.newSequenceDiagram('Fee')
+  await editor.addClass('Clerk')
+  await editor.addExisting('savings')
+  await editor.addMessage('Clerk', 'savings', 'Synchronous call', 'withdraw(30)')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+
+  // "Month" pays 30 and then uses Fee: Fee's call runs on the 70 Month's left, and leaves 40.
+  await editor.newSequenceDiagram('Month')
+  await editor.addExisting('Clerk')
+  await editor.addExisting('savings')
+  await editor.addMessage('Clerk', 'savings', 'Synchronous call', 'withdraw(30)')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await editor.addRefFragment('Fee')
+  await expect(editor.hintCount).toHaveAccessibleName('1 hint')
+  await expect(editor.errors).toHaveCount(0)
+  await expect(editor.hintMark('savings')).toHaveAccessibleName(`Hint: ${COVERED_AFTER}`)
+  await editor.openHints()
+  await expect(editor.hints).toHaveText([COVERED_AFTER])
+  expect(consoleErrors).toEqual([])
+})

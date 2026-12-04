@@ -89,5 +89,24 @@ test('J112 The interaction of a sequence diagram drawn as a communication diagra
   const d2 = await readFile(await (await editor.exportAs('D2')).path(), 'utf8')
   expect(d2).toMatch(/"Customer\w*" -> "Shop\w*": "1: placeOrder\(\)\\n2: track\(\)"\n/)
   expect(d2).toMatch(/"Shop\w*" -> "Customer\w*": "1\.1: confirmed\\n1\.2: refused"\n/)
+  // A comment neither tool draws keeps what the lines cannot say (#44): the kinds, the order, the alt.
+  expect(d2).toMatch(/\n# UML interaction \{"lifelines":\[.*"kind":"sync".*"operator":"alt".*\}\n/)
+  expect(mermaid).toMatch(/\n {2}%% UML interaction \{"lifelines":\[.*"kind":"sync".*"operator":"alt".*\}\n/)
+
+  // Each reads back as the interaction (#44): imported on the Structure view, it is a
+  // communication diagram of its own named after the file, which opens: the same link, the same
+  // messages of the same kinds in the same alt; its D2 is the D2 it was read from.
+  const sameLink = /^1: placeOrder\(\) [→←↑↓] \/ 1\.1: confirmed [→←↑↓] \/ 1\.2: refused [→←↑↓] \/ 2: track\(\) [→←↑↓]$/
+  const sameMessages = [/1\s+placeOrder\(\)/, /1\.1\s+confirmed.*alt \[paid\]/, /1\.2\s+refused.*alt \[else\]/, /2\s+track\(\)/]
+  for (const [format, written] of [['D2', d2], ['Mermaid', mermaid]] as const) {
+    await page.getByRole('tab', { name: 'Structure', exact: true }).click()
+    await editor.importDiagram(format, written)
+    const opened = page.getByRole('tab', { name: 'Checkout links', selected: true })
+    await expect(opened).toHaveAttribute('data-communication', 'true')
+    await expect(editor.relationships).toHaveText([sameLink])
+    await expect(editor.messageList).toHaveText(sameMessages)
+    expect(await readFile(await (await editor.exportAs(format)).path(), 'utf8')).toBe(written)
+  }
+  await expect(page.getByRole('tab', { name: 'Checkout links' })).toHaveCount(3)
   expect(consoleErrors).toEqual([])
 })

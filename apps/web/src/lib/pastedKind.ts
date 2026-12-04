@@ -1,4 +1,4 @@
-import { composeFormat, d2Format, DiagramFormatError, flowchartFormat, isClassDiagram, isFlowchart, isSequenceDiagram, isStateDiagram, mermaidClassFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, xmiFormat } from '@drillgram/model'
+import { composeFormat, d2Format, DiagramFormatError, flowchartFormat, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, isSequenceDiagram, isStateDiagram, mermaidClassFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, xmiFormat } from '@drillgram/model'
 import type { Diagram } from '@drillgram/model'
 
 // What a text pasted into the import is, when it is not what the chosen format reads: said in
@@ -41,6 +41,8 @@ export function parseDiagramText(format: string, source: string): Diagram {
     if (format === 'compose') return composeFormat.parse(source)
     // XMI (J114), without its report or layout: the editor reads those with bringXmi.
     if (format === 'xmi') return xmiFormat.parse(source)
+    // A communication diagram as the export writes it (#44): its interaction, else boxes and lines.
+    if (isCommunicationFlowchart(unfenced)) return mermaidCommunicationFormat.parse(unfenced)
     if (isFlowchart(source)) return flowchartFormat.parse(unfenced)
     if (isClassDiagram(source)) return mermaidClassFormat.parse(unfenced)
     // A sequence diagram (J107): into the sequence diagram that is open.

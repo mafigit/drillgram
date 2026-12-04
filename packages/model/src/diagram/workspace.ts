@@ -16,7 +16,8 @@ import { transitionLabel, vertexSize } from '../uml/state'
 import { controlNodeSize } from '../uml/activity'
 import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
-import { PORT_SIZE, isPort, nextPortPlace, portPlace, portSize } from '../uml/component'
+import { PORT_SIZE, isPort, nextPortPlace, portPlace, portSide, portSize, portsAround } from '../uml/component'
+import type { BorderSide } from '../uml/component'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
 import { validateDecisions } from './decisions'
@@ -421,6 +422,53 @@ export function withPorts(ws: Workspace, view: View, wanted: (id: string) => Poi
     const { attached: was, ...rest } = withoutCards(shown, gone, kept)
     const left = Object.entries(was ?? {}).filter(([id]) => !gone.has(id))
     shown = withAttached(rest, Object.fromEntries(left))
+  }
+  return shown
+}
+
+/**
+ * The ports of an import a file places nowhere and no other view shows (#44), on their boxes
+ * on a view: none are placed on it yet (`free`), so `withPorts` only steps them along the border.
+ * Placed so first (`withPorts`), each goes then to the side of its box (a card, or the frame) its
+ * connectors go to, the others spread around the border (`portsAround`). What is at a
+ * connector's other end is where its card is, a port of these where its box is.
+ */
+function importedPorts(ws: Workspace, view: View, free: readonly ModelObject[]): View {
+  const ports = free.filter((port) => isPlaced(view, port.id))
+  if (ports.length === 0) return view
+  const moving = new Set(ports.map((port) => port.id))
+  const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
+  const frame = view.scope === undefined ? undefined : frameOf(ws, view)
+  const boxOf = (port: ModelObject): (Point & Size) | undefined =>
+    port.parent === view.scope ? frame : isPlaced(view, port.parent!) ? { ...view.positions[port.parent!]!, ...cardSize(view, port.parent!) } : undefined
+  const middle = (box: Point & Size): Point => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+  const at = (id: string): Point | undefined => {
+    const object = objects.get(id)
+    if (moving.has(id) && object) {
+      const box = boxOf(object)
+      return box && middle(box)
+    }
+    return isPlaced(view, id) && id !== view.scope ? middle({ ...view.positions[id]!, ...cardSize(view, id) }) : undefined
+  }
+  let shown = view
+  const byBox = new Map<string, ModelObject[]>()
+  for (const port of ports) byBox.set(port.parent!, [...(byBox.get(port.parent!) ?? []), port])
+  for (const [owner, own] of byBox) {
+    const box = boxOf(own[0]!)
+    if (!box) continue
+    // The box's other ports, by side: those that stand there already.
+    const taken: Partial<Record<BorderSide, number>> = {}
+    for (const other of ws.model.objects) {
+      if (!isPort(other) || other.parent !== owner || moving.has(other.id) || !isPlaced(view, other.id)) continue
+      const side = portSide(box, { ...view.positions[other.id]!, ...cardSize(view, other.id) })
+      taken[side] = (taken[side] ?? 0) + 1
+    }
+    const wanted = own.map((port) => {
+      const ends = ws.model.connections.flatMap((c) => (c.from === port.id ? [c.to] : c.to === port.id ? [c.from] : [])).flatMap((id) => at(id) ?? [])
+      const toward = ends.length === 0 ? undefined : { x: ends.reduce((sum, p) => sum + p.x, 0) / ends.length, y: ends.reduce((sum, p) => sum + p.y, 0) / ends.length }
+      return { id: port.id, size: cardSize(view, port.id), ...(toward && { toward }) }
+    })
+    for (const [id, place] of portsAround(box, wanted, taken)) shown = { ...shown, positions: { ...shown.positions, [id]: place } }
   }
   return shown
 }
@@ -3241,7 +3289,8 @@ export function importDiagram(
   )
   const show = (onView: View, wanted: (id: string) => (Point & Partial<Size>) | undefined, only?: string) => {
     let shown = onView
-    const lands = objects.filter((object) => (only === undefined || object.parent === only) && landsOn(result, onView, object))
+    // A port of the box the view is inside goes onto its frame with `withPorts`, as any port (J109).
+    const lands = objects.filter((object) => (only === undefined || object.parent === only) && !isPort(object) && landsOn(result, onView, object))
     const landing = new Set(lands.map((object) => object.id))
     const onACard = (object: ModelObject) => landing.has(stuckOn.get(object.id) ?? '')
     // Where a card is wanted, without the size a file may say with it.
@@ -3262,8 +3311,11 @@ export function importDiagram(
       const at = point(object.id) ?? { x: card.x + card.width - STICKY_NOTE.width / 2, y: card.y - STICKY_NOTE.height / 2 }
       shown = withAttached(place(shown, object.id, at, STICKY_NOTE), { ...shown.attached, [object.id]: on })
     }
-    // A port on its box's border where the file has it, or on the frame (J109).
-    shown = withPorts(result, shown, point)
+    // A port on its box's border where the file has it, or on the frame (J109); one the file
+    // places nowhere and no other view shows, on the side its connectors go to (#44).
+    const elsewhere = (port: ModelObject) => result.views.some((v) => v.attached?.[port.id] === port.parent && isPlaced(v, port.id) && isPlaced(v, port.parent!))
+    const free = objects.filter((object) => isPort(object) && object.parent !== undefined && !isPlaced(shown, object.id) && point(object.id) === undefined && !elsewhere(object))
+    shown = importedPorts(result, withPorts(result, shown, point), free)
     // A flow shows no connection of the model (J13).
     const added = connections
       .filter((c) => !shown.flow && isPlaced(shown, c.from) && isPlaced(shown, c.to))

@@ -40,7 +40,9 @@ import {
   validateWorkspace,
   addView,
 } from '../../index'
-import type { Point, Size, UmlElement, View, Workspace } from '../../index'
+import type { Diagram, Point, Size, UmlElement, View, Workspace } from '../../index'
+import { readXmiDiagram } from '../../xmiReadEntry'
+import { CAMEO_PARTS_XMI } from '../testing/xmiFlavours'
 
 // UML 8/15 (J109): components, ports, interfaces and connectors, as boxes and connections with
 // `uml` data; a port is a part of its box, stuck on its border on a view.
@@ -362,6 +364,55 @@ describe('a port that comes along with its box', () => {
     expect(view(ws).connections).toHaveLength(1)
     const { workspace, viewId } = drillDown(ws, ROOT_VIEW_ID, 'Checkout')!
     expect(framePorts(keptPorts(workspace), viewId)).toEqual(['orders'])
+    expect(() => validateWorkspace(ws)).not.toThrow()
+  })
+
+  it('stands, when the file places it nowhere, on the side of its box its connectors go to, the others spread around the border (#44)', () => {
+    // A box with two ports wired to a box on its right, two wired to nothing; the file places the boxes only.
+    const port = (id: string) => ({ id, kind: 'box' as const, name: id, attachedTo: 'A', uml: { metaclass: 'Port' as const } })
+    const diagram: Diagram = {
+      level: 'context',
+      notation: 'umlComponent',
+      elements: [{ id: 'A', kind: 'box', name: 'A', uml: { metaclass: 'Component' } }, { id: 'B', kind: 'box', name: 'B', uml: { metaclass: 'Component' } }, port('q1'), port('q2'), port('p1'), port('p2')],
+      relationships: [
+        { from: 'q1', to: 'B', uml: { metaclass: 'Connector' } },
+        { from: 'q2', to: 'B', uml: { metaclass: 'Connector' } },
+      ],
+    }
+    const ws = applyEvent(emptyWorkspace(), { type: 'diagramImported', view: ROOT_VIEW_ID, diagram, places: { A: { x: 0, y: 0, width: 300, height: 300 }, B: { x: 600, y: 0 } } })
+    const a = box(ws, 'A')
+    for (const id of ['q1', 'q2', 'p1', 'p2']) expect(onBorder(box(ws, id), a), id).toBe(true)
+    // Both wired ones on the right, evenly along it; the other two each on a side of its own.
+    expect(['q1', 'q2'].map((id) => portSide(a, box(ws, id)))).toEqual(['right', 'right'])
+    const middles = ['q1', 'q2'].map((id) => box(ws, id).y + box(ws, id).height / 2 - a.y).sort((x, y) => x - y)
+    expect(middles[0]).toBeCloseTo(a.height / 3, 0)
+    expect(middles[1]).toBeCloseTo((2 * a.height) / 3, 0)
+    const sides = ['p1', 'p2'].map((id) => portSide(a, box(ws, id)))
+    expect(sides).not.toContain('right')
+    expect(new Set(sides).size).toBe(2)
+    expect(() => validateWorkspace(ws)).not.toThrow()
+  })
+
+  it("stands so on every view its box is on: another tool's ports of parts on the side of their connectors, its types' ports apart (#44)", () => {
+    // MagicDraw's car (made up): its pedal placed by the file; the ports of its parts and of their types placed nowhere.
+    const read = readXmiDiagram(CAMEO_PARTS_XMI)
+    const ws = applyEvent(emptyWorkspace(), { type: 'diagramImported', view: ROOT_VIEW_ID, diagram: read.diagram, places: read.places })
+    const named = (name: string, parent: string) => ws.model.objects.find((o) => o.name === name && o.parent === parent)!.id
+    // On the Overview the types' ports, wired to nothing, each on a side of their own.
+    const engine = box(ws, 'Engine')
+    const ports = ['intake', 'axle'].map((name) => box(ws, named(name, 'Engine')))
+    for (const one of ports) expect(onBorder(one, engine)).toBe(true)
+    expect(portSide(engine, ports[0]!)).not.toBe(portSide(engine, ports[1]!))
+    expect(onBorder(box(ws, named('hub', 'Wheel')), box(ws, 'Wheel'))).toBe(true)
+    // Inside the car: the engine's intake towards the pedal on the frame's left, its axle towards the wheels on its right, each hub towards the axle.
+    const inside = ws.views.find((v) => v.scope === 'Car')!.id
+    const on = (port: string, part: string) => {
+      const [p, of] = [box(ws, named(port, part), inside), box(ws, part, inside)]
+      expect(onBorder(p, of), `${port} on ${part}`).toBe(true)
+      return portSide(of, p)
+    }
+    expect(box(ws, 'pedal', inside).x).toBeLessThan(box(ws, 'engine', inside).x)
+    expect([on('intake', 'engine'), on('axle', 'engine'), on('hub', 'front'), on('hub', 'rear')]).toEqual(['left', 'right', 'left', 'left'])
     expect(() => validateWorkspace(ws)).not.toThrow()
   })
 })

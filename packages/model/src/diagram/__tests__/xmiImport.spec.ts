@@ -146,6 +146,15 @@ describe('XMI read back', () => {
     expect(() => xmiFormat.parse('not xml at all <')).toThrow(DiagramFormatError)
     expect(() => xmiFormat.parse('<a><b/></a>')).toThrow(/no UML model/)
   })
+
+  it('says so of a file it wrote itself once that is changed after, as of any other (#44)', () => {
+    // The text it has just written is not checked again; the same with a tag cut off is no XML.
+    const text = xmiFormat.serialize(SHOP)
+    expect(readXmiDiagram(text).diagram).toEqual(SHOP)
+    const cut = text.replace('</xmi:XMI>', '')
+    expect(() => readXmiDiagram(cut)).toThrow(/This is no XML/)
+    expect(() => readXmiDiagram(text.replace('<uml:Model ', '<uml:Model name="x" '))).toThrow(/This is no XML/)
+  })
 })
 
 runDiagramFormatContract(xmiFormat)
@@ -369,7 +378,8 @@ describe('XMI of any diagram read back', () => {
   it('gives back any diagram it wrote, whatever it holds, and its boxes where they were drawn', () => {
     fc.assert(
       fc.property(diagram, (d) => {
-        const text = xmiFormat.serialize(structuredClone(d))
+        // No copy (#44): the writer changes nothing it is given (each diagram of a run frozen, 2026-12-04).
+        const text = xmiFormat.serialize(d)
         // The layout is no part of the diagram read back (#42): the places beside it say it.
         const { layout, ...bare } = d
         // Read once: `xmiFormat.parse` is this reading's diagram, and a second reading of every

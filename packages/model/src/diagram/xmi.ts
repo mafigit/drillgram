@@ -28,6 +28,7 @@ import {
   xmlName,
 } from '../uml/xmiWrite'
 import type { XmiContext, XmiMapper, XmiNode, XmiTypeRef } from '../uml/xmiWrite'
+import { wroteXmi } from '../uml/xmiWritten'
 
 // XMI 2.5.1 (OMG formal/15-06-07) of a UML 2.5.1 model, written (issue #36) and read back (#37,
 // uml/xmiRead.ts). A view becomes a `uml:Model` named after its title, whatever its notation: each
@@ -389,7 +390,7 @@ function serialize(diagram: Diagram): string {
     },
     children: [model, ...(usesC4 ? [C4_PROFILE] : []), ...profiles.profiles, ...applications, ...(laidOut ? [laidOut] : [])],
   }
-  return `<?xml version="1.0" encoding="UTF-8"?>\n${writeXmiNode(root).join('\n')}\n`
+  return wroteXmi(`<?xml version="1.0" encoding="UTF-8"?>\n${writeXmiNode(root).join('\n')}\n`)
 }
 
 /**

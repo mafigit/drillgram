@@ -256,7 +256,16 @@ How the file is made, so that it reads back (#37):
   of a namespace to be distinguishable), `drillgram-context`, has a part for each of the two boxes
   (`drillgram-context-<box>`, typed by the box), owns the connector, and each end reaches its port
   through its part. Its extension says `role="context"`; the import passes it by. A connector UML
-  has no owner for (a port of one box and a part in another) is what no slice maps.
+  has no owner for (a port of one box and a part in another) is what no slice maps, and stays so
+  (#44): its owner must own both roles, or the parts whose ports they are (`roles`, 11.8.10), and
+  `partWithPort` reaches only a port (`role_and_part_with_port`). A part in another box is a role of
+  that box alone, which owns no part for the box of the port; the class of the context reaches the
+  part only through the box's port. Eclipse UML2 refused each way of writing it as a `uml:Connector`
+  (2026-12-04: owned by the context, by the context with the part's box as `partWithPort`, by the
+  part's box): "The owner of connector … must also own the connected roles or parts with ports".
+  SysML's `NestedConnectorEnd` (a `propertyPath`) says it; UML 2.5.1 does not, and the file has no
+  SysML. So it is a `uml:Dependency` from the port to the part, `metaclass="Connector"` in
+  Drillgram's extension, read back as the connector it was.
 - **What a mapping has no place for** (a use case with operations, a state with attributes, a port
   of a box that owns none, an association of a port, a link of no association, a connector UML has
   no owner for; any part a line's metaclass has not) is written by `xmiUnmappedMapper`
@@ -430,8 +439,10 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
 - **Layout:** UMLDI's shapes (`umldi:UMLShape`, `dc:Bounds`) when the file has them, else
   Enterprise Architect's diagram geometry (`xmiReadLayout.ts`): the first diagram that shows a box
   places it, of any kind (a timing diagram and an interaction overview too, #42), with its size
-  (#43); a port's shape drawn in a part's places none of the type's ports. The editor puts
-  each card there, spread until none lies on another, those without a place in a row under them;
+  (#43); a port's shape drawn in a part's places none of the type's ports, which stand then on
+  the side their connectors go to (#44, "A port is on every view its box is on" below). The editor puts
+  each card there, spread until none lies on another, those without a place in a row under them
+  (a port without one is the model's to place on its box);
   a card is as large as the file says (Drillgram's own and other tools' alike: `sizedByFile` in
   `DiagramEditor.vue`, the event's `places` with `width` and `height`, `View.sizes`), never smaller
   than its text needs, as a card resized by hand (J68); a card that has a size of its own (a port,
@@ -442,6 +453,12 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   `workers/xmi.worker.ts`), as "Arrange" runs. The reader is `@drillgram/model/xmi-read`
   (`xmiReadEntry.ts`), apart from the model's index (J72): importing it puts it in place for
   `xmiFormat.parse`; the report is light (`uml/xmiReport.ts`).
+- **Well-formed XML:** the parser (fast-xml-parser) takes what is none (an unclosed tag, an
+  attribute twice), so `parseXml` (`uml/xmiDom.ts`) has its validator check every text first, but
+  the text the writer gave last, character for character (`uml/xmiWritten.ts`, #44): the writer
+  escapes what it writes, the structural check of the tests holds it to that (`xmiProblems`), and
+  the check was about a fifth of reading such a file back. A round trip in a test reads it so;
+  the editor reads in its worker, where nothing was written, and checks.
 - **An interaction** (`interaction: true`, which the editor asks when a sequence diagram is open,
   and without being asked from a file that holds nothing else, #42, which then comes in as a
   sequence diagram of its own, or a timing diagram, below): the file's first that no interaction
@@ -919,7 +936,17 @@ as sticky notes are stuck on cards.
     alone, and a port never stands for its box around a frame (`withNeighbours`).
   - **Delete deletes it**, from every view (`removeCards`): taking it off one view only would
     bring it back at once. An import makes a port stuck on a box of the file (`attachedTo`) that
-    box's part, and places it where the file has it.
+    box's part, and places it where the file has it. One the file places nowhere and no other
+    view shows (#44: another tool's ports of parts, the ports of a type the file draws no shape
+    of) stands on the side of its box, a card or the frame, that its connectors go to (towards the
+    middle of what is at their other ends: the side that lies furthest out of the box, the nearest
+    side from inside it, as on the frame), one wired to nothing on the side with fewest ports,
+    each side's ports evenly along it in the order of what they go to (`portsAround` in
+    `uml/component.ts`, `importedPorts` in `diagram/workspace.ts`), on every view the import puts
+    its box on. A port of the box a view is inside comes onto the frame as any port, from where it
+    is on that box on another view. The editor lays out no port as a card (`bringDiagram`): one
+    the file places nowhere is the model's to place, and a line to it is one to its box for the
+    layout engine.
 - **Interfaces are names.** A lollipop or a socket each, the name beside it
   (`interfaceSigns`): out of a port on the side away from its box, out of the right (provided) and
   the left (required) of any other box. A name need not be an `Interface` box; PlantUML joins it to
@@ -945,7 +972,7 @@ as sticky notes are stuck on cards.
   the Overview, J109) no classifier has both as its roles, which UML asks of a connector's owner;
   the box of its source owns it then, its ends still the two ports. The interfaces provided and
   required and a connector's kind are in Drillgram's extension. Read back, a port stands on its box
-  again (`attachedTo`); another tool's `partWithPort` is not read yet.
+  again (`attachedTo`); another tool's `partWithPort` is read as the part's port, stuck on the part (#43, "Reading XMI").
 - **Its hints** (#42, `uml/structureHints.ts`): a port in no box or on what owns no ports
   (`uml.port-owner`; a port on a part is the port of the part's type, as the XMI writes it), an
   interface named by a box that is no interface (`uml.provided-interface`), a connector to what is

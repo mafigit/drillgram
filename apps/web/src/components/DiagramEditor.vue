@@ -3470,9 +3470,11 @@ const cornerPanelShown = computed(() => (flowView.value || interactionView.value
  * The diagram the canvas is told is open (CanvasControls shows it whole when a card is out of
  * sight): once the panel in its corner is measured, a frame after it is drawn, so that the fit
  * keeps the cards beside it. Told at once, the canvas fitted a sequence diagram as if its
- * list of messages were not there, and on a tablet the list covered half of it (#43).
+ * list of messages were not there, and on a tablet the list covered half of it (#43). Unset until
+ * then on a reload onto such a diagram, which the canvas had decided about as soon as its cards
+ * were there, with the list unmeasured: the list covered "Shop" and "Order" (#44).
  */
-const cameraView = ref(viewId.value)
+const cameraView = ref<string>()
 watch(
   [viewId, () => !cornerPanelShown.value || flowStepsRoom.value !== undefined],
   ([id, measured]) => {

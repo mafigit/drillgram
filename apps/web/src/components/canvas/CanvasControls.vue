@@ -20,7 +20,11 @@ const props = defineProps<{
   reveal?: { id: string; whole?: boolean }
   /** The card to bring to the middle of the canvas: the one the search went to. */
   centre?: { id: string }
-  /** The diagram that is open. When another one opens with cards out of sight, it is fitted. */
+  /**
+   * The diagram that is open. When another one opens with cards out of sight, it is fitted.
+   * Unset on a reload onto a diagram with a panel in its corner until that panel is measured: named
+   * then, the diagram is opened as when another one was open before.
+   */
   diagram?: string
   /** Room the minimap takes in the top right corner, when it is shown: a card under it is out of sight. */
   corner?: { width: number; height: number }
@@ -165,7 +169,8 @@ watch(
 
 // Another diagram opens: if a card of it is out of sight (above or left of the screen too, as the
 // neighbours of a framed object can be), show the whole of it. Not when a search is on its way
-// to one card.
+// to one card. A diagram named only once the panel in its corner is measured, after a reload onto
+// it, is opened so too: the camera is the one opening it from another diagram gives (#44).
 watch(
   () => props.diagram,
   () =>

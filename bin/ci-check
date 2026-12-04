@@ -40,8 +40,24 @@ case "$part $shard" in
 esac
 
 build() { bin/docker-build --network host -f apps/web/e2e/Dockerfile -t "$img" .; }
-# Inside the image, without a network: what a test asks outside the machine fails.
-inside() { docker run --rm --init --ipc=host --network none "$img" sh -ec "$1"; }
+# Inside the image, without a network: what a test asks outside the machine fails. What failed
+# keeps its traces, screenshots and videos: the container is gone after the run, so they are
+# copied out to test-results/ci-check first (a journey that failed once and not again is found
+# by its trace, not by running it until it fails; #45).
+results=test-results/ci-check
+inside() {
+  local run="drillgram-ci-run-$$-$RANDOM" status=0
+  docker run --name "$run" --init --ipc=host --network none "$img" sh -ec "$1" || status=$?
+  if [ "$status" -ne 0 ]; then
+    rm -rf "$results" && mkdir -p "$(dirname "$results")"
+    # A run of all the projects keeps each failed one's results (Playwright empties them for the next).
+    if docker cp "$run:/src/kept" "$results" >/dev/null 2>&1 || docker cp "$run:/src/test-results" "$results" >/dev/null 2>&1; then
+      echo "ci-check: the traces, screenshots and videos of what failed: $results (pnpm exec playwright show-trace <trace.zip>)" >&2
+    fi
+  fi
+  docker rm -f "$run" >/dev/null 2>&1 || true
+  return "$status"
+}
 
 kept=${DRILLGRAM_CI_IMAGE:-}
 img=$kept
@@ -71,7 +87,7 @@ case "$part" in
       failed=
       for project in chromium webkit tablet phone browser-only; do
         case $project in webkit | tablet) workers=--workers=30% ;; *) workers= ;; esac
-        pnpm test:e2e --project=$project $workers || failed="$failed $project"
+        pnpm test:e2e --project=$project $workers || { failed="$failed $project"; mkdir -p kept; cp -r test-results "kept/$project"; }
       done
       if [ -n "$failed" ]; then echo "ci-check: journeys failed in:$failed" >&2; exit 1; fi'
     deploy/licences/reuse

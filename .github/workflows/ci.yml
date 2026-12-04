@@ -78,6 +78,16 @@ jobs:
           DRILLGRAM_BUILD_CACHE_TO: ${{ github.server_url == 'https://github.com' && matrix.part == 'unit' && 'type=gha,scope=check,mode=max,ignore-error=true' || '' }}
       - name: Check
         run: bin/ci-check ${{ matrix.part }} ${{ matrix.shard }}
+      # What failed, with its traces: bin/ci-check copies them out of its container.
+      - name: Keep the traces of what failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          # A shard's "1/2" may not be in the name: the job's index tells the shares apart.
+          name: failed-${{ matrix.part }}-${{ strategy.job-index }}
+          path: test-results/ci-check
+          if-no-files-found: ignore
+          retention-days: 14
       # A runner that is not thrown away after the job keeps its Docker build cache, and nothing
       # else takes it away: every build adds layers until the disk is full and no job can start.
       # So the job's image goes, and what no build used for 6 hours, after every check, and the

@@ -96,10 +96,12 @@ Expected: each undo restores the state before the step, and each redo applies th
 Test: `apps/web/e2e/j5-export.spec.ts`
 
 1. Open the app and draw the J2 diagram, with a description and a PostgreSQL icon on "Online Shop".
-2. Export it as SVG (header button "Export", then "SVG").
+2. Export it as SVG (File menu, "Export", then "SVG").
 3. Export it as PNG, then as Mermaid, then as D2.
 
-Expected: the button shows it is working (`aria-busy`) until the SVG is saved. Every file is named
+Expected: the top bar has one File menu for what goes in and out: Import and Export, each a list
+of its formats, Share, and apart at the end "Clear workspace". The File button shows it is
+working (`aria-busy`) until the SVG is saved. Every file is named
 after the diagram (`system-landscape-diagram.svg`, `.png`, `.mmd`, `.d2`). The SVG is valid, has
 the title, names, description and label as text, and holds the icon and the font itself (no links
 to the app). The PNG is twice the SVG's size and not blank. The Mermaid file is the C4 diagram
@@ -628,7 +630,7 @@ connectors are still there.
 
 Test: `apps/web/e2e/j15-diagram-as-code.spec.ts`
 
-1. Open the app and import a Mermaid C4 diagram (header button "Import", then "Mermaid", paste,
+1. Open the app and import a Mermaid C4 diagram (File menu, "Import", then "Mermaid", paste,
    "Import diagram") with a person "Customer", a software system "Online Shop" and the
    relationship "Places orders in".
 2. Rename "Online Shop" to "Web Shop".
@@ -724,15 +726,15 @@ Test: `apps/web/e2e/j19-work-together.spec.ts`. With the server, and on `browser
 one. With a server Ben, Cleo and Dana are users of their own, signed in; the workspace is Ada's
 on the server.
 
-1. Ada opens the app, adds a software system "Online Shop", presses "Share", enters her name
+1. Ada opens the app, adds a software system "Online Shop", presses "Share" in the File menu, enters her name
    and presses "Start sharing". She gives the share link to Ben.
 2. Ben opens the link in his own browser, enters his name and presses "Join".
 3. Ben adds a person "Customer". Ada renames "Online Shop" to "Web Shop".
 4. Ben moves his mouse over "Customer". Then he opens "Web Shop", moves his mouse and adds a
    container "Web App". Ada opens "Web Shop".
-5. Ada presses "Stop sharing" under "Share", and reloads. Ben presses "Try again".
+5. Ada presses "Stop sharing" under File, "Share", and reloads. Ben presses "Try again".
 
-Also: Ben presses "Leave" under "Share", opens the link again and joins; Cleo joins too and
+Also: Ben presses "Leave" under File, "Share", opens the link again and joins; Cleo joins too and
 adds "Customer"; Ada goes to another workspace. Also: open a link nobody shares. Also: Ben's
 browser connects to no other one directly (WebRTC is switched off in it); he joins, changes,
 points, opens a box and reloads; Dana, whose browser is the same, opens the link without what
@@ -1160,7 +1162,8 @@ inside the frame and leaves the neighbours around it.
 Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
 
 1. Open the app and press "Add shape" in the toolbar.
-2. Look at the tabs, then at the "C4" tab.
+2. Look at the tabs, press "More libraries", pick "Kubernetes"; open "Add shape" again and look
+   at the tabs, then at the "C4" tab.
 3. From "Basic", add a "Box" "Idea" with the description "Something to try".
 4. From "C4", add a software system "Online Shop" and connect "Idea" to it ("Shapes").
 5. Open "Online Shop" and look at the "C4" tab there.
@@ -1168,8 +1171,11 @@ Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
 7. Drag "Add shape" onto the canvas, let go, name it "Idea"; drag it once more and let go back on
    the toolbar.
 
-Expected: the start diagram is titled "Overview". The tabs are "Basic", "Flowchart", "C4", "Code" (J46),
-"Network" (J75) and a library per cloud (J76); C4 offers
+Expected: the start diagram is titled "Overview". A few libraries are on tabs: "Basic" and "C4",
+the one of the view's notation (J89), the one open and the three picked from last; "More
+libraries" shows them all: "Basic", "Flowchart", "C4", "Code" (J46), the UML ones, "Network"
+(J75) and a library per cloud (J76). After "Kubernetes" was picked the tabs are "Basic", "C4"
+and "Kubernetes". C4 offers
 "Add Person", "Add Software System", "Add Container", "Add Component", "Add Infrastructure
 Node" (J82) and "Add Deployment Node" (J83), on every diagram alike. The box shows its name and description and no kind line; it has an "Open" button like
 every box, and the key lists "Box". The software system says "Software system" on its last line; the connector is
@@ -1178,7 +1184,7 @@ drawn. "Notes" belongs to "Online Shop": it stands inside the frame, and not on 
 The picker has a search over every library: a part of a shape's name, of what it is for or of
 its library finds it, names first ("contain" finds "Container"); a language is found by what it
 has, as that ("trait" finds "Rust trait", and the form opens for a Rust trait). Enter takes the
-first shape found; "No shape found." says so; the search emptied, the libraries are back.
+first shape found; "No shape found." says so; the search emptied, the tabs are back.
 
 Dragged onto the canvas, "Add shape" opens no library: an outline of a card follows the pointer,
 and let go, the title of a plain Box is asked right there; the box lands with its middle where
@@ -1224,11 +1230,12 @@ Test: `apps/web/e2e/j43-clear-the-workspace.spec.ts`
 
 1. Open the app, add the software systems "Online Shop" and "Billing", connect them and open
    "Online Shop".
-2. Press "Clear workspace" in the top bar, then "Cancel".
+2. Press "Clear workspace" in the File menu, then "Cancel".
 3. Press "Clear workspace" again, then "Clear everything".
 4. Reload the page and add the software system "Fresh Start".
 
-Expected: with nothing in the workspace the button is not available. In step 2 the app asks
+Expected: "Clear workspace" stands apart at the end of the File menu, after Import, Export and
+Share. With nothing in the workspace it is not available. In step 2 the app asks
 first and says that every diagram, object and connection of the workspace goes, the change
 log too, and that this cannot be undone; "Cancel" changes nothing. After step 3 the workspace is
 as on the first day: on its first diagram, empty, with "Load an example" offered and nothing to
@@ -1776,8 +1783,8 @@ Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, t
 7. Add two cards, press "Select several" and tap both, then one of them again.
 8. In a browser the tour was never shown to, start the tour and go through it.
 
-Expected: every button of the top bar is on the screen and takes a press, in two rows, "Share"
-and "Connect agent" too, where the app has them (with a server it has both); the page is no
+Expected: every button of the top bar is on the screen and takes a press, in two rows, "File"
+and "Connect agent" too, where the app has it (with a server it has both); the page is no
 wider than the screen. The row of the views wraps rather than run off the screen: "New view",
 "New flow" and the notation's button are all on it. The breadcrumb's "Overview" is there to be pressed. The zoom
 buttons, the matrix, tags, graph, tree and decisions beside them, and the key stand above the
@@ -1806,12 +1813,12 @@ Test: `apps/web/e2e/j66-lock.spec.ts`. Also in the project `browser-only`.
 1. Add "Online Shop" and "Billing", connect them with "Pays", and press "Lock".
 2. Try to change the diagram: drag "Billing", double-click its name, its text and the label
    "Pays", select it and press Delete, Ctrl or Cmd with Z and with D, right-click the canvas.
-3. Open "Online Shop", go back with the breadcrumb, and open the export menu.
+3. Open "Online Shop", go back with the breadcrumb, and open the File menu.
 4. Reload. Press "Unlock" and add a person "Customer".
 
 Expected: "Lock" stays pressed and the toolbar of the canvas says the workspace is locked, with
-a button to unlock it instead of the shapes. Undo, Redo, Arrange, History, Import and "Clear
-workspace" are disabled; a card has no buttons to edit, add icons or copy, and no handle to
+a button to unlock it instead of the shapes. Undo, Redo, Arrange and History are disabled, and
+in the File menu Import and "Clear workspace"; a card has no buttons to edit, add icons or copy, and no handle to
 connect; there is no button for a new view. Nothing of step 2 changes the diagram, opens a field
 or a menu, or says that something went wrong. Opening a box, the breadcrumb, panning, zooming,
 the search and the export work as ever. The lock is kept in the browser for this workspace, so
@@ -1830,7 +1837,7 @@ board read through Miro's REST API with an access token the user makes in Miro (
 their own with the scope `boards:read`, installed to their team; not everybody may make one).
 The token is used for the one import and not kept.
 
-1. Open the app, press "Import", then "Miro".
+1. Open the app, press "File", "Import", then "Miro".
 2. On a Miro board, copy a frame with two sticky notes and a connector between them; paste
    into "Miro items" and press "Import from Miro". Open "Checkout".
 3. Again, "Or open a board exported as a vector PDF": choose the PDF, press "Import from
@@ -2148,7 +2155,7 @@ Test: `apps/web/e2e/j80-viewer.spec.ts`
 1. Open the app, add a person "Customer" and the software systems "Online Shop" and "Billing",
    connect "Customer" to "Online Shop" with "Places orders in"; open "Online Shop" and add the
    containers "Web App" and "Database".
-2. Export it for the viewer (header button "Export", then "Viewer").
+2. Export it for the viewer (File menu, "Export", then "Viewer").
 3. Put the file beside the viewer (`build:viewer`, files for any static host) and open
    `viewer.html?src=<the file>`.
 4. Try to change the diagram: double-click "Web App", select it and press Delete, Ctrl or Cmd
@@ -2487,9 +2494,9 @@ Test: `apps/web/e2e/j90-example-catalogue.spec.ts`. Also on the project `browser
 1. Open the app and press "Browse examples".
 2. Look at the catalogue; press "Add" on "Three-tier web app" (AWS).
 3. Look at the Overview, then its view "Page request". Go back to "Structure" and undo.
-4. Add a software system "Online Shop". Press "Import", then "Examples", and add "Web app on
+4. Add a software system "Online Shop". In the File menu press "Import", then "Examples", and add "Web app on
    Cloud Run" (Google Cloud). Reload.
-5. Add "Web app on Cloud Run" once more from "Import", then undo twice.
+5. Add "Web app on Cloud Run" once more from File, "Import", then undo twice.
 6. Add "Serverless API" to an empty workspace, open its flow "Place an order" and add "Data lake"
    there. In another workspace with a software system, add the sequence diagram "Checkout" and add
    "Data lake" there.
@@ -2800,19 +2807,22 @@ Test: `apps/web/e2e/j99-gathered-landscape.spec.ts`. Also on the project `browse
 C4's maturity level 5: each team keeps its own workspace, and the organisation's landscape is
 gathered from them, not drawn again.
 
-1. Open the app. Make the workspace "Payments team" with the person "Customer", the software
+1. Open the app and press File, "Import", "Gather from workspaces"; press "New workspace" there,
+   then Escape. Make the workspace "Payments team" with the person "Customer", the software
    systems "Internet Banking" and "Core Banking System" (external), "Customer" connected to
    "Internet Banking" ("Uses") and that to "Core Banking System" ("Gets accounts from").
 2. Make the workspace "Core team" with "Core Banking System" ("Keeps the accounts") and the
    person "Back-office staff" connected to it ("Investigates problems in").
-3. Make the workspace "Bank landscape". On its Overview press "Import", then "Gather from
+3. Make the workspace "Bank landscape". On its Overview press File, "Import", then "Gather from
    workspaces", tick "Payments team" and "Core team" and press "Gather".
 4. Open the form of "Customer".
 5. In "Payments team", rename "Internet Banking" to "Online Banking" and add "ATM". Back in "Bank
-   landscape", press "Import", "Gather from workspaces", then "Update from sources". Open the history, undo,
+   landscape", press File, "Import", "Gather from workspaces", then "Update from sources". Open the history, undo,
    redo and reload.
 
-Expected: the dialog lists the other workspaces the user can open, not the open one, with the
+Expected: with no other workspace yet the dialog says so and what a landscape needs (a workspace
+per team, its people and systems on its Overview), and "New workspace" opens the workspace
+menu's dialog for one. Otherwise the dialog lists the other workspaces the user can open, not the open one, with the
 sources gathered before under "Sources". The button spins while the workspaces are read. The
 people and software systems that stand on each Overview, and one relationship per pair of them
 and direction for what connects them (their parts' relationships too, as the Overview draws them
@@ -2832,7 +2842,7 @@ said on a card and left as it was.
 
 Test: `apps/web/e2e/j100-docker-compose.spec.ts`
 
-1. Open the app and import a Docker Compose file (header button "Import", then "Docker Compose",
+1. Open the app and import a Docker Compose file (File menu, "Import", then "Docker Compose",
    paste, "Import diagram") of the project "shop" with the services "web" (built from `./web`),
    "api" (`ghcr.io/acme/shop-api:1.4@sha256:…`, described by a label), "db"
    (`docker.io/library/postgres:16`) and "cache" (`redis:latest`); "web" depends on "api", "api"
@@ -2919,7 +2929,7 @@ Test: `apps/web/e2e/j102-uml-class-exports.spec.ts`
    and press Enter.
 3. Reload and open the form of "places" again; close it.
 4. Export the diagram as Mermaid, PlantUML, D2, SVG and PNG.
-5. Pick "Any shapes" under "Notation" and open "Export".
+5. Pick "Any shapes" under "Notation" and open File, "Export".
 
 Expected: the end that is not navigable has a cross, the navigable one an open arrow, as UML
 draws them; both are kept over a reload and the form shows them again. The navigability of each
@@ -3119,7 +3129,7 @@ Test: `apps/web/e2e/j108-uml-xmi-export.spec.ts`
 2. Add a "Go" from the library "Code" named "Invoice", make it a UML class in its form and give it
    the attribute `+number: String`.
 3. Export the diagram as XMI.
-4. Pick "Any shapes" under "Notation" and open "Export".
+4. Pick "Any shapes" under "Notation" and open File, "Export".
 5. Open the app afresh, import J102's class diagram, make "Order" larger by its bottom right
    corner and export it as XMI; make the workspace "From XMI", import that file there as XMI,
    close the report and export as XMI again.
@@ -3464,7 +3474,7 @@ Test: `apps/web/e2e/j114-uml-xmi-import.spec.ts`
 
 1. Open the app and import as Mermaid a class diagram (J108's without "Invoice" and the
    dependency); export it as XMI.
-2. Make the workspace "From XMI" in the workspace menu; in "Import", pick "XMI", paste the file and
+2. Make the workspace "From XMI" in the workspace menu; in File, "Import", pick "XMI", paste the file and
    press "Import diagram"; close the report; export as XMI again.
 3. Make the workspace "From EA"; import as XMI a made-up file of Enterprise Architect
    (`packages/model/src/uml/testing/xmiFlavours.ts`: XMI 2.1, its classes, an actor, use cases, a
@@ -3511,10 +3521,10 @@ Test: `apps/web/e2e/j115-uml-timing-diagram.spec.ts`
    add the asynchronous message "order()" from "Customer" to "Shop" at 3.
 4. Fold the list away, press the state change "Waiting" and press Delete; then Undo.
 5. Open the tab "Order", then "Order timing" again; reload; export PlantUML and SVG; then press
-   "Mermaid" and "D2" under "Export".
+   "Mermaid" and "D2" under File, "Export".
 6. On a tablet: drag the state change "Waiting" one unit of time to the right with a finger, and
    the card of "Customer" under the card of "Shop".
-7. A second test: in "Import", "XMI", import a made-up timing diagram as Papyrus writes it
+7. A second test: in File, "Import", "XMI", import a made-up timing diagram as Papyrus writes it
    (`xmiFlavours.ts`, #42: state invariants, a time constraint fixing when "order()" is sent, a
    duration and a time constraint); close the report; export it as XMI; make the workspace "From
    XMI" and import that file.
@@ -3563,7 +3573,7 @@ Test: `apps/web/e2e/j116-uml-interaction-overview.spec.ts`
 7. A second test: draw "Refund" as the inline interaction "Refund inline" on an interaction
    overview; add the message "receipt()" to "Refund"; export SVG and PlantUML; open "Refund
    inline".
-8. A third test: in "Import", "XMI", import a made-up interaction overview as MagicDraw writes it
+8. A third test: in File, "Import", "XMI", import a made-up interaction overview as MagicDraw writes it
    (`xmiFlavours.ts`, #42: an activity whose call behavior actions call "Checkout", packaged beside
    it, and "Refund", which the activity owns; each interaction with its lifelines and messages; a
    UMLDI diagram of the kind `overview`); close the report; export it as XMI; open "Checkout"; make

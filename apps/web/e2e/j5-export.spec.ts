@@ -22,7 +22,7 @@ test('J5 Export the diagram as PNG, SVG, Mermaid and D2', async ({ editor, conso
 
   // SVG: a drawing of the whole diagram that stands on its own. Its texts are text, and the icon
   // and the font are inside the file, not links to the app. The press shows at once.
-  const busy = await editor.recordAttribute(editor.exportButton, 'aria-busy')
+  const busy = await editor.recordAttribute(editor.fileButton, 'aria-busy')
   const svgDownload = await editor.exportAs('SVG')
   expect(svgDownload.suggestedFilename()).toBe('overview.svg')
   await expect.poll(busy).toEqual(['true', 'false'])

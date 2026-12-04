@@ -72,11 +72,15 @@ test('J19 Two people change one diagram together and see each other', async ({ p
   await expect(pointer).toBeVisible()
 
   // To empty the workspace is for the one who shares it.
-  await expect(ben.page.getByRole('button', { name: 'Clear workspace' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Clear workspace' })).toBeEnabled()
+  await ben.editor.fileButton.click()
+  await expect(ben.page.getByRole('menuitem', { name: 'Clear workspace' })).toBeDisabled()
+  await ben.page.keyboard.press('Escape')
+  await editor.fileButton.click()
+  await expect(page.getByRole('menuitem', { name: 'Clear workspace' })).toBeEnabled()
+  await page.keyboard.press('Escape')
 
   // Ada stops sharing: Ben is told, and the workspace stays hers, with what they did.
-  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await editor.fileMenu(['Share'])
   await editor.shareDialog.getByRole('button', { name: 'Stop sharing' }).click()
   await expect(ben.page.getByRole('heading', { name: 'This session is over' })).toBeVisible()
   await expect(ben.editor.canvas).toHaveCount(0)
@@ -106,7 +110,7 @@ test('J19 A guest who leaves is gone for the others, and the name is asked only 
   await expect(editor.pointerOf('Ben')).toBeVisible()
 
   // Ben leaves: back at his own diagrams, and Ada sees neither him nor his pointer.
-  await ben.page.getByRole('button', { name: 'Share', exact: true }).click()
+  await ben.editor.fileMenu(['Share'])
   await ben.editor.shareDialog.getByRole('button', { name: 'Leave' }).click()
   await expect(ben.editor.workspace).toContainText('My workspace')
   await expect(ben.editor.element('Online Shop')).toHaveCount(0)
@@ -197,7 +201,7 @@ test('J19 Two browsers that find no direct way work together through the site, w
   await expect(editor.people).toHaveCount(2)
 
   // Ada stops sharing: Ben is told through the site, too.
-  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await editor.fileMenu(['Share'])
   await editor.shareDialog.getByRole('button', { name: 'Stop sharing' }).click()
   await expect(ben.page.getByRole('heading', { name: 'This session is over' })).toBeVisible()
   await expect(ben.page.getByRole('status')).toContainText('stopped sharing')

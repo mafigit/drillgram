@@ -246,9 +246,9 @@ export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[
     },
     {
       id: 'files',
-      title: 'Import and export',
-      text: 'Export saves the open diagram as SVG, PNG, Mermaid or D2, or for the viewer: read-only, as a page of your own or embedded in one. Import reads Mermaid and D2, pasted or from a file, and Miro boards: copied, or as their PDF. The button between them empties the workspace.',
-      target: [button('Import'), button('Export')],
+      title: 'The File menu',
+      text: 'What goes in and out of the workspace. Export saves the open diagram as SVG, PNG, Mermaid or D2, or for the viewer: read-only, as a page of your own or embedded in one. Import reads Mermaid and D2, pasted or from a file, and Miro boards: copied, or as their PDF. Clear, set apart at the end, empties the workspace.',
+      target: [button('File')],
     },
     {
       id: 'theme',
@@ -259,8 +259,8 @@ export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[
     {
       id: 'share',
       title: 'Work together',
-      text: 'Share this workspace under a link. Whoever opens it changes the diagrams with you, each sees what the others do as they do it, and where their pointers are. The browsers talk to each other directly.',
-      target: [button('Share')],
+      text: 'Share, in the File menu, shares this workspace under a link. Whoever opens it changes the diagrams with you, each sees what the others do as they do it, and where their pointers are. The browsers talk to each other directly.',
+      target: [button('File')],
     },
     // Where the app shares a workspace with an agent: the button for it is there (J7).
     ...(agentSharing

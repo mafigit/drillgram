@@ -13,7 +13,7 @@ test('J66 A locked workspace is looked at, not changed', async ({ page, editor, 
   const tools = page.getByRole('toolbar', { name: 'Diagram tools' })
   await expect(tools).toContainText('Locked')
   await expect(tools.getByRole('button', { name: 'Add shape' })).toHaveCount(0)
-  for (const name of ['Undo', 'Arrange', 'History', 'Import', 'Clear workspace']) {
+  for (const name of ['Undo', 'Arrange', 'History']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled()
   }
   await expect(page.getByRole('button', { name: 'New view' })).toHaveCount(0)
@@ -50,7 +50,12 @@ test('J66 A locked workspace is looked at, not changed', async ({ page, editor, 
   await expect(editor.title).toHaveText('Online Shop')
   await editor.backTo('Overview')
   await expect(editor.element('Billing')).toBeVisible()
-  await expect(editor.exportButton).toBeEnabled()
+  // In the File menu Export stays; Import and Clear wait for the unlock.
+  await editor.fileButton.click()
+  await expect(editor.page.getByRole('menuitem', { name: 'Export', exact: true })).toBeEnabled()
+  await expect(editor.page.getByRole('menuitem', { name: 'Import', exact: true })).toBeDisabled()
+  await expect(editor.page.getByRole('menuitem', { name: 'Clear workspace' })).toBeDisabled()
+  await editor.page.keyboard.press('Escape')
 
   // The lock is kept for this workspace.
   await page.reload()

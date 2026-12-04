@@ -6,9 +6,12 @@ test('J43 Clearing the workspace asks first, then leaves an empty app that stays
   // What the first diagram of an untouched app is called.
   const fresh = (await editor.title.textContent()) ?? ''
   expect(fresh).not.toBe('')
-  const clear = page.getByRole('button', { name: 'Clear workspace' })
+  // In the File menu, apart at its end.
+  const clear = page.getByRole('menuitem', { name: 'Clear workspace' })
   // Nothing to clear yet.
+  await editor.fileButton.click()
   await expect(clear).toBeDisabled()
+  await page.keyboard.press('Escape')
 
   await editor.addElement('Software System', 'Online Shop')
   await editor.addElement('Software System', 'Billing')
@@ -17,7 +20,7 @@ test('J43 Clearing the workspace asks first, then leaves an empty app that stays
   await expect(editor.title).toHaveText('Online Shop')
 
   // It asks first, and says what goes. "Cancel" changes nothing.
-  await clear.click()
+  await editor.fileMenu(['Clear workspace'])
   const dialog = page.getByRole('dialog', { name: 'Clear the workspace?' })
   await expect(dialog).toContainText('cannot be undone')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
@@ -26,7 +29,7 @@ test('J43 Clearing the workspace asks first, then leaves an empty app that stays
   await expect(editor.element('Billing')).toBeVisible()
 
   // "Clear everything": the app is as on the first day, on its first diagram.
-  await clear.click()
+  await editor.fileMenu(['Clear workspace'])
   await dialog.getByRole('button', { name: 'Clear everything' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(editor.title).toHaveText(fresh)
@@ -36,7 +39,9 @@ test('J43 Clearing the workspace asks first, then leaves an empty app that stays
   await expect(page.getByRole('button', { name: 'Load an example' })).toBeVisible()
   // The change log went with it: there is nothing to undo.
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled()
+  await editor.fileButton.click()
   await expect(clear).toBeDisabled()
+  await page.keyboard.press('Escape')
 
   // It stays so after a reload, and the app works on: a new card can be added.
   await page.reload()

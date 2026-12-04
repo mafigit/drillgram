@@ -6,6 +6,7 @@ import { test, expect } from './fixtures.ts'
 test('J76 Each cloud has a library of its icons; a shape from it is its icon with the name under it', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await page.getByRole('button', { name: 'Add shape' }).click()
+  await page.getByRole('button', { name: 'More libraries' }).click()
   await expect(page.getByRole('tablist', { name: 'Shape libraries' }).getByRole('tab')).toHaveText([
     'Basic',
     'Flowchart',

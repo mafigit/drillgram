@@ -712,7 +712,7 @@ Project started 2026-11-03.
   (`canvas/CanvasMarks.vue`, keys and storage in `canvas/cameraMarks.ts`, drawn by
   `MinimapMarks.vue`). Kept in the browser per workspace and diagram, no change to the
   workspace, also when locked.
-- Clear the workspace (J43): "Clear workspace" in the top bar asks first, then deletes
+- Clear the workspace (J43): "Clear workspace", apart at the end of the File menu, asks first, then deletes
   everything in the workspace and its change log, on the server. It cannot be undone. The
   workspace stays, with its name; a new one is begun in the workspace menu (J58).
 - Rename and delete (J4): double-click a card to rename it; Delete, Backspace or the Delete
@@ -722,7 +722,10 @@ Project started 2026-11-03.
 - Edit what is there (J37): "Edit" on a selected card opens its form (name, description,
   technology, external) as one change; a double-click on a connector opens its label to change
   it or to delete the connector.
-- Export (J5): the "Export" button in the header saves the open diagram as SVG or PNG: the whole
+- The File menu (`FileMenu.vue`) holds Import, Export, Share and Clear; each part keeps its
+  dialogs (`ImportMenu`, `ExportMenu`, `ShareMenu`, `ClearWorkspace`) and gives the menu its
+  entries (`MenuEntry`), as a menu's entries are gone once it closes.
+- Export (J5): "Export" in the File menu saves the open diagram as SVG or PNG: the whole
   diagram, wherever the view is panned to, with its title and its key, always in the light theme.
   `src/export/svg.ts` draws it again from the editor's data with plain shapes and text (no HTML
   inside), with the Geist font and the card icons put inside the file as `data:` URLs; the PNG is
@@ -736,7 +739,7 @@ Project started 2026-11-03.
   `@drillgram/model`, read only): subgraphs are boxes with their nodes inside, at any depth. The
   exchange format carries that as `DiagramElement.inside`; `importDiagram` gives every such box
   its diagram, its cards on a grid ("Arrange" lays them out).
-- Import (J15): the "Import" button takes a Mermaid C4 diagram (also inside a Markdown
+- Import (J15): "Import" in the File menu takes a Mermaid C4 diagram (also inside a Markdown
   ```mermaid block) or D2 as the export writes it, pasted or from a file, onto the open diagram as
   one change (`diagramImported`, `importDiagram` in `@drillgram/model`). Every element becomes a new
   object named as in the file; the layout engine lays the file out and the block goes right of the
@@ -821,7 +824,7 @@ Project started 2026-11-03.
   begun or skipped is kept in the browser (`drillgram.tour`, `tour/seen.ts`). An empty
   workspace offers it again ("Take the tour"). A new feature gets a step there, or a sentence
   in the step of its part.
-- Working together (J19, 2026-11-26; with a server too since 2026-12-01): "Share" in the top bar
+- Working together (J19, 2026-11-26; with a server too since 2026-12-01): "Share" in the File menu
   shares the open workspace under a link (`/s/<room>`). Whoever opens it says their name and
   is then in the workspace with the one who shares: each sees the others' changes as they are
   made, who is there, and where their pointers are. The browser that shares is the server of

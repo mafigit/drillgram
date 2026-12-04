@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon, UploadIcon } from '@lucide/vue'
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
+import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon } from '@lucide/vue'
+import type { MenuEntry } from '../lib/menuEntry'
 import { composeFormat, d2Format, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, xmiFormat } from '@drillgram/model'
 import { parseDiagramText } from '../lib/pastedKind'
 import { loadXmiReader } from '../lib/lazyModel'
@@ -14,7 +14,8 @@ import { vFocus } from '../lib/focus'
 
 // Import: a diagram written as text (Mermaid's C4 diagram, or D2 as the export writes it), pasted
 // or opened from a file, goes onto the open diagram. The editor places it (`bring`), which may take
-// a moment: the button spins meanwhile (docs/agents/design.md).
+// a moment: the button spins meanwhile (docs/agents/design.md). Its entries stand in the File menu
+// (FileMenu.vue, `entries`); its dialogs are here, open after the menu closes.
 const props = defineProps<{
   /** Put the diagram on the open one; throws with a reason in words when it does not fit. */
   bring: (diagram: Diagram) => Promise<void>
@@ -66,6 +67,15 @@ const problem = ref<string>()
 const working = ref(false)
 /** What an import of XMI read and left out (J114): said in a dialog of its own once it is in. */
 const report = ref<string>()
+
+/** "Import" in the File menu. */
+const entries = computed<MenuEntry[]>(() => [
+  ...FORMATS.map((item) => ({ key: item.format.id, icon: item.icon, label: item.format.name, hint: item.hint, dialog: true, select: () => start(item) })),
+  { key: 'miro', icon: StickyNoteIcon, label: 'Miro', hint: 'Copied items, or a board', dialog: true, select: () => startMiro() },
+  { key: 'examples', icon: LibraryBigIcon, label: 'Examples', hint: 'C4, AWS, Google Cloud', dialog: true, select: () => emit('examples') },
+  ...(props.gather ? [{ key: 'gather', icon: CombineIcon, label: 'Gather from workspaces', hint: 'Their Overviews, here', dialog: true, select: () => emit('gather') }] : []),
+])
+defineExpose({ entries })
 
 function start(item: (typeof FORMATS)[number]) {
   chosen.value = item
@@ -192,61 +202,6 @@ async function bring() {
 </script>
 
 <template>
-  <DropdownMenuRoot :modal="false">
-    <DropdownMenuTrigger as-child>
-      <Button variant="ghost" size="icon" aria-label="Import" title="Import a diagram written as text" :disabled="disabled">
-        <UploadIcon aria-hidden="true" />
-      </Button>
-    </DropdownMenuTrigger>
-    <DropdownMenuPortal>
-      <!-- An entry that opens a dialog keeps the cursor in its field: the closing menu would give it
-           back to its button a moment after the field took it. -->
-      <DropdownMenuContent
-        align="end"
-        :side-offset="4"
-        class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-64 rounded-lg p-1 text-sm shadow-md ring-1"
-        @close-auto-focus="(event: Event) => (chosen !== undefined || miro) && event.preventDefault()"
-      >
-        <DropdownMenuItem
-          v-for="item in FORMATS"
-          :key="item.format.id"
-          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
-          @select="start(item)"
-        >
-          <component :is="item.icon" class="text-muted-foreground size-4" aria-hidden="true" />
-          <span class="font-medium">{{ item.format.name }}</span>
-          <span class="text-muted-foreground ml-auto text-xs">{{ item.hint }}</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
-          @select="startMiro"
-        >
-          <StickyNoteIcon class="text-muted-foreground size-4" aria-hidden="true" />
-          <span class="font-medium">Miro</span>
-          <span class="text-muted-foreground ml-auto text-xs">Copied items, or a board</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
-          @select="emit('examples')"
-        >
-          <LibraryBigIcon class="text-muted-foreground size-4" aria-hidden="true" />
-          <span class="font-medium">Examples</span>
-          <span class="text-muted-foreground ml-auto text-xs">C4, AWS, Google Cloud</span>
-        </DropdownMenuItem>
-        <!-- Here, not in the header: there it pushed "Share" off the screen of a phone (J65). -->
-        <DropdownMenuItem
-          v-if="gather"
-          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
-          @select="emit('gather')"
-        >
-          <CombineIcon class="text-muted-foreground size-4" aria-hidden="true" />
-          <span class="font-medium">Gather from workspaces</span>
-          <span class="text-muted-foreground ml-auto text-xs">A landscape</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
-
   <Dialog :open="chosen !== undefined" @update:open="(open: boolean) => !open && !working && (chosen = undefined)">
     <DialogContent v-if="chosen" class="sm:max-w-xl">
       <DialogHeader>

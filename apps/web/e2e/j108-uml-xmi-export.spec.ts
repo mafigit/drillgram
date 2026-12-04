@@ -155,7 +155,7 @@ test('J108 The class diagram of J89 exported as XMI 2.5.1, valid, with a C4 kind
 
   // XMI is offered for a view in any notation: the boxes of C4 are classes with their stereotypes.
   await editor.setNotation('Any shapes')
-  await editor.exportButton.click()
+  await editor.fileMenu(['Export'])
   await expect(page.getByRole('menuitem', { name: 'XMI' })).toBeVisible()
   await page.keyboard.press('Escape')
   expect(consoleErrors).toEqual([])

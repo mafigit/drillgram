@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { DownloadIcon, FileCodeIcon, FileTextIcon, ImageIcon, LoaderCircleIcon, PanelsTopLeftIcon } from '@lucide/vue'
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { Button } from '@/components/ui/button'
+import { FileCodeIcon, FileTextIcon, ImageIcon, PanelsTopLeftIcon } from '@lucide/vue'
+import type { MenuEntry } from '../lib/menuEntry'
 import { showError } from '../composables/useErrors'
 import { exportDiagram } from '../export/download'
 import type { ExportFormat } from '../export/download'
@@ -10,8 +9,9 @@ import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import type { Scene } from '../export/svg'
 
 // Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2, PlantUML for a
-// view in a UML notation, XMI for any but a flow), or the diagrams for the viewer (J80). The press shows at once
-// (docs/agents/design.md): the button spins and takes no second press until the file is saved.
+// view in a UML notation, XMI for any but a flow), or the diagrams for the viewer (J80). Its entries
+// stand in the File menu (FileMenu.vue, `entries`). The press shows at once (docs/agents/design.md):
+// the File button spins (`working`) and takes no second export until the file is saved.
 const props = defineProps<{
   /** The diagram as it is drawn now; asked for when a format is picked. */
   scene: () => Scene
@@ -29,7 +29,6 @@ const props = defineProps<{
   flow?: boolean
   /** The open view is drawn in a UML notation PlantUML is written for (issue #41): the menu offers it. */
   plantuml?: boolean
-  disabled?: boolean
 }>()
 
 const working = ref(false)
@@ -60,41 +59,9 @@ const FORMATS: { format: ExportFormat; label: string; hint: string; flowHint?: s
 const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label])) as Record<ExportFormat, string>
 /** What the menu offers: PlantUML only for a view in a UML notation it is written for, XMI for any view but a flow (issue #36). */
 const offered = computed(() => FORMATS.filter((item) => (item.format !== 'plantuml' || props.plantuml) && (item.format !== 'xmi' || !props.flow)))
+/** "Export" in the File menu. */
+const entries = computed<MenuEntry[]>(() =>
+  offered.value.map((item) => ({ key: item.format, icon: item.icon, label: item.label, hint: (props.flow && item.flowHint) || item.hint, select: () => void run(item.format) })),
+)
+defineExpose({ entries, working })
 </script>
-
-<template>
-  <DropdownMenuRoot :modal="false">
-    <DropdownMenuTrigger as-child>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Export"
-        title="Export the diagram as a picture"
-        :disabled="disabled || working"
-        :class="{ 'disabled:opacity-100': working }"
-        :aria-busy="working"
-      >
-        <LoaderCircleIcon v-if="working" class="animate-spin" aria-hidden="true" />
-        <DownloadIcon v-else aria-hidden="true" />
-      </Button>
-    </DropdownMenuTrigger>
-    <DropdownMenuPortal>
-      <DropdownMenuContent
-        align="end"
-        :side-offset="4"
-        class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-56 rounded-lg p-1 text-sm shadow-md ring-1"
-      >
-        <DropdownMenuItem
-          v-for="item in offered"
-          :key="item.format"
-          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
-          @select="run(item.format)"
-        >
-          <component :is="item.icon" class="text-muted-foreground size-4" aria-hidden="true" />
-          <span class="font-medium">{{ item.label }}</span>
-          <span class="text-muted-foreground ml-auto text-xs">{{ (flow && item.flowHint) || item.hint }}</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
-</template>

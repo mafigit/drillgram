@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CheckIcon, ChevronsUpDownIcon, FileDownIcon, FileUpIcon, LayersIcon, LoaderCircleIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
 import { WorkspaceFileError } from '@drillgram/model'
@@ -21,6 +21,7 @@ import { vFocus } from '@/lib/focus'
 import { useBusy } from '../composables/useBusy'
 import { showError } from '../composables/useErrors'
 import { useWorkspaces } from '../composables/useWorkspaces'
+import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
 import { save } from '../export/download'
 import { failureText } from '../lib/api'
 
@@ -52,6 +53,8 @@ function ask(what: 'new' | 'rename' | 'delete') {
   name.value = what === 'rename' ? (open.value?.name ?? '') : ''
   asking.value = what
 }
+// "New workspace" asked for elsewhere (Gather, J99): the same dialog.
+watch(useWorkspaceMenu().newAsked, () => ask('new'))
 
 /** One piece of work of a dialog: the dialog closes when it is done, and stays with the reason when not. */
 const act = (work: () => Promise<void>) =>

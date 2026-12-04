@@ -17,10 +17,9 @@ const over = (page: Page, editor: DiagramEditor) => ({
   title: editor.heading,
 })
 
-/** The catalogue, opened from the Import menu: it is there whatever the workspace holds. */
-async function openCatalogue(page: Page) {
-  await page.getByRole('button', { name: 'Import' }).click()
-  await page.getByRole('menuitem', { name: /^Examples/ }).click()
+/** The catalogue, opened from File, Import: it is there whatever the workspace holds. */
+async function openCatalogue(page: Page, editor: DiagramEditor) {
+  await editor.fileMenu(['Import', 'Examples'])
   const catalogue = page.getByRole('dialog', { name: 'Examples' })
   await expect(catalogue).toBeVisible()
   return catalogue
@@ -74,7 +73,7 @@ test('J90 An example comes onto the open view, beside what is there, as one chan
   const workspace = editor.workspace
   await editor.addElement('Software System', 'Online Shop')
 
-  let catalogue = await openCatalogue(page)
+  let catalogue = await openCatalogue(page, editor)
   await expect(catalogue).toContainText('comes onto this diagram, beside what is there')
   await catalogue.getByRole('button', { name: 'Add Web app on Cloud Run' }).click()
   await expect(catalogue).toHaveCount(0)
@@ -95,7 +94,7 @@ test('J90 An example comes onto the open view, beside what is there, as one chan
   await expect(editor.element('Cloud Run web')).toBeVisible()
 
   // Once more: a second copy beside the first, its frames and its flow named apart.
-  catalogue = await openCatalogue(page)
+  catalogue = await openCatalogue(page, editor)
   await catalogue.getByRole('button', { name: 'Add Web app on Cloud Run' }).click()
   await expect(catalogue).toHaveCount(0)
   await expect(editor.element('Cloud Run web')).toHaveCount(2)
@@ -118,7 +117,7 @@ test('J90 An example goes onto no flow', async ({ page, editor, consoleErrors })
   await page.getByRole('dialog', { name: 'Examples' }).getByRole('button', { name: 'Add Serverless API' }).click()
   await editor.views.filter({ hasText: 'Place an order' }).click()
   await expect(editor.flowSteps.first()).toBeVisible()
-  const catalogue = await openCatalogue(page)
+  const catalogue = await openCatalogue(page, editor)
   await catalogue.getByRole('button', { name: 'Add Data lake' }).click()
   await expect(editor.errors.first()).toContainText('a flow shows its steps')
   await expect(editor.element('Kinesis stream')).toHaveCount(0)
@@ -129,7 +128,7 @@ test('J90 An example goes onto no sequence diagram: its cards are lifelines', as
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.newSequenceDiagram('Checkout')
-  const catalogue = await openCatalogue(page)
+  const catalogue = await openCatalogue(page, editor)
   await catalogue.getByRole('button', { name: 'Add Data lake' }).click()
   await expect(editor.errors.first()).toContainText('a sequence diagram draws an interaction')
   await expect(editor.element('Kinesis stream')).toHaveCount(0)
@@ -141,7 +140,7 @@ test('J90 Every example opens whole on the screen', async ({ page, editor, conso
   await editor.open()
   for (const [, examples] of CATALOGUE) {
     for (const name of examples) {
-      const catalogue = await openCatalogue(page)
+      const catalogue = await openCatalogue(page, editor)
       await catalogue.getByRole('button', { name: `Add ${name}` }).click()
       await expect(catalogue).toHaveCount(0)
       await expect(editor.cards.first()).toBeVisible()

@@ -91,7 +91,7 @@ test('J17 A comment asks for a name once, goes along with its card, and is no ch
   await expect(owns).toContainText('2')
 
   // The name is the one "Share" starts with.
-  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await editor.fileMenu(['Share'])
   await expect(editor.shareDialog.getByRole('textbox', { name: 'Your name' })).toHaveValue('Ada')
   expect(consoleErrors).toEqual([])
 })

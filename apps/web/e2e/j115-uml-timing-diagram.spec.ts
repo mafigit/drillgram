@@ -105,10 +105,9 @@ test('J115 A timing diagram: two lifelines, three state changes, a duration cons
 
   // Mermaid and D2 have no timing diagram (issue #38): the press says so on a card, and names PlantUML.
   for (const format of ['Mermaid', 'D2']) {
-    await editor.exportButton.click()
-    await page.getByRole('menuitem', { name: format }).click()
+    await editor.fileMenu(['Export', format])
     await expect(editor.errors.filter({ hasText: `The ${format} file could not be made. ${format} has no timing diagram: export it as PlantUML.` })).toHaveCount(1)
-    await expect(editor.exportButton).toHaveAttribute('aria-busy', 'false')
+    await expect(editor.fileButton).toHaveAttribute('aria-busy', 'false')
   }
   expect(consoleErrors).toEqual([])
 })

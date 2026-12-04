@@ -79,7 +79,11 @@ test('J80 An exported diagram is shown read-only by the viewer, in a page of its
   await viewer.backTo('Overview')
   await expect(viewer.element('Customer')).toBeVisible()
   await viewer.drillDown('Online Shop')
-  await expect(viewer.exportButton).toBeEnabled()
+  // Its File menu exports, and imports nothing.
+  await viewer.fileButton.click()
+  await expect(viewer.page.getByRole('menuitem', { name: 'Export', exact: true })).toBeEnabled()
+  await expect(viewer.page.getByRole('menuitem', { name: 'Import', exact: true })).toHaveCount(0)
+  await viewer.page.keyboard.press('Escape')
   await page.reload()
   await expect(viewer.title).toHaveText('Online Shop')
   await expect(viewer.element('Database')).toBeVisible()

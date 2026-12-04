@@ -1112,15 +1112,35 @@ export class DiagramEditor {
     await this.breadcrumb.getByRole('link', { name: level }).click()
   }
 
-  /** The header button that opens the export menu. */
-  get exportButton(): Locator {
-    return this.page.getByRole('button', { name: 'Export', exact: true })
+  /** The header button of the File menu: Import, Export, Share, Clear. It spins while an export is made. */
+  get fileButton(): Locator {
+    return this.page.getByRole('button', { name: 'File', exact: true })
+  }
+
+  /**
+   * Open the File menu and go down its entries, e.g. ['Export', 'PNG'] or ['Clear workspace']. Into
+   * a submenu the pointer goes as a hand moves it, along its entry: a jump across the menu would
+   * leave the entry for another and close the submenu.
+   */
+  async fileMenu(path: string[]): Promise<void> {
+    await this.fileButton.click()
+    for (const [i, entry] of path.entries()) {
+      const item = this.page.getByRole('menuitem', { name: entry, exact: i < path.length - 1 }).first()
+      await item.click()
+      if (i === path.length - 1) break
+      const from = (await item.boundingBox())!
+      const sub = this.page.getByRole('menu').last()
+      await expect(sub).toBeVisible()
+      const to = (await sub.boundingBox())!
+      const y = Math.min(Math.max(from.y + from.height / 2, to.y + 8), to.y + to.height - 8)
+      const x = to.x > from.x ? to.x + 12 : to.x + to.width - 12
+      await this.page.mouse.move(x, y, { steps: 8 })
+    }
   }
 
   async exportAs(format: ExportFormat): Promise<Download> {
-    await this.exportButton.click()
     const download = this.page.waitForEvent('download')
-    await this.page.getByRole('menuitem', { name: format }).click()
+    await this.fileMenu(['Export', format])
     return download
   }
 
@@ -1564,8 +1584,7 @@ export class DiagramEditor {
 
   /** Open the dialog that gathers a landscape (J99): "Gather from workspaces" in the Import menu, on the Overview. */
   async openGather(): Promise<void> {
-    await this.page.getByRole('button', { name: 'Import' }).click()
-    await this.page.getByRole('menuitem', { name: /^Gather from workspaces/ }).click()
+    await this.fileMenu(['Import', 'Gather from workspaces'])
     await expect(this.gatherDialog).toBeVisible()
   }
 
@@ -1602,8 +1621,7 @@ export class DiagramEditor {
    * stays there, so what is pasted or typed at once goes in. Gives back the text area.
    */
   async openImport(format: 'Mermaid' | 'D2' | 'Docker Compose' | 'XMI'): Promise<Locator> {
-    await this.page.getByRole('button', { name: 'Import', exact: true }).click()
-    await this.page.getByRole('menuitem', { name: format }).click()
+    await this.fileMenu(['Import', format])
     const field = this.page.getByRole('dialog', { name: `Import ${format}` }).getByRole('textbox', { name: format, exact: true })
     await this.expectCursorStaysIn(field)
     return field
@@ -1614,8 +1632,7 @@ export class DiagramEditor {
    * paste goes in at once. Gives back the dialog.
    */
   async openMiroImport(): Promise<Locator> {
-    await this.page.getByRole('button', { name: 'Import', exact: true }).click()
-    await this.page.getByRole('menuitem', { name: 'Miro' }).click()
+    await this.fileMenu(['Import', 'Miro'])
     const dialog = this.page.getByRole('dialog', { name: 'Import from Miro' })
     await this.expectCursorStaysIn(dialog.getByRole('textbox', { name: 'Miro items' }))
     return dialog
@@ -1770,7 +1787,7 @@ export class DiagramEditor {
 
   /** Share the open workspace under a name; gives the link that lets others in. */
   async share(name: string): Promise<string> {
-    await this.page.getByRole('button', { name: 'Share', exact: true }).click()
+    await this.fileMenu(['Share'])
     await this.shareDialog.getByRole('textbox', { name: 'Your name' }).fill(name)
     await this.shareDialog.getByRole('button', { name: 'Start sharing' }).click()
     const link = await this.shareLink()

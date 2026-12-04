@@ -122,7 +122,7 @@ test('J102 The class diagram of J89 as PlantUML, D2, SVG and PNG, with an end th
 
   // PlantUML is offered for a view drawn in a UML notation only.
   await editor.setNotation('Any shapes')
-  await editor.exportButton.click()
+  await editor.fileMenu(['Export'])
   await expect(page.getByRole('menuitem', { name: 'Mermaid' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'PlantUML' })).toHaveCount(0)
   await page.keyboard.press('Escape')

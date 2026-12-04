@@ -119,13 +119,13 @@ describe('the invariants, after each call', () => {
     expect(checkConstraints(ws)[1]!.results.filter((result) => result.call !== undefined)).toEqual([])
   })
 
-  it('break after call k exactly where the balance the calls left is below 0 (property)', () => {
+  it('break after call k exactly where the balance the calls left is below 0, and say nothing again after one that leaves it as it was (property)', () => {
     fc.assert(
       fc.property(fc.array(fc.integer({ min: 0, max: 60 }), { minLength: 1, maxLength: 4 }), (amounts) => {
         const ws = calls(bank(['context Account::withdraw(amount : Integer) : Integer\npost: balance = balance@pre - amount', 'inv: balance >= 0']), amounts.map((amount) => sync(`withdraw(${amount})`)))
-        const after = checkConstraints(ws)[1]!.results.filter((result) => result.call !== undefined).map((result) => result.outcome)
+        const after = checkConstraints(ws)[1]!.results.filter((result) => result.call !== undefined).map((result) => [result.call!.message, result.outcome])
         let balance = 100
-        expect(after).toEqual(amounts.map((amount) => ((balance -= amount) >= 0 ? 'holds' : 'breaks')))
+        expect(after).toEqual(amounts.flatMap((amount, at) => (amount === 0 ? [] : [[`m${at + 1}`, (balance -= amount) >= 0 ? 'holds' : 'breaks']])))
       }),
       { numRuns: 25 },
     )

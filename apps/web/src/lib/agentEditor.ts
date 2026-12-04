@@ -1213,7 +1213,15 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
               ...(result.kind !== undefined && { clause_kind: result.kind, ...(result.name !== undefined && { clause_name: result.name }), ...(result.operation !== undefined && { operation: result.operation }) }),
               // An initial value at a create message (#43): of which attribute.
               ...(result.initial && { initial: result.initial.property }),
-              ...(result.call && { call: { interaction_id: result.call.interaction, message_id: result.call.message, text: result.call.text } }),
+              // A call inside an interaction use (#44): the refs it was reached through, the outermost first.
+              ...(result.call && {
+                call: {
+                  interaction_id: result.call.interaction,
+                  message_id: result.call.message,
+                  text: result.call.text,
+                  ...(result.call.via && { via: result.call.via.map((use) => ({ interaction_id: use.interaction, fragment_id: use.fragment, text: use.text })) }),
+                },
+              }),
               outcome: result.outcome,
               ...(result.reason !== undefined && { reason: result.reason }),
               ...(result.derivation?.said !== undefined && { said: result.derivation.said, derived: result.derivation.value }),

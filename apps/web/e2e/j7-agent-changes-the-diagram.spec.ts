@@ -1995,6 +1995,11 @@ test('J7 An agent checks invariants after each call, links a postcondition sets,
       { box_id: bob.id, name: 'bob', clause: 'accounts->size() <= 1', invariant: 'few', call: at(moved, 'transfer(bob)'), outcome: 'undecided', reason: why('bob') },
       { box_id: ann.id, name: 'ann', clause: 'accounts->size() <= 1', invariant: 'few', call: at(moved, 'transfer(bob)', use), outcome: 'undecided', reason: why('ann') },
       { box_id: bob.id, name: 'bob', clause: 'accounts->size() <= 1', invariant: 'few', call: at(moved, 'transfer(bob)', use), outcome: 'undecided', reason: why('bob') },
+      // No postcondition of upgrade says who owns acc after it: any customer may be its owner.
+      ...['ann', 'bob'].map((name) => ({
+        box_id: name === 'ann' ? ann.id : bob.id, name, clause: 'accounts->size() <= 1', invariant: 'few', call: at(upgraded, 'upgrade()'), outcome: 'undecided',
+        reason: `accounts after upgrade() is not known: ${name} may be at the other end of the owner of acc, which is not known after it`,
+      })),
     ])
 
     // A stereotype's definition, read by its invariant on each box it is applied to.

@@ -83,7 +83,7 @@ describe('the definitions of a stereotype', () => {
     ws = order(more(ws, 'inv narrow: not wide(10)'))
     expect(said(ws)).toEqual([
       "warning Order: Class 'Order' breaks the invariant narrow of «Entity»: not wide(10)",
-      "info Draft: Class 'Draft' cannot be checked against the invariant narrow of «Entity», not wide(10): rows > n: rows has no value",
+      "info Draft: Class 'Draft' cannot be checked against the invariant narrow of «Entity», not wide(10): rows has no value",
     ])
   })
 
@@ -94,6 +94,7 @@ describe('the definitions of a stereotype', () => {
     expect(checkWorkspace(ws).filter((hint) => hint.rule === 'ocl.definition').map((hint) => [hint.element.id, hint.message])).toEqual([
       [note.id, "Constraint 'table' defines table, which Stereotype 'Entity' has: a definition may not take the name of an attribute, an association end or an operation of its classifier (OCL 2.4, 7.4.4)"],
     ])
-    expect(said(ws)).toEqual(["info Draft: Class 'Draft' cannot be checked against an invariant of «Entity», table = 'orders': table has no value"])
+    // Order's table is 'orders', as the tag says, not 'other': it holds there.
+    expect(said(ws)).toEqual(["warning Draft: Class 'Draft' breaks an invariant of «Entity»: table = 'orders'"])
   })
 })

@@ -12,8 +12,10 @@ import {
   applyEvent,
   cardSize,
   connect,
+  d2Format,
   diagramOfView,
   drillDown,
+  frameBoxes,
   emptyWorkspace,
   frameOfView,
   framePorts,
@@ -413,6 +415,32 @@ describe('a port that comes along with its box', () => {
     }
     expect(box(ws, 'pedal', inside).x).toBeLessThan(box(ws, 'engine', inside).x)
     expect([on('intake', 'engine'), on('axle', 'engine'), on('hub', 'front'), on('hub', 'rear')]).toEqual(['left', 'right', 'left', 'left'])
+    expect(() => validateWorkspace(ws)).not.toThrow()
+  })
+
+  it("stands so in a frame D2 gives back, on its box's border inside the frame around the box (#44)", () => {
+    // A view's D2: A in a frame "Zone", its port q wired to B outside, its port p to nothing; D2 places nothing.
+    const port = (id: string) => ({ id, kind: 'box' as const, name: id, attachedTo: 'A', uml: { metaclass: 'Port' as const } })
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'umlComponent',
+      elements: [{ id: 'A', kind: 'box', name: 'A', uml: { metaclass: 'Component' } }, { id: 'B', kind: 'box', name: 'B', uml: { metaclass: 'Component' } }, port('q'), port('p')],
+      relationships: [{ from: 'q', to: 'B', uml: { metaclass: 'Connector' } }],
+      frames: [{ id: 'g1', name: 'Zone', members: ['A'] }],
+    }
+    const diagram = d2Format.parse(d2Format.serialize(drawn))
+    const ws = applyEvent(emptyWorkspace(), { type: 'diagramImported', view: ROOT_VIEW_ID, diagram, places: { A: { x: 0, y: 0, width: 300, height: 200 }, B: { x: 600, y: 0 } } })
+    const a = box(ws, 'A')
+    expect(view(ws).groups?.map((g) => [g.name, g.members])).toEqual([['Zone', ['A']]])
+    expect(portSide(a, box(ws, 'q'))).toBe('right')
+    expect(onBorder(box(ws, 'p'), a)).toBe(true)
+    expect(portSide(a, box(ws, 'p'))).not.toBe('right')
+    // The frame is around its card, the ports on its border within it too.
+    const zone = frameBoxes(view(ws)).get(view(ws).groups![0]!.id)!
+    for (const id of ['q', 'p']) {
+      const p = box(ws, id)
+      expect(p.x >= zone.x && p.y >= zone.y && p.x + p.width <= zone.x + zone.width && p.y + p.height <= zone.y + zone.height, id).toBe(true)
+    }
     expect(() => validateWorkspace(ws)).not.toThrow()
   })
 })

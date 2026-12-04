@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { ROOT_VIEW_ID, addConstraint, addInteraction, addInteractionMessage, addObject, applyEvent, checkWorkspace, connect, emptyWorkspace } from '../../index'
+import { ROOT_VIEW_ID, addConstraint, addInteraction, addInteractionMessage, addObject, applyEvent, checkWorkspace, connect, d2Format, diagramOfView, emptyWorkspace, mermaidCommunicationFormat } from '../../index'
 import type { MessageInput, UmlElement, Workspace } from '../../index'
 // OCL's parser and evaluator are an entry of their own (J72): importing it puts them in place for the hints.
 import { checkConstraints } from '../../oclEntry'
@@ -249,6 +249,30 @@ describe('an interaction use', () => {
     expect(said(ws)).toContain(
       "ocl.undecided acc: Object 'acc' cannot be checked against the precondition enough of Account::withdraw at the call withdraw(10), amount <= balance: balance after ref Loop is not known: it refers back to an interaction it is in, which is not walked into again",
     )
+  })
+
+  it("is not walked into where a communication diagram's D2 or Mermaid brought it back: it keeps its text, not the interaction it named", () => {
+    // Month: withdraw(30), ref Fee (withdraw(30)), withdraw(30); a communication diagram of it, exported and imported.
+    let ws = calls(bank([WITHDRAW]), [sync('withdraw(30)')], 'Fee')
+    const fee = lastInteraction(ws)
+    ws = calls(ws, [sync('withdraw(30)'), sync('withdraw(30)')], 'Month')
+    ws = ref(ws, fee, 'Fee', 2)
+    ws = applyEvent(ws, { type: 'viewAdded', view: ws.views.at(-1)!.id, name: 'Month links', copy: false, interaction: lastInteraction(ws), notation: 'umlCommunication' })
+    const links = ws.views.at(-1)!.id
+    expect(said(ws)).toEqual([])
+    for (const format of [d2Format, mermaidCommunicationFormat]) {
+      const read = format.parse(format.serialize(diagramOfView(ws, links)))
+      const use = read.interaction!.fragments.find((fragment) => 'operator' in fragment && fragment.operator === 'ref')
+      expect(use, format.id).toMatchObject({ operator: 'ref', text: 'Fee' })
+      expect(use, format.id).not.toHaveProperty('interaction')
+      const imported = applyEvent(ws, { type: 'diagramImported', view: L, diagram: read })
+      expect(Object.keys(imported.interactions ?? {}), format.id).toHaveLength(3)
+      // The calls before it are checked; what it changes is not known after it, and says why.
+      expect(said(imported), format.id).toEqual([
+        "ocl.undecided acc: Object 'acc' cannot be checked against the precondition enough of Account::withdraw at the call withdraw(30), amount <= balance: balance after ref Fee is not known: it names no interaction of the workspace",
+        "ocl.undecided acc: Object 'acc' cannot be checked against a postcondition of Account::withdraw at the call withdraw(30), balance = balance@pre - amount: balance after withdraw(30) is not known: its precondition enough cannot be decided there, and a postcondition holds only where the preconditions held (UML 2.5.1, 9.6.3)",
+      ])
+    }
   })
 
   it('gives the same results as its messages written in its place (property)', () => {

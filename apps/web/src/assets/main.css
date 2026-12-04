@@ -438,6 +438,13 @@
   color: var(--card-foreground);
 }
 
+/* The card with the keyboard's focus says so (DESIGN.md: 3 px of the ring's grey at half). */
+.vue-flow__node:focus-visible {
+  outline: 3px solid color-mix(in oklch, var(--ring) 50%, transparent);
+  outline-offset: 2px;
+  border-radius: var(--radius-xl);
+}
+
 .vue-flow__node:has(.is-faded) {
   opacity: 0.25;
 }
@@ -1103,6 +1110,21 @@
 
 /* Hints (J87): a small marker on a card or a line that breaks a rule of its notation, in the
    theme's orange, the same in the key and the hints panel. A hint, not an error: never red. */
+/* The key's sign for a box with parts: the magnifier as the card draws it (ObjectNode.vue). */
+.key-parts-sign {
+  color: var(--line-green);
+}
+.key-parts-dot {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: currentColor;
+  box-shadow: 0 0 0 1.5px var(--popover);
+}
+
 .hint-mark,
 .hint-key {
   background: var(--line-orange);

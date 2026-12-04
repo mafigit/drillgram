@@ -1649,7 +1649,8 @@ function rebuildNodes() {
   const selected = new Set(selectNext ?? nodes.value.filter((n) => n.selected).map((n) => n.id))
   selectNext = undefined
   const names = new Map(workspace.value.model.objects.map((object) => [object.id, object.name]))
-  const parents = new Set(workspace.value.model.objects.map((object) => object.parent))
+  const parts = new Map<string | undefined, number>()
+  for (const object of workspace.value.model.objects) parts.set(object.parent, (parts.get(object.parent) ?? 0) + 1)
   // A sticky note stuck on a card has a pin (J69); a port stuck on its box (J109) its side instead.
   const stuckOn = (object: ModelObject) => {
     const on = view.value.attached?.[object.id]
@@ -1696,7 +1697,7 @@ function rebuildNodes() {
         opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !isPort(object),
         // A box on the Overview has a System Context view (J95); locked, only one there is opens.
         context: contextable(object) && (!locked.value || contextViewOf(workspace.value, object.id) !== undefined),
-        hasParts: parents.has(object.id),
+        parts: parts.get(object.id) ?? 0,
         // A code element without an icon of its own shows its language's.
         icons: object.icons ?? (object.kind === 'code' ? [languageIcon(object.technology)].filter((icon) => icon !== undefined) : []),
         stuckOn: stuckOn(object),
@@ -3672,6 +3673,23 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     driftOf.value = undefined
     return
   }
+  // Enter opens the card with the focus, Alt+↑ goes up a level: as the magnifier and the breadcrumb do.
+  if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && event.target instanceof HTMLElement && event.target.matches('.vue-flow__node')) {
+    const card = nodes.value.find((node) => node.id === (event.target as HTMLElement).dataset.id)
+    if (card?.type === 'object' && (card.data as { opens?: boolean }).opens) {
+      event.preventDefault()
+      open(card.id)
+      return
+    }
+  }
+  if (event.key === 'ArrowUp' && event.altKey && !event.ctrlKey && !event.metaKey) {
+    const up = trail.value.at(-2)
+    if (up) {
+      event.preventDefault()
+      void router.push(viewPath(up.viewId, ROOT_VIEW_ID))
+    }
+    return
+  }
   // "C" places a comment (J17): that is no change, a locked workspace takes it too.
   if (!readOnly && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'c') {
     comments.placing.value = !comments.placing.value
@@ -4257,7 +4275,7 @@ const activityKey = computed(() => {
                tab says which view, as the heading does to a screen reader): it is as wide on
                every view, and the tabs stay in place. The type of the diagram (J93) stands small
                over the box's name, in the room above the row: the row grows no wider for it. -->
-          <Panel position="top-left" class="flex items-center gap-2.5">
+          <Panel position="top-left" class="flex max-w-[calc(100%-30px)] flex-wrap items-center gap-2.5">
             <h2 class="relative text-base font-semibold">
               <span
                 v-if="heading.type"
@@ -4340,6 +4358,7 @@ const activityKey = computed(() => {
             :meanings="keyMeanings"
             :editable="!locked"
             :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
+            :parts="nodes.some((node) => node.type === 'object' && (node.data as { opens?: boolean; parts?: number }).opens && ((node.data as { parts?: number }).parts ?? 0) > 0)"
             @mean="mean"
             :left-off="leftOff"
             :locked="locked"

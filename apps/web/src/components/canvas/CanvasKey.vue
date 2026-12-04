@@ -2,7 +2,7 @@
 import { nextTick, ref } from 'vue'
 import { Panel } from '@xyflow/vue'
 import { useNarrow } from '../../composables/useTouch'
-import { ChevronUpIcon, LightbulbIcon, ScrollTextIcon, TagsIcon } from '@lucide/vue'
+import { ChevronUpIcon, LightbulbIcon, ScrollTextIcon, TagsIcon, ZoomInIcon } from '@lucide/vue'
 import { FILL_COLOUR_HEX } from '@drillgram/model'
 import { KIND_ICON } from './kinds'
 import { LINE_DASHES } from './lineStyles'
@@ -26,6 +26,8 @@ const props = defineProps<{
   editable: boolean
   /** A card or line of the view has the marker of hints (J87). */
   hints?: boolean
+  /** A card of the view has something inside it: its magnifier is green, with a dot. */
+  parts?: boolean
   /** What the view leaves off, not shown for brevity (J94): a note beside the key. */
   leftOff?: { id: string; name: string }[]
   /** Looked at, not changed (J66): a name in the note shows nothing again. */
@@ -144,6 +146,14 @@ function cancel() {
           Hint
         </span>
       </div>
+      <!-- The magnifier's mark (ObjectNode.vue): the editor's too, so a line under the key's name. -->
+      <p v-if="parts && (!narrow || unfolded)" class="mb-1.5 flex items-center gap-2" title="Has parts: open it to see what is inside">
+        <span class="key-parts-sign relative grid h-5 w-5 shrink-0 place-items-center" aria-hidden="true">
+          <ZoomInIcon class="size-3.5" />
+          <span class="key-parts-dot" />
+        </span>
+        <span data-testid="key-parts">Has parts</span>
+      </p>
       <ul v-if="!narrow || unfolded" aria-label="Key" class="flex flex-col gap-1.5">
         <li v-for="entry in entries" :key="entry.id" class="flex items-start gap-2">
           <!-- The sign, drawn as the diagram draws the thing. No colours for kinds: a card says its kind in words. -->

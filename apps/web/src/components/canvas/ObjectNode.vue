@@ -241,7 +241,7 @@ function commitName() {
 const newText = ref<string>()
 // The field is as large on the screen however the diagram is zoomed: drawn at a fixed size and
 // scaled back by the zoom, from its top middle, which stays under the name.
-const { transform } = storeToRefs(useVueFlowStore())
+const { transform, multiSelectionActive } = storeToRefs(useVueFlowStore())
 const TEXT_FIELD = { width: 340, height: 280 }
 const textFieldStyle = computed(() => ({
   width: `${TEXT_FIELD.width}px`,
@@ -263,6 +263,39 @@ function onDoubleClick(event: MouseEvent) {
   // An OCL constraint's text is written in its form, which says where it does not parse (UML 10/15).
   else if (isTable.value || uml.value || instance.value || control.value || constraint.value !== undefined) edit(event)
   else newText.value = props.data.description ?? (isNote.value ? props.data.name : '')
+}
+
+// A tap selects the card as the finger touches it (Vue Flow), and the selected card shows its
+// buttons and, far out, its text: the click the browser sends after the tap then found a button
+// that came under the finger ("Open", "Edit"). While a tap on the card itself is under way its
+// buttons let the click through to the card (`is-tapped`, below), and only then take presses.
+const CONTROL = 'button, a, input, textarea, select, .vue-flow__handle'
+const tapped = ref(false)
+let tapEnds: ReturnType<typeof setTimeout> | undefined
+function onTouchStart(event: TouchEvent) {
+  if (event.touches.length !== 1 || (event.target as Element).closest(CONTROL)) return
+  tapped.value = true
+  clearTimeout(tapEnds)
+}
+// A finger that dragged sends no click: the buttons take presses again a moment after it lifts.
+function onTouchEnd() {
+  clearTimeout(tapEnds)
+  tapEnds = setTimeout(() => (tapped.value = false), 400)
+}
+// A finger's double-click: a second tap on the card soon after the first, where the browser sends
+// none (WebKit sends no dblclick for two taps). Not while "Select several" holds, where each tap
+// adds or takes out.
+let lastTap: { at: number; x: number; y: number } | undefined
+function onClick(event: MouseEvent) {
+  const fromTap = tapped.value
+  tapped.value = false
+  clearTimeout(tapEnds)
+  if (!fromTap || multiSelectionActive.value) return (lastTap = undefined)
+  const before = lastTap
+  lastTap = { at: event.timeStamp, x: event.clientX, y: event.clientY }
+  if (!before || event.timeStamp - before.at > 500 || Math.hypot(event.clientX - before.x, event.clientY - before.y) > 24) return
+  lastTap = undefined
+  onDoubleClick(event)
 }
 
 // Resizing (J68): the selected card has a handle on each corner and can be pulled at each side.
@@ -316,6 +349,7 @@ function commitText() {
       'has-fill': !isNote && data.fill !== undefined,
       'takes-note': takesNote,
       'takes-drop': takesDrop,
+      'is-tapped': tapped,
     }"
     :data-takes-note="takesNote || undefined"
     :data-fill="fill"
@@ -325,6 +359,9 @@ function commitText() {
       ...(data.fill && { '--note': FILL_COLOUR_HEX[data.fill], '--fill': FILL_COLOUR_HEX[data.fill] }),
     }"
     @dblclick="onDoubleClick"
+    @touchstart.passive="onTouchStart"
+    @touchend.passive="onTouchEnd"
+    @click="onClick"
   >
     <svg
       v-if="outline"
@@ -790,6 +827,12 @@ function commitText() {
   .object-card.is-sign .connect-handle::after {
     left: 0;
   }
+}
+
+/* A tap on the card is under way (onTouchStart): the click it sends is the card's, not that of a
+   button that came under the finger as the card was selected. `!important`: Vue Flow's handle rule. */
+.object-card.is-tapped :deep(:is(button, a, input, textarea, select, .vue-flow__handle)) {
+  pointer-events: none !important;
 }
 
 /* The handles to resize a card: as large on the screen however far the diagram is zoomed out

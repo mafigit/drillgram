@@ -458,9 +458,16 @@
 
 /* Zoomed far out a line's label would be a few pixels high: it waits until the line is pointed
    at, or a card at one end is selected (ConnectionEdge.vue `is-near`). Where nothing points (a
-   touch screen) it stays: a finger finds the line by its label. */
+   touch screen) it stays, a finger finds the line by its label, while it can be read: below 0.4
+   (CanvasControls.vue `is-farther`) it waits there too, for a card at one end or a tap on the line. */
 @media (hover: hover) {
   .is-far .vue-flow__edge:not(:hover) .edge-label:not(.is-near) {
+    display: none;
+  }
+}
+
+@media (hover: none) {
+  .is-farther .vue-flow__edge:not(.selected) .edge-label:not(.is-near) {
     display: none;
   }
 }

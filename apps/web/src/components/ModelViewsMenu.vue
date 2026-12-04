@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
 import { ChartNoAxesGanttIcon, Grid3x3Icon, LayersIcon, ListTreeIcon, NetworkIcon, ScrollTextIcon, TagsIcon } from '@lucide/vue'
-import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
+import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
 import { Button } from '@/components/ui/button'
 import NewSequenceDiagram from './NewSequenceDiagram.vue'
 
 // "Model views" (J98), with the zoom bottom right: the other ways to look at the model in one
 // menu, each entry its icon and its name in words. As a row of icons they were named only in
-// their tooltips, which a finger never sees.
+// their tooltips, which a finger never sees. The button says its name too, but on a phone, where
+// the menu says it at its top.
 const props = defineProps<{
   /** "New sequence diagram" changes the workspace: not offered locked nor in the viewer. */
   sequence: boolean
@@ -42,11 +43,11 @@ const ITEM = 'data-highlighted:bg-accent data-[state=checked]:bg-accent/60 flex 
         size="sm"
         aria-label="Model views"
         title="Model views: the matrix, the graph and the tree of the model, tags, decisions, a new sequence diagram"
-        class="max-lg:size-8 max-lg:px-0"
+        class="max-sm:size-8 max-sm:px-0"
         :class="{ 'bg-accent': props.tags || props.tagged || props.decisions }"
       >
         <LayersIcon aria-hidden="true" />
-        <span class="max-lg:sr-only">Model views</span>
+        <span class="max-sm:sr-only">Model views</span>
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
@@ -58,6 +59,7 @@ const ITEM = 'data-highlighted:bg-accent data-[state=checked]:bg-accent/60 flex 
         class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-56 rounded-lg p-1 text-sm shadow-md ring-1"
         @close-auto-focus="(event: Event) => elsewhere && ((elsewhere = false), event.preventDefault())"
       >
+        <DropdownMenuLabel class="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wide uppercase sm:hidden">Model views</DropdownMenuLabel>
         <DropdownMenuItem :class="ITEM" @select="choose('matrix')">
           <Grid3x3Icon class="text-muted-foreground size-4" aria-hidden="true" />
           <span class="font-medium">Dependency matrix</span>

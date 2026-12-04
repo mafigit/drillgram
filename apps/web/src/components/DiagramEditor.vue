@@ -163,6 +163,7 @@ import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
 import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
+import { MIN_ZOOM, MIN_ZOOM_NARROW } from './canvas/fit'
 import { STRUCTURE_KEY_SIGNS } from './canvas/componentNodes'
 import type { StructureKeySign } from './canvas/componentNodes'
 import { inlineMessageLines, namedInteractions } from './canvas/interactionNodes'
@@ -260,7 +261,7 @@ import { useLock } from '../composables/useLock'
 import { useNotesHidden } from '../composables/useNotesHidden'
 import { startToolDrag } from '../composables/useToolDrag'
 import type { DragTool } from '../composables/useToolDrag'
-import { useTouch } from '../composables/useTouch'
+import { useNarrow, useTouch } from '../composables/useTouch'
 import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES } from './canvas/kinds'
 import { MOD } from './canvas/shortcuts'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
@@ -1795,6 +1796,8 @@ const ALSO_SELECT = ['Meta', 'Control']
 // A finger has no Ctrl and no Shift: "Select several" in the toolbar holds the key down for it,
 // and a tap adds a card to the selection or takes it out.
 const touch = useTouch()
+/** A phone zooms out further (fit.ts). */
+const narrow = useNarrow()
 const selectSeveral = ref(false)
 
 function rebuildNodes() {
@@ -3570,12 +3573,21 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
   },
   { immediate: false },
 )
+// The bar comes where the pointer may be: over a frame's name, whose first click of a double-click
+// selected the card (J79). It takes no press for as long as a double-click may take.
+const selectionBarReady = ref(false)
+let selectionBarWaits: ReturnType<typeof setTimeout> | undefined
 watch(
   () => soleCard.value?.id,
   (id) => {
     selectionBarStyle.value = { visibility: 'hidden' }
+    selectionBarReady.value = false
+    clearTimeout(selectionBarWaits)
     if (id === undefined) stopFollowing()
-    else followCard()
+    else {
+      followCard()
+      selectionBarWaits = setTimeout(() => (selectionBarReady.value = true), 500)
+    }
   },
 )
 
@@ -4513,7 +4525,7 @@ const activityKey = computed(() => {
           :edges="edges"
           :node-types="nodeTypes"
           :edge-types="edgeTypes"
-          :min-zoom="0.2"
+          :min-zoom="narrow ? MIN_ZOOM_NARROW : MIN_ZOOM"
           :max-zoom="2"
           pan-on-scroll
           :zoom-on-scroll="false"
@@ -4580,7 +4592,9 @@ const activityKey = computed(() => {
                over the box's name, in the room above the row: the row grows no wider for it. -->
           <!-- A faint ground of the canvas behind it: a card panned under the title does not print through. -->
           <Panel position="top-left" class="view-title-panel -m-1 flex max-w-[calc(100%-30px)] flex-wrap items-center gap-2.5 rounded-lg p-1">
-            <h2 class="relative text-base font-semibold">
+            <!-- On a phone in words to a screen reader only: the breadcrumb says the box there too,
+                 and the tabs keep to the title's row, over less of the canvas. -->
+            <h2 class="relative text-base font-semibold max-sm:sr-only">
               <span
                 v-if="heading.type"
                 data-testid="view-type"
@@ -5338,6 +5352,7 @@ const activityKey = computed(() => {
         role="toolbar"
         aria-label="Selected card"
         class="bg-popover/90 absolute z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur"
+        :class="{ 'pointer-events-none': !selectionBarReady }"
         :style="selectionBarStyle"
       >
         <Button v-if="soleCard.opens" variant="ghost" size="sm" aria-label="Open" title="Open it: the diagram inside (Enter)" @click="open(soleCard.id)">

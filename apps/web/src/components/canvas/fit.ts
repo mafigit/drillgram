@@ -12,6 +12,12 @@ const TITLE_ROOM = 56
 export const TOOLBAR_HEIGHT = 80
 /** Narrower than this (a phone), the zoom buttons and the key stand in a row above the toolbar. */
 const NARROW = 640
+/**
+ * The smallest zoom (Vue Flow's `min-zoom`). A phone goes further: at 0.2 a diagram as wide as the
+ * example ran off both sides of its screen. Far out a card says its name alone (CanvasControls.vue).
+ */
+export const MIN_ZOOM = 0.2
+export const MIN_ZOOM_NARROW = 0.1
 const ABOVE_THE_TOOLBAR = 50
 
 /** The room the toolbar takes at the bottom of a canvas this wide, and on a phone what stands above it. */
@@ -66,7 +72,7 @@ function boundsOf(cards: readonly Box[]): Box {
 function whole(cards: readonly Box[], canvas: Corner, padding: FitPadding, room: FitRoom): boolean {
   if (cards.length === 0) return true
   const bounds = boundsOf(cards)
-  const { zoom } = getViewportForBounds(bounds, canvas.width, canvas.height, room.minZoom ?? 0.2, room.maxZoom ?? 1, padding)
+  const { zoom } = getViewportForBounds(bounds, canvas.width, canvas.height, room.minZoom ?? MIN_ZOOM, room.maxZoom ?? 1, padding)
   return bounds.width * zoom <= canvas.width - padding.left - padding.right + 0.5 && bounds.height * zoom <= canvas.height - padding.top - padding.bottom + 0.5
 }
 
@@ -80,7 +86,7 @@ function padded(cards: readonly Box[], canvas: Corner, room: FitRoom): FitPaddin
   }
   if (cards.length === 0) return padding
   const bounds = boundsOf(cards)
-  const viewWith = (around: FitPadding) => getViewportForBounds(bounds, canvas.width, canvas.height, room.minZoom ?? 0.2, room.maxZoom ?? 1, around)
+  const viewWith = (around: FitPadding) => getViewportForBounds(bounds, canvas.width, canvas.height, room.minZoom ?? MIN_ZOOM, room.maxZoom ?? 1, around)
   const onScreen = (card: Box, view: { x: number; y: number; zoom: number }) => ({
     left: card.x * view.zoom + view.x,
     right: (card.x + card.width) * view.zoom + view.x,

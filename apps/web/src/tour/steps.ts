@@ -239,7 +239,7 @@ export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[
       id: 'canvas',
       title: 'The canvas',
       text: 'Scroll to move, pinch or scroll with Ctrl to zoom. A right-click on the canvas opens a quick menu. These buttons zoom, fit the diagram to the screen and list the keyboard shortcuts. To look without changing anything, press the lock in the top bar.',
-      touch: 'Drag the empty canvas to move it, pinch to zoom. These buttons zoom, fit the diagram to the screen and list the keyboard shortcuts. To look without changing anything, press the lock in the top bar.',
+      touch: 'Drag the empty canvas to move it, pinch to zoom. These buttons zoom and fit the diagram to the screen; with a keyboard at hand, one more lists its shortcuts. To look without changing anything, press the lock in the top bar.',
       target: [button('Zoom out'), button('Zoom in'), button('Fit to screen'), button('Keyboard shortcuts')],
       side: 'top',
       at: 'overview',

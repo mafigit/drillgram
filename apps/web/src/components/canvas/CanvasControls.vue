@@ -8,6 +8,7 @@ import { SHORTCUTS } from './shortcuts'
 import { FRAME } from '@drillgram/model'
 import { CARD } from './geometry'
 import { fitPadding, toolbarRoom } from './fit'
+import { useKeyboard } from '../../composables/useTouch'
 
 const props = defineProps<{
   /**
@@ -64,7 +65,9 @@ const emit = defineEmits<{
 }>()
 
 const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
-const { transform, dimensions, vueFlowRef } = storeToRefs(useVueFlowStore())
+/** The legend of the keys, only where there are keys to press. */
+const keyboard = useKeyboard()
+const { transform, dimensions, vueFlowRef, minZoom } = storeToRefs(useVueFlowStore())
 
 /** The room the key takes bottom left (CanvasKey.vue), as it stands now: from the left edge and from the bottom. */
 function keyRoom(): { width: number; height: number } | undefined {
@@ -83,7 +86,7 @@ function fit() {
     height: typeof node.height === 'number' ? node.height : CARD.height,
   }))
   const beyond = [...(props.frames ?? []), ...(props.labels ?? [])]
-  const padding = fitPadding([...cards, ...beyond], dimensions.value, { framed: props.framed, corner: props.corner, minimap: props.minimap, key: keyRoom() })
+  const padding = fitPadding([...cards, ...beyond], dimensions.value, { framed: props.framed, corner: props.corner, minimap: props.minimap, key: keyRoom(), minZoom: minZoom.value })
   // Frames reach further than their cards (their names stand above them), and so can labels:
   // then their bounds.
   if (beyond.length === 0 || cards.length === 0) return fitView({ padding, maxZoom: 1 })
@@ -91,12 +94,9 @@ function fit() {
   const x = Math.min(...all.map((box) => box.x))
   const y = Math.min(...all.map((box) => box.y))
   const bounds = { x, y, width: Math.max(...all.map((box) => box.x + box.width)) - x, height: Math.max(...all.map((box) => box.y + box.height)) - y }
-  const view = getViewportForBounds(bounds, dimensions.value.width, dimensions.value.height, 0.2, 1, padding)
+  const view = getViewportForBounds(bounds, dimensions.value.width, dimensions.value.height, minZoom.value, 1, padding)
   return setViewport(props.top ? { ...view, y: padding.top - bounds.y * view.zoom } : view)
 }
-
-/** The smallest zoom the canvas allows (DiagramEditor.vue `min-zoom`, fit.ts). */
-const MIN_ZOOM = 0.2
 
 // "Fit to screen" where even the smallest zoom cannot show it all (a phone, a large diagram): it
 // says so, until the view is zoomed or panned.
@@ -105,7 +105,7 @@ async function fitAndSay() {
   await fit()
   await nextTick()
   // Only where the smallest zoom was reached: a card at the edge of the minimap is no diagram too big.
-  notAll.value = getNodes.value.length > 0 && transform.value[2] <= MIN_ZOOM + 0.001 && !allInSight()
+  notAll.value = getNodes.value.length > 0 && transform.value[2] <= minZoom.value + 0.001 && !allInSight()
   const fitted = [...transform.value]
   const stop = watch(transform, (now) => {
     if (now.some((value, i) => Math.abs(value - fitted[i]!) > 0.5)) {
@@ -158,6 +158,14 @@ const FAR = 0.7
 watch(
   () => [vueFlowRef.value, transform.value[2] < FAR] as const,
   ([root, far]) => root?.classList.toggle('is-far', far),
+  { immediate: true },
+)
+// Further out a line's label is a few pixels high, unread even where nothing hovers to show it
+// (main.css `.is-farther`).
+const FARTHER = 0.4
+watch(
+  () => [vueFlowRef.value, transform.value[2] < FARTHER] as const,
+  ([root, farther]) => root?.classList.toggle('is-farther', farther),
   { immediate: true },
 )
 // Its name is 12 px of the screen at the least, up to 34 px of the diagram (three lines in a
@@ -304,9 +312,9 @@ watch(
       <Button variant="ghost" size="icon" aria-label="Fit to screen" @click="fitAndSay()">
         <MaximizeIcon aria-hidden="true" />
       </Button>
-      <span class="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />
-      <!-- The legend of the keys. -->
-      <Popover>
+      <!-- The legend of the keys, where a keyboard is at hand. -->
+      <span v-if="keyboard" class="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />
+      <Popover v-if="keyboard">
         <PopoverTrigger as-child>
           <Button variant="ghost" size="icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">
             <KeyboardIcon aria-hidden="true" />

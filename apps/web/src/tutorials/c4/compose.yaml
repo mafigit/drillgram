@@ -1,0 +1,36 @@
+# Ride Platform on one developer's machine: the compose file module 14 compares with the model
+# ("Compare with Docker Compose"). Course data of the C4 course, made up for Drillgram.
+name: ride-platform
+services:
+  ride-api:
+    build: ./ride-api
+    labels:
+      com.drillgram.description: Rents bikes out, prices rides and takes the payments.
+    depends_on:
+      - ride-db
+      - broker
+  lock-gateway:
+    build: ./lock-gateway
+    labels:
+      com.drillgram.description: Passes unlock requests to the locks and records their state.
+    depends_on:
+      - ride-db
+      - broker
+  ride-db:
+    image: postgres:16
+    labels:
+      com.drillgram.description: The database server, with the Ride Store's schema.
+    volumes:
+      - ride-data:/var/lib/postgresql/data
+  broker:
+    image: eclipse-mosquitto:2
+    labels:
+      com.drillgram.description: The MQTT broker the gateway and the simulator connect to.
+  lock-simulator:
+    build: ./tools/lock-simulator
+    labels:
+      com.drillgram.description: Answers unlock requests as a hundred made-up locks would.
+    depends_on:
+      - broker
+volumes:
+  ride-data:

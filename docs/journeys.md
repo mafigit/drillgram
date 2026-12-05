@@ -1897,7 +1897,8 @@ iOS Safari offers a contact for any field called "Name", whatever its `autocompl
 is every field that names a thing (a view, a group, a workspace, a column); a field for a
 person (sharing, users) keeps "Name", where a contact is what fits.
 "Select several" stays pressed: each tap adds a card to the selection or takes it out, and the
-toolbar with "Group" and "Delete" keeps to the screen. The tour brings "Web Shop" near enough
+toolbar with "Group" and "Delete" keeps to the screen, each of its buttons too: with a card
+selected "Add shape" shows its sign alone (its name is still its name). The tour brings "Web Shop" near enough
 to press its magnifier, its light is never beyond the screen in any of its steps, and it
 speaks of taps and fingers, not of clicks, keys or scrolling; at the history the diagram stays in
 sight beside the tour. A tap on a card selects it and offers its actions (the bar "Selected card"

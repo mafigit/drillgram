@@ -271,3 +271,17 @@ test('J65 The tour fits the phone and speaks of fingers', async ({ page, editor,
   expect(consoleErrors).toEqual([])
 })
 })
+
+test('J65 With a card selected every button of the toolbar is on the screen', async ({ page, editor }) => {
+  await editor.open()
+  await editor.tapToAdd('Software System', 'Online Shop')
+  await expect(editor.element('Online Shop')).toHaveClass(/selected/)
+  const toolbar = page.getByRole('toolbar', { name: 'Diagram tools' })
+  await expect(toolbar.getByRole('button', { name: 'Delete' })).toBeVisible()
+  // Its box keeps to the screen (above); its buttons do too, not squeezed out past its edge.
+  for (const button of await toolbar.getByRole('button').filter({ visible: true }).all()) {
+    expect(await editor.onScreen(button), (await button.getAttribute('aria-label')) ?? (await button.innerText())).toBe(true)
+  }
+  // "Add shape" says its name in its title then; the sign alone stands in the row.
+  await expect(toolbar.getByRole('button', { name: 'Add shape' })).toBeVisible()
+})

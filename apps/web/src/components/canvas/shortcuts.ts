@@ -9,6 +9,7 @@ export const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(na
  */
 export const SHORTCUTS: { what: string; keys: string[]; changes?: true }[] = [
   { what: 'Search', keys: [MOD, 'K'] },
+  { what: 'Add shape', keys: ['N'], changes: true },
   { what: 'Open the card with the focus', keys: ['Enter'] },
   { what: 'Up a level', keys: ['Alt', '↑'] },
   { what: 'Edit the line with the focus', keys: ['Enter'], changes: true },

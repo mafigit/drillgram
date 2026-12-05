@@ -32,6 +32,9 @@ import {
   XIcon,
   UngroupIcon,
   Undo2Icon,
+  ScrollTextIcon,
+  CheckIcon,
+  ShapesIcon,
 } from '@lucide/vue'
 import { Background, EdgeLabelRenderer, MarkerType, MiniMap, Panel, VueFlow } from '@xyflow/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
@@ -4212,6 +4215,8 @@ function tourHistory(open: boolean) {
 // The toolbar stands in the middle by what it always has: what a selection adds (Group, Delete)
 // comes on its right, and the other buttons stay where they were. It keeps to the screen.
 const toolbar = useTemplateRef<HTMLElement>('toolbar')
+/** "Add shape" asked to open from elsewhere: N or / (J41), the empty workspace (J21). */
+const shapesAsked = shallowRef<{ byKey: boolean }>()
 const toolbarWidth = useElementSize(toolbar, undefined, { box: 'border-box' }).width
 const toolbarSelection = useTemplateRef<HTMLElement>('toolbarSelection')
 const toolbarAdded = useElementSize(toolbarSelection, undefined, { box: 'border-box' }).width
@@ -4393,6 +4398,9 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     // The same as the button: canvas/shortcuts.ts lists the keys for the legend. Not A alone: a
     // letter that changes the whole diagram is too easily pressed by mistake (WCAG 2.1.4).
     void arrange()
+  } else if (key === 'n' || key === '/') {
+    event.preventDefault()
+    shapesAsked.value = { byKey: true }
   }
 })
 
@@ -5754,21 +5762,16 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <!-- Inside a box: what is missing is its parts. -->
         <p v-else-if="framed && !locked">Nothing inside "{{ framed.about.name }}" yet. "Add shape" below gives it parts.</p>
         <p v-else>Nothing here yet. Add something from the bar below.</p>
-        <Button
-          v-if="workspace.model.objects.length === 0 && !locked"
-          variant="outline"
-          class="pointer-events-auto"
-          @click="loadExample()"
-        >
-          Load an example
-        </Button>
-        <Button v-if="workspace.model.objects.length === 0 && !locked" variant="outline" class="pointer-events-auto" @click="showCatalogue = true">
-          Browse examples
-        </Button>
-        <Button v-if="workspace.model.objects.length === 0 && !locked" variant="outline" class="pointer-events-auto" @click="tour?.start()">
-          Take the tour
-        </Button>
-        <Button v-if="workspace.model.objects.length === 0 && !locked && !guest" variant="outline" class="pointer-events-auto" @click="learning = true">Learn</Button>
+        <!-- One main action, then the example, then the tour and the tutorials; the catalogue is in File, Import. -->
+        <div v-if="workspace.model.objects.length === 0 && !locked" role="group" aria-label="Start" class="pointer-events-auto flex flex-col items-center gap-2">
+          <Button @click="shapesAsked = { byKey: false }">
+            <ShapesIcon aria-hidden="true" />
+            Add your first box
+          </Button>
+          <Button variant="outline" @click="loadExample()">Open the bookshop example</Button>
+          <Button variant="link" class="text-muted-foreground" @click="tour?.start()">Take the tour</Button>
+          <Button v-if="!guest" variant="link" class="text-muted-foreground" @click="learning = true">Learn</Button>
+        </div>
         <Button
           v-if="kept && !locked && workspace.model.objects.length === 0 && history.log.length === 0"
           variant="outline"
@@ -5956,7 +5959,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         />
 
         <template v-else>
-          <ShapePicker :kinds="kinds" :notation="drawnIn" :compact="selectedGroupable.length > 0 || !!selectedGrouped || selected.length > 0" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
+          <ShapePicker :ask="shapesAsked" :kinds="kinds" :notation="drawnIn" :compact="selectedGroupable.length > 0 || !!selectedGrouped || selected.length > 0" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
           <Button
             variant="ghost"

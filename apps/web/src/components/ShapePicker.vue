@@ -23,6 +23,8 @@ const props = defineProps<{
   notation?: ViewNotation
   /** A selection's buttons share the row: on a phone the button shows its sign alone. */
   compact?: boolean
+  /** Asked to open from elsewhere (N or /, the empty workspace); `byKey`: from the keyboard. A new object each time. */
+  ask?: { byKey: boolean }
 }>()
 const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind] }>()
 
@@ -40,6 +42,17 @@ watch(open, (now) => {
 })
 // With a finger the search waits for a tap: a keyboard that came by itself would cover the shapes.
 const touch = useTouch()
+/** Opened by a key (N or /): a keyboard is at hand, the search takes what is typed. */
+const keyed = ref(false)
+watch(open, (now) => now || (keyed.value = false))
+watch(
+  () => props.ask,
+  (asked) => {
+    if (!asked) return
+    keyed.value = asked.byKey
+    open.value = true
+  },
+)
 // UML's libraries last, after the clouds': C4 and free drawing come first (J117).
 const libraries = computed(() =>
   [...SHAPE_LIBRARIES.filter((library) => !isUmlLibrary(library.name)), ...iconLibraries(cloudIcons.value.values()), ...SHAPE_LIBRARIES.filter((library) => isUmlLibrary(library.name))].map((library) => ({ ...library, shapes: library.shapes.filter((shape) => props.kinds.includes(shape.kind)) })).filter(
@@ -127,7 +140,7 @@ function pickFirst() {
         <span :class="{ 'max-sm:sr-only': compact }">Add shape</span>
       </Button>
     </PopoverTrigger>
-    <PopoverContent side="top" class="w-80 p-0" aria-label="Shapes" @open-auto-focus="(event: Event) => touch && event.preventDefault()">
+    <PopoverContent side="top" class="w-80 p-0" aria-label="Shapes" @open-auto-focus="(event: Event) => touch && !keyed && event.preventDefault()">
       <div class="border-b p-1.5">
         <Input v-model="query" type="search" aria-label="Search shapes" placeholder="Search shapes" class="h-8" @keydown.enter.prevent="pickFirst" />
       </div>

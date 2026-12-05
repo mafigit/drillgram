@@ -265,6 +265,7 @@ import { joins, routePath } from './canvas/routePath'
 import { toOutlines } from './canvas/outlineEnds'
 import { routeWithClearLabels } from './canvas/routeLabels'
 import { nearestPlace, placeBlock } from './canvas/blockPlace'
+import { peopleOnTop } from './canvas/peopleOnTop'
 import { LINES_STOP, enterLines, tabFromLine } from './canvas/lineFocus'
 import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
@@ -3085,6 +3086,9 @@ async function arrangeWithGroups(
   return (await lay(loose, outermost)).cards
 }
 
+/** The row of people above the rest (J126): room for the labels of their lines, and apart as connected cards are. */
+const PEOPLE_GAP = { row: 100, between: 60 }
+
 async function arrange(signal?: AbortSignal, boxIds?: string[]) {
   if (locked.value && !signal) return
   if (boxIds && boxIds.length < 2) throw new Error('Choose at least two boxes to arrange a selection.')
@@ -3112,12 +3116,22 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
   arranging.value = 'thinking'
   clearErrors()
   const staying = all.filter((card) => !chosen.has(card.id))
+  // C4's people stand above what they use (J126): laid out apart, in a row on top. Not a person
+  // in a frame, which is laid out with it, nor one that is UML.
+  const laying = all.filter((card) => chosen.has(card.id))
+  const isPerson = (id: string) => {
+    const object = workspace.value.model.objects.find((o) => o.id === id)
+    return object?.kind === 'person' && !object.uml && !view.value.groups?.some((group) => group.members.includes(id))
+  }
+  const people = laying.filter((card) => isPerson(card.id))
+  const apart = people.length > 0 && people.length < laying.length
+  const among = (link: { from: string; to: string }) => chosen.has(end(link.from)) && chosen.has(end(link.to)) && end(link.from) !== end(link.to)
   try {
-    const [arranged] = await Promise.all([
+    const [laid] = await Promise.all([
       arrangeWithGroups(
-        all.filter((card) => chosen.has(card.id)),
+        apart ? laying.filter((card) => !isPerson(card.id)) : laying,
         links.value
-          .filter((link) => chosen.has(end(link.from)) && chosen.has(end(link.to)) && end(link.from) !== end(link.to))
+          .filter((link) => among(link) && !(apart && (isPerson(end(link.from)) || isPerson(end(link.to)))))
           .map((link) => ({
             from: end(link.from),
             to: end(link.to),
@@ -3126,6 +3140,8 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
       ),
       wait(THINKING_AT_LEAST),
     ])
+    const used = links.value.filter(among).map((link) => ({ from: end(link.from), to: end(link.to) }))
+    const arranged = apart ? [...laid, ...peopleOnTop(laid, people, used, PEOPLE_GAP)] : laid
     const answer = { cards: arranged }
     // With a frame, the whole diagram: then the frame, a card of its own, among its neighbours.
     const whole = framed.value && !selection && staying.length > 0

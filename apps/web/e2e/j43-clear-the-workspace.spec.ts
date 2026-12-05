@@ -42,7 +42,7 @@ test('J43 Clearing the workspace asks first, then leaves an empty app that stays
   await expect(editor.relationships).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Load an example' })).toBeVisible()
   // The change log went with it: there is nothing to undo.
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled()
   await editor.fileButton.click()
   await expect(clear).toBeDisabled()
   await page.keyboard.press('Escape')

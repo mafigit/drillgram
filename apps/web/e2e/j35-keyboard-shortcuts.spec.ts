@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.ts'
 
 // J35 Keyboard shortcuts: docs/journeys.md#j35-keyboard-shortcuts
-test('J35 The canvas lists its keyboard shortcuts, and A arranges the diagram', async ({ editor, consoleErrors, hasTouch }) => {
+test('J35 The canvas lists its keyboard shortcuts, and Shift+A arranges the diagram', async ({ editor, consoleErrors, hasTouch }) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.addElement('Software System', 'Billing')
@@ -20,6 +20,7 @@ test('J35 The canvas lists its keyboard shortcuts, and A arranges the diagram', 
   for (const what of ['Search', 'Arrange', 'Undo', 'Redo', 'Delete the selection', 'Add to the selection', 'Select with a frame', 'Quick menu', 'Open the card with the focus', 'Up a level', 'Edit the line with the focus', 'Delete the line with the focus']) {
     await expect(legend.getByRole('listitem').filter({ hasText: what })).toHaveCount(1)
   }
+  await expect(legend.getByRole('listitem').filter({ hasText: 'Arrange' })).toContainText('Shift')
   await expect(legend.getByRole('listitem').filter({ hasText: 'Arrange' })).toContainText('A')
   await expect(legend.getByRole('listitem').filter({ hasText: 'Open the card with the focus' })).toContainText('Enter')
   await expect(legend.getByRole('listitem').filter({ hasText: 'Up a level' })).toContainText('↑')
@@ -28,12 +29,17 @@ test('J35 The canvas lists its keyboard shortcuts, and A arranges the diagram', 
   await editor.page.keyboard.press('Escape')
   await expect(legend).toHaveCount(0)
 
-  // A arranges, as the button does: it is busy, then at rest.
+  // A alone changes nothing (WCAG 2.1.4); Shift+A arranges, as the button does: busy, then at rest.
   await editor.clickCanvas()
   await expect(editor.arrangeButton).toBeEnabled()
   const busy = await editor.recordAttribute(editor.arrangeButton, 'aria-busy')
   await editor.page.keyboard.press('a')
+  // Arrange is busy at once (design.md): a few frames later it would have said so.
+  for (let frame = 0; frame < 3; frame++) await editor.page.evaluate(() => new Promise(requestAnimationFrame))
+  expect(await busy()).toEqual([])
+  await editor.page.keyboard.press('Shift+A')
   await expect.poll(busy).toEqual(['true', 'false'])
+  await expect(editor.page.getByRole('status').filter({ hasText: 'Arranged 2 cards' })).toBeVisible()
 
   // Typing an "a" into a field arranges nothing.
   const typed = await editor.recordAttribute(editor.arrangeButton, 'aria-busy')

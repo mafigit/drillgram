@@ -1087,12 +1087,28 @@ export class DiagramEditor {
     return () => seen.jsonValue()
   }
 
+  // Exact: the note of an arrangement (J125) has an "Undo" of its own.
   async undo(): Promise<void> {
-    await this.page.getByRole('button', { name: 'Undo' }).click()
+    await this.page.getByRole('button', { name: 'Undo', exact: true }).click()
   }
 
   async redo(): Promise<void> {
-    await this.page.getByRole('button', { name: 'Redo' }).click()
+    await this.page.getByRole('button', { name: 'Redo', exact: true }).click()
+  }
+
+  /** What undo, redo or Arrange just changed, in words (J125). */
+  get changeNote(): Locator {
+    return this.page.getByTestId('change-note')
+  }
+
+  /** The note's chip, with its words and its "Undo" (J125). */
+  get changeNoteChip(): Locator {
+    return this.page.locator('[data-change-note]')
+  }
+
+  /** "Undo" in the note of an arrangement (J125). */
+  get changeNoteUndo(): Locator {
+    return this.changeNoteChip.getByRole('button', { name: 'Undo' })
   }
 
   /** Show the history: the timeline and the change log. */

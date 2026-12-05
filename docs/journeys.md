@@ -614,6 +614,8 @@ is pointed at (its title). The kind stays: its chip at 12 px of the screen or mo
 colour (a person's is not a system's), and the card's top edge in that colour, an external
 system's in grey. The chip stands where the card opens: the magnifier does not peek out from
 under it, and the dot of "Has parts" sits on its corner. Further out, below 0.7, a line's label waits, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
+shown so, it is at least 11 px of the screen, as a far card's name grows (a selected box's
+relationships read at the fit);
 on a touch screen it stays while it can be read (zoomed out below 0.4 it waits there too, for a
 card at one end selected or a tap on the line), and on a flow's steps or a communication's
 messages it stays; a sticky note
@@ -1180,16 +1182,18 @@ Test: `apps/web/e2e/j35-keyboard-shortcuts.spec.ts`
 
 1. Open the app, add the software systems "Online Shop" and "Billing" and connect them.
 2. Press "Keyboard shortcuts" in the panel at the bottom right, then Escape.
-3. Click the empty canvas and press A.
+3. Click the empty canvas and press A, then Shift+A.
 4. Add a software system and type "aa" as its name.
 
 Expected: in step 2 a legend lists what the keys do (on a touch screen the button is there once
-a key was pressed outside a field, a keyboard at hand; without one it would list nothing of use): Arrange (A), Undo, Redo, Delete the
+a key was pressed outside a field, a keyboard at hand; without one it would list nothing of use): Arrange (Shift A), Undo, Redo, Delete the
 selection, Add to the selection, Select with a frame, Quick menu, Open the card with the focus
 (Enter), Up a level (Alt ↑), Edit the line with the focus (Enter), Delete the line with the focus
 (Delete). Escape closes it. In step 3
-the diagram is arranged, as by the Arrange button (busy, then at rest). In step 4 the letters
-go into the name and nothing is arranged.
+A alone does nothing: a single letter that changes the whole diagram is pressed by mistake, or
+by speech input (WCAG 2.1.4). Shift+A arranges the diagram, as the Arrange button does (busy,
+then at rest), and says so (J125). In step 4 the letters go into the name and nothing is
+arranged.
 
 ## J36 An icon on a card
 
@@ -1226,13 +1230,16 @@ Test: `apps/web/e2e/j37-edit-what-is-there.spec.ts`
 4. Double-click the connector's label "Pays", type "Charges" and the technology "HTTPS", press
    Enter.
 5. Double-click the label again and press "Delete relationship". Undo.
-6. From the keyboard: Shift+Tab from "Web Shop" to the line, Enter, Escape, Delete. Undo.
+6. From the keyboard: Shift+Tab from "Web Shop"; Tab from "Billing" to the line, Shift+Tab, Tab,
+   Enter, Escape, Delete. Undo.
 
 Expected: the form of step 2 opens at the card with what the card says now, and saving is one
 change: the card shows the new name, the description and "External"; undo brings the old card
 back whole. After step 4 the connector says "Charges [HTTPS]". Step 5 deletes the connector and
-leaves both cards; undo brings it back. In step 6 the keyboard reaches every line, just before
-the cards, named by its ends and its label ("Web Shop to Billing: Charges [HTTPS]") and ringed
+leaves both cards; undo brings it back. In step 6 the keyboard reaches the cards first and
+then every line, just after the last card (Shift+Tab from the first card leaves the canvas;
+Shift+Tab from the first line goes back to the last card; Tab from the last line leaves the
+canvas), each named by its ends and its label ("Web Shop to Billing: Charges [HTTPS]") and ringed
 while it has the focus (WCAG 2.1.1); Enter opens its form as the double-click does, Escape gives
 the focus back to the line, and Delete deletes it, as "Delete relationship" does. A connector that stands for connections inside its
 cards (a thick one) is changed on the diagram those are on.
@@ -1288,10 +1295,11 @@ Test: `apps/web/e2e/j40-neighbours-at-the-frame.spec.ts`
 Expected: the diagram inside "Online Shop" also shows "Customer" and "Payments", as cards outside the
 frame: who points at the system above its cards, what it points at below. Their connections,
 made a level up, are the system's own: each runs between the card and the frame, with its
-label, in red, and the key says "Not yet to a part", its line drawn red there too. After step 3 the whole diagram is on screen, the cards above the frame too. After step 4
+label, dashed in ink with an open arrowhead: not done yet, nothing wrong (red is for errors). The
+key says "Relationship of the box, not yet of a part", its line drawn so there too. After step 3 the whole diagram is on screen, the cards above the frame too. After step 4
 the connection of "Customer" is said for a card inside, so the connector from "Customer" to
-the frame is gone; the one to "Payments" stays until step 5, after which nothing is red and the
-key drops the line. A neighbour that is a part of another
+the frame is gone; the one to "Payments" stays until step 5, after which no line runs to the
+frame and the key drops the line. A neighbour that is a part of another
 box stands there as the box that holds it beside the opened one (J81). "Arrange" on such a diagram lays out the cards
 inside the frame and leaves the neighbours around it.
 
@@ -1951,7 +1959,7 @@ Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, t
 1. Open the app and press "Load an example". Open "Web Shop" and go back with the breadcrumb.
 2. Unfold the key.
 3. Add a person "Customer" and drag it down with a finger. Reload.
-4. Reload with the example, then add a software system "Gift Cards".
+4. Reload with the example, press "Fit to screen", then add a software system "Gift Cards".
 5. Connect "Support Agent" to "Web Shop" and type the label.
 6. Press "Add shape" and pick a person.
 7. Add two cards, press "Select several" and tap both, then one of them again.
@@ -1971,10 +1979,10 @@ its name. The card follows the finger and lands where it was let go, on the grid
 reload the diagram is in sight, whole, not the empty corner of it: the example all of it, as
 wide as it is (a phone zooms out to 0.1, elsewhere 0.2). The title of the view and its tabs take
 one row over the canvas: the title says the box, which the breadcrumb says there too. "Fit to
-screen" shows it whole as well, and says "The whole
-diagram does not fit this screen: drag to see the rest." where the smallest zoom cannot show it
-all (a card taken far beyond the others), until the view is zoomed or panned (only at the smallest zoom: a card at the edge of the
-minimap is no diagram too big); a card that is added comes
+screen" shows the diagram no smaller than can be read (a card's name 12 px of the screen),
+there the people (C4's persons) in the middle, else the middle of the diagram, and says "The whole
+diagram does not fit this screen: drag to see the rest." where that cannot show it
+all (the example; a card taken far beyond the others), until the view is zoomed or panned; a card that is added comes
 into sight even where the whole diagram cannot be shown. The form for the label of a
 connection is as big as any form and on the screen, however small the diagram is shown. The
 list of shapes stays clear of the edges of the screen, its search waits for a tap (the
@@ -1990,7 +1998,7 @@ speaks of taps and fingers, not of clicks, keys or scrolling; at the history the
 sight beside the tour. A tap on a card selects it and offers its actions (the bar "Selected card"
 far out, with "Edit"), as on the tablet (J8); a double tap writes on it. Far out, where a line's
 label would be a few pixels high, it waits: shown for a selected card at one end of the line and
-for a tap on the line, hidden again with a tap on the empty canvas.
+for a tap on the line, at least 11 px of the screen, hidden again with a tap on the empty canvas.
 
 ## J66 Lock a workspace to look at it
 
@@ -2389,7 +2397,7 @@ that holds it beside the opened box (any box: a sibling container of the same sy
 itself, another system as that system). The line from "Web App" to "Payments" says "2
 connections". Inside "Web App" the line from "Checkout" to "Payments" stands for one connection
 and says it: "Pays with [JSON/HTTPS]". The container's own connection to "Card API" is said by
-that line: no red line runs to the frame, and the key has no "Not yet to a part". The export
+that line: no line runs to the frame, and the key has no "Relationship of the box, not yet of a part". The export
 shows the same cards and the same labelled line, without "Card API", and so does the page after
 the reload.
 
@@ -4117,3 +4125,34 @@ Refused only where the model forbids it, with the reason on a card (`kindChangeP
 gathered from another workspace, a sticky note or port that would hold parts, a port that stands
 in no box. C4's hints may warn about the result; they never refuse it. An agent changes kinds with
 `change_box_kind` (J7).
+
+## J125 Undo, redo and Arrange say what they changed
+
+Test: `apps/web/e2e/j125-say-what-changed.spec.ts`
+
+1. Open the app, add the person "Customer" and the software system "Online Shop", and connect
+   "Customer" to "Online Shop" with "Shops in".
+2. Press "Undo", then "Redo".
+3. Press "Arrange", then "Undo" in the note that says so.
+4. Let 6 seconds pass.
+
+Expected: a change that undo, redo or Arrange makes is said in words, not only seen: a note floats
+over the canvas below Undo and Redo (`role="status"`, read out by a screen reader) in the
+history's own sentence (J31). Step 2 says "Undid: Connected Customer to Online Shop: Shops in",
+then "Redid: Connected Customer to Online Shop: Shops in". Arrange says "Arranged 2 cards" and
+offers "Undo", which takes the arrangement back and says "Undid: Arranged the diagram". The note
+takes no focus: the keyboard stays on the button that was pressed. It is grey like any tool over
+the canvas, and goes by itself after 5 seconds.
+
+## J126 Arrange puts people on top
+
+Test: `apps/web/e2e/j126-people-on-top.spec.ts`
+
+1. Open the app and press "Load an example".
+2. Press "Arrange".
+3. Undo.
+
+Expected: C4 draws the people above the software systems they use, and Arrange keeps that: after
+step 2 every person stands above every card that is no person, in one row, each above the boxes
+it is connected to as near as the row allows. The other cards stand where the layout engine puts
+them (J32). Step 3 puts every card back where it was: Arrange is one change.

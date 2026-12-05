@@ -35,8 +35,8 @@ test('J4 Undo and redo by keyboard', async ({ page, editor }) => {
   await editor.addElement('Software System', 'Shop')
   // The buttons name the keys of this computer: the command key on a Mac.
   const mod = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'))
-  await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', `Undo (${mod}+Z)`)
-  await expect(page.getByRole('button', { name: 'Redo' })).toHaveAttribute('title', `Redo (${mod}+Shift+Z)`)
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveAttribute('title', `Undo (${mod}+Z)`)
+  await expect(page.getByRole('button', { name: 'Redo', exact: true })).toHaveAttribute('title', `Redo (${mod}+Shift+Z)`)
 
   await page.keyboard.press('ControlOrMeta+z')
   await expect(editor.element('Shop')).toHaveCount(0)

@@ -88,7 +88,7 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await editor.arrange()
 
   await expect(editor.tourStep).toHaveText('Undo and redo')
-  await editor.expectTourPointsAt(page.getByRole('button', { name: 'Undo' }), page.getByRole('button', { name: 'History' }))
+  await editor.expectTourPointsAt(page.getByRole('button', { name: 'Undo', exact: true }), page.getByRole('button', { name: 'History' }))
   await editor.openHistory()
 
   // The history itself: the tour stays while it is tried, and the diagram shows itself as it was.

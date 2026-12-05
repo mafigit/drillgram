@@ -46,7 +46,7 @@ test('J81 Inside a box, what its parts reach inside another box stands there as 
     await expect(editor.relationships).toHaveAccessibleName('Checkout to Payments: Pays with [JSON/HTTPS]')
     await expect(editor.relationship('Pays with [JSON/HTTPS]')).toBeVisible()
     await expect(editor.boundaryRelationships).toHaveCount(0)
-    await expect(editor.key).not.toContainText('Not yet to a part')
+    await expect(editor.key).not.toContainText('Relationship of the box, not yet of a part')
   }
   await editor.drillDown('Web App')
   await check()

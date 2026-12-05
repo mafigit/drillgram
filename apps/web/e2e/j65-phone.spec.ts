@@ -107,25 +107,20 @@ test('J65 The diagram is in sight when the app opens, and a card that is added c
   expect(Math.abs(notation!.y + notation!.height / 2 - (views!.y + views!.height / 2))).toBeLessThan(8)
   expect(views!.y + views!.height - canvas!.y).toBeLessThanOrEqual(56)
 
-  // Fit shows the whole diagram, and says so where even the smallest zoom cannot show it all.
+  // Fit shows the diagram no smaller than can be read, the people in the middle, and says that
+  // the rest is a drag away.
   await page.getByRole('button', { name: 'Fit to screen' }).tap()
   const notAll = page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen' })
-  await expect.poll(() => cardsInSight(page, editor.cards)).toBe(all)
-  await expect(notAll).toHaveCount(0)
-  // A card taken far beyond the others makes the diagram too wide for any zoom: to the right
-  // edge, the view moved on, and there again.
-  const toTheEdge = async () => {
-    const from = (await editor.element('Recommendations').boundingBox())!
-    await editor.fingerDrag('Recommendations', { x: canvas!.width - 20 - from.x - from.width, y: 0 })
-  }
-  await toTheEdge()
-  await editor.fingerPan({ x: -(canvas!.width - 80), y: 0 })
-  await toTheEdge()
-  await page.getByRole('button', { name: 'Fit to screen' }).tap()
+  const nameOnScreen = () =>
+    editor.element('Order Management').locator('[data-card-name]').evaluate((name) => {
+      const zoom = Number(getComputedStyle(name.closest('.vue-flow')!).getPropertyValue('--zoom'))
+      return parseFloat(getComputedStyle(name).fontSize) * zoom
+    })
+  await expect.poll(nameOnScreen).toBeGreaterThanOrEqual(11.5)
+  await expect.poll(() => editor.onScreen(editor.element('Finance Analyst'))).toBe(true)
   await expect(notAll).toBeVisible()
   await page.getByRole('button', { name: 'Zoom in' }).tap()
   await expect(notAll).toHaveCount(0)
-
   await editor.addElement('Software System', 'Gift Cards')
   await expect.poll(() => editor.onScreen(editor.element('Gift Cards'))).toBe(true)
 })
@@ -189,6 +184,8 @@ test('J65 Far out a line keeps its label for its selected card and for a tap on 
   await expect(label).toBeHidden()
   await editor.element('Web Shop').tap()
   await expect(label).toBeVisible()
+  // Shown, it can be read: at least 11 px of the screen.
+  await expect.poll(async () => (await label.boundingBox())!.height).toBeGreaterThanOrEqual(13)
   await editor.canvas.tap({ position: { x: 200, y: 300 } })
   await expect(label).toBeHidden()
   // The line, tapped where no card and no other line is.

@@ -93,6 +93,8 @@ test('J9 Fitted far out, names stay readable and lines keep their labels for the
   else await expect(label).toBeHidden()
   await editor.element('Web Shop').click()
   await expect(label).toBeVisible()
+  // Shown, it can be read: at least 11 px of the screen (its box a little higher than its letters).
+  await expect.poll(async () => (await label.boundingBox())!.height).toBeGreaterThanOrEqual(13)
 })
 
 test('J9 Far out a card says its whole name and its kind, and keeps saying it when selected', async ({ editor, page, hasTouch }) => {

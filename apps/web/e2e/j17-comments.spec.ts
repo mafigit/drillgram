@@ -47,7 +47,7 @@ test('J17 A comment asks for a name once, goes along with its card, and is no ch
 
   // Undo takes back the move, not the comments; the history does not list them.
   const moved = (await shop.boundingBox())!
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect.poll(async () => (await shop.boundingBox())!.x).toBeLessThan(moved.x - 100)
   await expect(owns).toContainText('2')
   await expect.poll(() => pinOn(owns, shop)).toBe(true)

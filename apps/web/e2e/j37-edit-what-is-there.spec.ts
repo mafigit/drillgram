@@ -38,12 +38,21 @@ test('J37 A card gets other details, a connector another label, and a connector 
   await editor.undo()
   await expect(editor.relationship('Charges [HTTPS]')).toHaveCount(1)
 
-  // From the keyboard: Tab reaches the line (the lines come just before the cards), named by its
-  // ends and its label; Enter opens its form, Escape gives the focus back to it, Delete deletes it.
+  // From the keyboard: the cards come first, then the lines, each named by its ends and its
+  // label; Enter opens its form, Escape gives the focus back to it, Delete deletes it.
   const line = editor.line('Web Shop to Billing: Charges [HTTPS]')
+  const onCanvas = () => editor.page.evaluate(() => document.activeElement?.closest('.vue-flow__node, .vue-flow__edge')?.getAttribute('aria-label') ?? null)
   await editor.clickCanvas()
   await editor.element('Web Shop').focus()
-  await editor.tabTo(line, { back: true })
+  await editor.page.keyboard.press('Shift+Tab')
+  expect(await onCanvas()).toBeNull()
+  await editor.element('Billing').focus()
+  await editor.page.keyboard.press('Tab')
+  await expect(line).toBeFocused()
+  await editor.page.keyboard.press('Shift+Tab')
+  await expect(editor.element('Billing')).toBeFocused()
+  await editor.page.keyboard.press('Tab')
+  await expect(line).toBeFocused()
   await expect(line).toHaveCSS('outline-style', 'solid')
   await editor.page.keyboard.press('Enter')
   const label = editor.page.getByRole('textbox', { name: 'Relationship label' })
@@ -51,6 +60,11 @@ test('J37 A card gets other details, a connector another label, and a connector 
   await expect(label).toHaveValue('Charges')
   await editor.page.keyboard.press('Escape')
   await expect(label).toHaveCount(0)
+  await expect(line).toBeFocused()
+  // The last line is the canvas's last stop: Tab leaves it, Shift+Tab comes back.
+  await editor.page.keyboard.press('Tab')
+  expect(await onCanvas()).toBeNull()
+  await editor.page.keyboard.press('Shift+Tab')
   await expect(line).toBeFocused()
   await editor.page.keyboard.press('Delete')
   await expect(editor.relationships).toHaveCount(0)

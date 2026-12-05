@@ -4246,6 +4246,16 @@ async function tourBringNear(names: string[], room: number) {
   await nextTick()
 }
 
+/** Selects a card of the example for a step of the tour, by its name. */
+async function tourSelect(name: string) {
+  await nextTick()
+  const id = workspace.value.model.objects.find((object) => object.name === name && nodes.value.some((node) => node.id === object.id))?.id
+  if (id === undefined) return
+  selectNext = [id]
+  rebuildNodes()
+  await nextTick()
+}
+
 /** Opens the diagram a step of the tour is about; stays where it is when that is not there. */
 async function tourGo(where: TourPlace) {
   const to = tourViews.value[where]
@@ -4295,6 +4305,8 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     searching.value = true
     return
   }
+  // A modal dialog (the tour's welcome) has the keys while the page waits behind it.
+  if (event.target instanceof Element && event.target.closest('[aria-modal=true]')) return
   // A field being typed in keeps its own undo and its own Delete.
   const field = 'input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]'
   if (event.target instanceof Element && event.target.matches(field)) return
@@ -5856,7 +5868,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <ChangeKindDialog :box="kindBox" :libraries="kindChoices" @pick="changeKindTo" @close="kindOfBox = undefined" />
       <ExampleCatalogue v-model:open="showCatalogue" :here="catalogueHere" :adding="addingExample" @add="addExample" />
       <TutorialCatalogue v-if="!guest && !readOnly" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />
-      <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" :learn="guest ? undefined : () => (learning = true)" />
+      <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" :learn="guest ? undefined : () => (learning = true)" :select="tourSelect" />
 
       <div
         v-if="soleCard && !labelling"

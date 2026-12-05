@@ -39,6 +39,8 @@ const same = (a: Box | undefined, b: Box | undefined) =>
 export interface SpotlightOptions {
   /** What the light is on: CSS selectors; none, and there is no light. */
   target: MaybeRefOrGetter<readonly string[] | undefined>
+  /** Where the light goes while nothing of `target` is shown (the tour's step 1: a card's Open, else the bar's). */
+  orElse?: MaybeRefOrGetter<readonly string[] | undefined>
   /** The side of the target the card prefers. */
   side?: MaybeRefOrGetter<Side | undefined>
   /** Measured only while this holds. */
@@ -60,7 +62,8 @@ export function useSpotlight(options: SpotlightOptions) {
   useRafFn(() => {
     if (toValue(options.active) === false) return
     const target = toValue(options.target)
-    const found = target && boxAround(target, options.anyShown)
+    const orElse = toValue(options.orElse)
+    const found = target && (boxAround(target, options.anyShown) ?? (orElse && boxAround(orElse, options.anyShown)))
     if (!same(found, spot.value)) spot.value = found
     const { offsetWidth: width = 0, offsetHeight: height = 0 } = card.value ?? {}
     if (width !== cardSize.value.width || height !== cardSize.value.height) cardSize.value = { width, height }

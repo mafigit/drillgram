@@ -57,7 +57,7 @@ test('J95 A System Context view shows one system and what is directly connected 
   await expect(editor.views).toHaveCount(2)
   await check()
 
-  // A neighbour is left off it, not shown for brevity (J94): Delete offers it, the view never
+  // A neighbour is left off it (J94): Delete offers it, the view never
   // brings it back, and its note shows it again.
   await editor.delete('Fleet Registry')
   await editor.page.getByRole('dialog', { name: 'Leave "Fleet Registry" off this view?' }).getByRole('button', { name: 'Leave off' }).click()

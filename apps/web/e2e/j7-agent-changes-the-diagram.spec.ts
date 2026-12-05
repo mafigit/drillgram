@@ -1249,7 +1249,7 @@ test('J7 An agent reads a diagram\'s type, title and key, and says what an entry
   }
 })
 
-test('J7 An agent tags boxes and leaves a card off a view, not shown for brevity', async ({ editor, consoleErrors }) => {
+test('J7 An agent tags boxes and leaves a card off a view', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()
   const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
@@ -1285,7 +1285,7 @@ test('J7 An agent tags boxes and leaves a card off a view, not shown for brevity
     await call('delete_tag_group', { group_id: ownership!.id })
     expect(await call('read_workspace')).toMatchObject({ tag_groups: [] })
 
-    // Not shown for brevity (J94): a card the diagram brings by itself is left off a view and shown again.
+    // Left off this view (J94): a card the diagram brings by itself is left off a view and shown again.
     await call('open_view', { inside_box_id: shop.id })
     await expect(editor.element('Logging')).toBeVisible()
     await call('leave_off_view', { box_ids: [logging.id] })

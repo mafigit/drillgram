@@ -383,9 +383,11 @@ makes the group and the tag by their names and answers with the box's tags, `rea
 lists `tag_groups` with their tags' IDs and each box its `tags`, `untag_box`, `rename_tag`,
 `delete_tag`, `rename_tag_group` and `delete_tag_group` change them, and the badges of a
 perspective follow at once. Focus, hiding and the perspective are the reader's and no tool. It
-leaves a card the diagram brings by itself off a view (J94, `leave_off_view`; a part of the
-opened box is refused), `read_diagram` lists `left_off`, and `show_on_view_again` brings it
-back. It makes the System Context view of a box on the Overview (J95)
+leaves a card the diagram brings by itself off a view, or a part on an added view inside its box
+(J94, `leave_off_view`; a part on the first view of the opened box is refused), `read_diagram` lists `left_off`, and `show_on_view_again` brings it
+back. It moves a box into another box, or out to the top without `into_box_id` (J121,
+`move_box_into`): the box keeps its ID, `read_workspace` gives its new `parent`, and a move into
+itself, into a box inside it or where it stands already is refused in words. It makes the System Context view of a box on the Overview (J95)
 with `create_view` and `context_of`: once, a second call gives the same view, a box inside another
 or neither a name nor a box is refused; the view opens, filled by itself, and the diagram it reads
 says `level: context`, its title and `kind: context` with the box. Inside a container the
@@ -1251,7 +1253,8 @@ libraries" (`aria-expanded`) shows them all, and pressed again takes them away: 
 (J75), a library per cloud (J76), then the UML ones (J117). After "Kubernetes" was picked the tabs are "Basic", "C4"
 and "Kubernetes". C4 offers
 "Add Person", "Add Software System", "Add Container", "Add Component", "Add Infrastructure
-Node" (J82) and "Add Deployment Node" (J83), on every diagram alike. The box shows its name and description and no kind line; it has an "Open" button like
+Node" (J82), "Add Deployment Node" (J83) and "Add Device" (#51: a container drawn as a device, the
+shape our own; Basic has it too, as a box), on every diagram alike. The box shows its name and description and no kind line; it has an "Open" button like
 every box, and the key lists "Box". The software system says "Software system" on its last line; the connector is
 drawn. "Notes" belongs to "Online Shop": it stands inside the frame, and not on the Overview.
 
@@ -1583,6 +1586,9 @@ Test: `apps/web/e2e/j54-themes.spec.ts`
 2. Choose "Solarized Dark", reload the page.
 3. Choose "Solarized Light", "Catppuccin Mocha", "Catppuccin Latte", then "Dark", then "Light".
 4. In each of the six themes, measure the muted text against the grounds it stands on.
+5. In another test, add "Online Shop" and "Customer", and in the same menu under "Colour vision"
+   choose "Greyscale", then each of "Red-blind (protanopia)", "Green-blind (deuteranopia)" and
+   "Blue-blind (tritanopia)"; reload; open the history; choose "Full colour".
 
 Expected: the menu lists Light, Dark, Solarized Light, Solarized Dark, Catppuccin Latte and
 Catppuccin Mocha, each with a swatch, the one in use ticked. A theme applies at once, to the top
@@ -1592,6 +1598,14 @@ and is kept over a reload. Solarized Dark and Catppuccin Mocha are dark themes f
 that follows the dark theme. In every theme the muted text (descriptions, kinds, hints, the
 search's key) keeps 4.5:1 on the page, a card, the muted ground of an external card, a popover
 and the canvas (WCAG 2.2 AA).
+
+The same menu previews the canvas as a reader without full colour vision sees it (#51, the C4
+course's check that colour is not the only signal): under "Colour vision" "Full colour", "Greyscale"
+and the three common deficiencies, each with a sample of a red and a green as it shows them. The
+canvas alone, with its cards, lines and key, is drawn so (a CSS filter: `grayscale(1)`, or an SVG
+colour matrix per deficiency, after Machado and others, 2009); the top bar keeps its look, and a
+dot on "Theme" (its title says which preview) says one is on. A setting of this browser, like the
+theme: kept over a reload, no change in the history, not in the export.
 
 ## J55 A connection with a colour
 
@@ -2633,21 +2647,21 @@ connection left to a frame, and nothing said wrong. An agent loads any of them b
 
 Test: `apps/web/e2e/j91-deployment-environments.spec.ts`
 
-1. Open the app, add the software system "Internet Banking System" and the external software
-   system "Core Banking System". Open "Internet Banking System", add the containers "Backend"
+1. Open the app, add the software system "Ride Platform" and the external software
+   system "Fleet Registry". Open "Ride Platform", add the containers "Backend"
    (Java) and "Database" (MySQL), connect "Backend" to "Database" ("Reads from and writes to",
-   SQL), add the existing "Core Banking System" and connect "Backend" to it ("Makes API requests
+   SQL), add the existing "Fleet Registry" and connect "Backend" to it ("Makes API requests
    to", XML/HTTPS).
 2. Add the view "Development" to the Overview, without cards, with the deployment nodes
-   "Developer Laptop" (macOS) and "corebanking-dev" (Ubuntu). In "Developer Laptop" add the node
-   "Docker" and the existing "Backend"; in "Docker" the existing "Database"; in "corebanking-dev"
-   the existing "Core Banking System".
-3. Add the view "Live" the same way, with "Amazon Web Services" (AWS) and "corebanking-live"
+   "Developer Laptop" (macOS) and "registry-dev" (Ubuntu). In "Developer Laptop" add the node
+   "Docker" and the existing "Backend"; in "Docker" the existing "Database"; in "registry-dev"
+   the existing "Fleet Registry".
+3. Add the view "Live" the same way, with "Amazon Web Services" (AWS) and "registry-live"
    (Ubuntu). In "Amazon Web Services" add the nodes "Fargate" and "RDS"; in "Fargate" the
-   existing "Backend", in "RDS" the existing "Database"; in "corebanking-live" the existing
-   "Core Banking System".
+   existing "Backend", in "RDS" the existing "Database"; in "registry-live" the existing
+   "Fleet Registry".
 4. Look at "Live" and "Amazon Web Services", then at "Development" and "Developer Laptop". Open
-   "Where used" of "Backend" in "Internet Banking System".
+   "Where used" of "Backend" in "Ride Platform".
 5. Open "Fargate" and delete "Backend" there; look at "Amazon Web Services" and "Developer
    Laptop"; undo. Reload.
 6. On "Live" export Mermaid and D2. Add the view "Read back", without cards, and import the
@@ -2657,15 +2671,15 @@ Expected: C4 draws one deployment diagram per environment, and the same containe
 in each: a container placed on the diagram inside a node is an instance of it, in as many nodes
 as it is placed in. An environment is the view its outermost node was drawn on ("Development",
 "Live"). Each diagram draws the connections between the instances of its own environment: on
-"Live" "Amazon Web Services to corebanking-live: Makes API requests to [XML/HTTPS]", inside
+"Live" "Amazon Web Services to registry-live: Makes API requests to [XML/HTTPS]", inside
 "Amazon Web Services" "Fargate to RDS: Reads from and writes to [SQL]" and "Fargate to
-corebanking-live", with nothing of "Development" around the frame; inside "Developer Laptop"
-"Backend to Docker" and "Backend to corebanking-dev", with nothing of "Live". "Where used" lists
+registry-live", with nothing of "Development" around the frame; inside "Developer Laptop"
+"Backend to Docker" and "Backend to registry-dev", with nothing of "Live". "Where used" lists
 both nodes "Backend" is deployed in. Delete takes the one instance off "Fargate": "Amazon Web
 Services" then has no line, "Developer Laptop" keeps its own; undo puts it back, and all is kept
 over the reload. The Mermaid export is a `C4Deployment`, titled "Deployment View: Overview - Live" (J93): each node a `Deployment_Node` with its
 technology, nested as they are, the instances inside them as `Container` and `System_Ext`, the
-relationships between the instances of that environment (none of "corebanking-dev"). D2 writes
+relationships between the instances of that environment (none of "registry-dev"). D2 writes
 the cards of the view, as before. Imported onto "Read back", the Mermaid gives new nodes with the
 same names, and in "Fargate" the same "Backend", deployed there once more: "Where used" lists
 three nodes.
@@ -2738,7 +2752,7 @@ is drawn in C4; the AWS and Google Cloud ones in none. The model keeps no diagra
 types (docs/agents/c4.md): the type is read off what a view shows (`viewType`). The Overview is a
 "System Landscape View: Overview"; inside a software system a "Container View: Online Shop",
 inside a container a "Component View: Online Shop - Web App" (its system first, as the book
-names "Internet Banking System - API Application"), inside a component a "Code View: Orders"; a flow
+names "Ride Platform - Ride API"), inside a component a "Code View: Orders"; a flow
 is a "Dynamic View: Online Shop - Place an order"; the System Context view of a box (J95) a
 "System Context View: Online Shop", its box alone, its tab "Online Shop: System Context" (a System Context view starts in C4, whatever is around it); a view whose cards are deployment nodes, one whose
 deployment nodes are frames around its cards (the example's "Deployment"), and the view inside a
@@ -2750,9 +2764,9 @@ heading over the canvas says it so; the breadcrumb and the tabs keep their short
 and PNG, Mermaid's `title` and D2's title say the same. An agent reads the type and the title
 with `read_diagram` (J7).
 
-## J94 Leave a neighbour off a diagram, not shown for brevity
+## J94 Leave a card off a diagram
 
-Test: `apps/web/e2e/j94-not-shown-for-brevity.spec.ts`
+Test: `apps/web/e2e/j94-left-off-this-view.spec.ts`
 
 1. Open the app, add the person "Customer" and the software systems "Online Shop", "Logging" and
    "Auditing"; connect "Customer" to "Online Shop" ("Buys from"), "Online Shop" to "Logging" ("Logs
@@ -2765,18 +2779,26 @@ Test: `apps/web/e2e/j94-not-shown-for-brevity.spec.ts`
 5. Press "Logging" in the note; undo.
 6. In another workspace, on the Overview, leave "Logging" off, open "Online Shop", go back and show
    "Logging" again.
+7. In a third, open the software system "Online Shop" and add the containers "Web App", "API" and
+   "Logging", both connected to "Logging" ("Logs to"). Open "More actions" on "Logging". Add the
+   view "Runtime" and leave "Logging" off it; go to "Structure" and back to "Runtime"; press
+   "Logging" in the note.
 
-Expected: as the C4 book asks (ch. 12, "not shown for brevity"), a card a diagram brings by
-itself (what stands around the frame of a box, J40, J81; a box of the Overview's first view) can
-be left off a view: "Leave off this view" in "More actions" on its card, and Delete on a card outside the frame
-asks "Leave "Logging" off this view?" instead of the error card it gave before. A part of the
-opened box keeps its delete (J51, J88). The view remembers what it leaves off (`View.leftOff`):
-it never brings it back, draws none of its connections there (not to the frame either, so no "Not
-yet to a part"), and gives no hint about it (J87). The box itself stays in the model and on its
-other views. A note on the canvas, beside the key, says "Not shown for brevity: Logging, Auditing";
-a name pressed there shows it again where the diagram puts it ("Show Logging again"). Leaving off
-and showing again are changes of the workspace ("Left "Auditing" off "Online Shop", not shown for
-brevity", "Showed "Logging" again on "Online Shop""): undone like any, kept over a reload, seen by
+Expected: as the C4 book asks (ch. 12), a diagram says what it leaves out. A card a diagram brings
+by itself (what stands around the frame of a box, J40, J81; a box of the Overview's first view) can
+be left off a view: "Leave off this view" in "More actions" on its card, and Delete on a card
+outside the frame asks "Leave "Logging" off this view?" instead of the error card it gave before.
+On a view added inside a box a part can be left off too, such as a cross-cutting "Logging" (#51:
+"Leave off this view" in its "More actions"; Delete still deletes or takes off a part). On the
+first view inside a box a part keeps its delete (J51, J88): its "More actions" offers no "Leave
+off this view". The view remembers what it leaves off (`View.leftOff`): it never brings it back,
+draws none of its connections there (not to the frame either, so no "Not yet to a part"), and
+gives no hint about it (J87). The box itself stays in the model and on its other views (a part
+left off "Runtime" stays on "Structure" with its lines). A note on the canvas, beside the key,
+says "Left off this view: Logging, Auditing" (our words, not the book's); a name pressed there
+shows it again where the diagram puts it ("Show Logging again"), or at a free place on an added
+view. Leaving off and showing again are changes of the workspace ("Left "Auditing" off "Online
+Shop"", "Showed "Logging" again on "Online Shop""): undone like any, kept over a reload, seen by
 whoever shares it. "Add existing object" puts a card that was left off back by hand. The SVG and
 PNG carry the note. An agent leaves cards off a view and shows them again (J7); `read_diagram`
 lists what the view leaves off.
@@ -2785,61 +2807,61 @@ lists what the view leaves off.
 
 Test: `apps/web/e2e/j95-system-context.spec.ts`
 
-1. Open the app and add the person "Customer" and the software systems "Internet Banking", "Core
-   Banking", "Email Service", "ATM" and "Fraud Check". Connect "Customer" to "Internet Banking"
-   ("Views balances using"), "Internet Banking" to "Core Banking" ("Gets accounts from") and
-   "ATM" to "Core Banking" ("Makes transactions using").
-2. Open "Internet Banking", add the container "API", place the existing "Email Service" and
+1. Open the app and add the person "Customer" and the software systems "Ride Platform",
+   "Fleet Registry", "Email Service", "Docking Station" and "Fraud Check". Connect "Customer" to "Ride Platform"
+   ("Books rides using"), "Ride Platform" to "Fleet Registry" ("Gets bikes from") and
+   "Docking Station" to "Fleet Registry" ("Reports docked bikes to").
+2. Open "Ride Platform", add the container "API", place the existing "Email Service" and
    connect "API" to it ("Sends email using"). Go back to the Overview.
-3. Select the card "Internet Banking" and press "System Context" in its "More actions".
-4. Go back to the Overview, connect "Internet Banking" to "Fraud Check" ("Checks payments
+3. Select the card "Ride Platform" and press "System Context" in its "More actions".
+4. Go back to the Overview, connect "Ride Platform" to "Fraud Check" ("Checks payments
    with") and open the context view's tab again. Then delete that connection on the Overview and
    open the tab again.
-5. On the Overview press "System Context" on "Internet Banking" a second time.
-6. Delete "Core Banking" there and press "Leave off"; go to the Overview and back; press "Core
-   Banking" in the note.
+5. On the Overview press "System Context" on "Ride Platform" a second time.
+6. Delete "Fleet Registry" there and press "Leave off"; go to the Overview and back; press "Fleet
+   Registry" in the note.
 7. Export the context view as SVG, Mermaid and D2; reload the page.
 
 Expected: the System Context view is an added view of the Overview, focused on one box (any box
 that stands on the Overview), and fills itself: the box, and every person and box at the other
 end of its connections and its parts' connections, each as the box that stands on the Overview
-for it, nothing else (no "ATM"). The connection of a part is drawn one level up, between the
-cards that hold its ends ("Internet Banking to Email Service: Sends email using"). Its tab says
-"Internet Banking: System Context", its title "System Context View: Internet Banking" (J93);
+for it, nothing else (no "Docking Station"). The connection of a part is drawn one level up, between the
+cards that hold its ends ("Ride Platform to Email Service: Sends email using"). Its tab says
+"Ride Platform: System Context", its title "System Context View: Ride Platform" (J93);
 its name cannot be changed. A new connection
 elsewhere brings its new neighbour ("Fraud Check"); once deleted, the card that nothing brings
 any more goes again. A box has one context view: a second press opens it, no new tab comes.
-A neighbour can be left off it, not shown for brevity (J94): Delete asks first, the card and its
-line go, the note says "Not shown for brevity: Core Banking", and it does not come back while the
+A neighbour can be left off it (J94): Delete asks first, the card and its
+line go, the note says "Left off this view: Fleet Registry", and it does not come back while the
 connection still brings it, until its name in the note is pressed. The box itself is not left off.
 The export writes it as C4's context diagram of that system (Mermaid `C4Context` with its
-typed title, D2 with it too), without "ATM"; all is kept over a reload.
+typed title, D2 with it too), without "Docking Station"; all is kept over a reload.
 
 ## J96 Inside a container, its software system is a boundary around its siblings
 
 Test: `apps/web/e2e/j96-system-boundary.spec.ts`
 
-1. Open the app and add the software systems "Internet Banking" and "Core Banking". Open
-   "Internet Banking" and add the containers "Web App", "Backend" and "Database". Connect "Web
+1. Open the app and add the software systems "Ride Platform" and "Fleet Registry". Open
+   "Ride Platform" and add the containers "Web App", "Backend" and "Database". Connect "Web
    App" to "Backend" ("Makes API calls to") and "Backend" to "Database" ("Reads from").
 2. Open "Backend" (C4's Component diagram), add the components "Sign-in API" and "Security",
-   connect "Sign-in API" to "Security" ("Validates with"), place the existing "Core Banking" and
-   connect "Security" to it ("Gets accounts from").
-3. Drag "Core Banking" into the dashed boundary of "Internet Banking"; drag "Web App" away from
+   connect "Sign-in API" to "Security" ("Validates with"), place the existing "Fleet Registry" and
+   connect "Security" to it ("Gets bikes from").
+3. Drag "Fleet Registry" into the dashed boundary of "Ride Platform"; drag "Web App" away from
    it; press "Arrange".
-4. Press "Notation" beside the tabs and untick "Draw Internet Banking around it"; tick it again.
+4. Press "Notation" beside the tabs and untick "Draw Ride Platform around it"; tick it again.
 5. Export the diagram as SVG, Mermaid and D2; reload the page.
 
 Expected: inside a box that stands in another box, that box is drawn as a dashed boundary
-(C4's software system boundary, the book's Fig 5-4) with its name and kind ("Internet Banking
+(C4's software system boundary, the book's Fig 5-4) with its name and kind ("Ride Platform
 [Software System]") around the frame of the opened box and the cards of its other parts ("Web
-App", "Database"), and everything else stands outside it ("Core Banking"). It is there by
+App", "Database"), and everything else stands outside it ("Fleet Registry"). It is there by
 default when the box around is one of C4's shapes and is switched per view (an event: undo
 knows it). Dragging, snapping and "Arrange" keep it whole: a card that is not in it lands
 outside it, a sibling dragged away takes the boundary along unless it would then run over a card
 outside. The key lists "Software System boundary". The SVG draws it, Mermaid writes the
-`Container_Boundary` of "Backend" inside the `System_Boundary` of "Internet Banking" with the
-sibling containers, D2 nests "Backend" in "Internet Banking". All is kept over a reload.
+`Container_Boundary` of "Backend" inside the `System_Boundary` of "Ride Platform" with the
+sibling containers, D2 nests "Backend" in "Ride Platform". All is kept over a reload.
 
 ## J97 A flow drawn as a sequence diagram
 
@@ -2946,15 +2968,15 @@ gathered from them, not drawn again.
 
 1. Open the app and press File, "Import", "Gather from workspaces"; press "New workspace" there,
    then Escape. Make the workspace "Payments team" with the person "Customer", the software
-   systems "Internet Banking" and "Core Banking System" (external), "Customer" connected to
-   "Internet Banking" ("Uses") and that to "Core Banking System" ("Gets accounts from").
-2. Make the workspace "Core team" with "Core Banking System" ("Keeps the accounts") and the
+   systems "Ride Platform" and "Fleet Registry" (external), "Customer" connected to
+   "Ride Platform" ("Uses") and that to "Fleet Registry" ("Gets bikes from").
+2. Make the workspace "Core team" with "Fleet Registry" ("Keeps the bikes") and the
    person "Back-office staff" connected to it ("Investigates problems in").
-3. Make the workspace "Bank landscape". On its Overview press File, "Import", then "Gather from
+3. Make the workspace "Bike Share landscape". On its Overview press File, "Import", then "Gather from
    workspaces", tick "Payments team" and "Core team" and press "Gather".
 4. Open the form of "Customer".
-5. In "Payments team", rename "Internet Banking" to "Online Banking" and add "ATM". Back in "Bank
-   landscape", press File, "Import", "Gather from workspaces", then "Update from sources". Open the history, undo,
+5. In "Payments team", rename "Ride Platform" to "Bike Rentals" and add "Docking Station". Back in "Bike
+   Share landscape", press File, "Import", "Gather from workspaces", then "Update from sources". Open the history, undo,
    redo and reload.
 
 Expected: with no other workspace yet the dialog says so and what a landscape needs (a workspace
@@ -2965,7 +2987,7 @@ people and software systems that stand on each Overview, and one relationship pe
 and direction for what connects them (their parts' relationships too, as the Overview draws them
 one level up), come onto the Overview: four cards and the lines "Uses" and "Investigates problems
 in". A box that two sources have (same kind and name, case and spaces aside, or linked to both)
-is one box: "Core Banking System" says "from Payments team and Core team" under its name, and the
+is one box: "Fleet Registry" says "from Payments team and Core team" under its name, and the
 key "From another workspace". Its description is its owner's (the source that does not hold it
 as external); it is external only when every source holds it so. The form of a gathered box
 shows its name and description read-only and says "From Payments team: change its name and
@@ -3766,3 +3788,36 @@ a UML notation, a box or a line with UML data), "New sequence diagram" and "XMI"
 while it is locked. "New sequence diagram…" in "Notation" opens the form of a new sequence diagram,
 its title focused, and leaves the view's notation as it was; added, the sequence diagram opens as
 a view of its own.
+
+## J121 Move a box into another, or out to the top
+
+Test: `apps/web/e2e/j121-move-a-box-into-another.spec.ts`
+
+1. Open the app, add the person "Rider" and the software system "Ride Platform", connect "Rider"
+   to it ("Books rides using"). Open "Ride Platform", add the containers "Ride API" and "Billing",
+   connect "Ride API" to "Billing" ("Bills rides through"); open "Billing", add the component
+   "Invoices" and go back to "Ride Platform".
+2. Press "Move into…" in "More actions" on "Billing" and look at the list; press Escape.
+3. Press "Move into…" again and pick "The top". Open the history.
+4. Go to the Overview; open "Billing" and go back. Undo, redo.
+5. On the Overview press "Move into…" on "Billing" and pick "Ride Platform". Reload and open
+   "Ride Platform".
+
+Expected: any box moves into any other box, or out to the top, and keeps its ID, its parts and its
+connections (#51; the C4 course uses it when a team's service leaves a system to become a system
+of its own). "Move into…" in "More actions" of a card (not a sticky note nor a port) opens a list
+to type in, "Move "Billing" into": "The top: on the Overview" while it stands in a box, then every
+box of the model it may go into, each with the boxes it stands in ("Ride API, in Ride Platform");
+not itself, nothing inside it, not the box it stands in already. Moved out to the top, "Billing" is
+no part of "Ride Platform" any more: it stands around the frame, where its connection from "Ride
+API" brings it ("Ride API to Billing: Bills rides through"), and the history says "Moved
+"Billing" out of "Ride Platform" to the top". On the Overview it is a box of its own, the line one
+level up runs "Ride Platform to Billing", and "Invoices" is still inside it. Undo makes it a part
+again, redo a box of the Overview. Moved into "Ride Platform" from the Overview it leaves the
+Overview (one line is left, "Books rides using") and stands inside the frame of "Ride Platform"
+as a part, with its line from "Ride API"; kept over a reload. The views follow as `syncView` says
+(`moveInto`, the event `objectMovedInto`): the first view of the box it leaves loses its card,
+the first view of the box it goes into (made when it was never opened) places it among the parts,
+a view that may no longer show a card (`canShow`) drops it, frames hold only the parts of their
+view's box, and an added view keeps what was put on it. Only a box into itself or into a box
+inside it is refused (`canMoveInto`). An agent moves boxes with `move_box_into` (J7).

@@ -25,6 +25,8 @@ export const SHOW_ME: Readonly<Record<string, ShowMeAnchor>> = {
   key: { label: 'The key', target: ['[aria-label="Key"]'] },
   'model-views': { label: 'Model views', target: ['button[aria-label="Model views"]'] },
   fit: { label: 'Fit to screen', target: ['button[aria-label="Fit to screen"]'] },
+  notation: { label: 'Notation', target: ['button[aria-label^="Notation"]'] },
+  'new-flow': { label: 'New flow', target: ['button[aria-label="New flow"]'] },
 }
 
 /** The names "Show me" may use. */

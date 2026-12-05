@@ -118,6 +118,7 @@ export default {
         }),
       ],
       solve: systems,
+      nav: () => ({ view: ROOT_VIEW_ID }),
     },
     {
       kind: 'do',
@@ -131,6 +132,7 @@ export default {
         bothLabelled('landscape-finance', 'Ride Platform, Finance and the Finance Clerk', { from: PLATFORM, to: system(namesOf('finance')) }, { from: CLERK, to: system(namesOf('finance')) }),
       ],
       solve: lines,
+      nav: () => ({ view: ROOT_VIEW_ID }),
     },
     {
       kind: 'do',
@@ -148,6 +150,7 @@ export default {
         }),
       ],
       solve: phone,
+      nav: () => ({ view: ROOT_VIEW_ID }),
     },
     {
       kind: 'do',
@@ -172,22 +175,7 @@ export default {
         }),
       ],
       solve: frames,
-    },
-    {
-      kind: 'do',
-      id: 'landscape-open',
-      title: 'Open a system',
-      text: t('landscape-open'),
-      touch: 'A landscape is a map with doors. Open Ride Platform from its card on the Overview: the containers you drew in module 5 are behind it, and [the breadcrumb](#show:breadcrumb) brings you back.',
-      showMe: ['breadcrumb'],
-      checks: [
-        stateCheck('landscape-opened', 'Open Ride Platform from the Overview', (ws, nav) => {
-          const platform = boxId(ws, 'ridePlatform')
-          return platform !== undefined && nav.view === inside(platform) ? undefined : 'Ride Platform is not open yet'
-        }),
-      ],
-      solve: plain(() => {}),
-      nav: (ws) => ({ view: inside(boxId(ws, 'ridePlatform') ?? ''), trail: [ROOT_VIEW_ID, inside(boxId(ws, 'ridePlatform') ?? '')] }),
+      nav: () => ({ view: ROOT_VIEW_ID }),
     },
     {
       kind: 'quiz',
@@ -210,6 +198,22 @@ export default {
             : `${name} has no line to the Support Desk: retiring it changes nothing there.`
         },
       },
+    },
+    {
+      kind: 'do',
+      id: 'landscape-open',
+      title: 'Open a system',
+      text: t('landscape-open'),
+      touch: 'A landscape is a map with doors. Open Ride Platform from its card on the Overview: the containers you drew earlier in the course are behind it, and [the breadcrumb](#show:breadcrumb) brings you back.',
+      showMe: ['breadcrumb'],
+      checks: [
+        stateCheck('landscape-opened', 'Open Ride Platform from the Overview', (ws, nav) => {
+          const platform = boxId(ws, 'ridePlatform')
+          return platform !== undefined && nav.view === inside(platform) ? undefined : 'Ride Platform is not open yet'
+        }),
+      ],
+      solve: plain(() => {}),
+      nav: (ws) => ({ view: inside(boxId(ws, 'ridePlatform') ?? ''), trail: [ROOT_VIEW_ID, inside(boxId(ws, 'ridePlatform') ?? '')] }),
     },
     {
       kind: 'quiz',

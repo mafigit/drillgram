@@ -2924,7 +2924,7 @@
         "scope": "BikeTelemetry",
         "positions": {
           "TelemetryAPI": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "FleetManagement": {
@@ -2932,20 +2932,20 @@
             "y": -212
           },
           "TelemetryStore": {
-            "x": 360,
-            "y": 40
+            "x": 380,
+            "y": 340
           },
           "biketelemetry": {
-            "x": 680,
+            "x": 40,
             "y": 40
           },
           "SmartLock": {
             "x": 40,
-            "y": 260
+            "y": 560
           },
           "RideAPI": {
-            "x": 360,
-            "y": 260
+            "x": 680,
+            "y": 560
           }
         },
         "connections": [
@@ -4042,7 +4042,7 @@
         "scope": "BikeTelemetry",
         "positions": {
           "TelemetryAPI": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "FleetManagement": {
@@ -4050,20 +4050,20 @@
             "y": -212
           },
           "TelemetryStore": {
-            "x": 360,
-            "y": 40
+            "x": 380,
+            "y": 340
           },
           "biketelemetry": {
-            "x": 680,
+            "x": 40,
             "y": 40
           },
           "SmartLock": {
             "x": 40,
-            "y": 260
+            "y": 560
           },
           "RideAPI": {
-            "x": 360,
-            "y": 260
+            "x": 680,
+            "y": 560
           }
         },
         "connections": [
@@ -5198,7 +5198,7 @@
         "scope": "BikeTelemetry",
         "positions": {
           "TelemetryAPI": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "FleetManagement": {
@@ -5206,20 +5206,20 @@
             "y": -212
           },
           "TelemetryStore": {
-            "x": 360,
-            "y": 40
+            "x": 380,
+            "y": 340
           },
           "biketelemetry": {
-            "x": 680,
+            "x": 40,
             "y": 40
           },
           "SmartLock": {
             "x": 40,
-            "y": 260
+            "y": 560
           },
           "RideAPI": {
-            "x": 360,
-            "y": 260
+            "x": 680,
+            "y": 560
           }
         },
         "connections": [
@@ -6354,7 +6354,7 @@
         "scope": "BikeTelemetry",
         "positions": {
           "TelemetryAPI": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "FleetManagement": {
@@ -6362,20 +6362,20 @@
             "y": -212
           },
           "TelemetryStore": {
-            "x": 360,
-            "y": 40
+            "x": 380,
+            "y": 340
           },
           "biketelemetry": {
-            "x": 680,
+            "x": 40,
             "y": 40
           },
           "SmartLock": {
             "x": 40,
-            "y": 260
+            "y": 560
           },
           "RideAPI": {
-            "x": 360,
-            "y": 260
+            "x": 680,
+            "y": 560
           }
         },
         "connections": [

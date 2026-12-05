@@ -1,6 +1,6 @@
 import { ROOT_VIEW_ID, boxesAround, deploymentsOf, isDeploymentNode, isInfrastructureNode, sameName, solution as plain, stateCheck } from '@drillgram/model'
 import type { Module, ModelObject, Plan, Solution, Verdict, View, Workspace } from '@drillgram/model'
-import { DECISIONS, DEVELOPMENT, LIVE, at, boxId, clearOfFrames, deploy, ensureBox, ensureDecision, ensureLine, ensureNamedView, lineId } from '../bikeShare'
+import { BOXES, DECISIONS, DEVELOPMENT, LIVE, at, boxId, clearOfFrames, deploy, ensureBox, ensureDecision, ensureLine, ensureNamedView, lineId } from '../bikeShare'
 import type { BoxKey } from '../bikeShare'
 import markdown from './m10.md?raw'
 import { stepTexts, textFor } from './text'
@@ -188,7 +188,7 @@ export default {
       checks: [
         stateCheck('dev-placed', 'Place each container that runs in Development, and the firmware nowhere there', inEnvironment(DEVELOPMENT_NAMES, (ws, view) => {
           const missing = missingIn(ws, view.id, RUNS_IN_DEVELOPMENT)
-          if (missing.length > 0) return `${missing.map((key) => nameOf(ws, key) ?? key).join(', ')} ${missing.length === 1 ? 'runs' : 'run'} in no node of Development yet`
+          if (missing.length > 0) return `${missing.map((key) => nameOf(ws, key) ?? BOXES[key].name).join(', ')} ${missing.length === 1 ? 'runs' : 'run'} in no node of Development yet`
           const lock = boxId(ws, 'smartLock')
           return lock !== undefined && runsIn(ws, lock, view.id) ? 'The Smart Lock firmware runs on bikes, and no bike is part of Development' : undefined
         })),
@@ -293,7 +293,7 @@ export default {
       checks: [
         stateCheck('live-placed', 'Place each container that runs in Live, the firmware only on the bikes', inEnvironment(LIVE_NAMES, (ws, view) => {
           const missing = missingIn(ws, view.id, RUNS_IN_LIVE)
-          if (missing.length > 0) return `${missing.map((key) => nameOf(ws, key) ?? key).join(', ')} ${missing.length === 1 ? 'runs' : 'run'} in no node of Live yet`
+          if (missing.length > 0) return `${missing.map((key) => nameOf(ws, key) ?? BOXES[key].name).join(', ')} ${missing.length === 1 ? 'runs' : 'run'} in no node of Live yet`
           const provider = boxId(ws, 'paymentProvider')
           if (provider === undefined || !runsIn(ws, provider, view.id)) return 'The Payment Provider runs in no node of Live yet'
           const lock = boxId(ws, 'smartLock')!

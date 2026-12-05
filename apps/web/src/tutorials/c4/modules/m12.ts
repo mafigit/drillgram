@@ -62,9 +62,16 @@ const moved = step((plan) => {
     const part = telemetryPart(plan.state, names)
     if (part && part.parent !== into) plan.do({ type: 'objectMovedInto', object: part.id, into })
   }
-  ensureBox(plan, 'telemetryApi')
-  ensureBox(plan, 'telemetryStore')
+  const api = ensureBox(plan, 'telemetryApi')
+  const store = ensureBox(plan, 'telemetryStore')
   ensureLine(plan, 'telemetryStores')
+  // Moved in where the first free places were: to where the example has them, the store under the
+  // API, so the topic that comes next stands beside them and no line runs round a card.
+  const view = openView(plan.state, inside(into)).views.find((v) => v.id === inside(into))
+  const moves = ([[store, BOXES.telemetryStore.at], [api, BOXES.telemetryApi.at]] as const).filter(
+    ([id, to]) => id !== undefined && view?.positions[id] !== undefined && (view.positions[id]!.x !== to.x || view.positions[id]!.y !== to.y),
+  )
+  if (moves.length > 0) plan.do({ type: 'objectsMoved', view: inside(into), moves: moves.map(([id, to]) => ({ object: id!, to })) })
 })
 
 /** Why the IoT team's containers are not yet in a system of their own; nothing when they are. */

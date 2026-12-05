@@ -4138,8 +4138,8 @@ Test: `apps/web/e2e/j125-say-what-changed.spec.ts`
 
 Expected: a change that undo, redo or Arrange makes is said in words, not only seen: a note floats
 over the canvas below Undo and Redo (`role="status"`, read out by a screen reader) in the
-history's own sentence (J31). Step 2 says "Undid: Connected Customer to Online Shop: Shops in",
-then "Redid: Connected Customer to Online Shop: Shops in". Arrange says "Arranged 2 cards" and
+history's own sentence (J31). Step 2 says 'Undid: Connected "Customer" to "Online Shop": Shops
+in', then 'Redid: Connected "Customer" to "Online Shop": Shops in'. Arrange says "Arranged 2 cards" and
 offers "Undo", which takes the arrangement back and says "Undid: Arranged the diagram". The note
 takes no focus: the keyboard stays on the button that was pressed. It is grey like any tool over
 the canvas, and goes by itself after 5 seconds.

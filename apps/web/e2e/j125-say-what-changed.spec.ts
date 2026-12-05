@@ -13,11 +13,11 @@ test('J125 Undo, redo and Arrange say what they changed, and the note goes by it
   const undo = page.getByRole('button', { name: 'Undo', exact: true })
   await undo.focus()
   await page.keyboard.press('Enter')
-  await expect(note).toHaveText('Undid: Connected Customer to Online Shop: Shops in')
+  await expect(note).toHaveText('Undid: Connected "Customer" to "Online Shop": Shops in')
   await expect(editor.relationships).toHaveCount(0)
   await expect(undo).toBeFocused()
   await editor.redo()
-  await expect(note).toHaveText('Redid: Connected Customer to Online Shop: Shops in')
+  await expect(note).toHaveText('Redid: Connected "Customer" to "Online Shop": Shops in')
   await expect(editor.relationship('Shops in')).toHaveCount(1)
 
   // Neutral, as any tool over the canvas: no colour of its own.

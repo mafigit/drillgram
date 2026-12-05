@@ -52,7 +52,7 @@ test('J33 Arrange moves only the selected cards', async ({ editor, consoleErrors
   // Ctrl or Cmd with a click adds a card to the selection.
   await editor.element('Online Shop').click()
   await editor.selectAlso('Billing')
-  await expect(editor.arrangeButton).toHaveAttribute('title', 'Arrange the 2 selected cards (A)')
+  await expect(editor.arrangeButton).toHaveAttribute('title', 'Arrange the 2 selected cards (Shift+A)')
   await editor.arrange()
   // The two selected cards share three connections: arranged, they are 160 high.
   await expect.poll(async () => (await layout()).map((card) => card.height)).toEqual([160, 160, 120, 120])
@@ -76,7 +76,7 @@ test('J33 Arrange moves only the selected cards', async ({ editor, consoleErrors
   // A frame drawn with Shift held selects the cards inside it.
   await editor.clickCanvas()
   await editor.selectFrame(['Warehouse', 'Mail Service'])
-  await expect(editor.arrangeButton).toHaveAttribute('title', 'Arrange the 2 selected cards (A)')
+  await expect(editor.arrangeButton).toHaveAttribute('title', 'Arrange the 2 selected cards (Shift+A)')
   await editor.page.keyboard.press('Delete')
   await expect(editor.element('Warehouse')).toHaveCount(0)
   await expect(editor.element('Mail Service')).toHaveCount(0)

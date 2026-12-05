@@ -3171,7 +3171,9 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
       const saved = store.dispatchSaved(event)
       if (store.workspace.value !== before && !(await saved)) throw new Error('Drillgram could not save the arrangement.')
     } else {
+      const was = store.workspace.value
       dispatch(event)
+      if (store.workspace.value !== was) sayChange(`Arranged ${chosen.size === 1 ? '1 card' : `${chosen.size} cards`}`, history.value.cursor)
     }
     await wait(GLIDE)
   } catch (error) {
@@ -4053,8 +4055,45 @@ function travel(to: number, confirm = false) {
   }
   return saved
 }
-const undo = () => travel(history.value.cursor - 1)
-const redo = () => travel(history.value.cursor + 1)
+/** A step back or on along the history, said in words (J125). */
+function step(by: -1 | 1) {
+  const from = history.value.cursor
+  const entry = changes.value[by < 0 ? from - 1 : from]
+  const done = travel(from + by)
+  if (entry && history.value.cursor !== from) sayChange(`${by < 0 ? 'Undid' : 'Redid'}: ${entry.text}`)
+  return done
+}
+const undo = () => step(-1)
+const redo = () => step(1)
+
+// What undo, redo and Arrange changed, said for a moment over the canvas (J125): a change seen
+// only as cards that glide, or a line that is gone, is easily missed. It takes no focus.
+const changeNote = shallowRef<{ text: string; undoes?: number }>()
+const CHANGE_NOTE_FOR = 5000
+let changeNoteEnd: ReturnType<typeof setTimeout> | undefined
+/** `undoes`: the cursor of the change its "Undo" takes back. */
+function sayChange(text: string, undoes?: number) {
+  changeNote.value = { text, undoes }
+  holdChangeNote(false)
+}
+/** Held while the pointer or the keyboard is on it, so its "Undo" does not go away under it. */
+function holdChangeNote(held: boolean) {
+  clearTimeout(changeNoteEnd)
+  if (!held) changeNoteEnd = setTimeout(() => (changeNote.value = undefined), CHANGE_NOTE_FOR)
+}
+const changeNoteUndo = useTemplateRef<{ $el: HTMLElement }>('changeNoteUndo')
+const redoButton = useTemplateRef<{ $el: HTMLElement }>('redoButton')
+function undoFromNote() {
+  const was = changeNote.value
+  const keyboard = changeNoteUndo.value?.$el === document.activeElement
+  if (was?.undoes === undefined || history.value.cursor !== was.undoes) {
+    changeNote.value = undefined
+    return
+  }
+  undo()
+  // Its button is gone: the keyboard goes on from Redo, what comes next.
+  if (keyboard) void nextTick(() => redoButton.value?.$el.focus())
+}
 
 // Locking leaves what was open to change something, and the history: going along it is a change too.
 watch(locked, (now) => {
@@ -4261,8 +4300,9 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     if (interactionSelected.value) removeInteractionItem()
     else if (timingSelected.value) removeTimingItem()
     else removeSelected()
-  } else if (key === 'a') {
-    // The same as the button: canvas/shortcuts.ts lists the keys for the legend.
+  } else if (key === 'a' && event.shiftKey) {
+    // The same as the button: canvas/shortcuts.ts lists the keys for the legend. Not A alone: a
+    // letter that changes the whole diagram is too easily pressed by mistake (WCAG 2.1.4).
     void arrange()
   }
 })
@@ -4730,7 +4770,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           variant="ghost"
           size="icon"
           aria-label="Arrange"
-          :title="sequenceStyle ? 'A sequence lays itself out' : arrangeSome ? `Arrange the ${selected.length} selected cards (A)` : 'Arrange the diagram (A)'"
+          :title="sequenceStyle ? 'A sequence lays itself out' : arrangeSome ? `Arrange the ${selected.length} selected cards (Shift+A)` : 'Arrange the diagram (Shift+A)'"
           :disabled="locked || !canArrange || arranging !== undefined"
           :class="{ 'disabled:opacity-100': arranging }"
           :aria-busy="arranging !== undefined"
@@ -4750,6 +4790,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <Undo2Icon aria-hidden="true" />
         </Button>
         <Button
+          ref="redoButton"
           variant="ghost"
           size="icon"
           aria-label="Redo"
@@ -5561,6 +5602,26 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         :cursor="history.cursor"
         @go="travel"
       />
+      <!-- What undo, redo or Arrange just changed (J125), below Undo and Redo: a live region that
+           is always there, so that what comes into it is read out. -->
+      <div role="status" class="pointer-events-none absolute top-3 right-3 z-30 flex max-w-[calc(100%-1.5rem)] justify-end">
+        <div
+          v-if="changeNote"
+          data-change-note
+          class="bg-popover/90 text-popover-foreground flex min-w-0 items-center gap-1 rounded-xl border py-1 pl-3 text-sm shadow-lg backdrop-blur"
+          :class="changeNote.undoes === undefined ? 'pr-3' : 'pointer-events-auto pr-1'"
+          @pointerenter="holdChangeNote(true)"
+          @pointerleave="holdChangeNote(false)"
+          @focusin="holdChangeNote(true)"
+          @focusout="holdChangeNote(false)"
+        >
+          <span data-testid="change-note" class="truncate">{{ changeNote.text }}</span>
+          <template v-if="changeNote.undoes !== undefined">
+            <span class="text-muted-foreground" aria-hidden="true">·</span>
+            <Button ref="changeNoteUndo" variant="ghost" size="sm" aria-label="Undo arranging" @click="undoFromNote">Undo</Button>
+          </template>
+        </div>
+      </div>
 
       <!-- A quiz's pick mode (Tutorial 2/11): what a press on a card does now. -->
       <p

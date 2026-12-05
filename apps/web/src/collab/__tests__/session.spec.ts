@@ -254,3 +254,17 @@ describe('a shared session', () => {
     expect(tidyName(undefined)).toBe('Guest')
   })
 })
+
+describe('a shared session with a tutorial (Tutorial 1/11)', () => {
+  it('lets a guest write "Do it for me" and a jump to a checkpoint, each one change, read back by the others', async () => {
+    const { log, join } = hosting()
+    const ben = await join('Ben')
+    const cleo = await join('Cleo')
+    const done: LogEntry = { id: 'd', type: 'change', at: '2026-01-01T09:00:00.000Z', event: { type: 'changesApplied', label: 'Did "Add the platform" for me', events: [add('Ride Platform'), add('Payment Provider')] } }
+    const workspace = { model: { objects: [], connections: [] }, views: [{ id: ROOT_VIEW_ID, positions: {}, connections: [] }] }
+    const jumped: LogEntry = { id: 'j', type: 'change', at: '2026-01-01T09:00:00.000Z', event: { type: 'checkpointLoaded', tutorial: 'c4', module: 2, workspace } }
+    expect(await ben.guest.server.append(0, [done, jumped])).toEqual({ ok: true, head: 2 })
+    expect(log.entries.map((kept) => kept.entry)).toEqual([done, jumped])
+    expect((await cleo.guest.server.read(0)).entries.map((kept) => kept.entry)).toEqual([done, jumped])
+  })
+})

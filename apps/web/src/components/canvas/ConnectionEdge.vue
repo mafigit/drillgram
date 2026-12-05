@@ -111,7 +111,9 @@ const hintAt = computed(() => {
 
 // "Style" in the form: the colour, the line, what it is in UML and a constraint wait under it, so
 // that the form asks for the label and its technology first. Opened, it stays open for the tab
-// (`sessionStorage`); a line with a style of its own opens it by itself.
+// (`sessionStorage`); a line with a style of its own opens it by itself, and so does any line on a
+// view in a UML notation, where what kind of relationship it is comes first (#57: a learner looked
+// for Realization and found "Style" shut). That is not remembered: a C4 view's form starts shut.
 const STYLE_KEY = 'drillgram.lineForm.style'
 const styleOpen = ref(false)
 function styleRemembered(): boolean {
@@ -132,7 +134,7 @@ watch(
   (labelling) => {
     if (!labelling || !actions) return
     const styled = actions.labelColour.value !== undefined || actions.labelLine.value !== undefined || actions.labelKind.value !== ''
-    styleOpen.value = styled || styleRemembered()
+    styleOpen.value = styled || actions.umlView.value || styleRemembered()
     umlLatched.value = actions.labelKind.value !== ''
   },
   { immediate: true },

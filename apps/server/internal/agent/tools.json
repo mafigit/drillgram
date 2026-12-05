@@ -2787,7 +2787,7 @@
   },
   {
     "name": "delete_flow_step",
-    "description": "Delete a step of the visible flow. Its boxes stay on the flow. The change can be undone.",
+    "description": "Delete a step of the visible flow. A box of the step that no other step goes through leaves the flow with it (it stays in the workspace and on its other views); the other boxes stay. The change can be undone.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",

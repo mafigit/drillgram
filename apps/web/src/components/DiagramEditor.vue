@@ -237,6 +237,8 @@ import CanvasControls from './canvas/CanvasControls.vue'
 import CanvasKey from './canvas/CanvasKey.vue'
 import CanvasPointers from './canvas/CanvasPointers.vue'
 import CanvasQuickMenu from './canvas/CanvasQuickMenu.vue'
+import CardMenu from './canvas/CardMenu.vue'
+import { cardMenu } from './canvas/cardMenu'
 import CanvasToolDrop from './canvas/CanvasToolDrop.vue'
 import CanvasMarks from './canvas/CanvasMarks.vue'
 import MinimapMarks from './canvas/MinimapMarks.vue'
@@ -279,7 +281,7 @@ import { labelSize, textWidth } from './canvas/labelSize'
 import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
 import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
-import type { ConnectionEdge, ObjectNode } from './canvas/types'
+import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import { readXmiInBackground } from '../lib/xmiImport'
 import type { Scene, SceneConnector } from '../export/svg'
@@ -1875,7 +1877,15 @@ function setNotation(value: string, select: HTMLSelectElement) {
   dispatch({ type: 'viewNotationSet', view: viewId.value, ...(isViewNotation(value) && { notation: value }) })
 }
 
-provide(CANVAS_ACTIONS, {
+// "Leave off this view" on one card of several selected (J94): all of the selection that can be
+// left off, as one change; else the card alone.
+function leavingWith(objectId: string): string[] {
+  const chosen = nodes.value.filter((n) => n.selected)
+  if (chosen.length < 2 || !chosen.some((n) => n.id === objectId)) return [objectId]
+  return chosen.filter((n) => n.type === 'object' && (n.data as ObjectNode['data']).leavable === true).map((n) => n.id)
+}
+
+const canvasActions: CanvasActions = {
   locked,
   umlView,
   open,
@@ -1888,7 +1898,8 @@ provide(CANVAS_ACTIONS, {
   moveInto: (id: string) => locked.value || (movingBox.value = id),
   changeKind: (id: string) => locked.value || (kindOfBox.value = id),
   tags: (objectId, at) => locked.value || (tagsOfBox.value = { id: objectId, at }),
-  leaveOff: (objectId) => dispatch({ type: 'cardsLeftOff', view: viewId.value, objects: [objectId] }),
+  leaveOff: (objectId) => locked.value || dispatch({ type: 'cardsLeftOff', view: viewId.value, objects: leavingWith(objectId) }),
+  leaveCount: (objectId) => leavingWith(objectId).length,
   contextView: openContextView,
   compareCompose: showDrift,
   detach: (noteId) => locked.value || dispatch({ type: 'noteDetached', view: viewId.value, note: noteId }),
@@ -1924,7 +1935,8 @@ provide(CANVAS_ACTIONS, {
   labelKind: computed(() => relationshipKindOf(labelledUml.value)),
   setKind: setRelationshipKind,
   newEnds,
-})
+}
+provide(CANVAS_ACTIONS, canvasActions)
 
 // Drawing: Vue Flow owns pan, zoom, selection and dragging. The workspace stays the truth: nodes
 // are rebuilt from it, and a finished drag is written back to it.
@@ -1936,9 +1948,10 @@ const nodes = ref<ObjectNode[]>([])
 const notesHidden = useNotesHidden()
 /** Whether the open diagram has sticky notes, shown or not. */
 const notesHere = computed(() => Object.keys(view.value.positions).some((id) => isNoteCard(id)))
-// Selecting several: a click with Ctrl or Cmd adds a card (either key, on any system), and a
-// frame drawn on the canvas with Shift held takes the cards inside it (Vue Flow's default).
-const ALSO_SELECT = ['Meta', 'Control']
+// Selecting several: a click with Ctrl, Cmd or Shift adds a card (any of them, on any system; a
+// learner tried Shift first, #57), and a frame drawn on the canvas with Shift held takes the cards
+// inside it (Vue Flow's default; it picks those alone, whatever was selected before).
+const ALSO_SELECT = ['Meta', 'Control', 'Shift']
 // A finger has no Ctrl and no Shift: "Select several" in the toolbar holds the key down for it,
 // and a tap adds a card to the selection or takes it out.
 const touch = useTouch()
@@ -3685,8 +3698,9 @@ const selected = computed(() => nodes.value.filter((n) => n.selected).map((n) =>
 /** Whether a selected card stands in a frame: then "Ungroup" has something to do. */
 const selectedGrouped = computed(() => selected.value.some((id) => view.value.groups?.some((group) => group.members.includes(id))))
 
-// One card selected: its main actions in a bar of their own, at full size
-// however far out the diagram is (its buttons on the card shrink with the zoom; WCAG 2.5.8).
+// One card selected: its main actions in a bar of their own, at full size however far out the
+// diagram is (its buttons on the card shrink with the zoom; WCAG 2.5.8), a finger's (40 px) where
+// the pointer is one.
 const soleCard = computed(() => {
   if (locked.value || selected.value.length !== 1) return undefined
   const node = nodes.value.find((n) => n.id === selected.value[0])
@@ -3695,8 +3709,20 @@ const soleCard = computed(() => {
   // What the card says under its name, which zoomed far out it does not: its kind and description.
   const kind = cardType({ kind: data.kind, external: data.external === true, technology: data.technology })
   const about = [kind, data.description?.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ')
-  return { id: node.id, opens: data.opens === true, about }
+  return { id: node.id, opens: data.opens === true, about, data: node.data as ObjectNode['data'] }
 })
+// Its "More actions" (cardMenu.ts), as the card's own button has them: Move into…, Change kind…
+// and the rest a finger's size away while the card's own buttons are a few px (#57).
+const soleCardMore = useTemplateRef<{ $el: HTMLElement }>('soleCardMore')
+function soleCardMenu() {
+  const card = soleCard.value
+  if (!card) return []
+  const tagsAt = () => {
+    const corner = soleCardMore.value?.$el.getBoundingClientRect()
+    return corner ? { x: corner.right, y: corner.bottom } : { x: window.innerWidth / 2, y: window.innerHeight / 3 }
+  }
+  return cardMenu({ id: card.id, data: card.data, umlHere: umlView.value || card.data.uml !== undefined, tagsAt }, canvasActions)
+}
 // The bar stands over the card, as the card is on the screen now (it follows a pan, a zoom, a
 // drag), else under it, else beside it (formPlace.ts): it never covers the card it is about, nor
 // another card, the key or another panel over the canvas. Only zoomed far out (below 0.9,
@@ -5634,18 +5660,23 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         :style="selectionBarStyle"
       >
         <p v-if="soleCard.about" class="text-muted-foreground order-last w-0 min-w-full truncate px-2 pb-0.5 text-xs" :title="soleCard.about">{{ soleCard.about }}</p>
-        <Button v-if="soleCard.opens" variant="ghost" size="sm" aria-label="Open" title="Open it: the diagram inside (Enter)" @click="open(soleCard.id)">
+        <Button v-if="soleCard.opens" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Open" title="Open it: the diagram inside (Enter)" @click="open(soleCard.id)">
           <ZoomInIcon aria-hidden="true" /><span class="max-lg:sr-only">Open</span>
         </Button>
-        <Button variant="ghost" size="sm" aria-label="Edit" title="Edit its name, description and more" @click="editSoleCard">
+        <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Edit" title="Edit its name, description and more" @click="editSoleCard">
           <PencilIcon aria-hidden="true" /><span class="max-lg:sr-only">Edit</span>
         </Button>
-        <Button variant="ghost" size="sm" aria-label="Icons" title="Give it icons" @click="iconsOfSoleCard">
+        <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Icons" title="Give it icons" @click="iconsOfSoleCard">
           <ImagePlusIcon aria-hidden="true" /><span class="max-lg:sr-only">Icons</span>
         </Button>
-        <Button variant="ghost" size="sm" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
+        <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
           <SplineIcon aria-hidden="true" /><span class="max-lg:sr-only">Connect to…</span>
         </Button>
+        <CardMenu :items="soleCardMenu">
+          <Button ref="soleCardMore" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="More actions" title="More actions: tags, leave it off, move it into another box, change its kind and more">
+            <EllipsisIcon aria-hidden="true" /><span class="max-lg:sr-only">More</span>
+          </Button>
+        </CardMenu>
       </div>
       <div
         ref="toolbar"

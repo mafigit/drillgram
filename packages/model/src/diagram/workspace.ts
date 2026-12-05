@@ -2547,12 +2547,29 @@ export function moveFlowStep(ws: Workspace, viewId: string, stepId: string, posi
   return withSteps(ws, view, [...rest.slice(0, to), steps[from]!, ...rest.slice(to)])
 }
 
-/** Delete a step of a flow. Its cards stay. */
+/**
+ * The cards a step of a flow alone holds there: its ends that no other step of the flow goes
+ * through, in its direction. What it brought onto the flow, which goes with it.
+ */
+export function stepOnlyEnds(ws: Workspace, viewId: string, stepId: string): string[] {
+  const steps = findView(ws, viewId)?.flow?.steps ?? []
+  const step = steps.find((each) => each.id === stepId)
+  const ends = step && stepEnds(ws, step)
+  if (!ends) return []
+  const others = new Set(steps.filter((each) => each !== step).flatMap((each) => Object.values(stepEnds(ws, each) ?? {})))
+  return [...new Set([ends.from, ends.to])].filter((id) => !others.has(id))
+}
+
+/**
+ * Delete a step of a flow, and take off its cards that no other step goes through: a flow shows
+ * only what takes part (J13). Its other cards stay, and so do cards that were no end of it.
+ */
 export function removeFlowStep(ws: Workspace, viewId: string, stepId: string): Workspace {
   const view = findView(ws, viewId)
   const steps = view?.flow?.steps ?? []
   if (!view || !steps.some((step) => step.id === stepId)) return ws
-  return withSteps(ws, view, steps.filter((step) => step.id !== stepId))
+  const alone = stepOnlyEnds(ws, viewId, stepId)
+  return takeCardsOff(withSteps(ws, view, steps.filter((step) => step.id !== stepId)), viewId, alone)
 }
 
 /**

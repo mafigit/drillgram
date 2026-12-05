@@ -101,8 +101,10 @@ export interface CanvasActions {
   changeKind: (objectId: string) => void
   /** Open the tags of an object (J12), at a point of the screen. */
   tags: (objectId: string, at: { x: number; y: number }) => void
-  /** Leave a card off the open view (J94). */
+  /** Leave a card off the open view (J94); one of several selected, with those of the selection that can be. */
   leaveOff: (objectId: string) => void
+  /** How many cards "Leave off this view" on this card takes off (J94): the selection's that can be, when it is one of several selected; else 1. */
+  leaveCount: (objectId: string) => number
   /** Open the System Context view of a box on the Overview (J95), made the first time. */
   contextView: (objectId: string) => void
   /** Compare a box's containers with a Docker Compose file (J100). */

@@ -14,6 +14,7 @@ import {
 } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { renderMarkdown } from '@/lib/markdown'
+import { vCopyCode } from '@/lib/copyCode'
 import { useSpotlight } from '../../composables/useSpotlight'
 import type { Lesson } from '../../composables/useLesson'
 import { SHOW_ME } from '../../tutorials/anchors'
@@ -206,7 +207,7 @@ const jumping = computed(() => (lesson.jumpTo.value === undefined ? undefined : 
         </p>
 
         <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
-        <div v-show="whole" class="lesson-text leading-relaxed" @click="onText" v-html="text" />
+        <div v-show="whole" v-copy-code class="lesson-text leading-relaxed" @click="onText" v-html="text" />
 
         <ul v-if="lesson.checks.value.length > 0" aria-label="Checks" class="flex flex-col gap-2">
           <li v-for="status in lesson.checks.value" :key="status.id" class="flex items-start gap-2.5">

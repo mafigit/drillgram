@@ -19,12 +19,19 @@ model. These rules hold for every course and for everybody who writes one, perso
   (`apps/web/src/tutorials/catalogue.ts`), with a `load` that imports it: course content is
   loaded only when it is started, so the main bundle stays as it is.
 - A step can have a text for touch screens (`touch`: "tap", not "click"), as the tour has, and
-  `hints`, shown one at a time. A module's `remember` is its "What to remember" card, shown on
+  `hints`, shown one at a time. Without one, the lesson reads its text and hints for a finger
+  (`tutorials/touch.ts`, `forTouch`): "press" and "click" become "tap", "double-click"
+  "double-tap"; "press" before a key (Delete, Escape) stays. Write a `touch` text where that is
+  not enough (a drag, a key). A module's `remember` is its "What to remember" card, shown on
   its last step.
 - A module done on a diagram of the learner's own (the C4 course's last, "Your turn") says
   `fresh: { name, start }`: its checkpoint is that start, not where the module before ended, and
-  "Next" into it or a jump to it opens a new workspace of that name, so the course's workspace
-  keeps its diagram (J118). Its checks look at the shape of the diagram only, and its solutions
+  "Next" into it or a jump to it opens a workspace of that name (the one it made before, or one
+  of that name the course made in another browser; else a new one), so the course's workspace
+  keeps its diagram (J118). The bookmark knows the workspace of each part (`parts`): a jump from
+  there to an earlier module goes to the course's workspace, and never replaces the learner's
+  own diagram; an agent's jump stays where it is paired and is refused there without
+  `overwrite` (J7). Its checks look at the shape of the diagram only, and its solutions
   draw a made-up example to compare with.
 
 ## The C4 course's files
@@ -136,6 +143,15 @@ A module ends with a **"What to remember"** card: a few lines, nothing new.
   lines, the number of components on a view, the length of a description.
 - Checks call the C4 rules directly, not through the hints, so a hint the learner switched off
   cannot pass a check. Plain boxes need checks of their own: the C4 rules see only C4 shapes.
+- **No vacuous tick** (#57): a check of every one of something fails while there is none
+  (`everyOf`, with its `none` words), and a check about a box that is not there fails
+  (`noHint` with `about`). A check names every fault it finds, not only the first (`everyOf`,
+  `noHint`: up to five, then how many more): a coach, a person or an agent, sees them all.
+- **A step done stays done** (#57): once all its checks passed it is finished, and its checks
+  stay ticked when the learner then undoes a one-time action as the text asks (closes the
+  hints again, goes back to full colour); an action check that passed stays passed on that
+  visit. Only an undo back before the moment it all passed ("Do it for me", then Undo) takes
+  the tick away. A check needs no latch of its own for this.
 
 ## Tests
 

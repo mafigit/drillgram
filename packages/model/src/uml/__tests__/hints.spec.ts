@@ -14,6 +14,7 @@ import {
   addPort,
   ruleSetsOf,
   setConnectionUml,
+  setViewNotation,
 } from '../../index'
 import type { ElementKind, UmlConnection, UmlElement, Workspace } from '../../index'
 
@@ -43,8 +44,8 @@ describe('the rule set of UML', () => {
     expect(ruleSetsOf(people())).toEqual([{ id: 'uml', name: 'UML', on: true }])
     // A C4-only workspace: no UML rules, no UML hints.
     expect(ruleSetsOf(bookshopExample()).map((set) => set.id)).toEqual(['c4'])
-    // A C4 container that is a UML class too: both rule sets speak, each of its own.
-    const both = uml(emptyWorkspace(), 'Order', { metaclass: 'Class', attributes: [{ name: 'id' }, { name: 'id' }] }, 'container')
+    // A C4 container that is a UML class too, on a view in C4 (J128): both rule sets speak, each of its own.
+    const both = uml(setViewNotation(emptyWorkspace(), L, 'c4'), 'Order', { metaclass: 'Class', attributes: [{ name: 'id' }, { name: 'id' }] }, 'container')
     expect(ruleSetsOf(both).map((set) => set.id)).toEqual(['c4', 'uml'])
     expect(checkWorkspace(both).map((hint) => hint.rule)).toEqual(['c4.technology', 'c4.description', 'c4.outside', 'uml.duplicate-feature'])
   })

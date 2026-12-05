@@ -485,7 +485,7 @@ export const agentTools = {
     + 'new decision first with add_decision.', z.object({ number: decisionNumber, by: decisionNumber })),
   delete_decision: tool('Delete a decision. The change can be undone. Usually a decision is deprecated or superseded instead.',
     z.object({ number: decisionNumber })),
-  check_diagram: tool('Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4: '
+  check_diagram: tool('Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4, for boxes on a view drawn in C4 (set_view_notation c4, or taken on from around it): '
     + 'labels and technologies, descriptions, where nodes stand, what holds containers and components, what is '
     + 'directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, '
     + 'abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their '

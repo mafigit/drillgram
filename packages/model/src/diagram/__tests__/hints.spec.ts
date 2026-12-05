@@ -18,6 +18,7 @@ import {
   placeObject,
   serializeWorkspace,
   setConnectionLabel,
+  setViewNotation,
   validateWorkspace,
 } from '../workspace'
 import type { Workspace } from '../workspace'
@@ -29,6 +30,8 @@ import type { Workspace } from '../workspace'
 const L = ROOT_VIEW_ID
 type Details = { description?: string; technology?: string; external?: boolean }
 const add = (ws: Workspace, kind: ElementKind, name: string, details: Details = {}, view = L) => addObject(ws, view, kind, name, details)
+/** An empty workspace whose Overview is drawn in C4: C4's rules check what stands on views in C4 (J128). */
+const c4 = () => setViewNotation(emptyWorkspace(), L, 'c4')
 /** What the hints say, one line each. */
 const said = (ws: Workspace) => checkWorkspace(ws).map((hint) => hint.message)
 /** Which rule spoke about what, and where when it is about a place: `c4.technology API`. */
@@ -36,7 +39,7 @@ const spoken = (ws: Workspace) => checkWorkspace(ws).map((hint) => `${hint.rule}
 
 /** The software system "Shop" with the container "API" (Go), both described. */
 function shop(api: Details = { description: 'Serves the shop', technology: 'Go' }): Workspace {
-  let ws = add(emptyWorkspace(), 'softwareSystem', 'Shop', { description: 'Sells books' })
+  let ws = add(c4(), 'softwareSystem', 'Shop', { description: 'Sells books' })
   ws = ensureViewInside(ws, 'Shop')
   return add(ws, 'container', 'API', api, 'inside-Shop')
 }
@@ -58,11 +61,25 @@ describe('the engine of hints', () => {
 
   it('has a rule set on only while the workspace uses its shapes', () => {
     expect(ruleSetsOf(emptyWorkspace())).toEqual([])
-    const boxes = add(emptyWorkspace(), 'box', 'Web')
+    const boxes = add(c4(), 'box', 'Web')
     expect(ruleSetsOf(boxes)).toEqual([])
     expect(ruleSetsOf(add(boxes, 'person', 'Customer'))).toEqual([{ id: 'c4', name: 'C4', on: true }])
     // Code is the shape library of its own (J46), no C4 shape.
     expect(ruleSetsOf(add(boxes, 'code', 'Order', { technology: 'Go struct' }))).toEqual([])
+  })
+
+  it('lets C4 speak only of what stands on a view drawn in C4, its own notation or one taken on', () => {
+    const plain = add(emptyWorkspace(), 'container', 'API', { description: 'Serves' })
+    expect(ruleSetsOf(plain)).toEqual([])
+    expect(checkWorkspace(plain)).toEqual([])
+    const drawn = setViewNotation(plain, L, 'c4')
+    expect(ruleSetsOf(drawn)).toEqual([{ id: 'c4', name: 'C4', on: true }])
+    expect(spoken(drawn)).toEqual(['c4.technology API', 'c4.outside API'])
+    // Inside a box the Overview's C4 is taken on; a view of a UML notation there is no C4.
+    let ws = ensureViewInside(add(c4(), 'softwareSystem', 'Shop', { description: 'Sells books' }), 'Shop')
+    ws = add(ws, 'container', 'Worker', { description: 'Works' }, 'inside-Shop')
+    expect(spoken(ws)).toEqual(['c4.technology Worker'])
+    expect(spoken(setViewNotation(ws, 'inside-Shop', 'umlComponent'))).toEqual([])
   })
 
   it('lets a rule set speak only of its own shapes and the lines between them', () => {
@@ -157,7 +174,7 @@ describe('the engine of hints', () => {
 
 describe('the rules of C4', () => {
   it('asks every relationship between its shapes for a label', () => {
-    let ws = add(add(emptyWorkspace(), 'person', 'Customer', { description: 'Buys books' }), 'softwareSystem', 'Shop', { description: 'Sells books' })
+    let ws = add(add(c4(), 'person', 'Customer', { description: 'Buys books' }), 'softwareSystem', 'Shop', { description: 'Sells books' })
     ws = connect(ws, L, 'Customer', 'Shop')
     expect(said(ws)).toEqual(["Relationship 'Customer' to 'Shop' has no label: C4 asks every relationship to say what it is for"])
     expect(checkWorkspace(ws)[0]).toMatchObject({ ruleSet: 'c4', rule: 'c4.relationship-label', severity: 'info', element: { kind: 'connection', id: 'c1' } })
@@ -187,19 +204,19 @@ describe('the rules of C4', () => {
   })
 
   it('asks every element of C4 for a description, and nothing of a plain box or code', () => {
-    let ws = add(emptyWorkspace(), 'person', 'Customer')
+    let ws = add(c4(), 'person', 'Customer')
     expect(said(ws)).toEqual(["Person 'Customer' has no description: C4 asks every element for a short one"])
-    ws = add(add(add(emptyWorkspace(), 'box', 'Web'), 'code', 'Order', { technology: 'Go struct' }), 'person', 'Customer', { description: 'Buys books' })
+    ws = add(add(add(c4(), 'box', 'Web'), 'code', 'Order', { technology: 'Go struct' }), 'person', 'Customer', { description: 'Buys books' })
     expect(said(ws)).toEqual([])
     expect(spoken(add(ws, 'softwareSystem', 'Shop'))).toEqual(['c4.description Shop'])
   })
 
   it('wants infrastructure and deployment nodes on deployment views only', () => {
-    let ws = add(emptyWorkspace(), 'infrastructureNode', 'Load Balancer', { description: 'Spreads requests', technology: 'nginx' })
+    let ws = add(c4(), 'infrastructureNode', 'Load Balancer', { description: 'Spreads requests', technology: 'nginx' })
     expect(said(ws)).toEqual(["Infrastructure Node 'Load Balancer' stands on 'Overview', which is no deployment view: C4 draws it on deployment diagrams only"])
     expect(checkWorkspace(ws)[0]).toMatchObject({ severity: 'warning', view: L })
     // On an added view (a deployment view, J51), and inside a deployment node (J83): no hint.
-    ws = addView(emptyWorkspace(), L, 'Production', false)
+    ws = addView(c4(), L, 'Production', false)
     ws = add(ws, 'deploymentNode', 'Cluster', { description: 'Runs it all', technology: 'Kubernetes' }, 'view-1')
     ws = ensureViewInside(ws, 'Cluster')
     ws = add(ws, 'deploymentNode', 'Node', { description: 'One machine', technology: 'Ubuntu' }, 'inside-Cluster')
@@ -212,7 +229,7 @@ describe('the rules of C4', () => {
   })
 
   it('wants a container in a software system and a component in a container', () => {
-    expect(said(add(emptyWorkspace(), 'container', 'API', { description: 'Serves', technology: 'Go' }))).toEqual([
+    expect(said(add(c4(), 'container', 'API', { description: 'Serves', technology: 'Go' }))).toEqual([
       "Container 'API' stands in no Software System: C4 makes every container a part of one",
     ])
     let ws = ensureViewInside(shop(), 'API')

@@ -32,7 +32,9 @@
 | `packages/model/src/issues` | | Provider-neutral issue model, read-only `IssueProvider` interface, adapters `gitea.ts`, `github.ts`, `gitlab.ts`, `contract.ts` (shared contract test), recorded fixtures. |
 | `apps/server` | Go module | The server: users, sign-in, workspaces and the change log of each, in PostgreSQL, under `/api`. Can also give out the built web app. See "Server" below. |
 | `deploy/licences` | `@drillgram/licences` | The licence gate (`pnpm licences`: npm packages and crates against an allow-list) and the REUSE check of every file (`reuse`). See `docs/agents/licences.md`. |
-| `bin/` | | `ci-check` (full check), `with-postgres` (a PostgreSQL for the server's tests), `publish`, `public-check`, `engine`, `docker-build`. |
+| `deploy/overlap-check` | `@drillgram/overlap-check` | `bin/overlap-check`: runs of 8 or more words a file shares with a reference text, after case and punctuation, and denylisted phrases. Plain Node; its tests (made-up texts) run in `pnpm test`. See `docs/agents/tutorials.md`. |
+| `apps/web/src/tutorials` | | Course content, one folder a course (`c4/`: the About card so far), `anchors.ts` (`SHOW_ME_ANCHORS`) and the text lint (`__tests__/textLint.ts`, run over every course `.md` by `courseText.spec.ts`). Rules: `docs/agents/tutorials.md`. |
+| `bin/` | | `ci-check` (full check), `with-postgres` (a PostgreSQL for the server's tests), `publish`, `public-check`, `engine`, `docker-build`, `overlap-check`. |
 | `apps/web/worker` | Cloudflare Workers | MCP relay and meeting point of shared sessions for the browser-only app; the server has its own of both (`apps/server/internal/agent`, `internal/rooms`). |
 
 ## Server

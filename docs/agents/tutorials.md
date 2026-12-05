@@ -1,0 +1,100 @@
+# Tutorials: how a course is written
+
+A tutorial is a course taken inside the real editor: a panel beside the canvas teaches one small
+step at a time, and checks run against the learner's workspace. The first course teaches the C4
+model. These rules hold for every course and for everybody who writes one, person or agent.
+
+## Where a course lives
+
+- The engine (steps, checks, solutions, the integrity harness) is in `packages/model/src/tutorial/`.
+- A course is in `apps/web/src/tutorials/<course>/`: per module a `.md` file with the text of its
+  steps, one `##` section per step headed by the step's id, and a `.ts` file with the steps,
+  checks, quizzes and solutions. A file with no `##` section, such as the About card
+  (`c4/about.md`), is one card.
+- "Show me" names a control from `SHOW_ME_ANCHORS` (`apps/web/src/tutorials/anchors.ts`). In a
+  step's text it is a link: `[Add shape](#show:add-shape)`.
+
+## Originality
+
+A course teaches ideas, in our own words. Nothing in it is copied.
+
+- **Our own words.** Write from the ideas, not from a text open beside you. Do not follow the
+  sentences of a book or a site and change a word here and there: a close paraphrase is a copy
+  too.
+- **Our own examples.** Every example, name, label, description and storyline is made up for
+  Drillgram. No example, figure or sentence comes from a book or a site, also not one that is
+  well known. The C4 course's example is Bike Share, an unnamed city bike-sharing company, and
+  its Ride Platform; a course that needs a second company makes one up. A real company's name is
+  not an example (look it up before you use a name).
+- **No pictures from elsewhere.** Every picture in a course is a live Drillgram diagram of our own
+  example.
+- **Our own shape.** The shape of a lesson (below), the order of the course and the review
+  checklist are ours. Do not mirror the chapters, headings or rubric of a source.
+- **Credit, not quotes.** The C4 course's About card (`apps/web/src/tutorials/c4/about.md`)
+  credits the C4 model to Simon Brown and links [c4model.com](https://c4model.com), which is
+  shared under CC BY 4.0, and recommends his book *The C4 Model* for further reading. That card
+  is the one place the source is named; lessons do not cite it page by page.
+- **Other people's ideas are named and paraphrased**, where a lesson uses them: for example
+  Booch (architecture as the decisions that are costly to change), Fairbanks (the gap between
+  model and code), Nygard (decision records), Rozanski and Woods (perspectives), Evans (bounded
+  contexts), Lewis and Fowler (microservices), Conway's law, Miller's seven plus or minus two,
+  and WCAG 1.4.1 (never colour alone).
+- **Quotations** are at most six words, and rare: a term in quotation marks, not a sentence.
+
+## The shape of a lesson
+
+Every lesson goes in this order:
+
+1. **What question it answers**: why a reader would want this diagram or idea.
+2. **What goes on it**: the elements, in our words.
+3. **Build it**: Do steps on the learner's diagram.
+4. **Check yourself**: a quiz or a Fix step.
+5. **When to skip it**: when the diagram or idea is not worth its cost.
+
+A module ends with a **"What to remember"** card: a few lines, nothing new.
+
+## Steps
+
+- A step's text is at most 120 words. Split a longer one into two steps.
+- Every option of a quiz has an explanation: why it is right, or why it is wrong.
+- A Do or Fix step has checks, a solution, and hints that come one at a time.
+
+## Checks
+
+- Checks match by **role and loose name**, never letter for letter: a box's kind, its parent,
+  its technology by pattern; a name with any case, spaces and a few synonyms. A learner who
+  calls the system "ride platform" or "Rides" has still built it.
+- A check says in words why it is not done yet, the way a hint does.
+- A **judgement call** is a soft check that warns and never blocks: a technology on context
+  lines, the number of components on a view, the length of a description.
+- Checks call the C4 rules directly, not through the hints, so a hint the learner switched off
+  cannot pass a check. Plain boxes need checks of their own: the C4 rules see only C4 shapes.
+
+## Tests
+
+- **The integrity harness** (the engine's): for every Do and Fix step, its checks fail before
+  it and pass after its solution, the solution finishes a half-done step, and every stored
+  checkpoint equals the one before plus the module's solutions.
+- **Journeys**: each course feature has its journey ([journeys.md](../journeys.md)).
+- **The text lint** (`apps/web/src/tutorials/__tests__/courseText.spec.ts`), over every course
+  `.md` file, in `pnpm test`:
+  - a step has at most 120 words (link addresses and code do not count);
+  - every Show me anchor is in `SHOW_ME_ANCHORS`;
+  - no address but c4model.com (the About card may also link the licence);
+  - no quotation of more than 6 words, in any quotation marks or as a block quote.
+- **The overlap check**, `bin/overlap-check` (`deploy/overlap-check`, plain Node):
+
+  ```sh
+  bin/overlap-check <reference.txt…> [--denylist file] -- <files…>
+  ```
+
+  It lists every run of 8 or more words that a file shares with a reference text, after case
+  and punctuation are set aside, and every phrase of a denylist (one phrase a line, `#` for a
+  comment), by file and line. It exits 1 on a hit. Run it over a course's `.md` and `.ts`
+  files before every merge of course content; the threshold is no hit at all. A hit against a
+  site under an open licence is reviewed too. The reference texts and the denylist are not in
+  the repository, so the check runs on the owner's machine, never in CI. Its own tests use
+  made-up texts only.
+- Before the last merge of a course, somebody who did not write it reads the whole course for
+  close paraphrase: the same sentence shape, the same example, the same order. Each case is
+  rewritten.

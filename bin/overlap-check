@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Reports text a file shares with a reference text: every run of 8 or more words, after case and
+# punctuation are set aside, and every phrase of a denylist. Run it over course content before it
+# is merged (docs/agents/tutorials.md). Exits 1 on a hit, 2 when called wrong. Needs Node.
+#
+#   bin/overlap-check <reference.txt…> [--denylist file] -- <files…>
+exec node "$(dirname "$0")/../deploy/overlap-check/src/cli.ts" "$@"

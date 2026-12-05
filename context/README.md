@@ -987,6 +987,7 @@ Project started 2026-11-03.
 - **`apps/server`**: the server, Go with Fiber and PostgreSQL; Go tests through HTTP on a real
   database (`bin/with-postgres`).
 - **`deploy/licences`** (`@drillgram/licences`): the licence gate and the check of every file's licence.
+- **`deploy/overlap-check`** (`@drillgram/overlap-check`): `bin/overlap-check`, the check of course text against reference texts ([tutorials](../docs/agents/tutorials.md)).
 - **`bin/ci-check`**: the full check, locally and in CI.
 
 ## More
@@ -995,5 +996,5 @@ Project started 2026-11-03.
 - Agent rules (index): [AGENTS.md](../AGENTS.md), [testing](../docs/agents/testing.md),
   [stack](../docs/agents/stack.md), [server](../docs/agents/server.md), [workflow](../docs/agents/workflow.md), [C4](../docs/agents/c4.md),
   [layout engine](../docs/agents/layout-engine.md), [design rules](../docs/agents/design.md),
-  [verification](../docs/agents/verification.md).
+  [verification](../docs/agents/verification.md), [tutorials](../docs/agents/tutorials.md).
 - [User journeys](../docs/journeys.md).

@@ -21,6 +21,7 @@ task touches.
 | Workflow | [docs/agents/workflow.md](docs/agents/workflow.md) | Issue is the spec, PR lists tests, leave issues still in design alone; every diagram feature is an MCP tool too |
 | Stack | [docs/agents/stack.md](docs/agents/stack.md) | Vue 3 + Vite + TS, pnpm workspace, tools via mise |
 | Server | [docs/agents/server.md](docs/agents/server.md) | Go + Fiber + PostgreSQL in `apps/server`: tests through HTTP on a real database, migrations never changed, the log's entries are not read |
+| Tutorials | [docs/agents/tutorials.md](docs/agents/tutorials.md) | Courses in our own words and our own example, never copied; lesson shape, 120-word steps, loose checks; text lint and `bin/overlap-check` before content merges |
 | Product | [README.md](README.md) | What the app is and its features |
 | Context | [context/README.md](context/README.md) | What the app does now, how it is built and how to run it |
 

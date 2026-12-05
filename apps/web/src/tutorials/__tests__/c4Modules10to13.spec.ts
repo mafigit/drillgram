@@ -184,17 +184,21 @@ describe('module 12, teams, services, queues and devices', () => {
     expect(ws.model.connections.find((c) => c.id === kept.id)).toEqual(kept)
   })
 
-  it('moves them into a software system made for them when the landscape has none', () => {
+  describe('into a software system made for them when the landscape has none', () => {
     // Module 12 played after the model of modules 0 to 10 alone: no Bike Telemetry yet.
-    const start = modelEvents(11)
-    const course: Tutorial = { ...c4Tutorial, start, modules: [moduleOf(12)], checkpoints: [] }
+    const course: Tutorial = { ...c4Tutorial, start: modelEvents(11), modules: [moduleOf(12)], checkpoints: [] }
     const walks = walkCourse(course)
-    expect(boxId(walks[0]!.before, 'bikeTelemetry')).toBeUndefined()
-    for (const walked of walks) expect(stepProblems(walked, { keyOf: tutorialKey }), walked.step.id).toEqual([])
-    const end = deriveCheckpoints({ ...course, modules: [moduleOf(12), { id: 'end', title: 'End', steps: [] }] })[1]!
-    const seededApi = named(seeded(walks[0]!.before), TELEMETRY_SEED.api.name)!
-    expect(end.model.objects.find((o) => o.id === seededApi.id)?.parent).toBe(boxId(end, 'bikeTelemetry'))
-    expect(objectOf(end, 'bikeTelemetry')?.kind).toBe('softwareSystem')
+    for (const walked of walks) {
+      it(`step "${walked.step.id}" holds together`, () => expect(stepProblems(walked, { keyOf: tutorialKey })).toEqual([]))
+    }
+
+    it('moves the seeded containers, ids kept, into a new Bike Telemetry', () => {
+      expect(boxId(walks[0]!.before, 'bikeTelemetry')).toBeUndefined()
+      const end = deriveCheckpoints({ ...course, modules: [moduleOf(12), { id: 'end', title: 'End', steps: [] }] })[1]!
+      const seededApi = named(seeded(walks[0]!.before), TELEMETRY_SEED.api.name)!
+      expect(end.model.objects.find((o) => o.id === seededApi.id)?.parent).toBe(boxId(end, 'bikeTelemetry'))
+      expect(objectOf(end, 'bikeTelemetry')?.kind).toBe('softwareSystem')
+    })
   })
 
   it("draws the Smart Lock as a device, and none of another team's containers on Ride Platform's view", () => {

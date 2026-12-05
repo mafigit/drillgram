@@ -38,6 +38,14 @@ the third (J104) the use case diagram.
   lists of their own), and the form of a box offers the same, grouped by library
   (`UML_METACLASS_GROUPS`). A slice puts its metaclasses in its library's list, never a slice of
   `UML_CLASSIFIERS` or a filter of it.
+- **UML only where it is in use (J117).** The app is for C4 and free drawing first. A UML
+  control shows only on a view whose notation is UML's (its own or `drawnIn`, the one it takes
+  on), or on a box or line that already has `uml` data (a line also when an end has it);
+  workspace-wide entries ("New sequence
+  diagram", XMI export) only where the workspace uses UML (`usesUml` in `lib/umlInUse.ts`).
+  Elsewhere UML is reached on purpose: a UML notation, a shape of a UML library, File ▸ Import ▸
+  XMI. A new UML control follows the same rule; the MCP tools are not the UI and offer UML
+  everywhere.
 - **A notation is a hint.** `View.notation` (`VIEW_NOTATIONS`) picks the library "Add shape"
   opens on (`NOTATION_LIBRARY`; a view without one takes the nearest up the boxes,
   `effectiveNotation`, J93) and the export's dialect (Mermaid writes a `classDiagram` for

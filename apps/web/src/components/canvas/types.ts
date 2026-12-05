@@ -75,6 +75,8 @@ export type ConnectionEdge = Edge<
 export interface CanvasActions {
   /** The workspace is looked at, not changed (J66): a card offers nothing that changes it. */
   locked: Readonly<Ref<boolean>>
+  /** The view is drawn in a UML notation (J117): cards and lines offer UML's actions and fields; elsewhere only those that are UML. */
+  umlView: Readonly<Ref<boolean>>
   /** Drill down into an object. */
   open: (objectId: string) => void
   /** Give an object another name. */

@@ -36,6 +36,8 @@ const props = defineProps<{
   classes?: readonly { name: string; attributes: readonly string[] }[]
   /** The interactions of the workspace by the names of their sequence diagrams (J116): what an interaction overview's node can name. */
   interactions?: readonly { id: string; name: string }[]
+  /** The box is on a view in a UML notation (J117): the form asks what it is in UML. */
+  umlInUse?: boolean
 }>()
 const name = defineModel<string>('name', { required: true })
 const details = defineModel<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm }>('details', {
@@ -89,6 +91,15 @@ const isNote = computed(() => details.value.shape === 'stickyNote')
 // classifier has none either: a vertex of a state machine (J105) keeps the outline that says what
 // it is, a node of an activity (J106) has none of its own.
 const uml = computed(() => details.value.uml)
+// UML only where it is in use (J117): on a view in a UML notation, or for a box that is UML
+// already. Shown once, it stays while the form is open, "Not UML" picked too.
+const umlShown = ref(props.umlInUse === true || uml.value.metaclass !== '')
+watch(
+  () => props.umlInUse === true || uml.value.metaclass !== '',
+  (now) => {
+    if (now) umlShown.value = true
+  },
+)
 // A metaclass a stereotype extends (UML 15/15) is its name alone.
 const compartments = computed(() => isClassifier(uml.value.metaclass) && uml.value.metaclass !== 'Actor' && uml.value.metaclass !== 'UseCase' && uml.value.metaclass !== 'Metaclass')
 watch(
@@ -273,8 +284,8 @@ function add() {
         class="h-9 w-24"
       />
     </div>
-    <!-- What it is in UML: under the technology, as most boxes are no UML element. -->
-    <div v-if="!isNote" class="flex items-center gap-2">
+    <!-- What it is in UML: under the technology, as most boxes are no UML element; only where UML is in use (J117). -->
+    <div v-if="!isNote && umlShown" class="flex items-center gap-2">
       <select v-model="uml.metaclass" aria-label="UML" title="What it is in UML" class="form-select min-w-0 flex-1">
         <option value="">Not UML</option>
         <optgroup v-for="group in UML_METACLASS_GROUPS" :key="group.library" :label="group.library">

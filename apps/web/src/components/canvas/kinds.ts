@@ -284,6 +284,11 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   },
 ]
 
+/** Whether a library is one of UML's ("UML", "UML state", …): offered after the others (J117). */
+export function isUmlLibrary(name: string): boolean {
+  return name === 'UML' || name.startsWith('UML ')
+}
+
 /** The name the form gives any metaclass a library offers. */
 const METACLASS_LABEL: Partial<Record<UmlMetaclass, string>> = { ...UML_SHAPE_LABEL, ...VERTEX_LABEL, ...ACTIVITY_NODE_LABEL }
 

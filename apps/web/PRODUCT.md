@@ -49,6 +49,8 @@ true to the system as it changes.
 
 - Shapes: C4 (Person, Software System, Container, Component, Infrastructure Node, Code), a plain
   box, flowchart outlines, tables, and UML as a typed layer on boxes.
+- C4 and free drawing come first. UML is there for who asks for it: its controls show only where
+  it is used (a view in a UML notation, a box or line that is UML), never by default.
 - Layout engine in Rust/WebAssembly (`packages/layout`); "Arrange" runs off the main thread.
 - Behaviour rules are binding (`docs/agents/design.md`): every press gives feedback at once, the
   page never freezes, results move into place, errors are cards in the top right.

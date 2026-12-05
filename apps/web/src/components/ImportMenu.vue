@@ -71,13 +71,15 @@ const report = ref<string>()
 
 /** A workspace file (J64) is opened by the workspace menu, where there is one. */
 const workspaceMenu = useWorkspaceMenu()
-/** "Import" in the File menu. */
+const entry = (item: (typeof FORMATS)[number]): MenuEntry => ({ key: item.format.id, icon: item.icon, label: item.format.name, hint: item.hint, dialog: true, select: () => start(item) })
+/** "Import" in the File menu; XMI last: C4 and free drawing come first, UML is chosen on purpose (J117). */
 const entries = computed<MenuEntry[]>(() => [
-  ...FORMATS.map((item) => ({ key: item.format.id, icon: item.icon, label: item.format.name, hint: item.hint, dialog: true, select: () => start(item) })),
+  ...FORMATS.filter((item) => item.format !== xmiFormat).map(entry),
   { key: 'miro', icon: StickyNoteIcon, label: 'Miro', hint: 'Copied items, or a board', dialog: true, select: () => startMiro() },
   { key: 'examples', icon: LibraryBigIcon, label: 'Examples', hint: 'C4, AWS, Google Cloud', dialog: true, select: () => emit('examples') },
   ...(props.gather ? [{ key: 'gather', icon: CombineIcon, label: 'Gather from workspaces', hint: 'Their Overviews, here', dialog: true, select: () => emit('gather') }] : []),
   ...(workspaceMenu.present.value ? [{ key: 'workspace', icon: FileUpIcon, label: 'Workspace file', hint: 'Opens as a workspace of its own', dialog: true, select: workspaceMenu.askImport }] : []),
+  ...FORMATS.filter((item) => item.format === xmiFormat).map(entry),
 ])
 defineExpose({ entries })
 

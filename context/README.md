@@ -303,7 +303,7 @@ Project started 2026-11-03.
   classifier box with its keywords, its name (slanted when abstract) and a compartment each. A
   connection's form has "UML relationship" (association, aggregation, composition,
   generalization, realization, dependency) and, for an association, a multiplicity and a role at
-  each end; the line is drawn with UML's ends (`canvas/umlEnds.ts`), and the key lists them. An
+  each end (the form's UML fields only where UML is in use, J117, below); the line is drawn with UML's ends (`canvas/umlEnds.ts`), and the key lists them. An
   agent does all of it (`uml` on the box and relationship tools, `set_view_notation`). XMI 2.5.1
   writes any view but a flow as a UML model, C4's kinds as stereotypes (J108, issue #36). Not yet:
   the SVG and PNG draw a classifier as a plain card and the line with no ends; D2 and PlantUML
@@ -478,6 +478,15 @@ Project started 2026-11-03.
   tools, `open_view` on a node, `interaction_id` on the fragment tools. Hints (#42): a node that
   names no interaction yet or one not there, a flow into an initial or out of a final node, more
   than one into a fork or out of a join or merge, a decision with unguarded flows out.
+- UML only where it is in use (J117, 2026-12-05): the app is for C4 and free drawing first.
+  A box's "UML" field, a line's "UML relationship" and "Add constraint", a card's "Add port" and
+  "Add constraint" and the frame's "Add port" show on a view whose notation (or the one it takes
+  on, `effectiveNotation`) is UML's, or on a box or line that has `uml` data (a line also when
+  an end has it); "New sequence
+  diagram" in "Model views" and "XMI" in Export where the workspace uses UML (`lib/umlInUse.ts`).
+  "Notation" offers "Any shapes", "C4 diagram", then UML's in a group, with "New sequence
+  diagram…" last, which reaches the first one; "Add shape" lists UML's libraries after the
+  clouds; Import has XMI last; the tour has no UML step. Agents' tools are unchanged.
 - UML in XMI, both ways (J108, J114, 2026-12-02; UML 11/15 and 12/15, issues #36 and #37): each
   diagram's boxes and lines are written as UML has them (an actor, a use case with its subject, a
   state machine, an activity with its lanes, a sequence diagram's interaction, a component with its
@@ -615,7 +624,8 @@ Project started 2026-11-03.
   (`ModelTree.vue`, `modelTree`) nests the boxes as `boxesIn` (the rows of the dependency
   matrix) has them, so under a deployment node also what is deployed in it, with a filter and
   the description as a tooltip. Agents: `read_model_graph`; the tree is `read_workspace`.
-  The matrix, graph, tree, tags, decisions and "New sequence diagram" are one menu, "Model
+  The matrix, graph, tree, tags, decisions and, where UML is in use (J117), "New sequence
+  diagram" are one menu, "Model
   views" (`ModelViewsMenu.vue`; its name in words from lg up, an icon below), each entry its
   icon and its name: as a row of icons they were named only in tooltips, which a finger never
   sees. Tags and decisions are checkbox entries, checked while their panel is open. The menu's
@@ -825,12 +835,11 @@ Project started 2026-11-03.
   Cloudflare (Workers static assets, the free plan; `operations.md`, "Without a server").
 - A tour on the first visit (J63, 2026-11-26): on a workspace nothing was ever done in, in a
   browser the tour was never shown to, a card welcomes and offers a tour. It loads the example
-  and goes through 22 steps, each with a frame of light around the part of the editor it is
+  and goes through 21 steps, each with a frame of light around the part of the editor it is
   about (`TourGuide.vue` in `DiagramEditor.vue`), working together among them, with a server and
   without one; and one more where the app can share a workspace with an agent ("Connect agent": the flag
   `agentSharingAvailable` in `lib/agentSharing.ts`, which the button and the tour both go by).
-  Besides the Overview and the inside of "Web Shop" (where it shows "Model views", which holds "New
-  sequence diagram", with the controls of the view, J107) it opens the example's flow "Checkout" and
+  Besides the Overview and the inside of "Web Shop" it opens the example's flow "Checkout" and
   its view "Deployment", and shows them whole (`whole`: the canvas keeps the zoom of the diagram
   before, too small for a small one). The page under it stays the app: seven steps
   ask for something (open a box, go back, add a shape, connect, move, arrange, open the

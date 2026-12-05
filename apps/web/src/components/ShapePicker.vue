@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { iconUrl, useTechIcons } from '../composables/useTechIcons'
 import { Input } from '@/components/ui/input'
-import { KIND_ICON, NOTATION_LIBRARY, SHAPE_LIBRARIES, iconLibraries, searchShapes } from './canvas/kinds'
+import { KIND_ICON, NOTATION_LIBRARY, SHAPE_LIBRARIES, iconLibraries, isUmlLibrary, searchShapes } from './canvas/kinds'
 import type { FoundShape } from './canvas/kinds'
 import { rememberShape } from './canvas/recentShapes'
 import ShapeGlyph from './canvas/ShapeGlyph.vue'
@@ -38,8 +38,9 @@ watch(open, (now) => {
 })
 // With a finger the search waits for a tap: a keyboard that came by itself would cover the shapes.
 const touch = useTouch()
+// UML's libraries last, after the clouds': C4 and free drawing come first (J117).
 const libraries = computed(() =>
-  [...SHAPE_LIBRARIES, ...iconLibraries(cloudIcons.value.values())].map((library) => ({ ...library, shapes: library.shapes.filter((shape) => props.kinds.includes(shape.kind)) })).filter(
+  [...SHAPE_LIBRARIES.filter((library) => !isUmlLibrary(library.name)), ...iconLibraries(cloudIcons.value.values()), ...SHAPE_LIBRARIES.filter((library) => isUmlLibrary(library.name))].map((library) => ({ ...library, shapes: library.shapes.filter((shape) => props.kinds.includes(shape.kind)) })).filter(
     (library) => library.shapes.length > 0,
   ),
 )

@@ -208,6 +208,7 @@ import ShareMenu from './ShareMenu.vue'
 import TourGuide from './TourGuide.vue'
 import ViewTabs from './ViewTabs.vue'
 import ModelViewsMenu from './ModelViewsMenu.vue'
+import NewSequenceDiagram from './NewSequenceDiagram.vue'
 import UsagesPanel from './UsagesPanel.vue'
 import type { ShownUsages } from './UsagesPanel.vue'
 import DependencyMatrix from './DependencyMatrix.vue'
@@ -285,6 +286,7 @@ import { useWorkspaceStore } from '../composables/useWorkspaceStore'
 import { failureText } from '../lib/api'
 import { agentSharingAvailable } from '../lib/agentSharing'
 import type { AgentTool } from '../lib/agentProtocol'
+import { isUmlNotation, usesUml } from '../lib/umlInUse'
 import { BROUGHT_KEY, localHistory } from '../lib/localWorkspace'
 import { viewPathOf } from '../lib/viewPath'
 import { useWorkspaces } from '../composables/useWorkspaces'
@@ -1783,6 +1785,9 @@ function setRelationshipKind(kind: RelationshipKind | '') {
 const notation = computed(() => view.value.notation)
 /** The notation the view is drawn in: its own, else the one it takes on from around it (J93), which "Add shape" opens on. */
 const drawnIn = computed(() => effectiveNotation(workspace.value, viewId.value))
+/** UML only where it is in use (J117): the view is drawn in a UML notation; the workspace uses UML anywhere. */
+const umlView = computed(() => isUmlNotation(drawnIn.value))
+const umlUsed = computed(() => usesUml(workspace.value))
 /** The notation the view would take on without one of its own: what "Notation" offers as none. */
 const aroundIt = computed(() =>
   notation.value === undefined
@@ -1790,12 +1795,25 @@ const aroundIt = computed(() =>
     : effectiveNotation({ ...workspace.value, views: workspace.value.views.map((one) => (one.id === viewId.value ? { ...one, notation: undefined } : one)) }, viewId.value),
 )
 const notationOpen = ref(false)
-function setNotation(value: string) {
+/** "Notation" offers C4 first, then UML's in a group of their own (J117); a sequence diagram is a view of its own. */
+const UML_NOTATIONS = VIEW_NOTATIONS.filter((one) => one !== 'c4' && !isInteractionNotation(one))
+const NEW_SEQUENCE = 'new-sequence'
+/** "New sequence diagram…" picked in "Notation" (J117): its form, over the notation's button. */
+const sequenceFromNotation = ref(false)
+const notationButton = useTemplateRef<{ $el: HTMLElement }>('notationButton')
+function setNotation(value: string, select: HTMLSelectElement) {
+  if (value === NEW_SEQUENCE) {
+    select.value = notation.value ?? ''
+    notationOpen.value = false
+    void nextTick(() => (sequenceFromNotation.value = true))
+    return
+  }
   dispatch({ type: 'viewNotationSet', view: viewId.value, ...(isViewNotation(value) && { notation: value }) })
 }
 
 provide(CANVAS_ACTIONS, {
   locked,
+  umlView,
   open,
   rename: (objectId, name) => dispatch({ type: 'objectRenamed', object: objectId, name }),
   pickIcons: (objectId, at) => locked.value || (iconsOf.value = { id: objectId, at }),
@@ -2004,7 +2022,8 @@ const boundary = computed(() => {
  */
 const frameActions = computed(() => {
   const about = framed.value?.about
-  if (!about || locked.value || isPort(about) || isStickyNote(about)) return []
+  // A port is UML's (J117): where UML is in use, on the view or on the box.
+  if (!about || locked.value || isPort(about) || isStickyNote(about) || !(umlView.value || about.uml)) return []
   if (sequence.value || interactionView.value || communicationView.value || timingView.value) return []
   return [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => startAddingPort(about.id) }]
 })
@@ -4576,6 +4595,7 @@ const activityKey = computed(() => {
           :states="() => stateDiagramOfView(workspace, viewId)"
           :flow="flowView"
           :plantuml="!flowView && plantumlWrites(notation)"
+          :xmi="umlUsed"
         />
         <!-- To empty a shared workspace is for the one who shares it. -->
         <FileMenu
@@ -4692,6 +4712,7 @@ const activityKey = computed(() => {
             <Popover v-if="!flowView && !interactionView && !communicationView" v-model:open="notationOpen">
               <PopoverTrigger as-child>
                 <Button
+                  ref="notationButton"
                   variant="ghost"
                   size="sm"
                   class="text-muted-foreground h-7 gap-1 px-1.5 text-xs"
@@ -4701,7 +4722,7 @@ const activityKey = computed(() => {
                       ? `Drawn as a ${NOTATION_LABEL[notation]}`
                       : drawnIn
                         ? `Drawn as a ${NOTATION_LABEL[drawnIn]}, as the view around it`
-                        : 'Notation: draw this view in C4 or UML'
+                        : 'Notation: C4, UML or any shapes'
                   "
                   :disabled="locked"
                 >
@@ -4715,10 +4736,14 @@ const activityKey = computed(() => {
                   :value="notation ?? ''"
                   aria-label="Notation"
                   class="form-select"
-                  @change="setNotation(($event.target as HTMLSelectElement).value)"
+                  @change="setNotation(($event.target as HTMLSelectElement).value, $event.target as HTMLSelectElement)"
                 >
                   <option value="">{{ aroundIt ? `As around it: ${NOTATION_LABEL[aroundIt]}` : 'Any shapes' }}</option>
-                  <option v-for="one in VIEW_NOTATIONS.filter((n) => !isInteractionNotation(n))" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
+                  <option value="c4">{{ NOTATION_LABEL.c4 }}</option>
+                  <optgroup label="UML">
+                    <option v-for="one in UML_NOTATIONS" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
+                    <option v-if="!readOnly" :value="NEW_SEQUENCE">New sequence diagram…</option>
+                  </optgroup>
                 </select>
                 <p class="text-muted-foreground text-xs">
                   A hint: it picks the shapes "Add shape" offers first and how the export writes the view. Any shape still goes anywhere.
@@ -4736,6 +4761,7 @@ const activityKey = computed(() => {
                 </label>
               </PopoverContent>
             </Popover>
+            <NewSequenceDiagram v-model:open="sequenceFromNotation" :anchor="notationButton?.$el" @add="addInteraction" />
             <!-- A flow's style (J97): C4's two ways of drawing a dynamic diagram, the same steps. -->
             <div
               v-if="flowView"
@@ -4782,7 +4808,7 @@ const activityKey = computed(() => {
                  over the labels of connectors near the top of the canvas (J37, J85); the header
                  has no room left on a tablet. -->
             <ModelViewsMenu
-              :sequence="!locked && !readOnly"
+              :sequence="!locked && !readOnly && umlUsed"
               :tags="showTags"
               :tagged="tagLens.focus.length > 0 || tagLens.hidden.length > 0 || perspectiveGroup !== undefined"
               :decisions="showDecisions"
@@ -5361,6 +5387,7 @@ const activityKey = computed(() => {
               :kind="addingKind"
               :classes="umlClasses"
               :interactions="interactionChoices"
+              :uml-in-use="umlView"
               @add="commitAdding"
               @cancel="stopAdding"
             />
@@ -5386,6 +5413,7 @@ const activityKey = computed(() => {
               :kind="editing.kind"
               :classes="umlClasses"
               :interactions="interactionChoices"
+              :uml-in-use="umlView"
               :linked="linkedFrom(workspace.model.objects.find((o) => o.id === editing!.id))"
               edit
               @add="commitEditing"
@@ -5505,6 +5533,7 @@ const activityKey = computed(() => {
           :kind="addingKind"
           :classes="umlClasses"
           :interactions="interactionChoices"
+          :uml-in-use="umlView"
           @add="commitAdding"
           @cancel="stopAdding"
         />

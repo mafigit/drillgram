@@ -8,7 +8,9 @@ import { Popover, PopoverContent } from '@/components/ui/popover'
 // "New sequence diagram" (J107): a name; its lifelines come as boxes are added to it. An entry of
 // "Model views" (ModelViewsMenu.vue), bottom right: beside the views' tabs it made their row cover
 // the labels of connectors near the top of the canvas (J37, J85). The form stands over `anchor`,
-// the menu's button: the entry is gone once the menu closes.
+// the menu's button: the entry is gone once the menu closes. "New sequence diagram…" in "Notation"
+// opens it too, over that button: there it is in any workspace, the menu's entry only where UML is
+// in use (J117).
 defineProps<{ anchor?: HTMLElement }>()
 const emit = defineEmits<{ add: [name: string] }>()
 const open = defineModel<boolean>('open', { default: false })

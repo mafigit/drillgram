@@ -10,7 +10,7 @@ import NewSequenceDiagram from './NewSequenceDiagram.vue'
 // their tooltips, which a finger never sees. The button says its name too, but on a phone, where
 // the menu says it at its top.
 const props = defineProps<{
-  /** "New sequence diagram" changes the workspace: not offered locked nor in the viewer. */
+  /** "New sequence diagram" changes the workspace: not offered locked nor in the viewer; UML's, only where UML is in use (J117). */
   sequence: boolean
   /** The panel of the tags is open; `tagged`: a tag is in focus, hidden or a perspective on. */
   tags: boolean
@@ -42,7 +42,7 @@ const ITEM = 'data-highlighted:bg-accent data-[state=checked]:bg-accent/60 flex 
         variant="ghost"
         size="sm"
         aria-label="Model views"
-        title="Model views: the matrix, the graph and the tree of the model, tags, decisions, a new sequence diagram"
+        :title="`Model views: the matrix, the graph and the tree of the model, tags, decisions${props.sequence ? ', a new sequence diagram' : ''}`"
         class="max-sm:size-8 max-sm:px-0"
         :class="{ 'bg-accent': props.tags || props.tagged || props.decisions }"
       >

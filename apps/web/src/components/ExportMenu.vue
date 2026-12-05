@@ -30,6 +30,8 @@ const props = defineProps<{
   flow?: boolean
   /** The open view is drawn in a UML notation PlantUML is written for (issue #41): the menu offers it. */
   plantuml?: boolean
+  /** The workspace uses UML (J117): the menu offers XMI. */
+  xmi?: boolean
 }>()
 
 const working = ref(false)
@@ -58,8 +60,11 @@ const FORMATS: { format: ExportFormat; label: string; hint: string; flowHint?: s
   { format: 'xmi', label: 'XMI', hint: 'UML model, for UML tools', icon: FileCodeIcon },
 ]
 const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label])) as Record<ExportFormat, string>
-/** What the menu offers: PlantUML only for a view in a UML notation it is written for, XMI for any view but a flow (issue #36). */
-const offered = computed(() => FORMATS.filter((item) => (item.format !== 'plantuml' || props.plantuml) && (item.format !== 'xmi' || !props.flow)))
+/**
+ * What the menu offers: PlantUML only for a view in a UML notation it is written for; XMI for any
+ * view but a flow (issue #36), where the workspace uses UML (J117).
+ */
+const offered = computed(() => FORMATS.filter((item) => (item.format !== 'plantuml' || props.plantuml) && (item.format !== 'xmi' || (props.xmi && !props.flow))))
 /** The whole workspace as a file (J64) is saved by the workspace menu, where there is one. */
 const workspaceMenu = useWorkspaceMenu()
 /** "Export" in the File menu. */

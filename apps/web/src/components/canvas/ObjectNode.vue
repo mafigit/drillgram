@@ -219,6 +219,8 @@ function openTags() {
   const corner = more.value?.$el.getBoundingClientRect()
   actions?.tags(props.id, corner ? { x: corner.right, y: corner.bottom } : { x: 0, y: 0 })
 }
+/** UML is in use here (J117): the view is drawn in a UML notation, or the card is UML. */
+const umlHere = computed(() => actions?.umlView.value === true || props.data.uml !== undefined)
 /** What "More actions" offers this card. */
 const moreActions = computed(() => [
   ...(!locked.value && !isNote.value ? [{ id: 'tags', label: 'Tags', icon: TagIcon, run: openTags }] : []),
@@ -229,10 +231,10 @@ const moreActions = computed(() => [
   { id: 'used', label: 'Where used', icon: WaypointsIcon, run: () => actions?.whereUsed(props.id) },
   ...(props.data.kind === 'softwareSystem' ? [{ id: 'compose', label: 'Compare with Docker Compose', icon: ContainerIcon, run: () => actions?.compareCompose(props.id) }] : []),
   ...(props.data.context ? [{ id: 'context', label: 'System Context', icon: LocateFixedIcon, run: () => actions?.contextView(props.id) }] : []),
-  // A box's ports (J109): any box but a sticky note and a port.
-  ...(!locked.value && !isNote.value && !isPortCard.value ? [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => actions?.addPort(props.id) }] : []),
-  // An OCL constraint on any box but a sticky note (UML 10/15): a note stuck on it.
-  ...(!locked.value && !isNote.value ? [{ id: 'constraint', label: 'Add constraint', icon: BracesIcon, run: () => actions?.addConstraint(props.id) }] : []),
+  // A box's ports (J109): any box but a sticky note and a port; UML's, so where UML is in use (J117).
+  ...(!locked.value && !isNote.value && !isPortCard.value && umlHere.value ? [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => actions?.addPort(props.id) }] : []),
+  // An OCL constraint on any box but a sticky note (UML 10/15): a note stuck on it; where UML is in use.
+  ...(!locked.value && !isNote.value && umlHere.value ? [{ id: 'constraint', label: 'Add constraint', icon: BracesIcon, run: () => actions?.addConstraint(props.id) }] : []),
 ])
 
 // Renaming: double-click the card and type. Enter or leaving the field saves, Escape does not.

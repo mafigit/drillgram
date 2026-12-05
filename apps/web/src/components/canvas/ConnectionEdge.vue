@@ -121,12 +121,19 @@ function styleRemembered(): boolean {
     return false
   }
 }
+// UML only where it is in use (J117): on a view in a UML notation, for a line that is UML
+// already or one between boxes that are. Shown once, it stays while the form is open, "Not UML"
+// picked too.
+const umlLatched = ref(false)
+const umlEnd = computed(() => [source.value, target.value].some((node) => (node?.data as ObjectNode['data'] | undefined)?.uml !== undefined))
+const umlShown = computed(() => actions?.umlView.value === true || umlLatched.value || umlEnd.value)
 watch(
   () => props.data?.labelling,
   (labelling) => {
     if (!labelling || !actions) return
     const styled = actions.labelColour.value !== undefined || actions.labelLine.value !== undefined || actions.labelKind.value !== ''
     styleOpen.value = styled || styleRemembered()
+    umlLatched.value = actions.labelKind.value !== ''
   },
   { immediate: true },
 )
@@ -320,8 +327,8 @@ const formStyle = computed(() => {
           />
         </div>
         <!-- What it is in UML (J89): picked, it is drawn so at once; an association has a
-             multiplicity and a role at each end, saved with the label. -->
-        <div class="flex flex-wrap items-center gap-1 px-1">
+             multiplicity and a role at each end, saved with the label. Only where UML is in use (J117). -->
+        <div v-if="umlShown" class="flex flex-wrap items-center gap-1 px-1">
           <select
             :value="actions.labelKind.value"
             aria-label="UML relationship"

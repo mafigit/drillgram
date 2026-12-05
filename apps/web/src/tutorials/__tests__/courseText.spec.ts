@@ -1,0 +1,35 @@
+// The text lint over every course file, and the About card's credit (docs/agents/tutorials.md).
+import { describe, expect, it } from 'vitest'
+import { SHOW_ME_ANCHORS } from '../anchors'
+import { COURSE_HOSTS, lintCourseText } from './textLint'
+
+const files = import.meta.glob<string>('../**/*.md', { query: '?raw', import: 'default', eager: true })
+const anchors = new Set(SHOW_ME_ANCHORS)
+// The About card alone also links the licence of c4model.com.
+const ABOUT = '../c4/about.md'
+const hostsOf = (path: string) => (path === ABOUT ? [...COURSE_HOSTS, 'creativecommons.org'] : COURSE_HOSTS)
+
+describe('course text', () => {
+  it('finds the course files', () => {
+    expect(Object.keys(files)).toContain(ABOUT)
+  })
+
+  it.each(Object.entries(files))('%s keeps to the text rules', (path, markdown) => {
+    expect(lintCourseText(path.slice(3), markdown, { anchors, hosts: hostsOf(path) })).toEqual([])
+  })
+})
+
+describe("the C4 course's About card", () => {
+  const about = files[ABOUT] ?? ''
+
+  it('credits the C4 model to Simon Brown and links c4model.com and its licence', () => {
+    expect(about).toContain('Simon Brown')
+    expect(about).toContain('](https://c4model.com)')
+    expect(about).toContain('[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)')
+  })
+
+  it('recommends his book for further reading', () => {
+    expect(about).toMatch(/\*The C4 Model\*/)
+    expect(about).toMatch(/further reading/i)
+  })
+})

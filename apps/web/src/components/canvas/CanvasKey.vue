@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
 import { Panel } from '@xyflow/vue'
-import { useNarrow } from '../../composables/useTouch'
+import { useMedia } from '../../composables/useTouch'
 import { ChevronUpIcon, LightbulbIcon, PencilIcon, ScrollTextIcon, TagsIcon, ZoomInIcon } from '@lucide/vue'
 import { FILL_COLOUR_HEX } from '@drillgram/model'
 import { KIND_ABOUT, KIND_ICON } from './kinds'
@@ -74,14 +74,29 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
 /** A shape's outline, small, as the card draws it. */
 const outline = (sign: KeySign & { type: 'shape' }) => boxShape(sign.shape, 20, 16)
 
-// On a phone the key would cover a good part of the diagram: it folds into its name.
-const narrow = useNarrow()
-
+// Below 1024 px (a phone, a tablet in portrait) the key would cover a good part of the diagram: it
+// starts folded into its name. How it was left is kept in the browser.
+const narrow = useMedia('(max-width: 1023px)')
+const KEY_STATE = 'drillgram.key'
+function keptOpen(): boolean {
+  try {
+    return window.localStorage.getItem(KEY_STATE) === 'open'
+  } catch {
+    return false
+  }
+}
 // The key grows as its entries say what they mean: the canvas may then show the diagram again,
 // clear of it (CanvasControls.vue).
 const box = ref<HTMLElement>()
 useResizeObserver(box, () => emit('resize'))
-const unfolded = ref(false)
+const unfolded = ref(keptOpen())
+watch(unfolded, (now) => {
+  try {
+    window.localStorage.setItem(KEY_STATE, now ? 'open' : 'folded')
+  } catch {
+    // No storage (a private window): as long as the page.
+  }
+})
 
 // The entry whose meaning is being typed, and what is typed.
 const editing = ref<string>()

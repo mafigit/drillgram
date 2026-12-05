@@ -124,7 +124,6 @@ export default {
       id: 'code-interface',
       title: 'The Tariff interface',
       text: say('code-interface'),
-      touch: say('code-interface').replace('double-click', 'double-tap'),
       showMe: ['notation', 'add-shape'],
       hints: [
         'Open Ride Platform, then the Ride API, then Pricing.',

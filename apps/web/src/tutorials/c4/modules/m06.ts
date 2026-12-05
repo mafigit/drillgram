@@ -53,7 +53,6 @@ export default {
       id: 'one-container-split',
       title: 'Split the Bike backend',
       text: say('one-container-split'),
-      touch: say('one-container-split').replace('double-click', 'double-tap'),
       hints: [
         'Edit the Bike backend: call it Fleet API, technology Go, and say that it plans repair jobs and moves.',
         'Add a container Fleet Store, technology PostgreSQL schema, for repair jobs, moves and parts in stock.',

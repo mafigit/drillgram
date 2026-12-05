@@ -4856,5 +4856,203 @@
     "execution": {
       "taskSupport": "forbidden"
     }
+  },
+  {
+    "name": "change_box_kind",
+    "description": "Change what kind a box is (kind, and its outline as shape, or what it is in UML as uml), e.g. a plain box of a sketch into a softwareSystem or a person. It keeps its ID, name, description, tags, decisions, parts and relationships; shape is the outline of the new kind (none: the plain one). What the new kind cannot carry goes, and dropped lists it in words: a technology on a kind without one, external on what is no person or software system, instances on what is no deploymentNode, columns on what is no table, UML data the new metaclass has not. technology: what code is in now (\"Rust struct\"); else the box keeps its own where the new kind has one. The views follow: a deployment node that is one no more deploys nothing. Refused where the model forbids it, in words: the kind it is already, a box gathered from another workspace, a sticky note or port that would hold parts, a port that stands in no box. C4 hints may warn about the result (check_diagram); they never refuse it. The change can be undone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "box",
+            "person",
+            "softwareSystem",
+            "container",
+            "component",
+            "code",
+            "infrastructureNode",
+            "deploymentNode"
+          ]
+        },
+        "shape": {
+          "type": "string",
+          "enum": [
+            "cylinder",
+            "queue",
+            "document",
+            "hexagon",
+            "diamond",
+            "circle",
+            "stadium",
+            "parallelogram",
+            "cloud",
+            "subroutine",
+            "page",
+            "folder",
+            "step",
+            "callout",
+            "storedData",
+            "text",
+            "leanLeft",
+            "trapezoid",
+            "invTrapezoid",
+            "odd",
+            "doubleCircle",
+            "card",
+            "delay",
+            "disk",
+            "display",
+            "divided",
+            "triangle",
+            "flippedTriangle",
+            "internalStorage",
+            "linedDocument",
+            "linedProcess",
+            "loopLimit",
+            "manualInput",
+            "documents",
+            "processes",
+            "paperTape",
+            "taggedDocument",
+            "taggedProcess",
+            "brace",
+            "braceRight",
+            "braces",
+            "bang",
+            "browser",
+            "bucket",
+            "console",
+            "dataStore",
+            "star",
+            "pentagon",
+            "octagon",
+            "cross",
+            "arrowRight",
+            "arrowLeft",
+            "arrowBoth",
+            "tag",
+            "circlePlus",
+            "circleCross",
+            "filledCircle",
+            "offPage",
+            "hourglass",
+            "bolt",
+            "magneticTape",
+            "bracket",
+            "speechBubble",
+            "table",
+            "stickyNote",
+            "router",
+            "switch",
+            "layer3Switch",
+            "firewall",
+            "server",
+            "loadBalancer",
+            "networkStorage",
+            "accessPoint",
+            "antenna",
+            "workstation",
+            "laptop",
+            "mobile",
+            "printer",
+            "icon",
+            "finalState",
+            "bar",
+            "shallowHistory",
+            "deepHistory",
+            "entryPoint",
+            "exitPoint",
+            "terminate",
+            "cube",
+            "device"
+          ]
+        },
+        "uml": {
+          "type": "object",
+          "properties": {
+            "metaclass": {
+              "type": "string",
+              "enum": [
+                "Class",
+                "Interface",
+                "Enumeration",
+                "DataType",
+                "Actor",
+                "UseCase",
+                "Component",
+                "Artifact",
+                "Stereotype",
+                "Metaclass",
+                "State",
+                "FinalState",
+                "Pseudostate",
+                "Action",
+                "CallBehaviorAction",
+                "ObjectNode",
+                "InitialNode",
+                "ActivityFinalNode",
+                "FlowFinalNode",
+                "DecisionNode",
+                "MergeNode",
+                "ForkNode",
+                "JoinNode",
+                "Port",
+                "Property",
+                "Node",
+                "ExecutionEnvironment",
+                "Package",
+                "InstanceSpecification",
+                "Profile",
+                "InteractionUse",
+                "Interaction",
+                "Constraint"
+              ]
+            },
+            "kind": {
+              "description": "The kind of a Pseudostate, which needs one.",
+              "type": "string",
+              "enum": [
+                "initial",
+                "choice",
+                "fork",
+                "join",
+                "shallowHistory",
+                "deepHistory",
+                "entryPoint",
+                "exitPoint",
+                "terminate"
+              ]
+            }
+          },
+          "required": [
+            "metaclass"
+          ]
+        },
+        "technology": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "box_id",
+        "kind"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
   }
 ]

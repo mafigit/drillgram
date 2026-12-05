@@ -97,6 +97,8 @@ export interface CanvasActions {
   connectFrom: (objectId: string) => void
   /** "Move into…" (J121): the box goes into another box, or out to the top, picked from a list. */
   moveInto: (objectId: string) => void
+  /** "Change kind…" (J122): the box becomes another kind, picked from a list. */
+  changeKind: (objectId: string) => void
   /** Open the tags of an object (J12), at a point of the screen. */
   tags: (objectId: string, at: { x: number; y: number }) => void
   /** Leave a card off the open view (J94). */

@@ -6,6 +6,9 @@ import {
   applyEvent,
   canLeaveOff,
   canMoveInto,
+  kindChangeProblem,
+  kindChangedEvent,
+  droppedByKindChange,
   tagsOf,
   contextViewOf,
   enclosingSwitch,
@@ -1264,6 +1267,25 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       // The tutorials (Tutorial 3/11): on the lesson beside the canvas, which the agent shares with the user.
       if (!editor.tutorials) throw new Error('This tab has no tutorials: open the workspace in the editor, not as a guest or read-only.')
       return runTutorialTool(tool, { ...editor.tutorials, ws: editor.workspace, commit: (event) => commit(event) })
+    }
+    case 'change_box_kind': {
+      // Another kind, keeping its ID, name, parts and relationships (#58, J122).
+      const { box_id: id, kind, shape, uml, technology } = tool.args
+      const was = box(id)
+      const to = { kind, ...(shape !== undefined && { shape }), ...(uml !== undefined && { uml: uml.metaclass, ...(uml.kind !== undefined && { pseudostate: uml.kind }) }), ...(technology !== undefined && { technology }) }
+      const problem = kindChangeProblem(workspace, id, to)
+      if (problem !== undefined) throw new Error(`Box ${id} cannot change its kind: ${problem}`)
+      return commit(kindChangedEvent(workspace, id, to)!, () => {
+        const now = editor.workspace().model.objects.find((object) => object.id === id)!
+        return {
+          id,
+          kind: now.kind,
+          ...(now.shape !== undefined && { shape: now.shape }),
+          ...(now.uml !== undefined && { uml: now.uml }),
+          ...(now.technology !== undefined && { technology: now.technology }),
+          dropped: droppedByKindChange(was, now),
+        }
+      })
     }
     default:
       throw new Error('This tab does not support that tool. Reload Drillgram and start sharing again.')

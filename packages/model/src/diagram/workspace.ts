@@ -1,10 +1,10 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
 import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramLayout, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, ReferredInteraction, Relationship, TableColumn } from './model'
-import { copyUml, isViewNotation, notationInside, opensOntoInteraction, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
+import { UML_METACLASSES, copyUml, isViewNotation, notationInside, opensOntoInteraction, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
 import { interactionViewOf } from '../uml/interactionOverviewEvents'
 import { inlineMessageLines, interactionName, isInteractionNode } from '../uml/interactionOverview'
-import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
+import type { UmlConnection, UmlElement, UmlMetaclass, ViewNotation } from '../uml/model'
 import { combinedFragments, interactionByIds } from '../uml/interaction'
 import { communicationLines, isCommunicationView } from '../uml/communication'
 import { communicationOutline } from '../uml/communicationText'
@@ -13,7 +13,8 @@ import type { InteractionNotation } from '../uml/interactionViews'
 import type { Message } from '../uml/interaction'
 import { interactionsApart, validateInteractionView, validateInteractions } from '../uml/interactions'
 import type { Interaction } from '../uml/interaction'
-import { transitionLabel, vertexSize } from '../uml/state'
+import { isPseudostateKind, transitionLabel, vertexSize } from '../uml/state'
+import type { PseudostateKind } from '../uml/state'
 import { controlNodeSize } from '../uml/activity'
 import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
@@ -1550,6 +1551,161 @@ function afterMove(ws: Workspace, view: View, takeOff: string | undefined): View
     after = deployed.length > 0 ? { ...rest, deployed } : rest
   }
   return after
+}
+
+// Changing a box's kind (#58, J122): a plain box of a sketch becomes a C4 element, a container a
+// software system. Everything is a box, so any kind may stand anywhere and hold anything; the model
+// refuses only what it cannot keep (`kindChangeProblem`). The box keeps its id, name, description,
+// tags, decisions, parts and connections; what the new kind cannot carry goes.
+
+/**
+ * What a box is: its kind, its outline and what it is in UML, as a shape of a library says
+ * ("Add shape"). With a technology a shape of the Code library starts with ("Rust struct"), and an
+ * icon of a cloud's library (the shape `icon`).
+ */
+export interface BoxKind {
+  kind: ElementKind
+  /** Its outline; the plain rectangle (or a person's figure) without. */
+  shape?: BoxShape
+  /** What it is in UML: a class, a state. Nothing in UML without. */
+  uml?: UmlMetaclass
+  /** The kind of a pseudostate, with `uml` Pseudostate only. */
+  pseudostate?: PseudostateKind
+  /** What it is made with now: for code, its language and construct. Else the one it had, where the new kind has one. */
+  technology?: string
+  /** The icon a cloud's shape shows (`icon`); its icons stay as they were without. */
+  icon?: string
+}
+
+/** A kind in a few words, with its article: "a container", "a cylinder", "a UML class". */
+export function kindInWords(box: { kind: ElementKind; shape?: BoxShape; uml?: { metaclass: string; kind?: string } }): string {
+  const words = (name: string) => name.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toLowerCase()
+  const KIND: Record<ElementKind, string> = {
+    box: 'box',
+    person: 'person',
+    softwareSystem: 'software system',
+    container: 'container',
+    component: 'component',
+    code: 'code element',
+    infrastructureNode: 'infrastructure node',
+    deploymentNode: 'deployment node',
+  }
+  const said = box.uml
+    ? `UML ${box.uml.kind ? `${words(box.uml.kind)} ` : ''}${words(box.uml.metaclass)}`
+    : box.shape === undefined
+      ? KIND[box.kind]
+      : box.kind === 'box'
+        ? words(box.shape)
+        : `${KIND[box.kind]} drawn as a ${words(box.shape)}`
+  return `${/^[aeiou]/i.test(said) && !said.startsWith('UML') ? 'an' : 'a'} ${said}`
+}
+
+/**
+ * Why a box cannot become that kind, in a sentence; nothing when it can. Refused: a box that is
+ * not there, one that is that kind already, a box gathered from another workspace (its kind is
+ * its source's, J99), what the model cannot keep (an outline on a person or code, a technology on
+ * a kind without one, a pseudostate without its kind) and what cannot stand where it stands or
+ * hold what it holds: a sticky note and a port hold nothing, and a port stands on the border of
+ * the box it is in. C4's rules never refuse: they may warn (hints), as about any box.
+ */
+export function kindChangeProblem(ws: Workspace, objectId: string, to: BoxKind): string | undefined {
+  const object = ws.model.objects.find((o) => o.id === objectId)
+  if (!object) return `There is no box ${objectId}.`
+  if (!KINDS.includes(to.kind)) return `There is no kind ${String(to.kind)}.`
+  if (to.shape !== undefined && !isBoxShape(to.shape)) return `There is no outline ${String(to.shape)}.`
+  if (to.shape !== undefined && !canHaveShape(to.kind)) return `${capital(kindInWords({ kind: to.kind }))} has no outline of its own.`
+  if (to.technology !== undefined && to.technology.trim() !== '' && !hasTechnology(to.kind)) return `${capital(kindInWords({ kind: to.kind }))} has no technology.`
+  if (to.uml !== undefined && !(UML_METACLASSES as readonly string[]).includes(to.uml)) return `There is no UML metaclass ${String(to.uml)}.`
+  if (to.uml === 'Pseudostate' && !isPseudostateKind(to.pseudostate)) return 'A pseudostate needs its kind: initial, choice, fork, join and so on.'
+  if (to.uml !== 'Pseudostate' && to.pseudostate !== undefined) return 'Only a pseudostate has a kind.'
+  if (sameKind(object, to)) return `"${object.name}" is ${kindInWords(object)} already.`
+  if (object.sources !== undefined) {
+    return `"${object.name}" is gathered from "${object.sources[0]!.workspaceName}": its kind is what its source says.`
+  }
+  if (to.uml === 'Port' && object.parent === undefined) {
+    return `A port stands on the border of a box, and "${object.name}" stands in none.`
+  }
+  const parts = ws.model.objects.filter((o) => o.parent === objectId).length
+  const holdsNothing = to.shape === 'stickyNote' ? 'a sticky note' : to.uml === 'Port' ? 'a port' : undefined
+  if (holdsNothing !== undefined && parts > 0) {
+    return `"${object.name}" holds ${parts} ${parts === 1 ? 'box' : 'boxes'}, and ${holdsNothing} holds none.`
+  }
+  return undefined
+}
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** Whether a box is that kind already: its kind, outline, metaclass and pseudostate, its icon and code's technology where said. */
+function sameKind(object: ModelObject, to: BoxKind): boolean {
+  return (
+    object.kind === to.kind &&
+    object.shape === to.shape &&
+    object.uml?.metaclass === to.uml &&
+    object.uml?.kind === to.pseudostate &&
+    (to.icon === undefined || object.icons?.[0] === to.icon) &&
+    (to.technology === undefined || (object.technology ?? '') === to.technology.trim())
+  )
+}
+
+/** The box as that kind: what the new kind cannot carry left out, nothing else changed. */
+function changedKind(object: ModelObject, to: BoxKind): ModelObject {
+  const { technology: _t, external: _e, shape: _s, columns: _c, instances: _i, uml: _u, icons: _icons, ...rest } = object
+  const technology = !hasTechnology(to.kind) ? undefined : to.technology !== undefined && to.technology.trim() !== '' ? to.technology.trim() : object.technology
+  const shape = canHaveShape(to.kind) ? to.shape : undefined
+  const uml = to.uml === undefined ? undefined : tidyUmlElement({ ...object.uml, metaclass: to.uml, kind: to.pseudostate })
+  const icons = to.icon !== undefined ? [to.icon] : object.icons
+  return {
+    ...rest,
+    kind: to.kind,
+    ...(technology !== undefined && { technology }),
+    ...(object.external === true && canBeExternal(to.kind) && { external: true }),
+    ...(shape !== undefined && { shape }),
+    ...(shape === 'table' && object.columns !== undefined && { columns: object.columns }),
+    ...(object.instances !== undefined && to.kind === 'deploymentNode' && { instances: object.instances }),
+    ...(uml !== undefined && { uml }),
+    ...(icons !== undefined && { icons }),
+  }
+}
+
+/**
+ * What a box lost when it became another kind, in words: "its technology "Go"", "its instances
+ * "2"", "its columns", "its UML data", "some of its UML data", "external". Its outline is not
+ * among them: it is the kind's.
+ */
+export function droppedByKindChange(before: ModelObject, after: ModelObject): string[] {
+  const dropped: string[] = []
+  if (before.technology !== undefined && after.technology === undefined) dropped.push(`its technology "${before.technology}"`)
+  if (before.external === true && after.external !== true) dropped.push('"external"')
+  if (before.instances !== undefined && after.instances === undefined) dropped.push(`its instances "${before.instances}"`)
+  if (before.columns !== undefined && after.columns === undefined) dropped.push('its columns')
+  if (before.uml !== undefined) {
+    const kept = (uml: UmlElement | undefined) => Object.keys(uml ?? {}).filter((key) => key !== 'metaclass' && key !== 'kind')
+    const lost = kept(before.uml).filter((key) => !kept(after.uml).includes(key))
+    if (after.uml === undefined && kept(before.uml).length > 0) dropped.push('its UML data')
+    else if (lost.length > 0) dropped.push('some of its UML data')
+  }
+  return dropped
+}
+
+/**
+ * Change what kind a box is (`kindChangeProblem` says what is refused, which changes nothing). It
+ * keeps its id, name, description, fill, tags, decisions, parts and connections, and where the new
+ * kind carries them its technology, "external", instances, columns and the UML data its metaclass
+ * has; the outline is the one of the kind (`to.shape`). The views follow as `syncView` says: a
+ * deployment node that is one no more deploys nothing, a container that is no container is
+ * deployed nowhere, frames hold only what their box holds, and the first views of the box it
+ * stands in and of the box itself bring what they show by themselves (a box that is no
+ * infrastructure node comes onto the Overview).
+ */
+export function changeKind(ws: Workspace, objectId: string, to: BoxKind): Workspace {
+  if (kindChangeProblem(ws, objectId, to) !== undefined) return ws
+  const object = ws.model.objects.find((o) => o.id === objectId)!
+  const changed = changedKind(object, to)
+  let after: Workspace = { ...ws, model: { ...ws.model, objects: ws.model.objects.map((o) => (o === object ? changed : o)) } }
+  after = { ...after, views: after.views.map((view) => afterMove(after, view, undefined)) }
+  const home = object.parent === undefined ? findView(after, ROOT_VIEW_ID) : findViewInside(after, object.parent)
+  for (const id of [home?.id, findViewInside(after, objectId)?.id]) if (id !== undefined) after = syncView(after, id)
+  return keptSteps(keptAttached(after))
 }
 
 /** Room the frame of a group takes around its cards: at the sides, above them for its name, under them. */

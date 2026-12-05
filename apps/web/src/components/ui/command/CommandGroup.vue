@@ -37,7 +37,8 @@ onUnmounted(() => {
     :class="cn('text-foreground **:[[cmdk-group-heading]]:text-muted-foreground overflow-hidden p-1 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium', props.class)"
     :hidden="isRender ? undefined : true"
   >
-    <ListboxGroupLabel v-if="heading" data-slot="command-group-heading" class="">
+    <!-- reka names no cmdk-group-heading, which the classes of the group above style: the label carries them itself. -->
+    <ListboxGroupLabel v-if="heading" data-slot="command-group-heading" class="text-muted-foreground block px-2 pt-1.5 pb-1 text-xs font-medium">
       {{ heading }}
     </ListboxGroupLabel>
     <slot />

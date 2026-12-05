@@ -1,8 +1,8 @@
-import { applyEvent } from '../diagram/events'
+import { applyEvent, kindChangedEvent } from '../diagram/events'
 import type { WorkspaceEvent } from '../diagram/events'
 import type { ElementKind } from '../diagram/model'
 import { openView } from '../diagram/workspace'
-import type { ObjectDetails, Workspace } from '../diagram/workspace'
+import type { BoxKind, ObjectDetails, Workspace } from '../diagram/workspace'
 import { findObjects, isVagueLabel } from './match'
 import type { ObjectMatch } from './match'
 import type { Solution } from './types'
@@ -98,4 +98,23 @@ export function ensureConnection(plan: Plan, want: WantedConnection): void {
     label: labelOk ? line.label! : want.label,
     ...(!technologyOk && { technology: want.technology }),
   })
+}
+
+/**
+ * A box made the kind a step asks for (#58): changed when it is another kind, kept when it is that
+ * kind already (with an outline the learner gave it, unless `to` asks for one, and a technology
+ * of its own), so a box the learner changed right stays as it is. Nothing for a box that is not
+ * there or that the model refuses to change (`kindChangeProblem`).
+ */
+export function ensureKind(plan: Plan, objectId: string | undefined, to: BoxKind): void {
+  const object = plan.state.model.objects.find((o) => o.id === objectId)
+  if (!object) return
+  const already =
+    object.kind === to.kind &&
+    (to.shape === undefined || object.shape === to.shape) &&
+    (to.uml === undefined || (object.uml?.metaclass === to.uml && object.uml.kind === to.pseudostate)) &&
+    (to.technology === undefined || (object.technology ?? '').trim() !== '')
+  if (already) return
+  const event = kindChangedEvent(plan.state, object.id, to)
+  if (event) plan.do(event)
 }

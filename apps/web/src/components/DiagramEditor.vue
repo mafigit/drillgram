@@ -5365,7 +5365,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 role="img"
                 :aria-label="link.says"
                 class="boundary-label text-foreground pointer-events-none absolute top-0 left-0 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
-                :style="{ transform: `translate(-50%, -50%) translate(${link.labelX}px, ${link.labelY}px)` }"
+                :style="{ transform: `translate(-50%, -50%) translate(${link.labelX}px, ${link.labelY}px) scale(var(--far-label, 1))` }"
               >
                 {{ link.label }}
               </div>

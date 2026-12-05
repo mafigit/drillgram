@@ -571,6 +571,19 @@
   }
 }
 
+/* Shown far out, a label can be read: its 12 px grow to 11 px of the screen at the least, as a
+   far card's name does (`--far-name`). On the lines of a selected card, a line pointed at or
+   tapped, and the lines to an opened box's frame (DiagramEditor.vue `boundary-label`). */
+.is-far-labels {
+  --far-label: max(1, calc(11 / 12 / var(--zoom, 1)));
+}
+
+.is-far-labels :is(.edge-label.is-near, .vue-flow__edge:hover .edge-label, .vue-flow__edge.selected .edge-label) {
+  transform-box: fill-box;
+  transform-origin: center;
+  scale: var(--far-label);
+}
+
 /* The card with the keyboard's focus says so: 2 px of the page's ink on the screen however the
    diagram is zoomed (WCAG 1.4.11 wants 3:1; the ring's grey at half had 1.5:1 on the canvas). */
 .vue-flow__node:focus-visible {

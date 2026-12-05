@@ -42,6 +42,8 @@ side by side without touching each other's files:
   `SCOOTER_FAULTS`). A fix step's `seed` is one of them.
 - `compose.yaml` (`compose.ts`): the development setup's Compose file, for module 14.
 - `checkpoints.json`: written by `__tests__/c4Course.spec.ts`, never by hand.
+- A module's `.ts` takes each step's text from its `.md` (`import markdown from './m10.md?raw'` and `stepTexts` of `modules/text.ts`), so the prose is in one place. Hints, quizzes and what to remember stay in the `.ts`.
+- A check of the key reads the key of the open view; the integrity test hands it the one the workspace says (`tutorialKey`, `keyOf`). A check of a setting of the browser reads `nav`: the colour-vision preview is `nav.preview` (module 13), which "Do it for me" can set.
 
 A solution that adds parts to a box ends with `clearOfFrames`: the cards a view put around the
 frame of a box stay where they were when its parts grow the frame over them. Every checkpoint is

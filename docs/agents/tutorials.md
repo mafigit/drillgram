@@ -66,6 +66,16 @@ drawn with no card on another: `layoutProblems` (`__tests__/arranged.ts`) says w
 by view, and the course's tests call it. Look at the views of a new checkpoint as pictures too
 before handing it over.
 
+Modules 0 to 4 carry Bike Share's first sketch (`sketchSeed`) through to the model the later
+modules start from, without drawing it again: its boxes keep their ids. Module 1 names each from
+the domain and gives it its kind (`ensureKind`), module 2 moves the parts into Ride Platform
+(`objectMovedInto`) and puts each card at its place in `bikeShare.ts`, module 3 makes the System
+Context and module 4 gives the containers their words. A box of the sketch is found by its name
+then or now, whatever its kind (`sketchKey` in `modules/m01.ts`). Module 4 ends with what
+`parts.ts` says modules 0 to 4 build and no line between the containers that says its protocol,
+so module 5's checks still ask for something (`__tests__/c4Modules0to4.spec.ts`). The line of the
+locks into the Ride Store stays from the sketch: it is module 5's fault.
+
 ## Originality
 
 A course teaches ideas, in our own words. Nothing in it is copied.

@@ -103,23 +103,33 @@ describe('module 10, where it runs', () => {
     expect(objectOf(ws, 'rideApiPod')?.instances).toBe('2..6')
   })
 
-  it('puts the Payment Provider in each environment whole, and the charge over a dashed private link the key explains', () => {
+  it('runs the Payment Provider in Live alone, whole, and draws the Bike as a device the key explains', () => {
     const ws = after(10)
     const provider = boxId(ws, 'paymentProvider')!
-    expect(environmentNames(ws, 'paymentProvider').sort()).toEqual([DEVELOPMENT, LIVE])
+    expect(environmentNames(ws, 'paymentProvider')).toEqual([LIVE])
     expect(ws.model.objects.filter((o) => o.parent === provider)).toEqual([])
-    const charge = ws.model.connections.find((c) => c.id === lineId(ws, 'apiCharges'))
-    expect(charge?.line).toBe('dashed')
-    expect(ws.key?.meanings?.['line:dashed']).toBeTruthy()
+    expect(ws.model.connections.find((c) => c.id === lineId(ws, 'apiCharges'))?.line).toBeUndefined()
+    expect(objectOf(ws, 'bike')?.shape).toBe('device')
+    expect(ws.key?.meanings?.['shape:deploymentNode:device']).toBeTruthy()
+    expect(tutorialKey(ws, { view: namedView(ws, LIVE)!.id }).map((entry) => entry.id)).toContain('shape:deploymentNode:device')
   })
 
-  it('records the decision for the lock simulator, linked to it, on cost, network and data', () => {
+  it('develops on a workstation of its own per developer, with a real phone and tablet beside it, not a laptop', () => {
+    const ws = after(10)
+    const development = namedView(ws, DEVELOPMENT)!
+    const top = ws.model.objects.filter((o) => o.parent === undefined && Object.hasOwn(development.positions, o.id))
+    expect(top.map((o) => o.name)).toEqual(['Dev Workstation', 'Test Phone', 'Workshop Tablet'])
+    expect(objectOf(ws, 'docker')?.parent).toBe(top[0]!.id)
+    for (const step of stepsOf(10)) expect(step.text, step.id).not.toMatch(/laptop|sandbox|emulator|private link|registry|availability zone|subnet/i)
+  })
+
+  it('records the decision for the lock simulator, linked to it, on faults made to order and the same start each run', () => {
     const ws = after(10)
     const decision = ws.decisions?.find((d) => d.boxes?.includes(boxId(ws, 'lockSimulator')!))
     expect(decision?.title).toMatch(/simulator/i)
-    expect(decision?.context).toMatch(/cost/i)
-    expect(decision?.context).toMatch(/coverage|network/i)
-    expect(decision?.context).toMatch(/live records|leak/i)
+    expect(decision?.context).toMatch(/fail/i)
+    expect(decision?.context).toMatch(/shut and charged/i)
+    expect(decision?.context).not.toMatch(/cost|coverage|leak|live records/i)
   })
 
   it("leaves the parts' answer of development and live nothing to do", () => {
@@ -131,6 +141,14 @@ describe('module 10, where it runs', () => {
 describe('module 11, the landscape', () => {
   it("leaves the parts' answer of the landscape nothing to do", () => {
     expect(landscape(after(11))).toEqual([])
+  })
+
+  it('draws no line between two people, and says nothing of one', () => {
+    const ws = after(11)
+    const person = (id: string) => ws.model.objects.find((o) => o.id === id)?.kind === 'person'
+    expect(ws.model.connections.filter((c) => person(c.from) && person(c.to)).map((c) => c.label)).toEqual([])
+    const quizzes = stepsOf(11).flatMap((step) => (step.kind === 'quiz' && step.quiz.type === 'choose' ? step.quiz.options.flatMap((o) => [o.text, o.why]) : []))
+    expect([...stepsOf(11).map((step) => step.text), ...quizzes, moduleOf(11).remember ?? ''].join(' ')).not.toMatch(/phone|two people/i)
   })
 
   it('works out from the model which boxes lose a line when the Support Desk goes', () => {

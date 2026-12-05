@@ -158,8 +158,10 @@ describe('module 4, boxes and arrows that explain themselves', () => {
     expect(ws.model.objects.filter((o) => sameName(o.name, SKETCH.map((box) => box.name)))).toEqual([])
   })
 
-  it('keeps the line of the locks into the Ride Store: the fault module 5 mends', () => {
-    expect(after(4).model.connections.some((c) => c.from === boxId(after(4), 'smartLock') && c.to === boxId(after(4), 'rideStore'))).toBe(true)
+  it('keeps the line of the locks asking the Ride API for commands: the fault module 5 mends', () => {
+    const ws = after(4)
+    expect(ws.model.connections.some((c) => c.from === boxId(ws, 'smartLock') && c.to === boxId(ws, 'rideApi'))).toBe(true)
+    expect(ws.model.connections.some((c) => [c.from, c.to].includes(boxId(ws, 'smartLock')!) && [c.from, c.to].includes(boxId(ws, 'rideStore')!))).toBe(false)
   })
 
   it('leaves no line between the containers that says its protocol yet: module 5 asks for them', () => {

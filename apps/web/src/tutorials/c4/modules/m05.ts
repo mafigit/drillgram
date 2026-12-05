@@ -1,9 +1,354 @@
-import type { Module } from '@drillgram/model'
+import { C4_RULES, findObject, findObjects, isVagueLabel, ruleHints, sameName, stateCheck } from '@drillgram/model'
+import type { Module, ObjectDetails, ObjectMatch, Plan, Point, Verdict, Workspace } from '@drillgram/model'
+import { at, boxId, ensureBox, ensureLine, inside, matchOf, shownOn } from '../bikeShare'
+import type { LineKey } from '../bikeShare'
+import { inTurn, nameOf, part, partsOf, role, said, stepTexts, wordsLacking } from '../lesson'
+import { systemContext } from '../parts'
+import { firmwareSeed } from '../seeds'
+import text from './m05.md?raw'
 
-// Module 5 of the C4 course: its steps, checks, quizzes and solutions. Its text goes in m05.md, one `##` section per step
-// (docs/agents/tutorials.md); its seeds and its part of the answer come from ../seeds.ts and ../parts.ts.
+// Module 5 of the C4 course: Ride Platform's containers. Each step's text is in m05.md; the boxes
+// and lines come from bikeShare.ts, the fault of the locks from seeds.ts (`firmwareSeed`).
+
+const say = stepTexts(text)
+
+// The boxes of the module, by their role and the names that are right for them.
+export const PLATFORM = matchOf('ridePlatform')
+export const RIDER_APP = role('riderApp', 'Mobile App', 'Rider Mobile App', 'Rider Application')
+export const OPS_CONSOLE = role('opsConsole', 'Operations Console', 'Admin Console', 'Staff Console', 'Ops App', 'Back Office')
+export const RIDE_API = role('rideApi', 'API', 'Backend API', 'Rides API', 'Ride Service')
+export const RIDE_STORE = role('rideStore', 'Ride Database', 'Rides Store', 'Ride DB', 'Database', 'Ride Schema')
+export const LOCK_GATEWAY = role('lockGateway', 'Gateway', 'Lock Service', 'Lock Bridge', 'Lock Hub')
+export const SMART_LOCK = role('smartLock', 'Lock', 'Locks', 'Lock Firmware', 'Bike Lock')
+const RIDER = role('rider', 'Riders')
+const TECHNICIAN = role('fleetTechnician', 'Technician', 'Mechanic', 'Fleet Technicians')
+const AGENT = role('supportAgent', 'Support', 'Agent', 'Customer Support', 'Support Agents')
+
+/** A technology of a data store: a database, a schema. */
+export const STORE_TECHNOLOGY = /sql|postgres|mysql|maria|mongo|database|schema|redis|sqlite|oracle|dynamo|cassandra/i
+/** A technology of a topic or queue. */
+export const TOPIC_TECHNOLOGY = /\btopic\b|\bqueue\b|kafka|amqp|nats|jms|pub\/?sub/i
+/** Words of where things run, not of what runs: they belong on a deployment view. */
+export const MACHINE = /load ?balanc|kubernetes|\bk8s\b|\bcluster\b|\bpods?\b|firewall|virtual machine|\bvms?\b|ingress|api gateway|\bcdn\b|\bdns\b|nginx|haproxy/i
+
+/** The containers right inside Ride Platform. */
+export const platformParts = (ws: Workspace) => partsOf(ws, findObject(ws, PLATFORM)?.id)
+
+/** The Trip Archive: a container of Ride Platform called so, or one whose technology is a bucket of files. */
+function tripArchive(ws: Workspace) {
+  return platformParts(ws).find(
+    (o) => o.kind === 'container' && (sameName(o.name, ['Trip Archive', 'Trips Archive', 'Ride Archive', 'Archive']) || /bucket|object storag|parquet|\bs3\b/i.test(o.technology ?? '')),
+  )
+}
+
+/** The topic the unlock requests go through: a container of Ride Platform with a topic's technology or shape. */
+function lockTopic(ws: Workspace) {
+  return platformParts(ws).find((o) => o.kind === 'container' && (TOPIC_TECHNOLOGY.test(o.technology ?? '') || o.shape === 'queue' || sameName(o.name, 'lock-events')))
+}
+
+const found = (ws: Workspace, match: ObjectMatch) => findObject(ws, match)
+const missing = (match: ObjectMatch) => `There is no ${typeof match.name === 'string' ? match.name : (match.name?.[0] ?? 'box')} yet`
+
+/** A labelled line from one box to the other; with `protocol`, one that also says its technology. */
+function line(ws: Workspace, from: string | undefined, to: string | undefined, protocol: boolean): Verdict {
+  const there = ws.model.connections.find((c) => c.from === from && c.to === to)
+  const [a, b] = [nameOf(ws, from), nameOf(ws, to)]
+  if (!there) return `There is no line from ${a} to ${b} yet`
+  if (!said(there.label) || isVagueLabel(there.label!)) return `The line from ${a} to ${b} does not say what it is for yet`
+  if (protocol && !said(there.technology)) return `The line from ${a} to ${b} says no protocol yet`
+  return undefined
+}
+
+/** The first of several verdicts that fails. */
+const first = (...verdicts: (() => Verdict)[]): Verdict => {
+  for (const verdict of verdicts) {
+    const why = verdict()
+    if (why !== undefined) return why
+  }
+  return undefined
+}
+
+/** A line between two boxes of the module, found by their roles. */
+function lineOf(ws: Workspace, from: ObjectMatch, to: ObjectMatch, protocol: boolean): Verdict {
+  const [a, b] = [found(ws, from), found(ws, to)]
+  if (!a) return missing(from)
+  if (!b) return missing(to)
+  return line(ws, a.id, b.id, protocol)
+}
+
+/** A box found by its role, with a technology and a description. */
+function withWords(ws: Workspace, match: ObjectMatch): Verdict {
+  const box = found(ws, match)
+  return box ? wordsLacking(box) : missing(match)
+}
+
+// Checks.
+
+const opened = stateCheck('opened', 'Open Ride Platform', (ws, nav) => {
+  const platform = found(ws, PLATFORM)
+  if (!platform) return 'There is no software system Ride Platform yet'
+  return nav.view === inside(platform.id) ? undefined : 'Ride Platform is not open yet: open it from its card'
+})
+
+const peopleUseApps = stateCheck('people-use-apps', 'Connect each person to the app they use', (ws) =>
+  first(
+    () => lineOf(ws, RIDER, RIDER_APP, false),
+    () => lineOf(ws, TECHNICIAN, OPS_CONSOLE, false),
+    () => lineOf(ws, AGENT, OPS_CONSOLE, false),
+  ),
+)
+
+const appsCallApi = stateCheck('apps-call-api', 'Both apps talk to the Ride API, with a protocol; all three say their technology and what they do', (ws) =>
+  first(
+    () => lineOf(ws, RIDER_APP, RIDE_API, true),
+    () => lineOf(ws, OPS_CONSOLE, RIDE_API, true),
+    () => withWords(ws, RIDER_APP),
+    () => withWords(ws, OPS_CONSOLE),
+    () => withWords(ws, RIDE_API),
+  ),
+)
+
+const archiveInside = stateCheck('archive-inside', 'Add the Ride Store and the Trip Archive inside Ride Platform, with their technology and what they hold', (ws) => {
+  const archive = tripArchive(ws)
+  if (!archive) return 'There is no Trip Archive in Ride Platform yet'
+  return wordsLacking(archive) ?? withWords(ws, RIDE_STORE)
+})
+
+const apiWritesData = stateCheck('api-writes-data', 'The Ride API writes to both, with a protocol', (ws) => {
+  const api = found(ws, RIDE_API)
+  if (!api) return missing(RIDE_API)
+  return first(
+    () => lineOf(ws, RIDE_API, RIDE_STORE, true),
+    () => line(ws, api.id, tripArchive(ws)?.id, true),
+  )
+})
+
+/** The issue's check: every line of the System Context goes on to a container of Ride Platform. */
+const continues = stateCheck('continues', 'Every line of the System Context goes on to a container, with a protocol to other systems', (ws) => {
+  const platform = found(ws, PLATFORM)
+  if (!platform) return 'There is no software system Ride Platform yet'
+  const parts = new Set(platformParts(ws).map((o) => o.id))
+  const outside = [...new Set(ws.model.connections.flatMap((c) => (c.from === platform.id ? [c.to] : c.to === platform.id ? [c.from] : [])))].filter((id) => !parts.has(id))
+  if (outside.length === 0) return 'Ride Platform has no lines to people or other systems yet: its System Context comes first'
+  for (const id of outside) {
+    const there = ws.model.connections.filter((c) => (c.from === id && parts.has(c.to)) || (c.to === id && parts.has(c.from)))
+    if (there.length === 0) return `${nameOf(ws, id)} is connected to Ride Platform, but to none of its containers yet`
+    const person = ws.model.objects.find((o) => o.id === id)?.kind === 'person'
+    if (!person && !there.some((c) => said(c.technology))) return `The line between ${nameOf(ws, id)} and Ride Platform's container says no protocol yet`
+  }
+  return undefined
+})
+
+const noLockShortcut = stateCheck('no-lock-shortcut', 'The Smart Lock has no line of its own to a database', (ws) => {
+  const lock = found(ws, SMART_LOCK)
+  if (!lock) return missing(SMART_LOCK)
+  const stores = new Set(ws.model.objects.filter((o) => o.kind === 'container' && (STORE_TECHNOLOGY.test(o.technology ?? '') || o.shape === 'cylinder')).map((o) => o.id))
+  const shortcut = ws.model.connections.find((c) => (c.from === lock.id && stores.has(c.to)) || (c.to === lock.id && stores.has(c.from)))
+  return shortcut ? `The Smart Lock still has a line of its own to ${nameOf(ws, shortcut.from === lock.id ? shortcut.to : shortcut.from)}: every lock would hold its password` : undefined
+})
+
+const gatewayBetween = stateCheck('gateway', 'The locks talk only to a Lock Gateway, both ways, and the gateway records their state', (ws) => {
+  const gateway = found(ws, LOCK_GATEWAY)
+  const lock = found(ws, SMART_LOCK)
+  if (!gateway) return 'There is no Lock Gateway in Ride Platform yet'
+  if (!lock) return missing(SMART_LOCK)
+  const other = ws.model.connections.find((c) => (c.from === lock.id || c.to === lock.id) && c.from !== gateway.id && c.to !== gateway.id)
+  if (other) return `${nameOf(ws, other.from === lock.id ? other.to : other.from)} still talks to the Smart Lock itself: only the Lock Gateway should`
+  return first(
+    () => wordsLacking(gateway),
+    () => line(ws, gateway.id, lock.id, true),
+    () => line(ws, lock.id, gateway.id, true),
+    () => lineOf(ws, LOCK_GATEWAY, RIDE_STORE, true),
+  )
+})
+
+const throughTopic = stateCheck('topic', 'Unlock requests go through the topic lock-events: the Ride API publishes, the gateway subscribes', (ws) => {
+  const topic = lockTopic(ws)
+  const api = found(ws, RIDE_API)
+  const gateway = found(ws, LOCK_GATEWAY)
+  if (!topic) return 'There is no topic for the unlock requests in Ride Platform yet'
+  if (!api) return missing(RIDE_API)
+  if (!gateway) return 'There is no Lock Gateway in Ride Platform yet'
+  return first(
+    () => wordsLacking(topic),
+    () => line(ws, api.id, topic.id, true),
+    () => line(ws, gateway.id, topic.id, true) && line(ws, topic.id, gateway.id, true),
+  )
+})
+
+const noMachines = stateCheck('no-machines', 'No load balancer, cluster or server among the containers', (ws) => {
+  const platform = found(ws, PLATFORM)
+  if (!platform) return 'There is no software system Ride Platform yet'
+  for (const part of partsOf(ws, platform.id)) {
+    if (part.kind === 'deploymentNode' || part.kind === 'infrastructureNode') return `${part.name} is a node: it belongs on a deployment view`
+    if (MACHINE.test(part.name) || MACHINE.test(part.technology ?? '')) return `${part.name} says where things run, not what runs: keep it for the deployment view`
+  }
+  const node = ruleHints(ws, C4_RULES, 'c4.deployment-only').find((hint) => hint.view === inside(platform.id))
+  return node?.message
+})
+
+// Seeds and solutions.
+
+/** The machines of the last fix step, as somebody added them to the container view. */
+export const MACHINES = [
+  { name: 'Load Balancer', technology: 'Managed load balancer', description: 'Spreads the requests of the apps over copies of the Ride API.', at: at(1, 0) },
+  { name: 'Kubernetes Cluster', technology: 'Managed Kubernetes', description: 'Runs the Ride API and the Lock Gateway.', at: at(0, 1) },
+] as const
+
+/** A container a seed adds inside a box, at a place, unless one of its name is there; its id. */
+function seedPart(plan: Plan, parent: string, name: string, details: ObjectDetails, place: Point): string | undefined {
+  const view = inside(parent)
+  const there = findObjects(plan.state, { kind: 'container', name }).find((o) => o.parent === parent)
+  if (there) {
+    if (!shownOn(plan.state, view, there.id)) plan.do({ type: 'objectPlaced', view, object: there.id, at: place })
+    return there.id
+  }
+  const before = new Set(plan.state.model.objects.map((o) => o.id))
+  plan.do({ type: 'objectAdded', view, kind: 'container', name, details, at: place })
+  const made = plan.state.model.objects.find((o) => !before.has(o.id))?.id
+  const put = made === undefined ? undefined : plan.state.views.find((v) => v.id === view)?.positions[made]
+  if (made !== undefined && put && (put.x !== place.x || put.y !== place.y)) plan.do({ type: 'objectsMoved', view, moves: [{ object: made, to: place }] })
+  return made
+}
+
+/** The fault of the last fix step: a load balancer and a cluster drawn as containers of Ride Platform. */
+export const machinesSeed = part((plan) => {
+  const platform = ensureBox(plan, 'ridePlatform')
+  const app = ensureBox(plan, 'riderApp')
+  const api = ensureBox(plan, 'rideApi')
+  if (platform === undefined) return
+  const [balancer, cluster] = MACHINES.map((m) => seedPart(plan, platform, m.name, { technology: m.technology, description: m.description }, m.at))
+  const connect = (from: string | undefined, to: string | undefined, label: string, technology: string) => {
+    if (from === undefined || to === undefined || plan.state.model.connections.some((c) => c.from === from && c.to === to)) return
+    plan.do({ type: 'connected', view: inside(platform), from, to, label, technology })
+  }
+  connect(app, balancer, 'Sends its requests through', 'HTTPS')
+  connect(balancer, api, 'Forwards requests to', 'HTTPS')
+  connect(cluster, api, 'Runs copies of', 'Kubernetes API')
+})
+
+const lines = (plan: Plan, keys: readonly LineKey[]) => keys.forEach((key) => ensureLine(plan, key))
+
 export default {
   id: 'containers',
   title: 'Containers',
-  steps: [],
+  steps: [
+    { kind: 'read', id: 'containers-question', title: 'What is it made of?', text: say('containers-question') },
+    {
+      kind: 'do',
+      id: 'containers-open',
+      title: 'Open Ride Platform',
+      text: say('containers-open'),
+      hints: ['On the Overview, select the card of Ride Platform: Open is the first button over it.', 'The breadcrumb over the canvas then says Overview, then Ride Platform.'],
+      showMe: ['breadcrumb'],
+      checks: [opened],
+      solve: part((plan) => void ensureBox(plan, 'ridePlatform')),
+      nav: (ws) => ({ view: inside(boxId(ws, 'ridePlatform') ?? '') }),
+    },
+    {
+      kind: 'do',
+      id: 'containers-apps',
+      title: 'The apps and the API',
+      text: say('containers-apps'),
+      showMe: ['add-shape'],
+      hints: [
+        'Add shape offers Container in the C4 library. The technology goes in its own field of the form.',
+        'Drag from the edge of a card to another card to draw a line; its form takes a label and a technology.',
+        'A label reads as a sentence from one box to the other: Rider, finds and unlocks bikes with, Rider App.',
+      ],
+      checks: [peopleUseApps, appsCallApi],
+      solve: part((plan) => lines(plan, ['riderUsesApp', 'technicianUsesConsole', 'agentUsesConsole', 'appCallsApi', 'consoleCallsApi'])),
+    },
+    {
+      kind: 'do',
+      id: 'containers-data',
+      title: 'Where the data lives',
+      text: say('containers-data'),
+      showMe: ['add-shape'],
+      hints: ['For a data store, the description says what it holds: riders, bikes, stations and trips.', 'The archive is a container too: its technology is an object storage bucket of Parquet files.'],
+      checks: [archiveInside, apiWritesData],
+      solve: part((plan) => lines(plan, ['apiStores', 'apiArchives'])),
+    },
+    {
+      kind: 'quiz',
+      id: 'containers-yours',
+      title: 'Inside or outside?',
+      text: say('containers-yours'),
+      quiz: {
+        type: 'choose',
+        question: 'Why does the Trip Archive go inside Ride Platform, while the Payment Provider stays outside?',
+        options: [
+          {
+            id: 'decide',
+            text: 'Bike Share decides what the archive keeps and in what form; the Payment Provider it only calls',
+            right: true,
+            why: 'Right. Whose data it is and who shapes it decides, not whose disks it sits on. A service you only call, and need not understand inside, is a system of its own.',
+          },
+          { id: 'servers', text: 'The archive runs on servers of Bike Share', right: false, why: 'It does not: it sits in storage rented from a cloud company. Where a thing is hosted does not make it yours or theirs.' },
+          { id: 'size', text: 'The Payment Provider is too big to draw inside', right: false, why: 'Size has nothing to do with it. The Payment Provider stays outside because another company builds and runs it.' },
+          { id: 'cloud', text: 'Whatever a cloud company runs stays outside', right: false, why: 'Then the archive would be outside too. Rented storage that holds your files, in a layout you chose, is one of your containers.' },
+        ],
+      },
+    },
+    {
+      kind: 'do',
+      id: 'containers-neighbours',
+      title: 'The lines go on',
+      text: say('containers-neighbours'),
+      hints: [
+        'Draw from the Rider App to the Map Service, from the Ride API to the Payment Provider and to Push & SMS, and from the Journey Planner to the Ride API.',
+        'A line to another system crosses a network: its technology is the protocol, HTTPS or HTTPS/JSON.',
+        'The line to the Payment Provider goes over a private link: a dashed line, set in its form, shows it.',
+      ],
+      checks: [continues],
+      solve: inTurn(systemContext, part((plan) => lines(plan, ['appDrawsMap', 'apiCharges', 'apiNotifies', 'plannerReadsApi']))),
+    },
+    {
+      kind: 'fix',
+      id: 'containers-firmware',
+      title: 'The locks write into the database',
+      text: say('containers-firmware'),
+      hints: [
+        'Delete the line from the Smart Lock to the Ride Store: select it and press Delete.',
+        'Add the Lock Gateway (Go, MQTT) and lock-events (MQTT topic) as containers.',
+        'Lines: Ride API to lock-events, Lock Gateway to lock-events, Lock Gateway to the Smart Lock and back, Lock Gateway to the Ride Store. Each says its protocol.',
+      ],
+      seed: firmwareSeed,
+      checks: [noLockShortcut, gatewayBetween, throughTopic],
+      solve: part((plan) => {
+        const lock = ensureBox(plan, 'smartLock')
+        const gateway = ensureBox(plan, 'lockGateway')
+        const stray = plan.state.model.connections.filter((c) => (c.from === lock || c.to === lock) && c.from !== gateway && c.to !== gateway).map((c) => c.id)
+        if (stray.length > 0) plan.do({ type: 'connectionsRemoved', connections: stray })
+        lines(plan, ['apiPublishes', 'gatewaySubscribes', 'gatewayCommands', 'lockReports', 'gatewayRecords'])
+      }),
+    },
+    {
+      kind: 'fix',
+      id: 'containers-machines',
+      title: 'Keep the machines off',
+      text: say('containers-machines'),
+      hints: ['Select the Load Balancer and the Kubernetes Cluster and delete them: their lines go with them.'],
+      seed: machinesSeed,
+      checks: [noMachines],
+      solve: part((plan) => {
+        const platform = boxId(plan.state, 'ridePlatform')
+        if (platform === undefined) return
+        const machines = partsOf(plan.state, platform).filter(
+          (o) => o.kind === 'deploymentNode' || o.kind === 'infrastructureNode' || MACHINE.test(o.name) || MACHINE.test(o.technology ?? ''),
+        )
+        if (machines.length > 0) plan.do({ type: 'objectsRemoved', objects: machines.map((o) => o.id) })
+        const nodes = ruleHints(plan.state, C4_RULES, 'c4.deployment-only').filter((hint) => hint.view === inside(platform)).map((hint) => hint.element.id)
+        if (nodes.length > 0) plan.do({ type: 'cardsRemoved', view: inside(platform), objects: nodes })
+      }),
+    },
+    { kind: 'read', id: 'containers-skip', title: 'When to skip it', text: say('containers-skip') },
+  ],
+  remember: [
+    '- A container runs or keeps data: an app, a server program, a schema, a bucket, a topic. Docker has nothing to do with it.',
+    '- Each container says its technology and its job; each line between processes says its protocol.',
+    '- Data you shape is yours, wherever it is hosted; a service you only call is another system.',
+    '- Load balancers, clusters and servers wait for the deployment view.',
+    '- In Drillgram, opening a software system shows its container view, with its neighbours around the frame.',
+  ].join('\n'),
 } satisfies Module

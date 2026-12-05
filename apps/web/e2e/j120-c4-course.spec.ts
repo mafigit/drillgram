@@ -31,6 +31,8 @@ test('J120 The C4 course is offered by Learn, and its System Context module is d
   await expect(editor.lessonStep).toHaveText('Its own view')
   const opened = editor.lessonCheck('Make the System Context view of Ride Platform and open it')
   await expect(opened).toContainText('Not done')
+  // Shown whole, the course's Overview has small cards on a tablet: a learner zooms in first, as here.
+  for (let press = 0; press < 2; press++) await page.getByRole('button', { name: 'Zoom in' }).click()
   await editor.contextView('Ride Platform')
   await expect(opened).not.toContainText('Not done')
   await editor.lessonPress('Next')

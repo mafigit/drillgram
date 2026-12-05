@@ -1352,6 +1352,20 @@ export class DiagramEditor {
     await this.page.getByRole('dialog', { name: `Move "${name}" into` }).getByRole('option', { name: into, exact: true }).click()
   }
 
+  /** The list of "Change kind…" of a box (J122), once it is open. */
+  kindDialog(name: string): Locator {
+    return this.page.getByRole('dialog', { name: `Change the kind of "${name}"` })
+  }
+
+  /**
+   * Change a box's kind (J122): "Change kind…" in "More actions" on its card, then the kind picked
+   * by its name and library in the list ("Software System (C4)", "Box (Basic)").
+   */
+  async changeKind(name: string, to: string): Promise<void> {
+    await this.cardAction(name, 'Change kind…')
+    await this.kindDialog(name).getByRole('option', { name: to, exact: true }).click()
+  }
+
   /** Open the whole model as a graph (J98), from the controls of the canvas; the dialog. */
   async openModelGraph(): Promise<Locator> {
     await this.modelView('Model graph')

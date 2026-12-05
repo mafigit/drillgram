@@ -58,6 +58,7 @@ import {
   notesOn,
   boxesAround,
   moveTargets,
+  kindChangeProblem,
   connectable,
   exampleNamed,
   groupable,
@@ -194,6 +195,7 @@ import ExampleCatalogue from './ExampleCatalogue.vue'
 import GatherDialog from './GatherDialog.vue'
 import ConnectToDialog from './ConnectToDialog.vue'
 import MoveIntoDialog from './MoveIntoDialog.vue'
+import ChangeKindDialog from './ChangeKindDialog.vue'
 import ComposeDriftPanel from './ComposeDriftPanel.vue'
 import { readLandscapes } from '../lib/landscapes'
 import HistoryPanel from './HistoryPanel.vue'
@@ -268,7 +270,8 @@ import { useNotesHidden } from '../composables/useNotesHidden'
 import { startToolDrag } from '../composables/useToolDrag'
 import type { DragTool } from '../composables/useToolDrag'
 import { useNarrow, useTouch } from '../composables/useTouch'
-import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES, cardType } from './canvas/kinds'
+import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES, cardType, iconLibraries, kindLibraries } from './canvas/kinds'
+import type { Shape } from './canvas/kinds'
 import { MOD } from './canvas/shortcuts'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
@@ -1601,6 +1604,35 @@ function moveInto(into: string | undefined) {
   if (object !== undefined) dispatch({ type: 'objectMovedInto', object, ...(into !== undefined && { into }) })
 }
 
+// "Change kind…" (a card's actions, #58, J122): the box becomes another kind as one change, keeping
+// its id, name, parts and lines. The kinds offered are those of the libraries the workspace uses;
+// a cloud's only when its icons are on a box, since its library is the large icon library.
+const kindOfBox = ref<string>()
+const kindBox = computed(() => workspace.value.model.objects.find((o) => o.id === kindOfBox.value))
+const kindChoices = computed(() => {
+  if (kindOfBox.value === undefined) return []
+  const ws = workspace.value
+  const clouds = ws.model.objects.some((o) => o.shape === 'icon') ? iconLibraries(useTechIcons().value.values()) : []
+  return kindLibraries(ws, drawnIn.value, [...SHAPE_LIBRARIES, ...clouds])
+})
+function changeKindTo(shape: Shape) {
+  const object = kindOfBox.value
+  kindOfBox.value = undefined
+  if (object === undefined) return
+  const to = {
+    kind: shape.kind,
+    ...(shape.shape !== undefined && { shape: shape.shape }),
+    ...(shape.uml !== undefined && { uml: shape.uml }),
+    ...(shape.pseudostate !== undefined && { pseudostate: shape.pseudostate }),
+    ...(shape.technology !== undefined && { technology: shape.technology }),
+    ...(shape.shape === 'icon' && shape.icon !== undefined && { icon: shape.icon }),
+  }
+  // What the model refuses is said in words; else one change, which one undo takes back.
+  const problem = kindChangeProblem(workspace.value, object, to)
+  if (problem !== undefined) showError(problem)
+  else dispatch({ type: 'objectKindChanged', object, ...to })
+}
+
 // The line's form can come some frames after the pick (WebKit on Linux: 700 ms). What is typed
 // meanwhile is its label (the keydown handler keeps it here), not keys of the canvas: "a"
 // arranged the diagram, "c" placed a comment.
@@ -1853,6 +1885,7 @@ provide(CANVAS_ACTIONS, {
   whereUsed: showUsages,
   connectFrom: (id: string) => (connectingFrom.value = id),
   moveInto: (id: string) => locked.value || (movingBox.value = id),
+  changeKind: (id: string) => locked.value || (kindOfBox.value = id),
   tags: (objectId, at) => locked.value || (tagsOfBox.value = { id: objectId, at }),
   leaveOff: (objectId) => dispatch({ type: 'cardsLeftOff', view: viewId.value, objects: [objectId] }),
   contextView: openContextView,
@@ -5569,6 +5602,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <p id="line-keys" hidden>Enter opens its form, Delete deletes it.</p>
       <ConnectToDialog :from="connectFrom" :cards="connectTargets" @pick="connectTo" @close="connectingFrom = undefined" />
       <MoveIntoDialog :box="moveBox" :top="moveTop" :places="movePlaces" @pick="moveInto" @close="movingBox = undefined" />
+      <ChangeKindDialog :box="kindBox" :libraries="kindChoices" @pick="changeKindTo" @close="kindOfBox = undefined" />
       <ExampleCatalogue v-model:open="showCatalogue" :here="catalogueHere" :adding="addingExample" @add="addExample" />
       <TutorialCatalogue v-if="!guest && !readOnly" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />
       <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" :learn="guest ? undefined : () => (learning = true)" />

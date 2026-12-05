@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { applyEvent } from '../../diagram/events'
 import type { WorkspaceEvent } from '../../diagram/events'
 import { ROOT_VIEW_ID, emptyWorkspace } from '../../diagram/workspace'
-import { Plan, ensureConnection, ensureObject, solution } from '../solve'
+import { Plan, ensureConnection, ensureKind, ensureObject, solution } from '../solve'
 
 const apply = (events: WorkspaceEvent[], ws = emptyWorkspace()) => events.reduce(applyEvent, ws)
 
@@ -76,6 +76,37 @@ describe('a solution', () => {
     const plan = new Plan(emptyWorkspace())
     expect(ensureObject(plan, { view: 'no-such-view', kind: 'person', name: 'Rider' })).toBeUndefined()
     ensureConnection(plan, { view: ROOT_VIEW_ID, from: undefined, to: 'X', label: 'Uses' })
+    expect(plan.events).toEqual([])
+  })
+})
+
+describe("a box's kind in a solution (#58)", () => {
+  /** The first sketch of the C4 course, cut short: the plain boxes "Staff" and "Backend" and a line. */
+  const sketch = () => apply([
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Staff' },
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Backend' },
+    { type: 'connected', view: ROOT_VIEW_ID, from: 'Staff', to: 'Backend', label: 'uses' },
+  ])
+
+  it('changes the kind of a box that is not that kind yet, keeping its id and its line', () => {
+    const plan = new Plan(sketch())
+    ensureKind(plan, 'Staff', { kind: 'person' })
+    ensureKind(plan, 'Backend', { kind: 'container', shape: 'cylinder' })
+    expect(plan.events).toEqual([
+      { type: 'objectKindChanged', object: 'Staff', kind: 'person' },
+      { type: 'objectKindChanged', object: 'Backend', kind: 'container', shape: 'cylinder' },
+    ])
+    expect(plan.state.model.objects.map((o) => [o.id, o.kind])).toEqual([['Staff', 'person'], ['Backend', 'container']])
+    expect(plan.state.model.connections).toEqual(sketch().model.connections)
+  })
+
+  it('leaves a box the learner made that kind already, with the outline it was given, and one it cannot change', () => {
+    const ws = applyEvent(sketch(), { type: 'objectKindChanged', object: 'Backend', kind: 'container', shape: 'cylinder' })
+    const plan = new Plan(ws)
+    // Asked for a container: a container drawn as a cylinder is one.
+    ensureKind(plan, 'Backend', { kind: 'container' })
+    ensureKind(plan, 'Nobody', { kind: 'person' })
+    ensureKind(plan, undefined, { kind: 'person' })
     expect(plan.events).toEqual([])
   })
 })

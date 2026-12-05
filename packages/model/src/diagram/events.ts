@@ -26,6 +26,10 @@ import {
   leaveOff,
   moveFlowStep,
   moveInto,
+  changeKind,
+  droppedByKindChange,
+  kindChangeProblem,
+  kindInWords,
   moveObjects,
   openView,
   parseWorkspace,
@@ -52,7 +56,7 @@ import {
   viewTitle,
   ungroupCards,
 } from './workspace'
-import type { ArrangedCard, FlowStyle, ObjectDetails, Point, Size, Workspace } from './workspace'
+import type { ArrangedCard, BoxKind, FlowStyle, ObjectDetails, Point, Size, Workspace } from './workspace'
 import { MAX_KEY_MEANING } from './workspace'
 import { gatherSources, gatheredChanges } from './gather'
 import type { GatheredSource } from './gather'
@@ -290,6 +294,11 @@ export type WorkspaceEvent =
    * course, the first 0.
    */
   | { type: 'checkpointLoaded'; tutorial: string; module: number; workspace: Workspace }
+  /**
+   * A box became another kind (#58, J122): its kind, outline and UML metaclass as `BoxKind` says.
+   * It keeps its id, name, parts and connections; what the new kind cannot carry goes.
+   */
+  | ({ type: 'objectKindChanged'; object: string } & BoxKind)
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
@@ -467,6 +476,8 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return onView(ws, event.view, (w) => showAgain(w, event.view, event.object))
     case 'objectMovedInto':
       return moveInto(ws, event.object, event.into)
+    case 'objectKindChanged':
+      return changeKind(ws, event.object, kindOf(event))
     case 'workspacesGathered':
       return Array.isArray(event.sources) ? onView(ws, event.view, (w) => gatherSources(w, event.sources)) : ws
     default:
@@ -514,6 +525,28 @@ function onView(ws: Workspace, viewId: string, edit: (opened: Workspace) => Work
   const opened = openView(ws, viewId)
   const edited = edit(opened)
   return edited === opened ? ws : edited
+}
+
+/** The kind an `objectKindChanged` names, without what the event itself is. */
+function kindOf(event: { kind: BoxKind['kind'] } & Partial<BoxKind>): BoxKind {
+  return {
+    kind: event.kind,
+    ...(event.shape !== undefined && { shape: event.shape }),
+    ...(event.uml !== undefined && { uml: event.uml }),
+    ...(event.pseudostate !== undefined && { pseudostate: event.pseudostate }),
+    ...(event.technology !== undefined && { technology: event.technology }),
+    ...(event.icon !== undefined && { icon: event.icon }),
+  }
+}
+
+/**
+ * The change that makes a box that kind (#58), as a course's solution or an agent sends it:
+ * `objectKindChanged` with what `to` says. Nothing when the model refuses it (`kindChangeProblem`),
+ * the box being that kind already among it.
+ */
+export function kindChangedEvent(ws: Workspace, objectId: string, to: BoxKind): WorkspaceEvent | undefined {
+  if (kindChangeProblem(ws, objectId, to) !== undefined) return undefined
+  return { type: 'objectKindChanged', object: objectId, ...kindOf(to) }
 }
 
 /** The diagram a change was made on; `undefined` for a change to the model as a whole. */
@@ -796,6 +829,14 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     }
     case 'checkpointLoaded':
       return `Went to the start of module ${event.module} of the tutorial "${event.tutorial}"`
+    case 'objectKindChanged': {
+      const was = before.model.objects.find((o) => o.id === event.object)
+      const now = applyEvent(before, event).model.objects.find((o) => o.id === event.object)
+      if (!was || !now) return `Changed the kind of ${name(event.object)}`
+      const dropped = droppedByKindChange(was, now)
+      const without = dropped.length === 0 ? '' : `, without ${dropped.length === 1 ? dropped[0] : `${dropped.slice(0, -1).join(', ')} and ${dropped.at(-1)}`}`
+      return `Changed ${name(event.object)} from ${kindInWords(was)} to ${kindInWords(now)}${without}`
+    }
     default:
       if (isProfileEvent(event)) return describeProfileEvent(before, event)
       if (isInteractionOverviewEvent(event)) return describeInteractionOverviewEvent(before, event)

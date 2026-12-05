@@ -2,7 +2,7 @@ import type { Component } from 'vue'
 import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, NetworkIcon, ServerIcon, SquareIcon, UserIcon } from '@lucide/vue'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeTechnology } from './codeLanguages'
 import { BOX_SHAPES, UML_ACTIVITY_NODES, umlShape, vertexShape } from '@drillgram/model'
-import type { BoxShape, ElementKind, PseudostateKind, UmlActivityNode, UmlClassifier, UmlInteractionNode, UmlMetaclass, ViewNotation } from '@drillgram/model'
+import type { BoxShape, ElementKind, PseudostateKind, UmlActivityNode, UmlClassifier, UmlInteractionNode, UmlMetaclass, ViewNotation, Workspace } from '@drillgram/model'
 import { BASIC_SHAPES, DEPLOYMENT_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, STATE_SHAPES } from './shapes'
 import { CLASSIFIER_LABEL, VERTEX_LABEL } from './umlForm'
 import { ACTIVITY_NODE_ABOUT, ACTIVITY_NODE_LABEL } from './activityNodes'
@@ -374,4 +374,37 @@ export function searchShapes(libraries: readonly ShapeLibrary[], query: string):
     }),
   )
   return [...all.filter((shape) => has(shape.label)), ...all.filter((shape) => !has(shape.label))]
+}
+
+/**
+ * Whether a box is what a shape of a library makes (#58): its kind, outline, UML metaclass and
+ * pseudostate, a cloud's icon; code by its language ("Rust trait" is Rust), the other language by
+ * a technology no language of the library has.
+ */
+export function isKindOf(
+  box: { kind: ElementKind; shape?: BoxShape; uml?: { metaclass: UmlMetaclass; kind?: PseudostateKind }; icons?: string[]; technology?: string },
+  shape: Shape,
+): boolean {
+  if (box.kind !== shape.kind || box.shape !== shape.shape || box.uml?.metaclass !== shape.uml || box.uml?.kind !== shape.pseudostate) return false
+  if (shape.shape === 'icon') return box.icons?.[0] === shape.icon
+  if (box.kind !== 'code') return true
+  const technology = box.technology ?? ''
+  if (shape.variants === undefined) return !CODE_LANGUAGES.some((language) => technology.startsWith(`${language.name} `))
+  return technology === shape.technology || shape.variants.some((variant) => variant.technology === technology)
+}
+
+/**
+ * The libraries "Change kind…" offers (#58), in the order "Add shape" shows them: Basic and C4
+ * always, the open view's notation's, and every library a box of the workspace is from; so UML's
+ * only where UML is in use (J117), and a cloud's only where its icons are. `libraries` is every
+ * library there is, the clouds' too when their icons have loaded.
+ */
+export function kindLibraries(ws: Workspace, notation: ViewNotation | undefined, libraries: readonly ShapeLibrary[]): ShapeLibrary[] {
+  const used = new Set(['Basic', 'C4', ...(notation ? [NOTATION_LIBRARY[notation]] : [])])
+  for (const box of ws.model.objects) {
+    const from = libraries.find((library) => library.shapes.some((shape) => isKindOf(box, shape)))
+    if (from) used.add(from.name)
+  }
+  const offered = libraries.filter((library) => used.has(library.name))
+  return [...offered.filter((library) => !isUmlLibrary(library.name)), ...offered.filter((library) => isUmlLibrary(library.name))]
 }

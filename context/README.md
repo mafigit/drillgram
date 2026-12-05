@@ -66,6 +66,14 @@ Project started 2026-11-03.
   box it goes into places it among the parts, cards a view may no longer show go. Only a box into
   itself or into a box inside it is refused. An agent: `move_box_into`. Not built: dropping a
   card onto a box to move it there.
+- Changing a box's kind (J122, 2026-12-05, #58): "Change kind…" in a card's "More actions"
+  (`ChangeKindDialog.vue`; the libraries offered by `kindLibraries`, what a box is now by
+  `isKindOf` in `canvas/kinds.ts`) makes a box another kind as one change, keeping its id, name,
+  description, tags, decisions, parts and connections (`changeKind`, `kindChangeProblem`,
+  `droppedByKindChange` in `workspace.ts`; the event `objectKindChanged`, which carries a
+  `BoxKind`: kind, outline, UML metaclass and pseudostate, a code shape's technology, a cloud's
+  icon). What the new kind cannot carry goes and the history names it. A course's solution uses
+  `ensureKind` (`tutorial/solve.ts`) or `kindChangedEvent`. An agent: `change_box_kind`.
 - A device shape (2026-12-05, #51): hardware with software of its own (a smart lock), drawn by us
   (`shapes.ts`: a casing with a chip on its top band), in the Basic library as a box and in C4 as
   a container; the key lists it as any shape ("Container, Device shape").

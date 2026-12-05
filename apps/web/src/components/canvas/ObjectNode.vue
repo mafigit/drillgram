@@ -3,7 +3,7 @@ import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { BracesIcon, ContainerIcon, CopyIcon, CornerDownRightIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, SplineIcon, SquarePlusIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
+import { BracesIcon, ContainerIcon, CopyIcon, CornerDownRightIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, ShapesIcon, SplineIcon, SquarePlusIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
@@ -229,6 +229,8 @@ const moreActions = computed(() => [
   ...(!locked.value && !isNote.value ? [{ id: 'connect', label: 'Connect to…', icon: SplineIcon, run: () => actions?.connectFrom(props.id) }] : []),
   // Into another box, or out to the top (J121): the place picked from a list. Not a sticky note nor a port.
   ...(!locked.value && !isNote.value && !isPortCard.value ? [{ id: 'move', label: 'Move into…', icon: CornerDownRightIcon, run: () => actions?.moveInto(props.id) }] : []),
+  // Another kind, keeping its id, name, parts and lines (#58, J122): picked from a list. Not a sticky note nor a port.
+  ...(!locked.value && !isNote.value && !isPortCard.value ? [{ id: 'kind', label: 'Change kind…', icon: ShapesIcon, run: () => actions?.changeKind(props.id) }] : []),
   // Where its box stands, what it is connected to, the flows through it (J88): also locked.
   { id: 'used', label: 'Where used', icon: WaypointsIcon, run: () => actions?.whereUsed(props.id) },
   ...(props.data.kind === 'softwareSystem' ? [{ id: 'compose', label: 'Compare with Docker Compose', icon: ContainerIcon, run: () => actions?.compareCompose(props.id) }] : []),

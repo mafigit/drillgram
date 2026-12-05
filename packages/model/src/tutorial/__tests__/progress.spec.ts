@@ -149,3 +149,10 @@ describe('firstUndone', () => {
     expect(firstUndone(course, at(mended, progress))).toBeUndefined()
   })
 })
+
+describe('firstUndone from a module on', () => {
+  it('looks only at that module and the ones after it: the part of the course the workspace is for', () => {
+    expect(firstUndone(course, at(), 1)).toEqual({ module: 1, index: 0 })
+    expect(firstUndone(course, at(), 0)).toEqual({ module: 0, index: 0 })
+  })
+})

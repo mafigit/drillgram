@@ -3,7 +3,8 @@ import { applyEvent } from '../../diagram/events'
 import type { WorkspaceEvent } from '../../diagram/events'
 import { ROOT_VIEW_ID, emptyWorkspace } from '../../diagram/workspace'
 import { described, hasObject, labelled } from '../checks'
-import { checkpointEvent, checkpointOf, deriveCheckpoints, seedEvent, solveEvent, walkCourse } from '../course'
+import { checkpointEvent, checkpointOf, deriveCheckpoints, loadedModule, partStart, seedEvent, solveEvent, walkCourse } from '../course'
+import { record, startHistory, undo } from '../../diagram/history'
 import { ensureConnection, ensureObject, solution } from '../solve'
 import type { Tutorial } from '../types'
 
@@ -113,5 +114,72 @@ describe('the events of a step', () => {
     const event = seedEvent(step, deriveCheckpoints(course())[1]!)
     expect(event).toMatchObject({ type: 'changesApplied', label: 'Set up "Say what the line is for"' })
     expect(seedEvent(course().modules[0]!.steps[1]!, emptyWorkspace())).toBeUndefined()
+  })
+})
+
+describe('a module done in a workspace of its own', () => {
+  const c4: WorkspaceEvent = { type: 'viewNotationSet', view: ROOT_VIEW_ID, notation: 'c4' }
+
+  /** The mini course with a third module, the learner's own diagram, in a new workspace. */
+  function withOwn(): Tutorial {
+    const base = course()
+    return {
+      ...base,
+      modules: [
+        ...base.modules,
+        {
+          id: 'own',
+          title: 'Your own',
+          fresh: { name: 'My system', start: [c4] },
+          steps: [
+            {
+              kind: 'do',
+              id: 'own-system',
+              title: 'A system of your own',
+              text: 'Add the system you know best.',
+              checks: [hasObject('system', 'Add a software system', { kind: 'softwareSystem' })],
+              solve: solution((plan) => void ensureObject(plan, { view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Book Club' })),
+            },
+          ],
+        },
+      ],
+    }
+  }
+
+  it('begins at its own start, not where the module before it ended', () => {
+    const checkpoints = deriveCheckpoints(withOwn())
+    expect(checkpoints).toHaveLength(3)
+    expect(checkpoints[2]).toEqual(apply([c4]))
+    expect(checkpoints[1]).toEqual(deriveCheckpoints(course())[1])
+  })
+
+  it('walks its steps from that start', () => {
+    const last = walkCourse(withOwn()).at(-1)!
+    expect([last.module, last.step.id]).toEqual([2, 'own-system'])
+    expect(last.before).toEqual(apply([c4]))
+  })
+
+  it('starts a part of the course: each module is done in the workspace of the part it is in', () => {
+    expect([0, 1, 2].map((m) => partStart(withOwn(), m))).toEqual([0, 0, 2])
+    expect([0, 1].map((m) => partStart(course(), m))).toEqual([0, 0])
+  })
+})
+
+describe('the module a workspace was loaded at', () => {
+  const AT = '2026-01-01T09:00:00.000Z'
+  // Each snapshot unlike the workspace it is loaded on: loading the one that is there is no change.
+  const loaded = (module: number, tutorial = 'mini'): WorkspaceEvent => ({ type: 'checkpointLoaded', tutorial, module, workspace: module % 2 === 0 ? apply([rider]) : emptyWorkspace() })
+
+  it('is the last checkpoint of the course loaded, in what is done', () => {
+    let history = startHistory(emptyWorkspace())
+    expect(loadedModule(history, 'mini')).toBeUndefined()
+    history = record(history, loaded(0), AT)
+    history = record(history, { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Ride Platform' }, AT)
+    expect(loadedModule(history, 'mini')).toBe(0)
+    history = record(history, loaded(1), AT)
+    expect(loadedModule(history, 'mini')).toBe(1)
+    // What was undone is not done; another course's checkpoints are not this one's.
+    expect(loadedModule(undo(history), 'mini')).toBe(0)
+    expect(loadedModule(record(history, loaded(4, 'other'), AT), 'mini')).toBe(1)
   })
 })

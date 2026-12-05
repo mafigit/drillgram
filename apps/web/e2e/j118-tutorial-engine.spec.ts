@@ -178,7 +178,7 @@ test('J118 Quizzes say why, a reload resumes at the first step not done, and a j
   // The outline: modules with their done marks; a jump says first what it does, and one undo takes it back.
   await editor.lessonWhere.click()
   const modules = editor.lesson.getByRole('list', { name: 'Modules' }).getByRole('listitem')
-  await expect(modules).toHaveCount(2)
+  await expect(modules).toHaveCount(3)
   await expect(modules.filter({ hasText: 'A first box' })).toContainText('Done')
   await editor.lesson.getByRole('button', { name: 'Jump to A first box' }).click()
   await expect(editor.lesson).toContainText('replaces the diagram')
@@ -188,5 +188,62 @@ test('J118 Quizzes say why, a reload resumes at the first step not done, and a j
   await expect(editor.lessonStep).toHaveText('Add the platform')
   await editor.undo()
   await expect(editor.element('Ride Platform')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
+test("J118 A module of the learner's own opens in a new, empty workspace, and the course's workspace keeps its diagram", async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  await editor.lessonPress('Do it for me')
+  await expect(editor.element('Ride Platform')).toBeVisible()
+  // This browser has not seen the tour (J63) from here on: it must not start in the new workspace.
+  await page.evaluate(() => window.localStorage.removeItem('drillgram.tour'))
+
+  // Next at the end of the module before goes on into a workspace made for the module.
+  await editor.lessonWhere.click()
+  await editor.lesson.getByRole('button', { name: 'Jump to Who uses it' }).click()
+  await editor.lessonPress('Jump')
+  await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 1 of 4')
+  await editor.lessonPress('Next')
+  await editor.lessonPress('Continue anyway')
+  await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 2 of 4')
+  await editor.lessonPress('Next')
+  await editor.lessonPress('Next')
+  await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 4 of 4')
+  await editor.lessonPress('Next')
+  await expect(editor.workspace).toContainText('My diagram')
+  await expect(editor.lessonWhere).toHaveText('Module 3 · A diagram of your own · Step 1 of 1')
+  await expect(editor.cards).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Tour' })).toHaveCount(0)
+  // The module begins its part of the course: nothing to go back to here.
+  await expect(editor.lesson.getByRole('button', { name: 'Back', exact: true })).toBeDisabled()
+  await editor.lessonPress('Do it for me')
+  await expect(editor.element('Book Club')).toBeVisible()
+  // A reload opens the lesson here again, at its step.
+  await page.reload()
+  await expect(editor.lessonWhere).toHaveText('Module 3 · A diagram of your own · Step 1 of 1')
+  await expect(editor.element('Book Club')).toBeVisible()
+
+  // The course's workspace keeps its diagram, without the lesson; "Learn" resumes in the new one.
+  await editor.openWorkspace(COURSE)
+  await expect(editor.element('Rider')).toBeVisible()
+  await expect(editor.lesson).toHaveCount(0)
+  await editor.learn()
+  await editor.tutorials.getByRole('button', { name: `Resume ${COURSE}` }).click()
+  await expect(editor.workspace).toContainText('My diagram')
+  await expect(editor.lessonWhere).toHaveText('Module 3 · A diagram of your own · Step 1 of 1')
+
+  // A jump back loads that module here; a jump to the module of one's own says first that it opens a new workspace.
+  await editor.lessonWhere.click()
+  await editor.lesson.getByRole('button', { name: 'Jump to A first box' }).click()
+  await editor.lessonPress('Jump')
+  await expect(editor.lessonStep).toHaveText('Add the platform')
+  await expect(editor.element('Rider')).toBeVisible()
+  await editor.lessonWhere.click()
+  await editor.lesson.getByRole('button', { name: 'Jump to A diagram of your own' }).click()
+  await expect(editor.lesson).toContainText('opens a new, empty workspace')
+  await editor.lessonPress('Jump')
+  await expect(editor.lessonWhere).toHaveText('Module 3 · A diagram of your own · Step 1 of 1')
+  await expect(editor.cards).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })

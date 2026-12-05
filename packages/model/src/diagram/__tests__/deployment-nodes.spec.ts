@@ -13,6 +13,7 @@ import {
   drillDown,
   emptyWorkspace,
   ensureViewInside,
+  frameOfView,
   holdsCard,
   liftedConnections,
   openView,
@@ -178,6 +179,22 @@ describe('a deployment node', () => {
     expect(liftedConnections(read, 'inside-Datacentre').map(({ from, to }) => [from, to])).toEqual([['web01', 'db01']])
     const wrong = { ...ws, views: ws.views.map((v) => (v.id === 'inside-web01' ? { ...v, deployed: ['Database'] } : v)) }
     expect(() => validateWorkspace(wrong)).toThrow()
+  })
+
+  it('reads a node that deploys nothing itself as it was: its neighbours around the frame stay outside', () => {
+    // The Datacentre holds two nodes and deploys nothing itself; Payments stands around its frame.
+    let ws = deployment()
+    ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Payments', { external: true })
+    ws = openView(ws, 'inside-OnlineShop')
+    ws = placeObject(ws, 'inside-OnlineShop', 'Payments')
+    ws = connect(ws, 'inside-OnlineShop', 'API', 'Payments', 'Charges through')
+    ws = openView(openView(ws, 'inside-web01'), 'inside-Datacentre')
+    expect(cards(ws, 'inside-Datacentre')).toEqual(['Payments', 'db01', 'web01'])
+    expect(holdsCard(ws, 'inside-Datacentre', 'Payments')).toBe(false)
+    const read = parseWorkspace(serializeWorkspace(ws))
+    expect(holdsCard(read, 'inside-Datacentre', 'Payments')).toBe(false)
+    expect(viewOf(read, 'inside-Datacentre').deployed).toBeUndefined()
+    expect(frameOfView(read, 'inside-Datacentre')).toEqual(frameOfView(ws, 'inside-Datacentre'))
   })
 
   it('deploys a card that stands around its frame when it is put in', () => {

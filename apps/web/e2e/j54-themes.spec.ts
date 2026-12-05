@@ -7,14 +7,14 @@ test('J54 The theme is chosen from a menu, applies at once and is kept', async (
   const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   const canvas = () => page.evaluate(() => getComputedStyle(document.querySelector('.vue-flow')!).backgroundColor)
   const choose = async (name: string) => {
-    await page.getByRole('button', { name: 'Theme' }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('menuitemradio', { name, exact: true }).click()
   }
 
   const light = await ground()
 
   // Six themes, the one in use ticked. (The menu also holds the colour preview of the canvas, a group of its own.)
-  await page.getByRole('button', { name: 'Theme' }).click()
+  await page.getByRole('button', { name: 'More', exact: true }).click()
   await expect(page.getByRole('group', { name: 'Theme' }).getByRole('menuitemradio')).toHaveText([
     /^Light/,
     /^Dark/,
@@ -37,7 +37,7 @@ test('J54 The theme is chosen from a menu, applies at once and is kept', async (
   // Kept over a reload.
   await page.reload()
   await expect.poll(ground).toBe('rgb(0, 43, 54)')
-  await page.getByRole('button', { name: 'Theme' }).click()
+  await page.getByRole('button', { name: 'More', exact: true }).click()
   await expect(page.getByRole('menuitemradio', { name: 'Solarized Dark' })).toHaveAttribute('aria-checked', 'true')
   await page.keyboard.press('Escape')
 
@@ -97,7 +97,7 @@ test('J54 Muted text keeps 4.5:1 in every theme', async ({ editor, page }) => {
       return ratios
     })
   for (const name of ['Light', 'Dark', 'Solarized Light', 'Solarized Dark', 'Catppuccin Latte', 'Catppuccin Mocha']) {
-    await page.getByRole('button', { name: 'Theme' }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('menuitemradio', { name, exact: true }).click()
     await expect(page.getByRole('menuitemradio')).toHaveCount(0)
     const ratios = await contrasts()

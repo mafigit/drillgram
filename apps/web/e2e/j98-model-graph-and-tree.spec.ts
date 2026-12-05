@@ -116,7 +116,7 @@ test('J98 The model as a tree: boxes nested, deployment nodes with what runs in 
   await editor.open()
   await drawShop(editor)
   // Locked, it is read-only all the same.
-  await editor.lockButton.click()
+  await editor.toggleLock()
 
   const tree = await editor.openModelTree()
   const shop = editor.treeLine('Online Shop [Software system]')
@@ -179,8 +179,8 @@ test('J98 "Model views" is one labelled menu: each entry with its icon and its n
   const wide = page.viewportSize()!.width >= 640
   if (wide) await expect(button.getByText('Model views', { exact: true })).toBeVisible()
   else expect((await button.boundingBox())!.width).toBeLessThanOrEqual(40)
-  // No longer a row of icons of their own.
-  for (const name of MODEL_VIEWS) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+  // No longer a row of icons of their own by the zoom ("Decisions" stands in the top bar too, J101).
+  for (const name of MODEL_VIEWS) await expect(editor.canvas.getByRole('button', { name, exact: true })).toHaveCount(0)
 
   await button.click()
   await expect(editor.modelViewsMenu).toBeVisible()
@@ -217,7 +217,7 @@ test('J98 "Model views" is one labelled menu: each entry with its icon and its n
   await expect(editor.matrix).toBeHidden()
 
   // Locked, they are all there: they only look. ("New sequence diagram", where UML is in use, is not: J117.)
-  await editor.lockButton.click()
+  await editor.toggleLock()
   await button.click()
   for (const name of MODEL_VIEWS) await expect(editor.modelViewEntry(name), name).toBeVisible()
   await page.keyboard.press('Escape')
@@ -229,7 +229,7 @@ test('J98 "Model views" is one labelled menu: each entry with its icon and its n
 // under each other, on a desktop and on a tablet (a phone: J65). Nor must the menu's entries.
 test('J98 The buttons beside the zoom keep clear of the toolbar and of each other, with a card selected', async ({ page, editor, hasTouch }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await editor.element('Web Shop').click()
   await expect(editor.element('Web Shop').getByRole('button', { name: 'Edit' })).toBeVisible()
   const toolbar = page.getByRole('toolbar', { name: 'Diagram tools' })
@@ -255,7 +255,7 @@ test('J98 The buttons beside the zoom keep clear of the toolbar and of each othe
 
 test('J98 A selected card\'s main actions stand in a bar of their own, at full size however far out the diagram is', async ({ page, editor }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await editor.element('Web Shop').click()
   const toolbar = page.getByRole('toolbar', { name: 'Selected card' })
   // Clear of the toolbar, the buttons beside the zoom, the title, and the cards the fit placed.
@@ -300,7 +300,7 @@ test('J98 A selected card\'s main actions stand in a bar of their own, at full s
 test('J98 The bar of a selected card keeps clear of the key and the other panels, on a low screen too', async ({ page, editor, hasTouch }) => {
   if (!hasTouch) await page.setViewportSize({ width: 1280, height: 600 })
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   const toolbar = page.getByRole('toolbar', { name: 'Selected card' })
   const over = {

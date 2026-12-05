@@ -103,7 +103,7 @@ test('J3 Each card is one stop of Tab', async ({ editor }) => {
 
 test('J3 A box with nothing inside opens fitted, its frame out of the corner and clear of the title', async ({ editor, page }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Recommendations')).toBeVisible()
   await editor.drillDown('Recommendations')
   await expect(editor.title).toHaveText('Recommendations')

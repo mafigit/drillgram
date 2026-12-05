@@ -17,7 +17,7 @@ test('J62 The app opens on a workspace this browser keeps, and nobody signs in',
   await expect(editor.title).toHaveText('Overview')
   await expect(page.getByRole('button', { name: 'Account' })).toHaveCount(0)
   // Where the account was: the diagrams are in this browser and nowhere else.
-  await page.getByRole('button', { name: 'About this site' }).click()
+  await editor.aboutSite()
   const about = page.getByRole('dialog', { name: 'About this site' })
   await expect(about).toContainText('Kept in this browser')
   await expect(about).toContainText('Export what you want to keep')
@@ -86,7 +86,7 @@ test('J62 The site says who runs it and what happens to data', async ({ page, co
   await editor.open()
   await editor.addElement('Person', 'Customer')
 
-  await page.getByRole('button', { name: 'About this site' }).click()
+  await editor.aboutSite()
   await page.getByRole('dialog', { name: 'About this site' }).getByRole('link', { name: 'Imprint' }).click()
   await expect(page).toHaveURL(/\/imprint\.html$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Imprint / Impressum')
@@ -102,7 +102,7 @@ test('J62 The site says who runs it and what happens to data', async ({ page, co
   await page.getByRole('link', { name: 'Back to Drillgram' }).click()
   await expect(editor.element('Customer')).toBeVisible()
   // The way from the app is short: the same link is one press away again.
-  await page.getByRole('button', { name: 'About this site' }).click()
+  await editor.aboutSite()
   await expect(page.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy.html')
   // The libraries the app is built on are credited here, the canvas's (Vue Flow) by name.
   await expect(page.getByRole('dialog', { name: 'About this site' })).toContainText('Vue Flow')

@@ -108,7 +108,7 @@ test('J17 With a server the author is the user who is signed in, also in a locke
   await expect(editor.commentPin('Who owns this?')).toHaveAccessibleName(`Comment by ${account.name}: Who owns this?`)
 
   // Locked, the diagram is looked at: and talked about.
-  await editor.lockButton.click()
+  await editor.toggleLock()
   await editor.reply('Who owns this?', 'The shop team.')
   await expect(editor.threadComments).toHaveCount(2)
   await expect(editor.threadComments.nth(1)).toContainText(account.name)

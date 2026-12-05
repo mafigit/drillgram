@@ -99,6 +99,24 @@ test('J41 The shapes of every library are found by a search', async ({ editor, p
   await expect(search).toHaveValue('')
 })
 
+test('J41 N or / opens "Add shape" with its search taking what is typed', async ({ editor, page }) => {
+  await editor.open()
+  await expect(page.getByRole('button', { name: 'Add shape' })).toBeVisible()
+  const search = page.getByRole('searchbox', { name: 'Search shapes' })
+  await page.keyboard.press('n')
+  await expect(search).toBeFocused()
+  await page.keyboard.type('contain')
+  await expect(page.getByRole('list', { name: 'Shapes found' }).getByRole('listitem').first()).toHaveAccessibleName('Add Container')
+  await page.keyboard.press('Escape')
+  await expect(search).toHaveCount(0)
+  await page.keyboard.press('/')
+  await expect(search).toBeFocused()
+  await page.keyboard.press('Escape')
+  // The legend of the keys says so.
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
+  await expect(page.getByRole('list', { name: 'Keyboard shortcuts' }).getByRole('listitem').filter({ hasText: 'Add shape' })).toContainText('N')
+})
+
 test('J41 "Add shape" dragged onto the canvas puts a box where it is let go', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   const canvas = (await editor.canvas.boundingBox())!
@@ -136,7 +154,7 @@ test('J41 "Add shape" dragged onto the canvas puts a box where it is let go', as
 test('J41 A shape added on a full diagram lands in sight, clear of the key, the toolbar and the other panels', async ({ editor, page, hasTouch }) => {
   if (!hasTouch) await page.setViewportSize({ width: 1440, height: 900 })
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   const over = {
     key: editor.key.locator('xpath=..'),

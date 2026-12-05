@@ -148,7 +148,7 @@ test('J92 A deployment node\'s count is in the key; a locked workspace shows the
   await expect(editor.keyEntry('Number of instances').getByTestId('key-sign')).toHaveText('x3')
   await editor.mean('Number of instances', 'Behind the load balancer')
 
-  await editor.lockButton.click()
+  await editor.toggleLock()
   await expect(editor.keyEntry('Number of instances')).toContainText('Behind the load balancer')
   await expect(editor.key.getByRole('button')).toHaveCount(0)
   expect(consoleErrors).toEqual([])

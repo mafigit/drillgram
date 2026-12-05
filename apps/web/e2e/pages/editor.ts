@@ -910,9 +910,36 @@ export class DiagramEditor {
     await expect(field).toHaveCount(0)
   }
 
-  /** The button that locks the workspace in this browser (J66): pressed while it is locked. */
-  get lockButton(): Locator {
-    return this.page.getByRole('button', { name: 'Lock', exact: true })
+  /** The header's menu "More" (J129): the lock, the themes and, without a server, the site. */
+  get moreButton(): Locator {
+    return this.page.getByRole('button', { name: 'More', exact: true })
+  }
+
+  /** Lock or unlock the workspace in this browser (J66): "Lock" in the menu "More". */
+  async toggleLock(): Promise<void> {
+    await this.moreButton.click()
+    await this.page.getByRole('menuitemcheckbox', { name: 'Lock', exact: true }).click()
+  }
+
+  /** Whether "Lock" in the menu "More" is ticked (J66). */
+  async expectLocked(locked: boolean): Promise<void> {
+    await this.moreButton.click()
+    await expect(this.page.getByRole('menuitemcheckbox', { name: 'Lock', exact: true })).toHaveAttribute('aria-checked', String(locked))
+    await this.page.keyboard.press('Escape')
+  }
+
+  /** "Decisions" in the header (J101); below 1024 px it is in the menu "More" (J129). */
+  async toggleDecisions(): Promise<void> {
+    const button = this.page.getByRole('button', { name: 'Decisions', exact: true })
+    if (await button.isVisible()) return button.click()
+    await this.moreButton.click()
+    await this.page.getByRole('menuitem', { name: 'Decisions' }).click()
+  }
+
+  /** "About this site" in the menu "More" (J62, J71): the app without a server. */
+  async aboutSite(): Promise<void> {
+    await this.moreButton.click()
+    await this.page.getByRole('menuitem', { name: 'About this site' }).click()
   }
 
   /** The error cards in the top right corner, the oldest first. */
@@ -1229,6 +1256,11 @@ export class DiagramEditor {
    */
   async drillDown(name: string): Promise<void> {
     await this.openButton(name).click()
+  }
+
+  /** A button of the bar over the selected card, zoomed far out: "Open", "Edit", "Record decision". */
+  selectedCardButton(name: string): Locator {
+    return this.page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name, exact: true })
   }
 
   /** The magnifier on an element's card that opens it. */

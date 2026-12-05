@@ -51,7 +51,7 @@ test('J70 The text of a filled card is dark ink in the dark theme too', async ({
 test('J70 A locked workspace offers no colours', async ({ editor }) => {
   await editor.open()
   const checkout = await editor.addElement('Box', 'Checkout')
-  await editor.lockButton.click()
+  await editor.toggleLock()
   await checkout.click()
   await expect(checkout.getByRole('button', { name: 'Colour' })).toHaveCount(0)
 })

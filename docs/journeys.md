@@ -177,7 +177,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
    "Shop", load the example "Serverless API" beside it and undo. Attach an
    icon, copy a box, place an existing box on a new view, and export SVG and PNG. Remove the
    view, a group, a relationship and a box.
-9. Start sharing, add a box and open it. Make a workspace "Other" and press "Stay". Press
+9. Start sharing, add a box; through MCP add the box "Billing"; open the history. Open the box.
+   Make a workspace "Other" and press "Stay". Press
    "Other" in the workspace menu and press "Leave and stop sharing". Go back to the first
    workspace. Start sharing and stop it.
 10. Through MCP, add the boxes "Web" and "API"; group "Web" as "Front" with the style
@@ -512,11 +513,13 @@ diagram is a timing diagram of its own, which opens and which the answer names: 
 "Idle" and "Closed" at 0, "Waiting" and "Open" at 3, its constraints `{t..t+3}` and `{t <= 5}`;
 exported, four state invariants.
 
-While an agent is connected, the whole window has a glow around its edge, which takes no
-click, and says so to who cannot see it. On the way out of that workspace (another workspace
+While an agent is connected, a neutral chip over the canvas says "Agent connected" (with
+"working" while a tool call runs; no glow, no gradient), takes no click, and is a status for who
+cannot see it. A card or line the agent changes is ringed in ink for a moment, and its change is
+"Agent: …" in the history, also after a reload. On the way out of that workspace (another workspace
 from the menu, a new one) a dialog asks first: leaving ends the agent's connection. "Stay"
-changes nothing: the workspace, the glow and the token are as before. "Leave and stop
-sharing" opens the other workspace, the glow is gone and the relay refuses the token.
+changes nothing: the workspace, the chip and the token are as before. "Leave and stop
+sharing" opens the other workspace, the chip is gone and the relay refuses the token.
 Another diagram of the same workspace is no leaving, and without an agent nobody is asked.
 The MCP URL is `/mcp` of the app's own address, and the sharing dialog says what the agent
 goes through: this server, or Cloudflare.
@@ -567,13 +570,16 @@ Test: `apps/web/e2e/j8-tablet.spec.ts`. Tablet project only (touch).
 5. Reload the page.
 6. In a fresh app, load the example and tap "Web Shop"; press "Edit" in the bar over it, then
    Escape. Tap "Analytics" twice, one tap right after the other.
+7. In a fresh browser load the example, tap "Key" and reload.
 
 Expected: the pinch zooms the canvas in; after the reload both elements and the labelled
 relationship are still there. A tap on a card selects it, and nothing else: the card shows its
 buttons and, zoomed far out, its text under the finger once selected, and the tap is still the
 card's, not that of a button that came there (it opened the box, or the card's form). Its
 actions are its buttons and, below zoom 0.7, the bar over it ("Selected card"), whose "Edit"
-opens the form. A double tap writes on the card, as a double-click does.
+opens the form. A double tap writes on the card, as a double-click does. Below 1024 px (a tablet
+in portrait) the key starts folded into its name, "Key", and covers no diagram; tapped, it opens,
+and stays open after the reload (the browser keeps how it was left).
 
 A third test: in the bar over the card ("Selected card"), zoomed far out, "More actions" is a
 finger's size (40 px at least), as the bar's other buttons are, and has what the card's own "More
@@ -921,7 +927,7 @@ and the key names every kind of object on the diagram.
 Test: `apps/web/e2e/j21-start-from-an-example.spec.ts`
 
 1. Open the app.
-2. Choose "Load an example".
+2. Choose "Open the bookshop example".
 3. Open "Web Shop", then "Shop API", and its view "Checkout".
 4. Go back to the Overview and open its view "Deployment", then "Structure" again.
 
@@ -940,6 +946,11 @@ balancer: it stands on "Deployment" only.
 A change log written on the example before it had the flow and the deployment view keeps the
 example as it was then (its first edition), so the changes after it name the same views and
 connections.
+
+Also: open the app and press "Add your first box". The empty workspace offers one main action,
+"Add your first box" (the ink button), then "Open the bookshop example", then "Take the tour";
+the catalogue of examples (J90) is in File, Import. "Add your first box" opens "Add shape"
+with its search taking what is typed.
 
 ## J22 Focus on one object
 
@@ -1333,7 +1344,9 @@ drawn. "Notes" belongs to "Online Shop": it stands inside the frame, and not on 
 The picker has a search over every library: a part of a shape's name, of what it is for or of
 its library finds it, names first ("contain" finds "Container"); a language is found by what it
 has, as that ("trait" finds "Rust trait", and the form opens for a Rust trait). Enter takes the
-first shape found; "No shape found." says so; the search emptied, the tabs are back.
+first shape found; "No shape found." says so; the search emptied, the tabs are back. N or /
+on the canvas opens "Add shape" with the search taking what is typed; the legend of the keys
+(J35) lists it.
 
 Dragged onto the canvas, "Add shape" opens no library: an outline of a card follows the pointer,
 and let go, the title of a plain Box is asked right there; the box lands with its middle where
@@ -1393,7 +1406,7 @@ Expected: "Clear workspace" stands apart at the end of the File menu, after Impo
 Share. With nothing in the workspace it is not available. In step 2 the app asks
 first and says that every diagram, object and connection of the workspace goes, the change
 log too, and that this cannot be undone; "Export workspace" there saves it as a file first (J64); "Cancel" changes nothing. After step 3 the workspace is
-as on the first day: on its first diagram, empty, with "Load an example" offered and nothing to
+as on the first day: on its first diagram, empty, with "Open the bookshop example" offered and nothing to
 undo. It stays empty after a reload, and works on: a new card can be added. The workspace
 itself stays, with its name; a new one is begun in the workspace menu (J58).
 
@@ -1545,8 +1558,7 @@ Test: `apps/web/e2e/j51-several-views.spec.ts`
 2. Press "New view" beside the title, name it "Deployment" and add it.
 3. On "Deployment" add the container "Queue" and move "Web App". Go to "Structure" and back.
 4. Add a view "Flow" without the cards of this view. Rename it to "Checkout flow" with a
-   double-click on its tab. Press the button in its tab, "Keep" where it asks, then again and
-   "Delete"; undo.
+   double-click on its tab. Press the button in its tab; undo.
 7. Add two views to a box and go from tab to tab.
 5. Go to the Overview, open "Online Shop", reload the page.
 6. On the Overview add a view "Team map" without cards, add the existing "Online Shop" to it;
@@ -1564,9 +1576,11 @@ connections and the frame. Each view keeps its own cards and places: "Queue" is 
 "Online Shop" but stands on "Deployment" only (the other views are offered it as an existing
 object), and "Web App" moved there stays where it was on "Structure". Nothing comes onto an added
 view by itself, on the Overview either. An added view is renamed and deleted; the first view is
-neither. The button in the tab asks first ("Delete the view "Checkout flow"? Undo brings it
-back.", "Keep" or "Delete"). A deleted view leaves for the first view and one undo brings it
-back, opened and fitted. Opening a box
+neither. The button in the tab deletes the view without asking, and a note beside the tabs
+says so ("Deleted the view "Checkout flow". Undo brings it back."). A deleted view leaves for
+the first view and one undo brings it back, opened and fitted. The breadcrumb's last level
+("Online Shop") is in ink on "Deployment" as on "Structure": there the page itself, here the way
+to the first view. Opening a box
 from a first view leads to its first view (from an added view: J74). The views are kept over a reload. Going from tab to tab moves no tab
 and no button: the title beside them names the box only, and every added tab has its own delete
 button: a bin, not a × that reads as "close", 24 px at least and not faded. It shows on the
@@ -1656,7 +1670,7 @@ import (`[(orders DB)]` is a cylinder).
 
 Test: `apps/web/e2e/j54-themes.spec.ts`
 
-1. Open the app, add a box and press "Theme" in the top bar.
+1. Open the app, add a box and press "More" in the top bar.
 2. Choose "Solarized Dark", reload the page.
 3. Choose "Solarized Light", "Catppuccin Mocha", "Catppuccin Latte", then "Dark", then "Light".
 4. In each of the six themes, measure the muted text against the grounds it stands on.
@@ -1858,7 +1872,7 @@ The app can be built to run without a server (`pnpm --filter @drillgram/web buil
 browser keeps the workspaces and their change logs itself, and the app is files alone.
 
 1. Open the app in a browser that never ran it.
-2. Press "About this site" in the top bar.
+2. Press "About this site" in the top bar's menu "More".
 3. Add "Customer" and "Online Shop", connect them, and undo the connection. Reload, then redo.
 4. Open the addresses `/login` and `/users`.
 
@@ -1886,22 +1900,25 @@ Test: `apps/web/e2e/j63-tour.spec.ts`. Also on the project `browser-only`.
 
 1. Open the app in a browser the tour was never shown to, on a workspace nothing was done in.
 2. Press "Start the tour".
-3. Do what the steps ask for: open "Web Shop", go back with the breadcrumb, add a shape,
+3. Do what the steps ask for: open "Web Shop" ("Open" over it), go back with the breadcrumb, add a shape,
    connect "Customer" to "Web Shop", press "Arrange", press "History". In the history, press
    the first change. Go through the others with "Next".
 4. Press "Done", then reload.
 
 Also: reload in the middle of the tour, then press "End the tour" and reload.
-Also: reload at the welcome, then press "Skip the tour", add a card and reload; delete the
+Also: reload at the welcome, then press Escape, add a card and reload; delete the
 card and press "Take the tour". Also: go through steps with "Next" and "Back" without doing
 what they ask for, then press "End the tour". Also: open a workspace that has a card in a
 browser the tour was never shown to.
 
 Expected: a card in the middle of the screen welcomes and says how long the tour takes (about
-four minutes); the page behind it waits. "Start the tour" loads the example, and each of the 22
+four minutes); the page behind it waits. The welcome is a modal dialog: "Start the tour" has the
+keyboard, Tab and Shift+Tab stay in the card, and Escape skips the tour as "Skip the tour" does. "Start the tour" loads the example, and each of the 22
 steps that follow ("Step 1 of 21"; one more where the app shares a workspace with an agent,
 "Connect agent") says what a part of the app is
-for, with a frame of light around that part and the card beside it, never on it. After the
+for, with a frame of light around that part and the card beside it, never on it. The first
+step selects "Web Shop" and lights "Open" in the bar of the selected card (the magnifier on the
+card is too small to see with the whole diagram on the screen). After the
 views of "Web Shop" the tour opens the example's flow "Checkout" inside "Shop API" (J13), with
 its list of steps in the light, then goes back inside "Web Shop" for the way back; no step is
 about UML (J117); after the selection of several cards, the Overview's view
@@ -1956,7 +1973,7 @@ file under Import and Export too ("Workspace file"), and does with it what the w
 
 Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, touch).
 
-1. Open the app and press "Load an example". Open "Web Shop" and go back with the breadcrumb.
+1. Open the app and press "Open the bookshop example". Open "Web Shop" and go back with the breadcrumb.
 2. Unfold the key.
 3. Add a person "Customer" and drag it down with a finger. Reload.
 4. Reload with the example, press "Fit to screen", then add a software system "Gift Cards".
@@ -1967,8 +1984,8 @@ Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, t
 9. With the example, tap "Web Shop", press "Edit" in the bar over it; double tap "Analytics".
 10. With the example, tap "Web Shop", then the empty canvas, then the line "Places orders in".
 
-Expected: every button of the top bar is on the screen and takes a press, in two rows, "File"
-and "Connect agent" too, where the app has it (with a server it has both); the page is no
+Expected: every button of the top bar is on the screen and takes a press, in two rows, "File",
+"More" and "Connect agent" too, the workspace's name readable (J129), where the app has it (with a server it has both); the page is no
 wider than the screen. The row of the views wraps rather than run off the screen: "New view",
 "New flow" and the notation's button are all on it. The breadcrumb's "Overview" is there to be pressed. The zoom
 buttons, "Model views" beside them (each entry of its menu on the screen), and the key stand above the
@@ -2004,13 +2021,14 @@ for a tap on the line, at least 11 px of the screen, hidden again with a tap on 
 
 Test: `apps/web/e2e/j66-lock.spec.ts`. Also in the project `browser-only`.
 
-1. Add "Online Shop" and "Billing", connect them with "Pays", and press "Lock".
+1. Add "Online Shop" and "Billing", connect them with "Pays", and press "Lock" in the top bar's
+   menu "More".
 2. Try to change the diagram: drag "Billing", double-click its name, its text and the label
    "Pays", select it and press Delete, Ctrl or Cmd with Z and with D, right-click the canvas.
 3. Open "Online Shop", go back with the breadcrumb, and open the File menu.
 4. Reload. Press "Unlock" and add a person "Customer".
 
-Expected: "Lock" stays pressed and the toolbar of the canvas says the workspace is locked, with
+Expected: "Lock" stays ticked and the toolbar of the canvas says the workspace is locked, with
 a button to unlock it instead of the shapes. Undo, Redo, Arrange and History are disabled, and
 in the File menu Import and "Clear workspace"; a card has no buttons to edit, add icons or copy, and no handle to
 connect; there is no button for a new view. Nothing of step 2 changes the diagram, opens a field
@@ -2695,7 +2713,7 @@ diagram (PlantUML, D2, SVG, PNG) and the navigability of an end are J102's.
 
 Test: `apps/web/e2e/j90-example-catalogue.spec.ts`. Also on the project `browser-only`.
 
-1. Open the app and press "Browse examples".
+1. Open the app; in the File menu press "Import", then "Examples".
 2. Look at the catalogue; press "Add" on "Three-tier web app" (AWS).
 3. Look at the Overview, then its view "Page request". Go back to "Structure" and undo.
 4. Add a software system "Online Shop". In the File menu press "Import", then "Examples", and add "Web app on
@@ -2715,7 +2733,7 @@ icons (J76), in that cloud's frames inside each other (J77, J79): an AWS Cloud, 
 Availability Zones and subnets; a project, a region, a VPC network, a subnet and, for GKE, a
 cluster with namespaces. Each has a flow (J13) of what happens along its connections.
 Into an empty workspace the example comes as one change, all of it on the screen as in J21;
-undo takes it out and the catalogue is offered again. Into a workspace that has something, the
+undo takes it out and the empty workspace is offered again. Into a workspace that has something, the
 example comes onto the view that is open, in the same workspace, as one change: its cards to
 the right of what is there, which stays as it was, all of it on the screen; its other views
 come along (its flow, the diagrams inside its boxes; opened inside a box, its boxes are that
@@ -3164,6 +3182,11 @@ deleted the next is ADR-004. After the reload all is as it was. "Export" saves
 date, the boxes it is about, then its sections). Locked, and in the viewer, the panel and the
 badges show and open everything, but nothing changes: no "New decision", no "Edit", no status,
 no linking, no "Delete".
+
+Also: "Record decision" in the card's "More actions" of "API", and in the bar over the selected
+card zoomed far out ("Web Shop" of the example), opens the form of a new decision about that box.
+"Decisions" in the header, beside History and Comments, opens all decisions (pressed) and closes
+them again; on a narrow screen it is in the header's "More" menu.
 
 ## J102 A UML class diagram exported
 
@@ -4197,3 +4220,18 @@ hint waits until its form has closed and a few quiet seconds have passed (2 s): 
 "Add" the count still says one; then "2 hints". The description clears Shop's hint at once;
 taken out, the hint comes back after the same wait. A line's hint waits while its form is open,
 and the moment after. A hint already shown stays where it is.
+
+## J129 The top bar names its buttons
+
+Test: `apps/web/e2e/j129-top-bar.spec.ts`
+
+1. Open the app, add a box and press "More" in the top bar. Press "Lock" there, then again.
+2. On a screen 1440 px wide look at "Arrange"; then at 820 px wide (a tablet in portrait) look at
+   the workspace's name and press "More", then "Decisions".
+
+Expected: "More" holds what is used less: "Lock" (ticked while locked), the six themes and,
+without a server, "About this site"; the top bar has no buttons of their own for them. Locked
+from there, the toolbar says so; unlocked from there, it no longer does. 1440 px wide, "Arrange"
+says its name beside its sign. The workspace's name stays readable at any width, shortened
+when long, never only a sign. "Decisions" stands beside History and Comments on a wide screen;
+below 1024 px it is in "More", and opens the decisions from there.

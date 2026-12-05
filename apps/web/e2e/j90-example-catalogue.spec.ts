@@ -27,8 +27,7 @@ async function openCatalogue(page: Page, editor: DiagramEditor) {
 
 test('J90 The catalogue offers whole sets of C4, AWS and Google Cloud; one comes into an empty workspace as one change', async ({ page, editor, consoleErrors }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Browse examples' }).click()
-  const catalogue = page.getByRole('dialog', { name: 'Examples' })
+  const catalogue = await openCatalogue(page, editor)
   for (const [group, examples] of CATALOGUE) {
     await expect(catalogue.getByRole('region', { name: group }).getByRole('heading', { level: 4 })).toHaveText(examples)
   }
@@ -64,7 +63,7 @@ test('J90 The catalogue offers whole sets of C4, AWS and Google Cloud; one comes
   await editor.views.filter({ hasText: 'Structure' }).click()
   await editor.undo()
   await expect(editor.cards).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Browse examples' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open the bookshop example' })).toBeVisible()
   expect(consoleErrors).toEqual([])
 })
 
@@ -113,8 +112,7 @@ test('J90 An example comes onto the open view, beside what is there, as one chan
 
 test('J90 An example goes onto no flow', async ({ page, editor, consoleErrors }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Browse examples' }).click()
-  await page.getByRole('dialog', { name: 'Examples' }).getByRole('button', { name: 'Add Serverless API' }).click()
+  await (await openCatalogue(page, editor)).getByRole('button', { name: 'Add Serverless API' }).click()
   await editor.views.filter({ hasText: 'Place an order' }).click()
   await expect(editor.flowSteps.first()).toBeVisible()
   const catalogue = await openCatalogue(page, editor)

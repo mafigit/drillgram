@@ -48,7 +48,7 @@ test('J9 Zoom, pan and fit the diagram to the screen', async ({ editor, hasTouch
 
 test('J9 Fit keeps the cards clear of the key and of the title', async ({ editor, page }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   const title = page.getByRole('heading', { level: 2 })
   await expect(editor.key).toBeVisible()
@@ -64,7 +64,7 @@ test('J9 Fit keeps the cards clear of the key and of the title', async ({ editor
 
 test('J9 After a reload the whole diagram is in sight, not the corner of it at full size', async ({ editor, page }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   await page.reload()
   await expect(editor.element('Web Shop')).toBeVisible()
@@ -75,7 +75,7 @@ test('J9 After a reload the whole diagram is in sight, not the corner of it at f
 
 test('J9 Fitted far out, names stay readable and lines keep their labels for the selected card', async ({ editor, page, hasTouch }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   // A name at least 12 px of the screen (a hair less for rounding), down to the zoom where 34 px of
   // the diagram, three lines in a card, is the most it takes.
@@ -99,7 +99,7 @@ test('J9 Fitted far out, names stay readable and lines keep their labels for the
 
 test('J9 Far out a card says its whole name and its kind, and keeps saying it when selected', async ({ editor, page, hasTouch }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   const long = 'Customer Relationship Management Integration Platform'
   await editor.addElement('Software System', long)
@@ -150,7 +150,7 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
 test('J9 Far out on a laptop a long word stays whole on its line, and the kind is where the card opens', async ({ editor, page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   await editor.fitToScreen()
   await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)

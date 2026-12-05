@@ -40,7 +40,7 @@ test('J43 Clearing the workspace asks first, then leaves an empty app that stays
   await expect(editor.breadcrumb).not.toContainText('Online Shop')
   await expect(editor.canvas.getByRole('group')).toHaveCount(0)
   await expect(editor.relationships).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Load an example' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open the bookshop example' })).toBeVisible()
   // The change log went with it: there is nothing to undo.
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled()
   await editor.fileButton.click()
@@ -49,7 +49,7 @@ test('J43 Clearing the workspace asks first, then leaves an empty app that stays
 
   // It stays so after a reload, and the app works on: a new card can be added.
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Load an example' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open the bookshop example' })).toBeVisible()
   await editor.addElement('Software System', 'Fresh Start')
   await expect(editor.element('Fresh Start')).toBeVisible()
   expect(consoleErrors).toEqual([])

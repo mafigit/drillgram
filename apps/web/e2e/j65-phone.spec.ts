@@ -7,7 +7,7 @@ import { MODEL_VIEWS } from './pages/editor.ts'
 test.skip(({ viewport, hasTouch }) => !hasTouch || (viewport?.width ?? Infinity) > 500, 'Phone journey runs on the phone project only')
 
 async function loadExample(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Load an example' }).tap()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
   await expect(page.locator('.vue-flow__node[aria-label="Web Shop"]')).toBeVisible()
 }
 
@@ -18,16 +18,21 @@ async function cardsInSight(page: Page, cards: Locator): Promise<number> {
   return boxes.filter((box) => box.x >= 0 && box.y >= 0 && box.right <= screen.width && box.bottom <= screen.height).length
 }
 
+// The key as a browser that never touched it shows it: folded on a phone.
+test.use({ keyOpened: false })
+
 test('J65 Every button of the top bar is on the screen, and the way back can be pressed', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   await loadExample(page)
   // Sharing with others and with an agent too, which the app with a server has now as well.
-  for (const name of ['Search', 'Arrange', 'Undo', 'Redo', 'History', 'File', 'Connect agent', 'Theme', 'Account']) {
+  for (const name of ['Search', 'Arrange', 'Undo', 'Redo', 'History', 'File', 'Connect agent', 'More', 'Account']) {
     const button = page.getByRole('button', { name, exact: true })
     expect(await editor.onScreen(button), name).toBe(true)
     // A button that cannot be pressed yet (Redo) lets a press through.
     if (await button.isEnabled()) expect(await editor.reachable(button), name).toBe(true)
   }
+  // The workspace's name is read on a phone too, shortened, not only a sign (J129).
+  expect((await editor.workspace.getByText('My workspace').boundingBox())?.width ?? 0).toBeGreaterThan(30)
   // Nothing of the page lies beyond its right edge.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
   // The row of the views wraps rather than run off the screen: its buttons can all be pressed.

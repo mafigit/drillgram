@@ -105,7 +105,7 @@ test('J117 A C4 view and free drawing show no UML; a UML notation brings it, and
   expect(await umlOffered(page, editor)).toEqual({ ...ALL, port: false, cardConstraint: false })
 
   // Locked, a new sequence diagram is not offered: it changes the workspace.
-  await editor.lockButton.click()
+  await editor.toggleLock()
   await editor.modelViewsButton.click()
   await expect(editor.modelViewEntry('Dependency matrix')).toBeVisible()
   await expect(editor.modelViewEntry('New sequence diagram')).toHaveCount(0)

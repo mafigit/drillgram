@@ -23,6 +23,15 @@ test('J51 A box has several views, each with its own cards and layout', async ({
   await expect(editor.element('API')).toBeVisible()
   await expect(editor.relationship('Calls')).toBeVisible()
   await expect(editor.boundary).toContainText('Online Shop')
+  // The breadcrumb's last level is where the editor is, whichever of its views is open: in ink
+  // (here a way to the first view, on that one the page itself).
+  const here = editor.breadcrumb.getByText('Online Shop', { exact: true })
+  await expect(here).toHaveAttribute('aria-current', 'location')
+  const ink = await here.evaluate((level) => getComputedStyle(level).color)
+  await editor.views.nth(0).click()
+  await expect(here).toHaveAttribute('aria-current', 'page')
+  expect(await here.evaluate((level) => getComputedStyle(level).color)).toBe(ink)
+  await editor.views.nth(1).click()
 
   // A card added here is a part of the box, but stands on this view only.
   await editor.addElement('Container', 'Queue')
@@ -58,7 +67,7 @@ test('J51 A box has several views, each with its own cards and layout', async ({
   await page.getByRole('textbox', { name: 'View title' }).fill('Checkout flow')
   await page.keyboard.press('Enter')
   await expect(editor.views).toHaveText(['Structure', 'Deployment', 'Checkout flow'])
-  // The button asks first: Keep leaves the view, Delete takes it. A bin, not a "close" ×, large
+  // The button deletes at once, and undo brings the view back. A bin, not a "close" ×, large
   // enough to hit (24 px) and not faded.
   const bin = page.getByRole('button', { name: 'Delete the view Checkout flow' })
   await page.mouse.move(0, 0)
@@ -73,14 +82,9 @@ test('J51 A box has several views, each with its own cards and layout', async ({
     await expect(other).toHaveCSS('opacity', '1')
   }
   await bin.click()
-  const asking = page.getByRole('dialog', { name: 'Delete the view Checkout flow' })
-  await expect(asking).toContainText('Undo brings it back.')
-  await asking.getByRole('button', { name: 'Keep' }).click()
-  await expect(asking).toHaveCount(0)
-  await expect(editor.views).toHaveText(['Structure', 'Deployment', 'Checkout flow'])
-  await page.getByRole('button', { name: 'Delete the view Checkout flow' }).click()
-  await asking.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(editor.views).toHaveText(['Structure', 'Deployment'])
+  await expect(page.getByRole('status').filter({ hasText: 'Deleted the view "Checkout flow"' })).toContainText('Undo brings it back')
   await expect(editor.views.nth(0)).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('button', { name: 'Delete the view Deployment' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Delete the view Structure' })).toHaveCount(0)

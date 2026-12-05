@@ -219,7 +219,7 @@ test('J101 The decisions export as one Markdown document, and locked they show a
   expect(text).toContain('## ADR-002: Use a managed database')
 
   // Locked: everything shows and opens, nothing changes.
-  await editor.lockButton.click()
+  await editor.toggleLock()
   await expect(panel.getByRole('button', { name: 'New decision' })).toHaveCount(0)
   await editor.openDecision('ADR-001')
   await expect(editor.decision).toContainText('Superseded by ADR-002')
@@ -254,5 +254,37 @@ test('J101 The viewer shows the decisions and their badges, read-only', async ({
   await expect(viewer.decision).toContainText('We use PostgreSQL.')
   for (const name of ['Edit', 'Delete']) await expect(viewer.decision.getByRole('button', { name })).toHaveCount(0)
   await expect(viewer.decision.getByRole('combobox')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J101 A decision is recorded from its card, and "Decisions" stands beside History and Comments', async ({ page, editor, consoleErrors }) => {
+  await shop(editor)
+  const panel = editor.decisionsPanel
+  const form = panel.getByRole('form', { name: 'Decision' })
+  // From the card's "More actions": the form opens, about that box.
+  await editor.cardAction('API', 'Record decision')
+  await expect(form).toContainText('About: API')
+  await form.getByRole('textbox', { name: 'Title' }).fill('Use REST')
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(editor.decision.getByRole('heading', { name: 'ADR-001: Use REST' })).toBeVisible()
+  await expect(editor.decisionBadge('API')).toHaveText('1 decision')
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(panel).toHaveCount(0)
+
+  // In the header, with History and Comments (narrow, in "More"): all decisions; again, it closes them.
+  await editor.toggleDecisions()
+  await expect(editor.decisions).toHaveText([/ADR-001.*Use REST/])
+  const header = page.getByRole('button', { name: 'Decisions', exact: true })
+  if (await header.isVisible()) await expect(header).toHaveAttribute('aria-pressed', 'true')
+  await editor.toggleDecisions()
+  await expect(panel).toHaveCount(0)
+
+  // Zoomed far out, from the bar over the selected card.
+  await editor.backTo('Overview')
+  await editor.delete('Online Shop')
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+  await editor.element('Web Shop').click()
+  await editor.selectedCardButton('Record decision').click()
+  await expect(form).toContainText('About: Web Shop')
   expect(consoleErrors).toEqual([])
 })

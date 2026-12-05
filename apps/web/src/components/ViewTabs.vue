@@ -91,13 +91,14 @@ function commitRenaming() {
 <template>
   <div class="flex flex-wrap items-center gap-1" data-tour="views">
     <!-- Nothing here changes its width with the view that is open: every added tab has its own
-         delete button, so going from tab to tab moves no tab and no button. -->
+         delete button, so going from tab to tab moves no tab and no button. It shows on the open
+         tab, a pointed-at one and where nothing hovers; elsewhere it keeps its room unseen. -->
     <div role="tablist" aria-label="Views" class="bg-muted/70 flex items-center gap-0.5 rounded-lg p-0.5">
       <div
         v-for="view in views"
         :key="view.id"
         role="presentation"
-        class="flex h-7 items-center rounded-md transition-colors"
+        class="group/tab flex h-7 items-center rounded-md transition-colors"
         :class="view.id === current ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
       >
         <input
@@ -150,7 +151,8 @@ function commitRenaming() {
             <PopoverTrigger as-child>
               <button
                 type="button"
-                class="hover:bg-muted hover:text-destructive text-muted-foreground mr-0.5 grid size-6 place-items-center rounded"
+                class="hover:bg-muted hover:text-destructive text-muted-foreground mr-0.5 grid size-6 place-items-center rounded transition-opacity focus-visible:opacity-100 group-hover/tab:opacity-100 [@media(hover:none)]:opacity-100"
+                :class="view.id === current || removing === view.id ? 'opacity-100' : 'opacity-0'"
                 :aria-label="`Delete the view ${view.name}`"
                 title="Delete this view"
               >

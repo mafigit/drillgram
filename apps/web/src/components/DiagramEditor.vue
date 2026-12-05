@@ -4702,7 +4702,7 @@ const activityKey = computed(() => {
               <span
                 v-if="heading.type"
                 data-testid="view-type"
-                class="text-muted-foreground pointer-events-none absolute bottom-full left-0 mb-px text-[10px] leading-none font-medium tracking-wide whitespace-nowrap uppercase"
+                class="text-muted-foreground pointer-events-none absolute bottom-full left-0 mb-px text-xs leading-none font-medium tracking-wide whitespace-nowrap uppercase"
               >{{ heading.type }}<span class="sr-only">: </span></span>
               <span data-testid="view-scope">{{ heading.box }}<span v-if="heading.view" class="sr-only">{{ heading.view }}</span></span>
             </h2>
@@ -4727,8 +4727,8 @@ const activityKey = computed(() => {
                   :disabled="locked"
                 >
                   <PencilRulerIcon aria-hidden="true" />
-                  <!-- Taken on from around it (J93): said too, as no choice of this view's own. -->
-                  <span v-if="drawnIn" :class="{ 'opacity-70': !notation }">{{ drawnIn === 'c4' ? 'C4' : 'UML' }}</span>
+                  <!-- Taken on from around it (J93): said too, muted as no choice of this view's own; its own in ink. -->
+                  <span v-if="drawnIn" :class="{ 'text-foreground': notation }">{{ drawnIn === 'c4' ? 'C4' : 'UML' }}</span>
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="start" class="flex w-64 flex-col gap-2">

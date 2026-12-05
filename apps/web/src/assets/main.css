@@ -446,6 +446,9 @@
    words, they are all it has. A long word is never cut mid-letter. The kind stays: its chip on the card's corner, as large as the name, and the top edge in its
    colour (an external system's grey). */
 .is-far .vue-flow__node .object-card:not(.is-note) {
+  /* The name is all it says: it takes the width, a long word on one line where it can. */
+  padding-inline: 4px;
+
   .card-text {
     display: none;
   }
@@ -503,6 +506,34 @@
 
     &:not(.is-shaped) {
       border-top: max(3px, calc(3px / var(--zoom, 1))) solid var(--kind);
+    }
+
+    /* The magnifier would peek out from under the chip: the chip is where it opens, and the dot
+       of "Has parts" sits on the chip's corner. */
+    .card-open {
+      top: 0;
+      left: 0;
+      width: var(--far-name, 22px);
+      height: var(--far-name, 22px);
+      transform: translate(-30%, -30%);
+
+      svg {
+        display: none;
+      }
+
+      /* Out here a finger opens it from the bar over the selected card (DiagramEditor.vue): the
+         room a touch screen adds round the magnifier would reach past the card's corner. */
+      &::after {
+        inset: 0;
+      }
+    }
+
+    .card-open-parts {
+      right: calc(var(--far-name, 22px) / -6);
+      bottom: calc(var(--far-name, 22px) / -6);
+      width: calc(var(--far-name, 22px) / 2.5);
+      height: calc(var(--far-name, 22px) / 2.5);
+      box-shadow: 0 0 0 calc(1.5px / var(--zoom, 1)) var(--card);
     }
   }
 }

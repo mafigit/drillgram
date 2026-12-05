@@ -32,6 +32,7 @@ pnpm --filter @drillgram/web exec playwright install   # browsers, once
 | `bin/docker-build` | `docker build` that says nothing unless it fails; then the whole build log, and a hint when the Docker host's disk is full. The checks build with it. |
 | `pnpm licences` | The licence gate alone: npm packages, the engine's crates and the server's Go modules against `deploy/licences/licences.allow.json` (see `docs/agents/licences.md`). |
 | `deploy/licences/reuse` | `reuse lint` alone: every file against `REUSE.toml`. Needs Docker. |
+| `DRILLGRAM_WRITE_TUTORIAL_CHECKPOINTS=1 pnpm --filter @drillgram/web exec vitest run src/tutorials/__tests__/<course>.spec.ts` | Writes a course's stored checkpoints anew (Tutorial 1/11), after a change to its start, seeds or solutions: the course's integrity test fails while one is stale. Each course's spec says the file it writes (the fixture's: `apps/web/src/tutorials/fixture/checkpoints.json`). |
 | `deploy/xmi-check/check --samples <image>` | The XMI export read by another implementation of UML: Eclipse UML2 5.5.3 with OMG's UMLDI, DI and DC, in a container thrown away; `<image>` is the check's image (`apps/web/e2e/Dockerfile`), which writes every slice's sample. `deploy/xmi-check/check <file.xmi>…` reads given files. Needs Docker and, to build, the network. Not in `bin/ci-check`: run it when the XMI export changes ([uml.md](../docs/agents/uml.md), "An independent reader"). |
 
 Failed e2e runs leave traces, screenshots and videos in `test-results/` and the HTML report in

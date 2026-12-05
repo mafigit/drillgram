@@ -281,9 +281,283 @@
           "id": "Rider",
           "kind": "person",
           "name": "Rider"
+        },
+        {
+          "id": "DeveloperMachine",
+          "kind": "deploymentNode",
+          "name": "Developer Machine",
+          "description": "One developer's computer, with all of the platform on it.",
+          "technology": "Linux or macOS laptop"
+        },
+        {
+          "id": "Docker",
+          "kind": "deploymentNode",
+          "name": "Docker",
+          "parent": "DeveloperMachine",
+          "description": "Runs the services of the compose file.",
+          "technology": "Docker Compose"
+        },
+        {
+          "id": "PhoneEmulator",
+          "kind": "deploymentNode",
+          "name": "Phone Emulator",
+          "parent": "DeveloperMachine",
+          "description": "Runs the Rider App as a phone would.",
+          "technology": "Android emulator"
+        },
+        {
+          "id": "WebBrowser",
+          "kind": "deploymentNode",
+          "name": "Web Browser",
+          "parent": "DeveloperMachine",
+          "description": "Shows the Ops Console from the dev server.",
+          "technology": "Any current browser"
+        },
+        {
+          "id": "ridedb",
+          "kind": "deploymentNode",
+          "name": "ride-db",
+          "parent": "Docker",
+          "description": "The database server of the compose file.",
+          "technology": "postgres:16"
+        },
+        {
+          "id": "broker",
+          "kind": "deploymentNode",
+          "name": "broker",
+          "parent": "Docker",
+          "description": "The MQTT broker of the compose file.",
+          "technology": "eclipse-mosquitto:2"
+        },
+        {
+          "id": "RidePlatform",
+          "kind": "softwareSystem",
+          "name": "Ride Platform",
+          "description": "Lets riders find, unlock, ride and pay for a bike."
+        },
+        {
+          "id": "RideAPI",
+          "kind": "container",
+          "name": "Ride API",
+          "parent": "RidePlatform",
+          "description": "Rents bikes out, prices rides and takes the payments.",
+          "technology": "Go"
+        },
+        {
+          "id": "LockGateway",
+          "kind": "container",
+          "name": "Lock Gateway",
+          "parent": "RidePlatform",
+          "description": "The one way in and out for the locks: passes on commands and their state.",
+          "technology": "Go, MQTT"
+        },
+        {
+          "id": "RideStore",
+          "kind": "container",
+          "name": "Ride Store",
+          "parent": "RidePlatform",
+          "description": "Riders, bikes, stations and trips.",
+          "technology": "PostgreSQL schema",
+          "shape": "cylinder"
+        },
+        {
+          "id": "lockevents",
+          "kind": "container",
+          "name": "lock-events",
+          "parent": "RidePlatform",
+          "description": "Carries unlock requests to the locks and what they answer.",
+          "technology": "MQTT topic",
+          "shape": "queue"
+        },
+        {
+          "id": "RiderApp",
+          "kind": "container",
+          "name": "Rider App",
+          "parent": "RidePlatform",
+          "description": "Mobile app: finds a free bike, unlocks it and shows the ride.",
+          "technology": "Kotlin Multiplatform"
+        },
+        {
+          "id": "OpsConsole",
+          "kind": "container",
+          "name": "Ops Console",
+          "parent": "RidePlatform",
+          "description": "Single-page app for staff: bikes, stations, trips and refunds.",
+          "technology": "Vue"
+        },
+        {
+          "id": "PaymentSandbox",
+          "kind": "deploymentNode",
+          "name": "Payment Sandbox",
+          "description": "Takes made-up card payments; no money moves.",
+          "technology": "The Payment Provider's test service"
+        },
+        {
+          "id": "PaymentProvider",
+          "kind": "softwareSystem",
+          "name": "Payment Provider",
+          "description": "Takes card and wallet payments, as a service Bike Share rents.",
+          "external": true
+        },
+        {
+          "id": "LockSimulator",
+          "kind": "infrastructureNode",
+          "name": "Lock Simulator",
+          "parent": "Docker",
+          "description": "Answers unlock requests as a hundred made-up locks would.",
+          "technology": "Go"
+        },
+        {
+          "id": "RidersPhone",
+          "kind": "deploymentNode",
+          "name": "Rider's Phone",
+          "description": "The phone of each rider, with the app from the store.",
+          "technology": "iOS or Android"
+        },
+        {
+          "id": "CloudRegion",
+          "kind": "deploymentNode",
+          "name": "Cloud Region",
+          "description": "Where Bike Share runs its servers.",
+          "technology": "Public cloud, one region"
+        },
+        {
+          "id": "Bike",
+          "kind": "deploymentNode",
+          "name": "Bike",
+          "description": "Each bike of the fleet, with its lock on a mobile network.",
+          "technology": "E-bike with a smart lock",
+          "instances": "1500"
+        },
+        {
+          "id": "PaymentNetwork",
+          "kind": "deploymentNode",
+          "name": "Payment Network",
+          "description": "Where live payments are taken.",
+          "technology": "The Payment Provider's data centres"
+        },
+        {
+          "id": "DNS",
+          "kind": "infrastructureNode",
+          "name": "DNS",
+          "parent": "CloudRegion",
+          "description": "Answers for the platform's domain names.",
+          "technology": "Managed DNS"
+        },
+        {
+          "id": "LoadBalancer",
+          "kind": "infrastructureNode",
+          "name": "Load Balancer",
+          "parent": "CloudRegion",
+          "description": "Spreads the requests of the apps over the pods.",
+          "technology": "Managed load balancer"
+        },
+        {
+          "id": "CDN",
+          "kind": "deploymentNode",
+          "name": "CDN",
+          "parent": "CloudRegion",
+          "description": "Serves the files of the Ops Console from near its users.",
+          "technology": "Content delivery network"
+        },
+        {
+          "id": "KubernetesCluster",
+          "kind": "deploymentNode",
+          "name": "Kubernetes Cluster",
+          "parent": "CloudRegion",
+          "description": "Runs the services of the platform in pods.",
+          "technology": "Managed Kubernetes"
+        },
+        {
+          "id": "ManagedPostgreSQL",
+          "kind": "deploymentNode",
+          "name": "Managed PostgreSQL",
+          "parent": "CloudRegion",
+          "description": "The database server, with a standby in a second zone.",
+          "technology": "PostgreSQL 16"
+        },
+        {
+          "id": "ManagedMQTTBroker",
+          "kind": "deploymentNode",
+          "name": "Managed MQTT Broker",
+          "parent": "CloudRegion",
+          "description": "The broker the locks and the gateway connect to.",
+          "technology": "MQTT 5"
+        },
+        {
+          "id": "ObjectStorage",
+          "kind": "deploymentNode",
+          "name": "Object Storage",
+          "parent": "CloudRegion",
+          "description": "Keeps files for years at a low price.",
+          "technology": "Object storage"
+        },
+        {
+          "id": "RideAPIPod",
+          "kind": "deploymentNode",
+          "name": "Ride API Pod",
+          "parent": "KubernetesCluster",
+          "description": "One copy of the Ride API; more at rush hour.",
+          "technology": "Kubernetes pod",
+          "instances": "2..6"
+        },
+        {
+          "id": "LockGatewayPod",
+          "kind": "deploymentNode",
+          "name": "Lock Gateway Pod",
+          "parent": "KubernetesCluster",
+          "description": "One copy of the Lock Gateway.",
+          "technology": "Kubernetes pod",
+          "instances": "2"
+        },
+        {
+          "id": "TripArchive",
+          "kind": "container",
+          "name": "Trip Archive",
+          "parent": "RidePlatform",
+          "description": "Keeps every finished trip for reports, one file a day.",
+          "technology": "Object storage bucket, Parquet",
+          "shape": "bucket"
+        },
+        {
+          "id": "SmartLock",
+          "kind": "container",
+          "name": "Smart Lock",
+          "parent": "RidePlatform",
+          "description": "The firmware in the lock of each bike: opens on command and says when it is shut.",
+          "technology": "Embedded C"
         }
       ],
-      "connections": []
+      "connections": [
+        {
+          "id": "c1",
+          "from": "LockSimulator",
+          "to": "broker",
+          "label": "Answers unlock requests through",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c2",
+          "from": "DNS",
+          "to": "LoadBalancer",
+          "label": "Points the API's name at"
+        },
+        {
+          "id": "c3",
+          "from": "LoadBalancer",
+          "to": "KubernetesCluster",
+          "label": "Forwards the requests of the apps to",
+          "technology": "HTTPS"
+        },
+        {
+          "id": "c4",
+          "from": "RideAPI",
+          "to": "PaymentProvider",
+          "label": "Charges riders through",
+          "technology": "HTTPS over a private link",
+          "line": "dashed"
+        }
+      ]
     },
     "views": [
       {
@@ -292,10 +566,1352 @@
           "Rider": {
             "x": 720,
             "y": 40
+          },
+          "RidePlatform": {
+            "x": 720,
+            "y": 640
+          },
+          "PaymentProvider": {
+            "x": 380,
+            "y": 1300
           }
         },
         "connections": [],
         "notation": "c4"
+      },
+      {
+        "id": "view-1",
+        "name": "Development",
+        "positions": {
+          "DeveloperMachine": {
+            "x": 40,
+            "y": 40
+          },
+          "PaymentSandbox": {
+            "x": 720,
+            "y": 40
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-DeveloperMachine",
+        "scope": "DeveloperMachine",
+        "positions": {
+          "Docker": {
+            "x": 40,
+            "y": 40
+          },
+          "PhoneEmulator": {
+            "x": 720,
+            "y": 40
+          },
+          "WebBrowser": {
+            "x": 720,
+            "y": 340
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-Docker",
+        "scope": "Docker",
+        "positions": {
+          "ridedb": {
+            "x": 40,
+            "y": 340
+          },
+          "broker": {
+            "x": 720,
+            "y": 340
+          },
+          "RideAPI": {
+            "x": 40,
+            "y": 40
+          },
+          "LockGateway": {
+            "x": 720,
+            "y": 40
+          },
+          "LockSimulator": {
+            "x": 720,
+            "y": 640
+          }
+        },
+        "connections": [
+          "c1"
+        ],
+        "deployed": [
+          "RideAPI",
+          "LockGateway"
+        ]
+      },
+      {
+        "id": "inside-RidePlatform",
+        "scope": "RidePlatform",
+        "positions": {
+          "RideAPI": {
+            "x": 380,
+            "y": 340
+          },
+          "LockGateway": {
+            "x": 1060,
+            "y": 340
+          },
+          "RideStore": {
+            "x": 380,
+            "y": 640
+          },
+          "lockevents": {
+            "x": 720,
+            "y": 640
+          },
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          },
+          "OpsConsole": {
+            "x": 720,
+            "y": 40
+          },
+          "TripArchive": {
+            "x": 40,
+            "y": 640
+          },
+          "SmartLock": {
+            "x": 1060,
+            "y": 940
+          },
+          "PaymentProvider": {
+            "x": 40,
+            "y": -212
+          }
+        },
+        "connections": [
+          "c4"
+        ]
+      },
+      {
+        "id": "inside-ridedb",
+        "scope": "ridedb",
+        "positions": {
+          "RideStore": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideStore"
+        ]
+      },
+      {
+        "id": "inside-broker",
+        "scope": "broker",
+        "positions": {
+          "lockevents": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "lockevents"
+        ]
+      },
+      {
+        "id": "inside-PhoneEmulator",
+        "scope": "PhoneEmulator",
+        "positions": {
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RiderApp"
+        ]
+      },
+      {
+        "id": "inside-WebBrowser",
+        "scope": "WebBrowser",
+        "positions": {
+          "OpsConsole": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "OpsConsole"
+        ]
+      },
+      {
+        "id": "inside-PaymentSandbox",
+        "scope": "PaymentSandbox",
+        "positions": {
+          "PaymentProvider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "PaymentProvider"
+        ]
+      },
+      {
+        "id": "view-2",
+        "name": "Live",
+        "positions": {
+          "RidersPhone": {
+            "x": 40,
+            "y": 40
+          },
+          "CloudRegion": {
+            "x": 720,
+            "y": 40
+          },
+          "Bike": {
+            "x": 40,
+            "y": 340
+          },
+          "PaymentNetwork": {
+            "x": 720,
+            "y": 340
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-CloudRegion",
+        "scope": "CloudRegion",
+        "positions": {
+          "DNS": {
+            "x": 40,
+            "y": 40
+          },
+          "LoadBalancer": {
+            "x": 720,
+            "y": 40
+          },
+          "CDN": {
+            "x": 1400,
+            "y": 640
+          },
+          "KubernetesCluster": {
+            "x": 720,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 1240
+          },
+          "ManagedMQTTBroker": {
+            "x": 720,
+            "y": 1240
+          },
+          "ObjectStorage": {
+            "x": 1400,
+            "y": 1240
+          }
+        },
+        "connections": [
+          "c2",
+          "c3"
+        ]
+      },
+      {
+        "id": "inside-KubernetesCluster",
+        "scope": "KubernetesCluster",
+        "positions": {
+          "RideAPIPod": {
+            "x": 40,
+            "y": 40
+          },
+          "LockGatewayPod": {
+            "x": 720,
+            "y": 40
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-RidersPhone",
+        "scope": "RidersPhone",
+        "positions": {
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RiderApp"
+        ]
+      },
+      {
+        "id": "inside-CDN",
+        "scope": "CDN",
+        "positions": {
+          "OpsConsole": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "OpsConsole"
+        ]
+      },
+      {
+        "id": "inside-RideAPIPod",
+        "scope": "RideAPIPod",
+        "positions": {
+          "RideAPI": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideAPI"
+        ]
+      },
+      {
+        "id": "inside-LockGatewayPod",
+        "scope": "LockGatewayPod",
+        "positions": {
+          "LockGateway": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "LockGateway"
+        ]
+      },
+      {
+        "id": "inside-ManagedPostgreSQL",
+        "scope": "ManagedPostgreSQL",
+        "positions": {
+          "RideStore": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideStore"
+        ]
+      },
+      {
+        "id": "inside-ManagedMQTTBroker",
+        "scope": "ManagedMQTTBroker",
+        "positions": {
+          "lockevents": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "lockevents"
+        ]
+      },
+      {
+        "id": "inside-ObjectStorage",
+        "scope": "ObjectStorage",
+        "positions": {
+          "TripArchive": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "TripArchive"
+        ]
+      },
+      {
+        "id": "inside-Bike",
+        "scope": "Bike",
+        "positions": {
+          "SmartLock": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "SmartLock"
+        ]
+      },
+      {
+        "id": "inside-PaymentNetwork",
+        "scope": "PaymentNetwork",
+        "positions": {
+          "PaymentProvider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "PaymentProvider"
+        ]
+      }
+    ],
+    "lastDecision": 1,
+    "decisions": [
+      {
+        "number": 1,
+        "title": "Use a lock simulator in development",
+        "status": "accepted",
+        "date": "2026-03-02",
+        "context": "Developers have no bikes at their desks. Real locks would cost a lock and a mobile contract per desk, need coverage and answer slowly, and test rides on them could end up among the live records.",
+        "decision": "A small program in the compose file answers unlock requests as many locks would.",
+        "consequences": "Every developer can try a whole ride at once. Faults that only real locks show are found in the test fleet.",
+        "boxes": [
+          "LockSimulator"
+        ]
+      }
+    ],
+    "key": {
+      "meanings": {
+        "line:dashed": "Over a private link, not the open internet"
+      }
+    }
+  },
+  {
+    "model": {
+      "objects": [
+        {
+          "id": "Rider",
+          "kind": "person",
+          "name": "Rider",
+          "description": "Rents a bike with the app, rides it across town and leaves it at any station.",
+          "external": true
+        },
+        {
+          "id": "DeveloperMachine",
+          "kind": "deploymentNode",
+          "name": "Developer Machine",
+          "description": "One developer's computer, with all of the platform on it.",
+          "technology": "Linux or macOS laptop"
+        },
+        {
+          "id": "Docker",
+          "kind": "deploymentNode",
+          "name": "Docker",
+          "parent": "DeveloperMachine",
+          "description": "Runs the services of the compose file.",
+          "technology": "Docker Compose"
+        },
+        {
+          "id": "PhoneEmulator",
+          "kind": "deploymentNode",
+          "name": "Phone Emulator",
+          "parent": "DeveloperMachine",
+          "description": "Runs the Rider App as a phone would.",
+          "technology": "Android emulator"
+        },
+        {
+          "id": "WebBrowser",
+          "kind": "deploymentNode",
+          "name": "Web Browser",
+          "parent": "DeveloperMachine",
+          "description": "Shows the Ops Console from the dev server.",
+          "technology": "Any current browser"
+        },
+        {
+          "id": "ridedb",
+          "kind": "deploymentNode",
+          "name": "ride-db",
+          "parent": "Docker",
+          "description": "The database server of the compose file.",
+          "technology": "postgres:16"
+        },
+        {
+          "id": "broker",
+          "kind": "deploymentNode",
+          "name": "broker",
+          "parent": "Docker",
+          "description": "The MQTT broker of the compose file.",
+          "technology": "eclipse-mosquitto:2"
+        },
+        {
+          "id": "RidePlatform",
+          "kind": "softwareSystem",
+          "name": "Ride Platform",
+          "description": "Lets riders find, unlock, ride and pay for a bike."
+        },
+        {
+          "id": "RideAPI",
+          "kind": "container",
+          "name": "Ride API",
+          "parent": "RidePlatform",
+          "description": "Rents bikes out, prices rides and takes the payments.",
+          "technology": "Go"
+        },
+        {
+          "id": "LockGateway",
+          "kind": "container",
+          "name": "Lock Gateway",
+          "parent": "RidePlatform",
+          "description": "The one way in and out for the locks: passes on commands and their state.",
+          "technology": "Go, MQTT"
+        },
+        {
+          "id": "RideStore",
+          "kind": "container",
+          "name": "Ride Store",
+          "parent": "RidePlatform",
+          "description": "Riders, bikes, stations and trips.",
+          "technology": "PostgreSQL schema",
+          "shape": "cylinder"
+        },
+        {
+          "id": "lockevents",
+          "kind": "container",
+          "name": "lock-events",
+          "parent": "RidePlatform",
+          "description": "Carries unlock requests to the locks and what they answer.",
+          "technology": "MQTT topic",
+          "shape": "queue"
+        },
+        {
+          "id": "RiderApp",
+          "kind": "container",
+          "name": "Rider App",
+          "parent": "RidePlatform",
+          "description": "Mobile app: finds a free bike, unlocks it and shows the ride.",
+          "technology": "Kotlin Multiplatform"
+        },
+        {
+          "id": "OpsConsole",
+          "kind": "container",
+          "name": "Ops Console",
+          "parent": "RidePlatform",
+          "description": "Single-page app for staff: bikes, stations, trips and refunds.",
+          "technology": "Vue"
+        },
+        {
+          "id": "PaymentSandbox",
+          "kind": "deploymentNode",
+          "name": "Payment Sandbox",
+          "description": "Takes made-up card payments; no money moves.",
+          "technology": "The Payment Provider's test service"
+        },
+        {
+          "id": "PaymentProvider",
+          "kind": "softwareSystem",
+          "name": "Payment Provider",
+          "description": "Takes card and wallet payments, as a service Bike Share rents.",
+          "external": true
+        },
+        {
+          "id": "LockSimulator",
+          "kind": "infrastructureNode",
+          "name": "Lock Simulator",
+          "parent": "Docker",
+          "description": "Answers unlock requests as a hundred made-up locks would.",
+          "technology": "Go"
+        },
+        {
+          "id": "RidersPhone",
+          "kind": "deploymentNode",
+          "name": "Rider's Phone",
+          "description": "The phone of each rider, with the app from the store.",
+          "technology": "iOS or Android"
+        },
+        {
+          "id": "CloudRegion",
+          "kind": "deploymentNode",
+          "name": "Cloud Region",
+          "description": "Where Bike Share runs its servers.",
+          "technology": "Public cloud, one region"
+        },
+        {
+          "id": "Bike",
+          "kind": "deploymentNode",
+          "name": "Bike",
+          "description": "Each bike of the fleet, with its lock on a mobile network.",
+          "technology": "E-bike with a smart lock",
+          "instances": "1500"
+        },
+        {
+          "id": "PaymentNetwork",
+          "kind": "deploymentNode",
+          "name": "Payment Network",
+          "description": "Where live payments are taken.",
+          "technology": "The Payment Provider's data centres"
+        },
+        {
+          "id": "DNS",
+          "kind": "infrastructureNode",
+          "name": "DNS",
+          "parent": "CloudRegion",
+          "description": "Answers for the platform's domain names.",
+          "technology": "Managed DNS"
+        },
+        {
+          "id": "LoadBalancer",
+          "kind": "infrastructureNode",
+          "name": "Load Balancer",
+          "parent": "CloudRegion",
+          "description": "Spreads the requests of the apps over the pods.",
+          "technology": "Managed load balancer"
+        },
+        {
+          "id": "CDN",
+          "kind": "deploymentNode",
+          "name": "CDN",
+          "parent": "CloudRegion",
+          "description": "Serves the files of the Ops Console from near its users.",
+          "technology": "Content delivery network"
+        },
+        {
+          "id": "KubernetesCluster",
+          "kind": "deploymentNode",
+          "name": "Kubernetes Cluster",
+          "parent": "CloudRegion",
+          "description": "Runs the services of the platform in pods.",
+          "technology": "Managed Kubernetes"
+        },
+        {
+          "id": "ManagedPostgreSQL",
+          "kind": "deploymentNode",
+          "name": "Managed PostgreSQL",
+          "parent": "CloudRegion",
+          "description": "The database server, with a standby in a second zone.",
+          "technology": "PostgreSQL 16"
+        },
+        {
+          "id": "ManagedMQTTBroker",
+          "kind": "deploymentNode",
+          "name": "Managed MQTT Broker",
+          "parent": "CloudRegion",
+          "description": "The broker the locks and the gateway connect to.",
+          "technology": "MQTT 5"
+        },
+        {
+          "id": "ObjectStorage",
+          "kind": "deploymentNode",
+          "name": "Object Storage",
+          "parent": "CloudRegion",
+          "description": "Keeps files for years at a low price.",
+          "technology": "Object storage"
+        },
+        {
+          "id": "RideAPIPod",
+          "kind": "deploymentNode",
+          "name": "Ride API Pod",
+          "parent": "KubernetesCluster",
+          "description": "One copy of the Ride API; more at rush hour.",
+          "technology": "Kubernetes pod",
+          "instances": "2..6"
+        },
+        {
+          "id": "LockGatewayPod",
+          "kind": "deploymentNode",
+          "name": "Lock Gateway Pod",
+          "parent": "KubernetesCluster",
+          "description": "One copy of the Lock Gateway.",
+          "technology": "Kubernetes pod",
+          "instances": "2"
+        },
+        {
+          "id": "TripArchive",
+          "kind": "container",
+          "name": "Trip Archive",
+          "parent": "RidePlatform",
+          "description": "Keeps every finished trip for reports, one file a day.",
+          "technology": "Object storage bucket, Parquet",
+          "shape": "bucket"
+        },
+        {
+          "id": "SmartLock",
+          "kind": "container",
+          "name": "Smart Lock",
+          "parent": "RidePlatform",
+          "description": "The firmware in the lock of each bike: opens on command and says when it is shut.",
+          "technology": "Embedded C"
+        },
+        {
+          "id": "FinanceClerk",
+          "kind": "person",
+          "name": "Finance Clerk",
+          "description": "Books the takings of each day and pays the vendors."
+        },
+        {
+          "id": "Finance",
+          "kind": "softwareSystem",
+          "name": "Finance",
+          "description": "A bought accounting package: books takings, refunds and vendor bills."
+        },
+        {
+          "id": "SupportDesk",
+          "kind": "softwareSystem",
+          "name": "Support Desk",
+          "description": "Keeps every rider question until it is answered."
+        },
+        {
+          "id": "FleetManagement",
+          "kind": "softwareSystem",
+          "name": "Fleet Management",
+          "description": "Plans repairs and the moving of bikes between stations."
+        },
+        {
+          "id": "BikeTelemetry",
+          "kind": "softwareSystem",
+          "name": "Bike Telemetry",
+          "description": "Collects the battery level and position each bike reports."
+        },
+        {
+          "id": "SupportAgent",
+          "kind": "person",
+          "name": "Support Agent",
+          "description": "Helps riders on the phone and gives refunds."
+        },
+        {
+          "id": "FleetTechnician",
+          "kind": "person",
+          "name": "Fleet Technician",
+          "description": "Repairs bikes and moves them between stations."
+        },
+        {
+          "id": "JourneyPlanner",
+          "kind": "softwareSystem",
+          "name": "Journey Planner",
+          "description": "The city's trip planner: shows free bikes beside buses and trains.",
+          "external": true
+        },
+        {
+          "id": "MapService",
+          "kind": "softwareSystem",
+          "name": "Map Service",
+          "description": "Serves street maps and cycling routes.",
+          "external": true
+        },
+        {
+          "id": "PushSMSService",
+          "kind": "softwareSystem",
+          "name": "Push & SMS Service",
+          "description": "Delivers push messages and text messages to phones.",
+          "external": true
+        }
+      ],
+      "connections": [
+        {
+          "id": "c1",
+          "from": "LockSimulator",
+          "to": "broker",
+          "label": "Answers unlock requests through",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c2",
+          "from": "DNS",
+          "to": "LoadBalancer",
+          "label": "Points the API's name at"
+        },
+        {
+          "id": "c3",
+          "from": "LoadBalancer",
+          "to": "KubernetesCluster",
+          "label": "Forwards the requests of the apps to",
+          "technology": "HTTPS"
+        },
+        {
+          "id": "c4",
+          "from": "RideAPI",
+          "to": "PaymentProvider",
+          "label": "Charges riders through",
+          "technology": "HTTPS over a private link",
+          "line": "dashed"
+        },
+        {
+          "id": "c5",
+          "from": "SupportAgent",
+          "to": "SupportDesk",
+          "label": "Answers riders in"
+        },
+        {
+          "id": "c6",
+          "from": "SupportDesk",
+          "to": "RidePlatform",
+          "label": "Looks up the trips of a rider in"
+        },
+        {
+          "id": "c7",
+          "from": "FleetTechnician",
+          "to": "FleetManagement",
+          "label": "Plans repairs and moves with"
+        },
+        {
+          "id": "c8",
+          "from": "FleetManagement",
+          "to": "BikeTelemetry",
+          "label": "Reads battery and position of each bike from"
+        },
+        {
+          "id": "c9",
+          "from": "RidePlatform",
+          "to": "Finance",
+          "label": "Sends the takings of each day to"
+        },
+        {
+          "id": "c10",
+          "from": "FinanceClerk",
+          "to": "Finance",
+          "label": "Books takings and refunds in"
+        },
+        {
+          "id": "c11",
+          "from": "SupportDesk",
+          "to": "RideAPI",
+          "label": "Looks up the trips of a rider in",
+          "technology": "HTTPS/JSON"
+        },
+        {
+          "id": "c12",
+          "from": "RideAPI",
+          "to": "Finance",
+          "label": "Sends the takings of each day to",
+          "technology": "SFTP, CSV"
+        },
+        {
+          "id": "c13",
+          "from": "Rider",
+          "to": "SupportAgent",
+          "label": "Calls for help",
+          "technology": "Phone"
+        }
+      ]
+    },
+    "views": [
+      {
+        "id": "landscape",
+        "positions": {
+          "Rider": {
+            "x": 720,
+            "y": 40
+          },
+          "RidePlatform": {
+            "x": 720,
+            "y": 640
+          },
+          "PaymentProvider": {
+            "x": 380,
+            "y": 1300
+          },
+          "FinanceClerk": {
+            "x": 1400,
+            "y": 340
+          },
+          "Finance": {
+            "x": 1400,
+            "y": 640
+          },
+          "SupportDesk": {
+            "x": 1060,
+            "y": 940
+          },
+          "FleetManagement": {
+            "x": 40,
+            "y": 640
+          },
+          "BikeTelemetry": {
+            "x": 40,
+            "y": 940
+          },
+          "SupportAgent": {
+            "x": 1060,
+            "y": 340
+          },
+          "FleetTechnician": {
+            "x": 40,
+            "y": 340
+          },
+          "JourneyPlanner": {
+            "x": 40,
+            "y": 40
+          },
+          "MapService": {
+            "x": 720,
+            "y": 1300
+          },
+          "PushSMSService": {
+            "x": 1060,
+            "y": 1300
+          }
+        },
+        "connections": [
+          "c5",
+          "c6",
+          "c7",
+          "c8",
+          "c9",
+          "c10",
+          "c13"
+        ],
+        "notation": "c4",
+        "groups": [
+          {
+            "id": "g1",
+            "name": "Bike Share",
+            "type": "Organisation",
+            "members": [
+              "FleetTechnician",
+              "SupportAgent",
+              "FinanceClerk",
+              "FleetManagement",
+              "RidePlatform",
+              "Finance",
+              "BikeTelemetry",
+              "SupportDesk"
+            ]
+          },
+          {
+            "id": "g2",
+            "name": "City",
+            "type": "Organisation",
+            "members": [
+              "JourneyPlanner"
+            ]
+          },
+          {
+            "id": "g3",
+            "name": "Vendors",
+            "type": "Organisations",
+            "members": [
+              "PaymentProvider",
+              "MapService",
+              "PushSMSService"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "view-1",
+        "name": "Development",
+        "positions": {
+          "DeveloperMachine": {
+            "x": 40,
+            "y": 40
+          },
+          "PaymentSandbox": {
+            "x": 720,
+            "y": 40
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-DeveloperMachine",
+        "scope": "DeveloperMachine",
+        "positions": {
+          "Docker": {
+            "x": 40,
+            "y": 40
+          },
+          "PhoneEmulator": {
+            "x": 720,
+            "y": 40
+          },
+          "WebBrowser": {
+            "x": 720,
+            "y": 340
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-Docker",
+        "scope": "Docker",
+        "positions": {
+          "ridedb": {
+            "x": 40,
+            "y": 340
+          },
+          "broker": {
+            "x": 720,
+            "y": 340
+          },
+          "RideAPI": {
+            "x": 40,
+            "y": 40
+          },
+          "LockGateway": {
+            "x": 720,
+            "y": 40
+          },
+          "LockSimulator": {
+            "x": 720,
+            "y": 640
+          }
+        },
+        "connections": [
+          "c1"
+        ],
+        "deployed": [
+          "RideAPI",
+          "LockGateway"
+        ]
+      },
+      {
+        "id": "inside-RidePlatform",
+        "scope": "RidePlatform",
+        "positions": {
+          "RideAPI": {
+            "x": 380,
+            "y": 340
+          },
+          "LockGateway": {
+            "x": 1060,
+            "y": 340
+          },
+          "RideStore": {
+            "x": 380,
+            "y": 640
+          },
+          "lockevents": {
+            "x": 720,
+            "y": 640
+          },
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          },
+          "OpsConsole": {
+            "x": 720,
+            "y": 40
+          },
+          "TripArchive": {
+            "x": 40,
+            "y": 640
+          },
+          "SmartLock": {
+            "x": 1060,
+            "y": 940
+          },
+          "PaymentProvider": {
+            "x": 40,
+            "y": -212
+          },
+          "SupportDesk": {
+            "x": 360,
+            "y": -212
+          },
+          "Finance": {
+            "x": 40,
+            "y": 1160
+          }
+        },
+        "connections": [
+          "c4",
+          "c11",
+          "c12"
+        ],
+        "around": [
+          "SupportDesk",
+          "Finance"
+        ]
+      },
+      {
+        "id": "inside-ridedb",
+        "scope": "ridedb",
+        "positions": {
+          "RideStore": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideStore"
+        ]
+      },
+      {
+        "id": "inside-broker",
+        "scope": "broker",
+        "positions": {
+          "lockevents": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "lockevents"
+        ]
+      },
+      {
+        "id": "inside-PhoneEmulator",
+        "scope": "PhoneEmulator",
+        "positions": {
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RiderApp"
+        ]
+      },
+      {
+        "id": "inside-WebBrowser",
+        "scope": "WebBrowser",
+        "positions": {
+          "OpsConsole": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "OpsConsole"
+        ]
+      },
+      {
+        "id": "inside-PaymentSandbox",
+        "scope": "PaymentSandbox",
+        "positions": {
+          "PaymentProvider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "PaymentProvider"
+        ]
+      },
+      {
+        "id": "view-2",
+        "name": "Live",
+        "positions": {
+          "RidersPhone": {
+            "x": 40,
+            "y": 40
+          },
+          "CloudRegion": {
+            "x": 720,
+            "y": 40
+          },
+          "Bike": {
+            "x": 40,
+            "y": 340
+          },
+          "PaymentNetwork": {
+            "x": 720,
+            "y": 340
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-CloudRegion",
+        "scope": "CloudRegion",
+        "positions": {
+          "DNS": {
+            "x": 40,
+            "y": 40
+          },
+          "LoadBalancer": {
+            "x": 720,
+            "y": 40
+          },
+          "CDN": {
+            "x": 1400,
+            "y": 640
+          },
+          "KubernetesCluster": {
+            "x": 720,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 1240
+          },
+          "ManagedMQTTBroker": {
+            "x": 720,
+            "y": 1240
+          },
+          "ObjectStorage": {
+            "x": 1400,
+            "y": 1240
+          }
+        },
+        "connections": [
+          "c2",
+          "c3"
+        ]
+      },
+      {
+        "id": "inside-KubernetesCluster",
+        "scope": "KubernetesCluster",
+        "positions": {
+          "RideAPIPod": {
+            "x": 40,
+            "y": 40
+          },
+          "LockGatewayPod": {
+            "x": 720,
+            "y": 40
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-RidersPhone",
+        "scope": "RidersPhone",
+        "positions": {
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RiderApp"
+        ]
+      },
+      {
+        "id": "inside-CDN",
+        "scope": "CDN",
+        "positions": {
+          "OpsConsole": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "OpsConsole"
+        ]
+      },
+      {
+        "id": "inside-RideAPIPod",
+        "scope": "RideAPIPod",
+        "positions": {
+          "RideAPI": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideAPI"
+        ]
+      },
+      {
+        "id": "inside-LockGatewayPod",
+        "scope": "LockGatewayPod",
+        "positions": {
+          "LockGateway": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "LockGateway"
+        ]
+      },
+      {
+        "id": "inside-ManagedPostgreSQL",
+        "scope": "ManagedPostgreSQL",
+        "positions": {
+          "RideStore": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideStore"
+        ]
+      },
+      {
+        "id": "inside-ManagedMQTTBroker",
+        "scope": "ManagedMQTTBroker",
+        "positions": {
+          "lockevents": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "lockevents"
+        ]
+      },
+      {
+        "id": "inside-ObjectStorage",
+        "scope": "ObjectStorage",
+        "positions": {
+          "TripArchive": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "TripArchive"
+        ]
+      },
+      {
+        "id": "inside-Bike",
+        "scope": "Bike",
+        "positions": {
+          "SmartLock": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "SmartLock"
+        ]
+      },
+      {
+        "id": "inside-PaymentNetwork",
+        "scope": "PaymentNetwork",
+        "positions": {
+          "PaymentProvider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "PaymentProvider"
+        ]
+      }
+    ],
+    "key": {
+      "meanings": {
+        "line:dashed": "Over a private link, not the open internet"
+      }
+    },
+    "lastDecision": 1,
+    "decisions": [
+      {
+        "number": 1,
+        "title": "Use a lock simulator in development",
+        "status": "accepted",
+        "date": "2026-03-02",
+        "context": "Developers have no bikes at their desks. Real locks would cost a lock and a mobile contract per desk, need coverage and answer slowly, and test rides on them could end up among the live records.",
+        "decision": "A small program in the compose file answers unlock requests as many locks would.",
+        "consequences": "Every developer can try a whole ride at once. Faults that only real locks show are found in the test fleet.",
+        "boxes": [
+          "LockSimulator"
+        ]
       }
     ]
   },
@@ -305,10 +1921,494 @@
         {
           "id": "Rider",
           "kind": "person",
-          "name": "Rider"
+          "name": "Rider",
+          "description": "Rents a bike with the app, rides it across town and leaves it at any station.",
+          "external": true
+        },
+        {
+          "id": "DeveloperMachine",
+          "kind": "deploymentNode",
+          "name": "Developer Machine",
+          "description": "One developer's computer, with all of the platform on it.",
+          "technology": "Linux or macOS laptop"
+        },
+        {
+          "id": "Docker",
+          "kind": "deploymentNode",
+          "name": "Docker",
+          "parent": "DeveloperMachine",
+          "description": "Runs the services of the compose file.",
+          "technology": "Docker Compose"
+        },
+        {
+          "id": "PhoneEmulator",
+          "kind": "deploymentNode",
+          "name": "Phone Emulator",
+          "parent": "DeveloperMachine",
+          "description": "Runs the Rider App as a phone would.",
+          "technology": "Android emulator"
+        },
+        {
+          "id": "WebBrowser",
+          "kind": "deploymentNode",
+          "name": "Web Browser",
+          "parent": "DeveloperMachine",
+          "description": "Shows the Ops Console from the dev server.",
+          "technology": "Any current browser"
+        },
+        {
+          "id": "ridedb",
+          "kind": "deploymentNode",
+          "name": "ride-db",
+          "parent": "Docker",
+          "description": "The database server of the compose file.",
+          "technology": "postgres:16"
+        },
+        {
+          "id": "broker",
+          "kind": "deploymentNode",
+          "name": "broker",
+          "parent": "Docker",
+          "description": "The MQTT broker of the compose file.",
+          "technology": "eclipse-mosquitto:2"
+        },
+        {
+          "id": "RidePlatform",
+          "kind": "softwareSystem",
+          "name": "Ride Platform",
+          "description": "Lets riders find, unlock, ride and pay for a bike."
+        },
+        {
+          "id": "RideAPI",
+          "kind": "container",
+          "name": "Ride API",
+          "parent": "RidePlatform",
+          "description": "Rents bikes out, prices rides and takes the payments.",
+          "technology": "Go",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "LockGateway",
+          "kind": "container",
+          "name": "Lock Gateway",
+          "parent": "RidePlatform",
+          "description": "The one way in and out for the locks: passes on commands and their state.",
+          "technology": "Go, MQTT",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "RideStore",
+          "kind": "container",
+          "name": "Ride Store",
+          "parent": "RidePlatform",
+          "description": "Riders, bikes, stations and trips.",
+          "technology": "PostgreSQL schema",
+          "shape": "cylinder",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "lockevents",
+          "kind": "container",
+          "name": "lock-events",
+          "parent": "RidePlatform",
+          "description": "Carries unlock requests to the locks and what they answer.",
+          "technology": "MQTT topic",
+          "shape": "queue",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "RiderApp",
+          "kind": "container",
+          "name": "Rider App",
+          "parent": "RidePlatform",
+          "description": "Mobile app: finds a free bike, unlocks it and shows the ride.",
+          "technology": "Kotlin Multiplatform",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "OpsConsole",
+          "kind": "container",
+          "name": "Ops Console",
+          "parent": "RidePlatform",
+          "description": "Single-page app for staff: bikes, stations, trips and refunds.",
+          "technology": "Vue",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "PaymentSandbox",
+          "kind": "deploymentNode",
+          "name": "Payment Sandbox",
+          "description": "Takes made-up card payments; no money moves.",
+          "technology": "The Payment Provider's test service"
+        },
+        {
+          "id": "PaymentProvider",
+          "kind": "softwareSystem",
+          "name": "Payment Provider",
+          "description": "Takes card and wallet payments, as a service Bike Share rents.",
+          "external": true
+        },
+        {
+          "id": "LockSimulator",
+          "kind": "infrastructureNode",
+          "name": "Lock Simulator",
+          "parent": "Docker",
+          "description": "Answers unlock requests as a hundred made-up locks would.",
+          "technology": "Go"
+        },
+        {
+          "id": "RidersPhone",
+          "kind": "deploymentNode",
+          "name": "Rider's Phone",
+          "description": "The phone of each rider, with the app from the store.",
+          "technology": "iOS or Android"
+        },
+        {
+          "id": "CloudRegion",
+          "kind": "deploymentNode",
+          "name": "Cloud Region",
+          "description": "Where Bike Share runs its servers.",
+          "technology": "Public cloud, one region"
+        },
+        {
+          "id": "Bike",
+          "kind": "deploymentNode",
+          "name": "Bike",
+          "description": "Each bike of the fleet, with its lock on a mobile network.",
+          "technology": "E-bike with a smart lock",
+          "instances": "1500"
+        },
+        {
+          "id": "PaymentNetwork",
+          "kind": "deploymentNode",
+          "name": "Payment Network",
+          "description": "Where live payments are taken.",
+          "technology": "The Payment Provider's data centres"
+        },
+        {
+          "id": "DNS",
+          "kind": "infrastructureNode",
+          "name": "DNS",
+          "parent": "CloudRegion",
+          "description": "Answers for the platform's domain names.",
+          "technology": "Managed DNS"
+        },
+        {
+          "id": "LoadBalancer",
+          "kind": "infrastructureNode",
+          "name": "Load Balancer",
+          "parent": "CloudRegion",
+          "description": "Spreads the requests of the apps over the pods.",
+          "technology": "Managed load balancer"
+        },
+        {
+          "id": "CDN",
+          "kind": "deploymentNode",
+          "name": "CDN",
+          "parent": "CloudRegion",
+          "description": "Serves the files of the Ops Console from near its users.",
+          "technology": "Content delivery network"
+        },
+        {
+          "id": "KubernetesCluster",
+          "kind": "deploymentNode",
+          "name": "Kubernetes Cluster",
+          "parent": "CloudRegion",
+          "description": "Runs the services of the platform in pods.",
+          "technology": "Managed Kubernetes"
+        },
+        {
+          "id": "ManagedPostgreSQL",
+          "kind": "deploymentNode",
+          "name": "Managed PostgreSQL",
+          "parent": "CloudRegion",
+          "description": "The database server, with a standby in a second zone.",
+          "technology": "PostgreSQL 16"
+        },
+        {
+          "id": "ManagedMQTTBroker",
+          "kind": "deploymentNode",
+          "name": "Managed MQTT Broker",
+          "parent": "CloudRegion",
+          "description": "The broker the locks and the gateway connect to.",
+          "technology": "MQTT 5"
+        },
+        {
+          "id": "ObjectStorage",
+          "kind": "deploymentNode",
+          "name": "Object Storage",
+          "parent": "CloudRegion",
+          "description": "Keeps files for years at a low price.",
+          "technology": "Object storage"
+        },
+        {
+          "id": "RideAPIPod",
+          "kind": "deploymentNode",
+          "name": "Ride API Pod",
+          "parent": "KubernetesCluster",
+          "description": "One copy of the Ride API; more at rush hour.",
+          "technology": "Kubernetes pod",
+          "instances": "2..6"
+        },
+        {
+          "id": "LockGatewayPod",
+          "kind": "deploymentNode",
+          "name": "Lock Gateway Pod",
+          "parent": "KubernetesCluster",
+          "description": "One copy of the Lock Gateway.",
+          "technology": "Kubernetes pod",
+          "instances": "2"
+        },
+        {
+          "id": "TripArchive",
+          "kind": "container",
+          "name": "Trip Archive",
+          "parent": "RidePlatform",
+          "description": "Keeps every finished trip for reports, one file a day.",
+          "technology": "Object storage bucket, Parquet",
+          "shape": "bucket",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "SmartLock",
+          "kind": "container",
+          "name": "Smart Lock",
+          "parent": "RidePlatform",
+          "tags": [
+            "t1"
+          ],
+          "description": "The firmware in the lock of each bike: opens on command and says when it is shut.",
+          "technology": "Embedded C",
+          "shape": "device"
+        },
+        {
+          "id": "FinanceClerk",
+          "kind": "person",
+          "name": "Finance Clerk",
+          "description": "Books the takings of each day and pays the vendors."
+        },
+        {
+          "id": "Finance",
+          "kind": "softwareSystem",
+          "name": "Finance",
+          "description": "A bought accounting package: books takings, refunds and vendor bills."
+        },
+        {
+          "id": "SupportDesk",
+          "kind": "softwareSystem",
+          "name": "Support Desk",
+          "description": "Keeps every rider question until it is answered."
+        },
+        {
+          "id": "FleetManagement",
+          "kind": "softwareSystem",
+          "name": "Fleet Management",
+          "description": "Plans repairs and the moving of bikes between stations."
+        },
+        {
+          "id": "BikeTelemetry",
+          "kind": "softwareSystem",
+          "name": "Bike Telemetry",
+          "description": "Collects the battery level and position each bike reports."
+        },
+        {
+          "id": "SupportAgent",
+          "kind": "person",
+          "name": "Support Agent",
+          "description": "Helps riders on the phone and gives refunds."
+        },
+        {
+          "id": "FleetTechnician",
+          "kind": "person",
+          "name": "Fleet Technician",
+          "description": "Repairs bikes and moves them between stations."
+        },
+        {
+          "id": "JourneyPlanner",
+          "kind": "softwareSystem",
+          "name": "Journey Planner",
+          "description": "The city's trip planner: shows free bikes beside buses and trains.",
+          "external": true
+        },
+        {
+          "id": "MapService",
+          "kind": "softwareSystem",
+          "name": "Map Service",
+          "description": "Serves street maps and cycling routes.",
+          "external": true
+        },
+        {
+          "id": "PushSMSService",
+          "kind": "softwareSystem",
+          "name": "Push & SMS Service",
+          "description": "Delivers push messages and text messages to phones.",
+          "external": true
+        },
+        {
+          "id": "TelemetryAPI",
+          "kind": "container",
+          "name": "Telemetry API",
+          "description": "Keeps the latest readings of each bike and answers for them.",
+          "technology": "Go",
+          "parent": "BikeTelemetry",
+          "tags": [
+            "t2"
+          ]
+        },
+        {
+          "id": "TelemetryStore",
+          "kind": "container",
+          "name": "Telemetry Store",
+          "description": "Readings of battery and position, kept for 90 days.",
+          "technology": "PostgreSQL schema",
+          "shape": "cylinder",
+          "parent": "BikeTelemetry",
+          "tags": [
+            "t2"
+          ]
+        },
+        {
+          "id": "biketelemetry",
+          "kind": "container",
+          "name": "bike-telemetry",
+          "parent": "BikeTelemetry",
+          "description": "Carries the readings every bike sends each minute.",
+          "technology": "MQTT topic",
+          "shape": "queue",
+          "tags": [
+            "t2"
+          ]
         }
       ],
-      "connections": []
+      "connections": [
+        {
+          "id": "c1",
+          "from": "LockSimulator",
+          "to": "broker",
+          "label": "Answers unlock requests through",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c2",
+          "from": "DNS",
+          "to": "LoadBalancer",
+          "label": "Points the API's name at"
+        },
+        {
+          "id": "c3",
+          "from": "LoadBalancer",
+          "to": "KubernetesCluster",
+          "label": "Forwards the requests of the apps to",
+          "technology": "HTTPS"
+        },
+        {
+          "id": "c4",
+          "from": "RideAPI",
+          "to": "PaymentProvider",
+          "label": "Charges riders through",
+          "technology": "HTTPS over a private link",
+          "line": "dashed"
+        },
+        {
+          "id": "c5",
+          "from": "SupportAgent",
+          "to": "SupportDesk",
+          "label": "Answers riders in"
+        },
+        {
+          "id": "c6",
+          "from": "SupportDesk",
+          "to": "RidePlatform",
+          "label": "Looks up the trips of a rider in"
+        },
+        {
+          "id": "c7",
+          "from": "FleetTechnician",
+          "to": "FleetManagement",
+          "label": "Plans repairs and moves with"
+        },
+        {
+          "id": "c8",
+          "from": "FleetManagement",
+          "to": "BikeTelemetry",
+          "label": "Reads battery and position of each bike from"
+        },
+        {
+          "id": "c9",
+          "from": "RidePlatform",
+          "to": "Finance",
+          "label": "Sends the takings of each day to"
+        },
+        {
+          "id": "c10",
+          "from": "FinanceClerk",
+          "to": "Finance",
+          "label": "Books takings and refunds in"
+        },
+        {
+          "id": "c11",
+          "from": "SupportDesk",
+          "to": "RideAPI",
+          "label": "Looks up the trips of a rider in",
+          "technology": "HTTPS/JSON"
+        },
+        {
+          "id": "c12",
+          "from": "RideAPI",
+          "to": "Finance",
+          "label": "Sends the takings of each day to",
+          "technology": "SFTP, CSV"
+        },
+        {
+          "id": "c13",
+          "from": "Rider",
+          "to": "SupportAgent",
+          "label": "Calls for help",
+          "technology": "Phone"
+        },
+        {
+          "id": "c17",
+          "from": "TelemetryAPI",
+          "to": "TelemetryStore",
+          "label": "Keeps readings in",
+          "technology": "SQL"
+        },
+        {
+          "id": "c15",
+          "from": "SmartLock",
+          "to": "biketelemetry",
+          "label": "Publishes battery and position to",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c16",
+          "from": "TelemetryAPI",
+          "to": "biketelemetry",
+          "label": "Subscribes to readings on",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c18",
+          "from": "RideAPI",
+          "to": "biketelemetry",
+          "label": "Subscribes to low battery alerts on",
+          "technology": "MQTT"
+        }
+      ]
     },
     "views": [
       {
@@ -317,10 +2417,582 @@
           "Rider": {
             "x": 720,
             "y": 40
+          },
+          "RidePlatform": {
+            "x": 720,
+            "y": 640
+          },
+          "PaymentProvider": {
+            "x": 380,
+            "y": 1300
+          },
+          "FinanceClerk": {
+            "x": 1400,
+            "y": 340
+          },
+          "Finance": {
+            "x": 1400,
+            "y": 640
+          },
+          "SupportDesk": {
+            "x": 1060,
+            "y": 940
+          },
+          "FleetManagement": {
+            "x": 40,
+            "y": 640
+          },
+          "BikeTelemetry": {
+            "x": 40,
+            "y": 940
+          },
+          "SupportAgent": {
+            "x": 1060,
+            "y": 340
+          },
+          "FleetTechnician": {
+            "x": 40,
+            "y": 340
+          },
+          "JourneyPlanner": {
+            "x": 40,
+            "y": 40
+          },
+          "MapService": {
+            "x": 720,
+            "y": 1300
+          },
+          "PushSMSService": {
+            "x": 1060,
+            "y": 1300
+          }
+        },
+        "connections": [
+          "c5",
+          "c6",
+          "c7",
+          "c8",
+          "c9",
+          "c10",
+          "c13"
+        ],
+        "notation": "c4",
+        "groups": [
+          {
+            "id": "g1",
+            "name": "Bike Share",
+            "type": "Organisation",
+            "members": [
+              "FleetTechnician",
+              "SupportAgent",
+              "FinanceClerk",
+              "FleetManagement",
+              "RidePlatform",
+              "Finance",
+              "BikeTelemetry",
+              "SupportDesk"
+            ]
+          },
+          {
+            "id": "g2",
+            "name": "City",
+            "type": "Organisation",
+            "members": [
+              "JourneyPlanner"
+            ]
+          },
+          {
+            "id": "g3",
+            "name": "Vendors",
+            "type": "Organisations",
+            "members": [
+              "PaymentProvider",
+              "MapService",
+              "PushSMSService"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "view-1",
+        "name": "Development",
+        "positions": {
+          "DeveloperMachine": {
+            "x": 40,
+            "y": 40
+          },
+          "PaymentSandbox": {
+            "x": 720,
+            "y": 40
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-DeveloperMachine",
+        "scope": "DeveloperMachine",
+        "positions": {
+          "Docker": {
+            "x": 40,
+            "y": 40
+          },
+          "PhoneEmulator": {
+            "x": 720,
+            "y": 40
+          },
+          "WebBrowser": {
+            "x": 720,
+            "y": 340
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-Docker",
+        "scope": "Docker",
+        "positions": {
+          "ridedb": {
+            "x": 40,
+            "y": 340
+          },
+          "broker": {
+            "x": 720,
+            "y": 340
+          },
+          "RideAPI": {
+            "x": 40,
+            "y": 40
+          },
+          "LockGateway": {
+            "x": 720,
+            "y": 40
+          },
+          "LockSimulator": {
+            "x": 720,
+            "y": 640
+          }
+        },
+        "connections": [
+          "c1"
+        ],
+        "deployed": [
+          "RideAPI",
+          "LockGateway"
+        ]
+      },
+      {
+        "id": "inside-RidePlatform",
+        "scope": "RidePlatform",
+        "positions": {
+          "RideAPI": {
+            "x": 380,
+            "y": 340
+          },
+          "LockGateway": {
+            "x": 1060,
+            "y": 340
+          },
+          "RideStore": {
+            "x": 380,
+            "y": 640
+          },
+          "lockevents": {
+            "x": 720,
+            "y": 640
+          },
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          },
+          "OpsConsole": {
+            "x": 720,
+            "y": 40
+          },
+          "TripArchive": {
+            "x": 40,
+            "y": 640
+          },
+          "SmartLock": {
+            "x": 1060,
+            "y": 940
+          },
+          "PaymentProvider": {
+            "x": 40,
+            "y": -212
+          },
+          "SupportDesk": {
+            "x": 360,
+            "y": -212
+          },
+          "Finance": {
+            "x": 40,
+            "y": 1160
+          },
+          "BikeTelemetry": {
+            "x": 360,
+            "y": 1160
+          }
+        },
+        "connections": [
+          "c4",
+          "c11",
+          "c12"
+        ],
+        "around": [
+          "SupportDesk",
+          "Finance",
+          "BikeTelemetry"
+        ],
+        "leftOff": [
+          "TelemetryAPI"
+        ]
+      },
+      {
+        "id": "inside-ridedb",
+        "scope": "ridedb",
+        "positions": {
+          "RideStore": {
+            "x": 40,
+            "y": 40
           }
         },
         "connections": [],
-        "notation": "c4"
+        "deployed": [
+          "RideStore"
+        ]
+      },
+      {
+        "id": "inside-broker",
+        "scope": "broker",
+        "positions": {
+          "lockevents": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "lockevents"
+        ]
+      },
+      {
+        "id": "inside-PhoneEmulator",
+        "scope": "PhoneEmulator",
+        "positions": {
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RiderApp"
+        ]
+      },
+      {
+        "id": "inside-WebBrowser",
+        "scope": "WebBrowser",
+        "positions": {
+          "OpsConsole": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "OpsConsole"
+        ]
+      },
+      {
+        "id": "inside-PaymentSandbox",
+        "scope": "PaymentSandbox",
+        "positions": {
+          "PaymentProvider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "PaymentProvider"
+        ]
+      },
+      {
+        "id": "view-2",
+        "name": "Live",
+        "positions": {
+          "RidersPhone": {
+            "x": 40,
+            "y": 40
+          },
+          "CloudRegion": {
+            "x": 720,
+            "y": 40
+          },
+          "Bike": {
+            "x": 40,
+            "y": 340
+          },
+          "PaymentNetwork": {
+            "x": 720,
+            "y": 340
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-CloudRegion",
+        "scope": "CloudRegion",
+        "positions": {
+          "DNS": {
+            "x": 40,
+            "y": 40
+          },
+          "LoadBalancer": {
+            "x": 720,
+            "y": 40
+          },
+          "CDN": {
+            "x": 1400,
+            "y": 640
+          },
+          "KubernetesCluster": {
+            "x": 720,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 1240
+          },
+          "ManagedMQTTBroker": {
+            "x": 720,
+            "y": 1240
+          },
+          "ObjectStorage": {
+            "x": 1400,
+            "y": 1240
+          }
+        },
+        "connections": [
+          "c2",
+          "c3"
+        ]
+      },
+      {
+        "id": "inside-KubernetesCluster",
+        "scope": "KubernetesCluster",
+        "positions": {
+          "RideAPIPod": {
+            "x": 40,
+            "y": 40
+          },
+          "LockGatewayPod": {
+            "x": 720,
+            "y": 40
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-RidersPhone",
+        "scope": "RidersPhone",
+        "positions": {
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RiderApp"
+        ]
+      },
+      {
+        "id": "inside-CDN",
+        "scope": "CDN",
+        "positions": {
+          "OpsConsole": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "OpsConsole"
+        ]
+      },
+      {
+        "id": "inside-RideAPIPod",
+        "scope": "RideAPIPod",
+        "positions": {
+          "RideAPI": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideAPI"
+        ]
+      },
+      {
+        "id": "inside-LockGatewayPod",
+        "scope": "LockGatewayPod",
+        "positions": {
+          "LockGateway": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "LockGateway"
+        ]
+      },
+      {
+        "id": "inside-ManagedPostgreSQL",
+        "scope": "ManagedPostgreSQL",
+        "positions": {
+          "RideStore": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideStore"
+        ]
+      },
+      {
+        "id": "inside-ManagedMQTTBroker",
+        "scope": "ManagedMQTTBroker",
+        "positions": {
+          "lockevents": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "lockevents"
+        ]
+      },
+      {
+        "id": "inside-ObjectStorage",
+        "scope": "ObjectStorage",
+        "positions": {
+          "TripArchive": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "TripArchive"
+        ]
+      },
+      {
+        "id": "inside-Bike",
+        "scope": "Bike",
+        "positions": {
+          "SmartLock": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "SmartLock"
+        ]
+      },
+      {
+        "id": "inside-PaymentNetwork",
+        "scope": "PaymentNetwork",
+        "positions": {
+          "PaymentProvider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "PaymentProvider"
+        ]
+      },
+      {
+        "id": "inside-BikeTelemetry",
+        "scope": "BikeTelemetry",
+        "positions": {
+          "TelemetryAPI": {
+            "x": 40,
+            "y": 40
+          },
+          "FleetManagement": {
+            "x": 40,
+            "y": -212
+          },
+          "TelemetryStore": {
+            "x": 360,
+            "y": 40
+          },
+          "biketelemetry": {
+            "x": 680,
+            "y": 40
+          },
+          "SmartLock": {
+            "x": 40,
+            "y": 260
+          },
+          "RideAPI": {
+            "x": 360,
+            "y": 260
+          }
+        },
+        "connections": [
+          "c17",
+          "c15",
+          "c16",
+          "c18"
+        ],
+        "around": [
+          "FleetManagement"
+        ]
+      }
+    ],
+    "key": {
+      "meanings": {
+        "line:dashed": "Over a private link, not the open internet"
+      }
+    },
+    "lastDecision": 1,
+    "decisions": [
+      {
+        "number": 1,
+        "title": "Use a lock simulator in development",
+        "status": "accepted",
+        "date": "2026-03-02",
+        "context": "Developers have no bikes at their desks. Real locks would cost a lock and a mobile contract per desk, need coverage and answer slowly, and test rides on them could end up among the live records.",
+        "decision": "A small program in the compose file answers unlock requests as many locks would.",
+        "consequences": "Every developer can try a whole ride at once. Faults that only real locks show are found in the test fleet.",
+        "boxes": [
+          "LockSimulator"
+        ]
+      }
+    ],
+    "tags": [
+      {
+        "id": "g1",
+        "name": "Owner",
+        "tags": [
+          {
+            "id": "t1",
+            "name": "Ride team"
+          },
+          {
+            "id": "t2",
+            "name": "IoT team"
+          }
+        ]
       }
     ]
   },
@@ -330,10 +3002,528 @@
         {
           "id": "Rider",
           "kind": "person",
-          "name": "Rider"
+          "name": "Rider",
+          "description": "Rents a bike with the app, rides it across town and leaves it at any station.",
+          "external": true
+        },
+        {
+          "id": "DeveloperMachine",
+          "kind": "deploymentNode",
+          "name": "Developer Machine",
+          "description": "One developer's computer, with all of the platform on it.",
+          "technology": "Linux or macOS laptop"
+        },
+        {
+          "id": "Docker",
+          "kind": "deploymentNode",
+          "name": "Docker",
+          "parent": "DeveloperMachine",
+          "description": "Runs the services of the compose file.",
+          "technology": "Docker Compose"
+        },
+        {
+          "id": "PhoneEmulator",
+          "kind": "deploymentNode",
+          "name": "Phone Emulator",
+          "parent": "DeveloperMachine",
+          "description": "Runs the Rider App as a phone would.",
+          "technology": "Android emulator"
+        },
+        {
+          "id": "WebBrowser",
+          "kind": "deploymentNode",
+          "name": "Web Browser",
+          "parent": "DeveloperMachine",
+          "description": "Shows the Ops Console from the dev server.",
+          "technology": "Any current browser"
+        },
+        {
+          "id": "ridedb",
+          "kind": "deploymentNode",
+          "name": "ride-db",
+          "parent": "Docker",
+          "description": "The database server of the compose file.",
+          "technology": "postgres:16"
+        },
+        {
+          "id": "broker",
+          "kind": "deploymentNode",
+          "name": "broker",
+          "parent": "Docker",
+          "description": "The MQTT broker of the compose file.",
+          "technology": "eclipse-mosquitto:2"
+        },
+        {
+          "id": "RidePlatform",
+          "kind": "softwareSystem",
+          "name": "Ride Platform",
+          "description": "Lets riders find, unlock, ride and pay for a bike."
+        },
+        {
+          "id": "RideAPI",
+          "kind": "container",
+          "name": "Ride API",
+          "parent": "RidePlatform",
+          "description": "Rents bikes out, prices rides and takes the payments.",
+          "technology": "Go",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "LockGateway",
+          "kind": "container",
+          "name": "Lock Gateway",
+          "parent": "RidePlatform",
+          "description": "The one way in and out for the locks: passes on commands and their state.",
+          "technology": "Go, MQTT",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "RideStore",
+          "kind": "container",
+          "name": "Ride Store",
+          "parent": "RidePlatform",
+          "description": "Riders, bikes, stations and trips.",
+          "technology": "PostgreSQL schema",
+          "shape": "cylinder",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "lockevents",
+          "kind": "container",
+          "name": "lock-events",
+          "parent": "RidePlatform",
+          "description": "Carries unlock requests to the locks and what they answer.",
+          "technology": "MQTT topic",
+          "shape": "queue",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "RiderApp",
+          "kind": "container",
+          "name": "Rider App",
+          "parent": "RidePlatform",
+          "tags": [
+            "t1"
+          ],
+          "description": "Mobile app: finds a free bike, unlocks it and shows the ride.",
+          "technology": "Kotlin Multiplatform 2"
+        },
+        {
+          "id": "OpsConsole",
+          "kind": "container",
+          "name": "Ops Console",
+          "parent": "RidePlatform",
+          "tags": [
+            "t1"
+          ],
+          "description": "Single-page app for staff: bikes, stations, trips and refunds.",
+          "technology": "Vue 3"
+        },
+        {
+          "id": "PaymentSandbox",
+          "kind": "deploymentNode",
+          "name": "Payment Sandbox",
+          "description": "Takes made-up card payments; no money moves.",
+          "technology": "The Payment Provider's test service"
+        },
+        {
+          "id": "PaymentProvider",
+          "kind": "softwareSystem",
+          "name": "Payment Provider",
+          "description": "Takes card and wallet payments, as a service Bike Share rents.",
+          "external": true
+        },
+        {
+          "id": "LockSimulator",
+          "kind": "infrastructureNode",
+          "name": "Lock Simulator",
+          "parent": "Docker",
+          "description": "Answers unlock requests as a hundred made-up locks would.",
+          "technology": "Go"
+        },
+        {
+          "id": "RidersPhone",
+          "kind": "deploymentNode",
+          "name": "Rider's Phone",
+          "description": "The phone of each rider, with the app from the store.",
+          "technology": "iOS or Android"
+        },
+        {
+          "id": "CloudRegion",
+          "kind": "deploymentNode",
+          "name": "Cloud Region",
+          "description": "Where Bike Share runs its servers.",
+          "technology": "Public cloud, one region"
+        },
+        {
+          "id": "Bike",
+          "kind": "deploymentNode",
+          "name": "Bike",
+          "description": "Each bike of the fleet, with its lock on a mobile network.",
+          "technology": "E-bike with a smart lock",
+          "instances": "1500"
+        },
+        {
+          "id": "PaymentNetwork",
+          "kind": "deploymentNode",
+          "name": "Payment Network",
+          "description": "Where live payments are taken.",
+          "technology": "The Payment Provider's data centres"
+        },
+        {
+          "id": "DNS",
+          "kind": "infrastructureNode",
+          "name": "DNS",
+          "parent": "CloudRegion",
+          "description": "Answers for the platform's domain names.",
+          "technology": "Managed DNS"
+        },
+        {
+          "id": "LoadBalancer",
+          "kind": "infrastructureNode",
+          "name": "Load Balancer",
+          "parent": "CloudRegion",
+          "description": "Spreads the requests of the apps over the pods.",
+          "technology": "Managed load balancer"
+        },
+        {
+          "id": "CDN",
+          "kind": "deploymentNode",
+          "name": "CDN",
+          "parent": "CloudRegion",
+          "description": "Serves the files of the Ops Console from near its users.",
+          "technology": "Content delivery network"
+        },
+        {
+          "id": "KubernetesCluster",
+          "kind": "deploymentNode",
+          "name": "Kubernetes Cluster",
+          "parent": "CloudRegion",
+          "description": "Runs the services of the platform in pods.",
+          "technology": "Managed Kubernetes"
+        },
+        {
+          "id": "ManagedPostgreSQL",
+          "kind": "deploymentNode",
+          "name": "Managed PostgreSQL",
+          "parent": "CloudRegion",
+          "description": "The database server, with a standby in a second zone.",
+          "technology": "PostgreSQL 16"
+        },
+        {
+          "id": "ManagedMQTTBroker",
+          "kind": "deploymentNode",
+          "name": "Managed MQTT Broker",
+          "parent": "CloudRegion",
+          "description": "The broker the locks and the gateway connect to.",
+          "technology": "MQTT 5"
+        },
+        {
+          "id": "ObjectStorage",
+          "kind": "deploymentNode",
+          "name": "Object Storage",
+          "parent": "CloudRegion",
+          "description": "Keeps files for years at a low price.",
+          "technology": "Object storage"
+        },
+        {
+          "id": "RideAPIPod",
+          "kind": "deploymentNode",
+          "name": "Ride API Pod",
+          "parent": "KubernetesCluster",
+          "description": "One copy of the Ride API; more at rush hour.",
+          "technology": "Kubernetes pod",
+          "instances": "2..6"
+        },
+        {
+          "id": "LockGatewayPod",
+          "kind": "deploymentNode",
+          "name": "Lock Gateway Pod",
+          "parent": "KubernetesCluster",
+          "description": "One copy of the Lock Gateway.",
+          "technology": "Kubernetes pod",
+          "instances": "2"
+        },
+        {
+          "id": "TripArchive",
+          "kind": "container",
+          "name": "Trip Archive",
+          "parent": "RidePlatform",
+          "description": "Keeps every finished trip for reports, one file a day.",
+          "technology": "Object storage bucket, Parquet",
+          "shape": "bucket",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "SmartLock",
+          "kind": "container",
+          "name": "Smart Lock",
+          "parent": "RidePlatform",
+          "tags": [
+            "t1"
+          ],
+          "description": "The firmware in the lock of each bike: opens on command and says when it is shut.",
+          "technology": "Embedded C",
+          "shape": "device"
+        },
+        {
+          "id": "FinanceClerk",
+          "kind": "person",
+          "name": "Finance Clerk",
+          "description": "Books the takings of each day and pays the vendors."
+        },
+        {
+          "id": "Finance",
+          "kind": "softwareSystem",
+          "name": "Finance",
+          "description": "A bought accounting package: books takings, refunds and vendor bills."
+        },
+        {
+          "id": "SupportDesk",
+          "kind": "softwareSystem",
+          "name": "Support Desk",
+          "description": "Keeps every rider question until it is answered."
+        },
+        {
+          "id": "FleetManagement",
+          "kind": "softwareSystem",
+          "name": "Fleet Management",
+          "description": "Plans repairs and the moving of bikes between stations."
+        },
+        {
+          "id": "BikeTelemetry",
+          "kind": "softwareSystem",
+          "name": "Bike Telemetry",
+          "description": "Collects the battery level and position each bike reports."
+        },
+        {
+          "id": "SupportAgent",
+          "kind": "person",
+          "name": "Support Agent",
+          "description": "Helps riders on the phone and gives refunds."
+        },
+        {
+          "id": "FleetTechnician",
+          "kind": "person",
+          "name": "Fleet Technician",
+          "description": "Repairs bikes and moves them between stations."
+        },
+        {
+          "id": "JourneyPlanner",
+          "kind": "softwareSystem",
+          "name": "Journey Planner",
+          "description": "The city's trip planner: shows free bikes beside buses and trains.",
+          "external": true
+        },
+        {
+          "id": "MapService",
+          "kind": "softwareSystem",
+          "name": "Map Service",
+          "description": "Serves street maps and cycling routes.",
+          "external": true
+        },
+        {
+          "id": "PushSMSService",
+          "kind": "softwareSystem",
+          "name": "Push & SMS Service",
+          "description": "Delivers push messages and text messages to phones.",
+          "external": true
+        },
+        {
+          "id": "TelemetryAPI",
+          "kind": "container",
+          "name": "Telemetry API",
+          "description": "Keeps the latest readings of each bike and answers for them.",
+          "technology": "Go",
+          "parent": "BikeTelemetry",
+          "tags": [
+            "t2"
+          ]
+        },
+        {
+          "id": "TelemetryStore",
+          "kind": "container",
+          "name": "Telemetry Store",
+          "description": "Readings of battery and position, kept for 90 days.",
+          "technology": "PostgreSQL schema",
+          "shape": "cylinder",
+          "parent": "BikeTelemetry",
+          "tags": [
+            "t2"
+          ]
+        },
+        {
+          "id": "biketelemetry",
+          "kind": "container",
+          "name": "bike-telemetry",
+          "parent": "BikeTelemetry",
+          "description": "Carries the readings every bike sends each minute.",
+          "technology": "MQTT topic",
+          "shape": "queue",
+          "tags": [
+            "t2"
+          ]
+        },
+        {
+          "id": "Spoke",
+          "kind": "container",
+          "name": "Spoke",
+          "parent": "FleetManagement",
+          "description": "Works out each night which bikes to move between stations, so every station has bikes and free docks in the morning.",
+          "technology": "Go",
+          "tags": [
+            "t3"
+          ]
         }
       ],
-      "connections": []
+      "connections": [
+        {
+          "id": "c1",
+          "from": "LockSimulator",
+          "to": "broker",
+          "label": "Answers unlock requests through",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c2",
+          "from": "DNS",
+          "to": "LoadBalancer",
+          "label": "Points the API's name at"
+        },
+        {
+          "id": "c3",
+          "from": "LoadBalancer",
+          "to": "KubernetesCluster",
+          "label": "Forwards the requests of the apps to",
+          "technology": "HTTPS"
+        },
+        {
+          "id": "c4",
+          "from": "RideAPI",
+          "to": "PaymentProvider",
+          "label": "Charges riders through",
+          "technology": "HTTPS over a private link",
+          "line": "dashed"
+        },
+        {
+          "id": "c5",
+          "from": "SupportAgent",
+          "to": "SupportDesk",
+          "label": "Answers riders in"
+        },
+        {
+          "id": "c6",
+          "from": "SupportDesk",
+          "to": "RidePlatform",
+          "label": "Looks up the trips of a rider in"
+        },
+        {
+          "id": "c7",
+          "from": "FleetTechnician",
+          "to": "FleetManagement",
+          "label": "Plans repairs and moves with"
+        },
+        {
+          "id": "c8",
+          "from": "FleetManagement",
+          "to": "BikeTelemetry",
+          "label": "Reads battery and position of each bike from"
+        },
+        {
+          "id": "c9",
+          "from": "RidePlatform",
+          "to": "Finance",
+          "label": "Sends the takings of each day to"
+        },
+        {
+          "id": "c10",
+          "from": "FinanceClerk",
+          "to": "Finance",
+          "label": "Books takings and refunds in"
+        },
+        {
+          "id": "c11",
+          "from": "SupportDesk",
+          "to": "RideAPI",
+          "label": "Looks up the trips of a rider in",
+          "technology": "HTTPS/JSON"
+        },
+        {
+          "id": "c12",
+          "from": "RideAPI",
+          "to": "Finance",
+          "label": "Sends the takings of each day to",
+          "technology": "SFTP, CSV"
+        },
+        {
+          "id": "c13",
+          "from": "Rider",
+          "to": "SupportAgent",
+          "label": "Calls for help",
+          "technology": "Phone"
+        },
+        {
+          "id": "c17",
+          "from": "TelemetryAPI",
+          "to": "TelemetryStore",
+          "label": "Keeps readings in",
+          "technology": "SQL"
+        },
+        {
+          "id": "c15",
+          "from": "SmartLock",
+          "to": "biketelemetry",
+          "label": "Publishes battery and position to",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c16",
+          "from": "TelemetryAPI",
+          "to": "biketelemetry",
+          "label": "Subscribes to readings on",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c18",
+          "from": "RideAPI",
+          "to": "biketelemetry",
+          "label": "Subscribes to low battery alerts on",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c19",
+          "from": "LockGateway",
+          "to": "SmartLock",
+          "label": "Sends open commands to",
+          "technology": "MQTT over a mobile network",
+          "colour": "orange"
+        },
+        {
+          "id": "c20",
+          "from": "SmartLock",
+          "to": "LockGateway",
+          "label": "Reports that it is shut to",
+          "technology": "MQTT over a mobile network",
+          "colour": "orange"
+        },
+        {
+          "id": "c21",
+          "from": "OpsConsole",
+          "to": "RideAPI",
+          "label": "Reads and changes bikes and trips through",
+          "technology": "HTTPS/JSON"
+        }
+      ]
     },
     "views": [
       {
@@ -342,12 +3532,625 @@
           "Rider": {
             "x": 720,
             "y": 40
+          },
+          "RidePlatform": {
+            "x": 720,
+            "y": 640
+          },
+          "PaymentProvider": {
+            "x": 380,
+            "y": 1300
+          },
+          "FinanceClerk": {
+            "x": 1400,
+            "y": 340
+          },
+          "Finance": {
+            "x": 1400,
+            "y": 640
+          },
+          "SupportDesk": {
+            "x": 1060,
+            "y": 940
+          },
+          "FleetManagement": {
+            "x": 40,
+            "y": 640
+          },
+          "BikeTelemetry": {
+            "x": 40,
+            "y": 940
+          },
+          "SupportAgent": {
+            "x": 1060,
+            "y": 340
+          },
+          "FleetTechnician": {
+            "x": 40,
+            "y": 340
+          },
+          "JourneyPlanner": {
+            "x": 40,
+            "y": 40
+          },
+          "MapService": {
+            "x": 720,
+            "y": 1300
+          },
+          "PushSMSService": {
+            "x": 1060,
+            "y": 1300
+          }
+        },
+        "connections": [
+          "c5",
+          "c6",
+          "c7",
+          "c8",
+          "c9",
+          "c10",
+          "c13"
+        ],
+        "notation": "c4",
+        "groups": [
+          {
+            "id": "g1",
+            "name": "Bike Share",
+            "type": "Organisation",
+            "members": [
+              "FleetTechnician",
+              "SupportAgent",
+              "FinanceClerk",
+              "FleetManagement",
+              "RidePlatform",
+              "Finance",
+              "BikeTelemetry",
+              "SupportDesk"
+            ]
+          },
+          {
+            "id": "g2",
+            "name": "City",
+            "type": "Organisation",
+            "members": [
+              "JourneyPlanner"
+            ]
+          },
+          {
+            "id": "g3",
+            "name": "Vendors",
+            "type": "Organisations",
+            "members": [
+              "PaymentProvider",
+              "MapService",
+              "PushSMSService"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "view-1",
+        "name": "Development",
+        "positions": {
+          "DeveloperMachine": {
+            "x": 40,
+            "y": 40
+          },
+          "PaymentSandbox": {
+            "x": 720,
+            "y": 40
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-DeveloperMachine",
+        "scope": "DeveloperMachine",
+        "positions": {
+          "Docker": {
+            "x": 40,
+            "y": 40
+          },
+          "PhoneEmulator": {
+            "x": 720,
+            "y": 40
+          },
+          "WebBrowser": {
+            "x": 720,
+            "y": 340
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-Docker",
+        "scope": "Docker",
+        "positions": {
+          "ridedb": {
+            "x": 40,
+            "y": 340
+          },
+          "broker": {
+            "x": 720,
+            "y": 340
+          },
+          "RideAPI": {
+            "x": 40,
+            "y": 40
+          },
+          "LockGateway": {
+            "x": 720,
+            "y": 40
+          },
+          "LockSimulator": {
+            "x": 720,
+            "y": 640
+          }
+        },
+        "connections": [
+          "c1"
+        ],
+        "deployed": [
+          "RideAPI",
+          "LockGateway"
+        ]
+      },
+      {
+        "id": "inside-RidePlatform",
+        "scope": "RidePlatform",
+        "positions": {
+          "RideAPI": {
+            "x": 380,
+            "y": 340
+          },
+          "LockGateway": {
+            "x": 1060,
+            "y": 340
+          },
+          "RideStore": {
+            "x": 380,
+            "y": 640
+          },
+          "lockevents": {
+            "x": 720,
+            "y": 640
+          },
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          },
+          "OpsConsole": {
+            "x": 720,
+            "y": 40
+          },
+          "TripArchive": {
+            "x": 40,
+            "y": 640
+          },
+          "SmartLock": {
+            "x": 1060,
+            "y": 940
+          },
+          "PaymentProvider": {
+            "x": 40,
+            "y": -212
+          },
+          "SupportDesk": {
+            "x": 360,
+            "y": -212
+          },
+          "Finance": {
+            "x": 40,
+            "y": 1160
+          },
+          "BikeTelemetry": {
+            "x": 360,
+            "y": 1160
+          }
+        },
+        "connections": [
+          "c4",
+          "c11",
+          "c12",
+          "c19",
+          "c20",
+          "c21"
+        ],
+        "around": [
+          "SupportDesk",
+          "Finance",
+          "BikeTelemetry"
+        ],
+        "leftOff": [
+          "TelemetryAPI"
+        ]
+      },
+      {
+        "id": "inside-ridedb",
+        "scope": "ridedb",
+        "positions": {
+          "RideStore": {
+            "x": 40,
+            "y": 40
           }
         },
         "connections": [],
-        "notation": "c4"
+        "deployed": [
+          "RideStore"
+        ]
+      },
+      {
+        "id": "inside-broker",
+        "scope": "broker",
+        "positions": {
+          "lockevents": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "lockevents"
+        ]
+      },
+      {
+        "id": "inside-PhoneEmulator",
+        "scope": "PhoneEmulator",
+        "positions": {
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RiderApp"
+        ]
+      },
+      {
+        "id": "inside-WebBrowser",
+        "scope": "WebBrowser",
+        "positions": {
+          "OpsConsole": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "OpsConsole"
+        ]
+      },
+      {
+        "id": "inside-PaymentSandbox",
+        "scope": "PaymentSandbox",
+        "positions": {
+          "PaymentProvider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "PaymentProvider"
+        ]
+      },
+      {
+        "id": "view-2",
+        "name": "Live",
+        "positions": {
+          "RidersPhone": {
+            "x": 40,
+            "y": 40
+          },
+          "CloudRegion": {
+            "x": 720,
+            "y": 40
+          },
+          "Bike": {
+            "x": 40,
+            "y": 340
+          },
+          "PaymentNetwork": {
+            "x": 720,
+            "y": 340
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-CloudRegion",
+        "scope": "CloudRegion",
+        "positions": {
+          "DNS": {
+            "x": 40,
+            "y": 40
+          },
+          "LoadBalancer": {
+            "x": 720,
+            "y": 40
+          },
+          "CDN": {
+            "x": 1400,
+            "y": 640
+          },
+          "KubernetesCluster": {
+            "x": 720,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 1240
+          },
+          "ManagedMQTTBroker": {
+            "x": 720,
+            "y": 1240
+          },
+          "ObjectStorage": {
+            "x": 1400,
+            "y": 1240
+          }
+        },
+        "connections": [
+          "c2",
+          "c3"
+        ]
+      },
+      {
+        "id": "inside-KubernetesCluster",
+        "scope": "KubernetesCluster",
+        "positions": {
+          "RideAPIPod": {
+            "x": 40,
+            "y": 40
+          },
+          "LockGatewayPod": {
+            "x": 720,
+            "y": 40
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-RidersPhone",
+        "scope": "RidersPhone",
+        "positions": {
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RiderApp"
+        ]
+      },
+      {
+        "id": "inside-CDN",
+        "scope": "CDN",
+        "positions": {
+          "OpsConsole": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "OpsConsole"
+        ]
+      },
+      {
+        "id": "inside-RideAPIPod",
+        "scope": "RideAPIPod",
+        "positions": {
+          "RideAPI": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideAPI"
+        ]
+      },
+      {
+        "id": "inside-LockGatewayPod",
+        "scope": "LockGatewayPod",
+        "positions": {
+          "LockGateway": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "LockGateway"
+        ]
+      },
+      {
+        "id": "inside-ManagedPostgreSQL",
+        "scope": "ManagedPostgreSQL",
+        "positions": {
+          "RideStore": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideStore"
+        ]
+      },
+      {
+        "id": "inside-ManagedMQTTBroker",
+        "scope": "ManagedMQTTBroker",
+        "positions": {
+          "lockevents": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "lockevents"
+        ]
+      },
+      {
+        "id": "inside-ObjectStorage",
+        "scope": "ObjectStorage",
+        "positions": {
+          "TripArchive": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "TripArchive"
+        ]
+      },
+      {
+        "id": "inside-Bike",
+        "scope": "Bike",
+        "positions": {
+          "SmartLock": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "SmartLock"
+        ]
+      },
+      {
+        "id": "inside-PaymentNetwork",
+        "scope": "PaymentNetwork",
+        "positions": {
+          "PaymentProvider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "PaymentProvider"
+        ]
+      },
+      {
+        "id": "inside-BikeTelemetry",
+        "scope": "BikeTelemetry",
+        "positions": {
+          "TelemetryAPI": {
+            "x": 40,
+            "y": 40
+          },
+          "FleetManagement": {
+            "x": 40,
+            "y": -212
+          },
+          "TelemetryStore": {
+            "x": 360,
+            "y": 40
+          },
+          "biketelemetry": {
+            "x": 680,
+            "y": 40
+          },
+          "SmartLock": {
+            "x": 40,
+            "y": 260
+          },
+          "RideAPI": {
+            "x": 360,
+            "y": 260
+          }
+        },
+        "connections": [
+          "c17",
+          "c15",
+          "c16",
+          "c18"
+        ],
+        "around": [
+          "FleetManagement"
+        ]
+      },
+      {
+        "id": "inside-FleetManagement",
+        "scope": "FleetManagement",
+        "positions": {
+          "FleetTechnician": {
+            "x": 40,
+            "y": -212
+          },
+          "BikeTelemetry": {
+            "x": 40,
+            "y": 260
+          },
+          "Spoke": {
+            "x": 380,
+            "y": 340
+          }
+        },
+        "connections": [],
+        "around": [
+          "FleetTechnician",
+          "BikeTelemetry"
+        ]
       }
-    ]
+    ],
+    "lastDecision": 1,
+    "decisions": [
+      {
+        "number": 1,
+        "title": "Use a lock simulator in development",
+        "status": "accepted",
+        "date": "2026-03-02",
+        "context": "Developers have no bikes at their desks. Real locks would cost a lock and a mobile contract per desk, need coverage and answer slowly, and test rides on them could end up among the live records.",
+        "decision": "A small program in the compose file answers unlock requests as many locks would.",
+        "consequences": "Every developer can try a whole ride at once. Faults that only real locks show are found in the test fleet.",
+        "boxes": [
+          "LockSimulator"
+        ]
+      }
+    ],
+    "tags": [
+      {
+        "id": "g1",
+        "name": "Owner",
+        "tags": [
+          {
+            "id": "t1",
+            "name": "Ride team"
+          },
+          {
+            "id": "t2",
+            "name": "IoT team"
+          },
+          {
+            "id": "t3",
+            "name": "Fleet team"
+          }
+        ]
+      }
+    ],
+    "key": {
+      "meanings": {
+        "line:dashed": "Over a private link, not the open internet",
+        "line-colour:orange": "Over the mobile network",
+        "kind:softwareSystem": "Software that one team builds and runs, or that another company runs for us",
+        "kind:container": "A part of Ride Platform that runs on its own or keeps data",
+        "shape:container:cylinder": "Keeps data: a database schema",
+        "shape:container:queue": "A topic or a queue that carries messages",
+        "shape:container:bucket": "Files in object storage",
+        "shape:container:device": "A piece of hardware with our firmware in it",
+        "external": "Run by another company or organisation, not by Bike Share",
+        "relationship": "One box does something with the other, read along the arrow",
+        "lifted": "The lines of their parts, one level down, shown as one",
+        "to-frame": "A line not yet drawn to a part"
+      }
+    }
   },
   {
     "model": {
@@ -355,10 +4158,528 @@
         {
           "id": "Rider",
           "kind": "person",
-          "name": "Rider"
+          "name": "Rider",
+          "description": "Rents a bike with the app, rides it across town and leaves it at any station.",
+          "external": true
+        },
+        {
+          "id": "DeveloperMachine",
+          "kind": "deploymentNode",
+          "name": "Developer Machine",
+          "description": "One developer's computer, with all of the platform on it.",
+          "technology": "Linux or macOS laptop"
+        },
+        {
+          "id": "Docker",
+          "kind": "deploymentNode",
+          "name": "Docker",
+          "parent": "DeveloperMachine",
+          "description": "Runs the services of the compose file.",
+          "technology": "Docker Compose"
+        },
+        {
+          "id": "PhoneEmulator",
+          "kind": "deploymentNode",
+          "name": "Phone Emulator",
+          "parent": "DeveloperMachine",
+          "description": "Runs the Rider App as a phone would.",
+          "technology": "Android emulator"
+        },
+        {
+          "id": "WebBrowser",
+          "kind": "deploymentNode",
+          "name": "Web Browser",
+          "parent": "DeveloperMachine",
+          "description": "Shows the Ops Console from the dev server.",
+          "technology": "Any current browser"
+        },
+        {
+          "id": "ridedb",
+          "kind": "deploymentNode",
+          "name": "ride-db",
+          "parent": "Docker",
+          "description": "The database server of the compose file.",
+          "technology": "postgres:16"
+        },
+        {
+          "id": "broker",
+          "kind": "deploymentNode",
+          "name": "broker",
+          "parent": "Docker",
+          "description": "The MQTT broker of the compose file.",
+          "technology": "eclipse-mosquitto:2"
+        },
+        {
+          "id": "RidePlatform",
+          "kind": "softwareSystem",
+          "name": "Ride Platform",
+          "description": "Lets riders find, unlock, ride and pay for a bike."
+        },
+        {
+          "id": "RideAPI",
+          "kind": "container",
+          "name": "Ride API",
+          "parent": "RidePlatform",
+          "description": "Rents bikes out, prices rides and takes the payments.",
+          "technology": "Go",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "LockGateway",
+          "kind": "container",
+          "name": "Lock Gateway",
+          "parent": "RidePlatform",
+          "description": "The one way in and out for the locks: passes on commands and their state.",
+          "technology": "Go, MQTT",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "RideStore",
+          "kind": "container",
+          "name": "Ride Store",
+          "parent": "RidePlatform",
+          "description": "Riders, bikes, stations and trips.",
+          "technology": "PostgreSQL schema",
+          "shape": "cylinder",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "lockevents",
+          "kind": "container",
+          "name": "lock-events",
+          "parent": "RidePlatform",
+          "description": "Carries unlock requests to the locks and what they answer.",
+          "technology": "MQTT topic",
+          "shape": "queue",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "RiderApp",
+          "kind": "container",
+          "name": "Rider App",
+          "parent": "RidePlatform",
+          "tags": [
+            "t1"
+          ],
+          "description": "Mobile app: finds a free bike, unlocks it and shows the ride.",
+          "technology": "Kotlin Multiplatform 2"
+        },
+        {
+          "id": "OpsConsole",
+          "kind": "container",
+          "name": "Ops Console",
+          "parent": "RidePlatform",
+          "tags": [
+            "t1"
+          ],
+          "description": "Single-page app for staff: bikes, stations, trips and refunds.",
+          "technology": "Vue 3"
+        },
+        {
+          "id": "PaymentSandbox",
+          "kind": "deploymentNode",
+          "name": "Payment Sandbox",
+          "description": "Takes made-up card payments; no money moves.",
+          "technology": "The Payment Provider's test service"
+        },
+        {
+          "id": "PaymentProvider",
+          "kind": "softwareSystem",
+          "name": "Payment Provider",
+          "description": "Takes card and wallet payments, as a service Bike Share rents.",
+          "external": true
+        },
+        {
+          "id": "LockSimulator",
+          "kind": "infrastructureNode",
+          "name": "Lock Simulator",
+          "parent": "Docker",
+          "description": "Answers unlock requests as a hundred made-up locks would.",
+          "technology": "Go"
+        },
+        {
+          "id": "RidersPhone",
+          "kind": "deploymentNode",
+          "name": "Rider's Phone",
+          "description": "The phone of each rider, with the app from the store.",
+          "technology": "iOS or Android"
+        },
+        {
+          "id": "CloudRegion",
+          "kind": "deploymentNode",
+          "name": "Cloud Region",
+          "description": "Where Bike Share runs its servers.",
+          "technology": "Public cloud, one region"
+        },
+        {
+          "id": "Bike",
+          "kind": "deploymentNode",
+          "name": "Bike",
+          "description": "Each bike of the fleet, with its lock on a mobile network.",
+          "technology": "E-bike with a smart lock",
+          "instances": "1500"
+        },
+        {
+          "id": "PaymentNetwork",
+          "kind": "deploymentNode",
+          "name": "Payment Network",
+          "description": "Where live payments are taken.",
+          "technology": "The Payment Provider's data centres"
+        },
+        {
+          "id": "DNS",
+          "kind": "infrastructureNode",
+          "name": "DNS",
+          "parent": "CloudRegion",
+          "description": "Answers for the platform's domain names.",
+          "technology": "Managed DNS"
+        },
+        {
+          "id": "LoadBalancer",
+          "kind": "infrastructureNode",
+          "name": "Load Balancer",
+          "parent": "CloudRegion",
+          "description": "Spreads the requests of the apps over the pods.",
+          "technology": "Managed load balancer"
+        },
+        {
+          "id": "CDN",
+          "kind": "deploymentNode",
+          "name": "CDN",
+          "parent": "CloudRegion",
+          "description": "Serves the files of the Ops Console from near its users.",
+          "technology": "Content delivery network"
+        },
+        {
+          "id": "KubernetesCluster",
+          "kind": "deploymentNode",
+          "name": "Kubernetes Cluster",
+          "parent": "CloudRegion",
+          "description": "Runs the services of the platform in pods.",
+          "technology": "Managed Kubernetes"
+        },
+        {
+          "id": "ManagedPostgreSQL",
+          "kind": "deploymentNode",
+          "name": "Managed PostgreSQL",
+          "parent": "CloudRegion",
+          "description": "The database server, with a standby in a second zone.",
+          "technology": "PostgreSQL 16"
+        },
+        {
+          "id": "ManagedMQTTBroker",
+          "kind": "deploymentNode",
+          "name": "Managed MQTT Broker",
+          "parent": "CloudRegion",
+          "description": "The broker the locks and the gateway connect to.",
+          "technology": "MQTT 5"
+        },
+        {
+          "id": "ObjectStorage",
+          "kind": "deploymentNode",
+          "name": "Object Storage",
+          "parent": "CloudRegion",
+          "description": "Keeps files for years at a low price.",
+          "technology": "Object storage"
+        },
+        {
+          "id": "RideAPIPod",
+          "kind": "deploymentNode",
+          "name": "Ride API Pod",
+          "parent": "KubernetesCluster",
+          "description": "One copy of the Ride API; more at rush hour.",
+          "technology": "Kubernetes pod",
+          "instances": "2..6"
+        },
+        {
+          "id": "LockGatewayPod",
+          "kind": "deploymentNode",
+          "name": "Lock Gateway Pod",
+          "parent": "KubernetesCluster",
+          "description": "One copy of the Lock Gateway.",
+          "technology": "Kubernetes pod",
+          "instances": "2"
+        },
+        {
+          "id": "TripArchive",
+          "kind": "container",
+          "name": "Trip Archive",
+          "parent": "RidePlatform",
+          "description": "Keeps every finished trip for reports, one file a day.",
+          "technology": "Object storage bucket, Parquet",
+          "shape": "bucket",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "SmartLock",
+          "kind": "container",
+          "name": "Smart Lock",
+          "parent": "RidePlatform",
+          "tags": [
+            "t1"
+          ],
+          "description": "The firmware in the lock of each bike: opens on command and says when it is shut.",
+          "technology": "Embedded C",
+          "shape": "device"
+        },
+        {
+          "id": "FinanceClerk",
+          "kind": "person",
+          "name": "Finance Clerk",
+          "description": "Books the takings of each day and pays the vendors."
+        },
+        {
+          "id": "Finance",
+          "kind": "softwareSystem",
+          "name": "Finance",
+          "description": "A bought accounting package: books takings, refunds and vendor bills."
+        },
+        {
+          "id": "SupportDesk",
+          "kind": "softwareSystem",
+          "name": "Support Desk",
+          "description": "Keeps every rider question until it is answered."
+        },
+        {
+          "id": "FleetManagement",
+          "kind": "softwareSystem",
+          "name": "Fleet Management",
+          "description": "Plans repairs and the moving of bikes between stations."
+        },
+        {
+          "id": "BikeTelemetry",
+          "kind": "softwareSystem",
+          "name": "Bike Telemetry",
+          "description": "Collects the battery level and position each bike reports."
+        },
+        {
+          "id": "SupportAgent",
+          "kind": "person",
+          "name": "Support Agent",
+          "description": "Helps riders on the phone and gives refunds."
+        },
+        {
+          "id": "FleetTechnician",
+          "kind": "person",
+          "name": "Fleet Technician",
+          "description": "Repairs bikes and moves them between stations."
+        },
+        {
+          "id": "JourneyPlanner",
+          "kind": "softwareSystem",
+          "name": "Journey Planner",
+          "description": "The city's trip planner: shows free bikes beside buses and trains.",
+          "external": true
+        },
+        {
+          "id": "MapService",
+          "kind": "softwareSystem",
+          "name": "Map Service",
+          "description": "Serves street maps and cycling routes.",
+          "external": true
+        },
+        {
+          "id": "PushSMSService",
+          "kind": "softwareSystem",
+          "name": "Push & SMS Service",
+          "description": "Delivers push messages and text messages to phones.",
+          "external": true
+        },
+        {
+          "id": "TelemetryAPI",
+          "kind": "container",
+          "name": "Telemetry API",
+          "description": "Keeps the latest readings of each bike and answers for them.",
+          "technology": "Go",
+          "parent": "BikeTelemetry",
+          "tags": [
+            "t2"
+          ]
+        },
+        {
+          "id": "TelemetryStore",
+          "kind": "container",
+          "name": "Telemetry Store",
+          "description": "Readings of battery and position, kept for 90 days.",
+          "technology": "PostgreSQL schema",
+          "shape": "cylinder",
+          "parent": "BikeTelemetry",
+          "tags": [
+            "t2"
+          ]
+        },
+        {
+          "id": "biketelemetry",
+          "kind": "container",
+          "name": "bike-telemetry",
+          "parent": "BikeTelemetry",
+          "description": "Carries the readings every bike sends each minute.",
+          "technology": "MQTT topic",
+          "shape": "queue",
+          "tags": [
+            "t2"
+          ]
+        },
+        {
+          "id": "Spoke",
+          "kind": "container",
+          "name": "Spoke",
+          "parent": "FleetManagement",
+          "description": "Works out each night which bikes to move between stations, so every station has bikes and free docks in the morning.",
+          "technology": "Go",
+          "tags": [
+            "t3"
+          ]
         }
       ],
-      "connections": []
+      "connections": [
+        {
+          "id": "c1",
+          "from": "LockSimulator",
+          "to": "broker",
+          "label": "Answers unlock requests through",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c2",
+          "from": "DNS",
+          "to": "LoadBalancer",
+          "label": "Points the API's name at"
+        },
+        {
+          "id": "c3",
+          "from": "LoadBalancer",
+          "to": "KubernetesCluster",
+          "label": "Forwards the requests of the apps to",
+          "technology": "HTTPS"
+        },
+        {
+          "id": "c4",
+          "from": "RideAPI",
+          "to": "PaymentProvider",
+          "label": "Charges riders through",
+          "technology": "HTTPS over a private link",
+          "line": "dashed"
+        },
+        {
+          "id": "c5",
+          "from": "SupportAgent",
+          "to": "SupportDesk",
+          "label": "Answers riders in"
+        },
+        {
+          "id": "c6",
+          "from": "SupportDesk",
+          "to": "RidePlatform",
+          "label": "Looks up the trips of a rider in"
+        },
+        {
+          "id": "c7",
+          "from": "FleetTechnician",
+          "to": "FleetManagement",
+          "label": "Plans repairs and moves with"
+        },
+        {
+          "id": "c8",
+          "from": "FleetManagement",
+          "to": "BikeTelemetry",
+          "label": "Reads battery and position of each bike from"
+        },
+        {
+          "id": "c9",
+          "from": "RidePlatform",
+          "to": "Finance",
+          "label": "Sends the takings of each day to"
+        },
+        {
+          "id": "c10",
+          "from": "FinanceClerk",
+          "to": "Finance",
+          "label": "Books takings and refunds in"
+        },
+        {
+          "id": "c11",
+          "from": "SupportDesk",
+          "to": "RideAPI",
+          "label": "Looks up the trips of a rider in",
+          "technology": "HTTPS/JSON"
+        },
+        {
+          "id": "c12",
+          "from": "RideAPI",
+          "to": "Finance",
+          "label": "Sends the takings of each day to",
+          "technology": "SFTP, CSV"
+        },
+        {
+          "id": "c13",
+          "from": "Rider",
+          "to": "SupportAgent",
+          "label": "Calls for help",
+          "technology": "Phone"
+        },
+        {
+          "id": "c17",
+          "from": "TelemetryAPI",
+          "to": "TelemetryStore",
+          "label": "Keeps readings in",
+          "technology": "SQL"
+        },
+        {
+          "id": "c15",
+          "from": "SmartLock",
+          "to": "biketelemetry",
+          "label": "Publishes battery and position to",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c16",
+          "from": "TelemetryAPI",
+          "to": "biketelemetry",
+          "label": "Subscribes to readings on",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c18",
+          "from": "RideAPI",
+          "to": "biketelemetry",
+          "label": "Subscribes to low battery alerts on",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c19",
+          "from": "LockGateway",
+          "to": "SmartLock",
+          "label": "Sends open commands to",
+          "technology": "MQTT over a mobile network",
+          "colour": "orange"
+        },
+        {
+          "id": "c20",
+          "from": "SmartLock",
+          "to": "LockGateway",
+          "label": "Reports that it is shut to",
+          "technology": "MQTT over a mobile network",
+          "colour": "orange"
+        },
+        {
+          "id": "c21",
+          "from": "OpsConsole",
+          "to": "RideAPI",
+          "label": "Reads and changes bikes and trips through",
+          "technology": "HTTPS/JSON"
+        }
+      ]
     },
     "views": [
       {
@@ -367,12 +4688,625 @@
           "Rider": {
             "x": 720,
             "y": 40
+          },
+          "RidePlatform": {
+            "x": 720,
+            "y": 640
+          },
+          "PaymentProvider": {
+            "x": 380,
+            "y": 1300
+          },
+          "FinanceClerk": {
+            "x": 1400,
+            "y": 340
+          },
+          "Finance": {
+            "x": 1400,
+            "y": 640
+          },
+          "SupportDesk": {
+            "x": 1060,
+            "y": 940
+          },
+          "FleetManagement": {
+            "x": 40,
+            "y": 640
+          },
+          "BikeTelemetry": {
+            "x": 40,
+            "y": 940
+          },
+          "SupportAgent": {
+            "x": 1060,
+            "y": 340
+          },
+          "FleetTechnician": {
+            "x": 40,
+            "y": 340
+          },
+          "JourneyPlanner": {
+            "x": 40,
+            "y": 40
+          },
+          "MapService": {
+            "x": 720,
+            "y": 1300
+          },
+          "PushSMSService": {
+            "x": 1060,
+            "y": 1300
+          }
+        },
+        "connections": [
+          "c5",
+          "c6",
+          "c7",
+          "c8",
+          "c9",
+          "c10",
+          "c13"
+        ],
+        "notation": "c4",
+        "groups": [
+          {
+            "id": "g1",
+            "name": "Bike Share",
+            "type": "Organisation",
+            "members": [
+              "FleetTechnician",
+              "SupportAgent",
+              "FinanceClerk",
+              "FleetManagement",
+              "RidePlatform",
+              "Finance",
+              "BikeTelemetry",
+              "SupportDesk"
+            ]
+          },
+          {
+            "id": "g2",
+            "name": "City",
+            "type": "Organisation",
+            "members": [
+              "JourneyPlanner"
+            ]
+          },
+          {
+            "id": "g3",
+            "name": "Vendors",
+            "type": "Organisations",
+            "members": [
+              "PaymentProvider",
+              "MapService",
+              "PushSMSService"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "view-1",
+        "name": "Development",
+        "positions": {
+          "DeveloperMachine": {
+            "x": 40,
+            "y": 40
+          },
+          "PaymentSandbox": {
+            "x": 720,
+            "y": 40
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-DeveloperMachine",
+        "scope": "DeveloperMachine",
+        "positions": {
+          "Docker": {
+            "x": 40,
+            "y": 40
+          },
+          "PhoneEmulator": {
+            "x": 720,
+            "y": 40
+          },
+          "WebBrowser": {
+            "x": 720,
+            "y": 340
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-Docker",
+        "scope": "Docker",
+        "positions": {
+          "ridedb": {
+            "x": 40,
+            "y": 340
+          },
+          "broker": {
+            "x": 720,
+            "y": 340
+          },
+          "RideAPI": {
+            "x": 40,
+            "y": 40
+          },
+          "LockGateway": {
+            "x": 720,
+            "y": 40
+          },
+          "LockSimulator": {
+            "x": 720,
+            "y": 640
+          }
+        },
+        "connections": [
+          "c1"
+        ],
+        "deployed": [
+          "RideAPI",
+          "LockGateway"
+        ]
+      },
+      {
+        "id": "inside-RidePlatform",
+        "scope": "RidePlatform",
+        "positions": {
+          "RideAPI": {
+            "x": 380,
+            "y": 340
+          },
+          "LockGateway": {
+            "x": 1060,
+            "y": 340
+          },
+          "RideStore": {
+            "x": 380,
+            "y": 640
+          },
+          "lockevents": {
+            "x": 720,
+            "y": 640
+          },
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          },
+          "OpsConsole": {
+            "x": 720,
+            "y": 40
+          },
+          "TripArchive": {
+            "x": 40,
+            "y": 640
+          },
+          "SmartLock": {
+            "x": 1060,
+            "y": 940
+          },
+          "PaymentProvider": {
+            "x": 40,
+            "y": -212
+          },
+          "SupportDesk": {
+            "x": 360,
+            "y": -212
+          },
+          "Finance": {
+            "x": 40,
+            "y": 1160
+          },
+          "BikeTelemetry": {
+            "x": 360,
+            "y": 1160
+          }
+        },
+        "connections": [
+          "c4",
+          "c11",
+          "c12",
+          "c19",
+          "c20",
+          "c21"
+        ],
+        "around": [
+          "SupportDesk",
+          "Finance",
+          "BikeTelemetry"
+        ],
+        "leftOff": [
+          "TelemetryAPI"
+        ]
+      },
+      {
+        "id": "inside-ridedb",
+        "scope": "ridedb",
+        "positions": {
+          "RideStore": {
+            "x": 40,
+            "y": 40
           }
         },
         "connections": [],
-        "notation": "c4"
+        "deployed": [
+          "RideStore"
+        ]
+      },
+      {
+        "id": "inside-broker",
+        "scope": "broker",
+        "positions": {
+          "lockevents": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "lockevents"
+        ]
+      },
+      {
+        "id": "inside-PhoneEmulator",
+        "scope": "PhoneEmulator",
+        "positions": {
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RiderApp"
+        ]
+      },
+      {
+        "id": "inside-WebBrowser",
+        "scope": "WebBrowser",
+        "positions": {
+          "OpsConsole": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "OpsConsole"
+        ]
+      },
+      {
+        "id": "inside-PaymentSandbox",
+        "scope": "PaymentSandbox",
+        "positions": {
+          "PaymentProvider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "PaymentProvider"
+        ]
+      },
+      {
+        "id": "view-2",
+        "name": "Live",
+        "positions": {
+          "RidersPhone": {
+            "x": 40,
+            "y": 40
+          },
+          "CloudRegion": {
+            "x": 720,
+            "y": 40
+          },
+          "Bike": {
+            "x": 40,
+            "y": 340
+          },
+          "PaymentNetwork": {
+            "x": 720,
+            "y": 340
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-CloudRegion",
+        "scope": "CloudRegion",
+        "positions": {
+          "DNS": {
+            "x": 40,
+            "y": 40
+          },
+          "LoadBalancer": {
+            "x": 720,
+            "y": 40
+          },
+          "CDN": {
+            "x": 1400,
+            "y": 640
+          },
+          "KubernetesCluster": {
+            "x": 720,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 1240
+          },
+          "ManagedMQTTBroker": {
+            "x": 720,
+            "y": 1240
+          },
+          "ObjectStorage": {
+            "x": 1400,
+            "y": 1240
+          }
+        },
+        "connections": [
+          "c2",
+          "c3"
+        ]
+      },
+      {
+        "id": "inside-KubernetesCluster",
+        "scope": "KubernetesCluster",
+        "positions": {
+          "RideAPIPod": {
+            "x": 40,
+            "y": 40
+          },
+          "LockGatewayPod": {
+            "x": 720,
+            "y": 40
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-RidersPhone",
+        "scope": "RidersPhone",
+        "positions": {
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RiderApp"
+        ]
+      },
+      {
+        "id": "inside-CDN",
+        "scope": "CDN",
+        "positions": {
+          "OpsConsole": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "OpsConsole"
+        ]
+      },
+      {
+        "id": "inside-RideAPIPod",
+        "scope": "RideAPIPod",
+        "positions": {
+          "RideAPI": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideAPI"
+        ]
+      },
+      {
+        "id": "inside-LockGatewayPod",
+        "scope": "LockGatewayPod",
+        "positions": {
+          "LockGateway": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "LockGateway"
+        ]
+      },
+      {
+        "id": "inside-ManagedPostgreSQL",
+        "scope": "ManagedPostgreSQL",
+        "positions": {
+          "RideStore": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideStore"
+        ]
+      },
+      {
+        "id": "inside-ManagedMQTTBroker",
+        "scope": "ManagedMQTTBroker",
+        "positions": {
+          "lockevents": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "lockevents"
+        ]
+      },
+      {
+        "id": "inside-ObjectStorage",
+        "scope": "ObjectStorage",
+        "positions": {
+          "TripArchive": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "TripArchive"
+        ]
+      },
+      {
+        "id": "inside-Bike",
+        "scope": "Bike",
+        "positions": {
+          "SmartLock": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "SmartLock"
+        ]
+      },
+      {
+        "id": "inside-PaymentNetwork",
+        "scope": "PaymentNetwork",
+        "positions": {
+          "PaymentProvider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "PaymentProvider"
+        ]
+      },
+      {
+        "id": "inside-BikeTelemetry",
+        "scope": "BikeTelemetry",
+        "positions": {
+          "TelemetryAPI": {
+            "x": 40,
+            "y": 40
+          },
+          "FleetManagement": {
+            "x": 40,
+            "y": -212
+          },
+          "TelemetryStore": {
+            "x": 360,
+            "y": 40
+          },
+          "biketelemetry": {
+            "x": 680,
+            "y": 40
+          },
+          "SmartLock": {
+            "x": 40,
+            "y": 260
+          },
+          "RideAPI": {
+            "x": 360,
+            "y": 260
+          }
+        },
+        "connections": [
+          "c17",
+          "c15",
+          "c16",
+          "c18"
+        ],
+        "around": [
+          "FleetManagement"
+        ]
+      },
+      {
+        "id": "inside-FleetManagement",
+        "scope": "FleetManagement",
+        "positions": {
+          "FleetTechnician": {
+            "x": 40,
+            "y": -212
+          },
+          "BikeTelemetry": {
+            "x": 40,
+            "y": 260
+          },
+          "Spoke": {
+            "x": 380,
+            "y": 340
+          }
+        },
+        "connections": [],
+        "around": [
+          "FleetTechnician",
+          "BikeTelemetry"
+        ]
       }
-    ]
+    ],
+    "lastDecision": 1,
+    "decisions": [
+      {
+        "number": 1,
+        "title": "Use a lock simulator in development",
+        "status": "accepted",
+        "date": "2026-03-02",
+        "context": "Developers have no bikes at their desks. Real locks would cost a lock and a mobile contract per desk, need coverage and answer slowly, and test rides on them could end up among the live records.",
+        "decision": "A small program in the compose file answers unlock requests as many locks would.",
+        "consequences": "Every developer can try a whole ride at once. Faults that only real locks show are found in the test fleet.",
+        "boxes": [
+          "LockSimulator"
+        ]
+      }
+    ],
+    "tags": [
+      {
+        "id": "g1",
+        "name": "Owner",
+        "tags": [
+          {
+            "id": "t1",
+            "name": "Ride team"
+          },
+          {
+            "id": "t2",
+            "name": "IoT team"
+          },
+          {
+            "id": "t3",
+            "name": "Fleet team"
+          }
+        ]
+      }
+    ],
+    "key": {
+      "meanings": {
+        "line:dashed": "Over a private link, not the open internet",
+        "line-colour:orange": "Over the mobile network",
+        "kind:softwareSystem": "Software that one team builds and runs, or that another company runs for us",
+        "kind:container": "A part of Ride Platform that runs on its own or keeps data",
+        "shape:container:cylinder": "Keeps data: a database schema",
+        "shape:container:queue": "A topic or a queue that carries messages",
+        "shape:container:bucket": "Files in object storage",
+        "shape:container:device": "A piece of hardware with our firmware in it",
+        "external": "Run by another company or organisation, not by Bike Share",
+        "relationship": "One box does something with the other, read along the arrow",
+        "lifted": "The lines of their parts, one level down, shown as one",
+        "to-frame": "A line not yet drawn to a part"
+      }
+    }
   },
   {
     "model": {
@@ -380,35 +5314,528 @@
         {
           "id": "Rider",
           "kind": "person",
-          "name": "Rider"
-        }
-      ],
-      "connections": []
-    },
-    "views": [
-      {
-        "id": "landscape",
-        "positions": {
-          "Rider": {
-            "x": 720,
-            "y": 40
-          }
+          "name": "Rider",
+          "description": "Rents a bike with the app, rides it across town and leaves it at any station.",
+          "external": true
         },
-        "connections": [],
-        "notation": "c4"
-      }
-    ]
-  },
-  {
-    "model": {
-      "objects": [
         {
-          "id": "Rider",
+          "id": "DeveloperMachine",
+          "kind": "deploymentNode",
+          "name": "Developer Machine",
+          "description": "One developer's computer, with all of the platform on it.",
+          "technology": "Linux or macOS laptop"
+        },
+        {
+          "id": "Docker",
+          "kind": "deploymentNode",
+          "name": "Docker",
+          "parent": "DeveloperMachine",
+          "description": "Runs the services of the compose file.",
+          "technology": "Docker Compose"
+        },
+        {
+          "id": "PhoneEmulator",
+          "kind": "deploymentNode",
+          "name": "Phone Emulator",
+          "parent": "DeveloperMachine",
+          "description": "Runs the Rider App as a phone would.",
+          "technology": "Android emulator"
+        },
+        {
+          "id": "WebBrowser",
+          "kind": "deploymentNode",
+          "name": "Web Browser",
+          "parent": "DeveloperMachine",
+          "description": "Shows the Ops Console from the dev server.",
+          "technology": "Any current browser"
+        },
+        {
+          "id": "ridedb",
+          "kind": "deploymentNode",
+          "name": "ride-db",
+          "parent": "Docker",
+          "description": "The database server of the compose file.",
+          "technology": "postgres:16"
+        },
+        {
+          "id": "broker",
+          "kind": "deploymentNode",
+          "name": "broker",
+          "parent": "Docker",
+          "description": "The MQTT broker of the compose file.",
+          "technology": "eclipse-mosquitto:2"
+        },
+        {
+          "id": "RidePlatform",
+          "kind": "softwareSystem",
+          "name": "Ride Platform",
+          "description": "Lets riders find, unlock, ride and pay for a bike."
+        },
+        {
+          "id": "RideAPI",
+          "kind": "container",
+          "name": "Ride API",
+          "parent": "RidePlatform",
+          "description": "Rents bikes out, prices rides and takes the payments.",
+          "technology": "Go",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "LockGateway",
+          "kind": "container",
+          "name": "Lock Gateway",
+          "parent": "RidePlatform",
+          "description": "The one way in and out for the locks: passes on commands and their state.",
+          "technology": "Go, MQTT",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "RideStore",
+          "kind": "container",
+          "name": "Ride Store",
+          "parent": "RidePlatform",
+          "description": "Riders, bikes, stations and trips.",
+          "technology": "PostgreSQL schema",
+          "shape": "cylinder",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "lockevents",
+          "kind": "container",
+          "name": "lock-events",
+          "parent": "RidePlatform",
+          "description": "Carries unlock requests to the locks and what they answer.",
+          "technology": "MQTT topic",
+          "shape": "queue",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "RiderApp",
+          "kind": "container",
+          "name": "Rider App",
+          "parent": "RidePlatform",
+          "tags": [
+            "t1"
+          ],
+          "description": "Mobile app: finds a free bike, unlocks it and shows the ride.",
+          "technology": "Kotlin Multiplatform 2"
+        },
+        {
+          "id": "OpsConsole",
+          "kind": "container",
+          "name": "Ops Console",
+          "parent": "RidePlatform",
+          "tags": [
+            "t1"
+          ],
+          "description": "Single-page app for staff: bikes, stations, trips and refunds.",
+          "technology": "Vue 3"
+        },
+        {
+          "id": "PaymentSandbox",
+          "kind": "deploymentNode",
+          "name": "Payment Sandbox",
+          "description": "Takes made-up card payments; no money moves.",
+          "technology": "The Payment Provider's test service"
+        },
+        {
+          "id": "PaymentProvider",
+          "kind": "softwareSystem",
+          "name": "Payment Provider",
+          "description": "Takes card and wallet payments, as a service Bike Share rents.",
+          "external": true
+        },
+        {
+          "id": "LockSimulator",
+          "kind": "infrastructureNode",
+          "name": "Lock Simulator",
+          "parent": "Docker",
+          "description": "Answers unlock requests as a hundred made-up locks would.",
+          "technology": "Go"
+        },
+        {
+          "id": "RidersPhone",
+          "kind": "deploymentNode",
+          "name": "Rider's Phone",
+          "description": "The phone of each rider, with the app from the store.",
+          "technology": "iOS or Android"
+        },
+        {
+          "id": "CloudRegion",
+          "kind": "deploymentNode",
+          "name": "Cloud Region",
+          "description": "Where Bike Share runs its servers.",
+          "technology": "Public cloud, one region"
+        },
+        {
+          "id": "Bike",
+          "kind": "deploymentNode",
+          "name": "Bike",
+          "description": "Each bike of the fleet, with its lock on a mobile network.",
+          "technology": "E-bike with a smart lock",
+          "instances": "1500"
+        },
+        {
+          "id": "PaymentNetwork",
+          "kind": "deploymentNode",
+          "name": "Payment Network",
+          "description": "Where live payments are taken.",
+          "technology": "The Payment Provider's data centres"
+        },
+        {
+          "id": "DNS",
+          "kind": "infrastructureNode",
+          "name": "DNS",
+          "parent": "CloudRegion",
+          "description": "Answers for the platform's domain names.",
+          "technology": "Managed DNS"
+        },
+        {
+          "id": "LoadBalancer",
+          "kind": "infrastructureNode",
+          "name": "Load Balancer",
+          "parent": "CloudRegion",
+          "description": "Spreads the requests of the apps over the pods.",
+          "technology": "Managed load balancer"
+        },
+        {
+          "id": "CDN",
+          "kind": "deploymentNode",
+          "name": "CDN",
+          "parent": "CloudRegion",
+          "description": "Serves the files of the Ops Console from near its users.",
+          "technology": "Content delivery network"
+        },
+        {
+          "id": "KubernetesCluster",
+          "kind": "deploymentNode",
+          "name": "Kubernetes Cluster",
+          "parent": "CloudRegion",
+          "description": "Runs the services of the platform in pods.",
+          "technology": "Managed Kubernetes"
+        },
+        {
+          "id": "ManagedPostgreSQL",
+          "kind": "deploymentNode",
+          "name": "Managed PostgreSQL",
+          "parent": "CloudRegion",
+          "description": "The database server, with a standby in a second zone.",
+          "technology": "PostgreSQL 16"
+        },
+        {
+          "id": "ManagedMQTTBroker",
+          "kind": "deploymentNode",
+          "name": "Managed MQTT Broker",
+          "parent": "CloudRegion",
+          "description": "The broker the locks and the gateway connect to.",
+          "technology": "MQTT 5"
+        },
+        {
+          "id": "ObjectStorage",
+          "kind": "deploymentNode",
+          "name": "Object Storage",
+          "parent": "CloudRegion",
+          "description": "Keeps files for years at a low price.",
+          "technology": "Object storage"
+        },
+        {
+          "id": "RideAPIPod",
+          "kind": "deploymentNode",
+          "name": "Ride API Pod",
+          "parent": "KubernetesCluster",
+          "description": "One copy of the Ride API; more at rush hour.",
+          "technology": "Kubernetes pod",
+          "instances": "2..6"
+        },
+        {
+          "id": "LockGatewayPod",
+          "kind": "deploymentNode",
+          "name": "Lock Gateway Pod",
+          "parent": "KubernetesCluster",
+          "description": "One copy of the Lock Gateway.",
+          "technology": "Kubernetes pod",
+          "instances": "2"
+        },
+        {
+          "id": "TripArchive",
+          "kind": "container",
+          "name": "Trip Archive",
+          "parent": "RidePlatform",
+          "description": "Keeps every finished trip for reports, one file a day.",
+          "technology": "Object storage bucket, Parquet",
+          "shape": "bucket",
+          "tags": [
+            "t1"
+          ]
+        },
+        {
+          "id": "SmartLock",
+          "kind": "container",
+          "name": "Smart Lock",
+          "parent": "RidePlatform",
+          "tags": [
+            "t1"
+          ],
+          "description": "The firmware in the lock of each bike: opens on command and says when it is shut.",
+          "technology": "Embedded C",
+          "shape": "device"
+        },
+        {
+          "id": "FinanceClerk",
           "kind": "person",
-          "name": "Rider"
+          "name": "Finance Clerk",
+          "description": "Books the takings of each day and pays the vendors."
+        },
+        {
+          "id": "Finance",
+          "kind": "softwareSystem",
+          "name": "Finance",
+          "description": "A bought accounting package: books takings, refunds and vendor bills."
+        },
+        {
+          "id": "SupportDesk",
+          "kind": "softwareSystem",
+          "name": "Support Desk",
+          "description": "Keeps every rider question until it is answered."
+        },
+        {
+          "id": "FleetManagement",
+          "kind": "softwareSystem",
+          "name": "Fleet Management",
+          "description": "Plans repairs and the moving of bikes between stations."
+        },
+        {
+          "id": "BikeTelemetry",
+          "kind": "softwareSystem",
+          "name": "Bike Telemetry",
+          "description": "Collects the battery level and position each bike reports."
+        },
+        {
+          "id": "SupportAgent",
+          "kind": "person",
+          "name": "Support Agent",
+          "description": "Helps riders on the phone and gives refunds."
+        },
+        {
+          "id": "FleetTechnician",
+          "kind": "person",
+          "name": "Fleet Technician",
+          "description": "Repairs bikes and moves them between stations."
+        },
+        {
+          "id": "JourneyPlanner",
+          "kind": "softwareSystem",
+          "name": "Journey Planner",
+          "description": "The city's trip planner: shows free bikes beside buses and trains.",
+          "external": true
+        },
+        {
+          "id": "MapService",
+          "kind": "softwareSystem",
+          "name": "Map Service",
+          "description": "Serves street maps and cycling routes.",
+          "external": true
+        },
+        {
+          "id": "PushSMSService",
+          "kind": "softwareSystem",
+          "name": "Push & SMS Service",
+          "description": "Delivers push messages and text messages to phones.",
+          "external": true
+        },
+        {
+          "id": "TelemetryAPI",
+          "kind": "container",
+          "name": "Telemetry API",
+          "description": "Keeps the latest readings of each bike and answers for them.",
+          "technology": "Go",
+          "parent": "BikeTelemetry",
+          "tags": [
+            "t2"
+          ]
+        },
+        {
+          "id": "TelemetryStore",
+          "kind": "container",
+          "name": "Telemetry Store",
+          "description": "Readings of battery and position, kept for 90 days.",
+          "technology": "PostgreSQL schema",
+          "shape": "cylinder",
+          "parent": "BikeTelemetry",
+          "tags": [
+            "t2"
+          ]
+        },
+        {
+          "id": "biketelemetry",
+          "kind": "container",
+          "name": "bike-telemetry",
+          "parent": "BikeTelemetry",
+          "description": "Carries the readings every bike sends each minute.",
+          "technology": "MQTT topic",
+          "shape": "queue",
+          "tags": [
+            "t2"
+          ]
+        },
+        {
+          "id": "Spoke",
+          "kind": "container",
+          "name": "Spoke",
+          "parent": "FleetManagement",
+          "description": "Works out each night which bikes to move between stations, so every station has bikes and free docks in the morning.",
+          "technology": "Go",
+          "tags": [
+            "t3"
+          ]
         }
       ],
-      "connections": []
+      "connections": [
+        {
+          "id": "c1",
+          "from": "LockSimulator",
+          "to": "broker",
+          "label": "Answers unlock requests through",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c2",
+          "from": "DNS",
+          "to": "LoadBalancer",
+          "label": "Points the API's name at"
+        },
+        {
+          "id": "c3",
+          "from": "LoadBalancer",
+          "to": "KubernetesCluster",
+          "label": "Forwards the requests of the apps to",
+          "technology": "HTTPS"
+        },
+        {
+          "id": "c4",
+          "from": "RideAPI",
+          "to": "PaymentProvider",
+          "label": "Charges riders through",
+          "technology": "HTTPS over a private link",
+          "line": "dashed"
+        },
+        {
+          "id": "c5",
+          "from": "SupportAgent",
+          "to": "SupportDesk",
+          "label": "Answers riders in"
+        },
+        {
+          "id": "c6",
+          "from": "SupportDesk",
+          "to": "RidePlatform",
+          "label": "Looks up the trips of a rider in"
+        },
+        {
+          "id": "c7",
+          "from": "FleetTechnician",
+          "to": "FleetManagement",
+          "label": "Plans repairs and moves with"
+        },
+        {
+          "id": "c8",
+          "from": "FleetManagement",
+          "to": "BikeTelemetry",
+          "label": "Reads battery and position of each bike from"
+        },
+        {
+          "id": "c9",
+          "from": "RidePlatform",
+          "to": "Finance",
+          "label": "Sends the takings of each day to"
+        },
+        {
+          "id": "c10",
+          "from": "FinanceClerk",
+          "to": "Finance",
+          "label": "Books takings and refunds in"
+        },
+        {
+          "id": "c11",
+          "from": "SupportDesk",
+          "to": "RideAPI",
+          "label": "Looks up the trips of a rider in",
+          "technology": "HTTPS/JSON"
+        },
+        {
+          "id": "c12",
+          "from": "RideAPI",
+          "to": "Finance",
+          "label": "Sends the takings of each day to",
+          "technology": "SFTP, CSV"
+        },
+        {
+          "id": "c13",
+          "from": "Rider",
+          "to": "SupportAgent",
+          "label": "Calls for help",
+          "technology": "Phone"
+        },
+        {
+          "id": "c17",
+          "from": "TelemetryAPI",
+          "to": "TelemetryStore",
+          "label": "Keeps readings in",
+          "technology": "SQL"
+        },
+        {
+          "id": "c15",
+          "from": "SmartLock",
+          "to": "biketelemetry",
+          "label": "Publishes battery and position to",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c16",
+          "from": "TelemetryAPI",
+          "to": "biketelemetry",
+          "label": "Subscribes to readings on",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c18",
+          "from": "RideAPI",
+          "to": "biketelemetry",
+          "label": "Subscribes to low battery alerts on",
+          "technology": "MQTT"
+        },
+        {
+          "id": "c19",
+          "from": "LockGateway",
+          "to": "SmartLock",
+          "label": "Sends open commands to",
+          "technology": "MQTT over a mobile network",
+          "colour": "orange"
+        },
+        {
+          "id": "c20",
+          "from": "SmartLock",
+          "to": "LockGateway",
+          "label": "Reports that it is shut to",
+          "technology": "MQTT over a mobile network",
+          "colour": "orange"
+        },
+        {
+          "id": "c21",
+          "from": "OpsConsole",
+          "to": "RideAPI",
+          "label": "Reads and changes bikes and trips through",
+          "technology": "HTTPS/JSON"
+        }
+      ]
     },
     "views": [
       {
@@ -417,11 +5844,624 @@
           "Rider": {
             "x": 720,
             "y": 40
+          },
+          "RidePlatform": {
+            "x": 720,
+            "y": 640
+          },
+          "PaymentProvider": {
+            "x": 380,
+            "y": 1300
+          },
+          "FinanceClerk": {
+            "x": 1400,
+            "y": 340
+          },
+          "Finance": {
+            "x": 1400,
+            "y": 640
+          },
+          "SupportDesk": {
+            "x": 1060,
+            "y": 940
+          },
+          "FleetManagement": {
+            "x": 40,
+            "y": 640
+          },
+          "BikeTelemetry": {
+            "x": 40,
+            "y": 940
+          },
+          "SupportAgent": {
+            "x": 1060,
+            "y": 340
+          },
+          "FleetTechnician": {
+            "x": 40,
+            "y": 340
+          },
+          "JourneyPlanner": {
+            "x": 40,
+            "y": 40
+          },
+          "MapService": {
+            "x": 720,
+            "y": 1300
+          },
+          "PushSMSService": {
+            "x": 1060,
+            "y": 1300
+          }
+        },
+        "connections": [
+          "c5",
+          "c6",
+          "c7",
+          "c8",
+          "c9",
+          "c10",
+          "c13"
+        ],
+        "notation": "c4",
+        "groups": [
+          {
+            "id": "g1",
+            "name": "Bike Share",
+            "type": "Organisation",
+            "members": [
+              "FleetTechnician",
+              "SupportAgent",
+              "FinanceClerk",
+              "FleetManagement",
+              "RidePlatform",
+              "Finance",
+              "BikeTelemetry",
+              "SupportDesk"
+            ]
+          },
+          {
+            "id": "g2",
+            "name": "City",
+            "type": "Organisation",
+            "members": [
+              "JourneyPlanner"
+            ]
+          },
+          {
+            "id": "g3",
+            "name": "Vendors",
+            "type": "Organisations",
+            "members": [
+              "PaymentProvider",
+              "MapService",
+              "PushSMSService"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "view-1",
+        "name": "Development",
+        "positions": {
+          "DeveloperMachine": {
+            "x": 40,
+            "y": 40
+          },
+          "PaymentSandbox": {
+            "x": 720,
+            "y": 40
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-DeveloperMachine",
+        "scope": "DeveloperMachine",
+        "positions": {
+          "Docker": {
+            "x": 40,
+            "y": 40
+          },
+          "PhoneEmulator": {
+            "x": 720,
+            "y": 40
+          },
+          "WebBrowser": {
+            "x": 720,
+            "y": 340
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-Docker",
+        "scope": "Docker",
+        "positions": {
+          "ridedb": {
+            "x": 40,
+            "y": 340
+          },
+          "broker": {
+            "x": 720,
+            "y": 340
+          },
+          "RideAPI": {
+            "x": 40,
+            "y": 40
+          },
+          "LockGateway": {
+            "x": 720,
+            "y": 40
+          },
+          "LockSimulator": {
+            "x": 720,
+            "y": 640
+          }
+        },
+        "connections": [
+          "c1"
+        ],
+        "deployed": [
+          "RideAPI",
+          "LockGateway"
+        ]
+      },
+      {
+        "id": "inside-RidePlatform",
+        "scope": "RidePlatform",
+        "positions": {
+          "RideAPI": {
+            "x": 380,
+            "y": 340
+          },
+          "LockGateway": {
+            "x": 1060,
+            "y": 340
+          },
+          "RideStore": {
+            "x": 380,
+            "y": 640
+          },
+          "lockevents": {
+            "x": 720,
+            "y": 640
+          },
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          },
+          "OpsConsole": {
+            "x": 720,
+            "y": 40
+          },
+          "TripArchive": {
+            "x": 40,
+            "y": 640
+          },
+          "SmartLock": {
+            "x": 1060,
+            "y": 940
+          },
+          "PaymentProvider": {
+            "x": 40,
+            "y": -212
+          },
+          "SupportDesk": {
+            "x": 360,
+            "y": -212
+          },
+          "Finance": {
+            "x": 40,
+            "y": 1160
+          },
+          "BikeTelemetry": {
+            "x": 360,
+            "y": 1160
+          }
+        },
+        "connections": [
+          "c4",
+          "c11",
+          "c12",
+          "c19",
+          "c20",
+          "c21"
+        ],
+        "around": [
+          "SupportDesk",
+          "Finance",
+          "BikeTelemetry"
+        ],
+        "leftOff": [
+          "TelemetryAPI"
+        ]
+      },
+      {
+        "id": "inside-ridedb",
+        "scope": "ridedb",
+        "positions": {
+          "RideStore": {
+            "x": 40,
+            "y": 40
           }
         },
         "connections": [],
-        "notation": "c4"
+        "deployed": [
+          "RideStore"
+        ]
+      },
+      {
+        "id": "inside-broker",
+        "scope": "broker",
+        "positions": {
+          "lockevents": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "lockevents"
+        ]
+      },
+      {
+        "id": "inside-PhoneEmulator",
+        "scope": "PhoneEmulator",
+        "positions": {
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RiderApp"
+        ]
+      },
+      {
+        "id": "inside-WebBrowser",
+        "scope": "WebBrowser",
+        "positions": {
+          "OpsConsole": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "OpsConsole"
+        ]
+      },
+      {
+        "id": "inside-PaymentSandbox",
+        "scope": "PaymentSandbox",
+        "positions": {
+          "PaymentProvider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "PaymentProvider"
+        ]
+      },
+      {
+        "id": "view-2",
+        "name": "Live",
+        "positions": {
+          "RidersPhone": {
+            "x": 40,
+            "y": 40
+          },
+          "CloudRegion": {
+            "x": 720,
+            "y": 40
+          },
+          "Bike": {
+            "x": 40,
+            "y": 340
+          },
+          "PaymentNetwork": {
+            "x": 720,
+            "y": 340
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-CloudRegion",
+        "scope": "CloudRegion",
+        "positions": {
+          "DNS": {
+            "x": 40,
+            "y": 40
+          },
+          "LoadBalancer": {
+            "x": 720,
+            "y": 40
+          },
+          "CDN": {
+            "x": 1400,
+            "y": 640
+          },
+          "KubernetesCluster": {
+            "x": 720,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 1240
+          },
+          "ManagedMQTTBroker": {
+            "x": 720,
+            "y": 1240
+          },
+          "ObjectStorage": {
+            "x": 1400,
+            "y": 1240
+          }
+        },
+        "connections": [
+          "c2",
+          "c3"
+        ]
+      },
+      {
+        "id": "inside-KubernetesCluster",
+        "scope": "KubernetesCluster",
+        "positions": {
+          "RideAPIPod": {
+            "x": 40,
+            "y": 40
+          },
+          "LockGatewayPod": {
+            "x": 720,
+            "y": 40
+          }
+        },
+        "connections": []
+      },
+      {
+        "id": "inside-RidersPhone",
+        "scope": "RidersPhone",
+        "positions": {
+          "RiderApp": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RiderApp"
+        ]
+      },
+      {
+        "id": "inside-CDN",
+        "scope": "CDN",
+        "positions": {
+          "OpsConsole": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "OpsConsole"
+        ]
+      },
+      {
+        "id": "inside-RideAPIPod",
+        "scope": "RideAPIPod",
+        "positions": {
+          "RideAPI": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideAPI"
+        ]
+      },
+      {
+        "id": "inside-LockGatewayPod",
+        "scope": "LockGatewayPod",
+        "positions": {
+          "LockGateway": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "LockGateway"
+        ]
+      },
+      {
+        "id": "inside-ManagedPostgreSQL",
+        "scope": "ManagedPostgreSQL",
+        "positions": {
+          "RideStore": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "RideStore"
+        ]
+      },
+      {
+        "id": "inside-ManagedMQTTBroker",
+        "scope": "ManagedMQTTBroker",
+        "positions": {
+          "lockevents": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "lockevents"
+        ]
+      },
+      {
+        "id": "inside-ObjectStorage",
+        "scope": "ObjectStorage",
+        "positions": {
+          "TripArchive": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "TripArchive"
+        ]
+      },
+      {
+        "id": "inside-Bike",
+        "scope": "Bike",
+        "positions": {
+          "SmartLock": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "SmartLock"
+        ]
+      },
+      {
+        "id": "inside-PaymentNetwork",
+        "scope": "PaymentNetwork",
+        "positions": {
+          "PaymentProvider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": [],
+        "deployed": [
+          "PaymentProvider"
+        ]
+      },
+      {
+        "id": "inside-BikeTelemetry",
+        "scope": "BikeTelemetry",
+        "positions": {
+          "TelemetryAPI": {
+            "x": 40,
+            "y": 40
+          },
+          "FleetManagement": {
+            "x": 40,
+            "y": -212
+          },
+          "TelemetryStore": {
+            "x": 360,
+            "y": 40
+          },
+          "biketelemetry": {
+            "x": 680,
+            "y": 40
+          },
+          "SmartLock": {
+            "x": 40,
+            "y": 260
+          },
+          "RideAPI": {
+            "x": 360,
+            "y": 260
+          }
+        },
+        "connections": [
+          "c17",
+          "c15",
+          "c16",
+          "c18"
+        ],
+        "around": [
+          "FleetManagement"
+        ]
+      },
+      {
+        "id": "inside-FleetManagement",
+        "scope": "FleetManagement",
+        "positions": {
+          "FleetTechnician": {
+            "x": 40,
+            "y": -212
+          },
+          "BikeTelemetry": {
+            "x": 40,
+            "y": 260
+          },
+          "Spoke": {
+            "x": 380,
+            "y": 340
+          }
+        },
+        "connections": [],
+        "around": [
+          "FleetTechnician",
+          "BikeTelemetry"
+        ]
       }
-    ]
+    ],
+    "lastDecision": 1,
+    "decisions": [
+      {
+        "number": 1,
+        "title": "Use a lock simulator in development",
+        "status": "accepted",
+        "date": "2026-03-02",
+        "context": "Developers have no bikes at their desks. Real locks would cost a lock and a mobile contract per desk, need coverage and answer slowly, and test rides on them could end up among the live records.",
+        "decision": "A small program in the compose file answers unlock requests as many locks would.",
+        "consequences": "Every developer can try a whole ride at once. Faults that only real locks show are found in the test fleet.",
+        "boxes": [
+          "LockSimulator"
+        ]
+      }
+    ],
+    "tags": [
+      {
+        "id": "g1",
+        "name": "Owner",
+        "tags": [
+          {
+            "id": "t1",
+            "name": "Ride team"
+          },
+          {
+            "id": "t2",
+            "name": "IoT team"
+          },
+          {
+            "id": "t3",
+            "name": "Fleet team"
+          }
+        ]
+      }
+    ],
+    "key": {
+      "meanings": {
+        "line:dashed": "Over a private link, not the open internet",
+        "line-colour:orange": "Over the mobile network",
+        "kind:softwareSystem": "Software that one team builds and runs, or that another company runs for us",
+        "kind:container": "A part of Ride Platform that runs on its own or keeps data",
+        "shape:container:cylinder": "Keeps data: a database schema",
+        "shape:container:queue": "A topic or a queue that carries messages",
+        "shape:container:bucket": "Files in object storage",
+        "shape:container:device": "A piece of hardware with our firmware in it",
+        "external": "Run by another company or organisation, not by Bike Share",
+        "relationship": "One box does something with the other, read along the arrow",
+        "lifted": "The lines of their parts, one level down, shown as one",
+        "to-frame": "A line not yet drawn to a part"
+      }
+    }
   }
 ]

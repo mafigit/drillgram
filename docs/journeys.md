@@ -317,6 +317,12 @@ in the Cloudflare build: the relay is the server, or the Worker.
 34. Through MCP, import as XMI the made-up interaction overview of MagicDraw of J116 (#42); read
     the diagram and export it as XMI; import the made-up timing diagram of Papyrus of J115; read the
     diagram and export it as XMI.
+35. Through MCP, list the tutorials and ask for the status in a workspace of no course. Add a box
+    and try to start "Try the tutorials" (`start_tutorial`); delete the box, try "The C4 model" and
+    a course that is not there, then start "Try the tutorials". Read the status, add "Ride
+    Platform", check the step, solve it twice, undo and solve it again. Press Next in the lesson
+    and read the status of the quiz; try to solve it. Try module 7, then load module 1
+    (`load_tutorial_checkpoint`), read the status and solve its step. Reload.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -511,6 +517,26 @@ sharing" opens the other workspace, the glow is gone and the relay refuses the t
 Another diagram of the same workspace is no leaving, and without an agent nobody is asked.
 The MCP URL is `/mcp` of the app's own address, and the sharing dialog says what the agent
 goes through: this server, or Cloudflare.
+
+An agent takes a tutorial (Tutorial 3/11) with the learner, on the lesson beside the canvas: one
+course, one step and one bookmark for both. `list_tutorials` gives each course with whether it can
+be taken (`available`: "The C4 model" not yet), was started in this browser and is the open
+workspace's (`here`). Where there is no course, `tutorial_status` says to use `start_tutorial`.
+`start_tutorial` works only in an empty workspace: a course started from the app opens a
+workspace of its own, which would end the pairing, so in a workspace with boxes it is refused,
+saying so, and no lesson opens; a course not ready or not there is refused too. Started, the
+course's first checkpoint fills the workspace, the lesson opens at "Add the platform" and the
+agent stays paired. `tutorial_status` gives the module (`index` from 0), every module with
+`done`, the step (kind, number of its module's steps, text, hints, `done`), each check with
+`pass` and, while it fails, `why`, and how many of the 6 steps are done. After the agent adds
+"Ride Platform", `check_tutorial_step` passes the first check and says the platform has no
+description, and the lesson ticks the same. `solve_tutorial_step` is "Do it for me": one change,
+the lesson's checks done; a second call changes nothing; one undo takes it back. On the quiz,
+the status gives its question and its options' ids and texts, never which is right or why, and
+solving it is refused: the quiz is the learner's. Module 7 is refused; module 1 loads as the
+lesson's jump does, at "Mend the line" with the line "uses" in place, whose check says "uses"
+tells nothing; solving it labels the line "Finds and rents bikes with". After the reload the
+lesson opens at the quiz the learner left.
 
 ## J8 Tablet
 

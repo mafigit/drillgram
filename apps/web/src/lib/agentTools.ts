@@ -557,6 +557,32 @@ export const agentTools = {
     + '(it comes back around the frame when a relationship brings it); on the first view of the box it goes into it is placed among '
     + 'the parts. Refused into itself or into a box inside it, and where it stands already. The change can be undone.',
     z.object({ box_id: id, into_box_id: id.optional() })),
+  list_tutorials: tool('List the tutorials: courses the user takes inside the editor, one small step at a time, with checks on their '
+    + 'diagram. For each: its id, name, what it teaches, about how many minutes, whether it can be taken yet (available), whether it '
+    + 'was started in this browser, and whether the open workspace is its course (here).',
+    z.object({}), 'read'),
+  start_tutorial: tool('Start a tutorial (tutorial_id from list_tutorials) in the open workspace, which must be empty: its first module '
+    + 'is loaded into it and the lesson opens beside the canvas, at its first step. A course started from the app opens a workspace of '
+    + 'its own, which would end this pairing; so in a workspace with boxes this is refused, and the user starts the course with Learn '
+    + 'in the workspace menu and pairs the agent again there. Returns the same as tutorial_status.',
+    z.object({ tutorial_id: id }), 'add'),
+  tutorial_status: tool('Read the lesson of the tutorial of the open workspace, as the user sees it beside the canvas: the module and '
+    + 'its step (id, title, kind: read, do, fix or quiz; its text and hints in Markdown; whether it is done), every module with whether it '
+    + 'is done, how many steps are done, and each check of a do or fix step with pass and, while it fails, why. A quiz gives its question '
+    + 'and options and whether the user answered it right, never its answer: coach the user, do not answer for them. Opens the lesson '
+    + 'when it was closed.',
+    z.object({}), 'read'),
+  check_tutorial_step: tool('Run the checks of the open step of the tutorial now, as the lesson ticks them: each with pass and, while it '
+    + 'fails, why; done when all pass.',
+    z.object({}), 'read'),
+  solve_tutorial_step: tool('Do the open do or fix step of the tutorial for the user, as "Do it for me" in the lesson does: what is '
+    + 'missing is added as one change, which one undo takes back, and what the user did right stays. Nothing changes on a step that is '
+    + 'done. Refused on a read step or a quiz. Returns the step\'s checks after it.',
+    z.object({}), 'edit'),
+  load_tutorial_checkpoint: tool('Jump to a module of the tutorial (module: its number, 0 the first, as tutorial_status lists them): the '
+    + 'diagram as that module starts takes the place of the workspace\'s content, as one change that undo takes back, and the lesson opens '
+    + 'at its first step; that module\'s steps and the ones after are to be done again. Returns the same as tutorial_status.',
+    z.object({ module: z.number().int().min(0).max(1_000) }), 'edit'),
 } as const
 
 export type AgentToolName = keyof typeof agentTools

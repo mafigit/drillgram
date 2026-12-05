@@ -892,6 +892,12 @@ Project started 2026-11-03.
   is not done (`firstUndone` in the model). Leaving the course's workspace leaves the lesson
   behind; "Learn" offers Resume. The checks get `nav` (the view, the breadcrumb, the panel open
   beside the canvas, the perspective) and the key's entries of the canvas.
+  An agent paired with the workspace (J7; Tutorial 3/11, `lib/agentTutorials.ts`) works on the
+  same lesson: `list_tutorials`, `start_tutorial` (in an empty workspace only: a course's own
+  workspace would end the pairing), `tutorial_status` (the step, its text and hints, each check
+  with why it fails; of a quiz the question and options, never the answer), `check_tutorial_step`,
+  `solve_tutorial_step` ("Do it for me", one change) and `load_tutorial_checkpoint` (the jump).
+  What it does ticks in the lesson, and the bookmark is one. Answering a quiz is no tool.
 - Working together (J19, 2026-11-26; with a server too since 2026-12-01): "Share" in the File menu
   shares the open workspace under a link (`/s/<room>`). Whoever opens it says their name and
   is then in the workspace with the one who shares: each sees the others' changes as they are

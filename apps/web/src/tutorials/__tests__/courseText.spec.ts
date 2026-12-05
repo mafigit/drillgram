@@ -33,6 +33,44 @@ describe("the C4 course's About card", () => {
     expect(about).toMatch(/\*The C4 Model\*/)
     expect(about).toMatch(/further reading/i)
   })
+
+  it('says the course adapts the material of c4model.com, with changes, naming the work and its author', () => {
+    expect(about).toMatch(/adapts/i)
+    expect(about).toMatch(/changes/i)
+    expect(about).toMatch(/\*The C4 model for visualising software architecture\* by Simon Brown/)
+  })
+
+  // Who a lesson credits, and the word of theirs it uses, which names them there too.
+  const CREDITED = [
+    ['Grady Booch', 'Booch'],
+    ['Eric Evans', 'Evans'],
+    ['Mel Conway', 'Conway'],
+    ['WCAG 1.4.1', 'WCAG 1.4.1'],
+    ['Nick Rozanski and Eoin Woods', 'Rozanski'],
+    ['Michael Nygard', 'Nygard'],
+  ] as const
+  const lessons = Object.entries(import.meta.glob<string>('../c4/modules/*.{md,ts}', { query: '?raw', import: 'default', eager: true }))
+
+  it.each(CREDITED)('names %s, whose idea a lesson uses and credits', (who, word) => {
+    expect(about).toContain(who)
+    expect(lessons.filter(([, text]) => text.includes(word)).length, word).toBeGreaterThan(0)
+  })
+
+  it('names nobody whose idea no lesson uses', () => {
+    for (const nobody of ['Fairbanks', 'Fowler', 'Lewis', 'Miller']) {
+      expect(about).not.toContain(nobody)
+      expect(lessons.filter(([, text]) => text.includes(nobody)).map(([path]) => path)).toEqual([])
+    }
+  })
+
+  it('credits Eric Evans in each module that speaks of a bounded context', () => {
+    const modules = new Map<string, string>()
+    for (const [path, text] of lessons) {
+      const module = path.replace(/\.(md|ts)$/, '')
+      modules.set(module, `${modules.get(module) ?? ''}\n${text}`)
+    }
+    for (const [module, text] of modules) if (/bounded context/i.test(text)) expect(text, module).toContain('Evans')
+  })
 })
 
 describe('course steps', () => {

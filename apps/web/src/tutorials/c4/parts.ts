@@ -1,6 +1,6 @@
 import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, solution as plain } from '@drillgram/model'
 import type { Plan, Solution, Workspace } from '@drillgram/model'
-import { BOXES, DEVELOPMENT, LIVE, OWNER, UNLOCK_FLOW, at, boxId, clearOfFrames, deploy, ensureBox, ensureDecision, ensureLine, ensureNamedView, flowOf, frame, inside, show } from './bikeShare'
+import { BOXES, DEVELOPMENT, LIVE, OWNER, UNLOCK_FLOW, asDevice, at, boxId, clearOfFrames, deploy, ensureBox, ensureDecision, ensureLine, ensureNamedView, flowOf, frame, inside, show } from './bikeShare'
 import type { BoxKey, LineKey } from './bikeShare'
 import { START } from './seeds'
 
@@ -33,7 +33,7 @@ export const systemContext = solution((plan) => {
   if (platform !== undefined) plan.do({ type: 'contextViewAdded', object: platform })
 })
 
-/** Module 5: Ride Platform's containers, the locks speaking only to the Lock Gateway. */
+/** Module 5: Ride Platform's containers, the locks getting their commands pushed by the Lock Gateway. */
 export const containers = solution((plan) => {
   boxes(plan, ['riderApp', 'opsConsole', 'rideApi', 'lockGateway', 'tripArchive', 'rideStore', 'lockEvents', 'smartLock'])
   lines(plan, [
@@ -88,22 +88,21 @@ export const unlockFlow = solution((plan) => {
   })
 })
 
-/** Module 10, development: one machine with Docker, a lock simulator and the payment sandbox. */
+/** Module 10, development: a workstation per developer with Docker and a lock simulator, a real phone and tablet, no payments. */
 export const development = solution((plan) => {
   ensureNamedView(plan, DEVELOPMENT)
-  boxes(plan, ['developerMachine', 'paymentSandbox', 'docker', 'phoneEmulator', 'devBrowser', 'devPostgres', 'devBroker', 'lockSimulator'])
+  boxes(plan, ['devWorkstation', 'testPhone', 'workshopTablet', 'docker', 'devPostgres', 'devBroker', 'lockSimulator'])
   deploy(plan, 'docker', 'rideApi', at(0, 0))
   deploy(plan, 'docker', 'lockGateway', at(2, 0))
   deploy(plan, 'devPostgres', 'rideStore')
   deploy(plan, 'devBroker', 'lockEvents')
-  deploy(plan, 'phoneEmulator', 'riderApp')
-  deploy(plan, 'devBrowser', 'opsConsole')
-  deploy(plan, 'paymentSandbox', 'paymentProvider')
+  deploy(plan, 'testPhone', 'riderApp')
+  deploy(plan, 'workshopTablet', 'opsConsole')
   lines(plan, ['simulatorAnswers'])
   ensureDecision(plan, 'lockSimulator')
 })
 
-/** Module 10, live: the cloud region, nodes inside nodes, a pod that runs 2 to 6 times, and the bikes. */
+/** Module 10, live: the cloud region, nodes inside nodes, a pod that runs 2 to 6 times, and the bikes as devices. */
 export const live = solution((plan) => {
   ensureNamedView(plan, LIVE)
   boxes(plan, ['ridersPhone', 'cloudRegion', 'bike', 'paymentNetwork', 'dns', 'loadBalancer', 'cdn', 'kubernetes', 'livePostgres', 'liveBroker', 'objectStorage', 'rideApiPod', 'lockGatewayPod'])
@@ -117,12 +116,13 @@ export const live = solution((plan) => {
   deploy(plan, 'bike', 'smartLock')
   deploy(plan, 'paymentNetwork', 'paymentProvider')
   lines(plan, ['dnsPoints', 'balancerForwards'])
+  asDevice(plan, 'bike')
 })
 
-/** Module 11: Bike Share's landscape, in a frame for each organisation, and a phone line between two people. */
+/** Module 11: Bike Share's landscape, in a frame for each organisation. */
 export const landscape = solution((plan) => {
   boxes(plan, ['financeClerk', 'finance', 'supportDesk', 'fleetManagement', 'bikeTelemetry'])
-  lines(plan, ['riderCallsSupport', 'agentAnswers', 'deskLooksUp', 'technicianFleet', 'fleetReadsTelemetry', 'platformBooks', 'clerkBooks', 'deskCallsApi', 'apiSendsTakings'])
+  lines(plan, ['agentAnswers', 'deskLooksUp', 'technicianFleet', 'fleetReadsTelemetry', 'platformBooks', 'clerkBooks', 'deskCallsApi', 'apiSendsTakings'])
   frame(plan, ROOT_VIEW_ID, ['fleetTechnician', 'supportAgent', 'financeClerk', 'fleetManagement', 'ridePlatform', 'finance', 'bikeTelemetry', 'supportDesk'], 'Bike Share', 'Organisation')
   frame(plan, ROOT_VIEW_ID, ['journeyPlanner'], 'City', 'Organisation')
   frame(plan, ROOT_VIEW_ID, ['paymentProvider', 'mapService', 'pushSms'], 'Vendors', 'Organisations')
@@ -153,7 +153,7 @@ export const teams = solution((plan) => {
   }
 })
 
-/** Module 14: the Ride API split by feature, the cross-cutting Audit Log left off, and the decision why the locks go through the gateway. */
+/** Module 14: the Ride API split by feature, the cross-cutting Audit Log left off, and the decision to push the locks their commands. */
 export const atScale = solution((plan) => {
   const api = ensureBox(plan, 'rideApi')
   if (api === undefined) return
@@ -165,7 +165,7 @@ export const atScale = solution((plan) => {
   if (!named('Paying')) plan.do({ type: 'viewAdded', view: inside(api), name: 'Paying', copy: false })
   const paying = named('Paying')!.id
   for (const key of ['rideHandlers', 'pricing', 'paymentAdapter', 'notifier'] as const) show(plan, paying, key, BOXES[key].at)
-  ensureDecision(plan, 'gatewayOnly')
+  ensureDecision(plan, 'lockPush')
 })
 
 /**

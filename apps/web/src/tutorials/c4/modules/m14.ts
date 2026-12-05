@@ -290,14 +290,14 @@ export default {
         'In the decision, say the situation under Context and the choice under Decision; what follows from it goes under Consequences.',
         'Link it to the Lock Gateway in the decision itself, or from the card of the Lock Gateway.',
       ],
-      checks: [stateCheck('gateway-adr', 'Record why locks talk only to the Lock Gateway, linked to it', gatewayDecision)],
+      checks: [stateCheck('gateway-adr', 'Record why the locks get their commands pushed, linked to the Lock Gateway', gatewayDecision)],
       solve: solution((plan) => {
         if (gatewayDecision(plan.state) === undefined) return
         const gateway = boxId(plan.state, 'lockGateway')
-        const said = DECISIONS.gatewayOnly
+        const said = DECISIONS.lockPush
         const linked = plan.state.decisions?.find((d) => gateway !== undefined && d.boxes?.includes(gateway))
         if (!linked) {
-          ensureDecision(plan, 'gatewayOnly')
+          ensureDecision(plan, 'lockPush')
           const titled = plan.state.decisions?.find((d) => d.title === said.title)
           const id = ensureBox(plan, 'lockGateway')
           if (titled && id !== undefined && !titled.boxes?.includes(id)) plan.do({ type: 'decisionLinked', number: titled.number, boxes: [id] })
@@ -323,7 +323,7 @@ export default {
         options: [
           { id: 'ride-db', text: 'ride-db', right: false, why: 'It is the database server. The container is the Ride Store, the schema on it; the server is a deployment node of Development.' },
           { id: 'broker', text: 'broker', right: false, why: 'The broker runs the topics. The container is lock-events, the topic Bike Share owns; the broker belongs on the deployment views.' },
-          { id: 'lock-simulator', text: 'lock-simulator', right: false, why: 'It stands in for real locks on a developer machine: an infrastructure node of Development, never a part of the live system.' },
+          { id: 'lock-simulator', text: 'lock-simulator', right: false, why: 'It plays the locks on each developer\'s workstation: an infrastructure node of Development, never a part of the live system.' },
           { id: 'none', text: 'None of them', right: true, why: 'Right: each is in the model already, as a node of Development or as what runs on it. A drift is a question to answer, not a list to add.' },
         ],
       },

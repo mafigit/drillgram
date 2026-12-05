@@ -94,9 +94,12 @@ const nest = part((plan) => {
     if (drawn.parent !== into) plan.do({ type: 'objectMovedInto', object: drawn.id, into })
   }
   // Each in its place once all are in, and the cards around the frame out of the way: a box moved
-  // in takes the first free place among the parts.
-  clearOfFrames(plan)
-  moveTo(plan, inside(into), SKETCHED_PARTS.map((key) => [findObject(plan.state, role(key))?.id, BOXES[key].at]))
+  // in takes the first free place among the parts. In rounds, as a card around the frame may stand
+  // where a part goes until the parts in their places have grown the frame and moved it clear.
+  for (let round = 0; round < 3; round++) {
+    clearOfFrames(plan)
+    moveTo(plan, inside(into), SKETCHED_PARTS.map((key) => [findObject(plan.state, role(key))?.id, BOXES[key].at]))
+  }
   moveTo(plan, ROOT_VIEW_ID, OVERVIEW.map((key) => [sketchBox(plan.state, key)?.id, BOXES[key].at]))
 })
 
@@ -147,7 +150,7 @@ export default {
           { id: 'app', text: 'The Rider App on a phone', group: 'container', why: 'An app that runs on a device is a container of the system it belongs to.' },
           { id: 'server', text: 'The PostgreSQL server the schema runs on', group: 'none', why: 'The server is where the schema runs. It shows up only on a deployment view, as a node, never among the five.' },
           { id: 'squad', text: 'The Payments squad', group: 'none', why: 'A team owns software; it is not software. Show it as an owner, never as a box of its own.' },
-          { id: 'context', text: 'The Pricing bounded context', group: 'none', why: 'A bounded context divides the domain. It may match a system or a group of containers, but it is none of the five.' },
+          { id: 'context', text: 'The Pricing bounded context', group: 'none', why: 'A bounded context, Eric Evans\'s term, divides the domain. It may match a system or a group of containers, but it is none of the five.' },
           { id: 'jar', text: 'ride-api.jar, the file the build makes', group: 'none', why: 'A JAR is how code is packed for shipping, not a part of the design. The program it holds is the container.' },
           { id: 'unlock', text: 'Unlock Service, behind one interface inside the Ride API', group: 'component', why: 'A group of code with a clear interface, inside one container and not run on its own: a component.' },
           { id: 'tariff', text: 'The Tariff interface in the Go code', group: 'code', why: 'An interface in the code itself is the closest level: code.' },

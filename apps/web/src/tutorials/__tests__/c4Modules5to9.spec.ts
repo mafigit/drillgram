@@ -4,11 +4,11 @@ import { applyEvent, deriveCheckpoints, emptyWorkspace, walkCourse } from '@dril
 import type { Check, Module, Solution, StateCheck, Step, Tutorial, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { stepProblems } from '@drillgram/model/tutorial-integrity'
 import { SHOW_ME_ANCHORS } from '../anchors'
-import { UNLOCK_FLOW, boxId, flowOf, inside } from '../c4/bikeShare'
+import { UNLOCK_FLOW, boxId, flowOf, inside, lineId } from '../c4/bikeShare'
 import type { BoxKey } from '../c4/bikeShare'
 import { c4Tutorial } from '../c4/course'
 import { code, components, containers, fleetContainers, nesting, systemContext, unlockFlow } from '../c4/parts'
-import { START, bikeBackendSeed, firmwareSeed } from '../c4/seeds'
+import { START, fleetFeaturesSeed, pollingSeed } from '../c4/seeds'
 import { layoutProblems } from './arranged'
 import { lintCourse } from './textLint'
 
@@ -77,11 +77,27 @@ describe('modules 5 to 9 of the C4 course', () => {
 })
 
 describe('module 5, containers', () => {
-  it('fixes the locks that write straight into the Ride Store, from its seed', () => {
-    expect(stepsOf(5).some((step) => step.kind === 'fix' && step.seed === firmwareSeed)).toBe(true)
+  it('fixes the locks that ask the Ride API every two seconds, from its seed: they talk to the Lock Gateway alone', () => {
+    expect(stepsOf(5).some((step) => step.kind === 'fix' && step.id === 'containers-polling' && step.seed === pollingSeed)).toBe(true)
     const ws = after(5)
-    const [lock, store] = [boxId(ws, 'smartLock'), boxId(ws, 'rideStore')]
-    expect(ws.model.connections.filter((c) => [c.from, c.to].includes(lock!) && [c.from, c.to].includes(store!))).toEqual([])
+    const [lock, gateway] = [boxId(ws, 'smartLock')!, boxId(ws, 'lockGateway')!]
+    const lockLines = ws.model.connections.filter((c) => c.from === lock || c.to === lock)
+    expect(lockLines.length).toBeGreaterThan(0)
+    for (const c of lockLines) expect([c.from, c.to], c.label).toContain(gateway)
+  })
+
+  it('finds a lock that asks the Ride API for its commands, and passes the locks behind the gateway', () => {
+    const test = stateTest(checkOf('containers-polling', 'no-polling'))
+    const ws = after(5)
+    expect(test(ws)).toBeUndefined()
+    const asking = applyEvent(ws, { type: 'connected', view: inside(boxId(ws, 'ridePlatform')!), from: boxId(ws, 'smartLock')!, to: boxId(ws, 'rideApi')!, label: 'Polls for open commands at', technology: 'HTTPS, every 2 seconds' })
+    expect(test(asking)).toMatch(/Ride API/)
+  })
+
+  it('draws the charge to the Payment Provider like every other line: no private link', () => {
+    const ws = after(5)
+    expect(ws.model.connections.find((c) => c.id === lineId(ws, 'apiCharges'))?.line).toBeUndefined()
+    expect(stepsOf(5).map((step) => step.text).join(' ')).not.toMatch(/private link|password|straight into/i)
   })
 
   it('leaves Ride Platform with every container and line of its part of the answer, and no machine among its containers', () => {
@@ -106,24 +122,33 @@ describe('module 5, containers', () => {
 })
 
 describe('module 6, is it one container?', () => {
-  it('splits the Bike backend of its seed into a program and its data', () => {
-    expect(stepsOf(6).some((step) => step.kind === 'fix' && step.seed === bikeBackendSeed)).toBe(true)
+  it('merges the three features of its seed into one program, and adds the store they keep their data in', () => {
+    expect(stepsOf(6).some((step) => step.kind === 'fix' && step.seed === fleetFeaturesSeed)).toBe(true)
     const ws = after(6)
     expect(fleetContainers(ws)).toEqual([])
-    expect(ws.model.objects.filter((o) => /bike backend/i.test(o.name))).toEqual([])
+    const fleet = boxId(ws, 'fleetManagement')
+    expect(ws.model.objects.filter((o) => o.parent === fleet).map((o) => o.name).sort()).toEqual(['Fleet API', 'Fleet Store'])
   })
 
-  it('finds a technology that runs a program and a data store in one, and passes one that does not', () => {
-    const check = checkOf('one-container-split', 'no-mixed')
-    expect(check).toBeDefined()
-    const test = stateTest(check)
+  it('finds a second program among the parts of Fleet Management, and passes stores and topics beside the one program', () => {
+    const test = stateTest(checkOf('one-container-split', 'one-program'))
     const ws = after(6)
     expect(test(ws)).toBeUndefined()
     const fleet = boxId(ws, 'fleetManagement')!
-    const add = (technology: string): Workspace =>
-      applyEvent(ws, { type: 'objectAdded', view: inside(fleet), kind: 'container', name: 'Parts Service', details: { technology, description: 'Keeps parts.' } })
-    for (const mixed of ['Ruby and MariaDB', 'Node.js + MongoDB', 'Python, Redis', 'Kotlin with Kafka']) expect(test(add(mixed)), mixed).toMatch(/Parts Service/)
-    for (const one of ['Go, MQTT', 'PostgreSQL schema', 'Spring Boot', 'MQTT topic', 'Go and gRPC']) expect(test(add(one)), one).toBeUndefined()
+    const add = (name: string, technology: string, shape?: 'cylinder' | 'queue'): Workspace =>
+      applyEvent(ws, { type: 'objectAdded', view: inside(fleet), kind: 'container', name, details: { technology, description: 'Something.', ...(shape && { shape }) } })
+    for (const program of ['Go', 'Spring Boot', 'Python']) expect(test(add('Parts', program)), program).toMatch(/Parts/)
+    expect(test(add('Parts Store', 'PostgreSQL schema'))).toBeUndefined()
+    expect(test(add('Parts Archive', 'Files', 'cylinder'))).toBeUndefined()
+    expect(test(add('repair-jobs', 'MQTT topic'))).toBeUndefined()
+  })
+
+  it('teaches what a container is by its own two questions, credits c4model.com for it, and drops the one-process test', () => {
+    expect(stepsOf(6)[0]?.id).toBe('one-container-rule')
+    expect(stepsOf(6)[0]?.text).toMatch(/\[c4model\.com\]\(https:\/\/c4model\.com\)/)
+    const quizzes = stepsOf(6).flatMap((step) => (step.kind === 'quiz' && step.quiz.type === 'choose' ? [step.quiz.question, ...step.quiz.options.flatMap((o) => [o.text, o.why])] : []))
+    const all = [...stepsOf(6).map((step) => step.text), ...stepsOf(6).flatMap((step) => (step as { hints?: readonly string[] }).hints ?? []), ...quizzes, moduleOf(6).remember ?? ''].join(' ')
+    expect(all).not.toMatch(/same.process|one process|bike backend|go and postgresql/i)
   })
 })
 

@@ -100,13 +100,14 @@ describe('module 14, working at scale', () => {
     expect(gradeQuiz(step.quiz, { type: 'pick', picked: [boxId(before, 'rideApi')!] }, before).right).toBe(false)
   })
 
-  it('records why the locks talk only to the Lock Gateway, linked to it', () => {
+  it('records why the locks get their commands pushed through the Lock Gateway, linked to it', () => {
     const ws = after('scale-adr')
     const gateway = boxId(ws, 'lockGateway')!
     const decision = ws.decisions?.find((d) => d.boxes?.includes(gateway))
-    expect(decision?.title).toBe('Locks talk to the platform only through the Lock Gateway')
-    expect(decision?.context).toBeTruthy()
+    expect(decision?.title).toBe('Push open commands to the locks')
+    expect(decision?.context).toMatch(/every two seconds/i)
     expect(decision?.decision).toBeTruthy()
+    expect(`${decision?.context} ${decision?.consequences}`).not.toMatch(/password|straight into/i)
   })
 
   it('asks about the drift that Compare with Docker Compose shows for Ride Platform, as the model gives it', () => {

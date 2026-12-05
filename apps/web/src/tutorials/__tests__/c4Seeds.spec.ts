@@ -6,7 +6,7 @@ import { BOXES, DEVELOPMENT, LIVE, LINES, OWNER, UNLOCK_FLOW, boxId, flowOf, ins
 import type { BoxKey } from '../c4/bikeShare'
 import { COMPOSE_SERVICES, DEVELOPMENT_COMPOSE } from '../c4/compose'
 import { MODEL_BY_MODULE, modelBefore } from '../c4/parts'
-import { BIKE_BACKEND, FIRMWARE_LINE, SCOOTER_CONTENT_FAULTS, SCOOTER_FAULTS, SKETCH, SKETCH_LINES, TELEMETRY_SEED, bikeBackendSeed, firmwareSeed, messageBusSeed, scooterSeed, sketchSeed } from '../c4/seeds'
+import { FLEET_FEATURES, POLLING_LINE, SCOOTER_CONTENT_FAULTS, SCOOTER_FAULTS, SKETCH, SKETCH_LINES, TELEMETRY_SEED, fleetFeaturesSeed, messageBusSeed, pollingSeed, scooterSeed, sketchSeed } from '../c4/seeds'
 import { layoutProblems, openedViews } from './arranged'
 
 // The example of the C4 course and its seeds (Tutorial 6/11): Bike Share's whole model as the
@@ -81,16 +81,29 @@ describe("Bike Share's model, as the modules build it", () => {
     expect(deployedIn(boxId(full, 'smartLock')!)).toEqual(['Bike'])
     expect(deployedIn(boxId(full, 'rideApi')!)).toEqual(['Docker', 'Ride API Pod'])
     for (const key of ['dns', 'loadBalancer', 'lockSimulator'] as const) expect(object(full, key)?.kind).toBe('infrastructureNode')
-    expect(full.decisions?.map((d) => d.title)).toEqual(['Use a lock simulator in development', 'Locks talk to the platform only through the Lock Gateway'])
+    expect(full.decisions?.map((d) => d.title)).toEqual(['Use a lock simulator in development', 'Push open commands to the locks'])
   })
 
-  it('stands in organisation frames on the Overview, with a phone line between two people', () => {
+  it('leaves payments out of Development, draws the Bike as a device, and runs development on no laptop', () => {
+    const deployedIn = (id: string) => full.views.filter((v) => v.deployed?.includes(id)).map((v) => full.model.objects.find((o) => o.id === v.scope)?.name)
+    expect(deployedIn(boxId(full, 'paymentProvider')!)).toEqual(['Payment Network'])
+    expect(object(full, 'bike')?.shape).toBe('device')
+    const development = namedView(full, DEVELOPMENT)!
+    const machines = full.model.objects.filter((o) => o.parent === undefined && Object.hasOwn(development.positions, o.id))
+    expect(machines.map((o) => o.name)).toEqual(['Dev Workstation', 'Test Phone', 'Workshop Tablet'])
+    for (const o of full.model.objects) expect(`${o.name} ${o.technology ?? ''}`, o.name).not.toMatch(/laptop|sandbox|emulator/i)
+    // No line is drawn in a style of its own: the charge goes over no private link.
+    expect(full.model.connections.filter((c) => c.line !== undefined).map((c) => c.label)).toEqual([])
+  })
+
+  it('stands in organisation frames on the Overview, with no line between two people', () => {
     const overview = openView(full, ROOT_VIEW_ID).views.find((v) => v.id === ROOT_VIEW_ID)!
     expect(overview.groups?.map((g) => g.name)).toEqual(['Bike Share', 'City', 'Vendors'])
     const framed = new Set(overview.groups?.flatMap((g) => g.members))
     const loose = full.model.objects.filter((o) => o.parent === undefined && Object.hasOwn(overview.positions, o.id) && !framed.has(o.id))
     expect(loose.map((o) => [o.name, o.external])).toEqual([['Rider', true]])
-    expect(full.model.connections.find((c) => c.from === boxId(full, 'rider') && c.to === boxId(full, 'supportAgent'))?.technology).toBe('Phone')
+    const person = (id: string) => full.model.objects.find((o) => o.id === id)?.kind === 'person'
+    expect(full.model.connections.filter((c) => person(c.from) && person(c.to)).map((c) => c.label)).toEqual([])
   })
 
   it("tags every container with the team that owns it, and draws the Smart Lock as a device", () => {
@@ -104,8 +117,8 @@ describe("Bike Share's model, as the modules build it", () => {
 /** Each seed, the module whose fix step it starts, and what a learner may have built by then. */
 const SEEDS = [
   { module: 1, seed: sketchSeed },
-  { module: 5, seed: firmwareSeed },
-  { module: 6, seed: bikeBackendSeed },
+  { module: 5, seed: pollingSeed },
+  { module: 6, seed: fleetFeaturesSeed },
   { module: 12, seed: messageBusSeed },
   { module: 15, seed: scooterSeed },
 ] as const
@@ -137,20 +150,31 @@ describe('the seeds of the fix steps', () => {
     expect(ws.model.connections).toHaveLength(SKETCH_LINES.length)
     for (const c of ws.model.connections) expect(c.label === undefined || isVagueLabel(c.label), c.label).toBe(true)
     expect(plain.filter((o) => isGenericName(o.name)).length).toBeGreaterThanOrEqual(3)
+    // The locks ask the Backend for their commands; no line of the sketch runs from a lock into the DB.
+    const sketched: readonly { from: string; to: string }[] = SKETCH_LINES
+    expect(sketched.some((line) => line.from === 'Locks' && line.to === 'Backend')).toBe(true)
+    expect(sketched.some((line) => line.from === 'Locks' && line.to === 'DB')).toBe(false)
     // Every box of the sketch is a box of the example: what it becomes once it is mended.
     for (const box of SKETCH) for (const key of box.becomes) expect(BOXES[key]).toBeDefined()
   })
 
-  it('of module 5: the Smart Lock writes straight into the Ride Store, over the internet', () => {
-    const ws = played(modelBefore(5), firmwareSeed)
-    const line = ws.model.connections.find((c) => c.from === boxId(ws, 'smartLock') && c.to === boxId(ws, 'rideStore'))
-    expect(line).toMatchObject(FIRMWARE_LINE)
+  it('of module 5: the Smart Lock asks the Ride API for its commands every two seconds, over HTTPS', () => {
+    const ws = played(modelBefore(5), pollingSeed)
+    const [lock, api] = [boxId(ws, 'smartLock'), boxId(ws, 'rideApi')]
+    expect(ws.model.connections.find((c) => c.from === lock && c.to === api)).toMatchObject(POLLING_LINE)
+    expect(POLLING_LINE.technology).toMatch(/https/i)
+    expect(POLLING_LINE.technology).toMatch(/2 seconds/)
+    expect(ws.model.connections.filter((c) => [c.from, c.to].includes(lock!) && [c.from, c.to].includes(boxId(ws, 'rideStore')!))).toEqual([])
   })
 
-  it('of module 6: one container in Fleet Management for a program and its database', () => {
-    const ws = played(modelBefore(6), bikeBackendSeed)
+  it('of module 6: three features of one Go program drawn as three containers, and no store', () => {
+    const ws = played(modelBefore(6), fleetFeaturesSeed)
     const fleet = boxId(ws, 'fleetManagement')
-    expect(ws.model.objects.filter((o) => o.parent === fleet).map((o) => [o.kind, o.name, o.technology])).toEqual([['container', BIKE_BACKEND.name, BIKE_BACKEND.technology]])
+    const parts = ws.model.objects.filter((o) => o.parent === fleet)
+    expect(parts.map((o) => [o.kind, o.name, o.technology])).toEqual(FLEET_FEATURES.map((box) => ['container', box.name, 'Go']))
+    // A call between two of them never leaves the program: its technology says so.
+    const ids = new Set(parts.map((o) => o.id))
+    expect(ws.model.connections.some((c) => ids.has(c.from) && ids.has(c.to) && /function call/i.test(c.technology ?? ''))).toBe(true)
   })
 
   it('of module 12: Telemetry inside Ride Platform, and a hub box with every message', () => {

@@ -3,7 +3,7 @@ import type { BoxKind, Module, ModelObject, Plan, Point, Workspace } from '@dril
 import { BOXES, LINES } from '../bikeShare'
 import type { BoxKey } from '../bikeShare'
 import { nameOf, part, said, stepTexts } from '../lesson'
-import { FIRMWARE_LINE, SKETCH, sketchSeed } from '../seeds'
+import { POLLING_LINE, SKETCH, sketchSeed } from '../seeds'
 import { OPS_CONSOLE, RIDER_APP, RIDE_API, RIDE_STORE, SMART_LOCK } from './m05'
 import text from './m01.md?raw'
 
@@ -65,8 +65,7 @@ const LABELS: Readonly<Record<string, string>> = {
   'riderApp>rideApi': LINES.appCallsApi.label,
   'opsConsole>rideApi': LINES.consoleCallsApi.label,
   'rideApi>rideStore': LINES.apiStores.label,
-  'rideApi>smartLock': 'Sends open commands to',
-  'smartLock>rideStore': FIRMWARE_LINE.label,
+  'smartLock>rideApi': POLLING_LINE.label,
   'rideApi>paymentProvider': LINES.apiCharges.label,
   'rideApi>pushSms': LINES.apiNotifies.label,
 }
@@ -241,7 +240,7 @@ export default {
         cards: [
           { id: 'go', text: 'The Ride API is written in Go', group: 'technology', why: 'A language is a technology choice. Changing it means writing the program again.' },
           { id: 'postgres', text: 'Rides are kept in PostgreSQL', group: 'technology', why: 'The kind of database is technology, and moving the data out of it later is slow and risky.' },
-          { id: 'gateway', text: 'The locks get a program of their own instead of talking to the API', group: 'elements', why: 'This decides which parts exist and what each is responsible for: the split into elements.' },
+          { id: 'archive', text: 'Finished trips go to an archive of their own, apart from the live data', group: 'elements', why: 'This decides which parts exist and what each one keeps: the split into elements.' },
           { id: 'pricing', text: 'Pricing becomes a module of its own inside the Ride API', group: 'elements', why: 'Where a responsibility lives inside a program is a split into elements too, one level down.' },
           { id: 'topic', text: 'Unlock requests go through a topic, not straight to the locks', group: 'relationships', why: 'This is about how two parts reach each other: one publishes, the other subscribes.' },
           { id: 'json', text: 'The apps send JSON over HTTPS to the API', group: 'relationships', why: 'A protocol and a data format belong to the line between two parts, not to either part.' },

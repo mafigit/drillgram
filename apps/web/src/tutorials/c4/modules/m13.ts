@@ -152,7 +152,6 @@ const MEANINGS: Readonly<Record<string, string>> = {
   relationship: 'One box does something with the other, read along the arrow',
   lifted: 'The lines of their parts, one level down, shown as one',
   'to-frame': 'A line not yet drawn to a part',
-  'line:dashed': 'Over a private link, not the open internet',
   'line-colour:orange': MOBILE.meaning,
   'shape:container:device': 'A piece of hardware with our firmware in it',
   'shape:container:cylinder': 'Keeps data: a database schema',

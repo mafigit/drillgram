@@ -133,7 +133,7 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
   await expect(editor.views.filter({ hasText: 'Development' })).toHaveCount(1)
   await expect(editor.views.filter({ hasText: 'Live' })).toHaveCount(1)
   // A new module begins with no panel open beside the canvas, as the course is written.
-  await expect(editor.lessonWhere).toHaveText('Module 12 · The landscape · Step 1 of 9')
+  await expect(editor.lessonWhere).toHaveText('Module 12 · The landscape · Step 1 of 8')
   await expect(editor.decisionsPanel).toHaveCount(0)
   await editor.openDecisions()
   await expect(editor.decisions).toHaveCount(1)

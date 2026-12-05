@@ -322,7 +322,7 @@ in the Cloudflare build: the relay is the server, or the Worker.
     a course that is not there, then start "Try the tutorials". Read the status, add "Ride
     Platform", check the step, solve it twice, undo and solve it again. Press Next in the lesson
     and read the status of the quiz; try to solve it. Try module 7, then load module 1
-    (`load_tutorial_checkpoint`), read the status and solve its step. Reload.
+    (`load_tutorial_checkpoint`), read the status and solve its step; read the status again. Reload.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -535,8 +535,10 @@ the lesson's checks done; a second call changes nothing; one undo takes it back.
 the status gives its question and its options' ids and texts, never which is right or why, and
 solving it is refused: the quiz is the learner's. Module 7 is refused; module 1 loads as the
 lesson's jump does, at "Mend the line" with the line "uses" in place, whose check says "uses"
-tells nothing; solving it labels the line "Finds and rents bikes with". After the reload the
-lesson opens at the quiz the learner left.
+tells nothing; solving it labels the line "Finds and rents bikes with", and the status says the
+lesson is still at that step, done. After the reload the agent's jump holds: the lesson opens at
+the first step not done from module 1 on, "Sort the boxes" ("Module 2 · Who uses it · Step 2 of
+4"), not at the quiz the learner left in module 0 before it.
 
 An agent changes a box's kind with `change_box_kind` (J122): the plain box "Staff" becomes a
 person and the container "Backend" (Go) a software system, each with its ID, its name and the line
@@ -3843,8 +3845,8 @@ Played on the fixture course "Try the tutorials" (`apps/web/src/tutorials/fixtur
    groups, press "Check answer", drag them into the right ones and press it again.
 9. Press "Next", then "Pick on the canvas", Escape; pick "Ride Platform", then "Rider".
 10. Press the lesson's header; jump to "A first box", then Undo.
-11. A third test: start the course, press "Do it for me". Jump to "Who uses it"; press "Next"
-    ("Continue anyway") to its last step, then "Next". Press "Do it for me" and reload. Open the
+11. A third test: start the course, press "Do it for me". Jump to "Who uses it" and reload;
+    press "Back", then "Next". Press "Next" ("Continue anyway") to its last step, then "Next". Press "Do it for me" and reload. Open the
     course's workspace, press "Learn" and "Resume Try the tutorials". Jump to "A first box", then
     to "A diagram of your own".
 
@@ -3874,7 +3876,10 @@ group. "Pick on the canvas" says so over the canvas; a press on a box answers in
 selecting or opening it, and ends the picking; Escape ends it too. The header opens the outline:
 the modules, each with a done mark, and "Jump to …", which says first that it replaces the
 diagram and that one undo brings it back; jumped, the diagram is the module's start and the
-lesson its first step. The module "A diagram of your own" is done in a workspace of its own
+lesson its first step. A reload keeps a jump: the lesson opens at the first step not done from
+the module jumped to on ("Module 2 · Who uses it · Step 1 of 4", its line "uses" in place), not at
+the quiz left undone in the module before it; "Back" still goes there ("Module 1 · A first box ·
+Step 2 of 2"). The module "A diagram of your own" is done in a workspace of its own
 (`fresh`): "Next" from the module before, or a jump to it (which says first that it opens a new,
 empty workspace and that this one keeps its diagram), makes a new workspace "My diagram" with the
 module's start, where the tour does not start, and the lesson moves there ("Module 3 · A diagram

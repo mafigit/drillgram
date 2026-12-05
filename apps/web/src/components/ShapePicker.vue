@@ -21,6 +21,8 @@ const props = defineProps<{
   kinds: ElementKind[]
   /** The notation of the open view (J89): it opens on that notation's library. */
   notation?: ViewNotation
+  /** A selection's buttons share the row: on a phone the button shows its sign alone. */
+  compact?: boolean
 }>()
 const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind] }>()
 
@@ -122,7 +124,7 @@ function pickFirst() {
       <!-- Dragged onto the canvas instead, it puts a plain box where it is let go. -->
       <Button variant="ghost" size="lg" title="Add a shape, or drag a box where it goes" @pointerdown="(event: PointerEvent) => startToolDrag('box', event)">
         <ShapesIcon aria-hidden="true" />
-        Add shape
+        <span :class="{ 'max-sm:sr-only': compact }">Add shape</span>
       </Button>
     </PopoverTrigger>
     <PopoverContent side="top" class="w-80 p-0" aria-label="Shapes" @open-auto-focus="(event: Event) => touch && event.preventDefault()">

@@ -5539,7 +5539,7 @@ const activityKey = computed(() => {
         />
 
         <template v-else>
-          <ShapePicker :kinds="kinds" :notation="drawnIn" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
+          <ShapePicker :kinds="kinds" :notation="drawnIn" :compact="selectedGroupable.length > 0 || !!selectedGrouped || selected.length > 0" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
           <Button
             variant="ghost"

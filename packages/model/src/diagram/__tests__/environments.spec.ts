@@ -33,38 +33,38 @@ const cards = (ws: Workspace, id: string) => Object.keys(viewOf(ws, id).position
 const lines = (ws: Workspace, id: string) => liftedConnections(ws, id).map(({ from, to, connections }) => [from, to, connections.map((c) => c.id).join(',')])
 
 /**
- * The Internet Banking System of the book: "Backend" reads from "Database" (c1) and calls the
- * external "Core Banking System" (c2). The Overview's view "Development" (`view-1`) holds
- * "Developer Laptop" (Backend, and "Docker" with the Database) and "corebanking-dev" (Core
- * Banking); its view "Live" (`view-2`) "Amazon Web Services" ("Fargate" with Backend, "RDS" with
- * the Database) and "corebanking-live" (Core Banking).
+ * A made-up "Ride Platform": "Backend" reads from "Database" (c1) and calls the external
+ * "Fleet Registry" (c2). The Overview's view "Development" (`view-1`) holds "Developer
+ * Laptop" (Backend, and "Docker" with the Database) and "registry-dev" (Fleet Registry); its
+ * view "Live" (`view-2`) "Amazon Web Services" ("Fargate" with Backend, "RDS" with
+ * the Database) and "registry-live" (Fleet Registry).
  */
-function bank(): Workspace {
+function platform(): Workspace {
   let ws = emptyWorkspace()
-  ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Internet Banking System')
-  ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Core Banking System', { external: true })
-  ws = ensureViewInside(ws, 'InternetBankingSystem')
-  const ibs = 'inside-InternetBankingSystem'
+  ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Ride Platform')
+  ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Fleet Registry', { external: true })
+  ws = ensureViewInside(ws, 'RidePlatform')
+  const ibs = 'inside-RidePlatform'
   ws = addObject(ws, ibs, 'container', 'Backend', { technology: 'Java' })
   ws = addObject(ws, ibs, 'container', 'Database', { technology: 'MySQL' })
-  ws = placeObject(ws, ibs, 'CoreBankingSystem')
+  ws = placeObject(ws, ibs, 'FleetRegistry')
   ws = connect(ws, ibs, 'Backend', 'Database', 'Reads from and writes to')
-  ws = connect(ws, ibs, 'Backend', 'CoreBankingSystem', 'Makes API requests to')
+  ws = connect(ws, ibs, 'Backend', 'FleetRegistry', 'Makes API requests to')
 
   ws = addView(ws, ROOT_VIEW_ID, 'Development', false)
   ws = addObject(ws, 'view-1', 'deploymentNode', 'Developer Laptop', { technology: 'macOS' })
-  ws = addObject(ws, 'view-1', 'deploymentNode', 'corebanking-dev', { technology: 'Ubuntu' })
+  ws = addObject(ws, 'view-1', 'deploymentNode', 'registry-dev', { technology: 'Ubuntu' })
   ws = drillDown(ws, 'view-1', 'DeveloperLaptop')!.workspace
   ws = addObject(ws, 'inside-DeveloperLaptop', 'deploymentNode', 'Docker')
   ws = placeObject(ws, 'inside-DeveloperLaptop', 'Backend')
   ws = drillDown(ws, 'inside-DeveloperLaptop', 'Docker')!.workspace
   ws = placeObject(ws, 'inside-Docker', 'Database')
-  ws = drillDown(ws, 'view-1', 'corebankingdev')!.workspace
-  ws = placeObject(ws, 'inside-corebankingdev', 'CoreBankingSystem')
+  ws = drillDown(ws, 'view-1', 'registrydev')!.workspace
+  ws = placeObject(ws, 'inside-registrydev', 'FleetRegistry')
 
   ws = addView(ws, ROOT_VIEW_ID, 'Live', false)
   ws = addObject(ws, 'view-2', 'deploymentNode', 'Amazon Web Services', { technology: 'AWS' })
-  ws = addObject(ws, 'view-2', 'deploymentNode', 'corebanking-live', { technology: 'Ubuntu' })
+  ws = addObject(ws, 'view-2', 'deploymentNode', 'registry-live', { technology: 'Ubuntu' })
   ws = drillDown(ws, 'view-2', 'AmazonWebServices')!.workspace
   ws = addObject(ws, 'inside-AmazonWebServices', 'deploymentNode', 'Fargate', { technology: 'AWS Fargate' })
   ws = addObject(ws, 'inside-AmazonWebServices', 'deploymentNode', 'RDS', { technology: 'Amazon RDS' })
@@ -72,8 +72,8 @@ function bank(): Workspace {
   ws = placeObject(ws, 'inside-Fargate', 'Backend')
   ws = drillDown(ws, 'inside-AmazonWebServices', 'RDS')!.workspace
   ws = placeObject(ws, 'inside-RDS', 'Database')
-  ws = drillDown(ws, 'view-2', 'corebankinglive')!.workspace
-  ws = placeObject(ws, 'inside-corebankinglive', 'CoreBankingSystem')
+  ws = drillDown(ws, 'view-2', 'registrylive')!.workspace
+  ws = placeObject(ws, 'inside-registrylive', 'FleetRegistry')
   return ws
 }
 
@@ -90,43 +90,43 @@ function nodesUnder(ws: Workspace, viewId: string): Set<string> {
 
 describe('deployment environments', () => {
   it('deploys one container in nodes of several environments, each an instance', () => {
-    const ws = bank()
+    const ws = platform()
     expect(deploymentsOf(ws, 'Backend')).toEqual(['DeveloperLaptop', 'Fargate'])
     expect(deploymentsOf(ws, 'Database')).toEqual(['Docker', 'RDS'])
-    expect(deploymentsOf(ws, 'CoreBankingSystem')).toEqual(['corebankingdev', 'corebankinglive'])
-    expect(deploymentsOf(ws, 'InternetBankingSystem')).toEqual([])
+    expect(deploymentsOf(ws, 'FleetRegistry')).toEqual(['registrydev', 'registrylive'])
+    expect(deploymentsOf(ws, 'RidePlatform')).toEqual([])
     // One container in the model, not a copy per environment.
     expect(ws.model.objects.filter((o) => o.name === 'Backend')).toHaveLength(1)
     validateWorkspace(ws)
   })
 
   it('draws each environment with the instances of that environment', () => {
-    const ws = openView(openView(bank(), 'view-1'), 'view-2')
-    expect(lines(ws, 'view-1')).toEqual([['DeveloperLaptop', 'corebankingdev', 'c2']])
-    expect(lines(ws, 'view-2')).toEqual([['AmazonWebServices', 'corebankinglive', 'c2']])
+    const ws = openView(openView(platform(), 'view-1'), 'view-2')
+    expect(lines(ws, 'view-1')).toEqual([['DeveloperLaptop', 'registrydev', 'c2']])
+    expect(lines(ws, 'view-2')).toEqual([['AmazonWebServices', 'registrylive', 'c2']])
   })
 
   it('brings around a node the neighbours of its own environment only', () => {
-    let ws = bank()
+    let ws = platform()
     ws = openView(ws, 'inside-DeveloperLaptop')
-    expect(cards(ws, 'inside-DeveloperLaptop')).toEqual(['Backend', 'Docker', 'corebankingdev'])
+    expect(cards(ws, 'inside-DeveloperLaptop')).toEqual(['Backend', 'Docker', 'registrydev'])
     expect(lines(ws, 'inside-DeveloperLaptop')).toEqual([
       ['Backend', 'Docker', 'c1'],
-      ['Backend', 'corebankingdev', 'c2'],
+      ['Backend', 'registrydev', 'c2'],
     ])
     ws = openView(ws, 'inside-AmazonWebServices')
-    expect(cards(ws, 'inside-AmazonWebServices')).toEqual(['Fargate', 'RDS', 'corebankinglive'])
+    expect(cards(ws, 'inside-AmazonWebServices')).toEqual(['Fargate', 'RDS', 'registrylive'])
     expect(lines(ws, 'inside-AmazonWebServices')).toEqual([
       ['Fargate', 'RDS', 'c1'],
-      ['Fargate', 'corebankinglive', 'c2'],
+      ['Fargate', 'registrylive', 'c2'],
     ])
     ws = openView(ws, 'inside-Fargate')
-    expect(cards(ws, 'inside-Fargate')).toEqual(['Backend', 'RDS', 'corebankinglive'])
+    expect(cards(ws, 'inside-Fargate')).toEqual(['Backend', 'RDS', 'registrylive'])
     validateWorkspace(ws)
   })
 
   it('draws a line for each pair of instances one environment holds, two regions alike', () => {
-    let ws = bank()
+    let ws = platform()
     ws = addObject(ws, 'inside-AmazonWebServices', 'deploymentNode', 'Fargate eu-central-1')
     ws = drillDown(ws, 'inside-AmazonWebServices', 'Fargateeucentral1')!.workspace
     ws = placeObject(ws, 'inside-Fargateeucentral1', 'Backend')
@@ -134,68 +134,68 @@ describe('deployment environments', () => {
     expect(lines(ws, 'inside-AmazonWebServices')).toEqual([
       ['Fargate', 'RDS', 'c1'],
       ['Fargateeucentral1', 'RDS', 'c1'],
-      ['Fargate', 'corebankinglive', 'c2'],
-      ['Fargateeucentral1', 'corebankinglive', 'c2'],
+      ['Fargate', 'registrylive', 'c2'],
+      ['Fargateeucentral1', 'registrylive', 'c2'],
     ])
     // One level up the two regions are inside one card, and its line says the one connection.
-    expect(lines(openView(ws, 'view-2'), 'view-2')).toEqual([['AmazonWebServices', 'corebankinglive', 'c2']])
+    expect(lines(openView(ws, 'view-2'), 'view-2')).toEqual([['AmazonWebServices', 'registrylive', 'c2']])
     expect(deploymentsOf(ws, 'Backend')).toEqual(['DeveloperLaptop', 'Fargate', 'Fargateeucentral1'])
   })
 
   it('draws no line between two environments on one view', () => {
-    let ws = bank()
+    let ws = platform()
     ws = addView(ws, ROOT_VIEW_ID, 'Both', false)
     ws = placeObject(ws, 'view-3', 'DeveloperLaptop')
     ws = placeObject(ws, 'view-3', 'AmazonWebServices')
-    ws = placeObject(ws, 'view-3', 'corebankinglive')
-    expect(lines(ws, 'view-3')).toEqual([['AmazonWebServices', 'corebankinglive', 'c2']])
+    ws = placeObject(ws, 'view-3', 'registrylive')
+    expect(lines(ws, 'view-3')).toEqual([['AmazonWebServices', 'registrylive', 'c2']])
   })
 
   it('brings nothing for a container deployed in no node of that environment', () => {
-    let ws = removeCards(bank(), 'inside-corebankinglive', ['CoreBankingSystem'])
+    let ws = removeCards(platform(), 'inside-registrylive', ['FleetRegistry'])
     ws = openView(ws, 'inside-AmazonWebServices')
-    // Not corebanking-dev of the other environment, nor the system as itself.
+    // Not registry-dev of the other environment, nor the system as itself.
     expect(cards(ws, 'inside-AmazonWebServices')).toEqual(['Fargate', 'RDS'])
     expect(lines(ws, 'inside-AmazonWebServices')).toEqual([['Fargate', 'RDS', 'c1']])
     validateWorkspace(ws)
   })
 
   it('keeps a node of the first view it stands on when it is put on a later view too', () => {
-    let ws = bank()
-    ws = placeObject(ws, 'view-2', 'corebankingdev')
-    // On "Live" the backend of that environment calls corebanking-live, not corebanking-dev.
-    expect(lines(ws, 'view-2')).toEqual([['AmazonWebServices', 'corebankinglive', 'c2']])
-    expect(lines(ws, 'view-1')).toEqual([['DeveloperLaptop', 'corebankingdev', 'c2']])
-    expect(cards(openView(ws, 'inside-AmazonWebServices'), 'inside-AmazonWebServices')).toEqual(['Fargate', 'RDS', 'corebankinglive'])
+    let ws = platform()
+    ws = placeObject(ws, 'view-2', 'registrydev')
+    // On "Live" the backend of that environment calls registry-live, not registry-dev.
+    expect(lines(ws, 'view-2')).toEqual([['AmazonWebServices', 'registrylive', 'c2']])
+    expect(lines(ws, 'view-1')).toEqual([['DeveloperLaptop', 'registrydev', 'c2']])
+    expect(cards(openView(ws, 'inside-AmazonWebServices'), 'inside-AmazonWebServices')).toEqual(['Fargate', 'RDS', 'registrylive'])
   })
 
   it('takes one instance off and leaves the container and its other instances', () => {
-    let ws = removeCards(bank(), 'inside-Fargate', ['Backend'])
+    let ws = removeCards(platform(), 'inside-Fargate', ['Backend'])
     expect(ws.model.objects.some((o) => o.id === 'Backend')).toBe(true)
     expect(deploymentsOf(ws, 'Backend')).toEqual(['DeveloperLaptop'])
     ws = openView(openView(ws, 'inside-AmazonWebServices'), 'inside-DeveloperLaptop')
     expect(lines(ws, 'inside-AmazonWebServices')).toEqual([])
     expect(lines(ws, 'inside-DeveloperLaptop')).toEqual([
       ['Backend', 'Docker', 'c1'],
-      ['Backend', 'corebankingdev', 'c2'],
+      ['Backend', 'registrydev', 'c2'],
     ])
     validateWorkspace(ws)
   })
 
   it('says where a box is deployed: every node', () => {
-    expect(findUsages(bank(), 'Backend')!.deployment).toEqual(['DeveloperLaptop', 'Fargate'])
-    expect(findUsages(bank(), 'CoreBankingSystem')!.deployment).toEqual(['corebankingdev', 'corebankinglive'])
+    expect(findUsages(platform(), 'Backend')!.deployment).toEqual(['DeveloperLaptop', 'Fargate'])
+    expect(findUsages(platform(), 'FleetRegistry')!.deployment).toEqual(['registrydev', 'registrylive'])
   })
 
   it('keeps the lines of any placing and taking off of instances within their environment', () => {
-    const dev = ['DeveloperLaptop', 'Docker', 'corebankingdev'] as const
-    const live = ['Fargate', 'RDS', 'corebankinglive'] as const
-    const boxes = ['Backend', 'Database', 'CoreBankingSystem'] as const
+    const dev = ['DeveloperLaptop', 'Docker', 'registrydev'] as const
+    const live = ['Fargate', 'RDS', 'registrylive'] as const
+    const boxes = ['Backend', 'Database', 'FleetRegistry'] as const
     fc.assert(
       fc.property(
         fc.array(fc.record({ node: fc.constantFrom(...dev, ...live), box: fc.constantFrom(...boxes), off: fc.boolean() }), { maxLength: 10 }),
         (steps) => {
-          let ws = bank()
+          let ws = platform()
           for (const { node, box, off } of steps) {
             ws = off ? removeCards(ws, `inside-${node}`, [box]) : placeObject(ws, `inside-${node}`, box)
           }
@@ -221,7 +221,7 @@ describe('deployment environments', () => {
 
 describe('a deployment diagram written as Mermaid', () => {
   it('nests the nodes of the view with the instances in them, and draws the relationships between those', () => {
-    const ws = bank()
+    const ws = platform()
     const diagram = deploymentDiagramOfView(ws, 'view-2')!
     expect(diagram).toEqual({
       level: 'deployment',
@@ -233,12 +233,12 @@ describe('a deployment diagram written as Mermaid', () => {
         { id: 'Backend', kind: 'container', name: 'Backend', technology: 'Java', inside: 'Fargate' },
         { id: 'RDS', kind: 'deploymentNode', name: 'RDS', technology: 'Amazon RDS', inside: 'AmazonWebServices' },
         { id: 'Database', kind: 'container', name: 'Database', technology: 'MySQL', inside: 'RDS' },
-        { id: 'corebankinglive', kind: 'deploymentNode', name: 'corebanking-live', technology: 'Ubuntu' },
-        { id: 'CoreBankingSystem', kind: 'softwareSystem', name: 'Core Banking System', external: true, inside: 'corebankinglive' },
+        { id: 'registrylive', kind: 'deploymentNode', name: 'registry-live', technology: 'Ubuntu' },
+        { id: 'FleetRegistry', kind: 'softwareSystem', name: 'Fleet Registry', external: true, inside: 'registrylive' },
       ],
       relationships: [
         { from: 'Backend', to: 'Database', label: 'Reads from and writes to' },
-        { from: 'Backend', to: 'CoreBankingSystem', label: 'Makes API requests to' },
+        { from: 'Backend', to: 'FleetRegistry', label: 'Makes API requests to' },
       ],
     })
     const text = mermaidFormat.serialize(writableAsMermaid(diagram))
@@ -254,11 +254,11 @@ describe('a deployment diagram written as Mermaid', () => {
         '      Container(Database, "Database", "MySQL")',
         '    }',
         '  }',
-        '  Deployment_Node(corebankinglive, "corebanking-live", "Ubuntu") {',
-        '    System_Ext(CoreBankingSystem, "Core Banking System")',
+        '  Deployment_Node(registrylive, "registry-live", "Ubuntu") {',
+        '    System_Ext(FleetRegistry, "Fleet Registry")',
         '  }',
         '  Rel(Backend, Database, "Reads from and writes to")',
-        '  Rel(Backend, CoreBankingSystem, "Makes API requests to")',
+        '  Rel(Backend, FleetRegistry, "Makes API requests to")',
         '',
       ].join('\n'),
     )
@@ -266,7 +266,7 @@ describe('a deployment diagram written as Mermaid', () => {
   })
 
   it('writes the view inside a node with that node around what is deployed in it, two instances of one container apart', () => {
-    let ws = bank()
+    let ws = platform()
     ws = addObject(ws, 'inside-AmazonWebServices', 'deploymentNode', 'Fargate eu-central-1', { instances: '1..10' })
     ws = drillDown(ws, 'inside-AmazonWebServices', 'Fargateeucentral1')!.workspace
     ws = placeObject(ws, 'inside-Fargateeucentral1', 'Backend')
@@ -280,15 +280,15 @@ describe('a deployment diagram written as Mermaid', () => {
       ['Database', 'RDS'],
       ['Fargateeucentral1', 'AmazonWebServices'],
       ['Backend2', 'Fargateeucentral1'],
-      ['corebankinglive', undefined],
-      ['CoreBankingSystem', 'corebankinglive'],
+      ['registrylive', undefined],
+      ['FleetRegistry', 'registrylive'],
     ])
     expect(diagram.elements.find((e) => e.id === 'Fargateeucentral1')).toMatchObject({ instances: '1..10' })
     expect(diagram.relationships.map(({ from, to }) => [from, to])).toEqual([
       ['Backend', 'Database'],
       ['Backend2', 'Database'],
-      ['Backend', 'CoreBankingSystem'],
-      ['Backend2', 'CoreBankingSystem'],
+      ['Backend', 'FleetRegistry'],
+      ['Backend2', 'FleetRegistry'],
     ])
     const text = mermaidFormat.serialize(writableAsMermaid(diagram))
     expect(text).toContain('Deployment_Node(Fargateeucentral1, "Fargate eu-central-1", "", "[x1..10]") {')
@@ -296,29 +296,29 @@ describe('a deployment diagram written as Mermaid', () => {
   })
 
   it('is no deployment diagram on a view without deployment nodes', () => {
-    expect(deploymentDiagramOfView(bank(), ROOT_VIEW_ID)).toBeUndefined()
-    expect(deploymentDiagramOfView(bank(), 'inside-InternetBankingSystem')).toBeUndefined()
+    expect(deploymentDiagramOfView(platform(), ROOT_VIEW_ID)).toBeUndefined()
+    expect(deploymentDiagramOfView(platform(), 'inside-RidePlatform')).toBeUndefined()
   })
 
   it('reads back into nodes, with the containers of the workspace deployed in them as instances', () => {
-    let ws = bank()
+    let ws = platform()
     const text = mermaidFormat.serialize(writableAsMermaid(deploymentDiagramOfView(ws, 'view-2')!))
     ws = addView(ws, ROOT_VIEW_ID, 'Read back', false)
     ws = importDiagram(ws, 'view-3', mermaidFormat.parse(text))
     validateWorkspace(ws)
     // Two new top nodes on the view, the nodes in them as their parts.
-    expect(cards(ws, 'view-3')).toEqual(['AmazonWebServices2', 'corebankinglive2'])
+    expect(cards(ws, 'view-3')).toEqual(['AmazonWebServices2', 'registrylive2'])
     expect(ws.model.objects.filter((o) => o.parent === 'AmazonWebServices2').map((o) => o.name)).toEqual(['Fargate', 'RDS'])
-    // The same Backend, Database and Core Banking System, deployed once more: no copies.
+    // The same Backend, Database and Fleet Registry, deployed once more: no copies.
     expect(ws.model.objects.filter((o) => o.name === 'Backend')).toHaveLength(1)
     expect(deploymentsOf(ws, 'Backend')).toEqual(['DeveloperLaptop', 'Fargate', 'Fargate2'])
-    expect(deploymentsOf(ws, 'CoreBankingSystem')).toEqual(['corebankingdev', 'corebankinglive', 'corebankinglive2'])
+    expect(deploymentsOf(ws, 'FleetRegistry')).toEqual(['registrydev', 'registrylive', 'registrylive2'])
     // No second connection for what the model has already.
     expect(ws.model.connections).toHaveLength(2)
-    expect(lines(openView(ws, 'view-3'), 'view-3')).toEqual([['AmazonWebServices2', 'corebankinglive2', 'c2']])
+    expect(lines(openView(ws, 'view-3'), 'view-3')).toEqual([['AmazonWebServices2', 'registrylive2', 'c2']])
     expect(lines(openView(ws, 'inside-AmazonWebServices2'), 'inside-AmazonWebServices2')).toEqual([
       ['Fargate2', 'RDS2', 'c1'],
-      ['Fargate2', 'corebankinglive2', 'c2'],
+      ['Fargate2', 'registrylive2', 'c2'],
     ])
   })
 
@@ -338,10 +338,10 @@ describe('a deployment diagram written as Mermaid', () => {
   })
 
   it('leaves D2 writing the cards of the view, with several instances', () => {
-    let ws = bank()
+    let ws = platform()
     ws = openView(ws, 'inside-AmazonWebServices')
     const d2 = d2Format.serialize(diagramOfView(ws, 'inside-AmazonWebServices'))
-    expect(d2Format.parse(d2).elements.map((e) => e.id).sort()).toEqual(['Fargate', 'RDS', 'corebankinglive'])
+    expect(d2Format.parse(d2).elements.map((e) => e.id).sort()).toEqual(['Fargate', 'RDS', 'registrylive'])
     expect(() => d2Format.serialize(deploymentDiagramOfView(ws, 'view-2')!)).toThrow()
   })
 })

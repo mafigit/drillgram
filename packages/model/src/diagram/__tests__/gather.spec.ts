@@ -13,27 +13,27 @@ import type { GatheredSource } from '../gather'
 
 const idOf = (ws: Workspace, name: string) => ws.model.objects.find((o) => o.name === name)!.id
 
-/** Team A: "Customer" uses "Internet Banking" (whose "API" container calls the external "Core Banking System"). */
+/** Team A: "Customer" uses "Ride Platform" (whose "API" container calls the external "Fleet Registry"). */
 function teamA(): Workspace {
   let ws = emptyWorkspace()
-  ws = addObject(ws, ROOT_VIEW_ID, 'person', 'Customer', { description: 'A customer of the bank' })
-  ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Internet Banking')
-  ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Core Banking System', { external: true })
+  ws = addObject(ws, ROOT_VIEW_ID, 'person', 'Customer', { description: 'A rider' })
+  ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Ride Platform')
+  ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Fleet Registry', { external: true })
   ws = addObject(ws, ROOT_VIEW_ID, 'box', 'A note on the side')
-  ws = connect(ws, ROOT_VIEW_ID, idOf(ws, 'Customer'), idOf(ws, 'Internet Banking'), 'Uses')
-  ws = ensureViewInside(ws, idOf(ws, 'Internet Banking'))
-  ws = addObject(ws, `inside-${idOf(ws, 'Internet Banking')}`, 'container', 'API', { technology: 'Go' })
-  // Made inside "Internet Banking": the Overview draws it one level up.
-  const call = { id: 'c9', from: idOf(ws, 'API'), to: idOf(ws, 'Core Banking System'), label: 'Gets accounts from', technology: 'HTTPS' }
+  ws = connect(ws, ROOT_VIEW_ID, idOf(ws, 'Customer'), idOf(ws, 'Ride Platform'), 'Uses')
+  ws = ensureViewInside(ws, idOf(ws, 'Ride Platform'))
+  ws = addObject(ws, `inside-${idOf(ws, 'Ride Platform')}`, 'container', 'API', { technology: 'Go' })
+  // Made inside "Ride Platform": the Overview draws it one level up.
+  const call = { id: 'c9', from: idOf(ws, 'API'), to: idOf(ws, 'Fleet Registry'), label: 'Gets bikes from', technology: 'HTTPS' }
   return { ...ws, model: { ...ws.model, connections: [...ws.model.connections, call] } }
 }
 
-/** Team B owns "Core Banking System", used by "Back-office staff". */
+/** Team B owns "Fleet Registry", used by "Back-office staff". */
 function teamB(): Workspace {
   let ws = emptyWorkspace()
-  ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Core Banking System', { description: 'Keeps the accounts' })
+  ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Fleet Registry', { description: 'Keeps the bikes' })
   ws = addObject(ws, ROOT_VIEW_ID, 'person', 'Back-office staff')
-  ws = connect(ws, ROOT_VIEW_ID, idOf(ws, 'Back-office staff'), idOf(ws, 'Core Banking System'), 'Investigates problems in')
+  ws = connect(ws, ROOT_VIEW_ID, idOf(ws, 'Back-office staff'), idOf(ws, 'Fleet Registry'), 'Investigates problems in')
   return ws
 }
 
@@ -43,11 +43,11 @@ const B = () => landscapeOf(teamB(), 'ws-b', 'Core team')
 describe('landscapeOf', () => {
   it('takes the people and software systems of the Overview, and lifts what connects them', () => {
     const source = A()
-    expect(source.boxes.map((box) => box.name)).toEqual(['Customer', 'Internet Banking', 'Core Banking System'])
-    expect(source.boxes.find((box) => box.name === 'Core Banking System')).toMatchObject({ external: true })
+    expect(source.boxes.map((box) => box.name)).toEqual(['Customer', 'Ride Platform', 'Fleet Registry'])
+    expect(source.boxes.find((box) => box.name === 'Fleet Registry')).toMatchObject({ external: true })
     expect(source.relationships).toEqual([
-      { from: 'Customer', to: 'InternetBanking', label: 'Uses' },
-      { from: 'InternetBanking', to: 'CoreBankingSystem', label: 'Gets accounts from', technology: 'HTTPS' },
+      { from: 'Customer', to: 'RidePlatform', label: 'Uses' },
+      { from: 'RidePlatform', to: 'FleetRegistry', label: 'Gets bikes from', technology: 'HTTPS' },
     ])
   })
 })
@@ -57,11 +57,11 @@ describe('gatherSources', () => {
     const ws = gatherSources(emptyWorkspace(), [A(), B()])
     expect(() => validateWorkspace(ws)).not.toThrow()
     const names = ws.model.objects.map((o) => o.name)
-    expect(names.sort()).toEqual(['Back-office staff', 'Core Banking System', 'Customer', 'Internet Banking'])
-    const core = ws.model.objects.find((o) => o.name === 'Core Banking System')!
+    expect(names.sort()).toEqual(['Back-office staff', 'Customer', 'Fleet Registry', 'Ride Platform'])
+    const core = ws.model.objects.find((o) => o.name === 'Fleet Registry')!
     // Team B owns it: not external, with B's description; both teams are its sources.
     expect(core.external).toBeUndefined()
-    expect(core.description).toBe('Keeps the accounts')
+    expect(core.description).toBe('Keeps the bikes')
     expect(linkedFrom(core)).toBe('Payments team and Core team')
     expect(ws.model.connections).toHaveLength(3)
     const overview = ws.views.find((v) => v.id === ROOT_VIEW_ID)!
@@ -74,23 +74,23 @@ describe('gatherSources', () => {
   })
 
   it('links a box this workspace drew itself by its kind and name', () => {
-    const own = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'softwareSystem', 'internet  banking')
+    const own = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'softwareSystem', 'ride  platform')
     const ws = gatherSources(own, [A()])
-    expect(ws.model.objects.filter((o) => o.kind === 'softwareSystem' && /banking/i.test(o.name) && !/core/i.test(o.name))).toHaveLength(1)
-    expect(ws.model.objects.find((o) => o.name === 'Internet Banking')?.sources).toHaveLength(1)
+    expect(ws.model.objects.filter((o) => o.kind === 'softwareSystem' && /platform/i.test(o.name))).toHaveLength(1)
+    expect(ws.model.objects.find((o) => o.name === 'Ride Platform')?.sources).toHaveLength(1)
   })
 
   it('brings renames, new and removed systems in on an update', () => {
     let ws = gatherSources(emptyWorkspace(), [A(), B()])
     const customer = idOf(ws, 'Customer')
     let a = teamA()
-    a = renameObject(a, idOf(a, 'Internet Banking'), 'Online Banking')
-    a = addObject(a, ROOT_VIEW_ID, 'softwareSystem', 'ATM')
+    a = renameObject(a, idOf(a, 'Ride Platform'), 'Bike Rentals')
+    a = addObject(a, ROOT_VIEW_ID, 'softwareSystem', 'Docking Station')
     const b = teamB()
     // Team B no longer has "Back-office staff".
     const bLater = { ...b, model: { objects: b.model.objects.filter((o) => o.name !== 'Back-office staff'), connections: [] } }
     ws = gatherSources(ws, [landscapeOf(a, 'ws-a', 'Payments team'), landscapeOf(bLater, 'ws-b', 'Core team')])
-    expect(ws.model.objects.map((o) => o.name).sort()).toEqual(['ATM', 'Core Banking System', 'Customer', 'Online Banking'])
+    expect(ws.model.objects.map((o) => o.name).sort()).toEqual(['Bike Rentals', 'Customer', 'Docking Station', 'Fleet Registry'])
     // The same box, renamed: its id stays.
     expect(idOf(ws, 'Customer')).toBe(customer)
     expect(() => validateWorkspace(ws)).not.toThrow()
@@ -101,7 +101,7 @@ describe('gatherSources', () => {
     const b = teamB()
     const empty = { ...b, model: { objects: [], connections: [] } }
     ws = gatherSources(ws, [landscapeOf(empty, 'ws-b', 'Core team')])
-    const core = ws.model.objects.find((o) => o.name === 'Core Banking System')!
+    const core = ws.model.objects.find((o) => o.name === 'Fleet Registry')!
     expect(linkedFrom(core)).toBe('Payments team')
     // Only team A names it now, as not its own.
     expect(core.external).toBe(true)
@@ -129,7 +129,7 @@ describe('gatherSources', () => {
   })
 
   it('gives a workspace validateWorkspace accepts, whatever the sources say', () => {
-    const name = fc.constantFrom('Customer', 'Core', 'core', 'ATM', 'Staff')
+    const name = fc.constantFrom('Customer', 'Core', 'core', 'Docking Station', 'Staff')
     const box = fc.record({ id: fc.constantFrom('a', 'b', 'c', 'd'), kind: fc.constantFrom('person' as const, 'softwareSystem' as const), name, external: fc.option(fc.constant(true as const), { nil: undefined }) })
     const source = (workspace: string): fc.Arbitrary<GatheredSource> =>
       fc.record({

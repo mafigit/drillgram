@@ -91,8 +91,8 @@ CONTRACT_DIAGRAMS.push({
     { id: 'backend', kind: 'container', name: 'Backend', technology: 'Java', inside: 'fargate' },
     { id: 'rds', kind: 'deploymentNode', name: 'RDS', inside: 'aws' },
     { id: 'db', kind: 'container', name: 'Database', technology: 'MySQL', inside: 'rds' },
-    { id: 'bank', kind: 'deploymentNode', name: 'corebanking-live', technology: 'Ubuntu' },
-    { id: 'core', kind: 'softwareSystem', name: 'Core Banking System', external: true, inside: 'bank' },
+    { id: 'registry', kind: 'deploymentNode', name: 'registry-live', technology: 'Ubuntu' },
+    { id: 'core', kind: 'softwareSystem', name: 'Fleet Registry', external: true, inside: 'registry' },
   ],
   relationships: [
     { from: 'customer', to: 'backend', label: 'Uses', technology: 'HTTPS' },

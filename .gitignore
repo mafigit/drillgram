@@ -11,3 +11,5 @@ target
 context/private/
 # What compose.yaml is told on this machine: passwords among it.
 .env
+# The engine binary Impeccable may put beside its launcher.
+.*/skills/impeccable/scripts/bin/

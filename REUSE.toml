@@ -51,3 +51,39 @@ SPDX-License-Identifier = "MIT"
 path = "apps/web/tech-icons-cloudflare/*.svg"
 SPDX-FileCopyrightText = "Cloudflare, Inc. and contributors (https://github.com/cloudflare/cloudflare-docs)"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+# The Impeccable design skill (https://github.com/pbakaus/impeccable), unchanged, as
+# `npx impeccable install --project --providers=claude,codex,opencode --no-hooks` writes it.
+[[annotations]]
+path = [
+  ".agents/skills/impeccable/**",
+  ".claude/agents/impeccable-*.md",
+  ".claude/skills/impeccable/**",
+  ".opencode/commands/impeccable.md",
+  ".opencode/skills/impeccable/**",
+]
+SPDX-FileCopyrightText = "2025 Paul Bakaus (Impeccable, https://github.com/pbakaus/impeccable)"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Its iOS and Android references, distilled from ehmo's platform-design-skills.
+[[annotations]]
+path = [
+  ".agents/skills/impeccable/reference/android.md",
+  ".agents/skills/impeccable/reference/ios.md",
+  ".claude/skills/impeccable/reference/android.md",
+  ".claude/skills/impeccable/reference/ios.md",
+  ".opencode/skills/impeccable/reference/android.md",
+  ".opencode/skills/impeccable/reference/ios.md",
+]
+SPDX-FileCopyrightText = ["2025 Paul Bakaus (Impeccable, https://github.com/pbakaus/impeccable)", "ehmo (https://github.com/ehmo/platform-design-skills)"]
+SPDX-License-Identifier = "Apache-2.0 AND MIT"
+
+# modern-screenshot, bundled by Impeccable.
+[[annotations]]
+path = [
+  ".agents/skills/impeccable/scripts/modern-screenshot.umd.js",
+  ".claude/skills/impeccable/scripts/modern-screenshot.umd.js",
+  ".opencode/skills/impeccable/scripts/modern-screenshot.umd.js",
+]
+SPDX-FileCopyrightText = "2021 wxm (modern-screenshot, https://github.com/qq15725/modern-screenshot)"
+SPDX-License-Identifier = "MIT"

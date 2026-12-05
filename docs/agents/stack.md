@@ -12,6 +12,10 @@
   use the local stylesheet and copy any additional rules the component uses. Design tokens (colours, radius, light
   and dark, the canvas and the colour of each C4 kind) are CSS variables in
   `apps/web/src/assets/main.css`; `src/composables/useTheme.ts` switches the `dark` class.
+- **Design skill:** Impeccable (`/impeccable`), checked in for Claude Code (`.claude/`),
+  OpenCode (`.opencode/`) and the agents that read `.agents/` (Codex, Cursor, Gemini CLI and
+  others); `apps/web/.impeccable/` is its project state. Update with
+  `npx impeccable update --project --no-hooks`, then check `REUSE.toml` still covers what it wrote.
 - **Canvas:** Vue Flow (`@xyflow/vue` 2, MIT) draws the diagram: pan, zoom, selection, dragging
   and connecting. Our parts are in `apps/web/src/components/canvas/`: `ObjectNode.vue` (the card),
   `ConnectionEdge.vue` (a connector along the engine's route, label typed on the line),

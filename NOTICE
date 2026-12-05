@@ -25,6 +25,12 @@ Parts of this repository and of the app built from it are under other terms:
 - The Geist font, from the npm package @fontsource-variable/geist, is in every build:
   Copyright 2024 The Geist Project Authors, SIL Open Font License 1.1.
 
+- .agents/skills/impeccable, .claude/skills/impeccable, .claude/agents/impeccable-*.md and
+  .opencode (the Impeccable design skill for coding agents, https://github.com/pbakaus/impeccable):
+  Copyright 2025 Paul Bakaus, Apache License 2.0. Its ios.md and android.md references are
+  distilled from https://github.com/ehmo/platform-design-skills (MIT); its
+  scripts/modern-screenshot.umd.js is Copyright (c) 2021-present wxm, MIT. Not in the app.
+
 - The packages the app is built with (pnpm-lock.yaml) and the Go modules the server is built
   with (apps/server/go.sum) keep their own licences.
 

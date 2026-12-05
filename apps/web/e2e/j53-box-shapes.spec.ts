@@ -112,8 +112,8 @@ test('J53 The Flowchart library has the rest of the shapes; a text has no outlin
   await editor.openEditForm('Only words')
   const shape = page.getByRole('form', { name: 'Edit box' }).getByRole('combobox', { name: 'Shape' })
   await expect(shape.locator('optgroup')).toHaveCount(3)
-  // 80, then the state machine's vertices (J105: seven) and the deployment's 3D box (J110).
-  await expect(shape.locator('option')).toHaveCount(88)
+  // 80, then the state machine's vertices (J105: seven), the deployment's 3D box (J110) and the device (#51).
+  await expect(shape.locator('option')).toHaveCount(89)
   await shape.selectOption({ label: 'Comment' })
   await page.getByRole('form', { name: 'Edit box' }).getByRole('button', { name: 'Save' }).click()
   await expect(words.getByTestId('card-shape')).toHaveAttribute('data-shape', 'brace')

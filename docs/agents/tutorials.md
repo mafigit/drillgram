@@ -14,6 +14,33 @@ model. These rules hold for every course and for everybody who writes one, perso
 - "Show me" names a control from `SHOW_ME_ANCHORS` (`apps/web/src/tutorials/anchors.ts`). In a
   step's text it is a link: `[Add shape](#show:add-shape)`.
 
+## The C4 course's files
+
+The C4 course (`apps/web/src/tutorials/c4/`) has a file per module, so its modules are written
+side by side without touching each other's files:
+
+- `course.ts`: the course, its start and its 17 modules in order. Nobody but its owner edits it.
+- `modules/mNN.ts` (and `mNN.md` for its text): one module, `00` to `16`. A module's writer fills
+  its `steps` and nothing else.
+- `bikeShare.ts`: the example, Bike Share, as data: every box (`BOXES`: kind, name, words, the
+  box it stands in, the place of its card) and every line (`LINES`). A solution takes its boxes and
+  lines from here (`ensureBox`, `ensureLine`, `show`, `deploy`, `frame`), so a box has one name in
+  every module and its card stands at one place in every checkpoint. They find a box by kind and
+  loose name in the box it belongs in, and make only what is missing.
+- `parts.ts`: what each module adds to the model, its answer (`MODEL_BY_MODULE`), as solutions a
+  module's steps split up as they need. `modelBefore(m)` plays them from the start.
+- `seeds.ts`: the course's `START` and the faults of the fix steps (`sketchSeed` for module 1,
+  `firmwareSeed` 5, `bikeBackendSeed` 6, `messageBusSeed` 12, `scooterSeed` 15, with
+  `SCOOTER_FAULTS`). A fix step's `seed` is one of them.
+- `compose.yaml` (`compose.ts`): the development setup's Compose file, for module 14.
+- `checkpoints.json`: written by `__tests__/c4Course.spec.ts`, never by hand.
+
+A solution that adds parts to a box ends with `clearOfFrames`: the cards a view put around the
+frame of a box stay where they were when its parts grow the frame over them. Every checkpoint is
+drawn with no card on another: `layoutProblems` (`__tests__/arranged.ts`) says where one is, view
+by view, and the course's tests call it. Look at the views of a new checkpoint as pictures too
+before handing it over.
+
 ## Originality
 
 A course teaches ideas, in our own words. Nothing in it is copied.

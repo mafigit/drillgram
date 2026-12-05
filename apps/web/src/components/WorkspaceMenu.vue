@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CheckIcon, ChevronsUpDownIcon, FileDownIcon, FileUpIcon, GraduationCapIcon, LayersIcon, LoaderCircleIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
+import { CheckIcon, ChevronsUpDownIcon, FileDownIcon, FileUpIcon, GraduationCapIcon, LoaderCircleIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
 import { WorkspaceFileError } from '@drillgram/model'
 import {
   DropdownMenuContent,
@@ -130,14 +130,14 @@ function importFile() {
       <Button
         variant="ghost"
         size="sm"
-        class="max-w-48 min-w-0 shrink max-lg:px-1.5"
+        class="max-w-48 min-w-16 shrink max-lg:max-w-36 max-lg:px-1.5 max-sm:max-w-28"
         :aria-label="`Workspace: ${open?.name ?? 'none'}`"
         :title="`Workspace: ${open?.name ?? 'none'}`"
         :aria-busy="busy && asking === undefined"
       >
         <LoaderCircleIcon v-if="busy && asking === undefined" class="animate-spin" aria-hidden="true" />
-        <LayersIcon v-else class="lg:hidden" aria-hidden="true" />
-        <span class="truncate max-lg:sr-only">{{ open?.name ?? 'Workspace' }}</span>
+        <!-- The name at any width, shortened when long: a sign alone said nothing (J129). -->
+        <span class="truncate">{{ open?.name ?? 'Workspace' }}</span>
         <ChevronsUpDownIcon class="text-muted-foreground max-lg:hidden" aria-hidden="true" />
       </Button>
     </DropdownMenuTrigger>

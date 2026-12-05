@@ -140,6 +140,8 @@ export interface CanvasActions {
   showHints: () => void
   /** Open the decisions about a box (J101): the badge on its card was pressed. */
   showDecisions: (objectId: string) => void
+  /** Opens the form of a new decision about the box (J101). */
+  recordDecision: (objectId: string) => void
   /** What kind of UML relationship it is (J89), `''` none, and a way to make it another, at once. */
   labelKind: ComputedRef<RelationshipKind | ''>
   setKind: (kind: RelationshipKind | '') => void

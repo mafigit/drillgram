@@ -37,7 +37,7 @@ import {
   ShapesIcon,
 } from '@lucide/vue'
 import { Background, EdgeLabelRenderer, MarkerType, MiniMap, Panel, VueFlow } from '@xyflow/vue'
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
+import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
 import type { Connection, NodeDragEvent } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import {
@@ -1223,6 +1223,18 @@ function openDecisions(about?: string) {
   showTags.value = false
   driftOf.value = undefined
 }
+/** "Record decision" on a card (J101): the form of a new decision about its box. */
+const decisionsPanel = useTemplateRef<{ startNew: (about?: readonly string[]) => void }>('decisionsPanel')
+async function recordDecision(objectId: string) {
+  openDecisions()
+  await nextTick()
+  decisionsPanel.value?.startNew([objectId])
+}
+/** "Decisions" in the header, beside History and Comments: all of them, or closed. */
+function toggleDecisions() {
+  if (showDecisions.value) showDecisions.value = false
+  else openDecisions()
+}
 const decisionsCounted = computed(() => decisionCounts(workspace.value))
 provide(CANVAS_DECISIONS, decisionsCounted)
 // The stereotypes of the workspace's profiles (UML 15/15) for the form of the box being edited, or
@@ -2003,6 +2015,7 @@ const canvasActions: CanvasActions = {
   },
   showHints: () => openHints(true),
   showDecisions: (objectId) => openDecisions(objectId),
+  recordDecision,
   labelKind: computed(() => relationshipKindOf(labelledUml.value)),
   setKind: setRelationshipKind,
   newEnds,
@@ -4899,24 +4912,33 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         </Button>
         <AgentConnectionDialog v-if="AgentConnectionDialog" :run-tool="onAgentTool" />
       </template>
+      <template #more>
+        <!-- The lock (J66) is of this browser: the viewer has none. -->
+        <DropdownMenuCheckboxItem
+          v-if="!readOnly"
+          :model-value="locked"
+          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+          title="Look at the workspace without changing it"
+          @update:model-value="(on: boolean | 'indeterminate') => (locked = on === true)"
+        >
+          <LockIcon class="text-muted-foreground size-4" aria-hidden="true" />
+          Lock
+          <DropdownMenuItemIndicator class="ml-auto"><CheckIcon class="size-4" aria-hidden="true" /></DropdownMenuItemIndicator>
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuItem class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none lg:hidden" @select="toggleDecisions">
+          <ScrollTextIcon class="text-muted-foreground size-4" aria-hidden="true" />
+          Decisions
+        </DropdownMenuItem>
+        <DropdownMenuSeparator class="bg-border -mx-1 my-1 h-px" />
+      </template>
       <template #actions>
         <ObjectSearch v-model:open="searching" :objects="searchable" @pick="goTo" />
         <template v-if="!readOnly">
+        <!-- Its name beside its sign where the bar has room (J129). -->
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Lock"
-          :title="locked ? 'Unlock: change the workspace again' : 'Lock: look at the workspace without changing it'"
-          :aria-pressed="locked"
-          :class="{ 'bg-accent': locked }"
-          @click="locked = !locked"
-        >
-          <LockIcon v-if="locked" aria-hidden="true" />
-          <LockOpenIcon v-else aria-hidden="true" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
+          class="xl:w-auto xl:px-2.5"
           aria-label="Arrange"
           :title="sequenceStyle ? 'A sequence lays itself out' : arrangeSome ? `Arrange the ${selected.length} selected cards (Shift+A)` : 'Arrange the diagram (Shift+A)'"
           :disabled="locked || !canArrange || arranging !== undefined"
@@ -4926,6 +4948,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         >
           <LoaderCircleIcon v-if="arranging" class="animate-spin" aria-hidden="true" />
           <LayoutDashboardIcon v-else aria-hidden="true" />
+          <span class="max-xl:hidden">Arrange</span>
         </Button>
         <Button
           variant="ghost"
@@ -4977,6 +5000,19 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             aria-hidden="true"
             >{{ comments.pins.value.length }}</span
           >
+        </Button>
+        <!-- Decisions (J101) beside History and Comments; on a narrow screen in "More". -->
+        <Button
+          variant="ghost"
+          size="icon"
+          class="max-lg:hidden"
+          aria-label="Decisions"
+          title="Decisions: why the boxes are as they are"
+          :aria-pressed="showDecisions"
+          :class="{ 'bg-accent': showDecisions }"
+          @click="toggleDecisions"
+        >
+          <ScrollTextIcon aria-hidden="true" />
         </Button>
         <ImportMenu
           ref="importMenu"
@@ -5755,6 +5791,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       />
       <DecisionsPanel
         v-if="showDecisions"
+        ref="decisionsPanel"
         v-model:about="decisionsAboutBox"
         class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[55vh] max-sm:w-[calc(100%-1.5rem)]"
         :workspace="workspace"
@@ -5945,6 +5982,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         </Button>
         <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
           <SplineIcon aria-hidden="true" /><span class="max-lg:sr-only">Connect to…</span>
+        </Button>
+        <Button variant="ghost" size="sm" aria-label="Record decision" title="Record a decision about it (ADR)" @click="recordDecision(soleCard.id)">
+          <ScrollTextIcon aria-hidden="true" /><span class="max-lg:sr-only">Record decision</span>
         </Button>
         <CardMenu :items="soleCardMenu">
           <Button ref="soleCardMore" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="More actions" title="More actions: tags, leave it off, move it into another box, change its kind and more">

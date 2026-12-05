@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { FolderOpenIcon, InfoIcon, LoaderCircleIcon, MonitorIcon } from '@lucide/vue'
+import { FolderOpenIcon, LoaderCircleIcon, MonitorIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverAnchor, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle } from '@/components/ui/popover'
 import { useBusy } from '../composables/useBusy'
 import { showError } from '../composables/useErrors'
 import { useWorkspaces } from '../composables/useWorkspaces'
@@ -11,7 +11,9 @@ import { canKeepInFolder, chooseFolder, keepInBrowser, keptIn } from '../lib/fol
 
 // Where the account is when the app has a server. Without one nobody signs in: this says where
 // the diagrams are (the browser, or a folder: J71), and leads to who runs the site and what
-// happens to data (imprint.html, privacy.html beside index.html).
+// happens to data (imprint.html, privacy.html beside index.html). Opened from "More" in the top
+// bar (AppHeader.vue), it stands where it is put there.
+const shown = defineModel<boolean>('open', { default: false })
 const route = useRoute()
 const router = useRouter()
 const { opened } = useWorkspaces()
@@ -44,12 +46,10 @@ const backToBrowser = () =>
 </script>
 
 <template>
-  <Popover>
-    <PopoverTrigger as-child>
-      <Button variant="ghost" size="icon" aria-label="About this site" title="About this site">
-        <InfoIcon aria-hidden="true" />
-      </Button>
-    </PopoverTrigger>
+  <Popover v-model:open="shown">
+    <PopoverAnchor as-child>
+      <span class="self-stretch" aria-hidden="true" />
+    </PopoverAnchor>
     <PopoverContent align="end" aria-label="About this site" :aria-busy="busy">
       <PopoverHeader v-if="keptIn">
         <PopoverTitle>Kept in the folder {{ keptIn.name }}</PopoverTitle>

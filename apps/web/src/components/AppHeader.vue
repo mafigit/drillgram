@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { CheckIcon, MoonIcon, SunIcon } from '@lucide/vue'
+import { ref } from 'vue'
+import { CheckIcon, EllipsisVerticalIcon, InfoIcon } from '@lucide/vue'
 import {
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuItemIndicator,
   DropdownMenuLabel,
   DropdownMenuPortal,
@@ -47,6 +49,8 @@ const sampleFilter = (id: ColourPreview) => (id === 'none' ? 'none' : id === 'gr
 // The workspaces and the account are for somebody who is signed in.
 const { user } = useSession()
 const route = useRoute()
+/** "About this site", opened from "More". */
+const about = ref(false)
 </script>
 
 <template>
@@ -76,22 +80,25 @@ const route = useRoute()
     <slot name="status" />
     <!-- The filters of the canvas's colour preview (#51): there whenever the header is. -->
     <ColourVisionFilters />
-    <!-- The theme: chosen from a menu, in use at once. Each theme shows its ground and an accent.
-         Below it, how the canvas is previewed (#51): a dot on the button while a preview is on. -->
+    <!-- "More" (J129): what is used less, the page's own entries (the lock), the theme, chosen and
+         in use at once, how the canvas is previewed (#51, a dot on the button while a preview is
+         on) and without a server the site. Each theme shows its ground and an accent. -->
     <DropdownMenuRoot v-if="!plain" :modal="false">
       <DropdownMenuTrigger as-child>
-        <Button variant="ghost" size="icon" class="relative" aria-label="Theme" :title="previewed ? `Theme: the canvas ${previewed.said}` : 'Theme'">
-          <SunIcon v-if="THEMES.find((known) => known.id === theme)?.dark" aria-hidden="true" />
-          <MoonIcon v-else aria-hidden="true" />
+        <Button variant="ghost" size="icon" class="relative" aria-label="More" :title="previewed ? `More: the canvas ${previewed.said}` : 'More: lock, theme, colour vision, about'">
+          <EllipsisVerticalIcon aria-hidden="true" />
           <span v-if="previewed" class="bg-foreground absolute top-1.5 right-1.5 size-1.5 rounded-full" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
+        <!-- "About this site" takes the keyboard when it opens: the menu gives it no focus back. -->
         <DropdownMenuContent
           align="end"
           :side-offset="4"
           class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-48 rounded-lg p-1 text-sm shadow-md ring-1"
+          @close-auto-focus="(event: Event) => about && event.preventDefault()"
         >
+          <slot name="more" />
           <DropdownMenuLabel class="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wide uppercase">Theme</DropdownMenuLabel>
           <DropdownMenuRadioGroup aria-label="Theme" :model-value="theme" @update:model-value="(chosen) => set(chosen as Theme)">
             <DropdownMenuRadioItem
@@ -134,12 +141,19 @@ const route = useRoute()
               </DropdownMenuItemIndicator>
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
+          <template v-if="browserOnly && !bare">
+            <DropdownMenuSeparator class="bg-border -mx-1 my-1 h-px" />
+            <DropdownMenuItem class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none" @select="about = true">
+              <InfoIcon class="text-muted-foreground size-4" aria-hidden="true" />
+              About this site
+            </DropdownMenuItem>
+          </template>
         </DropdownMenuContent>
       </DropdownMenuPortal>
     </DropdownMenuRoot>
     <template v-if="!plain && !bare">
       <!-- Without a server there is no account: where the diagrams are, and who runs the site. -->
-      <AboutSite v-if="browserOnly" />
+      <AboutSite v-if="browserOnly" v-model:open="about" />
       <AccountMenu v-else />
     </template>
   </header>

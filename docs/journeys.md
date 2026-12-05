@@ -96,6 +96,8 @@ diagram types.
 5. Give "Online Shop" the keyboard's focus, press Enter, then Alt+↑.
 6. In a fresh app add the described software systems "Online Shop" and "Billing", give "Online
    Shop" the focus and press Tab.
+7. In a fresh app load the example and open "Recommendations"; go back, give "Web Shop" the
+   focus and press Enter.
 
 Expected: opening a box leads straight to the diagram inside it, titled with the box's name; the
 box is the frame there, not a card. Any kind goes inside any kind, as deep as wanted. A person
@@ -105,12 +107,13 @@ before, still opens to them). The breadcrumb lists the boxes on the way down ("O
 each of them free to be pressed: no button of the top bar lies on it, on a tablet neither.
 "Web App" is on the diagram inside "Online Shop" only; "Online Shop" is a card on the Overview.
 Opened while empty, a box says "Nothing inside "Online Shop" yet. "Add shape" below gives it
-parts." Every box opens fitted, an empty one with the boxes around it too (the example's
+parts.", inside its frame, also where boxes from outside stand around it (step 7). Every box opens fitted, an empty one with the boxes around it too (the example's
 "Recommendations"), not in the corner the diagram before left the view in. A box's magnifier is grey while nothing is inside it and green once something is, with a dot
 at its foot, so not by colour alone: the key has "Has parts" then. It is named "Open Online
 Shop", "Open Online Shop, 1 part" once something is inside. The card with the keyboard's focus
 has a ring in the page's ink, 2 px of the screen at any zoom; Enter opens it, Alt+↑ goes up a level.
-Opened, the keyboard's focus is on the box's first part, or on its frame while it is empty; back
+Opened, the keyboard's focus is on the box's first part, or on its frame while it is empty, never
+on a box from outside that stands around it ("Customer" around "Web Shop"); back
 up, on the box it came out of, whether by Alt+↑ or the breadcrumb (WCAG 2.4.3). A screen reader
 hears where it is: "Opened Online Shop, 1 part", "Opened Online Shop, nothing inside yet", "Back
 on Overview". A card is one stop of Tab: its magnifier is none (Enter opens the card), so Tab
@@ -329,7 +332,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
     add "Book Club" and try to load module 0; load it with `overwrite`.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
-reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
+reload. A box added without a place lands as one a person adds (J124): "Payment Service", the
+first, in the middle of the canvas, under no title. In step 16 the tab shares as soon as the box is ticked and again by itself after the
 reload; the agent reaches it through the proxy alone. Unticked, the next visit shares nothing. An overlapping move leaves all cards in place. The PNG is returned as an MCP image.
 After you stop sharing, the relay refuses the token. An agent's frames are drawn as a cloud draws
 them (J77) and stand in frames (J79) as a person's do: a frame without a name takes its style's,
@@ -618,8 +622,11 @@ the most it takes. Its name is all it says, so it takes the card's width: on a l
 line, never cut off; a name longer than three lines ends in "…" and says itself whole where it
 is pointed at (its title). The kind stays: its chip at 12 px of the screen or more, in the kind's
 colour (a person's is not a system's), and the card's top edge in that colour, an external
-system's in grey. The chip stands where the card opens: the magnifier does not peek out from
-under it, and the dot of "Has parts" sits on its corner. Further out, below 0.7, a line's label waits, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
+system's in grey. The chip stands where a box without parts opens: the magnifier does not peek out
+from under it; a box with parts has its badge instead (J123). A long word is not broken where
+it would leave fewer than 3 letters on a line ("Managemen/t"): it is broken only where it does
+not fit at its smallest, and then at a letter 3 or more from either end; on 1280×720, 1024×768
+and 1440×900 no name of the example has a line of 1 or 2 letters. Further out, below 0.7, a line's label waits, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
 shown so, it is at least 11 px of the screen, as a far card's name grows (a selected box's
 relationships read at the fit);
 on a touch screen it stays while it can be read (zoomed out below 0.4 it waits there too, for a
@@ -1177,6 +1184,9 @@ Test: `apps/web/e2e/j34-quick-menu.spec.ts`
 5. In a fresh app: pick Person, Software System, Container, Component, Database, Queue and Cloud
    in "Add shape", pressing Escape after each, and right-click the canvas. Pick "Add Database"
    there, add "Orders DB", then right-click again, and once more after a reload.
+6. In a fresh app: add "Online Shop" and "Billing"; right-click "Online Shop", press Escape; pick
+   "Edit", then "Connect to…" from its ring; "Delete" from the ring of "Billing", "Open" from the
+   ring of "Online Shop".
 
 Expected: the form of step 3 floats where the ring was, not in the toolbar. In step 1 a round
 menu opens around the pointer with "Add Box" and "Add existing object" (not available while the
@@ -1186,6 +1196,9 @@ the nearest free place if a card is in the way). In step 4 Delete removes "Billi
 that was just added is the selected one. In step 5 the ring offers the last six shapes picked,
 the latest first: Cloud, Queue, Database, Component, Container, Software System. "Add Database"
 starts a box as a cylinder and moves Database to the front, and the reload keeps the order.
+A right-click on a card selects it and opens the same ring with what the bar over a selected
+card offers: "Open" (on a box that opens), "Edit", "Icons" (not on a sticky note), "Connect to…"
+and "Delete", each doing what its button does. Locked, the ring of a card has "Open" alone.
 
 ## J35 Keyboard shortcuts
 
@@ -1352,10 +1365,9 @@ Dragged onto the canvas, "Add shape" opens no library: an outline of a card foll
 and let go, the title of a plain Box is asked right there; the box lands with its middle where
 it was let go (the free place nearest). Let go back on the toolbar, nothing is added.
 
-Added from "Add shape" on a full diagram, a card lands where it is seen: in step 8 each of the
-three is wholly on the screen and under none of what floats over the canvas (the key, the
-toolbar, the zoom's buttons, the minimap, the title), at the free place in sight nearest to
-where the diagram would put it. Where no place in sight is free, the view goes to the card, and
+Added from "Add shape" on a full diagram, a card lands where it is seen (J124): in step 8 each of
+the three is wholly on the screen and under none of what floats over the canvas (the key, the
+toolbar, the zoom's buttons, the minimap, the title), beside the one added before it. Where no place in sight is free, the view goes to the card, and
 it is marked for a moment.
 
 ## J42 Around its frame, the opened object is a card of its own
@@ -1684,8 +1696,9 @@ bar, the canvas and the cards (Solarized Dark: base03 under the app, cards on ba
 Light: base3; Catppuccin Mocha: base under the app, cards on surface0; Catppuccin Latte: base),
 and is kept over a reload. Solarized Dark and Catppuccin Mocha are dark themes for everything
 that follows the dark theme. In every theme the muted text (descriptions, kinds, hints, the
-search's key) keeps 4.5:1 on the page, a card, the muted ground of an external card, a popover
-and the canvas (WCAG 2.2 AA).
+search's key) keeps 4.5:1 on the page, a card, the muted ground, the ground of an external card,
+a popover and the canvas (WCAG 2.2 AA). In Dark an external card's grey stands apart from a card
+of ours (1.35:1 or more), not near-black on near-black.
 
 The same menu previews the canvas as a reader without full colour vision sees it (#51, the C4
 course's check that colour is not the only signal): under "Colour vision" "Full colour", "Greyscale"
@@ -2589,7 +2602,7 @@ C4 (its own notation or one taken on from around it, J93): C4's shapes in a view
 or of a UML notation get none of C4's hints (J128). A hint never refuses an edit and never shows an error
 card: it is a small
 marker on the card (top left, beside "Open": a double-click anywhere on the card still reaches
-the card) or the line ("Hint: …", one marker for several, "2 hints: …"), listed in the key, and
+the card), which takes a press 24 px round its middle at full size (WCAG 2.5.8) or the line ("Hint: …", one marker for several, "2 hints: …"), listed in the key, and
 the count in the header ("1 hint", "3 hints", "Hints off"; at none its icon alone, as wide as
 "0 hints" so nothing beside it moves, named "No hints"; on a tablet or a phone
 the marker and the number, with the controls of the view: the header has no room there). The count opens
@@ -4151,6 +4164,52 @@ Refused only where the model forbids it, with the reason on a card (`kindChangeP
 gathered from another workspace, a sticky note or port that would hold parts, a port that stands
 in no box. C4's hints may warn about the result; they never refuse it. An agent changes kinds with
 `change_box_kind` (J7).
+
+## J123 Far out, a box with parts says so and opens
+
+Test: `apps/web/e2e/j123-far-boxes-open.spec.ts`
+
+1. On a laptop (1440×900) load the example and "Fit to screen".
+2. Point at "Analytics", then select it.
+3. Double-click the name of "Web Shop", go back; double-click the name of "Recommendations",
+   press Escape.
+4. "Fit to screen" and press the badge of "Web Shop".
+5. In a fresh app add the database "Orders DB", point at it and press "Edit" on it.
+6. In a fresh app add "Notes", move it to the top of the canvas, under the title, and point at
+   it.
+
+Expected: zoomed out below 0.9 a box that has parts carries a badge on its bottom edge, near
+its left corner: the magnifier in the green of "Has parts", with its dot, 24 px of the screen
+down to zoom 0.3 (further out a third of the card, so it never hides the name), clear of the kind's chip, the name and the card's tools ("Open Web Shop, 4
+parts"); pressed, it opens the box. A box without parts has none; it opens from its chip, the
+bar over it or Enter. A card's own tools (Edit, Colour, Icons, Copy, More actions) keep 24 px of
+the screen out there too, and the bar over the selected card stands clear of them. A double-click on a
+box with parts opens it, wherever on the card; its name and text are written in its form
+("Edit"). A double-click on a box without parts writes its name or text as ever. A card's
+tools float on a chip of paper over its top edge, with a shadow, so the lines of a shape (a
+cylinder's top) do not run through them: from right of its middle on, clear of a person's
+figure, a note's pin and the badge of decisions; under the card where the title lies over that
+place. Each is 24 px of the screen at the least, and they stay a moment after the pointer leaves
+the card, so that it reaches them.
+
+## J124 A new card lands in sight, beside the last one
+
+Test: `apps/web/e2e/j124-new-card-in-sight.spec.ts`
+
+1. On a screen of 1280×720 open the app and add the person "Customer" from "Add shape".
+2. Add the software system "Online Shop".
+3. Click the empty canvas, select "Customer" and add "Payments".
+4. In a fresh app add "Online Shop", open it and add the container "API".
+
+Expected: a card asked for nowhere in particular (from "Add shape", or by an agent that gives no
+place, J7) lands wholly in sight and under none of what floats over the canvas: the title, the
+key, the toolbar, the zoom's buttons, the minimap. The first card of a diagram stands in the
+middle of the canvas; the next beside the card that is selected, else the one added last,
+in its row on the right (320 px from card to card, as the diagram's own places) where that is
+free, else at the free place in sight nearest to it. A row stays a row: where its next place is
+free but past the edge of the canvas, the view goes to it and the card is marked for a moment.
+Inside a box its first part lands in sight too, the frame around it, and the frame keeps clear
+of the boxes around it. Where no place in sight is free, the view goes to the card (J41).
 
 ## J125 Undo, redo and Arrange say what they changed
 

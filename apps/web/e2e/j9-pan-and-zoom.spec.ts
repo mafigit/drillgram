@@ -159,7 +159,43 @@ test('J9 Far out on a laptop a long word stays whole on its line, and the kind i
   await expect
     .poll(() => name.evaluate((element) => Math.round(element.getBoundingClientRect().height / element.getBoundingClientRect().width * 10)))
     .toBeLessThan(3)
-  // The magnifier does not peek out from under the kind's chip: the chip is where the card opens.
-  await expect(editor.element('Web Shop').getByRole('button', { name: /^Open Web Shop/ }).locator('svg')).toBeHidden()
+  // The magnifier does not peek out from under the kind's chip: the chip is where a box without
+  // parts opens; one with parts has its badge (J123), clear of the chip.
+  await expect(editor.element('Inventory').getByRole('button', { name: /^Open Inventory/ }).locator('svg')).toBeHidden()
   await expect(editor.element('Web Shop').getByTestId('has-parts')).toBeVisible()
 })
+
+for (const screen of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }]) {
+  test(`J9 Far out at ${screen.width}x${screen.height} a name never leaves fewer than 3 letters on a line`, async ({ editor, page, hasTouch }) => {
+    test.skip(hasTouch, 'The screen sizes are a desktop\'s')
+    await page.setViewportSize(screen)
+    await editor.open()
+    await page.getByRole('button', { name: 'Load an example' }).click()
+    await expect(editor.element('Web Shop')).toBeVisible()
+    await editor.fitToScreen()
+    await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+    // The letters of each line of each name, as the browser broke it.
+    const lines = await editor.canvas.locator('[data-card-name]').evaluateAll((names) =>
+      names.map((name) => {
+        const rows = new Map<number, string>()
+        const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT)
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const text = node.textContent ?? ''
+          for (let at = 0; at < text.length; at++) {
+            if (/\s/.test(text[at]!)) continue
+            const range = document.createRange()
+            range.setStart(node, at)
+            range.setEnd(node, at + 1)
+            const box = range.getBoundingClientRect()
+            if (box.height === 0) continue
+            const row = Math.round(box.top)
+            rows.set(row, (rows.get(row) ?? '') + text[at])
+          }
+        }
+        return [...rows.values()]
+      }),
+    )
+    const short = lines.filter((rows) => rows.length > 1 && rows.some((row) => row.length < 3))
+    expect(short).toEqual([])
+  })
+}

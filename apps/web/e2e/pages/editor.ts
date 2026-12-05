@@ -1320,7 +1320,13 @@ export class DiagramEditor {
   async pan(by: Point): Promise<void> {
     const box = await this.canvas.boundingBox()
     if (!box) throw new Error('Canvas is not visible')
-    const start = { x: box.x + box.width - 20, y: box.y + box.height / 2 }
+    // From the empty canvas near its right edge: a card there would be dragged instead.
+    const heights = [0.5, 0.35, 0.65, 0.2, 0.8].map((at) => ({ x: box.x + box.width - 20, y: box.y + box.height * at }))
+    const empty = await this.page.evaluate(
+      (points) => points.findIndex((p) => document.elementFromPoint(p.x, p.y)?.classList.contains('vue-flow__pane') === true),
+      heights,
+    )
+    const start = heights[Math.max(0, empty)]!
     await this.page.mouse.move(start.x, start.y)
     await this.page.mouse.down()
     await this.page.mouse.move(start.x + by.x, start.y + by.y, { steps: 5 })
@@ -2060,7 +2066,14 @@ export class DiagramEditor {
 
   /** Pinch on the canvas; a scale above 1 zooms in, below 1 zooms out. */
   async pinch(scale: number): Promise<void> {
-    const mid = await centre(this.canvas)
+    // Over the empty canvas, the middle where it can: a pinch that starts on a card does not zoom.
+    const box = (await this.canvas.boundingBox())!
+    const spots = [0.5, 0.3, 0.7, 0.2, 0.8].map((at) => ({ x: box.x + box.width / 2, y: box.y + box.height * at }))
+    const empty = await this.page.evaluate(
+      (points) => points.findIndex((p) => [-50, 0, 50].every((dx) => document.elementFromPoint(p.x + dx, p.y)?.classList.contains('vue-flow__pane') === true)),
+      spots,
+    )
+    const mid = spots[Math.max(0, empty)]!
     const spread = (distance: number) => [
       { x: mid.x - distance, y: mid.y },
       { x: mid.x + distance, y: mid.y },

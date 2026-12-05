@@ -37,6 +37,9 @@ test('J7 A paired MCP client reads and changes the open diagram', async ({ edito
     })
     expect(added).toMatchObject({ structuredContent: { name: 'Payment Service' } })
     await expect(editor.element('Payment Service')).toBeVisible()
+    // Asked for nowhere in particular, it lands as a person's does (J124): in sight, under no title.
+    const over = { title: page.getByRole('heading', { level: 2 }), toolbar: page.getByRole('toolbar', { name: 'Diagram tools' }) }
+    await expect.poll(() => editor.outOfSight([editor.element('Payment Service')], over)).toEqual([])
 
     const read = await client.callTool({ name: 'read_diagram' })
     expect(read).toMatchObject({

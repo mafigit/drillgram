@@ -1,0 +1,115 @@
+import { test, expect } from './fixtures.ts'
+
+// J123 Far out, a box with parts says so and opens: docs/journeys.md#j123-far-out-a-box-with-parts-says-so-and-opens
+test('J123 Far out, a box with parts has a badge to press, and a double-click opens it', async ({ editor, page, consoleErrors }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await editor.open()
+  await page.getByRole('button', { name: 'Load an example' }).click()
+  await expect(editor.element('Web Shop')).toBeVisible()
+  await editor.fitToScreen()
+  await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+
+  // "Web Shop" has parts: a badge at its bottom left corner, 24 px of the screen at the least, that opens it.
+  const badge = editor.openButton('Web Shop')
+  await expect(badge).toBeVisible()
+  await expect(badge).toHaveAccessibleName(/^Open Web Shop, \d+ parts$/)
+  const size = (await badge.boundingBox())!
+  // A hair less for rounding at a fractional zoom.
+  expect(size.width).toBeGreaterThanOrEqual(23.9)
+  expect(size.height).toBeGreaterThanOrEqual(23.9)
+  // It covers neither the kind's chip nor the name.
+  const chip = (await editor.element('Web Shop').getByTestId('card-kind').boundingBox())!
+  const name = (await editor.element('Web Shop').locator('[data-card-name]').boundingBox())!
+  for (const other of [chip, name]) {
+    const apart = size.x >= other.x + other.width || other.x >= size.x + size.width || size.y >= other.y + other.height || other.y >= size.y + size.height
+    expect(apart).toBe(true)
+  }
+
+  // The card's own tools keep 24 px of the screen out here too, over its top edge.
+  await editor.element('Analytics').hover()
+  const tools = editor.element('Analytics').getByRole('button', { name: 'More actions' }).locator('..')
+  await expect(tools).toBeVisible()
+  for (const button of await tools.getByRole('button').all()) {
+    const each = (await button.boundingBox())!
+    expect(each.width, (await button.getAttribute('aria-label')) ?? '').toBeGreaterThanOrEqual(23.9)
+    expect(each.height, (await button.getAttribute('aria-label')) ?? '').toBeGreaterThanOrEqual(23.9)
+  }
+  // Selected, the bar over it keeps clear of them.
+  await editor.element('Analytics').click()
+  const bar = page.getByRole('toolbar', { name: 'Selected card' })
+  await expect(bar.getByRole('button', { name: 'Edit' })).toBeVisible()
+  await expect
+    .poll(async () => {
+      const [a, b] = [(await bar.boundingBox())!, (await tools.boundingBox())!]
+      return a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height
+    })
+    .toBe(true)
+
+  // A double-click on a box with parts opens it, on its name too.
+  await editor.element('Web Shop').locator('[data-card-name]').dblclick()
+  await expect(editor.title).toHaveText('Web Shop')
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveCount(0)
+  await editor.backTo('Overview')
+
+  // On a box without parts a double-click writes as before: its name, on the name.
+  await editor.element('Recommendations').locator('[data-card-name]').dblclick()
+  await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(editor.title).toHaveText('Overview')
+
+  // The badge opens the box it is on.
+  await editor.fitToScreen()
+  await badge.click()
+  await expect(editor.title).toHaveText('Web Shop')
+  expect(consoleErrors).toEqual([])
+})
+
+test('J123 Nearer, a card\'s tools float over its top edge on a paper chip, 24 px of the screen each', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Add shape' }).click()
+  await page.getByRole('searchbox', { name: 'Search shapes' }).fill('database')
+  await page.getByRole('list', { name: 'Shapes found' }).getByRole('listitem', { name: 'Add Database', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Title' }).fill('Orders DB')
+  await page.keyboard.press('Enter')
+  const card = editor.element('Orders DB')
+  await expect(card).toBeVisible()
+  await editor.clickCanvas()
+  await card.hover()
+  const tools = card.getByRole('button', { name: 'Edit' }).locator('..')
+  await expect(tools).toBeVisible()
+  // Above the card, not on the outline's lines: its bottom at the card's top edge, give or take a few pixels.
+  const [row, box] = [(await tools.boundingBox())!, (await card.boundingBox())!]
+  expect(row.y + row.height).toBeLessThanOrEqual(box.y + 6)
+  // On paper: the card's ground and a shadow under it.
+  expect(await tools.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
+  expect(await tools.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe('none')
+  for (const button of await tools.getByRole('button').all()) {
+    const size = (await button.boundingBox())!
+    expect(size.width, await button.getAttribute('aria-label') ?? '').toBeGreaterThanOrEqual(23.9)
+    expect(size.height, await button.getAttribute('aria-label') ?? '').toBeGreaterThanOrEqual(23.9)
+  }
+  // From the card up onto the chip the tools stay: the pointer reaches them.
+  await card.getByRole('button', { name: 'Edit' }).click()
+  await expect(page.getByRole('form', { name: /Edit/ })).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J123 A card\'s tools go under it where the title lies over the place above it', async ({ editor, page, consoleErrors, hasTouch }) => {
+  test.skip(hasTouch, 'A finger does not point at a card')
+  await editor.open()
+  const notes = await editor.addElement('Box', 'Notes')
+  const title = page.getByRole('heading', { level: 2 })
+  const [card, heading] = [(await notes.boundingBox())!, (await title.boundingBox())!]
+  await editor.move('Notes', { x: heading.x + 40 - card.x, y: heading.y - card.y })
+  await editor.clickCanvas()
+  // Its top edge in the title's row: no room for the tools above it.
+  expect((await notes.boundingBox())!.y).toBeLessThan(heading.y + heading.height + 36)
+  await notes.hover()
+  const tools = notes.getByRole('button', { name: 'Edit' }).locator('..')
+  await expect(tools).toBeVisible()
+  const [row, box] = [(await tools.boundingBox())!, (await notes.boundingBox())!]
+  expect(row.y).toBeGreaterThanOrEqual(box.y + box.height)
+  await notes.getByRole('button', { name: 'Edit' }).click()
+  await expect(page.getByRole('form', { name: /Edit/ })).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

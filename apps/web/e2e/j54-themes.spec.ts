@@ -70,6 +70,17 @@ test('J54 The theme is chosen from a menu, applies at once and is kept', async (
 // WCAG 2.2 AA (PRODUCT.md): the quiet text of every theme on every ground it stands on.
 test('J54 Muted text keeps 4.5:1 in every theme', async ({ editor, page }) => {
   await editor.open()
+  // An external system is drawn on the ground measured below.
+  await editor.addElement('Software System', 'Card Processor', { external: true })
+  const ground = (token: string) =>
+    page.evaluate((name) => {
+      const probe = document.body.appendChild(document.createElement('span'))
+      probe.style.backgroundColor = `var(${name})`
+      const colour = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return colour
+    }, token)
+  const externalCard = () => editor.element('Card Processor').evaluate((node) => getComputedStyle(node.querySelector('.object-card')!).backgroundColor)
   const contrasts = () =>
     page.evaluate(() => {
       // A canvas pixel turns any colour (oklch, hex) into sRGB.
@@ -88,20 +99,25 @@ test('J54 Muted text keeps 4.5:1 in every theme', async ({ editor, page }) => {
       }
       const text = luminance(rgb('--muted-foreground'))
       const ratios = Object.fromEntries(
-        ['--background', '--card', '--muted', '--popover', '--canvas'].map((ground) => {
+        ['--background', '--card', '--muted', '--external', '--popover', '--canvas'].map((ground) => {
           const [a, b] = [text, luminance(rgb(ground))].sort((x, y) => y - x)
           return [ground, Math.round(((a! + 0.05) / (b! + 0.05)) * 100) / 100]
         }),
       )
+      // An external card's ground stands apart from an internal card's.
+      const [card, external] = [luminance(rgb('--card')), luminance(rgb('--external'))].sort((x, y) => y - x)
       probe.remove()
-      return ratios
+      return { ...ratios, apart: Math.round(((card! + 0.05) / (external! + 0.05)) * 100) / 100 }
     })
   for (const name of ['Light', 'Dark', 'Solarized Light', 'Solarized Dark', 'Catppuccin Latte', 'Catppuccin Mocha']) {
     await page.getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('menuitemradio', { name, exact: true }).click()
     await expect(page.getByRole('menuitemradio')).toHaveCount(0)
-    const ratios = await contrasts()
+    const { apart, ...ratios } = await contrasts()
     for (const [ground, ratio] of Object.entries(ratios)) expect(ratio, `${name}: ${ground}`).toBeGreaterThanOrEqual(4.5)
+    // On near-black an external card's grey must still tell from a card of ours.
+    if (name === 'Dark') expect(apart, `${name}: external against a card`).toBeGreaterThanOrEqual(1.35)
+    expect(await externalCard(), name).toBe(await ground('--external'))
   }
 })
 

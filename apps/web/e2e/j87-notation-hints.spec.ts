@@ -33,6 +33,15 @@ test('J87 A container without a technology gets a hint, which the technology cle
   await page.keyboard.press('Escape')
   await expect(api.getByRole('textbox', { name: 'Description' })).toHaveCount(0)
 
+  // The marker is small, its press is not: 24 px round its middle take it (WCAG 2.5.8), at full size.
+  const zoom = await editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const mark = (await editor.hintMark('API').boundingBox())!
+  const hits = await page.evaluate(
+    ({ x, y, reach }) => [[-reach, 0], [reach, 0], [0, -reach], [0, reach]].map(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!)?.closest('[aria-label^="Hint"]') != null),
+    { x: mark.x + mark.width / 2, y: mark.y + mark.height / 2, reach: 11 * zoom },
+  )
+  expect(hits).toEqual([true, true, true, true])
+
   // The count opens the hints: what is wrong and why.
   await editor.openHints()
   await expect(editor.hints).toHaveText([NO_TECHNOLOGY])

@@ -1,13 +1,13 @@
 import { ROOT_VIEW_ID, boxesAround, deploymentsOf, isDeploymentNode, isInfrastructureNode, sameName, solution as plain, stateCheck } from '@drillgram/model'
 import type { Module, ModelObject, Plan, Solution, Verdict, View, Workspace } from '@drillgram/model'
-import { BOXES, DECISIONS, DEVELOPMENT, LIVE, at, boxId, clearOfFrames, deploy, ensureBox, ensureDecision, ensureLine, ensureNamedView, lineId } from '../bikeShare'
+import { BOXES, DECISIONS, DEVELOPMENT, DEVICE_NODE, LIVE, asDevice, at, boxId, clearOfFrames, deploy, ensureBox, ensureDecision, ensureLine, ensureNamedView } from '../bikeShare'
 import type { BoxKey } from '../bikeShare'
 import markdown from './m10.md?raw'
 import { stepTexts } from '../lesson'
 
 // Module 10 of the C4 course, where it runs (Tutorial 9/11): one deployment view per environment,
 // nodes inside nodes, infrastructure nodes, instances, a count, an outside system as one opaque
-// instance, a line style the key explains, and the decision behind the lock simulator. Its answer
+// instance, a device the key explains, and the decision behind the lock simulator. Its answer
 // is `development` and `live` of parts.ts, split into steps; its text is in m10.md.
 
 const t = stepTexts(markdown)
@@ -93,7 +93,7 @@ function inEnvironment(names: readonly string[], test: (ws: Workspace, view: Vie
 
 const devNodes = step((plan) => {
   ensureNamedView(plan, DEVELOPMENT)
-  boxes(plan, ['developerMachine', 'docker', 'phoneEmulator', 'devBrowser', 'devPostgres', 'devBroker'])
+  boxes(plan, ['devWorkstation', 'docker', 'testPhone', 'workshopTablet', 'devPostgres', 'devBroker'])
 })
 
 const devInstances = step((plan) => {
@@ -101,10 +101,8 @@ const devInstances = step((plan) => {
   deploy(plan, 'docker', 'lockGateway', at(2, 0))
   deploy(plan, 'devPostgres', 'rideStore')
   deploy(plan, 'devBroker', 'lockEvents')
-  deploy(plan, 'phoneEmulator', 'riderApp')
-  deploy(plan, 'devBrowser', 'opsConsole')
-  boxes(plan, ['paymentSandbox'])
-  deploy(plan, 'paymentSandbox', 'paymentProvider')
+  deploy(plan, 'testPhone', 'riderApp')
+  deploy(plan, 'workshopTablet', 'opsConsole')
 })
 
 const simulator = step((plan) => {
@@ -125,9 +123,6 @@ const liveNodes = step((plan) => {
   ensureLine(plan, 'balancerForwards')
 })
 
-/** What the key says a dashed line is, once module 10 has said it. */
-export const PRIVATE_LINK = 'Over a private link, not the open internet'
-
 const liveInstances = step((plan) => {
   deploy(plan, 'ridersPhone', 'riderApp')
   deploy(plan, 'cdn', 'opsConsole')
@@ -138,16 +133,15 @@ const liveInstances = step((plan) => {
   deploy(plan, 'objectStorage', 'tripArchive')
   deploy(plan, 'bike', 'smartLock')
   deploy(plan, 'paymentNetwork', 'paymentProvider')
-  const line = ensureLine(plan, 'apiCharges')
-  const style = plan.state.model.connections.find((c) => c.id === line)?.line
-  if (style !== undefined && !plan.state.key?.meanings?.[`line:${style}`]) plan.do({ type: 'keyMeaningSet', entry: `line:${style}`, label: 'Dashed', meaning: PRIVATE_LINK })
+  asDevice(plan, 'bike')
+  if (!(plan.state.key?.meanings?.[DEVICE_NODE.entry] ?? '').trim()) plan.do({ type: 'keyMeaningSet', entry: DEVICE_NODE.entry, label: DEVICE_NODE.label, meaning: DEVICE_NODE.meaning })
 })
 
-/** The line from the Ride API to the Payment Provider. */
-const chargeLine = (ws: Workspace) => {
-  const id = lineId(ws, 'apiCharges')
-  return ws.model.connections.find((c) => c.id === id)
-}
+/** The parts of a box that run in a node of an environment: none when it is placed whole. */
+const partsPlaced = (ws: Workspace, id: string) => ws.model.objects.filter((o) => o.parent === id && deploymentsOf(ws, o.id).length > 0)
+
+/** The node of an environment that stands for the bikes. */
+const bikeNode = (ws: Workspace, viewId: string) => nodeLike(ws, viewId, /\bbikes?\b/i).find(isDeploymentNode)
 
 export default {
   id: 'where-it-runs',
@@ -157,12 +151,12 @@ export default {
     {
       kind: 'do',
       id: 'where-dev-nodes',
-      title: 'A developer machine',
+      title: 'A workstation per developer',
       text: t('where-dev-nodes'),
       showMe: ['views'],
       hints: [
         'The plus beside the view tabs adds a view of the Overview; name it Development and start it empty.',
-        'Add the Developer Machine as a Deployment Node, then double-click it and add Docker inside. Inside Docker go ride-db and broker.',
+        'Add the Dev Workstation as a Deployment Node, then double-click it and add Docker inside. Inside Docker go ride-db and broker; the Test Phone and the Workshop Tablet stand beside the workstation.',
       ],
       checks: [
         stateCheck('dev-view', 'Add a view Development to the Overview', inEnvironment(DEVELOPMENT_NAMES, () => undefined)),
@@ -182,20 +176,16 @@ export default {
       showMe: ['add-existing'],
       hints: [
         'Double-click Docker to open it, then Add existing object and pick the Ride API. It is the same container, now an instance in Docker.',
-        'Put the Payment Provider itself into the Payment Sandbox, not any part of it: we know nothing of its servers.',
+        'The Rider App goes on the Test Phone, the Ops Console on the Workshop Tablet. The Payment Provider and the Smart Lock go nowhere in Development.',
       ],
       checks: [
-        stateCheck('dev-placed', 'Place each container that runs in Development, and the firmware nowhere there', inEnvironment(DEVELOPMENT_NAMES, (ws, view) => {
+        stateCheck('dev-placed', 'Place each container that runs in Development, and neither the firmware nor the payments there', inEnvironment(DEVELOPMENT_NAMES, (ws, view) => {
           const missing = missingIn(ws, view.id, RUNS_IN_DEVELOPMENT)
           if (missing.length > 0) return `${missing.map((key) => nameOf(ws, key) ?? BOXES[key].name).join(', ')} ${missing.length === 1 ? 'runs' : 'run'} in no node of Development yet`
           const lock = boxId(ws, 'smartLock')
-          return lock !== undefined && runsIn(ws, lock, view.id) ? 'The Smart Lock firmware runs on bikes, and no bike is part of Development' : undefined
-        })),
-        stateCheck('dev-sandbox', 'Run the Payment Provider in a node of Development, whole', inEnvironment(DEVELOPMENT_NAMES, (ws, view) => {
+          if (lock !== undefined && runsIn(ws, lock, view.id)) return 'The Smart Lock firmware runs on bikes, and no bike is part of Development'
           const provider = boxId(ws, 'paymentProvider')
-          if (provider === undefined || !runsIn(ws, provider, view.id)) return 'The Payment Provider runs in no node of Development yet'
-          const insides = ws.model.objects.filter((o) => o.parent === provider && deploymentsOf(ws, o.id).length > 0)
-          return insides.length > 0 ? `${insides[0]!.name} is a part of the Payment Provider: put the provider in whole, as one instance` : undefined
+          return provider !== undefined && runsIn(ws, provider, view.id) ? 'Development books every test ride as paid: the Payment Provider runs nowhere there' : undefined
         })),
       ],
       solve: devInstances,
@@ -237,10 +227,10 @@ export default {
           { id: 'both', name: 'Both' },
         ],
         cards: [
-          { id: 'simulator', text: 'Lock Simulator', group: 'dev', why: 'It stands in for real locks on a desk; in Live the real locks answer.' },
+          { id: 'simulator', text: 'Lock Simulator', group: 'dev', why: 'It plays the locks for the tests of each workstation; in Live the real locks answer.' },
           { id: 'firmware', text: 'Smart Lock firmware', group: 'live', why: 'It runs inside the lock of a bike, and bikes are in Live alone.' },
           { id: 'api', text: 'Ride API', group: 'both', why: 'The same container runs in Docker on a laptop and in pods in the cloud.' },
-          { id: 'sandbox', text: 'Payment Sandbox', group: 'dev', why: 'Test payments with no money moving belong to Development; Live charges real cards.' },
+          { id: 'provider', text: 'Payment Provider', group: 'live', why: 'Development books every test ride as paid; only Live charges cards, through the provider.' },
           { id: 'cdn', text: 'CDN', group: 'live', why: 'A developer opens the Ops Console from the dev server; the CDN serves its files to staff in Live.' },
           { id: 'store', text: 'Ride Store', group: 'both', why: 'The schema runs on postgres in Docker and on the managed database in Live: one container, two instances.' },
         ],
@@ -282,12 +272,12 @@ export default {
     {
       kind: 'do',
       id: 'where-live-instances',
-      title: 'Live instances and a private link',
+      title: 'Live instances and a device',
       text: t('where-live-instances'),
       showMe: ['add-existing', 'key'],
       hints: [
         'Open each node and add its container with Add existing object; the Smart Lock goes into the Bike.',
-        'The line from the Ride API to the Payment Provider is on the view of Ride Platform: make it dashed in its form, then write what dashed means in the key.',
+        'The Shape of the Bike is in its form, under the Network shapes: pick Device, then write what it means in the key of the Live view.',
       ],
       checks: [
         stateCheck('live-placed', 'Place each container that runs in Live, the firmware only on the bikes', inEnvironment(LIVE_NAMES, (ws, view) => {
@@ -295,16 +285,18 @@ export default {
           if (missing.length > 0) return `${missing.map((key) => nameOf(ws, key) ?? BOXES[key].name).join(', ')} ${missing.length === 1 ? 'runs' : 'run'} in no node of Live yet`
           const provider = boxId(ws, 'paymentProvider')
           if (provider === undefined || !runsIn(ws, provider, view.id)) return 'The Payment Provider runs in no node of Live yet'
+          const insides = partsPlaced(ws, provider)
+          if (insides.length > 0) return `${insides[0]!.name} is a part of the Payment Provider: put the provider in whole, as one instance`
           const lock = boxId(ws, 'smartLock')!
           const elsewhere = deploymentsOf(ws, lock).map((node) => ws.model.objects.find((o) => o.id === node)!).find((node) => !/bike|lock/i.test(node.name))
           return elsewhere ? `The Smart Lock firmware runs on the bikes alone, not in ${elsewhere.name}` : undefined
         })),
-        stateCheck('private-link', 'Draw the charge over the private link dashed, and say in the key what that means', (ws) => {
-          const line = chargeLine(ws)
-          if (!line) return 'There is no line from the Ride API to the Payment Provider yet'
-          if (line.line === undefined) return 'The line from the Ride API to the Payment Provider looks like every other: draw it dashed'
-          return ws.key?.meanings?.[`line:${line.line}`] ? undefined : `The key does not say yet what a ${line.line} line means`
-        }),
+        stateCheck('bike-device', 'Draw the Bike as a device, and say in the key what that shape means', inEnvironment(LIVE_NAMES, (ws, view) => {
+          const bike = bikeNode(ws, view.id)
+          if (!bike) return 'Live has no node for the bikes yet'
+          if (bike.shape !== 'device') return `${bike.name} looks like every other node: give it the Device shape`
+          return (ws.key?.meanings?.[`shape:${bike.kind}:device`] ?? '').trim() ? undefined : 'The key does not say yet what the Device shape means'
+        })),
       ],
       solve: liveInstances,
     },

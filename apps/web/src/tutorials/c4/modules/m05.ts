@@ -2,13 +2,13 @@ import { C4_RULES, findObject, findObjects, isVagueLabel, ruleHints, sameName, s
 import type { Module, ObjectDetails, ObjectMatch, Plan, Point, Verdict, Workspace } from '@drillgram/model'
 import { at, boxId, ensureBox, ensureLine, inside, matchOf, shownOn } from '../bikeShare'
 import type { LineKey } from '../bikeShare'
-import { inTurn, nameOf, part, partsOf, role, said, stepTexts, wordsLacking } from '../lesson'
+import { inTurn, linesBetween, nameOf, part, partsOf, role, said, stepTexts, wordsLacking } from '../lesson'
 import { systemContext } from '../parts'
-import { firmwareSeed } from '../seeds'
+import { pollingSeed } from '../seeds'
 import text from './m05.md?raw'
 
 // Module 5 of the C4 course: Ride Platform's containers. Each step's text is in m05.md; the boxes
-// and lines come from bikeShare.ts, the fault of the locks from seeds.ts (`firmwareSeed`).
+// and lines come from bikeShare.ts, the fault of the locks from seeds.ts (`pollingSeed`).
 
 const say = stepTexts(text)
 
@@ -139,12 +139,13 @@ const continues = stateCheck('continues', 'Every line of the System Context goes
   return undefined
 })
 
-const noLockShortcut = stateCheck('no-lock-shortcut', 'The Smart Lock has no line of its own to a database', (ws) => {
+const noPolling = stateCheck('no-polling', 'The Smart Lock no longer asks the Ride API for its commands', (ws) => {
   const lock = found(ws, SMART_LOCK)
+  const api = found(ws, RIDE_API)
   if (!lock) return missing(SMART_LOCK)
-  const stores = new Set(ws.model.objects.filter((o) => o.kind === 'container' && (STORE_TECHNOLOGY.test(o.technology ?? '') || o.shape === 'cylinder')).map((o) => o.id))
-  const shortcut = ws.model.connections.find((c) => (c.from === lock.id && stores.has(c.to)) || (c.to === lock.id && stores.has(c.from)))
-  return shortcut ? `The Smart Lock still has a line of its own to ${nameOf(ws, shortcut.from === lock.id ? shortcut.to : shortcut.from)}: every lock would hold its password` : undefined
+  if (!api) return missing(RIDE_API)
+  const asking = linesBetween(ws, lock.id, api.id)[0]
+  return asking ? `The Smart Lock still has a line to ${api.name}: asking every 2 seconds from 1500 bikes is 750 requests a second` : undefined
 })
 
 const gatewayBetween = stateCheck('gateway', 'The locks talk only to a Lock Gateway, both ways, and the gateway records their state', (ws) => {
@@ -297,23 +298,22 @@ export default {
       hints: [
         'Draw from the Rider App to the Map Service, from the Ride API to the Payment Provider and to Push & SMS, and from the Journey Planner to the Ride API.',
         'A line to another system crosses a network: its technology is the protocol, HTTPS or HTTPS/JSON.',
-        'The line to the Payment Provider goes over a private link: a dashed line, set in its form, shows it.',
       ],
       checks: [continues],
       solve: inTurn(systemContext, part((plan) => lines(plan, ['appDrawsMap', 'apiCharges', 'apiNotifies', 'plannerReadsApi']))),
     },
     {
       kind: 'fix',
-      id: 'containers-firmware',
-      title: 'The locks write into the database',
-      text: say('containers-firmware'),
+      id: 'containers-polling',
+      title: 'The locks keep asking',
+      text: say('containers-polling'),
       hints: [
-        'Delete the line from the Smart Lock to the Ride Store: select it and press Delete.',
+        'Delete the line from the Smart Lock to the Ride API: select it and press Delete.',
         'Add the Lock Gateway (Go, MQTT) and lock-events (MQTT topic) as containers.',
         'Lines: Ride API to lock-events, Lock Gateway to lock-events, Lock Gateway to the Smart Lock and back, Lock Gateway to the Ride Store. Each says its protocol.',
       ],
-      seed: firmwareSeed,
-      checks: [noLockShortcut, gatewayBetween, throughTopic],
+      seed: pollingSeed,
+      checks: [noPolling, gatewayBetween, throughTopic],
       solve: part((plan) => {
         const lock = ensureBox(plan, 'smartLock')
         const gateway = ensureBox(plan, 'lockGateway')

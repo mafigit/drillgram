@@ -105,12 +105,11 @@ export const BOXES = {
   telemetryStore: { kind: 'container', name: 'Telemetry Store', in: 'bikeTelemetry', technology: 'PostgreSQL schema', shape: 'cylinder', description: 'Readings of battery and position, kept for 90 days.', at: at(1, 1) },
   bikeTelemetryTopic: { kind: 'container', name: 'bike-telemetry', in: 'bikeTelemetry', technology: 'MQTT topic', shape: 'queue', description: 'Carries the readings every bike sends each minute.', at: at(0, 0) },
 
-  // Development: one developer's machine, and the payment sandbox.
-  developerMachine: { kind: 'deploymentNode', name: 'Developer Machine', on: DEVELOPMENT, technology: 'Linux or macOS laptop', description: "One developer's computer, with all of the platform on it.", at: at(0, 0) },
-  paymentSandbox: { kind: 'deploymentNode', name: 'Payment Sandbox', on: DEVELOPMENT, technology: "The Payment Provider's test service", description: 'Takes made-up card payments; no money moves.', at: at(2, 0) },
-  docker: { kind: 'deploymentNode', name: 'Docker', in: 'developerMachine', technology: 'Docker Compose', description: 'Runs the services of the compose file.', at: at(0, 0) },
-  phoneEmulator: { kind: 'deploymentNode', name: 'Phone Emulator', in: 'developerMachine', technology: 'Android emulator', description: 'Runs the Rider App as a phone would.', at: at(2, 0) },
-  devBrowser: { kind: 'deploymentNode', name: 'Web Browser', in: 'developerMachine', technology: 'Any current browser', description: 'Shows the Ops Console from the dev server.', at: at(2, 1) },
+  // Development: a workstation in the cloud for each developer, and real devices from the workshop.
+  devWorkstation: { kind: 'deploymentNode', name: 'Dev Workstation', on: DEVELOPMENT, technology: 'Cloud virtual machine, one per developer', description: "A developer's own machine: all of the platform but the devices runs here.", at: at(0, 0) },
+  testPhone: { kind: 'deploymentNode', name: 'Test Phone', on: DEVELOPMENT, technology: 'Android phone from the workshop', description: 'A real phone with the latest build of the Rider App.', at: at(2, 0) },
+  workshopTablet: { kind: 'deploymentNode', name: 'Workshop Tablet', on: DEVELOPMENT, technology: 'Tablet with a current browser', description: "The fleet team's tablet, borrowed to try the Ops Console.", at: at(2, 1) },
+  docker: { kind: 'deploymentNode', name: 'Docker', in: 'devWorkstation', technology: 'Docker Compose', description: 'Runs the services of the compose file.', at: at(0, 0) },
   devPostgres: { kind: 'deploymentNode', name: 'ride-db', in: 'docker', technology: 'postgres:16', description: 'The database server of the compose file.', at: at(0, 1) },
   devBroker: { kind: 'deploymentNode', name: 'broker', in: 'docker', technology: 'eclipse-mosquitto:2', description: 'The MQTT broker of the compose file.', at: at(2, 1) },
   lockSimulator: { kind: 'infrastructureNode', name: 'Lock Simulator', in: 'docker', technology: 'Go', description: 'Answers unlock requests as a hundred made-up locks would.', at: at(2, 2) },
@@ -119,7 +118,7 @@ export const BOXES = {
   ridersPhone: { kind: 'deploymentNode', name: "Rider's Phone", on: LIVE, technology: 'iOS or Android', description: 'The phone of each rider, with the app from the store.', at: at(0, 0) },
   cloudRegion: { kind: 'deploymentNode', name: 'Cloud Region', on: LIVE, technology: 'Public cloud, one region', description: 'Where Bike Share runs its servers.', at: at(2, 0) },
   bike: { kind: 'deploymentNode', name: 'Bike', on: LIVE, technology: 'E-bike with a smart lock', instances: '1500', description: 'Each bike of the fleet, with its lock on a mobile network.', at: at(0, 1) },
-  paymentNetwork: { kind: 'deploymentNode', name: 'Payment Network', on: LIVE, technology: "The Payment Provider's data centres", description: 'Where live payments are taken.', at: at(2, 1) },
+  paymentNetwork: { kind: 'deploymentNode', name: 'Payment Network', on: LIVE, technology: 'Run by the Payment Provider', description: 'Where live card payments are taken; Bike Share sees only its API.', at: at(2, 1) },
   dns: { kind: 'infrastructureNode', name: 'DNS', in: 'cloudRegion', technology: 'Managed DNS', description: "Answers for the platform's domain names.", at: at(0, 0) },
   loadBalancer: { kind: 'infrastructureNode', name: 'Load Balancer', in: 'cloudRegion', technology: 'Managed load balancer', description: 'Spreads the requests of the apps over the pods.', at: at(2, 0) },
   cdn: { kind: 'deploymentNode', name: 'CDN', in: 'cloudRegion', technology: 'Content delivery network', description: 'Serves the files of the Ops Console from near its users.', at: at(4, 2) },
@@ -167,7 +166,7 @@ export const LINES = {
   apiStores: { from: 'rideApi', to: 'rideStore', label: 'Reads and writes riders, bikes and trips in', technology: 'SQL', on: 'ridePlatform' },
   apiPublishes: { from: 'rideApi', to: 'lockEvents', label: 'Publishes unlock requests to', technology: 'MQTT', on: 'ridePlatform' },
   apiArchives: { from: 'rideApi', to: 'tripArchive', label: 'Writes finished trips to', technology: 'HTTPS', on: 'ridePlatform' },
-  apiCharges: { from: 'rideApi', to: 'paymentProvider', label: 'Charges riders through', technology: 'HTTPS over a private link', line: 'dashed', on: 'ridePlatform' },
+  apiCharges: { from: 'rideApi', to: 'paymentProvider', label: 'Charges riders through', technology: 'HTTPS/JSON', on: 'ridePlatform' },
   apiNotifies: { from: 'rideApi', to: 'pushSms', label: 'Sends receipts and alerts through', technology: 'HTTPS/JSON', on: 'ridePlatform' },
   plannerReadsApi: { from: 'journeyPlanner', to: 'rideApi', label: 'Reads where bikes are free from', technology: 'HTTPS/JSON', on: 'ridePlatform' },
   gatewaySubscribes: { from: 'lockGateway', to: 'lockEvents', label: 'Subscribes to unlock requests on', technology: 'MQTT', on: 'ridePlatform' },
@@ -194,7 +193,7 @@ export const LINES = {
   unlockStores: { from: 'unlockService', to: 'rideStore', label: 'Records the start of a ride in', technology: 'SQL', on: 'rideApi' },
   accountsRead: { from: 'accounts', to: 'rideStore', label: 'Reads and writes riders in', technology: 'SQL', on: 'rideApi' },
   pricingReads: { from: 'pricing', to: 'rideStore', label: 'Reads the tariffs from', technology: 'SQL', on: 'rideApi' },
-  adapterCharges: { from: 'paymentAdapter', to: 'paymentProvider', label: 'Charges riders through', technology: 'HTTPS over a private link', line: 'dashed', on: 'rideApi' },
+  adapterCharges: { from: 'paymentAdapter', to: 'paymentProvider', label: 'Charges riders through', technology: 'HTTPS/JSON', on: 'rideApi' },
   notifierSends: { from: 'notifier', to: 'pushSms', label: 'Sends receipts and alerts through', technology: 'HTTPS/JSON', on: 'rideApi' },
   plannerReadsHandlers: { from: 'journeyPlanner', to: 'rideHandlers', label: 'Reads where bikes are free from', technology: 'HTTPS/JSON', on: 'rideApi' },
   handlersArchive: { from: 'rideHandlers', to: 'tripArchive', label: 'Writes finished trips to', technology: 'HTTPS', on: 'rideApi' },
@@ -203,9 +202,7 @@ export const LINES = {
   perMinuteIsTariff: { from: 'perMinuteTariff', to: 'tariff', label: 'Is a', uml: { metaclass: 'Realization' }, on: 'pricing' },
   dayPassIsTariff: { from: 'dayPassTariff', to: 'tariff', label: 'Is a', uml: { metaclass: 'Realization' }, on: 'pricing' },
 
-  // The landscape (module 11): what the other systems of Bike Share do with each other, and a
-  // line between two people.
-  riderCallsSupport: { from: 'rider', to: 'supportAgent', label: 'Calls for help', technology: 'Phone' },
+  // The landscape (module 11): what the other systems of Bike Share do with each other.
   agentAnswers: { from: 'supportAgent', to: 'supportDesk', label: 'Answers riders in' },
   deskLooksUp: { from: 'supportDesk', to: 'ridePlatform', label: 'Looks up the trips of a rider in' },
   technicianFleet: { from: 'fleetTechnician', to: 'fleetManagement', label: 'Plans repairs and moves with' },
@@ -430,17 +427,17 @@ export const DECISIONS = {
   lockSimulator: {
     title: 'Use a lock simulator in development',
     date: '2026-03-02',
-    context: 'Developers have no bikes at their desks. Real locks would cost a lock and a mobile contract per desk, need coverage and answer slowly, and test rides on them could end up among the live records.',
-    decision: 'A small program in the compose file answers unlock requests as many locks would.',
-    consequences: 'Every developer can try a whole ride at once. Faults that only real locks show are found in the test fleet.',
+    context: 'Tests must see locks fail: one that stays silent, one that answers twice, one with a flat battery. A real lock cannot be told to fail, and every test run should begin with all locks shut and charged.',
+    decision: 'A small program in the compose file plays a hundred locks, and a test can tell any of them how to misbehave.',
+    consequences: "Each developer's workstation has locks of its own. What only real hardware shows is caught on the workshop's test bikes before a release.",
     boxes: ['lockSimulator'],
   },
-  gatewayOnly: {
-    title: 'Locks talk to the platform only through the Lock Gateway',
+  lockPush: {
+    title: 'Push open commands to the locks',
     date: '2026-04-14',
-    context: 'Locks wrote straight into the database over the internet, with its password in their firmware.',
-    decision: 'Locks speak MQTT to the gateway alone; only the gateway writes to the Ride Store.',
-    consequences: 'A lost lock leaks no password. Changing the database no longer needs new firmware.',
+    context: 'Each lock asked the Ride API over HTTPS every two seconds whether to open: 750 requests a second from 1500 bikes, day and night, batteries flat within days, and riders still waiting up to two seconds.',
+    decision: 'Each lock keeps one MQTT connection open to the Lock Gateway. The Ride API publishes unlock requests to lock-events, and the gateway sends them down that connection at once.',
+    consequences: 'Unlocks arrive at once, and an idle lock costs a heartbeat every few minutes. The gateway holds 1500 open connections, so it runs and scales apart from the Ride API.',
     boxes: ['lockGateway', 'smartLock'],
   },
 } as const satisfies Record<string, { title: string; date: string; context: string; decision: string; consequences: string; boxes: readonly BoxKey[] }>
@@ -451,6 +448,16 @@ export function ensureDecision(plan: Plan, key: keyof typeof DECISIONS): void {
   if (plan.state.decisions?.some((d) => d.title === said.title)) return
   const boxes = said.boxes.map((box) => ensureBox(plan, box)).filter((id): id is string => id !== undefined)
   plan.do({ type: 'decisionAdded', title: said.title, date: said.date, status: 'accepted', context: said.context, decision: said.decision, consequences: said.consequences, boxes })
+}
+
+/** The key's entry for a deployment node drawn as a device, and what the course says it means (module 10). */
+export const DEVICE_NODE = { entry: 'shape:deploymentNode:device', label: 'Device', meaning: 'Hardware out in the street: reached only over the mobile network' } as const
+
+/** A box of the example drawn in the Device shape, when it is not yet. */
+export function asDevice(plan: Plan, key: BoxKey): void {
+  const id = ensureBox(plan, key)
+  const object = plan.state.model.objects.find((o) => o.id === id)
+  if (object && object.shape !== 'device') plan.do({ type: 'objectEdited', object: object.id, name: object.name, details: { shape: 'device' } })
 }
 
 type Box = Point & { width: number; height: number }

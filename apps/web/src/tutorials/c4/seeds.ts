@@ -73,9 +73,8 @@ export const SKETCH_LINES = [
   { from: 'Staff', to: 'Admin', label: '' },
   { from: 'App', to: 'Backend', label: 'uses' },
   { from: 'Admin', to: 'Backend', label: 'uses' },
-  { from: 'Backend', to: 'DB', label: '' },
-  { from: 'Backend', to: 'Locks', label: 'talks to' },
-  { from: 'Locks', to: 'DB', label: 'data' },
+  { from: 'Backend', to: 'DB', label: 'data' },
+  { from: 'Locks', to: 'Backend', label: 'talks to' },
   { from: 'Backend', to: 'Payments', label: 'API' },
   { from: 'Backend', to: 'Texts', label: '' },
 ] as const
@@ -88,39 +87,51 @@ export const sketchSeed = seedOf((plan) => {
   for (const line of SKETCH_LINES) seedLine(plan, ROOT_VIEW_ID, ids.get(line.from), ids.get(line.to), line.label)
 })
 
-// Module 5: the locks write straight into the database, over the internet. The technology on the
-// line gives it away: a database's protocol on a mobile network, and its password in every lock.
+// Module 5: every lock asks the Ride API, again and again, whether it should open. The System
+// Context hides that inside Ride Platform; on the container view it is one line, and its
+// technology gives the number away: HTTPS every two seconds, from each of 1500 bikes.
 
-/** What the line from the Smart Lock to the Ride Store says in module 5's fault. */
-export const FIRMWARE_LINE = { label: 'Writes its state straight into', technology: 'PostgreSQL protocol over the mobile internet' } as const
+/** What the line from the Smart Lock to the Ride API says in module 5's fault. */
+export const POLLING_LINE = { label: 'Polls for open commands at', technology: 'HTTPS, every 2 seconds' } as const
 
-/** Module 5's fault: the Smart Lock connected to the Ride Store itself. */
-export const firmwareSeed = seedOf((plan) => {
+/** Module 5's fault: the Smart Lock asking the Ride API for its commands. */
+export const pollingSeed = seedOf((plan) => {
   const platform = ensureBox(plan, 'ridePlatform')
   const lock = ensureBox(plan, 'smartLock')
-  const store = ensureBox(plan, 'rideStore')
-  if (platform === undefined || lock === undefined || store === undefined) return
-  const there = plan.state.model.connections.find((c) => c.from === lock && c.to === store)
+  const api = ensureBox(plan, 'rideApi')
+  if (platform === undefined || lock === undefined || api === undefined) return
+  const there = plan.state.model.connections.find((c) => c.from === lock && c.to === api)
   if (there) {
-    if (there.label !== FIRMWARE_LINE.label || there.technology !== FIRMWARE_LINE.technology) plan.do({ type: 'connectionLabelled', connection: there.id, ...FIRMWARE_LINE })
+    if (there.label !== POLLING_LINE.label || there.technology !== POLLING_LINE.technology) plan.do({ type: 'connectionLabelled', connection: there.id, ...POLLING_LINE })
     return
   }
-  plan.do({ type: 'connected', view: inside(platform), from: lock, to: store, ...FIRMWARE_LINE })
+  plan.do({ type: 'connected', view: inside(platform), from: lock, to: api, ...POLLING_LINE })
 })
 
-// Module 6: one box for a program and its database. The same-process test splits it in two.
+// Module 6: the fleet team drew each feature of their one Go program as a container of its own,
+// and left out the schema all three keep their data in. Asked whether each is released and run on
+// its own, the three are one container, and the schema they leave out is a second.
 
-/** The box of module 6's fault, inside Fleet Management. */
-export const BIKE_BACKEND = { name: 'Bike backend', technology: 'Go and PostgreSQL', description: 'Keeps repair jobs and moves, and serves the screens of the fleet team.' } as const
+/** The boxes of module 6's fault, inside Fleet Management: three folders of one Go program. */
+export const FLEET_FEATURES = [
+  { name: 'Repairs', technology: 'Go', description: 'Plans repair jobs for broken bikes.', at: at(0, 0) },
+  { name: 'Moves', technology: 'Go', description: 'Plans which bikes move between stations, and when.', at: at(1, 0) },
+  { name: 'Parts', technology: 'Go', description: 'Counts the parts in stock and keeps them for repairs.', at: at(2, 0) },
+] as const
 
-/** Module 6's fault: Fleet Management with one container that is really two. */
-export const bikeBackendSeed = seedOf((plan) => {
+/** What module 6's fault says on the line from Repairs to the Fleet Technician. */
+export const REPAIRS_LINE = 'Plans repairs with'
+
+/** Module 6's fault: Fleet Management with three containers that are one program, and no store. */
+export const fleetFeaturesSeed = seedOf((plan) => {
   const fleet = ensureBox(plan, 'fleetManagement')
   const technician = ensureBox(plan, 'fleetTechnician')
   if (fleet === undefined) return
   const view = inside(fleet)
-  const backend = seedBox(plan, view, 'container', BIKE_BACKEND.name, BOXES.fleetApi.at, { technology: BIKE_BACKEND.technology, description: BIKE_BACKEND.description }, fleet)
-  seedLine(plan, view, technician, backend, 'Plans repairs and moves with', 'HTTPS')
+  const [repairs, moves, parts] = FLEET_FEATURES.map((box) => seedBox(plan, view, 'container', box.name, box.at, { technology: box.technology, description: box.description }, fleet))
+  seedLine(plan, view, technician, repairs, REPAIRS_LINE, 'HTTPS')
+  seedLine(plan, view, technician, moves, 'Plans moves with', 'HTTPS')
+  seedLine(plan, view, repairs, parts, 'Keeps parts for a repair with', 'Go function call')
 })
 
 // Module 12: telemetry built inside Ride Platform by the IoT team, and every message through one

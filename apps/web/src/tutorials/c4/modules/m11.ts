@@ -1,4 +1,4 @@
-import { ROOT_VIEW_ID, boxesAround, findConnection, findObject, isVagueLabel, labelled, openView, solution as plain, stateCheck } from '@drillgram/model'
+import { ROOT_VIEW_ID, boxesAround, findObject, labelled, openView, solution as plain, stateCheck } from '@drillgram/model'
 import type { ConnectionMatch, Module, ObjectMatch, Plan, Solution, Verdict, Workspace } from '@drillgram/model'
 import { boxId, clearOfFrames, ensureBox, ensureLine, frame, inside } from '../bikeShare'
 import type { BoxKey, LineKey } from '../bikeShare'
@@ -6,8 +6,8 @@ import markdown from './m11.md?raw'
 import { stepTexts } from '../lesson'
 
 // Module 11 of the C4 course, the landscape (Tutorial 9/11): Bike Share's people and systems on the
-// Overview, also those that never touch Ride Platform, a line between two people, a frame for each
-// organisation, a double-click into Ride Platform, and what retiring a system breaks, worked out
+// Overview, also those that never touch Ride Platform, a frame for each organisation, a
+// double-click into Ride Platform, and what retiring a system breaks, worked out
 // from the model. Its answer is `landscape` of parts.ts, split into steps; its text is in m11.md.
 
 const t = stepTexts(markdown)
@@ -33,7 +33,6 @@ const PLATFORM = system(['Ride Platform', 'Rides'])
 const AGENT = person(['Support Agent', 'Agent'])
 const TECHNICIAN = person(['Fleet Technician', 'Technician'])
 const CLERK = person(['Finance Clerk', 'Clerk', 'Accountant'])
-const RIDER = person(['Rider'])
 
 /** Both lines of a bullet of the step say what they are for. */
 function bothLabelled(id: string, says: string, a: ConnectionMatch, b: ConnectionMatch): ReturnType<typeof stateCheck> {
@@ -67,8 +66,6 @@ const systems = step((plan) => {
 
 const LANDSCAPE_LINES: readonly LineKey[] = ['agentAnswers', 'deskLooksUp', 'technicianFleet', 'fleetReadsTelemetry', 'platformBooks', 'clerkBooks', 'deskCallsApi', 'apiSendsTakings']
 const lines = step((plan) => LANDSCAPE_LINES.forEach((key) => ensureLine(plan, key)))
-
-const phone = step((plan) => void ensureLine(plan, 'riderCallsSupport'))
 
 const frames = step((plan) => {
   frame(plan, ROOT_VIEW_ID, ['fleetTechnician', 'supportAgent', 'financeClerk', 'fleetManagement', 'ridePlatform', 'finance', 'bikeTelemetry', 'supportDesk'], 'Bike Share', 'Organisation')
@@ -131,24 +128,6 @@ export default {
         bothLabelled('landscape-finance', 'Ride Platform, Finance and the Finance Clerk', { from: PLATFORM, to: system(namesOf('finance')) }, { from: CLERK, to: system(namesOf('finance')) }),
       ],
       solve: lines,
-      nav: () => ({ view: ROOT_VIEW_ID }),
-    },
-    {
-      kind: 'do',
-      id: 'landscape-phone',
-      title: 'Two people on the phone',
-      text: t('landscape-phone'),
-      hints: ['Connect the Rider to the Support Agent like any two cards; the line form has a field for the technology.'],
-      checks: [
-        stateCheck('landscape-phone', 'Draw the phone call from the Rider to the Support Agent', (ws) => {
-          const line = findConnection(ws, { from: RIDER, to: AGENT }) ?? findConnection(ws, { from: AGENT, to: RIDER })
-          if (!line) return 'There is no line between the Rider and the Support Agent yet'
-          const label = (line.label ?? '').trim()
-          if (label === '' || isVagueLabel(label)) return 'Say what the Rider does with the Support Agent'
-          return (line.technology ?? '').trim() === '' ? 'Say how they talk: give the line the technology Phone' : undefined
-        }),
-      ],
-      solve: phone,
       nav: () => ({ view: ROOT_VIEW_ID }),
     },
     {
@@ -225,7 +204,6 @@ export default {
         options: [
           { id: 'people-systems', text: 'It holds people and software systems, nothing smaller', right: true, why: 'Containers belong one level down, behind each system; the landscape is the map, not the inside.' },
           { id: 'containers', text: 'It is a context view with the containers added', right: false, why: 'Adding containers mixes levels; a landscape stays at people and systems and only adds more of them.' },
-          { id: 'person-line', text: 'A line between two people is fine when it explains why one of them uses a system', right: true, why: 'The phone call explains why the Support Agent works in the Support Desk at all.' },
           { id: 'same-as-context', text: 'It holds the same boxes as the System Context of Ride Platform', right: false, why: 'A context view keeps only what touches its system; Bike Telemetry is on the landscape and not on it.' },
           { id: 'fifth-level', text: 'It is a fifth level of zoom, above the System Context', right: false, why: 'It sits beside the levels: every system on it still opens into its own context and containers.' },
         ],
@@ -236,7 +214,7 @@ export default {
   remember: [
     'A landscape shows all the people and systems of one organisation or area, also those that never touch your system.',
     'It stays at people and systems; every system on it opens into its own views.',
-    'Frames show which organisation owns what; a line between two people may explain a use.',
+    'Frames show which organisation owns what; the Rider, who belongs to none, stays outside them.',
     "In Drillgram the Overview is the landscape, a frame groups an organisation's cards, and double-clicking a system opens it.",
   ].join('\n'),
 } satisfies Module

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, applyEvent, emptyWorkspace } from '@drillgram/model'
 import { describeCourse } from '@drillgram/model/tutorial-integrity'
 import { c4Tutorial } from '../c4/course'
+import { tutorialKey } from '../../export/viewKey'
 
 // The course-integrity test of the C4 course (Tutorial 6/11 onwards): one test per step and per
 // checkpoint. Its modules are written one by one (#53 to #56); each fills its own file in
@@ -14,7 +15,9 @@ import { c4Tutorial } from '../c4/course'
 
 const CHECKPOINTS = new URL('../c4/checkpoints.json', import.meta.url)
 
+// A check gets the key of the open view as the app lists it (module 4 asks for its meanings).
 describeCourse(c4Tutorial, {
+  keyOf: tutorialKey,
   write: process.env.DRILLGRAM_WRITE_TUTORIAL_CHECKPOINTS === '1' ? (snapshots) => writeFileSync(CHECKPOINTS, `${JSON.stringify(snapshots, null, 2)}\n`) : undefined,
 })
 

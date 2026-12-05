@@ -42,6 +42,16 @@ side by side without touching each other's files:
   `SCOOTER_FAULTS`). A fix step's `seed` is one of them.
 - `compose.yaml` (`compose.ts`): the development setup's Compose file, for module 14.
 - `checkpoints.json`: written by `__tests__/c4Course.spec.ts`, never by hand.
+- `lesson.ts`: what the modules share. `stepTexts(markdown)` gives each step its `text` from the
+  `## <step id>` section of the module's `.md` (imported as `./mNN.md?raw`), and throws for a
+  section that is missing; `part`, `inTurn` and `role` write solutions and matches the same way in
+  every module.
+
+A module's checks must fail at the start of its step whatever the modules before it left behind,
+so they ask for what is new in it, never for what an earlier module may have built already. Each
+module's spec plays it from the model `parts.ts` gives the modules before it, too
+(`__tests__/c4Modules5to9.spec.ts`), so a module holds together before the ones in front of it are
+written.
 
 A solution that adds parts to a box ends with `clearOfFrames`: the cards a view put around the
 frame of a box stay where they were when its parts grow the frame over them. Every checkpoint is

@@ -2160,3 +2160,112 @@ test('J7 An agent moves a box into another and out to the top, and leaves a part
     await client.close()
   }
 })
+
+test('J7 An agent takes a tutorial with the learner: starts it in an empty workspace, reads where it is, checks, solves a step and jumps to a module', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'tutorial-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+  const refusal = async (name: string, args: Record<string, unknown> = {}) => {
+    const answer = await client.callTool({ name, arguments: args })
+    expect(answer.isError, JSON.stringify(answer.content)).toBe(true)
+    return JSON.stringify(answer.content)
+  }
+
+  try {
+    // The catalogue: the fixture course can be taken, a course still being written cannot.
+    expect(await call('list_tutorials')).toMatchObject({
+      tutorials: expect.arrayContaining([
+        expect.objectContaining({ id: 'fixture', name: 'Try the tutorials', available: true, started: false }),
+        expect.objectContaining({ id: 'c4', available: false }),
+      ]),
+    })
+    // No course here yet: the status says how to start one.
+    expect(await refusal('tutorial_status')).toContain('start_tutorial')
+
+    // Only in an empty workspace: another one would end the pairing, which the agent is told.
+    const shop = await call('add_box', { name: 'Shop', kind: 'softwareSystem' })
+    expect(await refusal('start_tutorial', { tutorial_id: 'fixture' })).toContain('empty workspace')
+    await expect(editor.lesson).toHaveCount(0)
+    await call('delete_boxes', { box_ids: [shop.id] })
+    expect(await refusal('start_tutorial', { tutorial_id: 'c4' })).toContain('not ready')
+    expect(await refusal('start_tutorial', { tutorial_id: 'chess' })).toContain('list_tutorials')
+
+    // Started here: the lesson opens beside the canvas, and the agent stays paired.
+    expect(await call('start_tutorial', { tutorial_id: 'fixture' })).toMatchObject({ tutorial_id: 'fixture', step: { id: 'add-platform' } })
+    await expect(editor.lessonStep).toHaveText('Add the platform')
+    await expect(editor.element('Rider')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Agent sharing active' })).toBeVisible()
+    expect(await call('list_tutorials')).toMatchObject({ tutorials: expect.arrayContaining([expect.objectContaining({ id: 'fixture', started: true, here: true })]) })
+
+    // Where the learner is, and each check with why it is not done.
+    expect(await call('tutorial_status')).toMatchObject({
+      tutorial_id: 'fixture',
+      module: { index: 0, id: 'first-box', title: 'A first box' },
+      modules: [{ index: 0, done: false }, { index: 1, done: false }],
+      step: { id: 'add-platform', kind: 'do', number: 1, of: 2, done: false, hints: expect.arrayContaining([expect.stringContaining('Add shape')]) },
+      checks: [
+        { id: 'platform', pass: false, why: expect.stringContaining('There is no software system "Ride Platform" yet') },
+        { id: 'platform-described', pass: false },
+      ],
+      steps_done: 0,
+      steps: 6,
+    })
+
+    // The learner (here the agent) adds the box: the check ticks for both.
+    await call('add_box', { name: 'Ride Platform', kind: 'softwareSystem' })
+    expect(await call('check_tutorial_step')).toMatchObject({
+      step_id: 'add-platform',
+      done: false,
+      checks: [{ id: 'platform', pass: true }, { id: 'platform-described', pass: false, why: expect.stringContaining('has no description yet') }],
+    })
+    await expect(editor.lessonCheck('Add the software system Ride Platform')).not.toContainText('Not done')
+    await expect(editor.lessonCheck('Say what Ride Platform does')).toContainText('Not done')
+
+    // "Do it for me" from the agent: one change, ticked in the lesson, taken back by one undo.
+    expect(await call('solve_tutorial_step')).toMatchObject({ step_id: 'add-platform', changed: true, done: true })
+    await expect(editor.lessonCheck('Say what Ride Platform does')).not.toContainText('Not done')
+    expect(await call('solve_tutorial_step')).toMatchObject({ changed: false, done: true })
+    await editor.undo()
+    await expect(editor.lessonCheck('Say what Ride Platform does')).toContainText('Not done')
+    await expect(editor.element('Ride Platform')).toBeVisible()
+    await call('solve_tutorial_step')
+    await expect(editor.lessonCheck('Say what Ride Platform does')).not.toContainText('Not done')
+
+    // A quiz: the agent reads the question and the options, never the answer or the explanations.
+    await editor.lessonPress('Next')
+    await expect(editor.lessonStep).toHaveText('What kind of box?')
+    const quiz = await call('tutorial_status')
+    expect(quiz).toMatchObject({
+      step: { id: 'platform-kind', kind: 'quiz' },
+      quiz: { type: 'choose', question: 'Why is Ride Platform a software system?', answered: false, options: expect.arrayContaining([{ id: 'owned', text: 'It delivers something to its users, and one team owns it' }]) },
+      steps_done: 1,
+    })
+    expect(JSON.stringify(quiz)).not.toContain('built and run by one team')
+    expect(JSON.stringify(quiz)).not.toContain('"right"')
+    expect(await refusal('solve_tutorial_step')).toContain('quiz')
+
+    // A jump to a module: its checkpoint in place of the diagram, the lesson at its first step.
+    expect(await refusal('load_tutorial_checkpoint', { module: 7 })).toContain('module')
+    expect(await call('load_tutorial_checkpoint', { module: 1 })).toMatchObject({ module: { index: 1, id: 'who-uses-it' }, step: { id: 'mend-line', kind: 'fix' } })
+    await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 1 of 4')
+    await expect(editor.relationship('uses')).toHaveCount(1)
+    expect(await call('tutorial_status')).toMatchObject({
+      module: { index: 1 },
+      step: { id: 'mend-line' },
+      checks: [{ id: 'line-says', pass: false, why: expect.stringContaining('"uses" tells nothing') }, { id: 'rider-described', pass: false }],
+    })
+    expect(await call('solve_tutorial_step')).toMatchObject({ step_id: 'mend-line', done: true })
+    await expect(editor.relationship('Finds and rents bikes with')).toHaveCount(1)
+
+    // The lesson and the agent keep one bookmark: a reload opens the first step not done, the quiz the learner left.
+    await page.reload()
+    await expect(editor.lessonStep).toHaveText('What kind of box?')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})

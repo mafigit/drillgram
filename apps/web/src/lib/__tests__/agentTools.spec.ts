@@ -82,3 +82,28 @@ describe('gather_workspaces, update_from_sources and compare_with_compose (J99, 
     expect(agentTools.import_diagram.schema.parse({ format: 'compose', text: 'services: {}' })).toMatchObject({ format: 'compose' })
   })
 })
+
+// The tutorials (Tutorial 3/11): an agent paired with a learner reads the lesson, checks a step,
+// does it for them and jumps to a module, on the same course as the lesson beside the canvas.
+describe('tutorial tools', () => {
+  it('list, read and check without changing anything', () => {
+    for (const name of ['list_tutorials', 'tutorial_status', 'check_tutorial_step'] as const) {
+      expect(agentTools[name].schema.parse({})).toEqual({})
+      expect(agentTools[name].effect).toBe('read')
+    }
+  })
+
+  it('start a course by its id', () => {
+    expect(agentTools.start_tutorial.schema.parse({ tutorial_id: 'fixture' })).toEqual({ tutorial_id: 'fixture' })
+    expect(agentTools.start_tutorial.schema.safeParse({}).success).toBe(false)
+    expect(agentTools.start_tutorial.effect).toBe('add')
+  })
+
+  it('solve the open step and load a module by its number, 0 the first', () => {
+    expect(agentTools.solve_tutorial_step.schema.parse({})).toEqual({})
+    expect(agentTools.load_tutorial_checkpoint.schema.parse({ module: 0 })).toEqual({ module: 0 })
+    expect(agentTools.load_tutorial_checkpoint.schema.safeParse({ module: -1 }).success).toBe(false)
+    expect(agentTools.load_tutorial_checkpoint.schema.safeParse({ module: 1.5 }).success).toBe(false)
+    for (const name of ['solve_tutorial_step', 'load_tutorial_checkpoint'] as const) expect(agentTools[name].effect).toBe('edit')
+  })
+})

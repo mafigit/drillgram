@@ -405,7 +405,7 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
                 class="flex items-center gap-2 text-xs"
                 :class="{ 'opacity-50': takenElsewhere(at, message.id) }"
               >
-                <input v-model="operand.messages" type="checkbox" class="size-3.5" :value="message.id" :disabled="takenElsewhere(at, message.id)" />
+                <input v-model="operand.messages" type="checkbox" class="accent-primary size-3.5" :value="message.id" :disabled="takenElsewhere(at, message.id)" />
                 {{ message.label ?? `${message.number}.` }} {{ message.text }}
               </label>
             </fieldset>

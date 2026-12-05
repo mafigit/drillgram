@@ -180,7 +180,7 @@ function commitRenaming() {
         <form aria-label="New view" class="flex flex-col gap-2.5" @submit.prevent="add">
           <Input v-model="newName" v-focus aria-label="Title" placeholder="Deployment, Data flow, …" autocomplete="off" class="h-9" />
           <label class="text-muted-foreground flex items-center gap-2 text-xs">
-            <input v-model="copy" type="checkbox" class="size-3.5" />
+            <input v-model="copy" type="checkbox" class="accent-primary size-3.5" />
             Start with the cards of this view
           </label>
           <Button type="submit" size="sm" :disabled="newName.trim() === ''">Add view</Button>

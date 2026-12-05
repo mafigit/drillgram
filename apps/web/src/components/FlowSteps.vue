@@ -198,7 +198,7 @@ const folded = ref(false)
           <Input v-model="editText" v-focus aria-label="Step text" autocomplete="off" class="h-8" />
           <Input v-model="editTechnology" aria-label="Step technology" placeholder="Technology" autocomplete="off" class="h-8" />
           <label class="text-muted-foreground flex items-center gap-2 text-xs">
-            <input v-model="editReverse" type="checkbox" class="size-3.5" />
+            <input v-model="editReverse" type="checkbox" class="accent-primary size-3.5" />
             Reply: the other way
           </label>
           <div class="flex gap-1.5">
@@ -304,7 +304,7 @@ const folded = ref(false)
           </PopoverContent>
         </Popover>
         <label class="text-muted-foreground flex items-center gap-2 text-xs">
-          <input v-model="reverse" type="checkbox" class="size-3.5" />
+          <input v-model="reverse" type="checkbox" class="accent-primary size-3.5" />
           Reply: the other way
         </label>
         <Input ref="textField" v-model="text" aria-label="Step text" placeholder="What happens: Submits the cart" autocomplete="off" class="h-8" />

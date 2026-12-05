@@ -179,3 +179,38 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
   await expect(editor.lesson).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
+
+test('J120 The Compose file a step shows is copied with one press', async ({ page, editor, consoleErrors }) => {
+  // What the page hands the clipboard, kept here: WebKit lets no test read the clipboard back.
+  await page.addInitScript(() => {
+    const copied: string[] = []
+    Object.assign(window, { copied })
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } })
+  })
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  await editor.lessonWhere.click()
+  await editor.lesson.getByRole('button', { name: 'Jump to Working at scale' }).click()
+  await editor.lessonPress('Jump')
+  // On to the step that compares with Compose, by its title: Next, past what is not done.
+  const anyway = editor.lesson.getByRole('button', { name: 'Continue anyway', exact: true })
+  for (let press = 0; press < 12 && (await editor.lessonStep.textContent()) !== 'Compare with what runs'; press++) {
+    const where = (await editor.lessonWhere.textContent())!
+    await editor.lessonPress('Next')
+    await expect(editor.lessonWhere.filter({ hasNotText: where }).or(anyway)).toBeVisible()
+    if (await anyway.isVisible()) await anyway.click()
+    await expect(editor.lessonWhere).not.toHaveText(where)
+  }
+  await expect(editor.lessonStep).toHaveText('Compare with what runs')
+
+  // The file under the text has a button of its own: pressed, the file is on the clipboard, and it says so.
+  const code = editor.lesson.getByRole('code').filter({ hasText: 'services:' })
+  await expect(code).toBeVisible()
+  const copy = editor.lesson.getByRole('button', { name: 'Copy', exact: true })
+  await copy.click()
+  await expect(editor.lesson.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
+  const copied = await page.evaluate(() => (window as unknown as { copied: string[] }).copied)
+  expect(copied).toEqual([(await code.textContent())!.replace(/\n$/, '')])
+  expect(copied[0]).toContain('services:')
+  expect(consoleErrors).toEqual([])
+})

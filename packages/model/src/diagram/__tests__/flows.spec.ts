@@ -246,11 +246,28 @@ describe('changing a step', () => {
     expect(moveFlowStep(ws, 'view-1', 's9', 0)).toBe(ws)
   })
 
-  it('deletes it, and the cards stay', () => {
+  it('deletes it, and takes off the card that no other step goes through: what it alone brought', () => {
+    expect(cards(two(), 'view-1')).toEqual(['Customer', 'OnlineShop', 'WebApp'])
     const ws = removeFlowStep(two(), 'view-1', 's1')
     expect(stepsOf(ws, 'view-1').map((s) => s.id)).toEqual(['s2'])
-    expect(cards(ws, 'view-1')).toEqual(cards(two(), 'view-1'))
+    // "Customer" stays: step 2 starts there. "Online Shop" was step 1's alone.
+    expect(cards(ws, 'view-1')).toEqual(['Customer', 'WebApp'])
     expect(removeFlowStep(ws, 'view-1', 's1')).toBe(ws)
+    expect(cards(removeFlowStep(ws, 'view-1', 's2'), 'view-1')).toEqual([])
+    validateWorkspace(ws)
+  })
+
+  it('leaves a card that was no end of the step where it is, and the box in the model', () => {
+    const placed = placeObject(two(), 'view-1', 'API')
+    const ws = removeFlowStep(placed, 'view-1', 's2')
+    expect(cards(ws, 'view-1')).toEqual(['Customer', 'OnlineShop', 'API'])
+    expect(ws.model).toEqual(placed.model)
+  })
+
+  it('keeps both ends of a step when another step goes along the same connection back', () => {
+    const replied = addFlowStep(overviewFlow(), 'view-1', 'c1', 'Submits the cart')
+    const ws = addFlowStep(replied, 'view-1', 'c1', 'Confirms the order', { reverse: true })
+    expect(cards(removeFlowStep(ws, 'view-1', 's2'), 'view-1')).toEqual(['Customer', 'OnlineShop'])
   })
 })
 
@@ -319,6 +336,15 @@ describe('flow events', () => {
     )
     expect(describeEvent(ws, { type: 'flowStepRemoved', view: 'view-1', step: 's2' })).toBe(
       'Deleted step 2 "Confirms the order" of the flow "Place an order"',
+    )
+    // A card that goes with it is named too: one, or both ends of a step that was alone.
+    const opened = apply([{ type: 'flowStepAdded', view: 'view-1', connection: 'c2', text: 'Opens the shop' }], ws)
+    expect(describeEvent(opened, { type: 'flowStepRemoved', view: 'view-1', step: 's3' })).toBe(
+      'Deleted step 3 "Opens the shop" of the flow "Place an order", and its card "Web App"',
+    )
+    const alone = apply([made, submits])
+    expect(describeEvent(alone, { type: 'flowStepRemoved', view: 'view-1', step: 's1' })).toBe(
+      'Deleted step 1 "Submits the cart" of the flow "Place an order", and its cards "Customer" and "Online Shop"',
     )
     expect(describeEvent(ws, { type: 'viewRenamed', view: 'view-1', name: 'Order' })).toBe('Renamed the flow "Place an order" to "Order"')
     expect(describeEvent(ws, { type: 'viewRemoved', view: 'view-1' })).toBe('Deleted the flow "Place an order"')

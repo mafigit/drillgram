@@ -82,5 +82,12 @@ test('J33 Arrange moves only the selected cards', async ({ editor, consoleErrors
   await expect(editor.element('Mail Service')).toHaveCount(0)
   await expect(editor.element('Online Shop')).toBeVisible()
   await expect(editor.element('Billing')).toBeVisible()
+
+  // A click with Shift held adds a card too, as Ctrl or Cmd does.
+  await editor.element('Online Shop').click()
+  await editor.element('Billing').click({ modifiers: ['Shift'] })
+  await expect(editor.element('Online Shop')).toHaveClass(/selected/)
+  await expect(editor.element('Billing')).toHaveClass(/selected/)
+  await expect(editor.arrangeButton).toHaveAttribute('title', 'Arrange the 2 selected cards (A)')
   expect(consoleErrors).toEqual([])
 })

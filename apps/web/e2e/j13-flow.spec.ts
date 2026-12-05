@@ -199,3 +199,33 @@ test('J13 A step is offered along the connections of the box\'s diagrams, found 
   ])
   expect(consoleErrors).toEqual([])
 })
+
+test('J13 Deleting a step takes the card only it brought off the flow; undo brings both back', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.addElement('Software System', 'Payments')
+  await editor.connect('Customer', 'Online Shop', 'Places orders in')
+  await editor.connect('Online Shop', 'Payments', 'Charges through')
+  await editor.newFlow('Place an order')
+  await editor.addFlowStep('Places orders in', 'Submits the cart')
+  await editor.addFlowStep('Charges through', 'Charges the card')
+  await expect(editor.element('Payments')).toBeVisible()
+
+  // Step 2 alone brought "Payments": it goes with it. "Online Shop" stays, step 1 goes through it.
+  await page.getByRole('button', { name: 'Delete step 2' }).click()
+  await expect(editor.flowSteps).toHaveText([/^1\.\s*Submits the cart/])
+  await expect(editor.element('Payments')).toHaveCount(0)
+  await expect(editor.element('Online Shop')).toBeVisible()
+  await expect(editor.element('Customer')).toBeVisible()
+  await editor.openHistory()
+  await expect(editor.changes.last()).toContainText('Deleted step 2 "Charges the card" of the flow "Place an order", and its card "Payments"')
+  await editor.openHistory()
+  await editor.undo()
+  await expect(editor.flowSteps).toHaveText([/^1\.\s*Submits the cart/, /^2\.\s*Charges the card/])
+  await expect(editor.element('Payments')).toBeVisible()
+  // The box itself is never touched: it is still on the Overview.
+  await editor.views.nth(0).click()
+  await expect(editor.element('Payments')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

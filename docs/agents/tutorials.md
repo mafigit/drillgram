@@ -43,7 +43,7 @@ side by side without touching each other's files:
 - `parts.ts`: what each module adds to the model, its answer (`MODEL_BY_MODULE`), as solutions a
   module's steps split up as they need. `modelBefore(m)` plays them from the start.
 - `seeds.ts`: the course's `START` and the faults of the fix steps (`sketchSeed` for module 1,
-  `firmwareSeed` 5, `bikeBackendSeed` 6, `messageBusSeed` 12, `scooterSeed` 15, with
+  `pollingSeed` 5, `fleetFeaturesSeed` 6, `messageBusSeed` 12, `scooterSeed` 15, with
   `SCOOTER_FAULTS`). A fix step's `seed` is one of them.
 - `compose.yaml` (`compose.ts`): the development setup's Compose file, for module 14.
 - `checkpoints.json`: written by `__tests__/c4Course.spec.ts`, never by hand.
@@ -75,8 +75,8 @@ the domain and gives it its kind (`ensureKind`), module 2 moves the parts into R
 Context and module 4 gives the containers their words. A box of the sketch is found by its name
 then or now, whatever its kind (`sketchKey` in `modules/m01.ts`). Module 4 ends with what
 `parts.ts` says modules 0 to 4 build and no line between the containers that says its protocol,
-so module 5's checks still ask for something (`__tests__/c4Modules0to4.spec.ts`). The line of the
-locks into the Ride Store stays from the sketch: it is module 5's fault.
+so module 5's checks still ask for something (`__tests__/c4Modules0to4.spec.ts`). The line on
+which the locks ask the Ride API for their commands stays from the sketch: it is module 5's fault.
 
 ## Originality
 
@@ -95,14 +95,17 @@ A course teaches ideas, in our own words. Nothing in it is copied.
 - **Our own shape.** The shape of a lesson (below), the order of the course and the review
   checklist are ours. Do not mirror the chapters, headings or rubric of a source.
 - **Credit, not quotes.** The C4 course's About card (`apps/web/src/tutorials/c4/about.md`)
-  credits the C4 model to Simon Brown and links [c4model.com](https://c4model.com), which is
-  shared under CC BY 4.0, and recommends his book *The C4 Model* for further reading. That card
-  is the one place the source is named; lessons do not cite it page by page.
-- **Other people's ideas are named and paraphrased**, where a lesson uses them: for example
-  Booch (architecture as the decisions that are costly to change), Fairbanks (the gap between
-  model and code), Nygard (decision records), Rozanski and Woods (perspectives), Evans (bounded
-  contexts), Lewis and Fowler (microservices), Conway's law, Miller's seven plus or minus two,
-  and WCAG 1.4.1 (never colour alone).
+  says the course adapts *The C4 model for visualising software architecture* by Simon Brown,
+  with a link to [c4model.com](https://c4model.com) and to its licence, CC BY 4.0, and the
+  changes made; it recommends his book *The C4 Model* for further reading. A lesson names
+  c4model.com only where it uses its words for the model itself (what the five abstractions
+  are, in One vocabulary; what a container is, in Is it one container?), and does not cite it
+  page by page.
+- **Other people's ideas are named and paraphrased**, in the lesson that uses them and on the
+  About card: Booch (architecture as the decisions that are costly to change), Evans (bounded
+  contexts), Conway's law, WCAG 1.4.1 (never colour alone), Rozanski and Woods (perspectives)
+  and Nygard (decision records). An idea a new lesson takes from somebody else is added to
+  both; `courseText.spec.ts` checks that the card and the lessons name the same people.
 - **Quotations** are at most six words, and rare: a term in quotation marks, not a sentence.
 
 ## The shape of a lesson

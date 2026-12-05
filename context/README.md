@@ -922,13 +922,15 @@ Project started 2026-11-03.
   it starts (`tutorials/c4/`, `c4Tutorial`). 17 modules, 0 to 16 (the panel counts from 1),
   about 120 steps and three hours, on Bike Share, a made-up city bike-sharing company with
   no name, and its Ride Platform: why diagrams confuse, the vocabulary, system context, boxes
-  and arrows, containers, the one-process test, components, code, a flow, deployment, the
+  and arrows, containers, what makes one container, components, code, a flow, deployment, the
   landscape, teams and queues, notation, working at scale, a review of "Scooter Share", and
   the learner's own system in a workspace of its own ("My system"). Modules 0 to 4 turn a
   plain sketch into C4 without drawing it again (Change kind, Move into). Every module ends at
   a stored checkpoint (`checkpoints.json`, written by the integrity test), so a jump and "Do it
-  for me" agree. The About card credits Simon Brown and links c4model.com (CC BY 4.0); the text
-  is ours, checked with `bin/overlap-check` against reference texts kept off the repository.
+  for me" agree. The About card says the course adapts c4model.com (Simon Brown, CC BY 4.0),
+  with the changes made, and names every other source a lesson credits; the text, the faults
+  and the examples are ours, checked with `bin/overlap-check` against reference texts kept off
+  the repository.
 - Working together (J19, 2026-11-26; with a server too since 2026-12-01): "Share" in the File menu
   shares the open workspace under a link (`/s/<room>`). Whoever opens it says their name and
   is then in the workspace with the one who shares: each sees the others' changes as they are

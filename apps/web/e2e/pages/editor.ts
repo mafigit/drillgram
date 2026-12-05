@@ -1327,9 +1327,9 @@ export class DiagramEditor {
     await this.page.keyboard.press('Enter')
   }
 
-  /** The note of a view that says what it leaves off, not shown for brevity (J94). */
-  get brevityNote(): Locator {
-    return this.page.getByRole('note', { name: 'Not shown for brevity' })
+  /** The note of a view that says what it leaves off (J94): "Left off this view". */
+  get leftOffNote(): Locator {
+    return this.page.getByRole('note', { name: 'Left off this view' })
   }
 
   /** Leave a card off the open view with the button on it (J94). */
@@ -1339,7 +1339,17 @@ export class DiagramEditor {
 
   /** Show a card that was left off the open view again, from its note (J94). */
   async showAgain(name: string): Promise<void> {
-    await this.brevityNote.getByRole('button', { name: `Show ${name} again` }).click()
+    await this.leftOffNote.getByRole('button', { name: `Show ${name} again` }).click()
+  }
+
+  /**
+   * Move a box into another box, or out to the top (J121): "Move into…" in "More actions" on its
+   * card, then the place picked by its name in the list ("The top: on the Overview", "Ride API, in
+   * Ride Platform").
+   */
+  async moveInto(name: string, into: string): Promise<void> {
+    await this.cardAction(name, 'Move into…')
+    await this.page.getByRole('dialog', { name: `Move "${name}" into` }).getByRole('option', { name: into, exact: true }).click()
   }
 
   /** Open the whole model as a graph (J98), from the controls of the canvas; the dialog. */

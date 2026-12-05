@@ -16,7 +16,8 @@ describe('the search for shapes', () => {
   it('finds a shape by what it is for, and every shape of a library by the library', () => {
     expect(found('role')).toEqual(['C4: Person'])
     expect(found('actor')).toEqual(['Code: Swift actor', 'UML: Actor', 'C4: Person'])
-    expect(found('c4')).toEqual(['C4: Person', 'C4: Software System', 'C4: Container', 'C4: Component', 'C4: Infrastructure Node', 'C4: Deployment Node'])
+    // The device (#51) last.
+    expect(found('c4')).toEqual(['C4: Person', 'C4: Software System', 'C4: Container', 'C4: Component', 'C4: Infrastructure Node', 'C4: Deployment Node', 'C4: Device'])
   })
 
   it('finds a language by what it has, as that: a trait is a Rust trait', () => {
@@ -99,7 +100,8 @@ describe('the libraries of the clouds', () => {
 describe('the infrastructure node of C4 (J82)', () => {
   it('is in the C4 library beside the other elements, found as "infrastructure" and as a load balancer', () => {
     const c4 = SHAPE_LIBRARIES.find((library) => library.name === 'C4')!
-    expect(c4.shapes.map((shape) => shape.kind)).toEqual(['person', 'softwareSystem', 'container', 'component', 'infrastructureNode', 'deploymentNode'])
+    // The device (#51) is a container drawn as a device, last.
+    expect(c4.shapes.map((shape) => shape.kind)).toEqual(['person', 'softwareSystem', 'container', 'component', 'infrastructureNode', 'deploymentNode', 'container'])
     expect(KIND_LABEL.infrastructureNode).toBe('Infrastructure Node')
     expect(found('infrastructure')).toEqual(['C4: Infrastructure Node'])
     expect(found('load balancer')).toEqual(['Network: Load balancer', 'C4: Infrastructure Node'])
@@ -108,5 +110,16 @@ describe('the infrastructure node of C4 (J82)', () => {
   it('says on its card what it is, with its technology', () => {
     expect(cardType({ kind: 'infrastructureNode', external: false, technology: 'nginx' })).toBe('Infrastructure node: nginx')
     expect(cardType({ kind: 'infrastructureNode', external: false })).toBe('Infrastructure node')
+  })
+})
+
+describe('the device (#51)', () => {
+  it('is in the C4 library as a container drawn as a device, and in Basic as a box', () => {
+    const c4 = SHAPE_LIBRARIES.find((library) => library.name === 'C4')!
+    expect(c4.shapes.at(-1)).toMatchObject({ kind: 'container', label: 'Device', shape: 'device' })
+    const basic = SHAPE_LIBRARIES.find((library) => library.name === 'Basic')!
+    expect(basic.shapes.at(-1)).toMatchObject({ kind: 'box', label: 'Device', shape: 'device' })
+    expect(found('device')).toEqual(expect.arrayContaining(['Basic: Device', 'C4: Device']))
+    expect(found('smart lock')).toEqual(['Basic: Device', 'C4: Device'])
   })
 })

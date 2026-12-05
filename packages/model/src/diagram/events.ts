@@ -25,6 +25,7 @@ import {
   keptLeftOff,
   leaveOff,
   moveFlowStep,
+  moveInto,
   moveObjects,
   openView,
   parseWorkspace,
@@ -229,10 +230,12 @@ export type WorkspaceEvent =
   | { type: 'tagGroupRenamed'; group: string; name: string }
   /** A group of tags was deleted with its tags, from every box. */
   | { type: 'tagGroupRemoved'; group: string }
-  /** Cards a view brings by itself were left off it, not shown for brevity (J94). */
+  /** Cards a view brings by itself, or parts on an added view, were left off it (J94). */
   | { type: 'cardsLeftOff'; view: string; objects: string[] }
   /** A card that was left off a view is shown there again. */
   | { type: 'cardShownAgain'; view: string; object: string }
+  /** A box moved into another box, or out to the top without `into` (J121): its id, parts and connections stay. */
+  | { type: 'objectMovedInto'; object: string; into?: string }
   /**
    * People and software systems gathered from other workspaces onto the Overview (J99), with what
    * each source said at that moment (`gatherSources`). `update`: "Update from sources", the
@@ -462,6 +465,8 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return onView(ws, event.view, (w) => leaveOff(w, event.view, event.objects))
     case 'cardShownAgain':
       return onView(ws, event.view, (w) => showAgain(w, event.view, event.object))
+    case 'objectMovedInto':
+      return moveInto(ws, event.object, event.into)
     case 'workspacesGathered':
       return Array.isArray(event.sources) ? onView(ws, event.view, (w) => gatherSources(w, event.sources)) : ws
     default:
@@ -759,9 +764,15 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     case 'tagGroupRemoved':
       return `Deleted the tag group ${tagGroupName(event.group)}`
     case 'cardsLeftOff':
-      return `Left ${some(event.objects)} off "${viewTitle(before, event.view)}", not shown for brevity`
+      return `Left ${some(event.objects)} off "${viewTitle(before, event.view)}"`
     case 'cardShownAgain':
       return `Showed ${name(event.object)} again on "${viewTitle(before, event.view)}"`
+    case 'objectMovedInto': {
+      const from = before.model.objects.find((o) => o.id === event.object)?.parent
+      return event.into === undefined
+        ? `Moved ${name(event.object)} out of ${from === undefined ? 'its box' : name(from)} to the top`
+        : `Moved ${name(event.object)} into ${name(event.into)}`
+    }
     case 'decisionAdded':
       return `Added the decision ${adrName(nextDecisionNumber(before))} "${event.title.trim()}"`
     case 'decisionEdited':

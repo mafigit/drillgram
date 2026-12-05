@@ -146,9 +146,9 @@ export interface View {
    */
   notation?: ViewNotation
   /**
-   * The objects the view leaves off, not shown for brevity (J94, the C4 book's "not shown for
-   * brevity"): cards the diagram would bring by itself (around the frame of a box, or a box of the
-   * Overview), which it no longer brings, in the order they were left off. None of them is placed
+   * The objects the view leaves off (J94, as the C4 book asks a diagram to say what it leaves out;
+   * its note says "Left off this view"): cards the diagram would bring by itself (around the frame
+   * of a box, or a box of the Overview), which it no longer brings, or parts on an added view, in the order they were left off. None of them is placed
    * on the view. Absent when nothing is left off.
    */
   leftOff?: string[]
@@ -1400,11 +1400,12 @@ export function takeCardsOff(ws: Workspace, viewId: string, objectIds: readonly 
 }
 
 /**
- * Whether a card can be left off a view, not shown for brevity (J94): a card the diagram brings by
+ * Whether a card can be left off a view (J94), "Left off this view": a card the diagram brings by
  * itself. On the Overview's first view a box that stands in no other (but an infrastructure or a
  * deployment node, which nothing brings, J82, J83); on any view inside a box a card from outside
- * its frame; on a System Context view (J95) any card but its own box. Not a part of the opened box,
- * which keeps its delete, and nothing on a flow, where Delete takes any card off.
+ * its frame; on a System Context view (J95) any card but its own box. A part of the opened box only
+ * on an added view of it (a cross-cutting part such as logging, owner's call 2026-12-05): on the
+ * first view a part keeps its delete. Nothing on a flow, where Delete takes any card off.
  */
 export function canLeaveOff(ws: Workspace, viewId: string, objectId: string): boolean {
   const view = findView(ws, viewId)
@@ -1415,11 +1416,13 @@ export function canLeaveOff(ws: Workspace, viewId: string, objectId: string): bo
   if (view.scope === undefined) {
     return view.name === undefined && object.parent === undefined && !isInfrastructureNode(object) && !isDeploymentNode(object)
   }
-  return !holds(ws, view, objectId)
+  // A port stands on its box's border wherever the box is (J109): never left off by itself.
+  if (!holds(ws, view, objectId)) return true
+  return view.name !== undefined && !isPort(object)
 }
 
 /**
- * Leave cards off a view, not shown for brevity (J94): their cards and connections go, and the
+ * Leave cards off a view (J94): their cards and connections go, and the
  * view writes them down (`View.leftOff`), so that it never brings them back. The objects stay in
  * the model and on their other views. A card that cannot be left off (`canLeaveOff`) stays.
  */
@@ -1464,6 +1467,89 @@ export function keptLeftOff(ws: Workspace): Workspace {
     return leftOff.length > 0 && !view.flow ? { ...rest, leftOff } : rest
   })
   return changed ? { ...ws, views } : ws
+}
+
+// Moving a box into another box, or out to the top (J121). Everything is a box, so any box may
+// stand in any other; the model refuses only what it cannot hold: a box inside itself, by any way
+// round (`validateWorkspace`). The box keeps its id, its parts and its connections.
+
+/**
+ * Whether a box can move into another (`into`), or out to the top (`into` undefined): both are
+ * there, it is not there already, and `into` is neither the box nor inside it.
+ */
+export function canMoveInto(ws: Workspace, objectId: string, into: string | undefined): boolean {
+  const object = ws.model.objects.find((o) => o.id === objectId)
+  if (!object || object.parent === into) return false
+  if (into === undefined) return true
+  return ws.model.objects.some((o) => o.id === into) && !ancestors(ws, into).some((above) => above.id === objectId)
+}
+
+/**
+ * The boxes a box can be moved into, in the model's order (J121): every box it may move into
+ * (`canMoveInto`) but a sticky note and a UML port, which hold nothing. "The top" is not among
+ * them: it is no box.
+ */
+export function moveTargets(ws: Workspace, objectId: string): ModelObject[] {
+  if (!ws.model.objects.some((o) => o.id === objectId)) return []
+  return ws.model.objects.filter((o) => !isStickyNote(o) && !isPort(o) && canMoveInto(ws, objectId, o.id))
+}
+
+/**
+ * Move a box into another box (`into`), or out to the top (`into` undefined). It keeps its id, its
+ * parts and its connections; what refers to it by its id (flows, decisions, tags) stays. The views
+ * follow as `syncView` says: on the first view of the box it stood in (the Overview's for none) it
+ * is a part no more, so its card goes there, and comes back around the frame when a connection
+ * brings it; on the first view of the box it moves into it is placed among the parts (that view is
+ * made when it was never opened), and on the Overview's it comes by itself. A card any view may no
+ * longer show (`canShow`: the box it now stands in, on a view inside it) goes; a frame holds only
+ * what is inside its view's box, and a node deploys only what is not inside it. Every other card
+ * stays: an added view shows what was put on it. Anything `canMoveInto` refuses changes nothing.
+ */
+export function moveInto(ws: Workspace, objectId: string, into: string | undefined): Workspace {
+  if (!canMoveInto(ws, objectId, into)) return ws
+  const from = ws.model.objects.find((o) => o.id === objectId)!.parent
+  const objects = ws.model.objects.map((o) => {
+    if (o.id !== objectId) return o
+    const { parent: _old, ...rest } = o
+    return into === undefined ? rest : { ...rest, parent: into }
+  })
+  let moved: Workspace = { ...ws, model: { ...ws.model, objects } }
+  // The first view of the box it stood in: no longer its home.
+  const home = (scope: string | undefined) => (scope === undefined ? findView(moved, ROOT_VIEW_ID) : findViewInside(moved, scope))
+  const left = home(from)?.id
+  moved = { ...moved, views: moved.views.map((view) => afterMove(moved, view, view.id === left ? objectId : undefined)) }
+  // The first view of the box it goes into: placed among the parts, as one made there is.
+  if (into !== undefined) {
+    moved = ensureViewInside(moved, into)
+    const arrived = findViewInside(moved, into)!
+    const taken = isPlaced(arrived, objectId) ? afterMove(moved, arrived, objectId) : arrived
+    moved = placeObject({ ...moved, views: replaceView(moved, taken) }, arrived.id, objectId)
+  }
+  for (const id of [left, home(into)?.id]) if (id !== undefined) moved = syncView(moved, id)
+  return keptSteps(keptAttached(moved))
+}
+
+/**
+ * A view after a box moved (`moveInto`): without the cards it may no longer show and without
+ * `takeOff`, its frames holding only what is inside its box, its node deploying only what it may.
+ */
+function afterMove(ws: Workspace, view: View, takeOff: string | undefined): View {
+  const objects = new Map(ws.model.objects.map((o) => [o.id, o]))
+  const gone = new Set(
+    Object.keys(view.positions).filter((id) => id === takeOff || !canShow(ws, view, objects.get(id)!)),
+  )
+  const kept = new Set(ws.model.connections.filter((c) => !gone.has(c.from) && !gone.has(c.to)).map((c) => c.id))
+  let after = gone.size > 0 ? withoutCards(view, gone, kept) : view
+  if (after.scope !== undefined && after.groups !== undefined) {
+    const outside = new Set(after.groups.flatMap((g) => g.members).filter((id) => !holds(ws, after, id)))
+    if (outside.size > 0) after = withGroups(after, without(after.groups ?? [], outside))
+  }
+  if (after.deployed !== undefined && !after.deployed.every((id) => deploys(ws, after, id))) {
+    const { deployed: old, ...rest } = after
+    const deployed = old!.filter((id) => deploys(ws, after, id))
+    after = deployed.length > 0 ? { ...rest, deployed } : rest
+  }
+  return after
 }
 
 /** Room the frame of a group takes around its cards: at the sides, above them for its name, under them. */
@@ -1820,7 +1906,7 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
       if (deployment ? !reachesCard(ws, other, shown) : upTo.some((o) => isInfrastructureNode(o) || isDeploymentNode(o))) continue
       // A port stands for nothing: it is on its box, the card that stands there (J109).
       const standing = upTo.find((object) => isPlaced(view, object.id) && !isPort(object))
-      // A card the view leaves off, not shown for brevity, it never brings again (J94).
+      // A card the view leaves off it never brings again (J94).
       if (!standing && view.leftOff?.includes(shown)) continue
       wanted.add(standing?.id ?? shown)
       if (standing) continue
@@ -2025,7 +2111,7 @@ function withContext(ws: Workspace, view: View): Workspace {
     if (chain.length === 0 || chain.some((o) => isInfrastructureNode(o) || isDeploymentNode(o))) continue
     const standing = chain.find((o) => isPlaced(view, o.id))
     const top = chain.at(-1)!.id
-    // A card the view leaves off, not shown for brevity, it never brings again (J94).
+    // A card the view leaves off it never brings again (J94).
     if (!standing && view.leftOff?.includes(top)) continue
     wanted.add(standing?.id ?? top)
     if (!standing && !above.includes(top) && !below.includes(top)) row.push(top)
@@ -2749,8 +2835,8 @@ export function viewType(ws: Workspace, viewId: string): C4ViewType | undefined 
 
 /**
  * The title C4 gives a diagram, its type and its scope (J93): "Container View: Online Shop"; an
- * added view's name after a dash, "Container View: Online Shop - Runtime", as the site writes
- * "Deployment View: Internet Banking System - Live"; a deployment node's own view "Deployment
+ * added view's name after a dash, "Container View: Online Shop - Runtime", as the site names a
+ * deployment view after its system and environment; a deployment node's own view "Deployment
  * View: Data centre". Without a type, the view's title (`viewTitle`): "Ideas", "Ideas: Later".
  * The canvas, the export and the text formats write it; the tabs, the breadcrumb and the history
  * keep the short `viewTitle`.
@@ -2766,8 +2852,8 @@ export function diagramTitle(ws: Workspace, viewId: string): string {
 /**
  * The scope a typed title names after its type: the box (or the Overview), then the view's name
  * after a dash. A System Context view's is its box alone (J95), as the book titles one; a
- * Component diagram's names the box its container stands in first, as the book does ("Internet
- * Banking System - API Application").
+ * Component diagram's names the box its container stands in first, as the book does ("Ride
+ * Platform - Ride API").
  */
 function diagramScope(ws: Workspace, view: View): string {
   const named = (id: string | undefined) => ws.model.objects.find((o) => o.id === id)
@@ -3675,7 +3761,7 @@ export function validateWorkspace(ws: Workspace): void {
         if (typeof id !== 'string' || !isPlaced(view, id)) throw new DiagramFormatError(`View ${view.id} has around its frame a card it does not show: ${String(id)}`)
       }
     }
-    // What the view leaves off, not shown for brevity (J94): known objects, none of them on it.
+    // What the view leaves off (J94): known objects, none of them on it.
     if (view.leftOff !== undefined) {
       const leftOff: unknown = view.leftOff
       if (!Array.isArray(leftOff) || leftOff.length === 0 || new Set(leftOff).size !== leftOff.length || view.flow !== undefined) {

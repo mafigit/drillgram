@@ -31,7 +31,8 @@ test('J41 "Add shape" offers each library on a tab; C4 is one of them', async ({
   await expect(tabs).toHaveText(['Basic', 'C4', 'Kubernetes'])
   await editor.page.getByRole('tab', { name: 'C4' }).click()
   const labels = () => editor.page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
-  const C4 = ['Add Person', 'Add Software System', 'Add Container', 'Add Component', 'Add Infrastructure Node', 'Add Deployment Node']
+  // The device (#51) last: hardware of our own drawing, a container drawn as a device.
+  const C4 = ['Add Person', 'Add Software System', 'Add Container', 'Add Component', 'Add Infrastructure Node', 'Add Deployment Node', 'Add Device']
   await expect.poll(labels).toEqual(C4)
   await editor.page.keyboard.press('Escape')
 

@@ -27,8 +27,7 @@ import {
 import type { Workspace } from '../workspace'
 import { VIEW_NOTATIONS } from '../../uml/model'
 
-// C4's diagrams are titled with their type and scope ("Container View: Internet Banking
-// System"). The model has no diagram types (docs/agents/c4.md): the type is read off what a view
+// C4's diagrams are titled with their type and scope ("Container View: Ride Platform"). The model has no diagram types (docs/agents/c4.md): the type is read off what a view
 // shows, never kept nor enforced, and only where the view is drawn in the notation C4 (J93).
 
 /** A shop with a web app, a component of it, a plain box, and their first views; the Overview drawn in C4. */
@@ -168,7 +167,7 @@ describe('diagramTitle', () => {
     expect(diagramTitle(ws, ROOT_VIEW_ID)).toBe('System Landscape View: Overview')
     expect(diagramTitle(ws, 'inside-OnlineShop')).toBe('Container View: Online Shop')
     expect(diagramTitle(ws, runtime!)).toBe('Container View: Online Shop - Runtime')
-    // A Component diagram names the system too, as the book does: "Internet Banking System - API Application".
+    // A Component diagram names the system too: "Ride Platform - Ride API".
     expect(diagramTitle(ws, 'inside-WebApp')).toBe('Component View: Online Shop - Web App')
     expect(titleParts(ws, 'inside-WebApp')).toEqual({ type: 'Component View', box: 'Online Shop - Web App', view: '' })
     expect(diagramTitle(ws, 'inside-Orders')).toBe('Code View: Orders')

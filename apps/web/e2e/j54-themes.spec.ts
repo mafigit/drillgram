@@ -13,9 +13,9 @@ test('J54 The theme is chosen from a menu, applies at once and is kept', async (
 
   const light = await ground()
 
-  // Six themes, the one in use ticked.
+  // Six themes, the one in use ticked. (The menu also holds the colour preview of the canvas, a group of its own.)
   await page.getByRole('button', { name: 'Theme' }).click()
-  await expect(page.getByRole('menuitemradio')).toHaveText([
+  await expect(page.getByRole('group', { name: 'Theme' }).getByRole('menuitemradio')).toHaveText([
     /^Light/,
     /^Dark/,
     /^Solarized Light/,
@@ -103,4 +103,56 @@ test('J54 Muted text keeps 4.5:1 in every theme', async ({ editor, page }) => {
     const ratios = await contrasts()
     for (const [ground, ratio] of Object.entries(ratios)) expect(ratio, `${name}: ${ground}`).toBeGreaterThanOrEqual(4.5)
   }
+})
+
+test('J54 The canvas is previewed in greyscale or as a colour-blind reader sees it, in this browser only', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.addElement('Person', 'Customer')
+  const filter = (selector: string) => page.evaluate((s) => getComputedStyle(document.querySelector(s)!).filter, selector)
+  const preview = async (name: string) => {
+    await page.getByRole('button', { name: 'Theme' }).click()
+    await page.getByRole('group', { name: 'Colour vision' }).getByRole('menuitemradio', { name, exact: true }).click()
+  }
+
+  // Full colour by default; the choices are greyscale and the three common deficiencies.
+  await page.getByRole('button', { name: 'Theme' }).click()
+  await expect(page.getByRole('group', { name: 'Colour vision' }).getByRole('menuitemradio')).toHaveText([
+    /^Full colour/,
+    /^Greyscale/,
+    /^Red-blind \(protanopia\)/,
+    /^Green-blind \(deuteranopia\)/,
+    /^Blue-blind \(tritanopia\)/,
+  ])
+  await expect(page.getByRole('menuitemradio', { name: 'Full colour' })).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('Escape')
+  expect(await filter('.vue-flow')).toBe('none')
+
+  // Greyscale: the canvas, with its cards and key, loses its hue; the app around it is as it was.
+  await preview('Greyscale')
+  await expect.poll(() => filter('.vue-flow')).toBe('grayscale(1)')
+  expect(await filter('header')).toBe('none')
+  // The Theme button says that a preview is on.
+  await expect(page.getByRole('button', { name: 'Theme' })).toHaveAttribute('title', 'Theme: the canvas in greyscale')
+
+  // A simulation of each deficiency, through a filter of its own.
+  await preview('Red-blind (protanopia)')
+  await expect.poll(() => filter('.vue-flow')).toContain('colour-vision-protanopia')
+  await preview('Green-blind (deuteranopia)')
+  await expect.poll(() => filter('.vue-flow')).toContain('colour-vision-deuteranopia')
+  await preview('Blue-blind (tritanopia)')
+  await expect.poll(() => filter('.vue-flow')).toContain('colour-vision-tritanopia')
+
+  // A setting of this browser: kept over a reload, and no change of the workspace.
+  await page.reload()
+  await expect(editor.element('Online Shop')).toBeVisible()
+  await expect.poll(() => filter('.vue-flow')).toContain('colour-vision-tritanopia')
+  await editor.openHistory()
+  await expect(editor.changes).toHaveCount(2)
+  await editor.openHistory()
+
+  await preview('Full colour')
+  await expect.poll(() => filter('.vue-flow')).toBe('none')
+  await expect(page.getByRole('button', { name: 'Theme' })).toHaveAttribute('title', 'Theme')
+  expect(consoleErrors).toEqual([])
 })

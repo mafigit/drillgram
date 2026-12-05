@@ -161,7 +161,7 @@ function tool<S extends z.ZodType>(description: string, schema: S, effect: Effec
 export const agentTools = {
   read_diagram: tool('Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. '
     + 'On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. '
-    + 'left_off lists the boxes the view leaves off, not shown for brevity; each box lists its tag IDs (tags). '
+    + 'left_off lists the boxes the view leaves off, which its note names ("Left off this view"); each box lists its tag IDs (tags). '
     + 'A box with architecture decisions names their numbers (decisions). attached names the box each sticky note and port is stuck on; on the view '
     + 'inside a box, on_frame lists the IDs of that box\'s ports, which stand on its frame. '
     + 'title is the title: in the notation c4 its C4 type and scope ("Container View: Shop"), else its name; view.diagram_type '
@@ -227,10 +227,11 @@ export const agentTools = {
     z.object({ group_id: id, name })),
   delete_tag_group: tool('Delete a group of tags by ID, with its tags, from every box. The change can be undone.',
     z.object({ group_id: id })),
-  leave_off_view: tool('Leave boxes off the visible view, "not shown for brevity" (C4): boxes the diagram brings by itself, '
-    + 'i.e. any box outside the frame of the opened box, or a top-level box on the Overview\'s first view. The view '
-    + 'remembers them, does not bring them back, draws none of their relationships and says so in a note. The boxes stay '
-    + 'in the workspace. Parts of the opened box are deleted with delete_boxes instead.',
+  leave_off_view: tool('Leave boxes off the visible view: boxes the diagram brings by itself, i.e. any box outside the frame '
+    + 'of the opened box, or a top-level box on the Overview\'s first view; on a view added inside a box (create_view) also its '
+    + 'parts, such as a cross-cutting one (logging). The view remembers them, does not bring them back, draws none of their '
+    + 'relationships and names them in a note beside the key, "Left off this view". The boxes stay in the workspace. Parts on '
+    + 'the first view of the opened box are deleted with delete_boxes instead.',
     z.object({ box_ids: ids })),
   show_on_view_again: tool('Show a box that was left off the visible view again (read_diagram lists left_off), where the diagram puts it.',
     z.object({ box_id: id })),
@@ -551,6 +552,11 @@ export const agentTools = {
     + 'feature); or, when it is not checked at all, the problem (where it does not parse: line and column). A constraint that '
     + 'breaks never blocks an edit: check_diagram has it as a hint.',
     z.object({ constraint_id: id.optional() }), 'read'),
+  move_box_into: tool('Move a box into another box (into_box_id), or out to the top without into_box_id. It keeps its ID, its parts and its '
+    + 'relationships, which show one level up from where it now stands. On the first view of the box it leaves it is no longer a part '
+    + '(it comes back around the frame when a relationship brings it); on the first view of the box it goes into it is placed among '
+    + 'the parts. Refused into itself or into a box inside it, and where it stands already. The change can be undone.',
+    z.object({ box_id: id, into_box_id: id.optional() })),
 } as const
 
 export type AgentToolName = keyof typeof agentTools

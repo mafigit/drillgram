@@ -5,6 +5,7 @@ import {
   ROOT_VIEW_ID,
   applyEvent,
   canLeaveOff,
+  canMoveInto,
   tagsOf,
   contextViewOf,
   enclosingSwitch,
@@ -402,7 +403,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         // A UML sequence diagram (J107) or communication diagram (J112): the interaction it shows.
         ...(view.interaction !== undefined && { interaction: interactionOf(view) }),
         key: keyNow(),
-        // Not shown for brevity (J94).
+        // Left off this view (J94).
         left_off: (view.leftOff ?? []).map((id) => ({ id, name: box(id).name })),
       }
     }
@@ -566,7 +567,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       for (const id of boxIds) {
         visible(id)
         if (!canLeaveOff(workspace, viewId, id)) {
-          throw new Error(`Box ${id} is not brought by this diagram itself (a part of the opened box, or a view that brings nothing): use delete_boxes or remove_boxes_from_view.`)
+          throw new Error(`Box ${id} cannot be left off this view (a part on the first view of the opened box, or a view that brings nothing): use delete_boxes or remove_boxes_from_view.`)
         }
       }
       return commit({ type: 'cardsLeftOff', view: viewId, objects: boxIds }, () => ({ left_off: editor.view().leftOff ?? [] }))
@@ -1234,6 +1235,21 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
             })),
           })),
       }
+    }
+    case 'move_box_into': {
+      // Into another box, or out to the top without into_box_id (J121).
+      const { box_id: id, into_box_id: into } = tool.args
+      box(id)
+      if (into !== undefined) box(into)
+      if (!canMoveInto(workspace, id, into)) {
+        throw new Error(into === undefined
+          ? `Box ${id} cannot move out to the top: it stands there already.`
+          : `Box ${id} cannot move into ${into}: not into itself, a box inside it, or the box it stands in already.`)
+      }
+      return commit({ type: 'objectMovedInto', object: id, ...(into !== undefined && { into }) }, () => {
+        const parent = editor.workspace().model.objects.find((object) => object.id === id)?.parent
+        return { id, ...(parent !== undefined && { parent }) }
+      })
     }
     default:
       throw new Error('This tab does not support that tool. Reload Drillgram and start sharing again.')

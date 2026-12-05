@@ -123,6 +123,8 @@ export const BOX_SHAPES = [
   'terminate',
   // UML's 3D box (J110): a node of a deployment diagram, an execution environment.
   'cube',
+  // Hardware with software of its own (a smart lock, a sensor): a casing with a chip on top.
+  'device',
 ] as const
 export type BoxShape = (typeof BOX_SHAPES)[number]
 

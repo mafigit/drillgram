@@ -50,14 +50,30 @@ Project started 2026-11-03.
   `cardsRemoved`): the object is deleted on the first view of its box, or with its last card on
   the views of its box. Inside a box, a card from outside its frame is neither deleted nor
   taken off; Delete there offers to leave it off that view instead (J94).
-- Not shown for brevity (J94, 2026-12-01, C4 book ch. 12): a card the diagram brings by itself (a
-  neighbour around the frame of a box, on any of its views; a box of the Overview's first view)
-  can be left off a view: "Leave off this view" in the card's "More actions", or Delete on a card outside the
+- Left off this view (J94, 2026-12-01, C4 book ch. 12): a card the diagram brings by itself (a
+  neighbour around the frame of a box, on any of its views; a box of the Overview's first view),
+  and since 2026-12-05 a part of the opened box on an added view of it (#51; the first view keeps
+  every part and its Delete), can be left off a view: "Leave off this view" in the card's "More actions", or Delete on a card outside the
   frame, which asks first. The view keeps the list (`View.leftOff`, events `cardsLeftOff` and
   `cardShownAgain`), `syncView` never brings it back, none of its connections is drawn there,
-  and no hint is given about it. A note beside the key ("Not shown for brevity: Logging") names
-  them; a name pressed there shows it again. The SVG and PNG carry the note. Gaps:
-  [C4](../docs/agents/c4.md#open-gaps).
+  and no hint is given about it. A note beside the key ("Left off this view: Logging"; renamed from
+  the book's phrase on 2026-12-05) names them; a name pressed there shows it again. The SVG and
+  PNG carry the note. Gaps: [C4](../docs/agents/c4.md#open-gaps).
+- Moving a box (J121, 2026-12-05, #51): "Move into…" in a card's "More actions" (`MoveIntoDialog.vue`)
+  moves a box into another box of the model or out to the top, keeping its id, parts and
+  connections (`moveInto`, `canMoveInto`, `moveTargets` in `workspace.ts`; the event
+  `objectMovedInto`). The first view of the box it leaves drops its card, the first view of the
+  box it goes into places it among the parts, cards a view may no longer show go. Only a box into
+  itself or into a box inside it is refused. An agent: `move_box_into`. Not built: dropping a
+  card onto a box to move it there.
+- A device shape (2026-12-05, #51): hardware with software of its own (a smart lock), drawn by us
+  (`shapes.ts`: a casing with a chip on its top band), in the Basic library as a box and in C4 as
+  a container; the key lists it as any shape ("Container, Device shape").
+- Colour vision (J54, 2026-12-05, #51): the theme menu previews the canvas in greyscale or as a
+  reader with protanopia, deuteranopia or tritanopia sees it (`useColourPreview.ts`,
+  `data-colour-preview` on `<html>`, a CSS filter of `.vue-flow`, the SVG colour matrices of
+  `ColourVisionFilters.vue`). A setting of this browser (`drillgram.colourPreview`), never a change
+  of the workspace nor of the export.
 - Tags and perspectives (J12, 2026-12-01): boxes carry tags in groups (`Workspace.tags`,
   `ModelObject.tags`, `packages/model/src/diagram/tags.ts`), at most one tag of a group per box
   (a perspective shows one value of its group). "Tags" on a card opens `TagForm.vue`; the
@@ -74,12 +90,12 @@ Project started 2026-11-03.
   it starts in the notation C4, so its title is "System Context View: <box>" (J93). It fills
   itself and stays in sync (`syncView`): the box, and the box on the Overview for every other end
   of a connection of it or its parts; a card it brought goes when nothing brings it any more.
-  A neighbour can be left off it, not shown for brevity (J94): Delete offers it, `withContext`
+  A neighbour can be left off it (J94): Delete offers it, `withContext`
   skips what `View.leftOff` lists. Exported as a context diagram. An agent: `create_view` with `context_of`.
 - The box around (J96, 2026-12-01): on the view inside a box that stands in another (a
   container in a software system), that box is a dashed boundary around the frame and the cards
   of its other parts (`enclosingOf`), by default for C4's shapes, switched per view under
-  "Notation" ("Draw Internet Banking around it", `View.enclosing`, the event `viewEnclosingSet`;
+  "Notation" ("Draw Ride Platform around it", `View.enclosing`, the event `viewEnclosingSet`;
   an agent: `set_enclosing_boundary`). Drag, resize, new cards, "Add existing object" and
   "Arrange" keep it whole and other cards out (`enclosingStaysClear`, `clearOfEnclosing`,
   `arrangeAroundEnclosure`); the key, the SVG, Mermaid and D2 (nested boundaries, read back too)

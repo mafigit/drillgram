@@ -1,7 +1,7 @@
 [
   {
     "name": "read_diagram",
-    "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. left_off lists the boxes the view leaves off, not shown for brevity; each box lists its tag IDs (tags). A box with architecture decisions names their numbers (decisions). attached names the box each sticky note and port is stuck on; on the view inside a box, on_frame lists the IDs of that box's ports, which stand on its frame. title is the title: in the notation c4 its C4 type and scope (\"Container View: Shop\"), else its name; view.diagram_type the C4 diagram type read off what the view shows, only in the notation c4 (none inside a plain box). key lists the entries of its key (every kind, shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.",
+    "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. left_off lists the boxes the view leaves off, which its note names (\"Left off this view\"); each box lists its tag IDs (tags). A box with architecture decisions names their numbers (decisions). attached names the box each sticky note and port is stuck on; on the view inside a box, on_frame lists the IDs of that box's ports, which stand on its frame. title is the title: in the notation c4 its C4 type and scope (\"Container View: Shop\"), else its name; view.diagram_type the C4 diagram type read off what the view shows, only in the notation c4 (none inside a plain box). key lists the entries of its key (every kind, shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -259,7 +259,8 @@
                 "entryPoint",
                 "exitPoint",
                 "terminate",
-                "cube"
+                "cube",
+                "device"
               ]
             },
             {
@@ -777,7 +778,8 @@
                 "entryPoint",
                 "exitPoint",
                 "terminate",
-                "cube"
+                "cube",
+                "device"
               ]
             },
             {
@@ -1600,7 +1602,7 @@
   },
   {
     "name": "leave_off_view",
-    "description": "Leave boxes off the visible view, \"not shown for brevity\" (C4): boxes the diagram brings by itself, i.e. any box outside the frame of the opened box, or a top-level box on the Overview's first view. The view remembers them, does not bring them back, draws none of their relationships and says so in a note. The boxes stay in the workspace. Parts of the opened box are deleted with delete_boxes instead.",
+    "description": "Leave boxes off the visible view: boxes the diagram brings by itself, i.e. any box outside the frame of the opened box, or a top-level box on the Overview's first view; on a view added inside a box (create_view) also its parts, such as a cross-cutting one (logging). The view remembers them, does not bring them back, draws none of their relationships and names them in a note beside the key, \"Left off this view\". The boxes stay in the workspace. Parts on the first view of the opened box are deleted with delete_boxes instead.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -4698,6 +4700,37 @@
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "move_box_into",
+    "description": "Move a box into another box (into_box_id), or out to the top without into_box_id. It keeps its ID, its parts and its relationships, which show one level up from where it now stands. On the first view of the box it leaves it is no longer a part (it comes back around the frame when a relationship brings it); on the first view of the box it goes into it is placed among the parts. Refused into itself or into a box inside it, and where it stands already. The change can be undone.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "into_box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "box_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
       "openWorldHint": false
     },
     "execution": {

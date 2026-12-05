@@ -386,6 +386,22 @@
   background: color-mix(in oklch, var(--kind) 14%, transparent);
 }
 
+/* The canvas previewed (#51, useColourPreview.ts): in greyscale, or as a reader with a
+   colour-vision deficiency sees it (the filters of ColourVisionFilters.vue). The canvas alone,
+   with its cards, lines and key: the app around it keeps its own look. A setting of the browser. */
+:root[data-colour-preview='greyscale'] .vue-flow {
+  filter: grayscale(1);
+}
+:root[data-colour-preview='protanopia'] .vue-flow {
+  filter: url('#colour-vision-protanopia');
+}
+:root[data-colour-preview='deuteranopia'] .vue-flow {
+  filter: url('#colour-vision-deuteranopia');
+}
+:root[data-colour-preview='tritanopia'] .vue-flow {
+  filter: url('#colour-vision-tritanopia');
+}
+
 /* Vue Flow, in our tokens. */
 .vue-flow {
   --xy-background-color: var(--canvas);

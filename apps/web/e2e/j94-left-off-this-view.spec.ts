@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
 
-// J94 Leave a neighbour off a diagram, not shown for brevity:
-// docs/journeys.md#j94-leave-a-neighbour-off-a-diagram-not-shown-for-brevity
+// J94 Leave a card off a diagram:
+// docs/journeys.md#j94-leave-a-card-off-a-diagram
 test('J94 A card the diagram brings by itself is left off a view, which says so in a note', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Person', 'Customer')
@@ -23,13 +23,13 @@ test('J94 A card the diagram brings by itself is left off a view, which says so 
   await expect(editor.boundaryConnectors).toHaveCount(2)
   await editor.delete('Logging')
   const dialog = page.getByRole('dialog', { name: 'Leave "Logging" off this view?' })
-  await expect(dialog).toContainText('not shown for brevity')
+  await expect(dialog).toContainText('Left off this view')
   await dialog.getByRole('button', { name: 'Leave off' }).click()
   await expect(editor.element('Logging')).toHaveCount(0)
   await expect(editor.errors).toHaveCount(0)
   // Its connections go with it, the one to the frame too.
   await expect(editor.boundaryConnectors).toHaveCount(1)
-  await expect(editor.brevityNote).toHaveText(/Not shown for brevity:\s*Logging/)
+  await expect(editor.leftOffNote).toHaveText(/Left off this view:\s*Logging/)
 
   // A part keeps its delete: inside the frame, Delete deletes.
   await editor.delete('Web App')
@@ -46,26 +46,27 @@ test('J94 A card the diagram brings by itself is left off a view, which says so 
   await expect(editor.element('Logging')).toBeVisible()
   await editor.drillDown('Online Shop')
   await expect(editor.element('Logging')).toHaveCount(0)
-  await expect(editor.brevityNote).toContainText('Logging')
+  await expect(editor.leftOffNote).toContainText('Logging')
 
   // "Leave off this view" on the card, here for a card with a line from a part.
   await editor.leaveOff('Auditing')
   await expect(editor.element('Auditing')).toHaveCount(0)
   await expect(editor.relationship('Writes audit records to')).toHaveCount(0)
-  await expect(editor.brevityNote).toHaveText(/Not shown for brevity:\s*Logging,\s*Auditing/)
+  await expect(editor.leftOffNote).toHaveText(/Left off this view:\s*Logging,\s*Auditing/)
   await editor.openHistory()
-  await expect(editor.changes.last()).toHaveText(/Left "Auditing" off "Online Shop", not shown for brevity/)
+  await expect(editor.changes.last()).toHaveText(/Left "Auditing" off "Online Shop"/)
+  await expect(editor.changes.last()).not.toContainText('brevity')
 
   // The export says it too.
   const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
-  expect(svg).toContain('Not shown for brevity: Logging, Auditing')
+  expect(svg).toContain('Left off this view: Logging, Auditing')
   expect(svg).not.toContain('Writes audit records to')
 
   // Pressed in the note, a name is shown again, where the diagram puts it.
   await editor.showAgain('Logging')
   await expect(editor.element('Logging')).toBeVisible()
   await expect(editor.boundaryConnectors).toHaveCount(2)
-  await expect(editor.brevityNote).toHaveText(/Not shown for brevity:\s*Auditing/)
+  await expect(editor.leftOffNote).toHaveText(/Left off this view:\s*Auditing/)
   await expect(editor.changes.last()).toHaveText(/Showed "Logging" again on "Online Shop"/)
   await editor.undo()
   await expect(editor.element('Logging')).toHaveCount(0)
@@ -81,7 +82,7 @@ test('J94 On the Overview a box is left off its first view and shown again', asy
   await editor.leaveOff('Logging')
   await expect(editor.element('Logging')).toHaveCount(0)
   await expect(editor.relationships).toHaveCount(0)
-  await expect(editor.brevityNote).toHaveText(/Not shown for brevity:\s*Logging/)
+  await expect(editor.leftOffNote).toHaveText(/Left off this view:\s*Logging/)
   // Not deleted: the box is still in the model and can be put on a view again.
   await editor.drillDown('Online Shop')
   await expect(editor.element('Logging')).toBeVisible()
@@ -89,6 +90,43 @@ test('J94 On the Overview a box is left off its first view and shown again', asy
   await editor.showAgain('Logging')
   await expect(editor.element('Logging')).toBeVisible()
   await expect(editor.relationships).toHaveCount(1)
-  await expect(editor.brevityNote).toHaveCount(0)
+  await expect(editor.leftOffNote).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J94 On an added view inside a box a part is left off too, and stays on the first view', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.drillDown('Online Shop')
+  await editor.addElement('Container', 'Web App')
+  await editor.addElement('Container', 'API')
+  await editor.addElement('Container', 'Logging')
+  await editor.connect('Web App', 'Logging', 'Logs to')
+  await editor.connect('API', 'Logging', 'Logs to')
+
+  // On the first view inside the box a part keeps its delete: nothing offers to leave it off.
+  await editor.element('Logging').click()
+  await editor.element('Logging').getByRole('button', { name: 'More actions' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Move into…' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Leave off this view' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  // On an added view the cross-cutting part is left off, and the note says so.
+  await editor.addView('Runtime')
+  await expect(editor.element('Logging')).toBeVisible()
+  await editor.leaveOff('Logging')
+  await expect(editor.element('Logging')).toHaveCount(0)
+  await expect(editor.relationships).toHaveCount(0)
+  await expect(editor.leftOffNote).toHaveText(/Left off this view:\s*Logging/)
+  // The first view keeps it with its lines.
+  await editor.views.filter({ hasText: 'Structure' }).click()
+  await expect(editor.element('Logging')).toBeVisible()
+  await expect(editor.relationships).toHaveCount(2)
+  await expect(editor.leftOffNote).toHaveCount(0)
+  // Back on the added view, it is shown again from the note.
+  await editor.views.filter({ hasText: 'Runtime' }).click()
+  await editor.showAgain('Logging')
+  await expect(editor.element('Logging')).toBeVisible()
+  await expect(editor.leftOffNote).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })

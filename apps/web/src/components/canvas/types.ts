@@ -37,7 +37,7 @@ export type ObjectNode = Node<
     uml?: UmlElement
     /** Under a perspective (J12): its tag of the perspective's group, as a badge in that tag's colour. */
     perspective?: { group: string; tag: string; colour: LineColour }
-    /** The diagram brings it by itself, so it can be left off the view, not shown for brevity (J94). */
+    /** The diagram brings it by itself, or it is a part on an added view: it can be left off the view (J94). */
     leavable?: boolean
     /** Gathered from other workspaces (J99): their names, "Payments team and Core team". */
     linkedFrom?: string
@@ -95,9 +95,11 @@ export interface CanvasActions {
   whereUsed: (objectId: string) => void
   /** "Connect to…": a line from this card, its other end picked from a list (no drag). */
   connectFrom: (objectId: string) => void
+  /** "Move into…" (J121): the box goes into another box, or out to the top, picked from a list. */
+  moveInto: (objectId: string) => void
   /** Open the tags of an object (J12), at a point of the screen. */
   tags: (objectId: string, at: { x: number; y: number }) => void
-  /** Leave a card off the open view, not shown for brevity (J94). */
+  /** Leave a card off the open view (J94). */
   leaveOff: (objectId: string) => void
   /** Open the System Context view of a box on the Overview (J95), made the first time. */
   contextView: (objectId: string) => void

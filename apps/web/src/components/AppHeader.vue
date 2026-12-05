@@ -3,12 +3,16 @@ import { CheckIcon, MoonIcon, SunIcon } from '@lucide/vue'
 import {
   DropdownMenuContent,
   DropdownMenuItemIndicator,
+  DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuRoot,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from 'reka-ui'
+import { computed } from 'vue'
+import { LINE_COLOUR_HEX } from '@drillgram/model'
 import { useRoute } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import AccountMenu from './AccountMenu.vue'
@@ -18,6 +22,9 @@ import { useSession } from '../composables/useSession'
 import { browserOnly } from '../lib/api'
 import { THEMES, useTheme } from '../composables/useTheme'
 import type { Theme } from '../composables/useTheme'
+import { COLOUR_PREVIEWS, useColourPreview } from '../composables/useColourPreview'
+import type { ColourPreview } from '../composables/useColourPreview'
+import ColourVisionFilters from './ColourVisionFilters.vue'
 
 defineProps<{
   /**
@@ -32,6 +39,11 @@ defineProps<{
 const logo = `${import.meta.env.BASE_URL}logo.svg`
 
 const { theme, set } = useTheme()
+// How the canvas is previewed (#51), a setting of this browser beside the theme: the button says when it is on.
+const { preview, set: setPreview } = useColourPreview()
+const previewed = computed(() => COLOUR_PREVIEWS.find((known) => known.id === preview.value && known.id !== 'none'))
+/** The filter a preview draws the canvas with (main.css), for its sample in the menu. */
+const sampleFilter = (id: ColourPreview) => (id === 'none' ? 'none' : id === 'greyscale' ? 'grayscale(1)' : `url(#colour-vision-${id})`)
 // The workspaces and the account are for somebody who is signed in.
 const { user } = useSession()
 const route = useRoute()
@@ -62,12 +74,16 @@ const route = useRoute()
     <!-- What the page is connected to (an agent, J7): beside the theme, so on a phone it takes the
          first row, where there is room, not the second one with the page's buttons. -->
     <slot name="status" />
-    <!-- The theme: chosen from a menu, in use at once. Each theme shows its ground and an accent. -->
+    <!-- The filters of the canvas's colour preview (#51): there whenever the header is. -->
+    <ColourVisionFilters />
+    <!-- The theme: chosen from a menu, in use at once. Each theme shows its ground and an accent.
+         Below it, how the canvas is previewed (#51): a dot on the button while a preview is on. -->
     <DropdownMenuRoot v-if="!plain" :modal="false">
       <DropdownMenuTrigger as-child>
-        <Button variant="ghost" size="icon" aria-label="Theme" title="Theme">
+        <Button variant="ghost" size="icon" class="relative" aria-label="Theme" :title="previewed ? `Theme: the canvas ${previewed.said}` : 'Theme'">
           <SunIcon v-if="THEMES.find((known) => known.id === theme)?.dark" aria-hidden="true" />
           <MoonIcon v-else aria-hidden="true" />
+          <span v-if="previewed" class="bg-foreground absolute top-1.5 right-1.5 size-1.5 rounded-full" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
@@ -76,7 +92,8 @@ const route = useRoute()
           :side-offset="4"
           class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-48 rounded-lg p-1 text-sm shadow-md ring-1"
         >
-          <DropdownMenuRadioGroup :model-value="theme" @update:model-value="(chosen) => set(chosen as Theme)">
+          <DropdownMenuLabel class="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wide uppercase">Theme</DropdownMenuLabel>
+          <DropdownMenuRadioGroup aria-label="Theme" :model-value="theme" @update:model-value="(chosen) => set(chosen as Theme)">
             <DropdownMenuRadioItem
               v-for="known in THEMES"
               :key="known.id"
@@ -89,6 +106,27 @@ const route = useRoute()
                 aria-hidden="true"
               >
                 <span class="size-1.5 rounded-full" :style="{ background: known.colours[1] }" />
+              </span>
+              <span class="font-medium">{{ known.name }}</span>
+              <DropdownMenuItemIndicator class="ml-auto">
+                <CheckIcon class="size-4" aria-hidden="true" />
+              </DropdownMenuItemIndicator>
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator class="bg-border -mx-1 my-1 h-px" />
+          <!-- The canvas as a reader without full colour vision sees it: this browser only, never the workspace. -->
+          <DropdownMenuLabel class="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wide uppercase">Colour vision</DropdownMenuLabel>
+          <DropdownMenuRadioGroup aria-label="Colour vision" :model-value="preview" @update:model-value="(chosen) => setPreview(chosen as ColourPreview)">
+            <DropdownMenuRadioItem
+              v-for="known in COLOUR_PREVIEWS"
+              :key="known.id"
+              :value="known.id"
+              class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+            >
+              <!-- A red and a green of the map, as this preview shows them: where they look alike, colour alone says too little. -->
+              <span class="ring-foreground/20 flex size-4 overflow-hidden rounded-full ring-1" :style="{ filter: sampleFilter(known.id) }" aria-hidden="true">
+                <span class="h-full w-1/2" :style="{ background: LINE_COLOUR_HEX.red }" />
+                <span class="h-full w-1/2" :style="{ background: LINE_COLOUR_HEX.green }" />
               </span>
               <span class="font-medium">{{ known.name }}</span>
               <DropdownMenuItemIndicator class="ml-auto">

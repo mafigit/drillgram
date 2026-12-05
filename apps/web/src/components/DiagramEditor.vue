@@ -57,6 +57,7 @@ import {
   isConstraint,
   notesOn,
   boxesAround,
+  moveTargets,
   connectable,
   exampleNamed,
   groupable,
@@ -192,6 +193,7 @@ import ImportMenu from './ImportMenu.vue'
 import ExampleCatalogue from './ExampleCatalogue.vue'
 import GatherDialog from './GatherDialog.vue'
 import ConnectToDialog from './ConnectToDialog.vue'
+import MoveIntoDialog from './MoveIntoDialog.vue'
 import ComposeDriftPanel from './ComposeDriftPanel.vue'
 import { readLandscapes } from '../lib/landscapes'
 import HistoryPanel from './HistoryPanel.vue'
@@ -399,7 +401,7 @@ function tagBox(group: string, tag: string) {
   if (id !== undefined) dispatch({ type: 'objectTagged', object: id, group, tag })
 }
 
-// Not shown for brevity (J94): what the open view leaves off, named in a note beside the key.
+// Left off this view (J94): what the open view leaves off, named in a note beside the key.
 const leftOff = computed(() => (view.value.leftOff ?? []).map((id) => ({ id, name: objectName(id) })))
 
 const kinds = computed(() => KINDS)
@@ -1570,6 +1572,26 @@ function connectTo(to: string) {
   if (labelling.value !== null) void typeAheadIntoLabel()
 }
 
+// "Move into…" (a card's actions, J121): the box goes into another box of the model, or out to the
+// top, as one change; its card leaves this view when this view no longer holds it.
+const movingBox = ref<string>()
+const moveBox = computed(() => {
+  const id = movingBox.value
+  return id === undefined ? undefined : { id, name: objectName(id) }
+})
+const moveTop = computed(() => movingBox.value !== undefined && workspace.value.model.objects.find((o) => o.id === movingBox.value)?.parent !== undefined)
+const movePlaces = computed(() => {
+  const id = movingBox.value
+  if (id === undefined) return []
+  const ws = workspace.value
+  return moveTargets(ws, id).map((o) => ({ id: o.id, name: o.name, kind: o.kind, within: boxesAround(ws, o.id).map((around) => around.name) }))
+})
+function moveInto(into: string | undefined) {
+  const object = movingBox.value
+  movingBox.value = undefined
+  if (object !== undefined) dispatch({ type: 'objectMovedInto', object, ...(into !== undefined && { into }) })
+}
+
 // The line's form can come some frames after the pick (WebKit on Linux: 700 ms). What is typed
 // meanwhile is its label (the keydown handler keeps it here), not keys of the canvas: "a"
 // arranged the diagram, "c" placed a comment.
@@ -1821,6 +1843,7 @@ provide(CANVAS_ACTIONS, {
   copy: (objectId) => copyCards([objectId]),
   whereUsed: showUsages,
   connectFrom: (id: string) => (connectingFrom.value = id),
+  moveInto: (id: string) => locked.value || (movingBox.value = id),
   tags: (objectId, at) => locked.value || (tagsOfBox.value = { id: objectId, at }),
   leaveOff: (objectId) => dispatch({ type: 'cardsLeftOff', view: viewId.value, objects: [objectId] }),
   contextView: openContextView,
@@ -3711,14 +3734,15 @@ async function iconsOfSoleCard() {
 const deleting = ref<{ cards: string[]; title: string; text: string }>()
 
 // Inside a box a card from outside its frame is not deleted there: Delete offers to leave it off
-// this view, not shown for brevity (J94); so does a neighbour on a System Context view (J95), which
-// would come back by itself. Parts selected with it are deleted after.
+// this view (J94); so does a neighbour on a System Context view (J95), which would come back by
+// itself. Parts selected with it are deleted after. A part keeps its Delete everywhere: on an added
+// view it is left off with "Leave off this view" in its "More actions".
 const leaving = ref<{ cards: string[]; rest: string[]; title: string }>()
 
 function removeSelected() {
   const cards = selected.value
   if (cards.length === 0 || locked.value) return
-  const off = view.value.scope === undefined && view.value.context === undefined ? [] : cards.filter((id) => canLeaveOff(workspace.value, viewId.value, id))
+  const off = view.value.scope === undefined && view.value.context === undefined ? [] : cards.filter((id) => canLeaveOff(workspace.value, viewId.value, id) && !holdsCard(workspace.value, viewId.value, id))
   if (off.length > 0) {
     const title = off.length === 1 ? `Leave "${objectName(off[0]!)}" off this view?` : `Leave ${off.length} cards off this view?`
     leaving.value = { cards: off, rest: cards.filter((id) => !off.includes(id)), title }
@@ -4232,7 +4256,7 @@ function exportScene(): Scene {
     title: fullTitle.value,
     file: title.value,
     cards: nodes.value.map((node) => ({ ...box(node.id), ...node.data, ...(perspectiveFaded.value.has(node.id) && { faded: true }) })),
-    // What the view leaves off, not shown for brevity (J94).
+    // What the view leaves off (J94).
     ...(leftOff.value.length > 0 && { leftOff: leftOff.value.map((each) => each.name) }),
     connectors,
     tethers: tethers.value.map(({ from, to }) => ({ from, to })),
@@ -5219,14 +5243,14 @@ const activityKey = computed(() => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <!-- Leaving a card off the view, not shown for brevity (J94): what Delete offers outside the frame. -->
+      <!-- Leaving a card off the view (J94): what Delete offers outside the frame. -->
       <Dialog :open="leaving !== undefined" @update:open="(open: boolean) => open || (leaving = undefined)">
         <DialogContent v-if="leaving" class="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{{ leaving.title }}</DialogTitle>
             <DialogDescription>
-              A card outside the frame is deleted on its own diagram. Here it can be left off, not shown for brevity: the view
-              says so in a note and no longer brings it. Undo brings it back.
+              A card outside the frame is deleted on its own diagram. Here it can be left off: the note "Left off this view"
+              beside the key names it, and the view no longer brings it. Undo brings it back.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -5455,6 +5479,7 @@ const activityKey = computed(() => {
       <!-- What the keys do on a line with the focus (J37), for a screen reader. -->
       <p id="line-keys" hidden>Enter opens its form, Delete deletes it.</p>
       <ConnectToDialog :from="connectFrom" :cards="connectTargets" @pick="connectTo" @close="connectingFrom = undefined" />
+      <MoveIntoDialog :box="moveBox" :top="moveTop" :places="movePlaces" @pick="moveInto" @close="movingBox = undefined" />
       <ExampleCatalogue v-model:open="showCatalogue" :here="catalogueHere" :adding="addingExample" @add="addExample" />
       <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" />
 

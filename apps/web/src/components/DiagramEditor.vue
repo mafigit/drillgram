@@ -38,7 +38,7 @@ import {
 } from '@lucide/vue'
 import { Background, EdgeLabelRenderer, MarkerType, MiniMap, Panel, VueFlow } from '@xyflow/vue'
 import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
-import type { Connection, NodeDragEvent } from '@xyflow/vue'
+import type { Connection, NodeDragEvent, NodeMouseEvent } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import {
   CARD_GAP,
@@ -967,10 +967,10 @@ watch(viewId, (_now, before) => {
   if (arrival.opened) {
     const { name, parts } = arrival.opened
     say(parts === 0 ? `Opened ${name}, nothing inside yet` : `Opened ${name}, ${parts} ${parts === 1 ? 'part' : 'parts'}`)
-    const empty = Object.keys(view.value.positions).length === 0
-    void focusWhenDrawn(() =>
-      empty ? openedFrame.value : [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].find((el) => Object.hasOwn(view.value.positions, el.dataset.id ?? '')),
-    )
+    // Its own parts: the boxes from outside that stand around it are not where the keyboard goes on.
+    const isPart = (id: string) => Object.hasOwn(view.value.positions, id) && (framed.value?.isInside(id) ?? true)
+    const empty = !Object.keys(view.value.positions).some(isPart)
+    void focusWhenDrawn(() => (empty ? openedFrame.value : [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].find((el) => isPart(el.dataset.id ?? ''))))
     return
   }
   say(`Back on ${title.value}`)
@@ -1035,7 +1035,11 @@ function agentEditorOf(): AgentEditor {
     async navigate(id) {
       await router.push(viewPath(id, ROOT_VIEW_ID))
     },
-    addBox: addBoxEvent,
+    addBox: (kind, name, details, at) => {
+      const event = addBoxEvent(kind, name, details, at)
+      const seen = at === undefined && event.type === 'objectAdded' ? placeSeen(event).at : undefined
+      return seen && event.type === 'objectAdded' ? { ...event, at: seen } : event
+    },
     editBox: editBoxEvent,
     showAdded,
     copies: copyPlacements,
@@ -1312,8 +1316,47 @@ function showOnItsDiagram(id: string) {
 }
 
 // The quick menu: a right-click on the empty canvas offers the shapes picked last (the plain box
-// before any), around the pointer, and the new card lands there, its middle on the point.
+// before any), around the pointer, and the new card lands there, its middle on the point. On a
+// card it offers what the bar over a selected card does, and Delete (J34).
 const quickMenuAt = ref<Point>()
+/** The card the quick menu was opened on. */
+const quickMenuCard = ref<string>()
+function closeQuickMenu() {
+  quickMenuAt.value = undefined
+  quickMenuCard.value = undefined
+}
+function onNodeContextMenu({ event, node }: NodeMouseEvent) {
+  event.preventDefault()
+  if (node.type !== 'object' || !('clientX' in event)) return
+  selectNext = [node.id]
+  rebuildNodes()
+  quickMenuCard.value = node.id
+  quickMenuAt.value = { x: event.clientX, y: event.clientY }
+}
+const cardMenuItems = computed<QuickMenuItem[]>(() => {
+  const card = nodes.value.find((node) => node.id === quickMenuCard.value)
+  if (!card) return []
+  const data = card.data as { opens?: boolean; shape?: BoxShape }
+  return [
+    ...(data.opens ? [{ key: 'open', label: 'Open', icon: ZoomInIcon }] : []),
+    ...(locked.value
+      ? []
+      : [
+          { key: 'edit', label: 'Edit', icon: PencilIcon },
+          ...(data.shape === 'stickyNote' ? [] : [{ key: 'icons', label: 'Icons', icon: ImagePlusIcon }]),
+          { key: 'connect', label: 'Connect to…', icon: SplineIcon },
+          { key: 'delete', label: 'Delete', icon: Trash2Icon, tint: 'var(--destructive)' },
+        ]),
+  ]
+})
+async function runCardAction(id: string, key: string) {
+  if (key === 'open') return open(id)
+  if (key === 'connect') return void (connectingFrom.value = id)
+  if (key === 'delete') return removeSelected([id])
+  const at = await cardCornerOnScreen(id)
+  if (key === 'edit') startEditing(id, at)
+  else if (key === 'icons') iconsOf.value = { id, at }
+}
 const quickMenuShapes = computed(() => (recentShapes.value.length > 0 ? recentShapes.value : [{ ...SHAPE_LIBRARIES[0]!.shapes[0]!, library: SHAPE_LIBRARIES[0]!.name }]))
 const quickMenuItems = computed<QuickMenuItem[]>(() => [
   ...quickMenuShapes.value.map((shape, i) => ({
@@ -1364,6 +1407,11 @@ function stopAdding() {
 }
 
 function onQuickMenuPick(key: string, at: Point) {
+  const card = quickMenuCard.value
+  if (card !== undefined) {
+    closeQuickMenu()
+    return runCardAction(card, key)
+  }
   floatAt.value = quickMenuAt.value
   quickMenuAt.value = undefined
   const corner = freePlaceNear({ x: at.x - CARD.width / 2, y: at.y - CARD.height / 2 })
@@ -1491,7 +1539,7 @@ function commitAdding() {
     // What it is in UML (J89), from the rows of its form.
     const uml = umlOfForm(newDetails.value.uml) ?? undefined
     let event = addBoxEvent(kind, newName.value, { ...newDetails.value, uml, ...(icons && { icons }) }, addingAt.value, droppedAt.value)
-    // Asked for nowhere in particular ("Add shape"): where it is seen (F1).
+    // Asked for nowhere in particular ("Add shape"): in sight, beside the last card (J124).
     const seen = addingAt.value === undefined && droppedAt.value === undefined ? placeSeen(event) : {}
     if (seen.at && event.type === 'objectAdded') event = { ...event, at: seen.at }
     const id = addToView(event)
@@ -1512,13 +1560,16 @@ function commitAdding() {
 }
 
 /**
- * Where a card asked for nowhere in particular is seen (F1). Where the diagram puts it, if that is
- * wholly on the canvas and under no panel but the title (its edge under the title is still seen,
- * and an empty diagram's first card stands there). On the canvas but under the key, the toolbar or
- * another panel: the free place in sight nearest to it (cardPlace.ts), clear of the frames of
- * groups too. `unseen` where it is off the canvas, there is no such place, or in an opened box
- * (whose frame decides what stands where): the canvas then goes to it (CanvasControls.vue
- * `reveal`) and it is marked. Not on a flow or an interaction, which place their cards themselves.
+ * Where a card asked for nowhere in particular goes (J124): beside the card that is selected, else
+ * the one added last, else the last there is (on its right where that is free); the first of a
+ * diagram in the middle of the canvas, the first part of a box where its empty frame stands.
+ * Always wholly in sight and under none of the panels that float over the canvas (the title too),
+ * at the free place nearest to that (cardPlace.ts), clear of
+ * the frames of groups; beside a card, a free place past the edge of the canvas is kept, so a row
+ * stays a row. Inside a box the cards beside are its parts, and its frame must be in sight and stay
+ * clear of the boxes around it. `unseen` where it is not on the canvas: the canvas then goes to it
+ * (CanvasControls.vue `reveal`) and it is marked. Not on a flow or an interaction,
+ * which place their cards themselves. An agent's box without a place comes this way too (J7).
  */
 function placeSeen(event: WorkspaceEvent): { at?: Point; unseen?: boolean } {
   const canvas = document.querySelector<HTMLElement>('.vue-flow')
@@ -1529,16 +1580,22 @@ function placeSeen(event: WorkspaceEvent): { at?: Point; unseen?: boolean } {
   const trial = applyEvent(workspace.value, event).views.find((v) => v.id === viewId.value)
   const id = trial && Object.keys(trial.positions).find((key) => !before.has(key))
   if (!trial || id === undefined) return {}
-  const usual = trial.positions[id]!
   const size = cardSize(trial, id)
   const matrix = new DOMMatrixReadOnly(getComputedStyle(pane).transform)
   const camera = { x: matrix.e, y: matrix.f, zoom: matrix.a }
   const room = canvas.getBoundingClientRect()
-  const seen = { x: usual.x * camera.zoom + camera.x, y: usual.y * camera.zoom + camera.y, width: size.width * camera.zoom, height: size.height * camera.zoom }
-  const covers = (panel: Box) => seen.x < panel.x + panel.width && panel.x < seen.x + seen.width && seen.y < panel.y + panel.height && panel.y < seen.y + seen.height
-  if (seen.x < 0 || seen.y < 0 || seen.x + seen.width > room.width || seen.y + seen.height > room.height) return { unseen: true }
-  if (!floatingPanels(canvas, room, { title: false }).some(covers)) return {}
-  if (boundary.value !== undefined) return { unseen: true }
+  const inside = framed.value?.isInside
+  const own = (card: string) => Object.hasOwn(view.value.positions, card) && !isAttached(card) && (inside?.(card) ?? true)
+  const beside = [selected.value.length === 1 ? selected.value[0] : undefined, added.value?.id, Object.keys(view.value.positions).filter(own).at(-1)].find(
+    (card): card is string => card !== undefined && own(card),
+  )
+  // As far right of it as the diagram's own places are apart (320 from card to card): room for a line's label.
+  // The first part of an opened box goes where its empty frame stands, which opened in sight.
+  if (inside && beside === undefined) return {}
+  const wanted = beside
+    ? { x: view.value.positions[beside]!.x + cardSize(view.value, beside).width + 5 * SNAP_GRID, y: view.value.positions[beside]!.y }
+    : { x: (room.width / 2 - camera.x) / camera.zoom - size.width / 2, y: (room.height / 2 - camera.y) / camera.zoom - size.height / 2 }
+  const usual = onTheGrid(wanted)
   const at = placeInSight({
     usual,
     size,
@@ -1553,8 +1610,14 @@ function placeSeen(event: WorkspaceEvent): { at?: Point; unseen?: boolean } {
     room,
     panels: floatingPanels(canvas, room),
     grid: SNAP_GRID,
+    // Beside a card a row stays a row: past the edge of the canvas the view goes to it.
+    beyond: beside !== undefined,
+    ...(inside && { around: BOUNDARY_ROOM, allowed: (p: Point) => frameStaysClear(id, p, size) }),
   })
-  return at ? { at } : { unseen: true }
+  if (!at) return { at: usual, unseen: true }
+  const [x, y] = [at.x * camera.zoom + camera.x, at.y * camera.zoom + camera.y]
+  const onCanvas = x >= 0 && y >= 0 && x + size.width * camera.zoom <= room.width && y + size.height * camera.zoom <= room.height
+  return onCanvas ? { at } : { at, unseen: true }
 }
 
 /** A card the view had to go to: a ring round it for a moment, so the eye finds it. */
@@ -2168,6 +2231,12 @@ function linesInside(
   return found
 }
 
+/** The opened box has no part here yet, whatever stands around it: its frame says so (J3). */
+const frameEmpty = computed(() => {
+  const inside = framed.value?.isInside
+  return inside !== undefined && !sequence.value && !flowView.value && !Object.keys(view.value.positions).some(inside)
+})
+
 /** The ports of the opened box, which stand on its frame (J109; placed there below, `framePortPlaces`). */
 const onFrame = computed(() => new Set(framePorts(workspace.value, viewId.value)))
 const boundary = computed(() => {
@@ -2637,8 +2706,10 @@ function frameStaysClear(objectId: string, place: Point, size?: Size): boolean {
     ...(id === objectId ? place : p),
     ...(id === objectId && size ? size : cardSize(view.value, id)),
   }))
+  // A card not here yet is a new part (`placeSeen`).
+  const fresh = Object.hasOwn(view.value.positions, objectId) ? [] : [{ id: objectId, ...place, ...(size ?? CARD) }]
   // The ports on the frame stand on it, not in it (J109).
-  const own = all.filter((card) => sizes(card.id) && !onFrame.value.has(card.id))
+  const own = [...all.filter((card) => sizes(card.id) && !onFrame.value.has(card.id)), ...fresh]
   if (own.length === 0) return true
   const left = Math.min(...own.map((card) => card.x)) - FRAME.side
   const top = Math.min(...own.map((card) => card.y)) - FRAME.top
@@ -3922,12 +3993,15 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     const inTheWay = [...canvas.querySelectorAll(FINGER_TARGETS)]
       .filter((target) => target !== card && !card.contains(target) && !bar.contains(target))
       .map((target) => box(target.getBoundingClientRect()))
+    // The card's own tools float over its top edge (J123): the bar stands clear of them too.
+    const chip = card.querySelector('.card-tools')
+    const tools = chip && getComputedStyle(chip).visibility === 'visible' ? chip.getBoundingClientRect() : undefined
     const middle = placeForm({
       at: { x: at.left + at.width / 2 - room.left, y: at.top + at.height / 2 - room.top },
       across: true,
       above: true,
       size,
-      ends: [box(at)],
+      ends: [box(at), ...(tools ? [box(tools)] : [])],
       cards: inTheWay.filter((other) => other.width > 0 && other.height > 0),
       room,
       panels,
@@ -3978,8 +4052,8 @@ const deleting = ref<{ cards: string[]; title: string; text: string }>()
 // view it is left off with "Leave off this view" in its "More actions".
 const leaving = ref<{ cards: string[]; rest: string[]; title: string }>()
 
-function removeSelected() {
-  const cards = selected.value
+function removeSelected(given?: string[] | Event) {
+  const cards = Array.isArray(given) ? given : selected.value
   if (cards.length === 0 || locked.value) return
   const off = view.value.scope === undefined && view.value.context === undefined ? [] : cards.filter((id) => canLeaveOff(workspace.value, viewId.value, id) && !holdsCard(workspace.value, viewId.value, id))
   if (off.length > 0) {
@@ -4235,7 +4309,7 @@ watch(locked, (now) => {
   groupEditing.value = undefined
   grouping.value = false
   labelling.value = null
-  quickMenuAt.value = undefined
+  closeQuickMenu()
   showHistory.value = false
 })
 
@@ -5090,7 +5164,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :nodes-connectable="!locked"
           :pro-options="{ hideAttribution: true }"
           @connect="onConnect"
-          @pane-context-menu="(event: MouseEvent) => (event.preventDefault(), locked || (quickMenuAt = { x: event.clientX, y: event.clientY }))"
+          @pane-context-menu="(event: MouseEvent) => (event.preventDefault(), quickMenuCard = undefined, locked || (quickMenuAt = { x: event.clientX, y: event.clientY }))"
+          @node-context-menu="onNodeContextMenu"
           @node-drag="onNodeDrag"
           @node-drag-stop="onNodeDragStop"
         >
@@ -5316,10 +5391,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />
           <CanvasComments :comments="comments" />
           <CanvasQuickMenu
-            :items="quickMenuItems"
+            :items="quickMenuCard === undefined ? quickMenuItems : cardMenuItems"
             :open-at="quickMenuAt"
             @pick="onQuickMenuPick"
-            @close="quickMenuAt = undefined"
+            @close="closeQuickMenu"
           />
           <!-- The fills of frames (J86), under the connectors and the cards: the frames themselves
                are in the label layer, over the cards, where a strong fill would hide them. -->
@@ -5447,6 +5522,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   <span class="text-muted-foreground text-xs">[{{ KIND_LABEL[boundary.kind] }}]</span>
                   <span v-if="boundary.instances" class="text-muted-foreground font-mono text-xs font-semibold">x{{ boundary.instances }}</span>
                 </p>
+                <!-- Empty: where the first part will stand. -->
+                <p v-if="frameEmpty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: `${BOUNDARY_ROOM.top}px`, left: `${BOUNDARY_ROOM.side}px`, right: `${BOUNDARY_ROOM.side}px` }">Nothing inside "{{ boundary.name }}" yet.{{ locked ? '' : ' "Add shape" below gives it parts.' }}</p>
                 <!-- What the box's card offers on its frame (J109: "Add port"), in a menu as on the card. -->
                 <DropdownMenuRoot v-if="frameActions.length > 0" :modal="false">
                   <DropdownMenuTrigger as-child>
@@ -5842,13 +5919,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         Pick a box on the canvas. Escape stops picking.
       </p>
 
+      <!-- Inside a box its frame says what is missing (`frameEmpty`). -->
       <div
-        v-if="nodes.length === 0"
+        v-if="nodes.length === 0 && !frameEmpty"
         class="text-muted-foreground pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-3 text-sm"
       >
         <p v-if="flowView">No steps yet. Add the first in the list of steps: its cards come with it.</p>
-        <!-- Inside a box: what is missing is its parts. -->
-        <p v-else-if="framed && !locked">Nothing inside "{{ framed.about.name }}" yet. "Add shape" below gives it parts.</p>
         <p v-else>Nothing here yet. Add something from the bar below.</p>
         <!-- One main action, then the example, then the tour and the tutorials; the catalogue is in File, Import. -->
         <div v-if="workspace.model.objects.length === 0 && !locked" role="group" aria-label="Start" class="pointer-events-auto flex flex-col items-center gap-2">

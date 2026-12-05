@@ -201,7 +201,7 @@ function cancel() {
             :class="{
               'w-5': entry.sign.type !== 'instances',
               'kind-chip rounded-md': entry.sign.type === 'kind',
-              'bg-muted rounded-md border': entry.sign.type === 'external',
+              'bg-external rounded-md border': entry.sign.type === 'external',
               'enclosing rounded-md border-2 border-dashed': entry.sign.type === 'enclosing',
               'card-group rounded-md border border-dashed': entry.sign.type === 'group',
               'card-group is-styled rounded-md border': entry.sign.type === 'groupStyle' || entry.sign.type === 'groupColour',

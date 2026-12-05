@@ -38,7 +38,12 @@ Project started 2026-11-03.
   offers the last six shapes picked there or in "Add shape" (kept in the browser), the plain
   Box before any. Dragged onto the canvas, "Add shape" and "Sticky note" put a plain Box or a
   note where they are let go, the form floating there (`useToolDrag`, `CanvasToolDrop`); a note
-  let go on a card sticks on it. Mermaid has no plain box: its export writes one as a software system;
+  let go on a card sticks on it. Added from "Add shape" (or by an agent without a place), a card
+  lands in sight and under no panel (J124, `placeSeen` in `DiagramEditor.vue`, `canvas/cardPlace.ts`):
+  the first in the middle of the canvas, the next 100 px right of the selected or last added
+  card, a row kept even past the canvas's edge (the view goes there); a box's first part where its
+  empty frame stands. A right-click on a card opens the quick menu's ring with Open, Edit, Icons,
+  Connect to… and Delete (J34). Mermaid has no plain box: its export writes one as a software system;
   D2 writes it as is.
 - Several views of one box (J51): a box, and the Overview, has a first view ("Structure") and
   any number of added ones with a name ("Deployment", a flow), on tabs beside the diagram's
@@ -792,7 +797,9 @@ Project started 2026-11-03.
 - Clear the workspace (J43): "Clear workspace", apart at the end of the File menu, asks first, then deletes
   everything in the workspace and its change log, on the server. It cannot be undone. The
   workspace stays, with its name; a new one is begun in the workspace menu (J58).
-- Rename and delete (J4): double-click a card to rename it; Delete, Backspace or the Delete
+- Rename and delete (J4): double-click a card to rename it (a box with parts opens instead, J123:
+  its form renames it); far out such a box has a badge of 24 px of the screen that opens it.
+  A card's tools float on a chip over its top edge, 24 px each at any zoom. Delete, Backspace or the Delete
   button removes the selected cards from the model, with what is inside them and their
   connections; on a view that is not the object's first one, only from that view (J51). When
   that takes it off other views or deletes flow steps, it asks first (J88).

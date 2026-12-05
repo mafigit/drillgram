@@ -301,7 +301,8 @@ Quiet and precise: small, grey, exact.
 - **Background:** Survey Paper, 1px Rule Line border.
 - **Content:** centred: the kind glyph above, the name (Title), the description (Card Text), the
   kind tag in mono at the foot.
-- **Tools:** edit and icon buttons appear only when the card is selected or under the pointer.
+- **Tools:** edit and icon buttons appear only when the card is selected or under the pointer,
+  on a chip of paper (90%, `shadow-lg`) over the card's top edge, 24px of the screen each.
 - **Badges:** decisions and perspectives sit on the card's edge as small round badges.
 
 ### Floating Panels

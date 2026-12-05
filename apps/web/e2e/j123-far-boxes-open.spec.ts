@@ -4,7 +4,7 @@ import { test, expect } from './fixtures.ts'
 test('J123 Far out, a box with parts has a badge to press, and a double-click opens it', async ({ editor, page, consoleErrors }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   await editor.fitToScreen()
   await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)

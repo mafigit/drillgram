@@ -7,8 +7,13 @@ export const LINES_STOP = 'data-lines-stop'
 
 const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
 
+// Not what is hidden, as Tab passes it: a card's tools are `visibility: hidden` until it is
+// selected or under the pointer, and focus() on them does nothing.
 const tabbable = (element: Element): element is HTMLElement | SVGElement =>
-  (element instanceof HTMLElement || element instanceof SVGElement) && element.tabIndex >= 0 && element.getClientRects().length > 0
+  (element instanceof HTMLElement || element instanceof SVGElement) &&
+  element.tabIndex >= 0 &&
+  element.getClientRects().length > 0 &&
+  getComputedStyle(element).visibility !== 'hidden'
 
 /** The lines the keyboard reaches, in their order: those of this diagram, a button each. */
 export function keyedLines(canvas: Element): (HTMLElement | SVGElement)[] {

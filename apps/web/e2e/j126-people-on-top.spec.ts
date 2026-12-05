@@ -3,7 +3,7 @@ import { test, expect } from './fixtures.ts'
 // J126 Arrange puts people on top: docs/journeys.md#j126-arrange-puts-people-on-top
 test('J126 Arrange puts the people above the systems they use', async ({ editor, page, consoleErrors }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   const people = ['Customer', 'Support Agent', 'Finance Analyst', 'Marketing Manager', 'Warehouse Worker']
   const where = () =>

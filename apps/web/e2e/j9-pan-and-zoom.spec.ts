@@ -170,7 +170,7 @@ for (const screen of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }
     test.skip(hasTouch, 'The screen sizes are a desktop\'s')
     await page.setViewportSize(screen)
     await editor.open()
-    await page.getByRole('button', { name: 'Load an example' }).click()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).click()
     await expect(editor.element('Web Shop')).toBeVisible()
     await editor.fitToScreen()
     await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)

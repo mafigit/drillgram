@@ -120,7 +120,7 @@ test('J3 A box with nothing inside opens fitted, its frame out of the corner and
 
 test('J3 An empty box with boxes around it says so in its frame, and Enter on a box goes to its first part', async ({ editor, page }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Recommendations')).toBeVisible()
   await editor.drillDown('Recommendations')
   await expect(editor.title).toHaveText('Recommendations')

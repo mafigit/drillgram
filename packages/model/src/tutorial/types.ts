@@ -18,6 +18,8 @@ export interface Nav {
   lens?: string
   /** The breadcrumb: the views from the Overview to the open one, by their ids. */
   trail?: readonly string[]
+  /** How the canvas is previewed (a setting of the browser, as the theme): `greyscale`, or as readers with a colour-vision deficiency see it. None: in full colour. */
+  preview?: string
 }
 
 /** One entry of the key of the open view, as the app's key gives it (`export/key.ts`). */

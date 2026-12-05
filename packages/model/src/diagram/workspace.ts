@@ -3703,13 +3703,16 @@ function mended(saved: Workspace): Workspace {
 
 /**
  * A workspace saved before what a deployment node deploys was written down (J83, 2026-12-01):
- * every container and software system on the first view inside a node was deployed there.
+ * every container and software system on the first view inside a node was deployed there. Not
+ * the cards the view put around the frame by itself (`around`): a node that deploys nothing
+ * itself, only in the nodes inside it, has no list of what it deploys either.
  */
 function withDeployments(ws: Workspace): Workspace {
   let changed = false
   const views = ws.views.map((view) => {
     if (view.deployed !== undefined || view.name !== undefined || !isDeploymentNode(ws.model.objects.find((o) => o.id === view.scope))) return view
-    const deployed = Object.keys(view.positions).filter((id) => deploys(ws, view, id))
+    const around = new Set(view.around ?? [])
+    const deployed = Object.keys(view.positions).filter((id) => !around.has(id) && deploys(ws, view, id))
     if (deployed.length === 0) return view
     changed = true
     return { ...view, deployed }

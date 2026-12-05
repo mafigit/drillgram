@@ -27,6 +27,8 @@ export const SHOW_ME: Readonly<Record<string, ShowMeAnchor>> = {
   fit: { label: 'Fit to screen', target: ['button[aria-label="Fit to screen"]'] },
   notation: { label: 'Notation', target: ['button[aria-label^="Notation"]'] },
   'new-flow': { label: 'New flow', target: ['button[aria-label="New flow"]'] },
+  'add-existing': { label: 'Add existing object', target: ['button[aria-label="Add existing object"]'] },
+  theme: { label: 'The theme menu', target: ['button[aria-label="Theme"]'] },
 }
 
 /** The names "Show me" may use. */

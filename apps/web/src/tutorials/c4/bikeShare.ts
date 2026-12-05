@@ -430,7 +430,7 @@ export const DECISIONS = {
   lockSimulator: {
     title: 'Use a lock simulator in development',
     date: '2026-03-02',
-    context: 'Developers have no bikes at their desks, and a real lock answers slowly over the mobile network.',
+    context: 'Developers have no bikes at their desks. Real locks would cost a lock and a mobile contract per desk, need coverage and answer slowly, and test rides on them could end up among the live records.',
     decision: 'A small program in the compose file answers unlock requests as many locks would.',
     consequences: 'Every developer can try a whole ride at once. Faults that only real locks show are found in the test fleet.',
     boxes: ['lockSimulator'],

@@ -266,6 +266,7 @@ import type { CardText } from './canvas/cardRoom'
 import { languageIcon } from './canvas/codeLanguages'
 import { clearErrors, showError } from '../composables/useErrors'
 import { useLock } from '../composables/useLock'
+import { COLOUR_PREVIEWS, useColourPreview } from '../composables/useColourPreview'
 import { useNotesHidden } from '../composables/useNotesHidden'
 import { startToolDrag } from '../composables/useToolDrag'
 import type { DragTool } from '../composables/useToolDrag'
@@ -4532,12 +4533,15 @@ const openPanel = computed(() => {
   if (showDecisions.value) return 'decisions'
   return undefined
 })
+const { preview: colourPreview, set: setColourPreview } = useColourPreview()
 const lessonNav = computed(
   (): Nav => ({
     view: viewId.value,
     trail: trail.value.map((level) => level.viewId),
     ...(openPanel.value && { panel: openPanel.value }),
     ...(tagLens.value.perspective !== undefined && { lens: tagLens.value.perspective }),
+    // A preview of colour vision (#51), a setting of this browser: module 13 of the C4 course asks for one.
+    ...(colourPreview.value !== 'none' && { preview: colourPreview.value }),
   }),
 )
 const lessonKey = computed(() => keyEntries.value.map(({ id, words }) => ({ id, words })))
@@ -4548,6 +4552,8 @@ async function lessonGo(to: Partial<Nav>) {
   else if (to.panel === 'history') showHistory.value = true
   else if (to.panel === 'tags') showTags.value = true
   else if (to.panel === 'decisions') showDecisions.value = true
+  const preview = COLOUR_PREVIEWS.find((known) => known.id === to.preview)
+  if (preview) setColourPreview(preview.id)
 }
 const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo })
 const lessonShown = computed(() => !guest && !readOnly && lesson.shown.value)

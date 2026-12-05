@@ -57,6 +57,8 @@ so they ask for what is new in it, never for what an earlier module may have bui
 module's spec plays it from the model `parts.ts` gives the modules before it, too
 (`__tests__/c4Modules5to9.spec.ts`), so a module holds together before the ones in front of it are
 written.
+- A module's `.ts` takes each step's text from its `.md` (`import markdown from './m10.md?raw'` and `stepTexts` of `c4/lesson.ts`), so the prose is in one place. Hints, quizzes and what to remember stay in the `.ts`.
+- A check of the key reads the key of the open view; the integrity test hands it the one the workspace says (`tutorialKey`, `keyOf`). A check of a setting of the browser reads `nav`: the colour-vision preview is `nav.preview` (module 13), which "Do it for me" can set.
 
 A solution that adds parts to a box ends with `clearOfFrames`: the cards a view put around the
 frame of a box stay where they were when its parts grow the frame over them. Every checkpoint is

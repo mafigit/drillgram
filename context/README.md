@@ -568,7 +568,7 @@ Project started 2026-11-03.
   software systems deployed in it, placed on its first view ("Add existing object", an agent's
   `place_box`): the containers themselves, which stay parts of their systems, written down on
   that view (`View.deployed`; a neighbour around the frame is not deployed; workspaces saved
-  before take every container and system on it, `withDeployments`; `deployedIn`, `holdsCard`). A connection between containers runs, one level up, between the nodes they are
+  before take every container and system on it but the cards the view put around its frame, `withDeployments`, so a node that deploys only in the nodes inside it keeps its neighbours outside its frame when it is read again; `deployedIn`, `holdsCard`). A connection between containers runs, one level up, between the nodes they are
   deployed in (`liftedConnections`). Nothing of a node comes onto the Overview or around a
   structure diagram's frame by itself; its own diagram has neighbours like any box's, each as
   where it runs: the node it is deployed in, or itself (`chainsFor`); a software system made of
@@ -901,7 +901,7 @@ Project started 2026-11-03.
   fix steps put in place, the quiz answers; a reload opens the course at the first step that
   is not done (`firstUndone` in the model). Leaving the course's workspace leaves the lesson
   behind; "Learn" offers Resume. The checks get `nav` (the view, the breadcrumb, the panel open
-  beside the canvas, the perspective) and the key's entries of the canvas.
+  beside the canvas, the perspective, the colour-vision preview of the theme menu) and the key's entries of the canvas; "Do it for me" may open a view or a panel, or set the preview.
   A module can be done in a workspace of its own (`fresh`; the C4 course's last, the learner's
   own system; Tutorial 10/11): "Next" into it or a jump to it makes a new workspace with the
   module's start and moves the lesson there, and the course's workspace keeps its diagram. The

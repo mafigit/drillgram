@@ -58,6 +58,8 @@ const props = defineProps<{
    * the top of the canvas, not in the middle, and what comes next has the room under it.
    */
   top?: boolean
+  /** The people (C4's persons): on a phone "Fit to screen" shows them in the middle where the whole diagram would be too small to read. */
+  people?: readonly string[]
 }>()
 
 type Room = { width: number; height: number }
@@ -106,14 +108,47 @@ function fit() {
   return setViewport(props.top ? { ...view, y: padding.top - bounds.y * view.zoom } : view)
 }
 
+/**
+ * The smallest zoom "Fit to screen" takes on a phone: from here a card's name is 12 px of the
+ * screen (main.css `.is-far`, `farName` below: 34 px of the diagram at the most). Further out the
+ * whole example is a picture of 4 px letters.
+ */
+const READABLE = 0.36
+const phone = useNarrow()
+
+/** On a phone, at the zoom that can be read: the people in the middle, at the top, else the middle of the diagram. */
+function readableFit() {
+  const nodes = getNodes.value
+  const people = nodes.filter((node) => props.people?.includes(node.id))
+  const boxes = (people.length > 0 ? people : nodes).map((node) => ({
+    x: node.position.x,
+    y: node.position.y,
+    width: typeof node.width === 'number' ? node.width : CARD.width,
+    height: typeof node.height === 'number' ? node.height : CARD.height,
+  }))
+  const left = Math.min(...boxes.map((box) => box.x))
+  const top = Math.min(...boxes.map((box) => box.y))
+  const middle = { x: (left + Math.max(...boxes.map((box) => box.x + box.width))) / 2, y: (top + Math.max(...boxes.map((box) => box.y + box.height))) / 2 }
+  const { width, height } = dimensions.value
+  // The people at the top, under the title (the fit's own room there), what they use below them.
+  const padding = fitPadding(boxes, dimensions.value, { framed: props.framed, key: keyRoom(), minZoom: READABLE })
+  const y = people.length > 0 ? padding.top - top * READABLE : height / 2 - middle.y * READABLE
+  return setViewport({ x: width / 2 - middle.x * READABLE, y, zoom: READABLE })
+}
+
 // "Fit to screen" where even the smallest zoom cannot show it all (a phone, a large diagram): it
 // says so, until the view is zoomed or panned.
 const notAll = ref(false)
 async function fitAndSay() {
   await fit()
   await nextTick()
+  const small = phone.value && getNodes.value.length > 0 && transform.value[2] < READABLE
+  if (small) {
+    await readableFit()
+    await nextTick()
+  }
   // Only where the smallest zoom was reached: a card at the edge of the minimap is no diagram too big.
-  notAll.value = getNodes.value.length > 0 && transform.value[2] <= minZoom.value + 0.001 && !allInSight()
+  notAll.value = getNodes.value.length > 0 && (small || transform.value[2] <= minZoom.value + 0.001) && !allInSight()
   const fitted = [...transform.value]
   const stop = watch(transform, (now) => {
     if (now.some((value, i) => Math.abs(value - fitted[i]!) > 0.5)) {

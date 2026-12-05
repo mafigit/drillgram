@@ -1964,6 +1964,8 @@ const ALSO_SELECT = ['Meta', 'Control', 'Shift']
 const touch = useTouch()
 /** A phone zooms out further (fit.ts). */
 const narrow = useNarrow()
+/** The people on the diagram: a phone's fit shows them first (CanvasControls). */
+const peopleShown = computed(() => nodes.value.filter((n) => n.data.kind === 'person' && !n.data.uml).map((n) => n.id))
 const selectSeveral = ref(false)
 
 function rebuildNodes() {
@@ -5088,7 +5090,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView">
+          <CanvasControls :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence

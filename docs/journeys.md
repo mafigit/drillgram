@@ -520,11 +520,11 @@ goes through: this server, or Cloudflare.
 
 An agent takes a tutorial (Tutorial 3/11) with the learner, on the lesson beside the canvas: one
 course, one step and one bookmark for both. `list_tutorials` gives each course with whether it can
-be taken (`available`: "The C4 model" not yet), was started in this browser and is the open
+be taken (`available`: both courses now), was started in this browser and is the open
 workspace's (`here`). Where there is no course, `tutorial_status` says to use `start_tutorial`.
 `start_tutorial` works only in an empty workspace: a course started from the app opens a
 workspace of its own, which would end the pairing, so in a workspace with boxes it is refused,
-saying so, and no lesson opens; a course not ready or not there is refused too. Started, the
+saying so, and no lesson opens; a course not there is refused too (and one still being written, when there is one). Started, the
 course's first checkpoint fills the workspace, the lesson opens at "Add the platform" and the
 agent stays paired. `tutorial_status` gives the module (`index` from 0), every module with
 `done`, the step (kind, number of its module's steps, text, hints, `done`), each check with
@@ -3909,7 +3909,8 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
 
 1. Open the app and press "Learn"; look at "The C4 model" and press "Start The C4 model".
 2. Press the lesson's header; jump to "System context". Press "Next".
-3. Make the System Context view of "Ride Platform" from its More actions. Press "Next".
+3. Zoom in twice; make the System Context view of "Ride Platform" from its More actions. Press
+   "Next".
 4. Tick the Support Agent and the Fleet Technician; press "Check answer" and "Next".
 5. Describe the Rider and the Fleet Technician in their forms. Go to the Overview, describe the
    Support Agent and connect them to "Ride Platform" ("Looks up rides and refunds them in").

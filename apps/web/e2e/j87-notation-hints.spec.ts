@@ -8,9 +8,12 @@ const NO_TECHNOLOGY = "Container 'API' has no technology: C4 asks for one on eve
 
 test('J87 A container without a technology gets a hint, which the technology clears', async ({ editor, page, consoleErrors }) => {
   await editor.open()
+  // C4's rules check what stands on a view drawn in C4 (J128).
+  await editor.setNotation('C4 diagram')
   await editor.addElement('Software System', 'Shop', { description: 'Sells books' })
-  // C4's shapes are in use: the count stands in the header, with nothing to say yet.
-  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
+  // C4's shapes are in use: the count stands in the header, with nothing to say yet: its icon alone.
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await expect(editor.hintCount).toHaveText('', { useInnerText: true })
   await editor.drillDown('Shop')
   await editor.addElement('Container', 'API', { description: 'Serves the shop' })
 
@@ -54,7 +57,7 @@ test('J87 A container without a technology gets a hint, which the technology cle
   const form = page.getByRole('form', { name: 'Edit container' })
   await form.getByRole('textbox', { name: 'Technology' }).fill('Go')
   await form.getByRole('button', { name: 'Save' }).click()
-  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
   await expect(editor.hintMarks).toHaveCount(0)
   await expect(editor.hints).toHaveCount(0)
   await expect(editor.hintsPanel).toContainText('No hints')
@@ -66,11 +69,12 @@ test('J87 The count of hints changes, and no button beside it moves', async ({ e
   const places = async () => {
     const buttons = [...(await page.getByRole('banner').getByRole('button').all()), editor.modelViewsButton]
     const boxes = await Promise.all(buttons.map(async (button) => [(await button.getAttribute('aria-label')) ?? (await button.innerText()), await button.boundingBox()] as const))
-    return Object.fromEntries(boxes.filter(([name, box]) => box !== null && !/^(\d+ hints?|Hints off)$/.test(name)))
+    return Object.fromEntries(boxes.filter(([name, box]) => box !== null && !/^(\d+ hints?|No hints|Hints off)$/.test(name)))
   }
   await editor.open()
+  await editor.setNotation('C4 diagram')
   await editor.addElement('Software System', 'Shop', { description: 'Sells books' })
-  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
   const before = await places()
   // A press meant for History landed on Redo when the count came in a moment later (J61, #45).
   await editor.addElement('Software System', 'Payments')
@@ -86,6 +90,7 @@ test('J87 A hint on a line opens the line, and one ignored here stays ignored af
   const NO_LABEL = "Relationship 'Web' to 'API' has no label: C4 asks every relationship to say what it is for"
   const NO_PROTOCOL = "Relationship 'Web' to 'API' has no technology: C4 asks for the protocol between containers"
   await editor.open()
+  await editor.setNotation('C4 diagram')
   await editor.addElement('Software System', 'Shop', { description: 'Sells books' })
   await editor.drillDown('Shop')
   await editor.addElement('Container', 'Web', { description: 'Shows the shop', technology: 'Vue' })
@@ -118,11 +123,11 @@ test('J87 A hint on a line opens the line, and one ignored here stays ignored af
 
   // Ignored here: gone from the line, the count and the list, and so after a reload.
   await editor.ignoreHint(NO_PROTOCOL)
-  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
   await expect(editor.hintMarks).toHaveCount(0)
   await page.reload()
   await expect(editor.relationship('Calls')).toBeVisible()
-  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
   await expect(editor.hintMarks).toHaveCount(0)
 
   // It is a change like any: the history says it, and undo brings the hint back.
@@ -135,6 +140,7 @@ test('J87 A hint on a line opens the line, and one ignored here stays ignored af
 
 test('J87 Plain boxes get no hints, and the C4 rules can be switched off', async ({ editor, page, consoleErrors }) => {
   await editor.open()
+  await editor.setNotation('C4 diagram')
   await editor.addElement('Box', 'Web')
   await editor.addElement('Box', 'API')
   await editor.connect('Web', 'API')
@@ -180,7 +186,7 @@ test('J87 A cycle of generalizations gets a hint on each class in it, which brea
   await editor.addClass('Customer', { attributes: ['-email: String'] })
   await editor.connectAs('Customer', 'Party', 'Generalization')
   // UML's shapes are in use, well formed: the count, with nothing to say.
-  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
 
   // Back the other way: a cycle. Said on both classes, nothing refused.
   await editor.connectAs('Party', 'Customer', 'Generalization', { label: 'loops back' })
@@ -198,7 +204,7 @@ test('J87 A cycle of generalizations gets a hint on each class in it, which brea
   // Broken: both hints go, in the markers, the count and the list.
   await editor.deleteRelationship('loops back')
   await expect(editor.umlRelationship('Generalization')).toHaveCount(1)
-  await expect(editor.hintCount).toHaveAccessibleName('0 hints')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
   await expect(editor.hintMarks).toHaveCount(0)
   await expect(editor.hints).toHaveCount(0)
   expect(consoleErrors).toEqual([])
@@ -219,7 +225,7 @@ test('J87 An association between two actors, and an include from an actor, get a
   await editor.connectAs('Clerk', 'Pay', 'Include')
 
   // Nothing refused: both lines are there, each with its marker.
-  // The actors are C4's persons too: the line's marker says C4's hint beside UML's.
+  // The actors are C4's persons too, but on a view in UML: C4's rules say nothing of them (J128).
   await expect(editor.umlRelationship('Association').getByRole('button', { name: ACTORS })).toBeVisible()
   await expect(editor.umlRelationship('Include').getByRole('button', { name: INCLUDE })).toBeVisible()
   await expect(editor.errors).toHaveCount(0)

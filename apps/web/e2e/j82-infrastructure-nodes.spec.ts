@@ -16,6 +16,7 @@ test('J82 An infrastructure node stands on the views it was put on, and nothing 
   await editor.pickShape('Infrastructure Node')
   const form = page.getByRole('form', { name: 'New infrastructure node' })
   await form.getByRole('textbox', { name: 'Technology' }).fill('nginx')
+  await editor.openBoxStyle(form)
   await form.getByRole('combobox', { name: 'Shape' }).selectOption({ label: 'Load balancer' })
   await form.getByRole('textbox', { name: 'Title' }).fill('Load Balancer')
   await page.keyboard.press('Enter')

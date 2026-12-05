@@ -93,7 +93,9 @@ test('J101 A decision is accepted, then superseded by a second one, listed with 
   await expect(editor.decisionBadge('Database')).toHaveText('2 decisions')
   await expect(editor.decisionBadge('API')).toHaveText('1 decision')
   // The badge, the marker of hints (J87, "API" has no technology) and "Open" share the top left
-  // of a card, selected with its buttons too: none lies over another, each takes a press.
+  // of a card, selected with its buttons too: none lies over another, each takes a press. C4's
+  // hints are said on a view drawn in C4 (J128).
+  await editor.setNotation('C4 diagram')
   await editor.element('API').click()
   const marks = {
     badge: editor.decisionBadge('API'),

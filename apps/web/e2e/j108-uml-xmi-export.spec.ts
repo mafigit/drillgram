@@ -79,6 +79,7 @@ test('J108 The class diagram of J89 exported as XMI 2.5.1, valid, with a C4 kind
   await editor.addShape('Code', 'Go', 'Invoice')
   await editor.openEditForm('Invoice')
   const edit = page.getByRole('form', { name: 'Edit code' })
+  await editor.openBoxStyle(edit)
   await edit.getByRole('combobox', { name: 'UML' }).selectOption('Class')
   await edit.getByRole('group', { name: 'Attributes' }).getByRole('textbox', { name: 'Attribute' }).fill('+number: String')
   await edit.getByRole('button', { name: 'Save' }).click()

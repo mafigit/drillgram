@@ -737,7 +737,10 @@ test('J7 An agent checks the diagrams against the rules of their notation and fi
     await call('add_box', { name: 'Note' })
     expect(await call('check_diagram')).toEqual({ rule_sets: [], hints: [] })
 
+    // C4's shapes are checked on a view drawn in C4 (J128), here the Overview's notation taken on inside Shop.
     const shop = await call('add_box', { name: 'Shop', kind: 'softwareSystem', description: 'Sells books' })
+    expect(await call('check_diagram')).toEqual({ rule_sets: [], hints: [] })
+    await call('set_view_notation', { notation: 'c4' })
     await call('open_view', { inside_box_id: shop.id })
     const api = await call('add_box', { name: 'API', kind: 'container', description: 'Serves the shop' })
     const hint = {
@@ -757,7 +760,7 @@ test('J7 An agent checks the diagrams against the rules of their notation and fi
     await call('edit_box', { box_id: api.id, technology: 'Go' })
     expect(await call('check_diagram')).toMatchObject({ hints: [] })
     await expect(editor.hintMark('API')).toHaveCount(0)
-    await expect(editor.hintCount).toHaveAccessibleName('0 hints')
+    await expect(editor.hintCount).toHaveAccessibleName('No hints')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

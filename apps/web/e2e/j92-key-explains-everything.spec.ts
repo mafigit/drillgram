@@ -15,6 +15,7 @@ test('J92 The key lists every colour, shape, icon and line on the diagram, and s
   // A container drawn as a database, with the icon of PostgreSQL.
   await editor.pickShape('Container')
   const form = page.getByRole('form', { name: 'New container' })
+  await editor.openBoxStyle(form)
   await form.getByRole('combobox', { name: 'Shape' }).selectOption({ label: 'Database' })
   await form.getByRole('textbox', { name: 'Title' }).fill('Orders DB')
   await page.keyboard.press('Enter')

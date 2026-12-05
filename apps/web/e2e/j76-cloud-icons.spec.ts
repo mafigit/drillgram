@@ -81,6 +81,7 @@ test('J76 Any box can be an icon node: a dashed square until it has its icon', a
   const db = await editor.addElement('Box', 'Orders DB')
   await editor.openEditForm('Orders DB')
   const form = page.getByRole('form', { name: 'Edit box' })
+  await editor.openBoxStyle(form)
   await form.getByRole('combobox', { name: 'Shape' }).selectOption({ label: 'Icon' })
   await form.getByRole('button', { name: 'Save' }).click()
   await expect(db.getByTestId('card-shape')).toHaveAttribute('data-shape', 'icon')

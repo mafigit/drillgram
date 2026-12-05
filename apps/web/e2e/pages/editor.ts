@@ -671,8 +671,28 @@ export class DiagramEditor {
   /** Pick the notation of the open view (J89): "UML class diagram", or "Any shapes" for none. */
   async setNotation(label: string): Promise<void> {
     await this.notation.click()
-    await this.page.getByRole('combobox', { name: 'Notation' }).selectOption({ label })
+    await this.pickNotation(label)
     await this.page.keyboard.press('Escape')
+  }
+
+  /**
+   * In the open notation picker, press a choice: "Any shapes", "C4 diagram", or one of UML's,
+   * which wait under "UML…" while the workspace uses no UML (J117).
+   */
+  async pickNotation(label: string): Promise<void> {
+    const choices = this.page.getByRole('radiogroup', { name: 'Notation' })
+    await expect(choices).toBeVisible()
+    const choice = choices.getByRole(label.endsWith('…') ? 'button' : 'radio', { name: label, exact: true })
+    const uml = choices.getByRole('button', { name: 'UML…' })
+    if ((await choice.count()) === 0 && (await uml.getAttribute('aria-expanded')) !== 'true') await uml.click()
+    await choice.click()
+  }
+
+  /** Open "Style" of a box's form (J127): its shape, and what it is in UML where UML is in use. */
+  async openBoxStyle(form: Locator): Promise<void> {
+    const style = form.getByRole('button', { name: 'Style', exact: true })
+    if ((await style.getAttribute('aria-expanded')) !== 'true') await style.click()
+    await expect(style).toHaveAttribute('aria-expanded', 'true')
   }
 
   /**
@@ -1130,7 +1150,7 @@ export class DiagramEditor {
     return this.page.getByRole('slider', { name: 'Timeline' })
   }
 
-  /** The count of hints in the header (J87): "3 hints", "1 hint", "0 hints" or "Hints off". */
+  /** The count of hints in the header (J87): "3 hints", "1 hint", "No hints" (its icon alone) or "Hints off". */
   get hintCount(): Locator {
     return this.page.getByRole('button', { name: /^(\d+ hints?|No hints|Hints off)$/ })
   }
@@ -1500,7 +1520,7 @@ export class DiagramEditor {
     await expect(this.notation.or(sequence).first()).toBeVisible()
     if (await this.notation.isVisible()) {
       await this.notation.click()
-      await this.page.getByRole('combobox', { name: 'Notation' }).selectOption({ label: 'New sequence diagram…' })
+      await this.pickNotation('New sequence diagram…')
     } else await this.modelView('New sequence diagram')
     const form = this.page.getByRole('form', { name: 'New sequence diagram' })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)

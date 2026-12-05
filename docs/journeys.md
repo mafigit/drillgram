@@ -2532,15 +2532,15 @@ of its plain or cloud entry, which stays only while a frame without a colour has
 
 Test: `apps/web/e2e/j87-notation-hints.spec.ts`
 
-1. Open the app, add the software system "Shop" (described). Open it and add the container
-   "API" (described, no technology).
+1. Open the app, pick "C4 diagram" under "Notation", add the software system "Shop" (described).
+   Open it and add the container "API" (described, no technology).
 2. Press the count of hints in the header. Go back to the Overview and press the hint.
 3. Press Escape, open the hints again and press the hint's pencil ("Open its form"). Give "API"
    the technology "Go" in the form.
-4. In another workspace: "Shop" with the containers "Web" and "API" (described, with their
+4. In another workspace in C4: "Shop" with the containers "Web" and "API" (described, with their
    technology), connected without a label. Open the hints, press the pencil of the hint about
    the label, then Escape; press the hint about the label and type "Calls". Press "Ignore here" on the hint about the technology, reload, then undo.
-5. In another: the plain boxes "Web" and "API", connected without a label; then the container
+5. In another in C4: the plain boxes "Web" and "API", connected without a label; then the container
    "Queue", with nothing said. Open the hints, switch "C4 rules" off, reload, and on again.
 6. In another: the UML classes "Party" and "Customer", "Customer" a generalization of "Party".
    Then "Party" a generalization of "Customer" too, labelled "loops back"; open the hints, then
@@ -2566,11 +2566,14 @@ Expected: soft, like MagicDraw's model validation but light. A rule set belongs 
 library (C4, UML; OCL constraints register into the same engine later), checks only the
 boxes of its own library and the lines between two of them, and is on only while the workspace
 uses its shapes: plain boxes and flowchart shapes never get a hint, and without a C4 shape or a
-box with UML data the header has no count. A hint never refuses an edit and never shows an error
+box with UML data the header has no count. C4's rules check only what stands on a view drawn in
+C4 (its own notation or one taken on from around it, J93): C4's shapes in a view of "Any shapes"
+or of a UML notation get none of C4's hints (J128). A hint never refuses an edit and never shows an error
 card: it is a small
 marker on the card (top left, beside "Open": a double-click anywhere on the card still reaches
 the card) or the line ("Hint: …", one marker for several, "2 hints: …"), listed in the key, and
-the count in the header ("1 hint", "3 hints", "0 hints", "Hints off": "No hints" read as a setting; on a tablet or a phone
+the count in the header ("1 hint", "3 hints", "Hints off"; at none its icon alone, as wide as
+"0 hints" so nothing beside it moves, named "No hints"; on a tablet or a phone
 the marker and the number, with the controls of the view: the header has no room there). The count opens
 the panel "Hints": one line per hint saying what is wrong and why ("Container 'API' has no
 technology: C4 asks for one on every container"); pressing it opens the view and selects the
@@ -2592,8 +2595,7 @@ same parameters, a composite end of more than 1. Deleting a line of the cycle cl
 UML's rules of the later diagrams (issue #42; each in `docs/agents/uml.md`) speak the same way,
 on the line or card they are about: an association of an actor with another actor ("Association
 'Clerk' to 'Manager' joins Actor 'Clerk' to Actor 'Manager': UML associates an actor with use
-cases, components and classes only"; the actors are C4's persons too, so the line's marker says
-C4's hint beside it), an include that starts at an actor (gone with the include); a port on an
+cases, components and classes only"), an include that starts at an actor (gone with the include); a port on an
 interface, an interface provided by the name of a component, an assembly of interfaces with no
 name in common, a delegation that crosses no border (gone with it), a connector to an actor; a
 slot's value that is no literal of its attribute's type ("Object 'order1' has 'total = 4.5',
@@ -3855,7 +3857,7 @@ diagrams.
 
 Test: `apps/web/e2e/j117-uml-only-where-used.spec.ts`
 
-1. Open the app and press "Notation" beside the view tabs; look at its choices.
+1. Open the app and press "Notation" beside the view tabs; look at its choices, then press "UML…".
 2. Pick "C4 diagram", add the person "Customer" and the software system "Shop", connect them
    "Uses". Open the form of "Customer", the form of the line with "Style", "More actions" of
    "Shop", "Model views" and File ▸ Export. Start a container from "Add shape".
@@ -3867,9 +3869,10 @@ Test: `apps/web/e2e/j117-uml-only-where-used.spec.ts`
    diagram…" in "Notation" and add "Checkout".
 
 Expected: the app is for C4 and free drawing first; UML shows only where it is in use. "Notation"
-says "Notation: C4, UML or any shapes" and offers "Any shapes", "C4 diagram", then the UML
-diagrams in a group "UML", "UML class diagram" first and "New sequence diagram…" last. In a C4
-view and in a view of no notation, a box's form has no "UML" field, a line's "Style" has its
+says "Notation: C4, UML or any shapes" and offers "Any shapes" and "C4 diagram" as a choice of two, then "UML…", folded while the
+workspace uses no UML; pressed, it shows the UML diagrams, "UML class diagram" first and "New
+sequence diagram…" last. Its help is one line. Once the workspace uses UML the group is open. In a C4
+view and in a view of no notation, a box's form has no "UML" field under "Style", a line's "Style" has its
 colours and line styles but no "UML relationship" and no "Add constraint", the card's "More
 actions" has no "Add port" nor "Add constraint", "Model views" has no "New sequence diagram" and
 Export no "XMI". File ▸ Import still has "XMI", last. In a view in a UML notation all of them are
@@ -4156,3 +4159,41 @@ Expected: C4 draws the people above the software systems they use, and Arrange k
 step 2 every person stands above every card that is no person, in one row, each above the boxes
 it is connected to as near as the row allows. The other cards stand where the layout engine puts
 them (J32). Step 3 puts every card back where it was: Arrange is one change.
+
+## J127 The form of a new box asks in C4's order
+
+Test: `apps/web/e2e/j127-box-form-order.spec.ts`
+
+1. Open the app and pick a container from "Add shape". Type "API", press Tab, type "Serves the
+   shop", press Tab, type "Go" and press Enter.
+2. Pick a software system, type "Shop" and press Tab until the cursor has left the form; press
+   Escape.
+3. Pick a container again and type "Cache"; draw a line from "API" to "Shop".
+
+Expected: the fields come as C4 writes a box: its title, what it does, then its technology (and
+"External" where it applies), each with its name over it in small letters, not only in the
+field while it is empty. The shape, and what it is in UML where UML is in use, wait under
+"Style", as on a line's form, so a Tab from the title never lands in a list that takes the next
+letters: "API" is a rectangle that says "Serves the shop" and "Go". The description's
+formatting buttons show only while the cursor is in it. The title stays "Title": iOS Safari
+offers a contact for any field called "Name". Escape closes the form wherever the cursor is,
+unless a field that takes Escape itself has it. Drawing a line closes the form of a new box
+(nothing was added): one form at a time. A line's form has its fields' names over them too,
+and its "UML relationship" says "UML kind: none" for none.
+
+## J128 Hints wait until a card is done, and C4's only in C4
+
+Test: `apps/web/e2e/j128-hints-wait.spec.ts`
+
+1. Open the app and add the software system "Shop" with no description.
+2. Pick "C4 diagram" under "Notation"; add the software system "Payments" with no description and
+   look at the count at once; wait a few seconds.
+3. Give "Shop" the description "Sells books" in its form; then take it out again.
+4. Connect "Shop" to "Payments" and look at the count while the line's form is open; press Escape.
+
+Expected: in "Any shapes" C4's shapes get no hints and the header has no count: C4's rules run
+only on views drawn in C4. Picking C4 brings Shop's hint, as it was there before. A new card's
+hint waits until its form has closed and a few quiet seconds have passed (2 s): right after
+"Add" the count still says one; then "2 hints". The description clears Shop's hint at once;
+taken out, the hint comes back after the same wait. A line's hint waits while its form is open,
+and the moment after. A hint already shown stays where it is.

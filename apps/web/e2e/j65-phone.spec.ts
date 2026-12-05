@@ -67,7 +67,7 @@ test('J65 Nothing on the canvas lies under its toolbar', async ({ page, editor }
   }
   await page.keyboard.press('Escape')
   await expect(editor.modelViewsMenu).toBeHidden()
-  const hints = page.getByRole('button', { name: /^(\d+ hints?|Hints off)$/ })
+  const hints = editor.hintCount
   await hints.tap()
   await expect(page.getByRole('complementary', { name: 'Hints' }).getByRole('heading', { name: /^Hints/ })).toBeVisible()
   await hints.tap()

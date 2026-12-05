@@ -58,6 +58,7 @@ test('J89 Classes with their compartments, a generalization and an association 1
   await editor.addShape('Code', 'Go', 'Invoice')
   await editor.openEditForm('Invoice')
   const edit = page.getByRole('form', { name: 'Edit code' })
+  await editor.openBoxStyle(edit)
   await edit.getByRole('combobox', { name: 'UML' }).selectOption('Class')
   await edit.getByRole('group', { name: 'Attributes' }).getByRole('textbox', { name: 'Attribute' }).fill('+number: String')
   await edit.getByRole('button', { name: 'Save' }).click()

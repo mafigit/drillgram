@@ -7,6 +7,8 @@ async function umlOffered(page: Page, editor: DiagramEditor): Promise<Record<str
   const shown = async (locator: Locator) => (await locator.count()) > 0
   await editor.openEditForm('Customer')
   const form = page.getByRole('form', { name: 'Edit person' })
+  // What it is in UML waits under "Style", when there is anything to style.
+  if ((await form.getByRole('button', { name: 'Style', exact: true }).count()) > 0) await editor.openBoxStyle(form)
   const card = await shown(form.getByRole('combobox', { name: 'UML' }))
   await form.getByRole('button', { name: 'Cancel' }).click()
   await editor.openRelationshipForm('Uses')
@@ -41,15 +43,18 @@ const ALL = { card: true, line: true, lineConstraint: true, port: true, cardCons
 test('J117 A C4 view and free drawing show no UML; a UML notation brings it, and a box that is UML keeps its fields', async ({ editor, page, consoleErrors }) => {
   await editor.open()
 
-  // The notation picker: none (any shapes), then C4, then UML's in a group of their own.
+  // The notation picker: any shapes or C4, and UML's folded under "UML…" while the workspace uses no UML.
   await editor.notation.click()
   await expect(editor.notation).toHaveAttribute('title', 'Notation: C4, UML or any shapes')
-  const picker = page.getByRole('combobox', { name: 'Notation' })
-  const top = await picker.evaluate((select) => [...select.children].map((child) => (child.tagName === 'OPTGROUP' ? `[${child.getAttribute('label')}]` : child.textContent!.trim())))
-  expect(top).toEqual(['Any shapes', 'C4 diagram', '[UML]'])
-  const uml = await picker.locator('optgroup').evaluate((group) => [...group.querySelectorAll('option')].map((option) => option.textContent!.trim()))
-  expect(uml[0]).toBe('UML class diagram')
-  expect(uml.at(-1)).toBe('New sequence diagram…')
+  const picker = page.getByRole('radiogroup', { name: 'Notation' })
+  await expect(picker.getByRole('radio')).toHaveText(['Any shapes', 'C4 diagram'])
+  await expect(picker.getByRole('radio', { name: 'Any shapes' })).toBeChecked()
+  const umlFold = picker.getByRole('button', { name: 'UML…' })
+  await expect(umlFold).toHaveAttribute('aria-expanded', 'false')
+  await umlFold.click()
+  const uml = picker.getByRole('group', { name: 'UML' })
+  await expect(uml.getByRole('radio').first()).toHaveText('UML class diagram')
+  await expect(uml.getByRole('button').last()).toHaveText('New sequence diagram…')
   await page.keyboard.press('Escape')
 
   // A C4 view: the forms, the card's menu, "Model views" and the export say nothing of UML.
@@ -62,6 +67,8 @@ test('J117 A C4 view and free drawing show no UML; a UML notation brings it, and
   await page.getByRole('button', { name: 'Add shape' }).click()
   await editor.pickLibrary('C4')
   await page.getByRole('button', { name: 'Add Container', exact: true }).click()
+  await editor.openBoxStyle(page.getByRole('form', { name: 'New container' }))
+  await expect(page.getByRole('form', { name: 'New container' }).getByRole('combobox', { name: 'Shape' })).toBeVisible()
   await expect(page.getByRole('form', { name: 'New container' }).getByRole('combobox', { name: 'UML' })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
@@ -76,13 +83,24 @@ test('J117 A C4 view and free drawing show no UML; a UML notation brings it, and
   // Picking a UML notation brings it all.
   await editor.setNotation('UML class diagram')
   expect(await umlOffered(page, editor)).toEqual(ALL)
+  // None is said in words: "UML kind: none", on a line as on a box.
+  await editor.openRelationshipForm('Uses')
+  await editor.openLineStyle()
+  await expect(page.getByRole('combobox', { name: 'UML relationship' }).locator('option').first()).toHaveText('UML kind: none')
+  await page.keyboard.press('Escape')
 
   // Customer made a class; back in C4 its form keeps what it is in UML, so does the line from it,
   // and the workspace, using UML now, keeps XMI and "New sequence diagram". Shop, no UML, says nothing.
   await editor.openEditForm('Customer')
   const form = page.getByRole('form', { name: 'Edit person' })
+  await editor.openBoxStyle(form)
+  await expect(form.getByRole('combobox', { name: 'UML' }).locator('option').first()).toHaveText('UML kind: none')
   await form.getByRole('combobox', { name: 'UML' }).selectOption('Class')
   await form.getByRole('button', { name: 'Save' }).click()
+  // The workspace uses UML now: the picker shows UML's choices unfolded.
+  await editor.notation.click()
+  await expect(page.getByRole('radiogroup', { name: 'Notation' }).getByRole('button', { name: 'UML…' })).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
   await editor.setNotation('C4 diagram')
   expect(await umlOffered(page, editor)).toEqual({ ...ALL, port: false, cardConstraint: false })
 
@@ -104,7 +122,7 @@ test('J117 A first sequence diagram comes from the notation picker, in a workspa
   await page.keyboard.press('Escape')
 
   await editor.notation.click()
-  await page.getByRole('combobox', { name: 'Notation' }).selectOption({ label: 'New sequence diagram…' })
+  await editor.pickNotation('New sequence diagram…')
   const form = page.getByRole('form', { name: 'New sequence diagram' })
   await expect(form.getByRole('textbox', { name: 'Title' })).toBeFocused()
   // The view keeps its notation: picking it only asked for the new view.

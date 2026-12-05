@@ -265,6 +265,7 @@ import { joins, routePath } from './canvas/routePath'
 import { toOutlines } from './canvas/outlineEnds'
 import { routeWithClearLabels } from './canvas/routeLabels'
 import { nearestPlace, placeBlock } from './canvas/blockPlace'
+import { LINES_STOP, enterLines, tabFromLine } from './canvas/lineFocus'
 import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import type { CardText } from './canvas/cardRoom'
@@ -3685,7 +3686,8 @@ const edges = computed<ConnectionEdge[]>(() => {
     ariaLabel: `${name.get(from)} to ${name.get(to)}${label ? `: ${label}` : ''}`,
     domAttributes: {
       // `tabindex` in lower case: Vue Flow writes `tabIndex`, which an SVG element does not know.
-      ...(!lifted && { tabindex: '0', role: 'button', 'aria-roledescription': undefined, 'aria-describedby': 'line-keys' }),
+      // -1: the lines come after the cards, through the stop after them (canvas/lineFocus.ts).
+      ...(!lifted && { tabindex: '-1', role: 'button', 'aria-roledescription': undefined, 'aria-describedby': 'line-keys' }),
       'data-testid': 'relationship',
       ...(colour && { 'data-colour': colour }),
       ...(line && { 'data-line': line }),
@@ -4202,6 +4204,10 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     lesson.picking.value = false
     return
   }
+
+  // Tab from line to line, after the cards (J37).
+  const canvas = event.target instanceof Element ? event.target.closest('.vue-flow') : null
+  if (canvas && tabFromLine(canvas, event)) return
   // Typed while the form of a line drawn by "Connect to…" is on its way: its label.
   const nowhere = event.target === document.body || (event.target instanceof Element && event.target.closest('[role=dialog][data-state=closed]'))
   if (typedAhead && nowhere && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -4911,6 +4917,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           @node-drag="onNodeDrag"
           @node-drag-stop="onNodeDragStop"
         >
+          <!-- After the cards: the way on to the lines (J37). It never keeps the focus. -->
+          <span v-if="edges.some((edge) => edge.focusable)" :[LINES_STOP]="''" tabindex="0" class="sr-only" aria-label="Lines" @focus="enterLines" />
           <Background variant="dots" :gap="24" :size="1.5" />
           <!-- The minimap: the whole diagram small, with the part on screen marked. Dragging in it
                moves the view, the wheel over it zooms. Not on an empty diagram, not on a phone

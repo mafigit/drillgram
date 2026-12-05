@@ -206,3 +206,23 @@ describe('modules 5 to 9 as the course plays them', () => {
     }
   })
 })
+
+describe('module 5 as the course plays it', () => {
+  const walked = (id: string) => walkCourse(c4Tutorial).find((one) => one.step.id === id)!
+
+  it('does not ask to add the apps and the API, which the sketch made and module 2 moved in: it asks for what they lack', () => {
+    const { before, step } = walked('containers-apps')
+    const names = before.model.objects.filter((o) => o.kind === 'container').map((o) => o.name)
+    expect(names).toEqual(expect.arrayContaining(['Rider App', 'Ops Console', 'Ride API']))
+    expect(step.text).not.toMatch(/add the three/i)
+    expect(step.showMe ?? []).not.toContain('add-shape')
+  })
+
+  it('asks to add the Trip Archive alone, the Ride Store being there', () => {
+    const { before, step } = walked('containers-data')
+    expect(before.model.objects.some((o) => o.name === 'Ride Store')).toBe(true)
+    expect(before.model.objects.some((o) => o.name === 'Trip Archive')).toBe(false)
+    expect(step.text).not.toMatch(/add both/i)
+    expect((step as Extract<Step, { kind: 'do' }>).checks.map((check) => check.says).join(' ')).not.toMatch(/add the ride store/i)
+  })
+})

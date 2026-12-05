@@ -337,3 +337,28 @@ describe('modules 10 to 13 as the course plays them', () => {
     }
   })
 })
+
+describe("module 13's key after module 4's", () => {
+  /** The entries module 4 gave a meaning, on the System Context. */
+  const FROM_MODULE_4 = ['kind:person', 'kind:softwareSystem', 'external', 'relationship']
+  const walked = walkCourse(c4Tutorial).find((one) => one.step.id === 'notation-key')!
+  const platformView = (ws: Workspace) => inside(boxId(ws, 'ridePlatform')!)
+
+  it('begins with a meaning for Person, Software System, External and Relationship, so its check asks only for the entries new since', () => {
+    for (const entry of FROM_MODULE_4) expect((walked.before.key?.meanings?.[entry] ?? '').trim(), entry).not.toBe('')
+    const nav: Nav = { view: platformView(walked.before) }
+    const key = tutorialKey(walked.before, nav)
+    const fresh = key.filter((entry) => !FROM_MODULE_4.includes(entry.id))
+    expect(fresh.length).toBeGreaterThan(0)
+    // With a meaning for each new entry and the editor's own, and nothing more, the check passes.
+    const meant: Workspace = { ...walked.before, key: { ...walked.before.key, meanings: { ...walked.before.key?.meanings, ...Object.fromEntries([...fresh.map((e) => e.id), 'lifted', 'to-frame'].map((id) => [id, 'Said'])) } } }
+    const check = (findStep('notation-key') as Extract<Step, { kind: 'do' }>).checks[0] as StateCheck
+    expect(check.test(meant, nav, key)).toBeUndefined()
+  })
+
+  it('says in its text that those four have their meanings already, and asks only for the rest', () => {
+    const text = (findStep('notation-key') as Extract<Step, { kind: 'do' }>).text
+    expect(text).toMatch(/boxes and arrows/i)
+    expect(text).not.toMatch(/what a person is|what external means/i)
+  })
+})

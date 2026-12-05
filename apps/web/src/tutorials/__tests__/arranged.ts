@@ -1,5 +1,6 @@
-import { CARD, CARD_GAP, FRAME, frameBoxes, frameOfView, holdsCard, openView, validateWorkspace } from '@drillgram/model'
+import { CARD, CARD_GAP, FRAME, frameBoxes, holdsCard, openView, validateWorkspace } from '@drillgram/model'
 import type { Point, Size, View, Workspace } from '@drillgram/model'
+import { labelledFrame } from '../c4/bikeShare'
 
 // Whether a course's workspace is drawn well enough to show a learner (Tutorial 6/11): every view,
 // as it is when it is opened, is one `validateWorkspace` takes, and no card stands on another, in
@@ -62,7 +63,8 @@ export function layoutProblems(workspace: Workspace): string[] {
       }
     }
     // Inside a box, what stands around it keeps as far from its frame as the view puts it (`FRAME.gap`).
-    const enclosing = view.flow || view.scope === undefined ? undefined : frameOfView(ws, view.id)
+    // The editor draws that frame around the labels of the lines between its cards too (`labelledFrame`).
+    const enclosing = view.flow || view.scope === undefined ? undefined : labelledFrame(ws, view.id)
     if (enclosing) {
       for (const id of ids.filter((id) => !holdsCard(ws, view.id, id))) {
         if (overlap(enclosing, card(id), FRAME.gap - 1)) problems.push(`${name(id)} stands on the frame of the opened box ${where}`)

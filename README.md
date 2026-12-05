@@ -45,6 +45,12 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
   browser or on another server.
 - **A tour**: the first visit offers a tour of three minutes through all of this, on an
   example.
+- **Tutorials**: courses taken in the editor itself, beside the canvas, one small step at a
+  time: read, draw, answer a question or mend a diagram, with checks that tick as you work,
+  hints, and "Do it for me". The first teaches the C4 model in 17 modules, about three hours,
+  on a made-up city bike-sharing company: from a first sketch through context, containers,
+  components, code, flows, deployment and the landscape to a review, and last a system of your
+  own. Jump to any module; an agent can coach you over MCP.
 - **Examples to build on**: a catalogue of whole sets: a bookshop in every C4 diagram, three
   AWS architectures and three on Google Cloud, drawn with the clouds' own icons and frames.
 - **Sign-in your way**: a password, single sign-on (OpenID Connect), or the proxy in front of

@@ -2176,11 +2176,11 @@ test('J7 An agent takes a tutorial with the learner: starts it in an empty works
   }
 
   try {
-    // The catalogue: the fixture course can be taken, a course still being written cannot.
+    // The catalogue: both courses can be taken.
     expect(await call('list_tutorials')).toMatchObject({
       tutorials: expect.arrayContaining([
         expect.objectContaining({ id: 'fixture', name: 'Try the tutorials', available: true, started: false }),
-        expect.objectContaining({ id: 'c4', available: false }),
+        expect.objectContaining({ id: 'c4', name: 'The C4 model', available: true, started: false }),
       ]),
     })
     // No course here yet: the status says how to start one.
@@ -2191,7 +2191,6 @@ test('J7 An agent takes a tutorial with the learner: starts it in an empty works
     expect(await refusal('start_tutorial', { tutorial_id: 'fixture' })).toContain('empty workspace')
     await expect(editor.lesson).toHaveCount(0)
     await call('delete_boxes', { box_ids: [shop.id] })
-    expect(await refusal('start_tutorial', { tutorial_id: 'c4' })).toContain('not ready')
     expect(await refusal('start_tutorial', { tutorial_id: 'chess' })).toContain('list_tutorials')
 
     // Started here: the lesson opens beside the canvas, and the agent stays paired.

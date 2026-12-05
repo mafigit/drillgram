@@ -457,10 +457,38 @@ type Box = Point & { width: number; height: number }
 const overlaps = (a: Box, b: Box, gap: number) => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap
 
 /**
+ * The frame of the box a view is inside as the editor draws it: around its cards, as the model
+ * has it (`frameOfView`), and around the label of each line between two of them. The editor's
+ * layout engine puts a label beside its line, on a side it picks, so the label is taken as lying
+ * on either side of the line's middle. Its width is the one the editor reckons without a canvas:
+ * 7 pixels a letter, with the label's padding.
+ */
+export function labelledFrame(ws: Workspace, viewId: string): Box | undefined {
+  const frame = frameOfView(ws, viewId)
+  const view = ws.views.find((v) => v.id === viewId)
+  if (!frame || !view) return frame
+  const card = (id: string): Box => ({ ...view.positions[id]!, width: view.sizes?.[id]?.width ?? CARD.width, height: view.sizes?.[id]?.height ?? CARD.height })
+  const held = (id: string) => Object.hasOwn(view.positions, id) && holdsCard(ws, viewId, id)
+  const boxes = [frame]
+  for (const line of ws.model.connections) {
+    if (!held(line.from) || !held(line.to) || line.from === line.to) continue
+    const words = [line.label, line.technology && `[${line.technology}]`].filter(Boolean).join(' ')
+    if (words === '') continue
+    const [a, b] = [card(line.from), card(line.to)]
+    const middle = { x: (a.x + a.width / 2 + b.x + b.width / 2) / 2, y: (a.y + a.height / 2 + b.y + b.height / 2) / 2 }
+    const size = { width: words.length * 7 + 12, height: 22 }
+    boxes.push({ x: middle.x - size.width - 4 - FRAME.side, y: middle.y - size.height - 4 - FRAME.top, width: 2 * (size.width + 4 + FRAME.side), height: 2 * (size.height + 4) + FRAME.top + FRAME.bottom })
+  }
+  const x = Math.min(...boxes.map((box) => box.x))
+  const y = Math.min(...boxes.map((box) => box.y))
+  return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y }
+}
+
+/**
  * Cards around the frame of an opened box that its parts grew over, moved clear of it: a view
  * puts what a box's parts are connected to around the frame as it is then, and parts added later
- * make the frame larger. Each card closer to the frame than the view puts its neighbours
- * (`FRAME.gap`) goes to the row above the frame or under it, whichever side it stood on, at the
+ * make the frame larger, the labels of the lines between them too (`labelledFrame`). Each card
+ * closer to the frame than the view puts its neighbours (`FRAME.gap`) goes to the row above the frame or under it, whichever side it stood on, at the
  * first free place from where it was. Nothing changes where all is clear.
  */
 export function clearOfFrames(plan: Plan): void {
@@ -478,7 +506,7 @@ export function clearOfFrames(plan: Plan): void {
 function clearAround(plan: Plan, id: string, also?: Box): void {
   const ws = openView(plan.state, id)
   const view = ws.views.find((v) => v.id === id)
-  const own = frameOfView(ws, id)
+  const own = labelledFrame(ws, id)
   if (!view || !own) return
   const frame = also === undefined ? own : around(own, also)
   const box = (card: string): Box => ({ ...view.positions[card]!, width: view.sizes?.[card]?.width ?? CARD.width, height: view.sizes?.[card]?.height ?? CARD.height })

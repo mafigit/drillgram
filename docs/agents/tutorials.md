@@ -44,7 +44,8 @@ side by side without touching each other's files:
   module's steps split up as they need. `modelBefore(m)` plays them from the start.
 - `seeds.ts`: the course's `START` and the faults of the fix steps (`sketchSeed` for module 1,
   `pollingSeed` 5, `fleetFeaturesSeed` 6, `messageBusSeed` 12, `scooterSeed` 15, with
-  `SCOOTER_FAULTS`). A fix step's `seed` is one of them.
+  `SCOOTER_FAULTS`). A fix step's `seed` is one of them, or a fault that only its own module uses,
+  kept in that module's file (`machinesSeed` of module 5, `protocolsSeed` 7, `dumpSeed` 8).
 - `compose.yaml` (`compose.ts`): the development setup's Compose file, for module 14.
 - `checkpoints.json`: written by `__tests__/c4Course.spec.ts`, never by hand.
 - `lesson.ts`: what the modules share. `stepTexts(markdown)` gives each step its `text` from the
@@ -77,6 +78,14 @@ then or now, whatever its kind (`sketchKey` in `modules/m01.ts`). Module 4 ends 
 `parts.ts` says modules 0 to 4 build and no line between the containers that says its protocol,
 so module 5's checks still ask for something (`__tests__/c4Modules0to4.spec.ts`). The line on
 which the locks ask the Ride API for their commands stays from the sketch: it is module 5's fault.
+
+Modules 5 to 9 check a few things a learner was seen to miss. Module 5 flags a container drawn a
+second time in Ride Platform, and asks every line to another system for its protocol, not just
+one of them. Module 6 says when the line between the Fleet API and its store points the wrong
+way. Module 7 flags a technology on a call between two components as soon as it is drawn. Module
+8 starts from what a tool drew of Pricing (`dumpSeed`: twenty types as a UML class diagram, one
+of each tariff, no Realization line) and keeps Tariff and both tariffs through the trim. Module 9
+wants the unlock's steps in the order its text gives, and passes no check on a flow without steps.
 
 ## Originality
 

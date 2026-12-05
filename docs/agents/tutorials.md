@@ -11,8 +11,16 @@ model. These rules hold for every course and for everybody who writes one, perso
   steps, one `##` section per step headed by the step's id, and a `.ts` file with the steps,
   checks, quizzes and solutions. A file with no `##` section, such as the About card
   (`c4/about.md`), is one card.
-- "Show me" names a control from `SHOW_ME_ANCHORS` (`apps/web/src/tutorials/anchors.ts`). In a
-  step's text it is a link: `[Add shape](#show:add-shape)`.
+- "Show me" names a control from `SHOW_ME` (`apps/web/src/tutorials/anchors.ts`), the one
+  registry: a step's `showMe`, or a link in its text: `[Add shape](#show:add-shape)`. A control
+  that is not there yet gets an entry at the end, with its selectors; J118 finds every one of
+  them on the page of a course.
+- A course is offered by "Learn" once it has an entry in `COURSES`
+  (`apps/web/src/tutorials/catalogue.ts`), with a `load` that imports it: course content is
+  loaded only when it is started, so the main bundle stays as it is.
+- A step can have a text for touch screens (`touch`: "tap", not "click"), as the tour has, and
+  `hints`, shown one at a time. A module's `remember` is its "What to remember" card, shown on
+  its last step.
 
 ## Originality
 
@@ -77,9 +85,11 @@ A module ends with a **"What to remember"** card: a few lines, nothing new.
   checkpoint equals the one before plus the module's solutions.
 - **Journeys**: each course feature has its journey ([journeys.md](../journeys.md)).
 - **The text lint** (`apps/web/src/tutorials/__tests__/courseText.spec.ts`), over every course
-  `.md` file, in `pnpm test`:
+  `.md` file and over the texts in every course's steps in `COURSES` (a step's text and its text
+  for touch, its hints, a quiz's question, options and explanations, what to remember), in
+  `pnpm test`:
   - a step has at most 120 words (link addresses and code do not count);
-  - every Show me anchor is in `SHOW_ME_ANCHORS`;
+  - every Show me anchor, in a text or in a step's `showMe`, is in `SHOW_ME_ANCHORS`;
   - no address but c4model.com (the About card may also link the licence);
   - no quotation of more than 6 words, in any quotation marks or as a block quote.
 - **The overlap check**, `bin/overlap-check` (`deploy/overlap-check`, plain Node):

@@ -25,6 +25,34 @@ function within(view: View, inner: string, outer: string): boolean {
   return false
 }
 
+/**
+ * The frame of the box a view is inside as the editor draws it: around its cards, as the model
+ * has it (`frameOfView`), and around the label of each line between two of them. The editor's
+ * layout engine puts a label beside its line, on a side it picks, so the label is taken as lying
+ * on either side of the line's middle. Its width is the one the editor reckons without a canvas:
+ * 7 pixels a letter, with the label's padding.
+ */
+export function labelledFrame(ws: Workspace, viewId: string): Box | undefined {
+  const frame = frameOfView(ws, viewId)
+  const view = ws.views.find((v) => v.id === viewId)
+  if (!frame || !view) return frame
+  const card = (id: string): Box => ({ ...view.positions[id]!, width: view.sizes?.[id]?.width ?? CARD.width, height: view.sizes?.[id]?.height ?? CARD.height })
+  const held = (id: string) => Object.hasOwn(view.positions, id) && holdsCard(ws, viewId, id)
+  const boxes = [frame]
+  for (const line of ws.model.connections) {
+    if (!held(line.from) || !held(line.to) || line.from === line.to) continue
+    const words = [line.label, line.technology && `[${line.technology}]`].filter(Boolean).join(' ')
+    if (words === '') continue
+    const [a, b] = [card(line.from), card(line.to)]
+    const middle = { x: (a.x + a.width / 2 + b.x + b.width / 2) / 2, y: (a.y + a.height / 2 + b.y + b.height / 2) / 2 }
+    const size = { width: words.length * 7 + 12, height: 22 }
+    boxes.push({ x: middle.x - size.width - 4 - FRAME.side, y: middle.y - size.height - 4 - FRAME.top, width: 2 * (size.width + 4 + FRAME.side), height: 2 * (size.height + 4) + FRAME.top + FRAME.bottom })
+  }
+  const x = Math.min(...boxes.map((box) => box.x))
+  const y = Math.min(...boxes.map((box) => box.y))
+  return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y }
+}
+
 /** Every view of a workspace opened, as the editor shows it. */
 export function openedViews(ws: Workspace): Workspace {
   return ws.views.reduce((made, view) => openView(made, view.id), ws)
@@ -62,7 +90,8 @@ export function layoutProblems(workspace: Workspace): string[] {
       }
     }
     // Inside a box, what stands around it keeps as far from its frame as the view puts it (`FRAME.gap`).
-    const enclosing = view.flow || view.scope === undefined ? undefined : frameOfView(ws, view.id)
+    // The editor draws that frame around the labels of the lines between its cards too (`labelledFrame`).
+    const enclosing = view.flow || view.scope === undefined ? undefined : labelledFrame(ws, view.id)
     if (enclosing) {
       for (const id of ids.filter((id) => !holdsCard(ws, view.id, id))) {
         if (overlap(enclosing, card(id), FRAME.gap - 1)) problems.push(`${name(id)} stands on the frame of the opened box ${where}`)

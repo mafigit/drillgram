@@ -16,7 +16,7 @@ which else starts over every empty workspace; J63 is about a browser that has no
 
 A fourth project, `browser-only`, runs against the app built to run without a server (J62), in
 desktop Chromium: J62 itself and, of the journeys above it, those about what a workspace keeps
-(J2, J4, J31, J43, J58, J90), the tour (J63), a course of the tutorials (J118), the two that need a place of the site that is no file
+(J2, J4, J31, J43, J58, J90), the tour (J63), the courses of the tutorials (J118, J120), the two that need a place of the site that is no file
 there, the Cloudflare Worker (an agent, J7; working together, J19), and a workspace as a file
 (J64). J71 is about this build alone. There "open the app" means a browser that never
 ran it.
@@ -3899,6 +3899,48 @@ gives it room, resting at the step's line, its title and checks and the buttons 
 its handle ("Show the whole step") pulls it up for the whole step, its text, hints and buttons.
 A tapped card is held (pressed) until a group is tapped; then it stands in that group. The answer
 is right, with why.
+
+## J120 C4 course
+
+Test: `apps/web/e2e/j120-c4-course.spec.ts` (also in `browser-only`)
+
+The C4 course (`apps/web/src/tutorials/c4/`), 17 modules on Bike Share, a made-up city
+bike-sharing company. The panel counts modules from 1, the course's files from 0.
+
+1. Open the app and press "Learn"; look at "The C4 model" and press "Start The C4 model".
+2. Press the lesson's header; jump to "System context". Press "Next".
+3. Make the System Context view of "Ride Platform" from its More actions. Press "Next".
+4. Tick the Support Agent and the Fleet Technician; press "Check answer" and "Next".
+5. Describe the Rider and the Fleet Technician in their forms. Go to the Overview, describe the
+   Support Agent and connect them to "Ride Platform" ("Looks up rides and refunds them in").
+   Press "Next".
+6. Describe the Payment Provider and the Push & SMS Service and mark both external; add the
+   external software systems "Map Service" and "Journey Planner", each with a description, and
+   connect "Ride Platform" to the first ("Gets maps and routes from") and the second to "Ride
+   Platform" ("Reads where bikes are free from"). Press "Next" to the module's end and once more.
+7. A second test: start the course and jump to "Where it runs". On each of its steps press "Do
+   it for me" where it is offered, then "Next". Open the decisions; Escape.
+8. Jump to "Your turn". Press "Next", add the software system "Allotment Booking" with a
+   description, press "Next"; then "Do it for me" and "Next" on each step to the last; press
+   "Finish". Open the course's workspace.
+
+Expected: "Learn" offers the course, "About 3 hours, over several sittings", with Start, no
+longer "Being written"; its content loads only when it starts. It opens at "Module 1 · How this
+course works · Step 1 of 5"; the outline lists 17 modules. A jump to "System context" puts its
+start in place of the diagram ("Module 4 · System context · Step 1 of 7"). Each check of a step
+ticks as the learner does by hand what it asks, matched by role and loosely, never letter for
+letter: the System Context view made and open; both people right in the quiz, each with why;
+every person described and the three with a line to Ride Platform that says what they do; the
+outside systems external and described, Map Service and Journey Planner there with their lines.
+The last step of the module shows "What to remember", and "Next" goes on to module 5. A jump to
+"Where it runs" ("Module 11 · Where it runs · Step 1 of 9") and "Do it for me" on each step leave
+every check passed; the views "Development" and "Live" are there, and one decision is recorded.
+A module begins with no panel open beside the canvas, so the decisions the module before
+opened are closed at "Module 12 · The landscape". "Your turn" opens a new, empty workspace "My
+system" ("Module 17 · Your turn · Step 1 of 6"), where the tour does not start; its checks look
+at the shape of the diagram only: one software system in focus, whatever it is called, passes.
+"Do it for me" draws the rest of a made-up example beside it; the last step has "Finish", which
+closes the lesson. The course's workspace keeps Bike Share. No console errors.
 
 ## J121 Move a box into another, or out to the top
 

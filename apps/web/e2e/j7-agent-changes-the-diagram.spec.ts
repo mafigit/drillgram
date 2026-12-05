@@ -2269,3 +2269,40 @@ test('J7 An agent takes a tutorial with the learner: starts it in an empty works
     await client.close()
   }
 })
+
+test("J7 An agent changes a box's kind, keeping its ID, name and relationships, and is told what it may not become", async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const staff = await call('add_box', { name: 'Staff' })
+    const backend = await call('add_box', { name: 'Backend', kind: 'container', technology: 'Go' })
+    await expect(editor.element('Backend')).toBeVisible()
+    await call('add_relationship', { from: staff.id, to: backend.id, label: 'Repairs bikes using' })
+    // A plain box becomes a person (J122): same ID, same name, its line kept.
+    expect(await call('change_box_kind', { box_id: staff.id, kind: 'person' })).toMatchObject({ id: staff.id, kind: 'person', dropped: [] })
+    await expect(editor.element('Staff')).toContainText('Person')
+    // A container becomes a software system: what it cannot carry is said.
+    expect(await call('change_box_kind', { box_id: backend.id, kind: 'softwareSystem' })).toMatchObject({ id: backend.id, kind: 'softwareSystem', dropped: ['its technology "Go"'] })
+    await expect(editor.element('Backend')).toContainText('Software system')
+    expect(await call('read_workspace')).toMatchObject({
+      boxes: expect.arrayContaining([expect.objectContaining({ id: staff.id, name: 'Staff', kind: 'person' }), expect.objectContaining({ id: backend.id, name: 'Backend', kind: 'softwareSystem' })]),
+      relationships: [expect.objectContaining({ from: staff.id, to: backend.id, label: 'Repairs bikes using' })],
+    })
+    // With an outline, or as a UML class.
+    expect(await call('change_box_kind', { box_id: backend.id, kind: 'container', shape: 'cylinder' })).toMatchObject({ kind: 'container', shape: 'cylinder' })
+    expect(await call('change_box_kind', { box_id: backend.id, kind: 'box', uml: { metaclass: 'Class' } })).toMatchObject({ kind: 'box', uml: { metaclass: 'Class' } })
+    // Refused where the model forbids it, in words: a port stands on the border of a box.
+    const refused = await client.callTool({ name: 'change_box_kind', arguments: { box_id: staff.id, kind: 'box', uml: { metaclass: 'Port' } } })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain('stands in none')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { KIND_LABEL, SHAPE_LIBRARIES, cardType, iconLibraries, searchShapes } from '../kinds'
+import { ROOT_VIEW_ID, addObject, emptyWorkspace } from '@drillgram/model'
+import type { ModelObject, Workspace } from '@drillgram/model'
+import { KIND_LABEL, SHAPE_LIBRARIES, cardType, iconLibraries, isKindOf, kindLibraries, searchShapes } from '../kinds'
 
 const found = (query: string) => searchShapes(SHAPE_LIBRARIES, query).map((shape) => `${shape.library}: ${shape.label}`)
 
@@ -121,5 +123,34 @@ describe('the device (#51)', () => {
     expect(basic.shapes.at(-1)).toMatchObject({ kind: 'box', label: 'Device', shape: 'device' })
     expect(found('device')).toEqual(expect.arrayContaining(['Basic: Device', 'C4: Device']))
     expect(found('smart lock')).toEqual(['Basic: Device', 'C4: Device'])
+  })
+})
+
+describe('the kinds a box can be changed to (#58)', () => {
+  const sketch = (): Workspace => addObject(addObject(emptyWorkspace(), ROOT_VIEW_ID, 'box', 'Staff'), ROOT_VIEW_ID, 'box', 'Admin')
+  const names = (ws: Workspace, notation?: Parameters<typeof kindLibraries>[1]) => kindLibraries(ws, notation, SHAPE_LIBRARIES).map((library) => library.name)
+  const shape = (library: string, label: string) => SHAPE_LIBRARIES.find((l) => l.name === library)!.shapes.find((s) => s.label === label)!
+  const box = (fields: Partial<ModelObject>): ModelObject => ({ id: 'X', name: 'X', kind: 'box', ...fields })
+
+  it('offers Basic and C4 always, and every other library only where the workspace uses it, UML last', () => {
+    expect(names(sketch())).toEqual(['Basic', 'C4'])
+    let ws = addObject(sketch(), ROOT_VIEW_ID, 'box', 'Decide', { shape: 'manualInput' })
+    ws = addObject(ws, ROOT_VIEW_ID, 'box', 'Order', { uml: { metaclass: 'Class' } })
+    ws = addObject(ws, ROOT_VIEW_ID, 'code', 'Trip', { technology: 'Rust struct' })
+    expect(names(ws)).toEqual(['Basic', 'Flowchart', 'C4', 'Code', 'UML'])
+    // The open view's notation brings its library along.
+    expect(names(sketch(), 'umlState')).toEqual(['Basic', 'C4', 'UML state'])
+  })
+
+  it('knows the shape a box is now, outline and UML included', () => {
+    expect(isKindOf(box({}), shape('Basic', 'Box'))).toBe(true)
+    expect(isKindOf(box({ shape: 'cylinder' }), shape('Basic', 'Box'))).toBe(false)
+    expect(isKindOf(box({ kind: 'container' }), shape('C4', 'Container'))).toBe(true)
+    expect(isKindOf(box({ kind: 'container', shape: 'device' }), shape('C4', 'Container'))).toBe(false)
+    expect(isKindOf(box({ kind: 'container', shape: 'device' }), shape('C4', 'Device'))).toBe(true)
+    expect(isKindOf(box({ kind: 'person', uml: { metaclass: 'Actor' } }), shape('C4', 'Person'))).toBe(false)
+    expect(isKindOf(box({ kind: 'person', uml: { metaclass: 'Actor' } }), shape('UML', 'Actor'))).toBe(true)
+    expect(isKindOf(box({ kind: 'code', technology: 'Rust trait' }), shape('Code', 'Rust'))).toBe(true)
+    expect(isKindOf(box({ kind: 'code', technology: 'Rust trait' }), shape('Code', 'Go'))).toBe(false)
   })
 })

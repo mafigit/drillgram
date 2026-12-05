@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import '@github/markdown-toolbar-element'
-import { ref, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import {
   BoldIcon,
   CodeIcon,
@@ -21,12 +21,14 @@ import { vFocus } from '@/lib/focus'
 // its own, so each says here that it is a button.) What is typed stays Markdown; nothing is
 // hidden. Ctrl or Cmd with Enter saves, Escape leaves, Ctrl or Cmd with B and I make bold and
 // italic.
-defineProps<{
+const props = defineProps<{
   /** What the field is, for a screen reader: "Description". */
   label: string
   placeholder?: string
   /** Take the cursor as soon as the field is there. */
   autofocus?: boolean
+  /** The text field's id, for a label outside it. */
+  fieldId?: string
 }>()
 const text = defineModel<string>({ required: true })
 const emit = defineEmits<{
@@ -36,7 +38,8 @@ const emit = defineEmits<{
   leave: []
 }>()
 
-const id = useId()
+const ownId = useId()
+const id = computed(() => props.fieldId ?? ownId)
 const root = ref<HTMLElement>()
 
 /** Press one of the buttons, as its shortcut does. */

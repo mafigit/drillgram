@@ -1185,6 +1185,40 @@
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 30%, transparent);
 }
 
+/* The name of a field of a form, over it (DESIGN.md's label): it stays while the field is typed in (J127). */
+.field-label {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.33;
+}
+
+/* The buttons wait for the cursor: a description is mostly one line (J127). */
+.markdown-field:not(:focus-within) markdown-toolbar {
+  display: none;
+}
+
+/* A choice of "Notation" (DiagramEditor.vue), a row of a menu; the one picked is ticked by its weight. */
+.notation-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.75rem;
+  border-radius: var(--radius-sm);
+  padding: 0 0.5rem;
+  text-align: left;
+}
+
+.notation-choice:is(:hover, :focus-visible) {
+  background: var(--accent);
+  outline: none;
+}
+
+.notation-choice[aria-checked='true'] {
+  background: var(--accent);
+  font-weight: 500;
+}
+
 /* A select of a form (components/AddObjectForm.vue), as high as the fields beside it. */
 .form-select {
   height: 2.25rem;

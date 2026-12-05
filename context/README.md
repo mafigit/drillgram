@@ -282,17 +282,20 @@ Project started 2026-11-03.
   from, said and never enforced: no refused edit, no error card. A rule set belongs to a shape
   library (C4 today, `C4_RULES`; UML and OCL later register into the same engine, `hints.ts`),
   checks only its own boxes and the lines between two of them, and is on while the workspace
-  uses its shapes, so plain boxes never get a hint. C4's seven rules: a relationship without a
+  uses its shapes, so plain boxes never get a hint. C4's own only where they stand on a view drawn
+  in C4 (its notation or one taken on; J128, 2026-12-05). C4's seven rules: a relationship without a
   label; between containers without a technology; a container or component without a
   technology; an element without a description; an infrastructure or deployment node on a view
   that is no deployment view (a first view or a flow; added views and views inside a node are
   deployment views); a container in no software system, a component in no container; a person
   or software system on a Container or Component diagram connected to nothing there. A marker
-  on the card or line, a count in the header ("3 hints", "No hints", "Hints off"), the panel
+  on the card or line, a count in the header ("3 hints", "Hints off"; at none its icon alone, named
+  "No hints"), the panel
   "Hints" with one line each (a press opens the view and selects the card, or opens the line's
   label), "Ignore here" per element (and view), a switch per rule set. Both are events
   (`hintIgnored`, `hintsSwitched`) kept in `Workspace.hints`: undone, kept, shared. Worked out in
-  a worker a moment after an edit. An agent asks `check_diagram`. UML's rules (`UML_RULES`) and
+  a worker a moment after an edit. A new hint waits until its card's or line's form has closed
+  and 2 s have passed (`lib/holdHints.ts`, J128); one shown stays. An agent asks `check_diagram`. UML's rules (`UML_RULES`) and
   OCL's register into the same engine; the hints of each UML diagram are in `docs/agents/uml.md`.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
@@ -519,8 +522,9 @@ Project started 2026-11-03.
   on, `effectiveNotation`) is UML's, or on a box or line that has `uml` data (a line also when
   an end has it); "New sequence
   diagram" in "Model views" and "XMI" in Export where the workspace uses UML (`lib/umlInUse.ts`).
-  "Notation" offers "Any shapes", "C4 diagram", then UML's in a group, with "New sequence
-  diagram…" last, which reaches the first one; "Add shape" lists UML's libraries after the
+  "Notation" offers "Any shapes" and "C4 diagram", then
+  "UML…", folded while the workspace uses no UML, with "New sequence diagram…" last, which
+  reaches the first one; a box's "UML" field waits under its form's "Style" with the shape (J127); "Add shape" lists UML's libraries after the
   clouds; Import has XMI last; the tour has no UML step. Agents' tools are unchanged.
 - UML in XMI, both ways (J108, J114, 2026-12-02; UML 11/15 and 12/15, issues #36 and #37): each
   diagram's boxes and lines are written as UML has them (an actor, a use case with its subject, a
@@ -767,7 +771,10 @@ Project started 2026-11-03.
   it would otherwise reach into another card. Longer text scrolls inside the selected card. A
   double-click on a card (not on its name, which renames) opens the text in place, in a field
   with buttons for the usual marks (`MarkdownField.vue`, GitHub's markdown-toolbar-element,
-  MIT), at the same size on screen at any zoom; the form's description is the same field. The
+  MIT; the buttons show while the field has the cursor, J127), at the same size on screen at any
+  zoom; the form's description is the same field. A box's form asks in C4's order: title,
+  description, technology, "External", each named over its field; the shape and the UML kind
+  wait under "Style" (J127). The
   picture export draws the text as plain lines; D2 keeps the Markdown, Mermaid writes it on one
   line.
 - Minimap (J45): the whole diagram small, in the top right corner of the canvas, with the part

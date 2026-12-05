@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, markRaw, nextTick, provide, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, markRaw, nextTick, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { until, useElementSize, useEventListener, useRafFn } from '@vueuse/core'
 import {
@@ -18,6 +18,7 @@ import {
   MessagesSquareIcon,
   LayoutDashboardIcon,
   PencilRulerIcon,
+  ChevronDownIcon,
   ListChecksIcon,
   LoaderCircleIcon,
   LockIcon,
@@ -207,6 +208,7 @@ import type { ShownTagGroup } from './TagsPanel.vue'
 import TagForm from './TagForm.vue'
 import { hiddenByLens, knownTags, tagColour, useTagLens } from '../composables/useTagLens'
 import { useHints } from '../composables/useHints'
+import { elementKey, holdHints } from '../lib/holdHints'
 import IconPicker from './IconPicker.vue'
 import ObjectSearch from './ObjectSearch.vue'
 import ShapePicker from './ShapePicker.vue'
@@ -1692,6 +1694,11 @@ function editLine(connection: { id: string; label?: string; technology?: string;
   labelling.value = connection.id
 }
 
+// One form at a time (J127): a line drawn closes the form of a new box, which added nothing yet.
+watch(labelling, (now) => {
+  if (now !== null && addingKind.value) stopAdding()
+})
+
 // A line's form opened from the keyboard gives the focus back to the line when it closes.
 let lineToRefocus: string | undefined
 watch(labelling, (now) => {
@@ -1874,9 +1881,14 @@ const NEW_SEQUENCE = 'new-sequence'
 /** "New sequence diagram…" picked in "Notation" (J117): its form, over the notation's button. */
 const sequenceFromNotation = ref(false)
 const notationButton = useTemplateRef<{ $el: HTMLElement }>('notationButton')
-function setNotation(value: string, select: HTMLSelectElement) {
+/** UML's notations unfolded in "Notation": by a press, or while the workspace uses UML (J117). */
+const umlUnfolded = ref(false)
+const umlChoicesShown = computed(() => umlUnfolded.value || umlUsed.value)
+watch(notationOpen, (open) => {
+  if (!open) umlUnfolded.value = false
+})
+function setNotation(value: string) {
   if (value === NEW_SEQUENCE) {
-    select.value = notation.value ?? ''
     notationOpen.value = false
     void nextTick(() => (sequenceFromNotation.value = true))
     return
@@ -3379,13 +3391,46 @@ const notationHints = computed(() => {
   const ignored = new Set(workspace.value.hints?.ignored ?? [])
   return hintsFound.value.filter((hint) => on.has(hint.ruleSet) && !ignored.has(hintKey(hint)))
 })
+// A new hint waits until its card's or line's form has closed and a moment has passed (J128): a
+// card is said in steps, and flagged at its first one the count climbed while it was typed in.
+// One shown stays.
+/** When each element was last made or its form closed. */
+const hintTouched = new Map<string, number>()
+const touchHints = (element: string) => hintTouched.set(element, Date.now())
+watch(editing, (now, before) => before && before.id !== now?.id && touchHints(`object:${before.id}`), { flush: 'sync' })
+watch(labelling, (now, before) => before !== null && before !== now && touchHints(`connection:${before}`), { flush: 'sync' })
+watch(
+  () => [workspace.value.model.objects, workspace.value.model.connections] as const,
+  ([objects, connections], [objectsBefore, connectionsBefore]) => {
+    const old = new Set([...objectsBefore.map((o) => `object:${o.id}`), ...connectionsBefore.map((c) => `connection:${c.id}`)])
+    for (const element of [...objects.map((o) => `object:${o.id}`), ...connections.map((c) => `connection:${c.id}`)]) if (!old.has(element)) touchHints(element)
+  },
+  { flush: 'sync' },
+)
+const hintsShown = shallowRef<readonly Hint[]>([])
+const hintsDue = ref(0)
+let hintsShownKeys = new Set<string>()
+let hintsTimer: ReturnType<typeof setTimeout> | undefined
+watchEffect(() => {
+  void hintsDue.value
+  const busy = new Set<string>()
+  if (editing.value) busy.add(elementKey({ kind: 'object', id: editing.value.id }))
+  if (labelling.value !== null) busy.add(elementKey({ kind: 'connection', id: labelling.value }))
+  const now = Date.now()
+  const held = holdHints(notationHints.value, { shown: hintsShownKeys, busy, touched: hintTouched }, now)
+  hintsShownKeys = held.shown
+  hintsShown.value = held.hints
+  clearTimeout(hintsTimer)
+  if (held.wakeAt !== undefined) hintsTimer = setTimeout(() => hintsDue.value++, held.wakeAt - now)
+})
+onScopeDispose(() => clearTimeout(hintsTimer))
 /** The words the count says before any hint: its button is never narrower than these (its digits all as wide). */
 const HINT_COUNT_WIDEST = ['Hints off', '0 hints']
 const hintCount = computed(() => {
   if (hintRuleSets.value.every((set) => !set.on)) return 'Hints off'
-  const n = notationHints.value.length
-  // "0 hints", not "No hints": that read as a setting, as "Hints off" is one.
-  return n === 1 ? '1 hint' : `${n} hints`
+  const n = hintsShown.value.length
+  // None: the icon alone, named so (J87).
+  return n === 0 ? 'No hints' : n === 1 ? '1 hint' : `${n} hints`
 })
 const showHints = ref(false)
 /** Open the hints, in the corner the history and the comments take; `open` false closes them. */
@@ -3399,7 +3444,7 @@ function openHints(open = !showHints.value) {
 const hintsHere = computed(() => {
   const cards = new Map<string, string[]>()
   const lines = new Map<string, string[]>()
-  for (const hint of hintsOnView(workspace.value, notationHints.value, viewId.value)) {
+  for (const hint of hintsOnView(workspace.value, hintsShown.value, viewId.value)) {
     const into = hint.element.kind === 'object' ? cards : lines
     into.set(hint.element.id, [...(into.get(hint.element.id) ?? []), hint.message])
   }
@@ -4264,6 +4309,13 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       return
     }
   }
+  // Escape closes the form that is open, wherever the cursor went (J127); a dialog or menu keeps its own.
+  if (event.key === 'Escape' && (labelling.value !== null || editing.value || addingKind.value) && !(event.target instanceof Element && event.target.closest('[role=dialog], [role=menu]'))) {
+    if (labelling.value !== null) labelling.value = null
+    else if (editing.value) editing.value = undefined
+    else stopAdding()
+    return
+  }
   // Escape closes the panel in the top right corner, as its button does; a dialog or menu keeps its own.
   if (event.key === 'Escape' && cornerTaken.value && !(event.target instanceof Element && event.target.closest('[role=dialog], [role=menu]'))) {
     closeCorner()
@@ -4765,13 +4817,13 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :class="{ 'bg-accent': showHints }"
           @click="openHints()"
         >
-          <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
+          <LightbulbIcon :class="{ 'hint-icon': hintsShown.length > 0 }" aria-hidden="true" />
           <!-- Never narrower than "0 hints", what it says before the hints come in: the buttons
                beside it stay where they are when they come, a moment after a change (a press
                meant for History landed on Redo; #45). A count of many hints may be wider. -->
           <span class="grid text-left tabular-nums">
             <span v-for="widest in HINT_COUNT_WIDEST" :key="widest" class="invisible col-start-1 row-start-1">{{ widest }}</span>
-            <span class="col-start-1 row-start-1">{{ hintCount }}</span>
+            <span v-if="hintsShown.length > 0 || hintCount === 'Hints off'" class="col-start-1 row-start-1">{{ hintCount }}</span>
           </span>
         </Button>
         <AgentConnectionDialog v-if="AgentConnectionDialog" :run-tool="onAgentTool" />
@@ -5021,29 +5073,51 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   <span v-if="drawnIn" :class="{ 'text-foreground': notation }">{{ drawnIn === 'c4' ? 'C4' : 'UML' }}</span>
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="start" class="flex w-64 flex-col gap-2">
-                <select
-                  :value="notation ?? ''"
-                  aria-label="Notation"
-                  class="form-select"
-                  @change="setNotation(($event.target as HTMLSelectElement).value, $event.target as HTMLSelectElement)"
-                >
-                  <option value="">{{ aroundIt ? `As around it: ${NOTATION_LABEL[aroundIt]}` : 'Any shapes' }}</option>
-                  <option value="c4">{{ NOTATION_LABEL.c4 }}</option>
-                  <optgroup label="UML">
-                    <option v-for="one in UML_NOTATIONS" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
-                    <option v-if="!readOnly" :value="NEW_SEQUENCE">New sequence diagram…</option>
-                  </optgroup>
-                </select>
-                <p class="text-muted-foreground text-xs">
-                  A hint: it picks the shapes "Add shape" offers first and how the export writes the view. Any shape still goes anywhere.
-                  C4 also titles the view with its C4 type, and the views inside its boxes that have no notation of their own.
-                </p>
+              <PopoverContent align="start" class="flex w-64 flex-col gap-2 p-2">
+                <!-- Any shapes or C4; UML's under "UML…", folded while the workspace uses none (J117). -->
+                <div role="radiogroup" aria-label="Notation" class="flex flex-col gap-px text-sm">
+                  <button
+                    v-for="one in ['', 'c4']"
+                    :key="one"
+                    type="button"
+                    role="radio"
+                    :aria-checked="(notation ?? '') === one"
+                    class="notation-choice"
+                    @click="setNotation(one)"
+                  >
+                    {{ one === 'c4' ? NOTATION_LABEL.c4 : aroundIt ? `As around it: ${NOTATION_LABEL[aroundIt]}` : 'Any shapes' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="notation-choice text-muted-foreground"
+                    :aria-expanded="umlChoicesShown"
+                    aria-controls="notation-uml"
+                    @click="umlUnfolded = !umlChoicesShown"
+                  >
+                    UML…
+                    <ChevronDownIcon class="ml-auto size-3.5 transition-transform" :class="{ 'rotate-180': umlChoicesShown }" aria-hidden="true" />
+                  </button>
+                  <div v-if="umlChoicesShown" id="notation-uml" role="group" aria-label="UML" class="flex max-h-64 flex-col gap-px overflow-y-auto pl-2">
+                    <button
+                      v-for="one in UML_NOTATIONS"
+                      :key="one"
+                      type="button"
+                      role="radio"
+                      :aria-checked="notation === one"
+                      class="notation-choice"
+                      @click="setNotation(one)"
+                    >
+                      {{ NOTATION_LABEL[one] }}
+                    </button>
+                    <button v-if="!readOnly" type="button" class="notation-choice" @click="setNotation(NEW_SEQUENCE)">New sequence diagram…</button>
+                  </div>
+                </div>
+                <p class="text-muted-foreground text-xs">Picks the shapes offered first and how exports write the view.</p>
                 <!-- Inside a box that stands in another (J96): that box as a boundary around this one. -->
                 <label v-if="enclosingShown" class="flex items-center gap-2 border-t pt-2 text-xs">
                   <input
                     type="checkbox"
-                    class="size-3.5"
+                    class="accent-primary size-3.5"
                     :checked="enclosingShown.shown"
                     @change="showEnclosing(($event.target as HTMLInputElement).checked)"
                   />
@@ -5119,14 +5193,14 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               :class="{ 'bg-accent': showHints }"
               @click="openHints()"
             >
-              <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
+              <LightbulbIcon :class="{ 'hint-icon': hintsShown.length > 0 }" aria-hidden="true" />
               <!-- The number on the marker, taking no room of its own: the controls beside it stay
                    where they are when it comes and goes (#45). -->
               <span
-                v-if="notationHints.length > 0"
+                v-if="hintsShown.length > 0"
                 aria-hidden="true"
                 class="bg-background absolute -top-1 -right-1 min-w-4 rounded-full px-0.5 text-center text-[10px] leading-4 font-semibold tabular-nums"
-                >{{ notationHints.length }}</span
+                >{{ hintsShown.length }}</span
               >
             </Button>
           </CanvasControls>
@@ -5599,7 +5673,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <HintsPanel
         v-if="showHints"
         class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
-        :hints="notationHints"
+        :hints="hintsShown"
         :rule-sets="hintRuleSets"
         :locked="locked"
         @go="showHint"

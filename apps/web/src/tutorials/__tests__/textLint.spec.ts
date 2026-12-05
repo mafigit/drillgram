@@ -1,6 +1,7 @@
 // The text lint of course content, on made-up texts.
 import { describe, expect, it } from 'vitest'
-import { MAX_QUOTED_WORDS, MAX_STEP_WORDS, lintCourseText } from './textLint'
+import type { Step, Tutorial } from '@drillgram/model'
+import { MAX_QUOTED_WORDS, MAX_STEP_WORDS, lintCourse, lintCourseText } from './textLint'
 
 const anchors = new Set(['add-shape', 'hints'])
 const lint = (markdown: string, hosts?: readonly string[]) => lintCourseText('m1.md', markdown, { anchors, hosts })
@@ -53,5 +54,64 @@ describe('lintCourseText', () => {
 
   it('leaves quotation marks in code alone', () => {
     expect(lint('## s\n\nType `{"name": "one two three four five six seven"}` here.\n\n```json\n{"a": "one two three four five six seven"}\n```\n')).toEqual([])
+  })
+})
+
+describe('lintCourse', () => {
+  const step = (more: Partial<Step> & { id: string }): Step => ({ kind: 'read', title: more.id, text: 'A short step.', ...more }) as Step
+  const course = (steps: Step[], remember?: string): Tutorial => ({
+    id: 'mini',
+    name: 'Mini',
+    about: 'A course to lint.',
+    start: [],
+    checkpoints: [],
+    modules: [{ id: 'one', title: 'One', steps, remember }],
+  })
+  const lintOf = (tutorial: Tutorial) => lintCourse('mini', tutorial, { anchors })
+
+  it('passes a course whose texts keep to the rules', () => {
+    expect(lintOf(course([step({ id: 'hello', text: 'Press [Add shape](#show:add-shape).', showMe: ['add-shape'], hints: ['Look at the bar.'] })], 'Boxes hold things.'))).toEqual([])
+  })
+
+  it('fails a Show me anchor given on a step that is not in the registry', () => {
+    expect(lintOf(course([step({ id: 'hello', showMe: ['add-shape', 'bell'] })]))).toEqual(['mini, step "hello": Show me anchor "bell" is not in SHOW_ME_ANCHORS'])
+  })
+
+  it("lints a step's text, its text for touch, its hints and what to remember like Markdown", () => {
+    const seven = 'one two three four five six seven'
+    expect(
+      lintOf(
+        course(
+          [step({ id: 'hello', text: `Never "${seven}".`, touch: `Tap [it](#show:bell).`, hints: ['See https://example.org.'] })],
+          `${wordsOf(MAX_STEP_WORDS + 1)}`,
+        ),
+      ),
+    ).toEqual([
+      `mini, step "hello": a quotation of 7 words, at most ${MAX_QUOTED_WORDS}: "${seven}"`,
+      'mini, step "hello", for touch: Show me anchor "bell" is not in SHOW_ME_ANCHORS',
+      'mini, step "hello", hint 1: address "https://example.org" is not on c4model.com',
+      `mini, module "one", what to remember: ${MAX_STEP_WORDS + 1} words, at most ${MAX_STEP_WORDS}`,
+    ])
+  })
+
+  it("lints a quiz's question, its options and every explanation", () => {
+    const seven = 'one two three four five six seven'
+    const quiz = step({
+      id: 'q',
+      kind: 'quiz',
+      quiz: {
+        type: 'choose',
+        question: `Is it "${seven}"?`,
+        options: [
+          { id: 'a', text: 'Yes', right: true, why: 'See www.example.net.' },
+          { id: 'b', text: `"${seven}"`, right: false, why: 'No.' },
+        ],
+      },
+    } as Partial<Step> & { id: string })
+    expect(lintOf(course([quiz]))).toEqual([
+      `mini, step "q", question: a quotation of 7 words, at most ${MAX_QUOTED_WORDS}: "${seven}"`,
+      'mini, step "q", option "a", why: address "www.example.net" is not on c4model.com',
+      `mini, step "q", option "b": a quotation of 7 words, at most ${MAX_QUOTED_WORDS}: "${seven}"`,
+    ])
   })
 })

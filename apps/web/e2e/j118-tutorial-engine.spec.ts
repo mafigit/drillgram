@@ -1,0 +1,192 @@
+import { test, expect } from './fixtures.ts'
+import { SHOW_ME } from '../src/tutorials/anchors.ts'
+
+// J118 Tutorial engine: docs/journeys.md#j118-tutorial-engine
+// Played on the fixture course "Try the tutorials" (apps/web/src/tutorials/fixture/course.ts).
+
+const COURSE = 'Try the tutorials'
+
+test('J118 A course opens in a workspace of its own, its checks tick as the learner works, and "Do it for me" is one change', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await expect(editor.workspace).toBeVisible()
+  const own = (await editor.workspace.getAttribute('aria-label'))!.replace(/^Workspace: /, '')
+
+  // "Learn" in the workspace menu: the catalogue, with the About card of the C4 course.
+  await editor.learn()
+  await expect(editor.tutorials.getByRole('heading', { name: COURSE })).toBeVisible()
+  await editor.tutorials.getByRole('button', { name: 'About The C4 model' }).click()
+  await expect(editor.tutorials).toContainText('Simon Brown')
+  await expect(editor.tutorials.getByRole('link', { name: 'c4model.com' })).toHaveAttribute('href', 'https://c4model.com')
+
+  // The course opens in a new workspace named after it, at its first step.
+  await editor.tutorials.getByRole('button', { name: `Start ${COURSE}` }).click()
+  await expect(editor.workspace).toContainText(COURSE)
+  await expect(editor.lessonWhere).toHaveText('Module 1 · A first box · Step 1 of 2')
+  await expect(editor.lessonStep).toHaveText('Add the platform')
+  await expect(editor.element('Rider')).toBeVisible()
+  await expect(editor.lesson.getByRole('button', { name: 'Back', exact: true })).toBeDisabled()
+  // An open check says why it is not done.
+  await expect(editor.lessonChecks).toHaveCount(2)
+  await expect(editor.lessonCheck('Add the software system Ride Platform')).toContainText('Not done')
+  await expect(editor.lessonCheck('Add the software system Ride Platform')).toContainText('There is no software system "Ride Platform" yet')
+  // A column beside the canvas, not over it.
+  expect(await editor.apart(editor.lesson, editor.canvas)).toBe(true)
+  // Every control "Show me" may name is on the page of a course (the registry, src/tutorials/anchors.ts).
+  for (const [name, anchor] of Object.entries(SHOW_ME)) {
+    const found = await page.evaluate((selectors) => selectors.some((selector) => [...document.querySelectorAll(selector)].some((element) => element.getBoundingClientRect().width > 0)), anchor.target)
+    expect(found, `"Show me" finds ${name}`).toBe(true)
+  }
+
+  // "Show me" lights the control, from its button and from the link in the text.
+  await editor.lessonPress('Show me')
+  await editor.expectShownMe(page.getByRole('button', { name: 'Add shape' }))
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('lesson-spotlight')).toHaveCount(0)
+  await editor.lesson.getByRole('link', { name: 'Add shape' }).click()
+  await editor.expectShownMe(page.getByRole('button', { name: 'Add shape' }))
+
+  // A check ticks as the learner works.
+  await editor.addElement('Software System', 'Ride Platform')
+  await expect(page.getByTestId('lesson-spotlight')).toHaveCount(0)
+  await expect(editor.lessonCheck('Add the software system Ride Platform')).toContainText('Done')
+  await expect(editor.lessonCheck('Add the software system Ride Platform')).not.toContainText('Not done')
+  await expect(editor.lessonCheck('Say what Ride Platform does')).toContainText('Ride Platform has no description yet')
+
+  // Hints come one at a time.
+  const hints = editor.lesson.getByRole('list', { name: 'Hints for this step' }).getByRole('listitem')
+  await editor.lessonPress('Hint')
+  await expect(hints).toHaveCount(1)
+  await expect(hints).toContainText('Add shape is in the bar')
+  await editor.lessonPress('Another hint')
+  await expect(hints).toHaveCount(2)
+  await expect(editor.lesson.getByRole('button', { name: 'Another hint' })).toHaveCount(0)
+
+  // The gate is soft: Next asks while a check is open.
+  const next = editor.lesson.getByRole('button', { name: 'Next', exact: true })
+  await expect(next).toHaveAttribute('data-variant', 'outline')
+  await next.click()
+  await expect(editor.lesson).toContainText('1 of 2 done: continue anyway?')
+  await editor.lessonPress('Stay')
+  await expect(editor.lessonStep).toHaveText('Add the platform')
+
+  // "Do it for me" finishes the step as one change, busy until it is done; no step goes on by itself.
+  const busy = await editor.recordAttribute(editor.lesson.getByRole('button', { name: 'Do it for me' }), 'aria-busy')
+  await editor.lessonPress('Do it for me')
+  await expect(editor.lessonCheck('Say what Ride Platform does')).not.toContainText('Not done')
+  expect(await busy()).toEqual(['true', 'false'])
+  await expect(next).toHaveAttribute('data-variant', 'default')
+  await expect(editor.lessonStep).toHaveText('Add the platform')
+  // One undo takes it back, and keeps what the learner did.
+  await editor.undo()
+  await expect(editor.lessonCheck('Say what Ride Platform does')).toContainText('Ride Platform has no description yet')
+  await expect(editor.element('Ride Platform')).toBeVisible()
+  await expect(next).toHaveAttribute('data-variant', 'outline')
+
+  // The hints of the editor open beside the lesson.
+  await editor.openHints()
+  await expect(editor.lesson).toBeVisible()
+  expect(await editor.apart(editor.lesson, editor.hintsPanel)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(editor.hintsPanel).toHaveCount(0)
+
+  // The column folds to a rail, and the canvas gets its width back.
+  const wide = (await editor.canvas.boundingBox())!.width
+  await editor.lesson.getByRole('button', { name: 'Fold the lesson' }).click()
+  await expect(editor.lesson).toContainText('1/2 · 1/2')
+  await expect.poll(async () => (await editor.canvas.boundingBox())!.width).toBeGreaterThan(wide + 280)
+  await editor.lesson.getByRole('button', { name: 'Open the lesson' }).click()
+  await expect(editor.lessonStep).toHaveText('Add the platform')
+
+  // The learner's own workspace is as it was, without the lesson; "Learn" offers to resume.
+  await editor.openWorkspace(own)
+  await expect(editor.lesson).toHaveCount(0)
+  await expect(editor.element('Rider')).toHaveCount(0)
+  await editor.learn()
+  await editor.tutorials.getByRole('button', { name: `Resume ${COURSE}` }).click()
+  await expect(editor.workspace).toContainText(COURSE)
+  await expect(editor.lessonStep).toHaveText('Add the platform')
+  await expect(editor.element('Ride Platform')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J118 Quizzes say why, a reload resumes at the first step not done, and a jump to a module can be undone', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  const next = editor.lesson.getByRole('button', { name: 'Next', exact: true })
+  const feedback = editor.lesson.getByRole('list', { name: 'Feedback' })
+  await editor.lessonPress('Do it for me')
+  await expect(next).toHaveAttribute('data-variant', 'default')
+  await next.click()
+
+  // A question to choose from, at the end of its module with what to remember.
+  await expect(editor.lessonStep).toHaveText('What kind of box?')
+  await expect(editor.lessonWhere).toHaveText('Module 1 · A first box · Step 2 of 2')
+  await expect(editor.lesson.getByRole('region', { name: 'What to remember' })).toContainText('the biggest box on the Overview')
+  await editor.lesson.getByRole('radio', { name: 'It is a program that runs on its own' }).check()
+  await editor.lessonPress('Check answer')
+  await expect(feedback).toContainText('Not right')
+  await expect(feedback).toContainText('A program that runs on its own is a container')
+  await editor.lesson.getByRole('radio', { name: 'It delivers something to its users, and one team owns it' }).check()
+  await editor.lessonPress('Check answer')
+  await expect(feedback).toContainText('built and run by one team')
+  await expect(feedback).not.toContainText('Not right')
+
+  // A reload opens the course at the first step that is not done: the fix step, its faults in place.
+  await page.reload()
+  await expect(editor.lessonStep).toHaveText('Mend the line')
+  await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 1 of 4')
+  await expect(editor.relationship('uses')).toHaveCount(1)
+  await expect(editor.lessonCheck('Say what the Rider does with Ride Platform')).toContainText('"uses" tells nothing')
+  await editor.lessonPress('Do it for me')
+  await expect(next).toHaveAttribute('data-variant', 'default')
+  await next.click()
+
+  // Cards sorted into groups by dragging them; each says why it is or is not where it belongs.
+  await expect(editor.lessonStep).toHaveText('Sort the boxes')
+  const card = (name: string) => editor.lesson.getByRole('button', { name, exact: true })
+  const group = (name: string) => editor.lesson.getByRole('group', { name, exact: true })
+  await card('Ride Platform').dragTo(group('Person'))
+  await card('Rider').dragTo(group('Software system'))
+  await expect(group('Person')).toContainText('Ride Platform')
+  await editor.lessonPress('Check answer')
+  await expect(feedback.getByRole('listitem').filter({ hasText: 'Not right' })).toHaveCount(2)
+  await card('Rider').dragTo(group('Person'))
+  await card('Ride Platform').dragTo(group('Software system'))
+  await editor.lessonPress('Check answer')
+  await expect(feedback).not.toContainText('Not right')
+  await expect(feedback).toContainText('somebody who uses the platform')
+  await next.click()
+
+  // A box picked on the canvas answers, instead of opening; Escape leaves the picking.
+  await expect(editor.lessonStep).toHaveText('Find the person')
+  const picking = page.getByRole('status').filter({ hasText: 'Pick a box on the canvas' })
+  await editor.lessonPress('Pick on the canvas')
+  await expect(picking).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(picking).toHaveCount(0)
+  await editor.lessonPress('Pick on the canvas')
+  await editor.element('Ride Platform').click()
+  await expect(feedback).toContainText('Not right')
+  await expect(feedback).toContainText('Ride Platform is no person')
+  await expect(picking).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveCount(0)
+  await editor.lessonPress('Pick on the canvas')
+  await editor.element('Rider').click()
+  await expect(feedback).toContainText('Rider is a person')
+  await expect(feedback).not.toContainText('Not right')
+
+  // The outline: modules with their done marks; a jump says first what it does, and one undo takes it back.
+  await editor.lessonWhere.click()
+  const modules = editor.lesson.getByRole('list', { name: 'Modules' }).getByRole('listitem')
+  await expect(modules).toHaveCount(2)
+  await expect(modules.filter({ hasText: 'A first box' })).toContainText('Done')
+  await editor.lesson.getByRole('button', { name: 'Jump to A first box' }).click()
+  await expect(editor.lesson).toContainText('replaces the diagram')
+  await expect(editor.lesson).toContainText('One undo brings it back')
+  await editor.lessonPress('Jump')
+  await expect(editor.element('Ride Platform')).toHaveCount(0)
+  await expect(editor.lessonStep).toHaveText('Add the platform')
+  await editor.undo()
+  await expect(editor.element('Ride Platform')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

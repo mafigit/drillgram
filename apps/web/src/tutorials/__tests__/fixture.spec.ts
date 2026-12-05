@@ -17,7 +17,10 @@ describeCourse(fixtureTutorial, {
 })
 
 describe('the fixture course', () => {
-  it('has three steps: one to do, a quiz and one to fix, in two modules', () => {
-    expect(fixtureTutorial.modules.map((module) => module.steps.map((step) => step.kind))).toEqual([['do', 'quiz'], ['fix']])
+  it('has a step to do, a quiz, a step to fix and a quiz of each other kind, in two modules', () => {
+    expect(fixtureTutorial.modules.map((module) => module.steps.map((step) => (step.kind === 'quiz' ? step.quiz.type : step.kind)))).toEqual([
+      ['do', 'choose'],
+      ['fix', 'sort', 'pick', 'order'],
+    ])
   })
 })

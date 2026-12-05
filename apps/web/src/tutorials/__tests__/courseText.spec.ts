@@ -1,7 +1,8 @@
 // The text lint over every course file, and the About card's credit (docs/agents/tutorials.md).
 import { describe, expect, it } from 'vitest'
 import { SHOW_ME_ANCHORS } from '../anchors'
-import { COURSE_HOSTS, lintCourseText } from './textLint'
+import { COURSES } from '../catalogue'
+import { COURSE_HOSTS, lintCourse, lintCourseText } from './textLint'
 
 const files = import.meta.glob<string>('../**/*.md', { query: '?raw', import: 'default', eager: true })
 const anchors = new Set(SHOW_ME_ANCHORS)
@@ -32,4 +33,17 @@ describe("the C4 course's About card", () => {
     expect(about).toMatch(/\*The C4 Model\*/)
     expect(about).toMatch(/further reading/i)
   })
+})
+
+describe('course steps', () => {
+  it('finds the courses of the catalogue', () => {
+    expect(COURSES.map((course) => course.id)).toContain('fixture')
+  })
+
+  it.each(COURSES.filter((course) => course.load !== undefined).map((course) => [course.id, course] as const))(
+    '%s keeps to the text rules in its steps, quizzes and hints',
+    async (id, course) => {
+      expect(lintCourse(id, await course.load!(), { anchors })).toEqual([])
+    },
+  )
 })

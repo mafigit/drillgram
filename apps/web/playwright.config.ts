@@ -62,8 +62,8 @@ export default defineConfig<Options>({
     { name: 'chromium', testIgnore: WITHOUT_A_SERVER, use: { ...devices['Desktop Chrome'], ...PEER_TO_PEER } },
     { name: 'webkit', testIgnore: WITHOUT_A_SERVER, timeout: WEBKIT_TIMEOUT, use: { ...devices['Desktop Safari'] } },
     { name: 'tablet', testIgnore: WITHOUT_A_SERVER, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPad Pro 11'], hasTouch: true } },
-    // A narrow screen and a finger (J65): its own journey only, the others are for wider screens.
-    { name: 'phone', testMatch: /j65-phone\.spec\.ts$/, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
+    // A narrow screen and a finger (J65, and lessons on a phone, J119): their own journeys only, the others are for wider screens.
+    { name: 'phone', testMatch: /j(65-phone|119-lessons-on-a-tablet-and-a-phone)\.spec\.ts$/, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
     // The same app without a server: its own journey, and those of the others that are about
     // what a workspace keeps (the cards, the change log, clearing, several workspaces), and the
     // tour (J63): the site without a server is where most first visits are. And the two parts
@@ -71,7 +71,7 @@ export default defineConfig<Options>({
     // the meeting point of shared sessions (J19).
     {
       name: 'browser-only',
-      testMatch: [WITHOUT_A_SERVER, /j(2-first-diagram|7-agent-changes-the-diagram|4-edit-safely|31-timeline|43-clear-the-workspace|58-workspaces|63-tour|19-work-together|17-comments|64-workspace-file|66-lock|72-opens-after-an-update|90-example-catalogue|99-gathered-landscape)\.spec\.ts$/],
+      testMatch: [WITHOUT_A_SERVER, /j(2-first-diagram|7-agent-changes-the-diagram|4-edit-safely|31-timeline|43-clear-the-workspace|58-workspaces|63-tour|19-work-together|17-comments|64-workspace-file|66-lock|72-opens-after-an-update|90-example-catalogue|99-gathered-landscape|118-tutorial-engine)\.spec\.ts$/],
       use: {
         ...devices['Desktop Chrome'],
         baseURL: browserOnlyURL,

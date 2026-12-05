@@ -985,6 +985,7 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
     travel: async (position) => (await travel(position, true)) ?? false,
     otherWorkspaces: async () => (await loadWorkspaces()).filter((known) => known.id !== workspaceKey).map(({ id, name }) => ({ id, name })),
     readLandscapes,
+    ...(!guest && !readOnly && { tutorials: { lesson, workspace: workspaceKey } }),
   }, signal)
 }
 

@@ -4736,5 +4736,125 @@
     "execution": {
       "taskSupport": "forbidden"
     }
+  },
+  {
+    "name": "list_tutorials",
+    "description": "List the tutorials: courses the user takes inside the editor, one small step at a time, with checks on their diagram. For each: its id, name, what it teaches, about how many minutes, whether it can be taken yet (available), whether it was started in this browser, and whether the open workspace is its course (here).",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "start_tutorial",
+    "description": "Start a tutorial (tutorial_id from list_tutorials) in the open workspace, which must be empty: its first module is loaded into it and the lesson opens beside the canvas, at its first step. A course started from the app opens a workspace of its own, which would end this pairing; so in a workspace with boxes this is refused, and the user starts the course with Learn in the workspace menu and pairs the agent again there. Returns the same as tutorial_status.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "tutorial_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "tutorial_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "tutorial_status",
+    "description": "Read the lesson of the tutorial of the open workspace, as the user sees it beside the canvas: the module and its step (id, title, kind: read, do, fix or quiz; its text and hints in Markdown; whether it is done), every module with whether it is done, how many steps are done, and each check of a do or fix step with pass and, while it fails, why. A quiz gives its question and options and whether the user answered it right, never its answer: coach the user, do not answer for them. Opens the lesson when it was closed.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "check_tutorial_step",
+    "description": "Run the checks of the open step of the tutorial now, as the lesson ticks them: each with pass and, while it fails, why; done when all pass.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "solve_tutorial_step",
+    "description": "Do the open do or fix step of the tutorial for the user, as \"Do it for me\" in the lesson does: what is missing is added as one change, which one undo takes back, and what the user did right stays. Nothing changes on a step that is done. Refused on a read step or a quiz. Returns the step's checks after it.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "load_tutorial_checkpoint",
+    "description": "Jump to a module of the tutorial (module: its number, 0 the first, as tutorial_status lists them): the diagram as that module starts takes the place of the workspace's content, as one change that undo takes back, and the lesson opens at its first step; that module's steps and the ones after are to be done again. Returns the same as tutorial_status.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "module": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "module"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
   }
 ]

@@ -3,7 +3,7 @@ import type { ComputedRef } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 import type { Router } from 'vue-router'
 import { actionsSince, checkpointEvent, firstUndone, gradeQuiz, markStep, runChecks, seedEvent, solveEvent, stepDone } from '@drillgram/model'
-import type { CheckStatus, Nav, QuizAnswer, QuizResult, StepMark, StepPlace, Tutorial, TutorialKeyEntry } from '@drillgram/model'
+import type { CheckStatus, Nav, QuizAnswer, QuizResult, Step, StepMark, StepPlace, Tutorial, TutorialKeyEntry, WorkspaceEvent } from '@drillgram/model'
 import { agentActive } from '../lib/agentSharing'
 import { failureText } from '../lib/api'
 import { bookmarkInWorkspace, bookmarkOf, keepBookmark, newBookmark } from '../tutorials/bookmark'
@@ -60,6 +60,12 @@ async function resumeCourse(entry: CourseEntry, router: Router, here: string): P
   if (kept.workspace !== here) await router.push(`/w/${kept.workspace}`)
   return kept.workspace === here
 }
+
+/**
+ * How a change of the lesson is made: its own buttons dispatch it at once; an agent's tool
+ * (Tutorial 3/11) hands over its own, which waits until the change is saved.
+ */
+export type LessonDispatch = (event: WorkspaceEvent) => unknown
 
 export interface LessonInputs {
   store: WorkspaceStore
@@ -188,19 +194,26 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go }: Les
     else open({ module: place.value.module - 1, index: course.modules[place.value.module - 1]!.steps.length - 1 })
   }
 
-  /** "Do it for me": busy until it is done, one change, which one undo takes back. */
-  async function solve() {
+  /**
+   * "Do it for me": busy until it is done, one change, which one undo takes back. Whether it
+   * changed something. An agent's call (`by`) does not wait for a frame: its tab may be in the
+   * background, where none comes.
+   */
+  async function solve(by?: LessonDispatch): Promise<boolean> {
     const now = step.value
-    if (!now || solving.value) return
+    if (!now || solving.value) return false
     solving.value = true
     try {
-      // The press is seen before the work.
-      await nextTick()
-      await new Promise((done) => requestAnimationFrame(() => done(undefined)))
+      if (!by) {
+        // The press is seen before the work.
+        await nextTick()
+        await new Promise((done) => requestAnimationFrame(() => done(undefined)))
+      }
       const event = solveEvent(now, store.workspace.value)
-      if (event) store.dispatch(event)
+      if (event) await (by ?? store.dispatch)(event)
       if ((now.kind === 'do' || now.kind === 'fix') && now.nav) await go(now.nav(store.workspace.value))
       check()
+      return event !== undefined
     } finally {
       solving.value = false
     }
@@ -230,24 +243,57 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go }: Les
   }
 
   /** "Jump to module": asked first, then the module's stored start in place of the diagram, one change. */
-  function jump(to: number) {
+  async function jump(to: number, by?: LessonDispatch): Promise<boolean> {
     const course = tutorial.value
     const event = course && checkpointEvent(course, to)
     jumpTo.value = undefined
-    if (!event) return
-    store.dispatch(event)
+    if (!event) return false
+    await (by ?? store.dispatch)(event)
     // The module's steps are to be done again.
     const again = new Set(course.modules.slice(to).flatMap((one) => one.steps.map((s) => s.id)))
     keep({ finished: (bookmark.value?.finished ?? []).filter((id) => !again.has(id)), seeded: (bookmark.value?.seeded ?? []).filter((id) => !again.has(id)) })
     open({ module: to, index: 0 })
+    return true
+  }
+
+  /**
+   * An agent starts a course here (Tutorial 3/11), in this workspace: going to a new one would
+   * end its pairing. The course's first checkpoint is one change, and the lesson opens at its
+   * first step not done.
+   */
+  async function startHere(course: CourseEntry, by: LessonDispatch): Promise<void> {
+    if (!course.load) throw new Error(`"${course.name}" is not ready yet.`)
+    const loaded = await course.load()
+    const event = checkpointEvent(loaded, 0)
+    if (!event) throw new Error(`"${course.name}" has no start.`)
+    await by(event)
+    bookmark.value = newBookmark(course.id, workspace)
+    keepBookmark(bookmark.value)
+    tutorial.value = loaded
+    resume()
+  }
+
+  /** The course of this workspace, its lesson open and loaded, for an agent's tool; none in a workspace of no course. */
+  async function ready(): Promise<Tutorial | undefined> {
+    bookmark.value ??= bookmarkInWorkspace(workspace)
+    if (!bookmark.value) return undefined
+    if (!bookmark.value.open) {
+      keep({ open: true })
+      if (tutorial.value) resume()
+    }
+    await load()
+    return tutorial.value
   }
 
   /** Whether every step of a module is done, for the outline's marks. */
   function moduleDone(at: number): boolean {
-    const course = tutorial.value
-    if (!course || !bookmark.value) return false
+    return tutorial.value?.modules[at]?.steps.every(done) ?? false
+  }
+
+  /** Whether a step is done, as the outline and an agent (tutorial_status) see it. */
+  function done(one: Step): boolean {
     const progress = bookmark.value
-    return course.modules[at]!.steps.every((one) => stepDone(one, { ...context(), progress }))
+    return progress !== undefined && stepDone(one, { ...context(), progress })
   }
 
   function showMe(name?: string) {
@@ -300,11 +346,16 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go }: Les
     pick,
     jump,
     moduleDone,
+    done,
     showMe,
     fold,
     close,
     pairedAgain,
     open,
+    /** Runs the open step's checks now, not after the lesson's wait: for an agent's call. */
+    checkNow: check,
+    startHere,
+    ready,
     start: (course: CourseEntry) => startCourse(course, router),
     /** Resumes a course; opens its lesson here when this is its workspace. */
     async resume(course: CourseEntry) {

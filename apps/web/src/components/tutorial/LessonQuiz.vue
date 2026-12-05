@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, MousePointerClickIcon, XIcon } from '@lucide/vue'
 import type { Quiz, QuizAnswer, QuizResult } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
+import { outOfOrder } from '../../tutorials/shuffle'
 
 // A lesson's quiz (Tutorial 2/11): choose, sort cards into groups (dragged, or a tap on the card
 // and one on its group), put things in order, or pick boxes on the canvas (the editor's pick
@@ -82,14 +83,8 @@ function grab(id: string, event: PointerEvent) {
 }
 const dragStyle = (id: string) => (dragging.value?.id === id ? { transform: `translate(${dragging.value.dx}px, ${dragging.value.dy}px)` } : undefined)
 
-// Order: shown out of order, the same way each time (the right order is the one the quiz gives).
-function shuffled(ids: string[]): string[] {
-  const weight = (id: string) => [...id].reduce((sum, letter, at) => (sum * 31 + letter.charCodeAt(0) * (at + 7)) % 9973, 17)
-  const mixed = [...ids].sort((a, b) => weight(a) - weight(b))
-  return mixed.every((id, at) => id === ids[at]) ? [...mixed.slice(1), mixed[0]!] : mixed
-}
 const items = computed(() => (props.quiz.type === 'order' ? props.quiz.items : []))
-const order = ref<string[]>(props.kept?.type === 'order' ? [...props.kept.order] : shuffled(items.value.map((item) => item.id)))
+const order = ref<string[]>(props.kept?.type === 'order' ? [...props.kept.order] : outOfOrder(items.value.map((item) => item.id)))
 const itemText = (id: string) => items.value.find((item) => item.id === id)?.text ?? id
 function move(id: string, by: -1 | 1) {
   const at = order.value.indexOf(id)
@@ -107,7 +102,7 @@ watch(
     chosen.value = props.kept?.type === 'choose' ? [...props.kept.chosen] : []
     placed.value = props.kept?.type === 'sort' ? { ...props.kept.groups } : {}
     held.value = undefined
-    order.value = props.kept?.type === 'order' ? [...props.kept.order] : shuffled(items.value.map((item) => item.id))
+    order.value = props.kept?.type === 'order' ? [...props.kept.order] : outOfOrder(items.value.map((item) => item.id))
   },
 )
 

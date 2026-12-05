@@ -75,6 +75,8 @@ import { keyList } from '../export/key'
 import type { DiagramKey } from '../export/key'
 import type { AgentTool } from './agentProtocol'
 import { parseDiagramText } from './pastedKind'
+import { runTutorialTool } from './agentTutorials'
+import type { TutorialTab } from './agentTutorials'
 
 /** The name an agent's comments go out under (J17). */
 const AGENT = 'Agent'
@@ -104,6 +106,8 @@ export interface AgentEditor {
   otherWorkspaces: () => Promise<{ id: string; name: string }[]>
   /** What those workspaces say now (J99, lib/landscapes.ts). */
   readLandscapes: (chosen: { workspace: string; name: string }[]) => Promise<{ sources: GatheredSource[]; unread: string[] }>
+  /** The lesson of a tutorial beside the canvas and the open workspace's id (Tutorial 3/11): what the tutorial tools work on. */
+  tutorials?: Pick<TutorialTab, 'lesson' | 'workspace'>
 }
 
 export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal: AbortSignal): Promise<Record<string, unknown>> {
@@ -1250,6 +1254,16 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         const parent = editor.workspace().model.objects.find((object) => object.id === id)?.parent
         return { id, ...(parent !== undefined && { parent }) }
       })
+    }
+    case 'list_tutorials':
+    case 'start_tutorial':
+    case 'tutorial_status':
+    case 'check_tutorial_step':
+    case 'solve_tutorial_step':
+    case 'load_tutorial_checkpoint': {
+      // The tutorials (Tutorial 3/11): on the lesson beside the canvas, which the agent shares with the user.
+      if (!editor.tutorials) throw new Error('This tab has no tutorials: open the workspace in the editor, not as a guest or read-only.')
+      return runTutorialTool(tool, { ...editor.tutorials, ws: editor.workspace, commit: (event) => commit(event) })
     }
     default:
       throw new Error('This tab does not support that tool. Reload Drillgram and start sharing again.')

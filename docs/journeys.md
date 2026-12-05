@@ -3836,6 +3836,10 @@ Played on the fixture course "Try the tutorials" (`apps/web/src/tutorials/fixtur
    groups, press "Check answer", drag them into the right ones and press it again.
 9. Press "Next", then "Pick on the canvas", Escape; pick "Ride Platform", then "Rider".
 10. Press the lesson's header; jump to "A first box", then Undo.
+11. A third test: start the course, press "Do it for me". Jump to "Who uses it"; press "Next"
+    ("Continue anyway") to its last step, then "Next". Press "Do it for me" and reload. Open the
+    course's workspace, press "Learn" and "Resume Try the tutorials". Jump to "A first box", then
+    to "A diagram of your own".
 
 Expected: "Learn" opens "Tutorials": each course with how long it takes, Start or Resume, and its
 About card, which credits Simon Brown and links c4model.com. A course opens at once in a new
@@ -3863,7 +3867,13 @@ group. "Pick on the canvas" says so over the canvas; a press on a box answers in
 selecting or opening it, and ends the picking; Escape ends it too. The header opens the outline:
 the modules, each with a done mark, and "Jump to …", which says first that it replaces the
 diagram and that one undo brings it back; jumped, the diagram is the module's start and the
-lesson its first step. No console errors.
+lesson its first step. The module "A diagram of your own" is done in a workspace of its own
+(`fresh`): "Next" from the module before, or a jump to it (which says first that it opens a new,
+empty workspace and that this one keeps its diagram), makes a new workspace "My diagram" with the
+module's start, where the tour does not start, and the lesson moves there ("Module 3 · A diagram
+of your own · Step 1 of 1"); Back is off on its first step, and a reload opens it there again.
+The course's workspace keeps its diagram and has no lesson any more; "Resume" opens the new one.
+A jump to an earlier module loads that module in the new workspace. No console errors.
 
 ## J119 Lessons on a tablet and a phone
 

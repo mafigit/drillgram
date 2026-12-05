@@ -61,7 +61,9 @@ written.
 - A check of the key reads the key of the open view; the integrity test hands it the one the workspace says (`tutorialKey`, `keyOf`). A check of a setting of the browser reads `nav`: the colour-vision preview is `nav.preview` (module 13), which "Do it for me" can set.
 
 A solution that adds parts to a box ends with `clearOfFrames`: the cards a view put around the
-frame of a box stay where they were when its parts grow the frame over them. Every checkpoint is
+frame of a box stay where they were when its parts grow the frame over them. The frame they keep
+clear of is the one the editor draws (`labelledFrame`): around the parts and around the labels of
+the lines between them, which the layout engine puts beside their line. Every checkpoint is
 drawn with no card on another: `layoutProblems` (`__tests__/arranged.ts`) says where one is, view
 by view, and the course's tests call it. Look at the views of a new checkpoint as pictures too
 before handing it over.

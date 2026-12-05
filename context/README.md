@@ -912,6 +912,20 @@ Project started 2026-11-03.
   with why it fails; of a quiz the question and options, never the answer), `check_tutorial_step`,
   `solve_tutorial_step` ("Do it for me", one change) and `load_tutorial_checkpoint` (the jump).
   What it does ticks in the lesson, and the bookmark is one. Answering a quiz is no tool.
+  "Next" into a new module closes the panel open beside the canvas (`closePanel` of
+  `useLesson`, the editor's `closeCorner`): a module begins with none, as the course is played
+  (`walkCourse`), so the decisions a step of the module before opened do not stay open.
+- The C4 course (J120, 2026-12-05; Tutorial 6/11 to 11/11): "Learn" offers it, loaded only when
+  it starts (`tutorials/c4/`, `c4Tutorial`). 17 modules, 0 to 16 (the panel counts from 1),
+  about 120 steps and three hours, on Bike Share, a made-up city bike-sharing company with
+  no name, and its Ride Platform: why diagrams confuse, the vocabulary, system context, boxes
+  and arrows, containers, the one-process test, components, code, a flow, deployment, the
+  landscape, teams and queues, notation, working at scale, a review of "Scooter Share", and
+  the learner's own system in a workspace of its own ("My system"). Modules 0 to 4 turn a
+  plain sketch into C4 without drawing it again (Change kind, Move into). Every module ends at
+  a stored checkpoint (`checkpoints.json`, written by the integrity test), so a jump and "Do it
+  for me" agree. The About card credits Simon Brown and links c4model.com (CC BY 4.0); the text
+  is ours, checked with `bin/overlap-check` against reference texts kept off the repository.
 - Working together (J19, 2026-11-26; with a server too since 2026-12-01): "Share" in the File menu
   shares the open workspace under a link (`/s/<room>`). Whoever opens it says their name and
   is then in the workspace with the one who shares: each sees the others' changes as they are

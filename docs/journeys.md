@@ -3927,7 +3927,8 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
 Expected: "Learn" offers the course, "About 3 hours, over several sittings", with Start, no
 longer "Being written"; its content loads only when it starts. It opens at "Module 1 · How this
 course works · Step 1 of 5"; the outline lists 17 modules. A jump to "System context" puts its
-start in place of the diagram ("Module 4 · System context · Step 1 of 7"). Each check of a step
+start in place of the diagram, shown whole as when the course opens ("Module 4 · System context ·
+Step 1 of 7"). Each check of a step
 ticks as the learner does by hand what it asks, matched by role and loosely, never letter for
 letter: the System Context view made and open; both people right in the quiz, each with why;
 every person described and the three with a line to Ride Platform that says what they do; the

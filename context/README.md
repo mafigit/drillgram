@@ -44,7 +44,8 @@ Project started 2026-11-03.
   any number of added ones with a name ("Deployment", a flow), on tabs beside the diagram's
   title. Each view has its own cards, places and sizes; an added view starts with the cards of
   the view it is made from or empty, gets nothing by itself afterwards, and is renamed and
-  deleted in its tab. Opening a box from an added view opens the box's view of the same name
+  deleted in its tab (at once, with a note that undo brings it back: no question). The
+  breadcrumb's last level stays in ink whichever of its views is open (J51). Opening a box from an added view opens the box's view of the same name
   when it has one (J74), so a layer is followed down; else, and from a first view, its first view.
   Delete takes a card off an added view only (`removeCards`, the event
   `cardsRemoved`): the object is deleted on the first view of its box, or with its last card on
@@ -699,7 +700,8 @@ Project started 2026-11-03.
   a technology (containers, components) and an external mark; relationships a label and a
   technology; the title of a diagram is the name of the box it is inside. Open gaps are listed in
   `docs/agents/c4.md`.
-- Example (J21): an empty workspace offers "Load an example", a made-up bookshop with 22 people
+- Example (J21): an empty workspace offers "Add your first box" (the main action: "Add shape"
+  with its search), then "Open the bookshop example", a made-up bookshop with 22 people
   and software systems, 10 containers, 4 components, an infrastructure node and 38 relationships
   (`packages/model/src/diagram/examples.ts`, built with the model's own editing functions). Inside
   "Shop API" a flow, "Checkout" (J13: five steps, one a reply); on the Overview a view
@@ -709,8 +711,7 @@ Project started 2026-11-03.
   `exampleLoaded` says which one it loaded, and one without, as logged before, replays the
   first. The changes after it name views and connections by the ids the example gave out
   (`view-1`, `c38`), so an edition only adds, at the end, and an old log keeps its own.
-- Catalogue of examples (J90): "Browse examples" on an empty workspace, and "Examples" in the
-  Import menu at any time, open `ExampleCatalogue.vue`: the examples of
+- Catalogue of examples (J90): "Examples" in the Import menu, at any time, opens `ExampleCatalogue.vue`: the examples of
   `packages/model/src/diagram/catalogue.ts` (`EXAMPLES`) by group, C4 (the bookshop), AWS
   (three-tier web app, serverless API, data lake) and Google Cloud (Cloud Run, GKE, analytics
   pipeline). The cloud ones (`cloudExamples.ts`) are boxes with the shape Icon and the cloud's
@@ -1013,10 +1014,11 @@ Project started 2026-11-03.
   ids of their own; nothing stays when the server does not take all). With and without a
   server alike, through the same API, so a workspace also goes from the one to the other.
 - On a phone (J65, 2026-11-26; project `phone` in Playwright): the top bar takes two rows
-  ("Connect agent" in the first, beside the theme: `AppHeader.vue`'s slot `status`); below a
+  ("Connect agent" in the first, beside "More": `AppHeader.vue`'s slot `status`); below a
   wide screen (a tablet) the name "Drillgram" gives its room to the breadcrumb, and the page's
   buttons stand close together as one group, so every way back in the breadcrumb stays free to
-  press (J3); the zoom buttons and the key stand above the canvas toolbar and the key folds away; the view
+  press (J3); the zoom buttons and the key stand above the canvas toolbar and the key folds away
+  (below 1024 px it starts folded, `drillgram.key` keeps how it was left; J8); the view
   fits itself when it opens with no card in sight and centres a new card that a fit cannot
   show; "Fit to screen" goes no further out than 0.36, where a card's name is 12 px of the screen,
   with the people in the middle at the top (else the diagram's middle) and says the rest is a
@@ -1045,8 +1047,10 @@ Project started 2026-11-03.
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
   export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`). It records architecture decisions (J101: `list_decisions`, `read_decision`, `add_decision`, `edit_decision`, `link_decision`, `unlink_decision`, `supersede_decision`, `delete_decision`; `read_diagram` and `read_workspace` give a box's `decisions`). It gathers a landscape from other workspaces and updates it (J99: `gather_workspaces`, `update_from_sources`; `read_workspace` lists the sources), imports Docker Compose (`import_diagram` with `compose`) and compares a box with a Compose file (J100: `compare_with_compose`). It tags boxes (J12: `tag_box`, `untag_box`, `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`; `read_workspace` gives `tag_groups`) and leaves cards off a view (J94: `leave_off_view`, `show_on_view_again`; `read_diagram` gives `left_off`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the workspace's change log. See [operations](operations.md#connect-an-mcp-client).
-  While a client is connected the window glows at its edge, stronger while a tool call runs
-  (`AgentPresence.vue` in `App.vue`), and the router asks before the workspace is left, which
+  While a client is connected a neutral chip over the canvas says "Agent connected" ("· working"
+  while a tool call runs; `AgentPresence.vue` in `App.vue`); what a tool call changed is ringed
+  a moment (`lib/agentTouched.ts`) and logged with `by: 'agent'` ("Agent: …" in the history,
+  `changeEntry` in the model). The router asks before the workspace is left, which
   ends the connection (`lib/agentSharing.ts`: a guard for every way out but a deleted
   workspace).
 - Comments (J17, 2026-11-27): "Comment" in the toolbar (or C), then a click on the canvas or
@@ -1081,7 +1085,12 @@ Project started 2026-11-03.
   "Export as Markdown" in the panel saves `decisions.md` (`decisionsMarkdown`): one document, no
   zip, so no new dependency. Locked and in the viewer it only reads. Not yet: a decision's
   connections cannot be opened from it, a badge on a connection.
-- Lock (J66, 2026-11-26): "Lock" in the top bar makes the editor look-only for that workspace,
+- The top bar (J129, 2026-12-05): "More" holds the lock, the six themes and, without a server,
+  "About this site" (`AppHeader.vue`, the page's entries in its slot `more`); "Arrange" says its
+  name from 1280 px, the workspace's name stays (shortened) at any width, and "Decisions" stands
+  beside History and Comments, in "More" below 1024 px. N or / opens "Add shape" (J41); the
+  empty workspace's main action is "Add your first box" (J21).
+- Lock (J66, 2026-11-26): "Lock" in the top bar's "More" makes the editor look-only for that workspace,
   kept in the browser (`drillgram.locked.<workspace or room>`, `useLock`). The controls that
   change anything are disabled or gone, and the editor's own `dispatch` does nothing while
   locked; agents write to the store directly and are not held back.

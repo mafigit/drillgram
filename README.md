@@ -71,7 +71,7 @@ docker compose up --build
 ```
 
 Then open `http://localhost:8080`, sign in as `admin@example.org` with the password
-`drillgram-dev`, and choose "Load an example". The first build takes a few minutes. The
+`drillgram-dev`, and choose "Open the bookshop example". The first build takes a few minutes. The
 database keeps its data between runs; [compose.yaml](compose.yaml) says how to set your own
 passwords and address.
 

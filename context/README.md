@@ -674,9 +674,10 @@ Project started 2026-11-03.
   button and, on a tablet, the count of hints stand in a bar of their own above the zoom
   (`CanvasControls.vue`): in one bar with the zoom the toolbar of the canvas, which grows while a
   card is selected, ran over them (J98 checks it on a desktop and a tablet, J65 on a phone).
-- Red at the frame (J40): a connector that runs only to the frame of the opened box (the box is
-  connected, none of its parts yet) is red, line and label, on the canvas, in the key ("Not yet
-  to a part") and in the SVG and PNG export.
+- At the frame (J40): a connector that runs only to the frame of the opened box (the box is
+  connected, none of its parts yet) is dashed ink with an open arrowhead, not red (red is for
+  errors), on the canvas, in the key ("Relationship of the box, not yet of a part") and in the SVG
+  and PNG export.
 - Look: Tailwind CSS with shadcn-vue components, six themes (Light, Dark, Solarized Light and Dark, Catppuccin Latte and Mocha), a floating toolbar, cards
   with one colour per C4 kind, the font shipped with the app.
 - Canvas on Vue Flow (J9): pan, zoom, fit to screen, drag a card to move it (saved). A fit
@@ -790,8 +791,10 @@ Project started 2026-11-03.
 - Edit what is there (J37): "Edit" on a selected card opens its form (name, description,
   technology, external) as one change; a double-click on a connector opens its label to change
   it or to delete the connector. Tab reaches a connector of the diagram (a `button` named by its
-  ends and label; Vue Flow's `tabIndex` does not work on SVG, so `tabindex` is set too): Enter
-  opens its form, Delete deletes it.
+  ends and label; Vue Flow's `tabIndex` does not work on SVG, so `tabindex` is set too) after the
+  cards: Vue Flow draws the lines first, so a line is `tabindex="-1"`, a stop after the cards
+  hands Tab on to them and Tab goes from line to line (`canvas/lineFocus.ts`). Enter opens its
+  form, Delete deletes it.
 - The File menu (`FileMenu.vue`) holds Import, Export, Share and Clear; each part keeps its
   dialogs (`ImportMenu`, `ExportMenu`, `ShareMenu`, `ClearWorkspace`) and gives the menu its
   entries (`MenuEntry`), as a menu's entries are gone once it closes.
@@ -1008,7 +1011,9 @@ Project started 2026-11-03.
   buttons stand close together as one group, so every way back in the breadcrumb stays free to
   press (J3); the zoom buttons and the key stand above the canvas toolbar and the key folds away; the view
   fits itself when it opens with no card in sight and centres a new card that a fit cannot
-  show; the label form of a connection keeps its size and stays on the screen at any zoom;
+  show; "Fit to screen" goes no further out than 0.36, where a card's name is 12 px of the screen,
+  with the people in the middle at the top (else the diagram's middle) and says the rest is a
+  drag away; the label form of a connection keeps its size and stays on the screen at any zoom;
   "Select several" (touch screens only) holds the multi-select key down. Zoomed far out the bar
   over a selected card ("Selected card") has "More actions" too, the card's own list
   (`canvas/cardMenu.ts`, `CardMenu.vue`); under a finger the bar's buttons and the menu's entries
@@ -1082,7 +1087,7 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102 and J104 to J116 are real tests. J6,
+- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102, J104 to J117, J125 and J126 are real tests. J6,
   J8, J10, J14 and J16 are still `test.fixme`; J103 is unused (no catalogue entry, no test).
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace
@@ -1095,7 +1100,11 @@ Project started 2026-11-03.
   The cards move there in one change (`viewArranged`, one undo step); the arrangement keeps
   its top-left corner where the cards' was. A card with many connections may come back taller
   (from five on one side also wider): only that card grows, and the view stores its size
-  (`View.sizes`). If no seed keeps the cards apart, nothing moves and the editor says so. The
+  (`View.sizes`). If no seed keeps the cards apart, nothing moves and the editor says so. C4's
+  people are laid out apart and put in a row above the rest, each over what it uses
+  (`canvas/peopleOnTop.ts`, J126). Shift+A arranges too; A alone does not (WCAG 2.1.4). Undo,
+  redo and Arrange say what they changed in a note under Undo and Redo, in the history's
+  sentence (`role="status"`, 5 s; Arrange's with its own "Undo", J125). The
   With two or more cards selected (Ctrl, Cmd or Shift with a click, or a frame drawn with Shift
   held; J33) only those are arranged, by the connections among them; they move aside as one
   group when a card that stays is in the way (`canvas/blockPlace.ts`). The

@@ -1,14 +1,16 @@
-import { ROOT_VIEW_ID, boxesAround, findObject, labelled, openView, solution as plain, stateCheck } from '@drillgram/model'
+import { ROOT_VIEW_ID, boxesAround, findObject, findObjects, labelled, openView, solution as plain, stateCheck } from '@drillgram/model'
 import type { ConnectionMatch, Module, ObjectMatch, Plan, Solution, Verdict, Workspace } from '@drillgram/model'
 import { boxId, clearOfFrames, ensureBox, ensureLine, frame, inside } from '../bikeShare'
 import type { BoxKey, LineKey } from '../bikeShare'
 import markdown from './m11.md?raw'
 import { stepTexts } from '../lesson'
 
-// Module 11 of the C4 course, the landscape (Tutorial 9/11): Bike Share's people and systems on the
-// Overview, also those that never touch Ride Platform, a frame for each organisation, a
-// double-click into Ride Platform, and what retiring a system breaks, worked out
-// from the model. Its answer is `landscape` of parts.ts, split into steps; its text is in m11.md.
+// Module 11 of the C4 course, the landscape (Tutorial 9/11), told from Bike Share's yearly round of
+// contracts: first Ride Platform opened from the Overview, then the people and systems of Bike
+// Share on it, also those that never touch Ride Platform (a Tax Adviser of an outside firm among
+// them), what the end of Finance's contract touches, worked out from the model, and a frame for
+// each organisation last. Its answer is `landscape` of parts.ts, split into steps; its text is in
+// m11.md.
 
 const t = stepTexts(markdown)
 
@@ -32,7 +34,8 @@ const namesOf = (key: BoxKey) => OTHER_SYSTEMS.find((one) => one.key === key)!.n
 const PLATFORM = system(['Ride Platform', 'Rides'])
 const AGENT = person(['Support Agent', 'Agent'])
 const TECHNICIAN = person(['Fleet Technician', 'Technician'])
-const CLERK = person(['Finance Clerk', 'Clerk', 'Accountant'])
+const ADVISER = person(['Tax Adviser', 'Tax Advisor', 'Adviser', 'Advisor', 'Tax Accountant'])
+const VENDORS = [system(['Payment Provider', 'Payments']), system(['Map Service', 'Maps']), system(['Push & SMS Service', 'Push and SMS Service', 'Push & SMS', 'SMS Service'])]
 
 /** Both lines of a bullet of the step say what they are for. */
 function bothLabelled(id: string, says: string, a: ConnectionMatch, b: ConnectionMatch): ReturnType<typeof stateCheck> {
@@ -61,16 +64,16 @@ export function losingALine(ws: Workspace, gone: string): string[] {
 const overview = (ws: Workspace) => openView(ws, ROOT_VIEW_ID).views.find((v) => v.id === ROOT_VIEW_ID)!
 
 const systems = step((plan) => {
-  for (const key of ['financeClerk', 'finance', 'supportDesk', 'fleetManagement', 'bikeTelemetry'] as const) ensureBox(plan, key)
+  for (const key of ['taxAdviser', 'finance', 'supportDesk', 'fleetManagement', 'bikeTelemetry'] as const) ensureBox(plan, key)
 })
 
-const LANDSCAPE_LINES: readonly LineKey[] = ['agentAnswers', 'deskLooksUp', 'technicianFleet', 'fleetReadsTelemetry', 'platformBooks', 'clerkBooks', 'deskCallsApi', 'apiSendsTakings']
+const LANDSCAPE_LINES: readonly LineKey[] = ['agentAnswers', 'deskLooksUp', 'technicianFleet', 'fleetReadsTelemetry', 'platformBooks', 'adviserFiles', 'deskCallsApi', 'apiSendsTakings']
 const lines = step((plan) => LANDSCAPE_LINES.forEach((key) => ensureLine(plan, key)))
 
 const frames = step((plan) => {
-  frame(plan, ROOT_VIEW_ID, ['fleetTechnician', 'supportAgent', 'financeClerk', 'fleetManagement', 'ridePlatform', 'finance', 'bikeTelemetry', 'supportDesk'], 'Bike Share', 'Organisation')
+  frame(plan, ROOT_VIEW_ID, ['fleetTechnician', 'supportAgent', 'fleetManagement', 'ridePlatform', 'finance', 'bikeTelemetry', 'supportDesk'], 'Bike Share', 'Organisation')
   frame(plan, ROOT_VIEW_ID, ['journeyPlanner'], 'City', 'Organisation')
-  frame(plan, ROOT_VIEW_ID, ['paymentProvider', 'mapService', 'pushSms'], 'Vendors', 'Organisations')
+  frame(plan, ROOT_VIEW_ID, ['paymentProvider', 'mapService', 'pushSms', 'taxAdviser'], 'Vendors', 'Organisations')
 })
 
 /** Why the Overview is not yet in organisation frames; nothing when it is. */
@@ -83,11 +86,41 @@ function unframed(ws: Workspace): Verdict {
   return loose ? `${loose.name} stands in no organisation's frame` : undefined
 }
 
+/** Why the Tax Adviser is not yet with the vendors, external; nothing when they are. */
+function adviserWithVendors(ws: Workspace): Verdict {
+  const adviser = findObject(ws, ADVISER)
+  if (!adviser) return 'There is no Tax Adviser on the Overview'
+  const own = (overview(ws).groups ?? []).find((g) => g.members.includes(adviser.id))
+  const vendors = VENDORS.map((match) => findObject(ws, match)?.id).filter((id) => id !== undefined)
+  if (!own || !vendors.some((id) => own.members.includes(id))) return `${adviser.name} works for a supplier: put them in the frame of the vendors`
+  return adviser.external === true ? undefined : `${adviser.name} is not Bike Share's staff: mark them external`
+}
+
+/** Finance on the Overview, whose contract the quiz lets run out. */
+const finance = (ws: Workspace) => findObject(ws, system(namesOf('finance')))
+
 export default {
   id: 'the-landscape',
   title: 'The landscape',
   steps: [
-    { kind: 'read', id: 'landscape-question', title: 'All of Bike Share', text: t('landscape-question') },
+    { kind: 'read', id: 'landscape-question', title: 'What a contract touches', text: t('landscape-question') },
+    {
+      kind: 'do',
+      id: 'landscape-open',
+      title: 'Open a system',
+      text: t('landscape-open'),
+      touch: 'See first that the Overview works as a map you can enter. Tap Ride Platform on the Overview, then *Open* in its menu: the containers you drew earlier in the course are behind it.\n\n[The breadcrumb](#show:breadcrumb) brings you back up.',
+      showMe: ['open'],
+      hints: ['Click Ride Platform once to select it, then the magnifier at the top left of its card. With the card selected, Enter does the same.'],
+      checks: [
+        stateCheck('landscape-opened', 'Open Ride Platform from the Overview', (ws, nav) => {
+          const platform = boxId(ws, 'ridePlatform')
+          return platform !== undefined && nav.view === inside(platform) ? undefined : 'Ride Platform is not open yet'
+        }),
+      ],
+      solve: plain(() => {}),
+      nav: (ws) => ({ view: inside(boxId(ws, 'ridePlatform') ?? ''), trail: [ROOT_VIEW_ID, inside(boxId(ws, 'ridePlatform') ?? '')] }),
+    },
     {
       kind: 'do',
       id: 'landscape-systems',
@@ -96,20 +129,21 @@ export default {
       showMe: ['add-shape'],
       hints: [
         'Add each one on the Overview as a Software System, and write what it does in its form.',
-        'The Finance Clerk is a Person: somebody, not software.',
+        'The Tax Adviser is a Person: somebody, not software, whatever firm they work for.',
       ],
       checks: [
         stateCheck('landscape-systems', "Add Bike Share's other systems to the Overview, each saying what it does", (ws) => {
           for (const { names } of OTHER_SYSTEMS) {
-            const found = findObject(ws, system(names))
-            if (!found) return `There is no software system "${names[0]}" on the Overview yet`
-            if ((found.description ?? '').trim() === '') return `${found.name} does not say what it does yet`
+            const found = findObjects(ws, system(names))
+            if (found.length === 0) return `There is no software system "${names[0]}" on the Overview yet`
+            const bare = found.find((o) => (o.description ?? '').trim() === '')
+            if (bare) return `${bare.name} does not say what it does yet`
           }
           return undefined
         }),
-        stateCheck('landscape-clerk', 'Add the Finance Clerk', (ws) => {
-          const found = findObject(ws, CLERK)
-          if (!found) return 'There is no person "Finance Clerk" yet'
+        stateCheck('landscape-adviser', 'Add the Tax Adviser', (ws) => {
+          const found = findObject(ws, ADVISER)
+          if (!found) return 'There is no person "Tax Adviser" yet'
           return (found.description ?? '').trim() === '' ? `${found.name} does not say who they are yet` : undefined
         }),
       ],
@@ -125,10 +159,32 @@ export default {
       checks: [
         bothLabelled('landscape-support', 'The Support Agent, the Support Desk and Ride Platform', { from: AGENT, to: system(namesOf('supportDesk')) }, { from: system(namesOf('supportDesk')), to: PLATFORM }),
         bothLabelled('landscape-fleet', 'The Fleet Technician, Fleet Management and Bike Telemetry', { from: TECHNICIAN, to: system(namesOf('fleetManagement')) }, { from: system(namesOf('fleetManagement')), to: system(namesOf('bikeTelemetry')) }),
-        bothLabelled('landscape-finance', 'Ride Platform, Finance and the Finance Clerk', { from: PLATFORM, to: system(namesOf('finance')) }, { from: CLERK, to: system(namesOf('finance')) }),
+        bothLabelled('landscape-finance', 'Ride Platform, Finance and the Tax Adviser', { from: PLATFORM, to: system(namesOf('finance')) }, { from: ADVISER, to: system(namesOf('finance')) }),
       ],
       solve: lines,
       nav: () => ({ view: ROOT_VIEW_ID }),
+    },
+    {
+      kind: 'quiz',
+      id: 'landscape-impact',
+      title: "Finance's contract ends",
+      text: t('landscape-impact'),
+      quiz: {
+        type: 'pick',
+        question: "Bike Share lets Finance's contract run out and moves to another package. Pick every box on the Overview that loses a line.",
+        right: (ws) => {
+          const gone = finance(ws)
+          return gone ? losingALine(ws, gone.id) : []
+        },
+        why: (ws, id) => {
+          const gone = finance(ws)
+          const name = ws.model.objects.find((o) => o.id === id)?.name ?? 'This box'
+          if (gone?.id === id) return 'That is Finance itself: it is replaced, it does not lose a line.'
+          return gone && losingALine(ws, gone.id).includes(id)
+            ? `${name} has a line to or from Finance, or one of its parts does: the new package must take it over.`
+            : `${name} has no line to Finance: the change of package passes it by.`
+        },
+      },
     },
     {
       kind: 'do',
@@ -136,8 +192,8 @@ export default {
       title: 'A frame for each organisation',
       text: t('landscape-frames'),
       hints: [
-        'Select the cards of one organisation (Ctrl or Cmd and click, or Shift and drag), then put them in a frame from the bar.',
-        'The Rider is nobody\'s staff: mark the Rider external in the form, and leave the card outside every frame.',
+        'Select the cards of one organisation (Ctrl or Cmd and click, or Shift and drag), then press Group in the bar and name the frame.',
+        'External is a switch in the form of a person or a system: the Tax Adviser and the Rider both have it on.',
       ],
       checks: [
         stateCheck('landscape-framed', 'Put every box in the frame of its organisation, or mark it external', unframed),
@@ -151,47 +207,10 @@ export default {
           const apart = others.find((o) => !own.members.includes(o.id))
           return apart ? `${apart.name} is Bike Share's too: put it in the frame with Ride Platform` : undefined
         }),
+        stateCheck('landscape-adviser-vendor', 'Put the Tax Adviser with the vendors, marked external', adviserWithVendors),
       ],
       solve: frames,
       nav: () => ({ view: ROOT_VIEW_ID }),
-    },
-    {
-      kind: 'quiz',
-      id: 'landscape-impact',
-      title: 'Retire the Support Desk',
-      text: t('landscape-impact'),
-      quiz: {
-        type: 'pick',
-        question: 'Bike Share retires the Support Desk. Pick every box on the Overview that loses a line.',
-        right: (ws) => {
-          const desk = findObject(ws, system(namesOf('supportDesk')))
-          return desk ? losingALine(ws, desk.id) : []
-        },
-        why: (ws, id) => {
-          const desk = findObject(ws, system(namesOf('supportDesk')))
-          const name = ws.model.objects.find((o) => o.id === id)?.name ?? 'This box'
-          if (desk?.id === id) return 'That is the Support Desk itself: it goes, it does not lose a line.'
-          return desk && losingALine(ws, desk.id).includes(id)
-            ? `${name} has a line to or from the Support Desk, or one of its parts does: it loses it.`
-            : `${name} has no line to the Support Desk: retiring it changes nothing there.`
-        },
-      },
-    },
-    {
-      kind: 'do',
-      id: 'landscape-open',
-      title: 'Open a system',
-      text: t('landscape-open'),
-      touch: 'A landscape is a map with doors. Open Ride Platform from its card on the Overview: the containers you drew earlier in the course are behind it, and [the breadcrumb](#show:breadcrumb) brings you back.',
-      showMe: ['breadcrumb'],
-      checks: [
-        stateCheck('landscape-opened', 'Open Ride Platform from the Overview', (ws, nav) => {
-          const platform = boxId(ws, 'ridePlatform')
-          return platform !== undefined && nav.view === inside(platform) ? undefined : 'Ride Platform is not open yet'
-        }),
-      ],
-      solve: plain(() => {}),
-      nav: (ws) => ({ view: inside(boxId(ws, 'ridePlatform') ?? ''), trail: [ROOT_VIEW_ID, inside(boxId(ws, 'ridePlatform') ?? '')] }),
     },
     {
       kind: 'quiz',
@@ -200,21 +219,22 @@ export default {
       text: t('landscape-traps'),
       quiz: {
         type: 'choose',
-        question: 'Which of these are true of a landscape view?',
+        question: "Which of these are true of Bike Share's landscape?",
         options: [
-          { id: 'people-systems', text: 'It holds people and software systems, nothing smaller', right: true, why: 'Containers belong one level down, behind each system; the landscape is the map, not the inside.' },
-          { id: 'containers', text: 'It is a context view with the containers added', right: false, why: 'Adding containers mixes levels; a landscape stays at people and systems and only adds more of them.' },
-          { id: 'same-as-context', text: 'It holds the same boxes as the System Context of Ride Platform', right: false, why: 'A context view keeps only what touches its system; Bike Telemetry is on the landscape and not on it.' },
-          { id: 'fifth-level', text: 'It is a fifth level of zoom, above the System Context', right: false, why: 'It sits beside the levels: every system on it still opens into its own context and containers.' },
+          { id: 'keeps-adviser', text: 'The Tax Adviser belongs on it, though they never touch Ride Platform', right: true, why: "The landscape holds everybody and everything of the area; who touches Ride Platform is the context view's question." },
+          { id: 'finance-store', text: "Finance's database belongs on it, so the January question is answered in full", right: false, why: 'A database is a container, a level down: it goes behind Finance, which opens. The landscape stays at people and systems.' },
+          { id: 'context-larger', text: "It is Ride Platform's System Context, drawn larger", right: false, why: 'A context view puts one system in the middle and keeps its neighbours; the landscape has no middle, and keeps what never meets Ride Platform.' },
+          { id: 'new-level', text: 'It is one more zoom level, above the System Context', right: false, why: 'It is a page on top of the levels, not a level: each system on it still opens into its own context and containers.' },
+          { id: 'frames-people', text: 'A frame says whom a box belongs to, people included', right: true, why: 'The Support Agent stands in Bike Share\'s frame and the Tax Adviser in the vendors\': people belong to organisations as systems do.' },
         ],
       },
     },
     { kind: 'read', id: 'landscape-skip', title: 'When to skip it', text: t('landscape-skip') },
   ],
   remember: [
-    'A landscape shows all the people and systems of one organisation or area, also those that never touch your system.',
+    'A landscape shows the people and systems of one organisation or area, also those that never touch your system.',
     'It stays at people and systems; every system on it opens into its own views.',
-    'Frames show which organisation owns what; the Rider, who belongs to none, stays outside them.',
-    "In Drillgram the Overview is the landscape, a frame groups an organisation's cards, and double-clicking a system opens it.",
+    'Frames say whom each box belongs to, people included; whoever belongs to none stays outside them.',
+    "In Drillgram the Overview is the landscape, a frame groups an organisation's cards, and Open takes you into a system.",
   ].join('\n'),
 } satisfies Module

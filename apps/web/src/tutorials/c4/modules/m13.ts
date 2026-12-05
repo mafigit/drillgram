@@ -107,10 +107,18 @@ export const versionsSeed = step((plan) => {
   }
 })
 
+/** A technology with its major version alone: Vue 3.5.13 is Vue 3. */
+const majorOf = (technology: string) => technology.replace(/(\d+)(?:\.\d+)+/g, '$1')
+
+/** The containers of the fault whose version is gone altogether ("Vue"), each with what it should say ("Vue 3"). */
+const versionless = (ws: Workspace) =>
+  EXACT_VERSIONS.map(({ key, technology }) => ({ box: objectOf(ws, boxId(ws, key)), major: majorOf(technology) })).filter(({ box }) => box !== undefined && !/\d/.test(box.technology ?? ''))
+
 const majors = step((plan) => {
   for (const box of platformContainers(plan.state).filter((o) => MINOR.test(o.technology ?? ''))) {
-    plan.do({ type: 'objectEdited', object: box.id, name: box.name, details: { technology: box.technology!.replace(/(\d+)(?:\.\d+)+/g, '$1') } })
+    plan.do({ type: 'objectEdited', object: box.id, name: box.name, details: { technology: majorOf(box.technology!) } })
   }
+  for (const { box, major } of versionless(plan.state)) plan.do({ type: 'objectEdited', object: box!.id, name: box!.name, details: { technology: major } })
 })
 
 // One arrow per relationship.
@@ -150,8 +158,6 @@ const MEANINGS: Readonly<Record<string, string>> = {
   'kind:container': 'A part of Ride Platform that runs on its own or keeps data',
   external: 'Run by another company or organisation, not by Bike Share',
   relationship: 'One box does something with the other, read along the arrow',
-  lifted: 'The lines of their parts, one level down, shown as one',
-  'to-frame': 'A line not yet drawn to a part',
   'line-colour:orange': MOBILE.meaning,
   'shape:container:device': 'A piece of hardware with our firmware in it',
   'shape:container:cylinder': 'Keeps data: a database schema',
@@ -161,7 +167,11 @@ const MEANINGS: Readonly<Record<string, string>> = {
   group: 'Cards that belong together',
 }
 
-/** Entries the editor's key may add to those the workspace says (`viewKey`): a line drawn one level up, a line to the frame. */
+/**
+ * Entries the editor's key adds for marks of its own to those the workspace says (`viewKey`): a
+ * line drawn one level up, a line to the frame. Their words are the editor's and explain them; the
+ * step asks no meaning of them.
+ */
 const EDITOR_ENTRIES: readonly TutorialKeyEntry[] = [
   { id: 'lifted', words: 'Relationship of their parts, one level down' },
   { id: 'to-frame', words: 'Not yet to a part' },
@@ -169,8 +179,9 @@ const EDITOR_ENTRIES: readonly TutorialKeyEntry[] = [
 
 const meaningOf = (entry: TutorialKeyEntry) => MEANINGS[entry.id] ?? `${entry.words}, as Bike Share uses it`
 
-/** Every entry of a key that has no meaning yet. */
-const unmeant = (ws: Workspace, key: readonly TutorialKeyEntry[]) => key.filter((entry) => !(ws.key?.meanings?.[entry.id] ?? '').trim())
+/** Every entry of a key that has no meaning yet, but the editor's own. */
+const EDITORS = new Set(EDITOR_ENTRIES.map((entry) => entry.id))
+const unmeant = (ws: Workspace, key: readonly TutorialKeyEntry[]) => key.filter((entry) => !EDITORS.has(entry.id) && !(ws.key?.meanings?.[entry.id] ?? '').trim())
 
 export default {
   id: 'notation-in-depth',
@@ -237,7 +248,7 @@ export default {
       id: 'notation-codename',
       title: 'Explain the code name',
       text: t('notation-codename'),
-      hints: ["Open Fleet Management with a double-click; Spoke's form has a field for its description."],
+      hints: ["Fleet Management is open already: Edit on Spoke's card opens its form, which has a field for its description."],
       seed: codeNameSeed,
       checks: [
         stateCheck('notation-code-name', 'Say what every box with a code name does', (ws) => {
@@ -256,9 +267,11 @@ export default {
       hints: ['Edit the technology in the form of the Ops Console and of the Rider App.'],
       seed: versionsSeed,
       checks: [
-        stateCheck('notation-majors', 'Give major versions only', (ws) => {
+        stateCheck('notation-majors', 'Give major versions: no more, and no less', (ws) => {
           const exact = platformContainers(ws).find((o) => MINOR.test(o.technology ?? ''))
-          return exact ? `${exact.name} says ${exact.technology}: keep the major version alone` : undefined
+          if (exact) return `${exact.name} says ${exact.technology}: keep the major version alone`
+          const [gone] = versionless(ws)
+          return gone ? `${gone.box!.name} says ${gone.box!.technology ?? 'nothing'}: keep its major version, ${gone.major}` : undefined
         }),
       ],
       solve: majors,
@@ -288,11 +301,12 @@ export default {
         type: 'choose',
         question: 'Which of these hold?',
         options: [
-          { id: 'official-colours', text: 'Blue and grey boxes are the official notation of C4', right: false, why: 'C4 fixes no colours at all; tools copied the look of early examples.' },
-          { id: 'size-free', text: 'The size of a card is a matter of layout and means nothing', right: false, why: 'Readers take a bigger card for a more important one, whether you meant it or not.' },
-          { id: 'one-arrowhead', text: 'Keep to one style of arrowhead', right: true, why: 'Different heads cannot be told apart once the view is zoomed out or printed small.' },
-          { id: 'colour-alone', text: 'With a good key, colour alone may carry a meaning', right: false, why: 'Colour-blind readers and grey print lose it; say it in words or a line style too.' },
-          { id: 'obvious-key', text: 'A key is worth having even when the notation looks obvious', right: true, why: 'Two readers from different teams read the same colours differently; the key settles it.' },
+          { id: 'size-free', text: 'The size of a card is a matter of layout and means nothing', right: false, why: 'In Drillgram a large box is an opened one, with its parts inside; a stretched card sends readers looking for parts it does not have.' },
+          { id: 'colour-alone', text: 'With a good key, colour alone may carry a meaning', right: false, why: 'Readers who do not tell the colours apart, and every grey print, lose it; let the words or a line style say it too.' },
+          { id: 'orange-known', text: 'Everyone at Bike Share knows what orange means here, so the key may leave it out', right: false, why: "The Ops Console paints its warnings orange: a reader who knows the console takes the orange lines for trouble. The key says what this view means by it." },
+          { id: 'two-lines', text: 'Two arrows between the same pair of boxes are always one too many', right: false, why: "The lock's reports reach the Lock Gateway unasked: a conversation of their own, which earns a line of its own." },
+          { id: 'dashed', text: 'A dashed line may mean something, when the key says what and the words on the line say it too', right: true, why: 'A style with its meaning written down helps the eye, and the words still carry it when the dashes are lost.' },
+          { id: 'workspace-key', text: 'A meaning in the key holds on every view of the workspace', right: true, why: 'Drillgram keeps one key for the workspace: orange means the mobile network wherever an orange line appears.' },
         ],
       },
     },
@@ -311,11 +325,11 @@ export default {
         }),
       ],
       solve: plain((plan) => {
-        // What the key of the open view lists, as the workspace says it, and what the editor's key may add.
+        // What the key of the open view lists, as the workspace says it.
         const view = opened(plan.state, platformView(plan.state))
         if (!view) return
         const shown = tutorialKey(plan.state, { view: view.id })
-        for (const entry of [...shown, ...EDITOR_ENTRIES]) {
+        for (const entry of unmeant(plan.state, shown)) {
           if (!(plan.state.key?.meanings?.[entry.id] ?? '').trim()) plan.do({ type: 'keyMeaningSet', entry: entry.id, label: entry.words, meaning: meaningOf(entry) })
         }
       }),
@@ -325,7 +339,7 @@ export default {
   remember: [
     'Every colour, shape, size and line style says something: give each one meaning, and write it in the key.',
     'Colour points at things but never carries a meaning alone; check the view in greyscale.',
-    'Keep cards even, explain code names, write major versions, and draw one arrow per relationship unless intent or technology differ.',
+    'Keep cards even, explain code names, keep major versions, and draw the way back only when it happens unasked.',
     "In Drillgram the key lists what is on the view and takes a meaning for each entry; the theme menu previews colour vision.",
   ].join('\n'),
 } satisfies Module

@@ -121,11 +121,11 @@ export const live = solution((plan) => {
 
 /** Module 11: Bike Share's landscape, in a frame for each organisation. */
 export const landscape = solution((plan) => {
-  boxes(plan, ['financeClerk', 'finance', 'supportDesk', 'fleetManagement', 'bikeTelemetry'])
-  lines(plan, ['agentAnswers', 'deskLooksUp', 'technicianFleet', 'fleetReadsTelemetry', 'platformBooks', 'clerkBooks', 'deskCallsApi', 'apiSendsTakings'])
-  frame(plan, ROOT_VIEW_ID, ['fleetTechnician', 'supportAgent', 'financeClerk', 'fleetManagement', 'ridePlatform', 'finance', 'bikeTelemetry', 'supportDesk'], 'Bike Share', 'Organisation')
+  boxes(plan, ['taxAdviser', 'finance', 'supportDesk', 'fleetManagement', 'bikeTelemetry'])
+  lines(plan, ['agentAnswers', 'deskLooksUp', 'technicianFleet', 'fleetReadsTelemetry', 'platformBooks', 'adviserFiles', 'deskCallsApi', 'apiSendsTakings'])
+  frame(plan, ROOT_VIEW_ID, ['fleetTechnician', 'supportAgent', 'fleetManagement', 'ridePlatform', 'finance', 'bikeTelemetry', 'supportDesk'], 'Bike Share', 'Organisation')
   frame(plan, ROOT_VIEW_ID, ['journeyPlanner'], 'City', 'Organisation')
-  frame(plan, ROOT_VIEW_ID, ['paymentProvider', 'mapService', 'pushSms'], 'Vendors', 'Organisations')
+  frame(plan, ROOT_VIEW_ID, ['paymentProvider', 'mapService', 'pushSms', 'taxAdviser'], 'Vendors', 'Organisations')
 })
 
 /** Which team owns each container (module 12). */

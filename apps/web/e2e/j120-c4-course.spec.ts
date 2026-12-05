@@ -17,6 +17,10 @@ test('J120 The C4 course is offered by Learn, and its System Context module is d
   await expect(editor.workspace).toContainText(COURSE)
   await expect(editor.lessonWhere).toHaveText('Module 1 · How this course works · Step 1 of 5')
   await expect(editor.element('Rider')).toBeVisible()
+  // The header keeps the step's count whole, however long the module's title (#57).
+  const count = editor.lessonWhere.getByText(/^Step 1 of \d+$/)
+  await expect(count).toBeVisible()
+  expect((await count.boundingBox())!.x + (await count.boundingBox())!.width).toBeLessThanOrEqual((await editor.lessonWhere.boundingBox())!.x + (await editor.lessonWhere.boundingBox())!.width)
 
   // A jump to the System Context module: its start in place of the diagram.
   await editor.lessonWhere.click()
@@ -170,6 +174,9 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
   // The course's last step finishes it.
   await expect(next).toHaveCount(0)
   await editor.lessonPress('Finish')
+  // The course is done, and says so (#57).
+  await expect(editor.lesson.getByRole('heading', { name: 'Course done' })).toBeVisible()
+  await editor.lessonPress('Close')
   await expect(editor.lesson).toHaveCount(0)
   await expect(editor.workspace).toContainText('My system')
 

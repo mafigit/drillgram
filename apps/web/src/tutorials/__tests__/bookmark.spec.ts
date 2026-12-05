@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_LOG, ROOT_VIEW_ID, checkpointEvent, emptyWorkspace, record, resumeAt, startHistory, undo } from '@drillgram/model'
 import type { History, WorkspaceEvent } from '@drillgram/model'
-import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark } from '../bookmark'
+import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark, partsOf } from '../bookmark'
 import type { Bookmark } from '../bookmark'
 import { fixtureTutorial } from '../fixture/course'
 
@@ -91,5 +91,18 @@ describe('where the lesson resumes after a jump (#57)', () => {
   it('is kept with the bookmark', () => {
     keepBookmark(jumped())
     expect(bookmarkOf('fixture')).toMatchObject({ loaded: 1 })
+  })
+})
+
+describe('the workspaces of the parts of a course (#57)', () => {
+  it("knows the workspace of each part, the open one's too, as a bookmark kept before parts were known", () => {
+    // Kept before: only the workspace the lesson is in, for the part its jump was in.
+    expect(partsOf(newBookmark('fixture', 'w1'), 0)).toEqual({ 0: 'w1' })
+    expect(partsOf({ ...newBookmark('fixture', 'w2'), parts: { 0: 'w1' } }, 2)).toEqual({ 0: 'w1', 2: 'w2' })
+  })
+
+  it('keeps the parts, a jump asked in another workspace and a course done', () => {
+    keepBookmark({ ...newBookmark('fixture', 'w2'), parts: { 0: 'w1', 2: 'w2' }, jump: { module: 0, load: true }, done: true })
+    expect(bookmarkOf('fixture')).toMatchObject({ parts: { 0: 'w1', 2: 'w2' }, jump: { module: 0, load: true }, done: true })
   })
 })

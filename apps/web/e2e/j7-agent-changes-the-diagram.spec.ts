@@ -2164,11 +2164,11 @@ test('J7 An agent moves a box into another and out to the top, and leaves a part
 test('J7 An agent takes a tutorial with the learner: starts it in an empty workspace, reads where it is, checks, solves a step and jumps to a module', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()
-  const client = new Client({ name: 'tutorial-journey', version: '1.0.0' })
+  let client = new Client({ name: 'tutorial-journey', version: '1.0.0' })
   await client.connect(new StreamableHTTPClientTransport(new URL(url), {
     requestInit: { headers: { Authorization: `Bearer ${token}` } },
   }))
-  const call = toolCaller(client)
+  let call = toolCaller(client)
   const refusal = async (name: string, args: Record<string, unknown> = {}) => {
     const answer = await client.callTool({ name, arguments: args })
     expect(answer.isError, JSON.stringify(answer.content)).toBe(true)
@@ -2240,12 +2240,15 @@ test('J7 An agent takes a tutorial with the learner: starts it in an empty works
     const quiz = await call('tutorial_status')
     expect(quiz).toMatchObject({
       step: { id: 'platform-kind', kind: 'quiz' },
-      quiz: { type: 'choose', question: 'Why is Ride Platform a software system?', answered: false, options: expect.arrayContaining([{ id: 'owned', text: 'It delivers something to its users, and one team owns it' }]) },
+      quiz: { type: 'choose', question: 'Why is Ride Platform a software system?', answers: 'one', answered: false, options: expect.arrayContaining([{ id: 'owned', text: 'It delivers something to its users, and one team owns it' }]) },
       steps_done: 1,
     })
     expect(JSON.stringify(quiz)).not.toContain('built and run by one team')
     expect(JSON.stringify(quiz)).not.toContain('"right"')
     expect(await refusal('solve_tutorial_step')).toContain('quiz')
+    // The learner answers it.
+    await editor.lesson.getByRole('radio', { name: 'It delivers something to its users, and one team owns it' }).check()
+    await editor.lessonPress('Check answer')
 
     // A jump to a module: its checkpoint in place of the diagram, the lesson at its first step.
     expect(await refusal('load_tutorial_checkpoint', { module: 7 })).toContain('module')
@@ -2266,6 +2269,38 @@ test('J7 An agent takes a tutorial with the learner: starts it in an empty works
     await page.reload()
     await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 2 of 4')
     await expect(editor.lessonStep).toHaveText('Sort the boxes')
+    // A reload ends the pairing (a browser lets agents in again by itself only when told to): the agent is paired again.
+    await client.close()
+    const again = await editor.connectAgent()
+    client = new Client({ name: 'tutorial-journey', version: '1.0.0' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(again.url), { requestInit: { headers: { Authorization: `Bearer ${again.token}` } } }))
+    call = toolCaller(client)
+
+    // A sort answered wrong: the agent learns which cards are misplaced, never the group they belong in (#57).
+    const card = (name: string) => editor.lesson.getByRole('button', { name, exact: true })
+    const group = (name: string) => editor.lesson.getByRole('group', { name, exact: true })
+    await card('Rider').dragTo(group('Person'))
+    await card('Ride Platform').dragTo(group('Person'))
+    await editor.lessonPress('Check answer')
+    const sorted = await call('tutorial_status')
+    expect(sorted).toMatchObject({ step: { id: 'sort-boxes' }, quiz: { type: 'sort', answered: true, right: false, misplaced: ['platform'] }, steps_done: 3 })
+    expect(JSON.stringify(sorted)).not.toContain('what Bike Share builds and runs')
+    await card('Ride Platform').dragTo(group('Software system'))
+    await editor.lessonPress('Check answer')
+    expect(await call('tutorial_status')).toMatchObject({ quiz: { right: true }, steps_done: 4 })
+
+    // A jump forgets the answers of the steps to be done again (#57): only the first module stays done.
+    expect(await call('load_tutorial_checkpoint', { module: 1 })).toMatchObject({ step: { id: 'mend-line' }, steps_done: 2 })
+
+    // In a module of the learner's own, a jump would replace their diagram: the agent is warned first (#57).
+    expect(await call('load_tutorial_checkpoint', { module: 2 })).toMatchObject({ step: { id: 'own-system' } })
+    await call('add_box', { name: 'Book Club', kind: 'softwareSystem' })
+    await expect(editor.element('Book Club')).toBeVisible()
+    expect(await refusal('load_tutorial_checkpoint', { module: 0 })).toContain('overwrite')
+    await expect(editor.element('Book Club')).toBeVisible()
+    expect(await call('load_tutorial_checkpoint', { module: 0, overwrite: true })).toMatchObject({ step: { id: 'add-platform' } })
+    await expect(editor.element('Book Club')).toHaveCount(0)
+    await expect(editor.element('Rider')).toBeVisible()
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

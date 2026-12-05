@@ -57,10 +57,12 @@ describe('grading a quiz', () => {
     expect(gradeQuiz(choose, { type: 'choose', chosen: ['system'] }, bikeShare)).toEqual({
       right: true,
       said: [{ id: 'system', right: true, why: 'It delivers value to riders and is owned by one team.' }],
+      missed: 0,
     })
     expect(gradeQuiz(choose, { type: 'choose', chosen: ['container'] }, bikeShare)).toEqual({
       right: false,
       said: [{ id: 'container', right: false, why: 'A container is something that runs inside a system.' }],
+      missed: 1,
     })
     // Only all the right ones, and nothing else, are the answer.
     expect(gradeQuiz(choose, { type: 'choose', chosen: ['system', 'component'] }, bikeShare).right).toBe(false)
@@ -90,10 +92,12 @@ describe('grading a quiz', () => {
     expect(gradeQuiz(pick, { type: 'pick', picked: ['PaymentProvider'] }, bikeShare)).toEqual({
       right: true,
       said: [{ id: 'PaymentProvider', right: true, why: 'Another company runs it.' }],
+      missed: 0,
     })
     expect(gradeQuiz(pick, { type: 'pick', picked: ['RidePlatform'] }, bikeShare)).toEqual({
       right: false,
       said: [{ id: 'RidePlatform', right: false, why: 'Bike Share builds and runs this one.' }],
+      missed: 1,
     })
   })
 
@@ -121,5 +125,32 @@ describe('what is wrong with a quiz', () => {
     expect(quizProblems(pick, emptyWorkspace())).toEqual(['No box is the right one to pick'])
     expect(quizProblems({ ...pick, right: () => ['Nobody'] }, bikeShare)).toEqual(['The right pick "Nobody" is no box'])
     expect(quizProblems({ ...pick, why: () => '' }, bikeShare)).toEqual(['Picking "Ride Platform" has no explanation', 'Picking "Payment Provider" has no explanation'])
+  })
+})
+
+describe('what an answer still misses (#57)', () => {
+  const several: Quiz = {
+    type: 'choose',
+    question: 'Which are software systems?',
+    options: [
+      { id: 'platform', text: 'Ride Platform', right: true, why: 'Bike Share builds and runs it.' },
+      { id: 'payments', text: 'Payment Provider', right: true, why: 'Another company builds and runs it.' },
+      { id: 'rider', text: 'Rider', right: false, why: 'A person.' },
+    ],
+  }
+
+  it('counts the right options not chosen, without naming them', () => {
+    expect(gradeQuiz(several, { type: 'choose', chosen: ['platform'] }, bikeShare).missed).toBe(1)
+    expect(gradeQuiz(several, { type: 'choose', chosen: ['platform', 'rider'] }, bikeShare).missed).toBe(1)
+    expect(gradeQuiz(several, { type: 'choose', chosen: ['platform', 'payments'] }, bikeShare).missed).toBe(0)
+  })
+
+  it('counts the right boxes not picked yet', () => {
+    const external = apply([
+      { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Payment Provider', details: { external: true } },
+      { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Map Service', details: { external: true } },
+    ])
+    expect(gradeQuiz(pick, { type: 'pick', picked: ['PaymentProvider'] }, external).missed).toBe(1)
+    expect(gradeQuiz(pick, { type: 'pick', picked: ['PaymentProvider', 'MapService'] }, external).missed).toBe(0)
   })
 })

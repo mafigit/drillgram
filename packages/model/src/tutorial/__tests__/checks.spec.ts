@@ -10,10 +10,12 @@ import {
   actionCheck,
   actionsSince,
   described,
+  everyOf,
   flatEvents,
   hasObject,
   labelled,
   markStep,
+  stillDone,
   noHint,
   ruleHints,
   runChecks,
@@ -185,5 +187,59 @@ describe('running the checks of a step', () => {
     expect(runChecks([broken], { ws: emptyWorkspace(), nav, key: [], actions: [] })).toEqual([
       { id: 'broken', says: 'Never works', pass: false, why: 'This check could not run: boom' },
     ])
+  })
+})
+
+describe('no vacuous tick, every fault named (#57)', () => {
+  const seeded = apply([rider, platform, usesLine])
+
+  it('names every box a rule finds a fault with, not only the first', () => {
+    const all = noHint('all-described', 'Describe every box', C4_RULES, 'c4.description')
+    const why = all.test(seeded, nav, [])!
+    expect(why).toMatch(/Rider/)
+    expect(why).toMatch(/Ride Platform/)
+  })
+
+  it('does not pass a check about boxes that are not there', () => {
+    const check = noHint('fleet-described', 'Describe the Fleet Technician', C4_RULES, 'c4.description', { name: 'Fleet Technician' })
+    expect(check.test(seeded, nav, [])).toMatch(/There is no box "Fleet Technician" yet/)
+  })
+
+  it('fails a check of every one of a collection that is empty, and names every one that fails', () => {
+    const people = everyOf('people-described', 'Describe every person', {
+      of: (ws) => ws.model.objects.filter((o) => o.kind === 'person'),
+      none: 'There is no person yet',
+      test: (person) => ((person.description ?? '') === '' ? `${person.name} has no description yet` : undefined),
+    })
+    expect(people.test(emptyWorkspace(), nav, [])).toBe('There is no person yet')
+    const two = apply([rider, { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Support Agent' }])
+    expect(people.test(two, nav, [])).toBe('Rider has no description yet; Support Agent has no description yet')
+    expect(people.test(apply([describeRider], apply([rider])), nav, [])).toBeUndefined()
+  })
+})
+
+describe('where all the checks of a step passed (#57)', () => {
+  it('is still done until an undo goes back before it', () => {
+    let history = record(startHistory(emptyWorkspace()), box('Rider'), AT)
+    history = record(history, box('Ride Platform'), AT)
+    const passed = markStep(history)
+    expect(stillDone(history, passed)).toBe(true)
+    expect(stillDone(record(history, box('Fleet'), AT), passed)).toBe(true)
+    expect(stillDone(undo(history), passed)).toBe(false)
+    // Gone back and something else done: what passed is gone.
+    expect(stillDone(record(undo(history), box('Fleet'), AT), passed)).toBe(false)
+  })
+
+  it('is still done after the oldest entries went into the base, and when the log was read anew', () => {
+    let history = record(startHistory(emptyWorkspace()), box('Box'), AT)
+    const passed = markStep(history)
+    // So many changes after it that it went into the base.
+    for (let i = 0; i < MAX_LOG; i++) history = record(history, box(`After ${i}`), '2026-01-01T09:00:01.000Z')
+    expect(history.log.some((entry) => entry.event.type === 'objectAdded' && entry.event.name === 'Box')).toBe(false)
+    expect(stillDone(history, passed)).toBe(true)
+    const entries: LogEntry[] = [box('A'), box('B')].map((event, i) => ({ id: String(i), type: 'change', at: AT, event }))
+    expect(stillDone(replay(entries), markStep(replay(entries)))).toBe(true)
+    // Passed before anything was done: nothing can undo it.
+    expect(stillDone(undo(history), markStep(startHistory(emptyWorkspace())))).toBe(true)
   })
 })

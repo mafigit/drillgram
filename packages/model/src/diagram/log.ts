@@ -2,7 +2,7 @@ import { applyComment } from './comments'
 import type { CommentEvent } from './comments'
 import type { WorkspaceEvent } from './events'
 import { goTo, record, startHistory } from './history'
-import type { History } from './history'
+import type { ChangeAuthor, History } from './history'
 import { emptyWorkspace } from './workspace'
 
 /**
@@ -14,8 +14,8 @@ import { emptyWorkspace } from './workspace'
  * server gives it back, also after a request whose answer got lost.
  */
 export type LogEntry =
-  /** A change, with the time it was made at. */
-  | { id: string; type: 'change'; at: string; event: WorkspaceEvent }
+  /** A change, with the time it was made at; `by`: an agent made it (J7). */
+  | { id: string; type: 'change'; at: string; event: WorkspaceEvent; by?: ChangeAuthor }
   /** Somebody said something about a diagram (J17): no change of it, out of reach of undo. */
   | { id: string; type: 'comment'; at: string; event: CommentEvent }
   /** The editor went to the workspace as it was after `position` changes: undo, redo, the timeline. */
@@ -27,9 +27,9 @@ export type LogEntry =
  * A change applied to a history, and the entry that says it. No entry for a change that changes
  * nothing: the history is the one given.
  */
-export function changeEntry(history: History, event: WorkspaceEvent, at: string, id: string): { history: History; entry?: LogEntry } {
-  const next = record(history, event, at)
-  return next === history ? { history } : { history: next, entry: { id, type: 'change', at, event } }
+export function changeEntry(history: History, event: WorkspaceEvent, at: string, id: string, by?: ChangeAuthor): { history: History; entry?: LogEntry } {
+  const next = record(history, event, at, by)
+  return next === history ? { history } : { history: next, entry: { id, type: 'change', at, event, ...(by && { by }) } }
 }
 
 /** A comment applied to a history, and the entry that says it. No entry for one that changes nothing. */
@@ -59,7 +59,7 @@ export function replay(entries: readonly unknown[], from: History = startHistory
       history = commentEntry(history, entry.event as CommentEvent, entry.at, '').history
     } else if (entry.type === 'change' && typeof entry.at === 'string' && isObject(entry.event) && typeof entry.event.type === 'string') {
       try {
-        history = record(history, entry.event as WorkspaceEvent, entry.at)
+        history = record(history, entry.event as WorkspaceEvent, entry.at, entry.by === 'agent' ? 'agent' : undefined)
       } catch {
         // An event this version cannot apply.
       }

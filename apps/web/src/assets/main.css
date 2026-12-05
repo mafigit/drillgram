@@ -635,6 +635,27 @@
   }
 }
 
+/* What an agent just changed (J7): a ring in ink around the card, a line drawn in ink, fading
+   out. Without motion the ring stays its moment and goes at once. */
+.agent-ring {
+  box-shadow: 0 0 0 2px var(--foreground);
+}
+.vue-flow__edge.agent-touched .vue-flow__edge-path {
+  stroke: var(--foreground);
+}
+
+@keyframes agent-ring {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-ring {
+    animation: agent-ring 1600ms ease-in forwards;
+  }
+}
+
 /* Arrange. While the engine works ("thinking") the cards shuffle on the spot and the connectors
    step back; then ("gliding") every card moves to its new place, one a little after the other,
    and the connectors come back when the cards are there. */

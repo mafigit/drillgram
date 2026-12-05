@@ -20,7 +20,7 @@ import { RAKE, activitySign } from './activityNodes'
 import { frameTag } from './interactionNodes'
 import { COMPONENT_ICON, interfaceSigns } from './componentNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
-import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
+import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
 import CardMenu from './CardMenu.vue'
 import { cardMenu } from './cardMenu'
 import type { ObjectNode } from './types'
@@ -33,6 +33,8 @@ const INSIDE_SHOWN = 4
 const actions = inject(CANVAS_ACTIONS)
 const locked = computed(() => actions?.locked.value === true)
 const faded = inject(CANVAS_FADED)
+/** An agent just changed it (J7). */
+const agentTouched = inject(CANVAS_AGENT_TOUCHED, undefined)
 /** What the hints about this card say (J87): a marker beside "Open", pressed it opens them. */
 const hintsOf = inject(CANVAS_HINTS, undefined)
 const hints = computed(() => hintsOf?.value.get(props.id) ?? [])
@@ -641,6 +643,8 @@ function commitText() {
       <LightbulbIcon class="size-2.5" aria-hidden="true" />
     </button>
 
+    <!-- An agent just changed it (J7): an ink ring that fades (main.css). -->
+    <span v-if="agentTouched?.has(id)" data-testid="agent-touched" class="agent-ring pointer-events-none absolute -inset-1 rounded-[inherit]" aria-hidden="true" />
     <!-- Shown with the card selected or under the pointer (main.css). Locked, only what reads. -->
     <div class="card-tools nodrag nopan absolute top-1 right-1 gap-0.5">
       <template v-if="!locked">

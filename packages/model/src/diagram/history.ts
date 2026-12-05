@@ -5,10 +5,15 @@ import { DiagramFormatError } from './model'
 import { parseWorkspace } from './workspace'
 import type { Workspace } from './workspace'
 
+/** Who made a change other than the person at the editor: an agent over MCP (J7). */
+export type ChangeAuthor = 'agent'
+
 export interface LoggedEvent {
   /** When it happened, as an ISO 8601 time. */
   at: string
   event: WorkspaceEvent
+  /** An agent made it; none: the person. */
+  by?: ChangeAuthor
 }
 
 /**
@@ -38,7 +43,7 @@ export function startHistory(base: Workspace): History {
 }
 
 /** Apply a change and log it. A change that changes nothing is not logged. */
-export function record(history: History, event: WorkspaceEvent, at: string): History {
+export function record(history: History, event: WorkspaceEvent, at: string, by?: ChangeAuthor): History {
   const before = history.states[history.cursor]!
   if (applyEvent(before, event) === before) return history
 
@@ -53,7 +58,7 @@ export function record(history: History, event: WorkspaceEvent, at: string): His
       ? { ...last.event, label: event.label, ...(event.technology !== undefined && { technology: event.technology }) }
       : undefined
   const kept = drawn ? history.cursor - 1 : history.cursor
-  const entry = drawn ? { at: last!.at, event: drawn } : { at, event }
+  const entry: LoggedEvent = drawn ? { ...last!, event: drawn } : { at, event, ...(by && { by }) }
 
   let base = history.base
   let log = [...history.log.slice(0, kept), entry]

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, markRaw, nextTick, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
+import { computed, defineAsyncComponent, markRaw, nextTick, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { until, useElementSize, useEventListener, useRafFn } from '@vueuse/core'
 import {
@@ -289,7 +289,7 @@ import { MOD } from './canvas/shortcuts'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
 import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
-import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
+import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
@@ -301,6 +301,10 @@ import type { DiagramKey, KeyEntry, UmlKeyRelationship } from '../export/key'
 import { useTechIcons } from '../composables/useTechIcons'
 import { save } from '../export/download'
 import { useWorkspaceStore } from '../composables/useWorkspaceStore'
+import type { WorkspaceStore } from '../composables/useWorkspaceStore'
+import { touchedBy } from '../lib/agentTouched'
+// Types alone: the agent's tools load when an agent connects.
+import type { AgentEditor } from '../lib/agentEditor'
 import { failureText } from '../lib/api'
 import { agentSharingAvailable } from '../lib/agentSharing'
 import type { AgentTool } from '../lib/agentProtocol'
@@ -342,8 +346,10 @@ const readOnly = store.readOnly === true
 const locked = readOnly ? ref(true) : useLock(workspaceKey)
 /** Where a view of this workspace is, by the address of the one that is open. */
 const viewPath = (viewId: string, rootViewId: string) => viewPathOf(route, viewId, rootViewId)
+/** Tool calls of an agent at work through the editor (an import, "Arrange"): their changes are the agent's (J7). */
+let agentWork = 0
 const dispatch = (event: WorkspaceEvent) => {
-  if (!locked.value) store.dispatch(event)
+  if (!locked.value) store.dispatch(event, agentWork > 0 ? 'agent' : undefined)
 }
 /** Working on this workspace with others; a guest is in somebody else's (collab/, J19). */
 const sharing = store.sharing
@@ -977,10 +983,53 @@ const AgentConnectionDialog = agentSharingAvailable && !readOnly
   ? defineAsyncComponent(() => import('./AgentConnectionDialog.vue'))
   : undefined
 
+/** The agent's changes, logged as its own (J7). */
+const agentStore: WorkspaceStore = {
+  ...store,
+  dispatch: (event) => store.dispatch(event, 'agent'),
+  dispatchSaved: (event) => store.dispatchSaved(event, 'agent'),
+}
+/** Work of the editor done for an agent: what it dispatches meanwhile is the agent's. */
+function asAgent<F extends (...args: never[]) => unknown>(work: F): F {
+  return ((...args: Parameters<F>) => {
+    agentWork++
+    const done = () => agentWork--
+    try {
+      const result = work(...args)
+      if (result instanceof Promise) result.then(done, done)
+      else done()
+      return result
+    } catch (error) {
+      done()
+      throw error
+    }
+  }) as F
+}
+// What an agent changed is ringed a moment on the canvas (J7).
+const agentTouched = shallowRef<ReadonlySet<string>>(new Set())
+provide(CANVAS_AGENT_TOUCHED, agentTouched)
+let ringGoes: ReturnType<typeof setTimeout> | undefined
+function ringTouched(ids: ReadonlySet<string>) {
+  if (ids.size === 0) return
+  agentTouched.value = ids
+  clearTimeout(ringGoes)
+  ringGoes = setTimeout(() => (agentTouched.value = new Set()), 1600)
+}
+onBeforeUnmount(() => clearTimeout(ringGoes))
+
 async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
   const { runAgentTool } = await import('../lib/agentEditor')
-  return runAgentTool(tool, {
-    store,
+  const before = store.workspace.value
+  try {
+    return await runAgentTool(tool, agentEditorOf(), signal)
+  } finally {
+    ringTouched(touchedBy(before, store.workspace.value, viewId.value))
+  }
+}
+
+function agentEditorOf(): AgentEditor {
+  return {
+    store: agentStore,
     workspace: () => workspace.value,
     view: () => view.value,
     async navigate(id) {
@@ -990,13 +1039,13 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
     editBox: editBoxEvent,
     showAdded,
     copies: copyPlacements,
-    arrange,
+    arrange: asAgent(arrange),
     fits: (id, size) => {
       const at = view.value.positions[id]
       return at !== undefined && frameStaysClear(id, at, size) && groupFramesStayClear(view.value, { [id]: { ...at, ...size } }, noteIds.value)
     },
-    importDiagram: bringDiagram,
-    importXmi: bringXmi,
+    importDiagram: asAgent(bringDiagram),
+    importXmi: asAgent(bringXmi),
     exportScene,
     drawnView,
     diagramKey: () => diagramKey.value,
@@ -1004,7 +1053,7 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
     otherWorkspaces: async () => (await loadWorkspaces()).filter((known) => known.id !== workspaceKey).map(({ id, name }) => ({ id, name })),
     readLandscapes,
     ...(!guest && !readOnly && { tutorials: { lesson, workspace: workspaceKey } }),
-  }, signal)
+  }
 }
 
 /** Place copies beside their originals, with room for the other copies in the same change. */
@@ -3734,7 +3783,7 @@ const edges = computed<ConnectionEdge[]>(() => {
     target: to,
     type: 'connection',
     label,
-    class: faded.value.edges.has(id) ? 'faded' : '',
+    class: [faded.value.edges.has(id) && 'faded', agentTouched.value.has(id) && 'agent-touched'].filter(Boolean).join(' '),
     // The line and its arrowhead in the connection's colour, the usual grey without one. A UML
     // relationship draws its own ends (J89): a triangle, a diamond, an open arrow or none.
     ...(!uml && {
@@ -3967,7 +4016,7 @@ async function removeCardsNow(cards: string[]) {
 const showHistory = ref(false)
 const changes = computed(() =>
   history.value.log.map((entry, i) => ({
-    text: describeEvent(history.value.states[i]!, entry.event),
+    text: (entry.by === 'agent' ? 'Agent: ' : '') + describeEvent(history.value.states[i]!, entry.event),
     at: entry.at,
   })),
 )

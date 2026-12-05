@@ -1,5 +1,5 @@
 import { changeEntry, commentEntry, emptyWorkspace, moveEntry, replay, startHistory } from '@drillgram/model'
-import type { CommentEvent, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
+import type { ChangeAuthor, CommentEvent, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
 
 /** An entry as the server gives it back, with its number in the log. */
 export interface ServerEntry {
@@ -104,13 +104,13 @@ export class WorkspaceLog {
   }
 
   /** Makes a change: shown at once, then written. */
-  dispatch(event: WorkspaceEvent, at: string): void {
-    this.took(changeEntry(this.history, event, at, this.deps.newId()))
+  dispatch(event: WorkspaceEvent, at: string, by?: ChangeAuthor): void {
+    this.took(changeEntry(this.history, event, at, this.deps.newId(), by))
   }
 
   /** Makes a change and reports whether its specific entry reached storage. */
-  dispatchSaved(event: WorkspaceEvent, at: string): Promise<boolean> {
-    return this.takeConfirmed(changeEntry(this.history, event, at, this.deps.newId()))
+  dispatchSaved(event: WorkspaceEvent, at: string, by?: ChangeAuthor): Promise<boolean> {
+    return this.takeConfirmed(changeEntry(this.history, event, at, this.deps.newId(), by))
   }
 
   /** Says something about a diagram (J17): shown at once, then written; no step to undo. */
@@ -151,7 +151,7 @@ export class WorkspaceLog {
     if (model.objects.length > 0 || model.connections.length > 0) {
       this.dispatch({ type: 'workspaceBrought', workspace: from.base }, from.log[0]?.at ?? new Date().toISOString())
     }
-    for (const logged of from.log) this.dispatch(logged.event, logged.at)
+    for (const logged of from.log) this.dispatch(logged.event, logged.at, logged.by)
     this.goTo(this.history.log.length - (from.log.length - from.cursor))
   }
 

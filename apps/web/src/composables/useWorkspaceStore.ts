@@ -1,6 +1,6 @@
 import { computed, inject, provide, shallowRef } from 'vue'
 import type { ComputedRef, InjectionKey, ShallowRef } from 'vue'
-import type { CommentEvent, CommentThread, History, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { ChangeAuthor, CommentEvent, CommentThread, History, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { hostSharing, joinSharing } from '../collab/sharing'
 import type { HostSharing, Sharing } from '../collab/sharing'
 import { api, ApiError } from '../lib/api'
@@ -14,9 +14,9 @@ export interface WorkspaceStore {
   workspace: ComputedRef<Workspace>
   /** The change log and where the editor is in it. */
   history: ShallowRef<History>
-  /** The one way to change the workspace: the change is applied and logged with its time. */
-  dispatch: (event: WorkspaceEvent) => void
-  dispatchSaved: (event: WorkspaceEvent) => Promise<boolean>
+  /** The one way to change the workspace: the change is applied and logged with its time; `by`: an agent's (J7). */
+  dispatch: (event: WorkspaceEvent, by?: ChangeAuthor) => void
+  dispatchSaved: (event: WorkspaceEvent, by?: ChangeAuthor) => Promise<boolean>
   /** What people said about the diagrams (J17), resolved ones too: no change, out of reach of undo. */
   comments: ComputedRef<readonly CommentThread[]>
   /** Says something about a diagram: shown at once and written to the log, with its time. */
@@ -150,8 +150,8 @@ function storeOf({ log, history: now }: Opened, sharing?: Sharing): WorkspaceSto
   return {
     workspace: computed(() => now.value.states[now.value.cursor]!),
     history: now,
-    dispatch: (event) => log.dispatch(event, new Date().toISOString()),
-    dispatchSaved: (event) => log.dispatchSaved(event, new Date().toISOString()),
+    dispatch: (event, by) => log.dispatch(event, new Date().toISOString(), by),
+    dispatchSaved: (event, by) => log.dispatchSaved(event, new Date().toISOString(), by),
     comments: computed(() => now.value.comments),
     comment: (event) => log.comment(event, new Date().toISOString()),
     undo: () => log.goTo(now.value.cursor - 1),

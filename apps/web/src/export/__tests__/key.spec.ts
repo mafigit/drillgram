@@ -143,3 +143,13 @@ describe('the key of a timing diagram (J115)', () => {
     expect([...parse(svg).querySelectorAll('[data-timing-sign]')].map((sign) => sign.getAttribute('data-timing-sign'))).toEqual(['state', 'value', 'constraint'])
   })
 })
+
+describe('the device shape (#51)', () => {
+  it('has an entry of its own in the key, for each kind drawn in it', () => {
+    const entries = keyList({ kinds: ['container', 'box'], external: false, relationships: false, shapes: [{ kind: 'container', shape: 'device' }, { kind: 'box', shape: 'device' }] })
+    expect(entries.filter((entry) => entry.id.startsWith('shape:')).map(({ id, words, sign }) => [id, words, sign])).toEqual([
+      ['shape:container:device', 'Container, Device shape', { type: 'shape', shape: 'device' }],
+      ['shape:box:device', 'Box, Device shape', { type: 'shape', shape: 'device' }],
+    ])
+  })
+})

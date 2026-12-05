@@ -1290,7 +1290,7 @@ test('J7 An agent tags boxes and leaves a card off a view, not shown for brevity
     await expect(editor.element('Logging')).toBeVisible()
     await call('leave_off_view', { box_ids: [logging.id] })
     await expect(editor.element('Logging')).toHaveCount(0)
-    await expect(editor.brevityNote).toContainText('Logging')
+    await expect(editor.leftOffNote).toContainText('Logging')
     expect(await call('read_diagram')).toMatchObject({ left_off: [{ id: logging.id, name: 'Logging' }] })
     await call('show_on_view_again', { box_id: logging.id })
     await expect(editor.element('Logging')).toBeVisible()
@@ -2116,6 +2116,45 @@ test('J7 An agent imports XMI of another tool and is told what was left out', as
     const refused = await client.callTool({ name: 'import_diagram', arguments: { format: 'xmi', text: '<nothing/>' } })
     expect(refused.isError).toBe(true)
     expect(JSON.stringify(refused.content)).toContain('no UML model')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent moves a box into another and out to the top, and leaves a part off an added view', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const platform = await call('add_box', { name: 'Ride Platform', kind: 'softwareSystem' })
+    const billing = await call('add_box', { name: 'Billing', kind: 'container' })
+    await expect(editor.element('Billing')).toBeVisible()
+    // Into another box (J121): gone from the Overview, a part of the platform, same ID.
+    expect(await call('move_box_into', { box_id: billing.id, into_box_id: platform.id })).toMatchObject({ id: billing.id, parent: platform.id })
+    await expect(editor.element('Billing')).toHaveCount(0)
+    expect(await call('read_workspace')).toMatchObject({ boxes: expect.arrayContaining([expect.objectContaining({ id: billing.id, parent: platform.id })]) })
+    // Not into itself, nor where it is already.
+    const refused = await client.callTool({ name: 'move_box_into', arguments: { box_id: platform.id, into_box_id: platform.id } })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain('cannot move')
+    // Out to the top again, without into_box_id.
+    expect(await call('move_box_into', { box_id: billing.id })).toMatchObject({ id: billing.id })
+    await expect(editor.element('Billing')).toBeVisible()
+    await call('move_box_into', { box_id: billing.id, into_box_id: platform.id })
+
+    // A part on an added view inside a box is left off it (J94).
+    await call('open_view', { inside_box_id: platform.id })
+    await call('create_view', { name: 'Runtime', copy: true })
+    await expect(editor.element('Billing')).toBeVisible()
+    await call('leave_off_view', { box_ids: [billing.id] })
+    await expect(editor.element('Billing')).toHaveCount(0)
+    await expect(editor.leftOffNote).toHaveText(/Left off this view:\s*Billing/)
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

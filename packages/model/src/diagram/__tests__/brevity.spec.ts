@@ -29,9 +29,9 @@ import {
 } from '../workspace'
 import type { Connection, Workspace } from '../workspace'
 
-// Not shown for brevity (J94, C4 book ch. 12): a card a diagram brings by itself (around the frame
-// of a box, or a box of the Overview) can be left off a view. The view remembers it, never brings
-// it back, draws none of its connections and says so in a note.
+// Left off this view (J94, C4 book ch. 12): a card a diagram brings by itself (around the frame of a
+// box, or a box of the Overview), or a part on an added view inside a box, can be left off a view.
+// The view remembers it, never brings it back, draws none of its connections and says so in a note.
 
 const SHOP = 'inside-OnlineShop'
 
@@ -53,7 +53,7 @@ function shop(): Workspace {
 const view = (ws: Workspace, id: string) => ws.views.find((v) => v.id === id)!
 const placed = (ws: Workspace, id: string, object: string) => Object.hasOwn(view(ws, id).positions, object)
 
-describe('leaving a card off a view, not shown for brevity', () => {
+describe('leaving a card off a view', () => {
   it('takes a card around the frame off the view, with its connections, and never brings it back', () => {
     const ws = shop()
     expect(placed(ws, SHOP, 'Logging')).toBe(true)
@@ -72,7 +72,7 @@ describe('leaving a card off a view, not shown for brevity', () => {
     expect(left.model).toEqual(ws.model)
   })
 
-  it('leaves a box off the Overview, and a card from outside off any view inside a box, but not a part or a flow', () => {
+  it('leaves a box off the Overview, and a card from outside off any view inside a box, but not a part of its first view or a flow', () => {
     const ws = shop()
     expect(canLeaveOff(ws, ROOT_VIEW_ID, 'Logging')).toBe(true)
     const overview = leaveOff(ws, ROOT_VIEW_ID, ['Logging'])
@@ -80,14 +80,23 @@ describe('leaving a card off a view, not shown for brevity', () => {
     expect(view(openView(overview, ROOT_VIEW_ID), ROOT_VIEW_ID).leftOff).toEqual(['Logging'])
     expect(liftedConnections(overview, ROOT_VIEW_ID)).toEqual([])
 
-    // A part of the opened box keeps its delete.
+    // A part of the opened box keeps its delete on the first view inside the box.
     expect(canLeaveOff(ws, SHOP, 'API')).toBe(false)
     expect(leaveOff(ws, SHOP, ['API'])).toBe(ws)
-    // On an added view inside a box, a card from outside its frame.
+    // On an added view inside a box, a card from outside its frame, and a part too (a cross-cutting one).
     const added = addView(ws, SHOP, 'Runtime', true)
     const runtime = added.views.at(-1)!.id
     expect(canLeaveOff(added, runtime, 'Customer')).toBe(true)
     expect(placed(leaveOff(added, runtime, ['Customer']), runtime, 'Customer')).toBe(false)
+    expect(canLeaveOff(added, runtime, 'API')).toBe(true)
+    const part = leaveOff(added, runtime, ['API'])
+    expect(placed(part, runtime, 'API')).toBe(false)
+    expect(view(part, runtime).leftOff).toEqual(['API'])
+    // The part stays in the model and on the first view, with its connections.
+    expect(placed(part, SHOP, 'API')).toBe(true)
+    expect(part.model).toEqual(added.model)
+    expect(view(openView(part, runtime), runtime).leftOff).toEqual(['API'])
+    expect(placed(showAgain(part, runtime, 'API'), runtime, 'API')).toBe(true)
     // An added view of the Overview takes a card off with Delete; nothing brings it back there.
     const team = addView(ws, ROOT_VIEW_ID, 'Team', true)
     expect(canLeaveOff(team, team.views.at(-1)!.id, 'Logging')).toBe(false)
@@ -145,8 +154,8 @@ describe('leaving a card off a view, not shown for brevity', () => {
     const ws = shop()
     const left: WorkspaceEvent = { type: 'cardsLeftOff', view: SHOP, objects: ['Logging'] }
     const again: WorkspaceEvent = { type: 'cardShownAgain', view: SHOP, object: 'Logging' }
-    expect(describeEvent(ws, left)).toBe('Left "Logging" off "Online Shop", not shown for brevity')
-    expect(describeEvent(ws, { ...left, objects: ['Logging', 'Customer'] })).toBe('Left 2 objects off "Online Shop", not shown for brevity')
+    expect(describeEvent(ws, left)).toBe('Left "Logging" off "Online Shop"')
+    expect(describeEvent(ws, { ...left, objects: ['Logging', 'Customer'] })).toBe('Left 2 objects off "Online Shop"')
     const after = applyEvent(ws, left)
     expect(after).toEqual(leaveOff(ws, SHOP, ['Logging']))
     expect(describeEvent(after, again)).toBe('Showed "Logging" again on "Online Shop"')
@@ -202,6 +211,8 @@ describe('leaving a card off a view, not shown for brevity', () => {
         ws = openView(ws, ROOT_VIEW_ID)
         // The System Context views of the boxes on the Overview (J95) leave cards off too.
         for (const id of ids) ws = addContextView(ws, id)
+        // Added views inside the boxes leave parts off too.
+        for (const id of ids) ws = addView(ws, `inside-${id}`, 'Runtime', true)
         const viewIds = ws.views.map((v) => v.id)
         for (const [what, v, o] of steps) {
           const viewId = viewIds[v % viewIds.length]!

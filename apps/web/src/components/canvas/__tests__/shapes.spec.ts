@@ -97,7 +97,8 @@ describe('the shapes of a box', () => {
   })
 
   it('of a network and of a state machine (J105) are drawn in the colour of the text, so that their sign shows', () => {
-    for (const shape of BOX_SHAPES) expect(boxShape(shape, 220, 120).strong, shape).toBe(NETWORK_SHAPES.includes(shape) || STATE_SHAPES.includes(shape) || undefined)
+    // The device (#51) too: its chip is its sign.
+    for (const shape of BOX_SHAPES) expect(boxShape(shape, 220, 120).strong, shape).toBe(NETWORK_SHAPES.includes(shape) || STATE_SHAPES.includes(shape) || shape === 'device' || undefined)
   })
 
   it('draw no two shapes alike', () => {
@@ -130,5 +131,25 @@ describe('the shapes of a box', () => {
     expect(boxShape('queue', 220, 120).lines).toHaveLength(1)
     expect(boxShape('subroutine', 220, 120).lines).toEqual(['M10 0V120', 'M210 0V120'])
     expect(boxShape('diamond', 200, 100).outline).toBe('M100 0L200 50L100 100L0 50Z')
+  })
+})
+
+describe('the device shape (#51)', () => {
+  it('is hardware, drawn by us: a casing with round corners and a chip on a band at its top, the name below', () => {
+    expect(SHAPE_ABOUT.device.label).toBe('Device')
+    expect(SHAPE_ABOUT.device.about).toMatch(/hardware/i)
+    const { outline, lines, inset, strong } = boxShape('device', 220, 120)
+    // Round corners: arcs in the outline.
+    expect(outline).toMatch(/A/)
+    // The band's line and the chip with its pins.
+    expect(lines.length).toBeGreaterThanOrEqual(2)
+    expect(inset.top).toBeGreaterThanOrEqual(28)
+    // Its sign says what it is, as a network device's does: in the colour of the text.
+    expect(strong).toBe(true)
+  })
+
+  it('stands in the Basic library', () => {
+    expect(BASIC_SHAPES).toContain('device')
+    expect(NETWORK_SHAPES).not.toContain('device')
   })
 })

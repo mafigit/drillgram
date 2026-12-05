@@ -604,7 +604,7 @@ describe('a deployment node with its instance count and a dashed line (J84, J85)
   })
 })
 
-describe('a perspective (J12) and what is not shown for brevity (J94)', () => {
+describe('a perspective (J12) and what is left off the view (J94)', () => {
   const scene: Scene = {
     ...SCENE,
     cards: [
@@ -626,8 +626,8 @@ describe('a perspective (J12) and what is not shown for brevity (J94)', () => {
 
   it('says what is left off the diagram in a note under it', () => {
     const doc = parse(diagramSvg(scene, { measure }))
-    expect(texts(doc)).toContain('Not shown for brevity: Logging, Auditing')
-    expect(texts(parse(diagramSvg(SCENE, { measure })))).not.toContain('Not shown for brevity: Logging, Auditing')
+    expect(texts(doc)).toContain('Left off this view: Logging, Auditing')
+    expect(texts(parse(diagramSvg(SCENE, { measure })))).not.toContain('Left off this view: Logging, Auditing')
   })
 })
 

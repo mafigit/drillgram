@@ -62,14 +62,14 @@ test('J95 A System Context view shows one system and what is directly connected 
   await editor.delete('Fleet Registry')
   await editor.page.getByRole('dialog', { name: 'Leave "Fleet Registry" off this view?' }).getByRole('button', { name: 'Leave off' }).click()
   await expect(editor.element('Fleet Registry')).toHaveCount(0)
-  await expect(editor.brevityNote).toHaveText(/Not shown for brevity:\s*Fleet Registry/)
+  await expect(editor.leftOffNote).toHaveText(/Left off this view:\s*Fleet Registry/)
   await editor.backTo('Overview')
   await expect(editor.element('Fleet Registry')).toBeVisible()
   await editor.views.filter({ hasText: context }).click()
   await expect(editor.element('Fleet Registry')).toHaveCount(0)
-  await editor.brevityNote.getByRole('button', { name: 'Show Fleet Registry again' }).click()
+  await editor.leftOffNote.getByRole('button', { name: 'Show Fleet Registry again' }).click()
   await expect(editor.element('Fleet Registry')).toBeVisible()
-  await expect(editor.brevityNote).toHaveCount(0)
+  await expect(editor.leftOffNote).toHaveCount(0)
 
   // Its name says what it is and is not changed.
   await editor.views.filter({ hasText: context }).dblclick()

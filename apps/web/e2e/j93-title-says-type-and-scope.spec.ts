@@ -16,6 +16,9 @@ test('J93 A view drawn in C4 is titled with its type and its scope; any other wi
   await editor.setNotation('C4 diagram')
   await expect(editor.notation).toHaveAccessibleName('Notation: C4 diagram')
   await expect(editor.heading).toHaveText('System Landscape View: Overview')
+  // The type over the name in 12 px, the chrome's least; the notation the view picked itself in ink.
+  expect(await page.getByTestId('view-type').evaluate((type) => parseFloat(getComputedStyle(type).fontSize))).toBeGreaterThanOrEqual(12)
+  await expect(editor.notation.getByText('C4', { exact: true })).toHaveCSS('opacity', '1')
 
   // Inside a software system, a container, a component: what C4 calls each diagram there. The
   // views inside the boxes take the notation on from the Overview.

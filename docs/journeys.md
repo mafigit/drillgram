@@ -544,16 +544,19 @@ Test: `apps/web/e2e/j9-pan-and-zoom.spec.ts`
 7. Select "Web Shop".
 8. In a fresh app: load the example, add a software system "Customer Relationship Management
    Integration Platform", "Fit to screen", point at its name; then select "Web Shop".
+9. On a 1440×900 screen: load the example and "Fit to screen".
 
 Expected: zooming makes the element larger, panning moves it, and after "Fit to screen" the whole
 element is inside the canvas. Zoomed out below 0.9 a card says its name alone, larger (its
 description would be under 10 px of the screen; one step out from 1, at 0.83, it waits): at
 least 12 px of the screen, down to the zoom where 34 px of the diagram (three lines in a card) is
-the most it takes. A long word goes on in the next line, never cut mid-letter
-("Recommendations"); a name longer than three lines ends in "…" and says itself whole where it
+the most it takes. Its name is all it says, so it takes the card's width: on a laptop
+(1440×900) "Recommendations" stays on one line; a word longer than that goes on in the next
+line, never cut off; a name longer than three lines ends in "…" and says itself whole where it
 is pointed at (its title). The kind stays: its chip at 12 px of the screen or more, in the kind's
 colour (a person's is not a system's), and the card's top edge in that colour, an external
-system's in grey. Further out, below 0.7, a line's label waits, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
+system's in grey. The chip stands where the card opens: the magnifier does not peek out from
+under it, and the dot of "Has parts" sits on its corner. Further out, below 0.7, a line's label waits, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
 on a touch screen it stays while it can be read (zoomed out below 0.4 it waits there too, for a
 card at one end selected or a tap on the line), and on a flow's steps or a communication's
 messages it stays; a sticky note
@@ -1491,7 +1494,9 @@ back.", "Keep" or "Delete"). A deleted view leaves for the first view and one un
 back, opened and fitted. Opening a box
 from a first view leads to its first view (from an added view: J74). The views are kept over a reload. Going from tab to tab moves no tab
 and no button: the title beside them names the box only, and every added tab has its own delete
-button: a bin, not a × that reads as "close", 24 px at least and not faded.
+button: a bin, not a × that reads as "close", 24 px at least and not faded. It shows on the
+open tab; another tab's waits unseen in its place until the tab is pointed at or has the focus
+(where nothing points, a touch screen, it shows).
 Delete deletes an object on the first view of the box it is a part of (the Overview for one in
 no box), from every view; as it stands on another view too, it asks first (J88): "Takes it off
 1 view." On any other view it takes the card off that view only: in step 8
@@ -2727,7 +2732,8 @@ Expected: opening a box is no C4 level. In no notation a view is titled with its
 C4 titles a diagram, with its type and its scope; the views inside its boxes that have no notation
 of their own take it on, the nearest notation up the boxes decides. "Add shape" opens there on the
 library of the notation taken on (C4), and "Notation" says it, as taken on from around it; the
-view keeps no notation of its own. The C4 example (J21, J90)
+view keeps no notation of its own: "Notation" says a notation taken on muted, one the view
+picked itself in ink. The type over the scope is 12 px, the least the chrome has. The C4 example (J21, J90)
 is drawn in C4; the AWS and Google Cloud ones in none. The model keeps no diagram
 types (docs/agents/c4.md): the type is read off what a view shows (`viewType`). The Overview is a
 "System Landscape View: Overview"; inside a software system a "Container View: Online Shop",

@@ -144,3 +144,20 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
   expect(await nameOnScreen('Web Shop')).toBeGreaterThanOrEqual(least)
   await expect(editor.element('Web Shop').getByTestId('card-kind')).toBeVisible()
 })
+
+test('J9 Far out on a laptop a long word stays whole on its line, and the kind is where the card opens', async ({ editor, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await editor.open()
+  await page.getByRole('button', { name: 'Load an example' }).click()
+  await expect(editor.element('Web Shop')).toBeVisible()
+  await editor.fitToScreen()
+  await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+  // Its name is all the card says: it takes the card's width, "Recommendations" on one line.
+  const name = editor.element('Recommendations').locator('[data-card-name]')
+  await expect
+    .poll(() => name.evaluate((element) => Math.round(element.getBoundingClientRect().height / element.getBoundingClientRect().width * 10)))
+    .toBeLessThan(3)
+  // The magnifier does not peek out from under the kind's chip: the chip is where the card opens.
+  await expect(editor.element('Web Shop').getByRole('button', { name: /^Open Web Shop/ }).locator('svg')).toBeHidden()
+  await expect(editor.element('Web Shop').getByTestId('has-parts')).toBeVisible()
+})

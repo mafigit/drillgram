@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.ts'
 
 // J51 Several views of one box: docs/journeys.md#j51-several-views-of-one-box
-test('J51 A box has several views, each with its own cards and layout', async ({ editor, page, consoleErrors }) => {
+test('J51 A box has several views, each with its own cards and layout', async ({ editor, page, consoleErrors, hasTouch }) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.drillDown('Online Shop')
@@ -65,6 +65,13 @@ test('J51 A box has several views, each with its own cards and layout', async ({
   const size = (await bin.boundingBox())!
   expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(24)
   await expect(bin).toHaveCSS('opacity', '1')
+  // Only the open tab shows its bin; another one's waits, in its place, until it is pointed at.
+  const other = page.getByRole('button', { name: 'Delete the view Deployment' })
+  if (!hasTouch) {
+    await expect(other).toHaveCSS('opacity', '0')
+    await editor.views.nth(1).hover()
+    await expect(other).toHaveCSS('opacity', '1')
+  }
   await bin.click()
   const asking = page.getByRole('dialog', { name: 'Delete the view Checkout flow' })
   await expect(asking).toContainText('Undo brings it back.')

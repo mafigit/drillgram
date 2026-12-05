@@ -28,7 +28,7 @@ const props = defineProps<{
   hints?: boolean
   /** A card of the view has something inside it: its magnifier is green, with a dot. */
   parts?: boolean
-  /** What the view leaves off, not shown for brevity (J94): a note beside the key. */
+  /** What the view leaves off (J94): a note beside the key, "Left off this view". */
   leftOff?: { id: string; name: string }[]
   /** Looked at, not changed (J66): a name in the note shows nothing again. */
   locked?: boolean
@@ -104,15 +104,15 @@ function cancel() {
   <!-- Above the toolbar of the canvas below the xl width: it takes the whole width on a phone, and
        on a tablet it reaches under the key, which lists every colour, shape and line (J92). -->
   <Panel v-if="entries.length > 0 || (leftOff?.length ?? 0) > 0" data-canvas-key position="bottom-left" class="mb-6! flex flex-col items-start gap-2 max-xl:mb-20!">
-    <!-- Not shown for brevity (J94): what the view leaves off, as the C4 book asks a diagram to say.
+    <!-- Left off this view (J94): what the view leaves off, as the C4 book asks a diagram to say.
          A name pressed shows it again. -->
     <div
       v-if="props.leftOff && props.leftOff.length > 0"
       role="note"
-      aria-label="Not shown for brevity"
+      aria-label="Left off this view"
       class="bg-popover/90 text-muted-foreground max-w-56 rounded-xl border border-dashed px-3 py-2 text-xs shadow-sm backdrop-blur"
     >
-      Not shown for brevity:
+      Left off this view:
       <template v-for="(item, i) in props.leftOff" :key="item.id">
         <button
           type="button"

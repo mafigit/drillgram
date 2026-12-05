@@ -138,7 +138,7 @@ function isGatheredSource(value: unknown): value is GatheredSource {
  * The workspace with what its sources say now (J99). For each source given:
  * - Every gathered box is the box of this workspace linked to it, or else one that stands on
  *   the Overview with the same kind and the same name (case and spaces aside), whoever made it:
- *   a "Core Banking System" that team A holds as external and team B as its own is one box with
+ *   a "Fleet Registry" that team A holds as external and team B as its own is one box with
  *   two sources. Else it is a new box on the Overview.
  * - A linked box's name, description and external come from its sources: from an owner (a
  *   source that does not hold it as external) before one that only names it; the latest word

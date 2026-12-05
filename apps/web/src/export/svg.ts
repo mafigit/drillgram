@@ -116,7 +116,7 @@ export interface Scene {
   groups?: readonly SceneGroup[]
   /** The lines from each sticky note that is stuck on a card to that card. */
   tethers?: readonly { from: Point; to: Point }[]
-  /** The names of what the view leaves off, not shown for brevity (J94): said in a note under the diagram. */
+  /** The names of what the view leaves off (J94): said in a note under the diagram. */
   leftOff?: readonly string[]
   /** A flow drawn as a sequence diagram (J97): the dashed line down from each participant. */
   lifelines?: readonly { x: number; top: number; bottom: number }[]
@@ -1107,8 +1107,8 @@ function perspectiveBadge(card: SceneCard, measure: SvgOptions['measure']): stri
   ].join('')
 }
 
-/** What the view leaves off, not shown for brevity (J94), as one line: "Not shown for brevity: Logging, Auditing". */
-const leftOffNote = (names: readonly string[]) => `Not shown for brevity: ${names.join(', ')}`
+/** What the view leaves off (J94), as one line: "Left off this view: Logging, Auditing". */
+const leftOffNote = (names: readonly string[]) => `Left off this view: ${names.join(', ')}`
 const NOTE = { padX: 12, height: 32 }
 
 /** How a lifeline is dashed (J97), on the canvas (`.sequence-lifeline` in main.css) and here. */
@@ -1209,7 +1209,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
   const key = keySize(scene, measure)
   const diagram = { width: bounds.right - bounds.left, height: bounds.bottom - bounds.top }
   const titleWidth = measure(scene.title, FONT.title)
-  // The note of what is not shown for brevity (J94) stands under the diagram, over the key.
+  // The note of what is left off this view (J94) stands under the diagram, over the key.
   const note = scene.leftOff && scene.leftOff.length > 0 ? leftOffNote(scene.leftOff) : undefined
   const noteWidth = note === undefined ? 0 : Math.ceil(measure(note, FONT.small) + 2 * NOTE.padX)
   const width = Math.ceil(Math.max(diagram.width, titleWidth, key?.width ?? 0, noteWidth) + 2 * MARGIN)

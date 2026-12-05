@@ -118,6 +118,7 @@ export const SHAPE_ABOUT: Record<BoxShape, { label: string; about: string }> = {
   exitPoint: { label: 'Exit point', about: 'A small circle with a cross: a way out' },
   terminate: { label: 'Terminate', about: 'A cross: the state machine stops at once' },
   cube: { label: 'Node', about: "UML's 3D box: a node, an execution environment" },
+  device: { label: 'Device', about: 'Hardware with software of its own: a smart lock, a sensor, a kiosk' },
 }
 
 /** The shapes of the Basic library; the others stand in the Flowchart library. */
@@ -148,6 +149,7 @@ export const BASIC_SHAPES: BoxShape[] = [
   'arrowBoth',
   'tag',
   'icon',
+  'device',
 ]
 
 /** The shapes only a state machine has (J105): in the library "UML state", not in Flowchart. */
@@ -268,8 +270,9 @@ const STAR = Array.from({ length: 10 }, (_, at) => {
 /** The drawing of a shape for a box `w` wide and `h` high, its top left corner at 0, 0. */
 export function boxShape(shape: BoxShape, w: number, h: number): ShapeDrawing {
   const drawing = outlineOf(shape, w, h)
-  // A pseudostate's sign is what it is (J105), as a device's is: in the colour of the text.
-  return NETWORK_SHAPES.includes(shape) || STATE_SHAPES.includes(shape) ? { ...drawing, strong: true } : drawing
+  // A pseudostate's sign is what it is (J105), as a device's is: in the colour of the text. So is
+  // the chip of a device of our own (#51).
+  return NETWORK_SHAPES.includes(shape) || STATE_SHAPES.includes(shape) || shape === 'device' ? { ...drawing, strong: true } : drawing
 }
 
 function outlineOf(shape: BoxShape, w: number, h: number): ShapeDrawing {
@@ -826,6 +829,26 @@ function outlineOf(shape: BoxShape, w: number, h: number): ShapeDrawing {
         outline: `M0 ${n(d)}L${n(d)} 0H${n(w)}V${n(h - d)}L${n(w - d)} ${n(h)}H0Z`,
         lines: [`M0 ${n(d)}H${n(w - d)}V${n(h)}`, `M${n(w - d)} ${n(d)}L${n(w)} 0`],
         inset: { ...none, top: d, right: d },
+      }
+    }
+    case 'device': {
+      // Hardware with software of its own (#51: a smart lock, a sensor): a casing with round
+      // corners, and on a band at its top a chip, a square with three pins at each side and a dot
+      // at its first pin. Ours from scratch, as every shape here; the name goes below the band.
+      const t = signBand(h)
+      const r = Math.min(10, w / 10, h / 6)
+      const side = t * 0.5
+      const [cx, cy] = [w / 2, t / 2]
+      const [left, top] = [cx - side / 2, cy - side / 2]
+      const pin = Math.min(5, side * 0.3)
+      const pins = [0.2, 0.5, 0.8]
+        .map((at) => top + side * at)
+        .map((y) => `M${n(left - pin)} ${n(y)}H${n(left)}M${n(left + side)} ${n(y)}H${n(left + side + pin)}`)
+        .join('')
+      return {
+        outline: rounded(w, h, r),
+        lines: [`M0 ${n(t)}H${n(w)}`, `M${n(left)} ${n(top)}H${n(left + side)}V${n(top + side)}H${n(left)}Z`, pins, dot(left + side * 0.25, top + side * 0.25, Math.max(1, side * 0.08))],
+        inset: { ...none, top: t },
       }
     }
     case 'table': {

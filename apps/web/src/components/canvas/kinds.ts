@@ -237,7 +237,12 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   {
     name: 'C4',
     about: 'Software architecture, as c4model.com draws it',
-    shapes: (['person', 'softwareSystem', 'container', 'component', 'infrastructureNode', 'deploymentNode'] as const).map(shapeOf),
+    shapes: [
+      ...(['person', 'softwareSystem', 'container', 'component', 'infrastructureNode', 'deploymentNode'] as const).map(shapeOf),
+      // Hardware with software of its own (#51: a smart lock): a container drawn as a device, which
+      // the key then explains. Its form can make it any other kind's outline too.
+      { kind: 'container', label: SHAPE_ABOUT.device.label, about: SHAPE_ABOUT.device.about, shape: 'device' },
+    ],
   },
   {
     name: 'Code',

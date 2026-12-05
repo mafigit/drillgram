@@ -1,4 +1,4 @@
-import type { Side } from './place'
+import type { Side } from '../spotlight/place'
 
 // The tour (J63): what it says, what each step points at, and how it knows that what a step
 // asks for was done. It is told on the example (the made-up bookshop), which it loads.

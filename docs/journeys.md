@@ -7,7 +7,7 @@ file under `apps/web/e2e/`, named after its entry. A journey whose feature is no
 
 Projects: `chromium` (desktop), `webkit` (desktop, closest to iOS Safari) and `tablet` (iPad,
 touch). Journeys run on all three unless the entry says otherwise. The project `phone` (iPhone,
-touch) runs J65 only.
+touch) runs J65 and J119 only.
 
 The journeys run against the server (`apps/server`) with the built app, on a database of its
 own. Every test starts signed in, as a user made for it with an empty workspace; "open the app"
@@ -16,7 +16,7 @@ which else starts over every empty workspace; J63 is about a browser that has no
 
 A fourth project, `browser-only`, runs against the app built to run without a server (J62), in
 desktop Chromium: J62 itself and, of the journeys above it, those about what a workspace keeps
-(J2, J4, J31, J43, J58, J90), the tour (J63), the two that need a place of the site that is no file
+(J2, J4, J31, J43, J58, J90), the tour (J63), a course of the tutorials (J118), the two that need a place of the site that is no file
 there, the Cloudflare Worker (an agent, J7; working together, J19), and a workspace as a file
 (J64). J71 is about this build alone. There "open the app" means a browser that never
 ran it.
@@ -1846,7 +1846,8 @@ the diagram back to now. The page under the tour is the app: a step that asks fo
 something is done on the real thing and the tour goes on by itself, after the label of a new
 connection was typed; "Next" goes on without, and opens the diagram the next step is about.
 "Back" goes to the step before, on its diagram. The tour ends with "Done", "End the tour" or
-"Skip the tour", and what was done on the way stays. It starts by itself once in a browser,
+"Skip the tour", and what was done on the way stays; its last card also offers "Learn", the
+tutorials (J118). It starts by itself once in a browser,
 and only on a workspace nothing was ever done in: not again after it was begun or skipped (it
 is there again after a reload at the welcome), and not on a workspace that has something. A
 reload in the middle of the tour goes on at the step it was at, on its diagram; after "End the
@@ -3788,6 +3789,73 @@ a UML notation, a box or a line with UML data), "New sequence diagram" and "XMI"
 while it is locked. "New sequence diagram…" in "Notation" opens the form of a new sequence diagram,
 its title focused, and leaves the view's notation as it was; added, the sequence diagram opens as
 a view of its own.
+
+## J118 Tutorial engine
+
+Test: `apps/web/e2e/j118-tutorial-engine.spec.ts` (also in `browser-only`)
+
+Played on the fixture course "Try the tutorials" (`apps/web/src/tutorials/fixture/course.ts`).
+
+1. Open the app and press "Learn" in the workspace menu; open "About this course" of "The C4
+   model".
+2. Press "Start Try the tutorials". Look at the lesson and its checks; press "Show me", Escape,
+   then the link "Add shape" in the step's text.
+3. Add the software system "Ride Platform". Press "Hint", then "Another hint".
+4. Press "Next", then "Stay". Press "Do it for me", then Undo.
+5. Open the hints of the editor; Escape. Fold the lesson, then open it again.
+6. Open the workspace you had before; press "Learn" and "Resume Try the tutorials".
+7. A second test: start the course, press "Do it for me" and "Next". Answer the question wrong,
+   then right; reload the page.
+8. Press "Do it for me" and "Next"; drag the cards "Ride Platform" and "Rider" into the wrong
+   groups, press "Check answer", drag them into the right ones and press it again.
+9. Press "Next", then "Pick on the canvas", Escape; pick "Ride Platform", then "Rider".
+10. Press the lesson's header; jump to "A first box", then Undo.
+
+Expected: "Learn" opens "Tutorials": each course with how long it takes, Start or Resume, and its
+About card, which credits Simon Brown and links c4model.com. A course opens at once in a new
+workspace named after it, at its first step: the learner's own workspace is never touched, and
+the tour does not start in the course's. The lesson is a column beside the canvas, not over it:
+its header says "Module 1 · A first box · Step 1 of 2", then the step's title, its text, and a
+checklist in which each open check says why it is not done ("There is no software system "Ride
+Platform" yet"). Back is off on the first step. "Show me", and a "Show me" link in the text,
+light the control the step names (from the registry `SHOW_ME` in
+`apps/web/src/tutorials/anchors.ts`, every one of which is on the page of a course) until
+Escape or a press elsewhere. A check ticks as the learner works, a moment after the change: an
+ink tick, no hue, and its line dims. Hints come one at a time. Next always works, but while a
+check is open it asks "1 of 2 done: continue anyway?"; when every check passes, Next becomes the
+primary button, and no step goes on by itself. "Do it for me" is busy until it is done and
+finishes the step as one change, keeping what the learner did; one undo takes it back. The
+editor's hints open in their corner beside the lesson. Folded, the lesson is a rail that says
+"1/2 · 1/2" (the step of the module, the checks passed), and the canvas is wider by about the
+column's width. In another workspace there is no lesson; "Learn" offers "Resume", which opens
+the course's workspace again at its step. The last step of a module shows "What to remember".
+Every answer to a quiz says for each part whether it is right ("Right" or "Not right", with a
+sign, never in colour alone) and why. A reload opens the course at the first step that is not
+done, here the fix step "Mend the line" ("Module 2 · Who uses it · Step 1 of 4"), whose faults
+(the line "uses") were put in place as it opened. Cards are sorted by dragging them into a
+group. "Pick on the canvas" says so over the canvas; a press on a box answers instead of
+selecting or opening it, and ends the picking; Escape ends it too. The header opens the outline:
+the modules, each with a done mark, and "Jump to …", which says first that it replaces the
+diagram and that one undo brings it back; jumped, the diagram is the module's start and the
+lesson its first step. No console errors.
+
+## J119 Lessons on a tablet and a phone
+
+Test: `apps/web/e2e/j119-lessons-on-a-tablet-and-a-phone.spec.ts` (`tablet` and `phone`; skipped
+on the desktop projects)
+
+1. Open the app and start "Try the tutorials" from "Learn".
+2. On a phone, press the handle at the top of the lesson.
+3. Press "Do it for me" and "Next", answer the question, "Next", "Do it for me" and "Next".
+4. Tap the card "Rider", then "Put Rider in Person"; tap "Ride Platform", then "Put Ride Platform
+   in Software system"; press "Check answer".
+
+Expected: the step's text speaks of taps ("Tap Add shape"), not clicks. On a tablet the lesson is
+the column beside the canvas, as on a desktop. On a phone it is a sheet under the canvas, which
+gives it room, resting at the step's line, its title and checks and the buttons Back and Next;
+its handle ("Show the whole step") pulls it up for the whole step, its text, hints and buttons.
+A tapped card is held (pressed) until a group is tapped; then it stands in that group. The answer
+is right, with why.
 
 ## J121 Move a box into another, or out to the top
 

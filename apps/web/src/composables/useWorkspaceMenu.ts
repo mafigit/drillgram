@@ -6,6 +6,8 @@ import { computed, ref } from 'vue'
 const newAsked = ref(0)
 const exportAsked = ref(0)
 const importAsked = ref(0)
+/** "Learn" (Tutorial 2/11): the editor opens the catalogue of tutorials. */
+const learnAsked = ref(0)
 /** How many workspace menus are on the page: none for a guest, or without a workspace. */
 const menus = ref(0)
 
@@ -20,6 +22,9 @@ export function useWorkspaceMenu() {
     /** Grows by one each time a workspace file is asked to be opened. */
     importAsked,
     askImport: () => importAsked.value++,
+    /** Grows by one each time "Learn" is pressed: the editor opens the tutorials. */
+    learnAsked,
+    askLearn: () => learnAsked.value++,
     /** A workspace menu is there to answer. */
     present: computed(() => menus.value > 0),
     /** The menu says it is there (mounted) or gone (unmounted). */

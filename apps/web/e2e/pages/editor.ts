@@ -2062,6 +2062,79 @@ export class DiagramEditor {
       send('touchend', [], steps.at(-1)!)
     }, [steps, pause] as const)
   }
+
+  /** The lesson of a tutorial (J118): a column beside the canvas, or a sheet under it on a phone. */
+  get lesson(): Locator {
+    return this.page.getByRole('complementary', { name: 'Lesson' })
+  }
+
+  /** The title of the lesson's step that is shown. */
+  get lessonStep(): Locator {
+    return this.lesson.getByRole('heading', { level: 3 })
+  }
+
+  /** The button at the top of the lesson that says where it is ("Module 1 · A first box · Step 1 of 2") and opens the outline. */
+  get lessonWhere(): Locator {
+    return this.lesson.getByRole('button', { name: /^Module \d+ · / })
+  }
+
+  /** The checks of the lesson's step, one line each. */
+  get lessonChecks(): Locator {
+    return this.lesson.getByRole('list', { name: 'Checks' }).getByRole('listitem')
+  }
+
+  /** The check of the step that asks for this, by its words. */
+  lessonCheck(says: string): Locator {
+    return this.lessonChecks.filter({ hasText: says })
+  }
+
+  /** Press a button of the lesson: "Next", "Back", "Do it for me", "Show me". */
+  async lessonPress(name: string): Promise<void> {
+    await this.lesson.getByRole('button', { name, exact: true }).click()
+  }
+
+  /** The catalogue of tutorials. */
+  get tutorials(): Locator {
+    return this.page.getByRole('dialog', { name: 'Tutorials' })
+  }
+
+  /** "Learn" in the workspace menu: the catalogue of tutorials opens. */
+  async learn(): Promise<void> {
+    await this.workspace.click()
+    await this.page.getByRole('menuitem', { name: 'Learn' }).click()
+    await expect(this.tutorials).toBeVisible()
+  }
+
+  /** Start a tutorial from the catalogue: it opens in a new workspace named after it. */
+  async startTutorial(name: string): Promise<void> {
+    await this.learn()
+    await this.tutorials.getByRole('button', { name: `Start ${name}` }).click()
+    await expect(this.workspace).toContainText(name)
+    await expect(this.lesson).toBeVisible()
+  }
+
+  /**
+   * Whether "Show me" lights what it names: a frame close around it, all of it on the screen.
+   */
+  async expectShownMe(target: Locator): Promise<void> {
+    const light = this.page.getByTestId('lesson-spotlight')
+    await expect(async () => {
+      const [frame, box] = [await light.boundingBox(), await target.boundingBox()]
+      if (!frame || !box) throw new Error('The light or what it should be on is not there')
+      const AIR = 12
+      for (const [edge, of] of [[box.x - frame.x, 'left'], [box.y - frame.y, 'top'], [frame.x + frame.width - (box.x + box.width), 'right'], [frame.y + frame.height - (box.y + box.height), 'bottom']] as const) {
+        expect(edge, `the ${of} edge`).toBeGreaterThanOrEqual(0)
+        expect(edge, `the ${of} edge`).toBeLessThanOrEqual(AIR)
+      }
+    }).toPass()
+  }
+
+  /** Whether two things stand side by side, neither over the other. */
+  async apart(a: Locator, b: Locator): Promise<boolean> {
+    const [one, two] = [await a.boundingBox(), await b.boundingBox()]
+    if (!one || !two) throw new Error('One of the two is not there')
+    return one.x + one.width <= two.x || two.x + two.width <= one.x || one.y + one.height <= two.y || two.y + two.height <= one.y
+  }
 }
 
 type Point = { x: number; y: number }

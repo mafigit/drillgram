@@ -1,4 +1,4 @@
-// Where the tour's card stands: beside what the step points at, never on it while a side has
+// Where the card of the tour, or of a lesson's "Show me", stands: beside what the step points at, never on it while a side has
 // room, and always on the screen.
 
 export type Box = { x: number; y: number; width: number; height: number }

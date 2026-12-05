@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
-import { useRafFn, useWindowSize } from '@vueuse/core'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { XIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { browserOnly } from '../lib/api'
 import { agentSharingAvailable } from '../lib/agentSharing'
-import { placeCard, roomBelow } from '../tour/place'
-import type { Box } from '../tour/place'
+import { roomBelow } from '../spotlight/place'
+import { useSpotlight } from '../composables/useSpotlight'
 import { markTourSeen, tourSeen } from '../tour/seen'
 import { tourSteps } from '../tour/steps'
 import { useNarrow, useTouch } from '../composables/useTouch'
@@ -30,6 +29,8 @@ const props = defineProps<{
   near?: (names: string[], room: number) => unknown
   /** Shows the whole diagram that is open. */
   whole?: () => unknown
+  /** Opens the catalogue of tutorials: offered on the last card. */
+  learn?: () => unknown
 }>()
 
 const touch = useTouch()
@@ -141,54 +142,10 @@ onMounted(() => {
   )
 })
 
-// Where the light and the card are. What a step points at moves (the canvas is panned, a menu
-// opens, the window changes): it is looked up again for every frame, which is one measurement.
-const card = ref<HTMLElement>()
-const spot = shallowRef<Box>()
-const cardSize = shallowRef({ width: 0, height: 0 })
+// Where the light and the card are (useSpotlight): the light on what the step points at, the
+// card beside it.
+const { card, cardSize, light, place } = useSpotlight({ target: () => step.value?.target, side: () => step.value?.side, active: () => step.value !== undefined })
 const text = computed(() => (step.value && touch.value ? (step.value.touch ?? step.value.text) : step.value?.text))
-const screen = useWindowSize()
-
-/** The box around everything the selectors find on the page; nothing when nothing is shown. */
-function boxAround(selectors: readonly string[]): Box | undefined {
-  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
-  for (const selector of selectors) {
-    const found = document.querySelector(selector)?.getBoundingClientRect()
-    if (!found || (found.width === 0 && found.height === 0)) continue
-    left = Math.min(left, found.left)
-    top = Math.min(top, found.top)
-    right = Math.max(right, found.right)
-    bottom = Math.max(bottom, found.bottom)
-  }
-  return right < left ? undefined : { x: left, y: top, width: right - left, height: bottom - top }
-}
-
-const same = (a: Box | undefined, b: Box | undefined) =>
-  a === b || (a !== undefined && b !== undefined && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height)
-
-useRafFn(() => {
-  const now = step.value
-  if (!now) return
-  const found = now.target && boxAround(now.target)
-  if (!same(found, spot.value)) spot.value = found
-  const { offsetWidth: width = 0, offsetHeight: height = 0 } = card.value ?? {}
-  if (width !== cardSize.value.width || height !== cardSize.value.height) cardSize.value = { width, height }
-})
-
-/** Air between what a step points at and the frame of light around it. */
-const AIR = 6
-const light = computed(() => {
-  const box = step.value?.target ? spot.value : undefined
-  return box && { left: `${box.x - AIR}px`, top: `${box.y - AIR}px`, width: `${box.width + 2 * AIR}px`, height: `${box.height + 2 * AIR}px` }
-})
-
-const place = computed(() => {
-  const box = step.value?.target ? spot.value : undefined
-  const lit = box && { x: box.x - AIR, y: box.y - AIR, width: box.width + 2 * AIR, height: box.height + 2 * AIR }
-  const at = placeCard(lit, cardSize.value, { width: screen.width.value, height: screen.height.value }, step.value?.side)
-  // Not shown before it was measured: it would jump.
-  return { left: `${at.x}px`, top: `${at.y}px`, visibility: cardSize.value.width === 0 ? ('hidden' as const) : undefined }
-})
 
 // The welcome and the goodbye stand over a page that waits: the keyboard is with their button.
 const primary = ref<InstanceType<typeof Button>>()
@@ -242,6 +199,8 @@ watch(step, async (now) => {
           <div class="tour-progress bg-primary h-full rounded-full" :style="{ width: `${(index / COUNTED) * 100}%` }" />
         </div>
         <div class="flex items-center justify-end gap-2 pt-0.5">
+          <!-- The tour ends where a course can begin (Tutorial 2/11). -->
+          <Button v-if="index === steps.length - 1 && learn" variant="ghost" class="mr-auto" @click="end(), learn()">Learn</Button>
           <Button v-if="index === 0" variant="ghost" @click="end">Skip the tour</Button>
           <Button v-else-if="index > 1" variant="ghost" @click="back">Back</Button>
           <Button ref="primary" @click="forward">

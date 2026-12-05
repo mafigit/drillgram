@@ -294,6 +294,14 @@ import { viewPathOf } from '../lib/viewPath'
 import { useWorkspaces } from '../composables/useWorkspaces'
 import { TOUR_BOX, TOUR_DEPLOYMENT, TOUR_FLOW } from '../tour/steps'
 import type { TourPlace, TourScene } from '../tour/steps'
+// The tutorials (Tutorial 2/11): the lesson beside the canvas and the catalogue.
+import type { Nav } from '@drillgram/model'
+import LessonPanel from './tutorial/LessonPanel.vue'
+import TutorialCatalogue from './tutorial/TutorialCatalogue.vue'
+import { useLesson } from '../composables/useLesson'
+import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
+import { bookmarkInWorkspace } from '../tutorials/bookmark'
+import type { CourseEntry } from '../tutorials/catalogue'
 
 /** The view to show, from the address; the Overview when absent or unknown. */
 const props = defineProps<{ viewId?: string }>()
@@ -3960,8 +3968,8 @@ watch(locked, (now) => {
 // The tour (J63, TourGuide.vue): it is told on the example, which it loads into an empty
 // workspace, and follows what is done here to know when a step was answered.
 const tour = ref<InstanceType<typeof TourGuide>>()
-/** Nothing was ever done in this workspace: the tour starts by itself there, once in a browser. */
-const fresh = !guest && !readOnly && store.workspace.value.model.objects.length === 0 && history.value.log.length === 0
+/** Nothing was ever done in this workspace: the tour starts by itself there, once in a browser. Not where a course opened (Tutorial 2/11). */
+const fresh = !guest && !readOnly && store.workspace.value.model.objects.length === 0 && history.value.log.length === 0 && !bookmarkInWorkspace(workspaceKey)
 /** The diagrams of the example the tour opens, by what they are to it, while the example is there. */
 const tourViews = computed(() => {
   const named = (name: string) => workspace.value.model.objects.find((object) => object.name === name)
@@ -4045,6 +4053,11 @@ async function tourShowWhole() {
 }
 
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  // Escape leaves a quiz's pick mode (Tutorial 2/11), before anything else it would do.
+  if (event.key === 'Escape' && lesson.picking.value) {
+    lesson.picking.value = false
+    return
+  }
   // Typed while the form of a line drawn by "Connect to…" is on its way: its label.
   const nowhere = event.target === document.body || (event.target instanceof Element && event.target.closest('[role=dialog][data-state=closed]'))
   if (typedAhead && nowhere && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -4470,6 +4483,65 @@ const activityKey = computed(() => {
     interrupting: flows.some((uml) => uml.interrupting),
   }
 })
+
+// The tutorials (Tutorial 2/11, useLesson): the lesson of the course this workspace opened for,
+// a column beside the canvas; "Learn" opens the catalogue. Its checks get where the learner is:
+// the open view, the breadcrumb, the panel open beside the canvas and the perspective (a setting
+// of this browser), and the key's entries of the open view as the canvas lists them.
+const openPanel = computed(() => {
+  if (showHistory.value) return 'history'
+  if (showComments.value) return 'comments'
+  if (showHints.value) return 'hints'
+  if (usagesShown.value) return 'usages'
+  if (showTags.value) return 'tags'
+  if (driftOf.value) return 'drift'
+  if (showDecisions.value) return 'decisions'
+  return undefined
+})
+const lessonNav = computed(
+  (): Nav => ({
+    view: viewId.value,
+    trail: trail.value.map((level) => level.viewId),
+    ...(openPanel.value && { panel: openPanel.value }),
+    ...(tagLens.value.perspective !== undefined && { lens: tagLens.value.perspective }),
+  }),
+)
+const lessonKey = computed(() => keyEntries.value.map(({ id, words }) => ({ id, words })))
+/** Where "Do it for me" takes the learner: a view to open, a panel. */
+async function lessonGo(to: Partial<Nav>) {
+  if (to.view && to.view !== viewId.value) await router.push(viewPath(to.view, ROOT_VIEW_ID))
+  if (to.panel === 'hints') openHints(true)
+  else if (to.panel === 'history') showHistory.value = true
+  else if (to.panel === 'tags') showTags.value = true
+  else if (to.panel === 'decisions') showDecisions.value = true
+}
+const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo })
+const lessonShown = computed(() => !guest && !readOnly && lesson.shown.value)
+// A course opens with its diagram shown whole, beside the column that just took its room.
+watch(lesson.tutorial, (now, before) => {
+  if (now && !before) void tourShowWhole()
+})
+/** The catalogue of tutorials is open. */
+const learning = ref(false)
+watch(useWorkspaceMenu().learnAsked, () => (learning.value = true))
+function startCourse(course: CourseEntry) {
+  learning.value = false
+  void lesson.start(course)
+}
+function resumeCourse(course: CourseEntry) {
+  learning.value = false
+  void lesson.resume(course)
+}
+/** A quiz's pick mode: a press on a card answers, instead of selecting it or opening it. */
+function onPickPress(event: PointerEvent | MouseEvent) {
+  if (!lesson.picking.value) return
+  const card = (event.target as Element).closest?.('.vue-flow__node')
+  if (!card) return
+  event.preventDefault()
+  event.stopPropagation()
+  const id = card.getAttribute('data-id')
+  if (event.type === 'click' && id) lesson.pick(id)
+}
 </script>
 
 <template>
@@ -4635,17 +4707,23 @@ const activityKey = computed(() => {
       </template>
     </AppHeader>
 
-    <div class="relative min-h-0 flex-1">
+    <!-- The lesson of a tutorial (Tutorial 2/11) is a column beside the canvas, a sheet under it on
+         a phone: the canvas gives it room, and the key, the bar, the zoom and "Fit" keep to its edge. -->
+    <div class="flex min-h-0 flex-1 max-sm:flex-col">
+    <LessonPanel v-if="lessonShown" class="max-sm:order-last" :lesson="lesson" :narrow="narrow" :touch="touch" :name-of="objectName" />
+    <div class="@container relative min-h-0 min-w-0 flex-1">
       <div
         class="absolute inset-0"
         :class="[
           arranging && [`is-${arranging}`, arrangeSome && 'is-partial'],
           travelling && !arranging && 'is-gliding is-travelling',
+          lesson.picking.value && 'is-picking',
         ]"
         role="application"
         aria-label="Diagram canvas"
         :aria-busy="arranging !== undefined || travelling"
-        @click.capture="onCanvasClick"
+        @click.capture="(event: MouseEvent) => (onPickPress(event), onCanvasClick(event))"
+        @pointerdown.capture="onPickPress"
         @dblclick.capture="onCanvasDoubleClick"
       >
         <VueFlow
@@ -5362,6 +5440,15 @@ const activityKey = computed(() => {
         @go="travel"
       />
 
+      <!-- A quiz's pick mode (Tutorial 2/11): what a press on a card does now. -->
+      <p
+        v-if="lesson.picking.value"
+        role="status"
+        class="bg-popover/90 text-popover-foreground pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-full border px-3 py-1.5 text-xs font-medium whitespace-nowrap shadow-lg backdrop-blur"
+      >
+        Pick a box on the canvas. Escape stops picking.
+      </p>
+
       <div
         v-if="nodes.length === 0"
         class="text-muted-foreground pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-3 text-sm"
@@ -5384,6 +5471,7 @@ const activityKey = computed(() => {
         <Button v-if="workspace.model.objects.length === 0 && !locked" variant="outline" class="pointer-events-auto" @click="tour?.start()">
           Take the tour
         </Button>
+        <Button v-if="workspace.model.objects.length === 0 && !locked && !guest" variant="outline" class="pointer-events-auto" @click="learning = true">Learn</Button>
         <Button
           v-if="kept && !locked && workspace.model.objects.length === 0 && history.log.length === 0"
           variant="outline"
@@ -5481,7 +5569,8 @@ const activityKey = computed(() => {
       <ConnectToDialog :from="connectFrom" :cards="connectTargets" @pick="connectTo" @close="connectingFrom = undefined" />
       <MoveIntoDialog :box="moveBox" :top="moveTop" :places="movePlaces" @pick="moveInto" @close="movingBox = undefined" />
       <ExampleCatalogue v-model:open="showCatalogue" :here="catalogueHere" :adding="addingExample" @add="addExample" />
-      <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" />
+      <TutorialCatalogue v-if="!guest && !readOnly" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />
+      <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" :learn="guest ? undefined : () => (learning = true)" />
 
       <div
         v-if="soleCard"
@@ -5665,6 +5754,7 @@ const activityKey = computed(() => {
           </div>
         </template>
       </div>
+    </div>
     </div>
   </div>
 </template>

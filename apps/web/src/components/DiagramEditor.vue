@@ -4810,12 +4810,14 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <BreadcrumbList class="flex flex-nowrap items-center gap-1.5 text-sm">
           <template v-for="(entry, i) in trail" :key="entry.viewId">
             <BreadcrumbSeparator v-if="i > 0" class="text-muted-foreground" />
-            <BreadcrumbItem :class="entry.viewId === viewId ? 'min-w-0' : 'min-w-12 shrink-[0.2]'">
+            <!-- The last level is where the editor is, in ink whichever of its views is open; on an
+                 added view it still leads to the first one. -->
+            <BreadcrumbItem :class="i === trail.length - 1 ? 'min-w-0' : 'min-w-12 shrink-[0.2]'">
               <BreadcrumbPage v-if="entry.viewId === viewId" class="truncate font-medium">
                 {{ entry.label }}
               </BreadcrumbPage>
-              <BreadcrumbLink v-else as-child class="text-muted-foreground truncate">
-                <RouterLink :to="viewPath(entry.viewId, ROOT_VIEW_ID)" @click="goUp">{{ entry.label }}</RouterLink>
+              <BreadcrumbLink v-else as-child class="truncate" :class="i === trail.length - 1 ? 'text-foreground font-medium' : 'text-muted-foreground'">
+                <RouterLink :to="viewPath(entry.viewId, ROOT_VIEW_ID)" :aria-current="i === trail.length - 1 ? 'location' : undefined" @click="goUp">{{ entry.label }}</RouterLink>
               </BreadcrumbLink>
             </BreadcrumbItem>
           </template>

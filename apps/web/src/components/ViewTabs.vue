@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ActivityIcon, ChartNoAxesGanttIcon, LocateFixedIcon, NetworkIcon, PlusIcon, Trash2Icon, WorkflowIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 // The views of the box that is open (of the Overview, on the Overview): one tab each, the first
 // view first. A box can have several views, each with its own cards and layout: its structure,
 // how it is deployed, a flow through it. "+" adds one; a view that was added is renamed with a
-// double-click on its tab and deleted with the button in it, which asks first. A flow (J13) is such a view that
+// double-click on its tab and deleted with the button in it, at once: undo brings it back. A flow (J13) is such a view that
 // tells numbered steps: its tab has its sign, and "New flow" adds one. A UML sequence diagram
 // (J107) is one whose cards are lifelines with messages between them, its tab with its sign
 // ("New sequence diagram" stands with the controls of the view: NewSequenceDiagram.vue). A
@@ -58,13 +58,17 @@ function addFlow() {
   flowName.value = ''
 }
 
-// Deleting: the button asks first, in a small popover at the tab.
-const removing = ref<string>()
-
-function remove(viewId: string) {
-  removing.value = undefined
-  emit('remove', viewId)
+// Deleting: at once, and a note says that undo brings the view back. No question first: a
+// popover that asked took the editor's keys meanwhile (Cmd+Z undid the step behind it).
+const deleted = ref<string>()
+let noteGoes: ReturnType<typeof setTimeout> | undefined
+function remove(view: { id: string; name: string }) {
+  emit('remove', view.id)
+  deleted.value = view.name
+  clearTimeout(noteGoes)
+  noteGoes = setTimeout(() => (deleted.value = undefined), 6000)
 }
+onBeforeUnmount(() => clearTimeout(noteGoes))
 
 // Renaming: in the tab itself. Enter or leaving the field saves, Escape does not.
 const renaming = ref<string>()
@@ -143,30 +147,17 @@ function commitRenaming() {
               aria-hidden="true"
             />{{ view.name }}
           </RouterLink>
-          <Popover
+          <button
             v-if="changeable(view.id)"
-            :open="removing === view.id"
-            @update:open="(open: boolean) => (removing = open ? view.id : undefined)"
+            type="button"
+            class="hover:bg-muted hover:text-destructive text-muted-foreground mr-0.5 grid size-6 place-items-center rounded transition-opacity focus-visible:opacity-100 group-hover/tab:opacity-100 [@media(hover:none)]:opacity-100"
+            :class="view.id === current ? 'opacity-100' : 'opacity-0'"
+            :aria-label="`Delete the view ${view.name}`"
+            title="Delete this view (undo brings it back)"
+            @click="remove(view)"
           >
-            <PopoverTrigger as-child>
-              <button
-                type="button"
-                class="hover:bg-muted hover:text-destructive text-muted-foreground mr-0.5 grid size-6 place-items-center rounded transition-opacity focus-visible:opacity-100 group-hover/tab:opacity-100 [@media(hover:none)]:opacity-100"
-                :class="view.id === current || removing === view.id ? 'opacity-100' : 'opacity-0'"
-                :aria-label="`Delete the view ${view.name}`"
-                title="Delete this view"
-              >
-                <Trash2Icon class="size-3.5" aria-hidden="true" />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="start" class="w-64">
-              <p class="text-sm">Delete the view “{{ view.name }}”? Undo brings it back.</p>
-              <div class="mt-3 flex justify-end gap-2">
-                <Button v-focus variant="ghost" size="sm" @click="removing = undefined">Keep</Button>
-                <Button variant="destructive" size="sm" @click="remove(view.id)">Delete</Button>
-              </div>
-            </PopoverContent>
-          </Popover>
+            <Trash2Icon class="size-3.5" aria-hidden="true" />
+          </button>
         </template>
       </div>
     </div>
@@ -201,5 +192,8 @@ function commitRenaming() {
         </form>
       </PopoverContent>
     </Popover>
+    <p role="status" class="text-muted-foreground text-xs" :class="{ 'sr-only': !deleted }">
+      <template v-if="deleted">Deleted the view "{{ deleted }}". Undo brings it back.</template>
+    </p>
   </div>
 </template>

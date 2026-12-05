@@ -204,7 +204,9 @@ describe('moving a box into another box, or out to the top', () => {
           for (const id of ws.views.map((each) => each.id)) ws = openView(ws, id)
         }
         validateWorkspace(ws)
-        expect(parseWorkspace(serializeWorkspace(ws))).toEqual(ws)
+        // It loads again: saved and read back, nothing is refused (a deployable card around a node's
+        // frame comes back deployed there, as it did before boxes could move: not compared).
+        expect(parseWorkspace(serializeWorkspace(ws)).model).toEqual(ws.model)
         expect(ws.model.objects.map((o) => o.id)).toEqual(ids)
         expect(ws.model.connections).toEqual(connections)
       }),

@@ -1,5 +1,6 @@
-import { CARD, CARD_GAP, FRAME, frameBoxes, frameOfView, holdsCard, openView, validateWorkspace } from '@drillgram/model'
+import { CARD, CARD_GAP, FRAME, frameBoxes, holdsCard, openView, validateWorkspace } from '@drillgram/model'
 import type { Point, Size, View, Workspace } from '@drillgram/model'
+import { labelledFrame } from '../c4/bikeShare'
 
 // Whether a course's workspace is drawn well enough to show a learner (Tutorial 6/11): every view,
 // as it is when it is opened, is one `validateWorkspace` takes, and no card stands on another, in
@@ -23,34 +24,6 @@ function within(view: View, inner: string, outer: string): boolean {
   const groups = view.groups ?? []
   for (let at = groups.find((g) => g.id === inner); at; at = groups.find((g) => g.id === at!.parent)) if (at.id === outer) return true
   return false
-}
-
-/**
- * The frame of the box a view is inside as the editor draws it: around its cards, as the model
- * has it (`frameOfView`), and around the label of each line between two of them. The editor's
- * layout engine puts a label beside its line, on a side it picks, so the label is taken as lying
- * on either side of the line's middle. Its width is the one the editor reckons without a canvas:
- * 7 pixels a letter, with the label's padding.
- */
-export function labelledFrame(ws: Workspace, viewId: string): Box | undefined {
-  const frame = frameOfView(ws, viewId)
-  const view = ws.views.find((v) => v.id === viewId)
-  if (!frame || !view) return frame
-  const card = (id: string): Box => ({ ...view.positions[id]!, width: view.sizes?.[id]?.width ?? CARD.width, height: view.sizes?.[id]?.height ?? CARD.height })
-  const held = (id: string) => Object.hasOwn(view.positions, id) && holdsCard(ws, viewId, id)
-  const boxes = [frame]
-  for (const line of ws.model.connections) {
-    if (!held(line.from) || !held(line.to) || line.from === line.to) continue
-    const words = [line.label, line.technology && `[${line.technology}]`].filter(Boolean).join(' ')
-    if (words === '') continue
-    const [a, b] = [card(line.from), card(line.to)]
-    const middle = { x: (a.x + a.width / 2 + b.x + b.width / 2) / 2, y: (a.y + a.height / 2 + b.y + b.height / 2) / 2 }
-    const size = { width: words.length * 7 + 12, height: 22 }
-    boxes.push({ x: middle.x - size.width - 4 - FRAME.side, y: middle.y - size.height - 4 - FRAME.top, width: 2 * (size.width + 4 + FRAME.side), height: 2 * (size.height + 4) + FRAME.top + FRAME.bottom })
-  }
-  const x = Math.min(...boxes.map((box) => box.x))
-  const y = Math.min(...boxes.map((box) => box.y))
-  return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y }
 }
 
 /** Every view of a workspace opened, as the editor shows it. */

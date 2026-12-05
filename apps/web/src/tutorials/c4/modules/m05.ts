@@ -108,7 +108,7 @@ const appsCallApi = stateCheck('apps-call-api', 'Both apps talk to the Ride API,
   ),
 )
 
-const archiveInside = stateCheck('archive-inside', 'Add the Ride Store and the Trip Archive inside Ride Platform, with their technology and what they hold', (ws) => {
+const archiveInside = stateCheck('archive-inside', 'Add the Trip Archive inside Ride Platform; it and the Ride Store say their technology and what they hold', (ws) => {
   const archive = tripArchive(ws)
   if (!archive) return 'There is no Trip Archive in Ride Platform yet'
   return wordsLacking(archive) ?? withWords(ws, RIDE_STORE)
@@ -250,10 +250,9 @@ export default {
       id: 'containers-apps',
       title: 'The apps and the API',
       text: say('containers-apps'),
-      showMe: ['add-shape'],
       hints: [
-        'Add shape offers Container in the C4 library. The technology goes in its own field of the form.',
-        'Drag from the edge of a card to another card to draw a line; its form takes a label and a technology.',
+        'Nothing to add here: the three are inside Ride Platform. Only lines to draw and to mend.',
+        'Drag from the edge of the Support Agent to the Ops Console to draw a line. A double-click on the label of a line opens its form, which takes a technology.',
         'A label reads as a sentence from one box to the other: Rider, finds and unlocks bikes with, Rider App.',
       ],
       checks: [peopleUseApps, appsCallApi],

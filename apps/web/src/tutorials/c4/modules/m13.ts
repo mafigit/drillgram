@@ -303,7 +303,7 @@ export default {
       title: 'A meaning for every entry',
       text: t('notation-key'),
       showMe: ['key'],
-      hints: ['Click an entry of the key to write its meaning; the key lists only what is on the open view.'],
+      hints: ['Click an entry of the key to write its meaning; the key lists only what is on the open view.', 'An entry with a meaning already needs nothing more: only the empty ones are open.'],
       checks: [
         stateCheck('notation-key-meant', "Give every entry of the key of Ride Platform's view a meaning", (ws, nav, key) => {
           if (nav.view !== platformView(ws)) return "Open Ride Platform's view: its key is the one to explain"

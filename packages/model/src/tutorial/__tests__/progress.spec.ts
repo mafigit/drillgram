@@ -3,7 +3,7 @@ import { applyEvent } from '../../diagram/events'
 import type { WorkspaceEvent } from '../../diagram/events'
 import { ROOT_VIEW_ID, emptyWorkspace } from '../../diagram/workspace'
 import { actionCheck, hasObject, labelled } from '../checks'
-import { firstUndone, newProgress, stepAt, stepDone } from '../progress'
+import { firstUndone, newProgress, resumeAt, stepAt, stepDone } from '../progress'
 import type { TutorialProgress } from '../progress'
 import { ensureObject, solution } from '../solve'
 import type { Tutorial } from '../types'
@@ -154,5 +154,63 @@ describe('firstUndone from a module on', () => {
   it('looks only at that module and the ones after it: the part of the course the workspace is for', () => {
     expect(firstUndone(course, at(), 1)).toEqual({ module: 1, index: 0 })
     expect(firstUndone(course, at(), 0)).toEqual({ module: 0, index: 0 })
+  })
+})
+
+describe('resumeAt: where a course opens again', () => {
+  const mended = () =>
+    apply([
+      { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Rider' },
+      platform,
+      { type: 'connected', view: ROOT_VIEW_ID, from: 'Rider', to: 'RidePlatform', label: 'Books rides with' },
+    ])
+  /** The course with a third module done in a workspace of its own. */
+  const withOwn: Tutorial = {
+    ...course,
+    modules: [
+      ...course.modules,
+      {
+        id: 'own',
+        title: 'Your own',
+        fresh: { name: 'Mine', start: [] },
+        steps: [{ kind: 'read', id: 'yours', title: 'Yours', text: 'A diagram of your own.' }],
+      },
+    ],
+  }
+
+  it('is the first step not done of the course when no module was jumped to', () => {
+    expect(resumeAt(course, at())).toEqual({ module: 0, index: 0 })
+    // Gone on with a step left open: the course opens at that step.
+    expect(resumeAt(course, at(apply([platform]), { ...newProgress(), finished: ['hello'], step: 'vague' }))).toEqual({ module: 0, index: 2 })
+  })
+
+  it('keeps a jump: it opens in the module jumped to, not at a step not done in a module before it', () => {
+    // Jumped to "Lines": nothing of "Boxes" was done, but its checkpoint is there.
+    expect(resumeAt(course, at(apply([platform]), { ...newProgress(), step: 'vague' }), 1)).toEqual({ module: 1, index: 0 })
+    // Gone on from there: the first step not done at or after it.
+    expect(resumeAt(course, at(mended(), { ...newProgress(), step: 'watched', seeded: ['vague'] }), 1)).toEqual({ module: 1, index: 1 })
+  })
+
+  it('goes back as far as Back took the learner, before the module jumped to', () => {
+    // Back from "Lines" to the quiz of "Boxes": the first step not done of "Boxes" opens.
+    expect(resumeAt(course, at(apply([platform]), { ...newProgress(), step: 'kind' }), 1)).toEqual({ module: 0, index: 0 })
+    expect(resumeAt(course, at(apply([platform]), { ...newProgress(), step: 'kind', finished: ['hello'] }), 1)).toEqual({ module: 0, index: 2 })
+  })
+
+  it('looks no further on than the module jumped to for a step that is gone, or one of a module after it', () => {
+    expect(resumeAt(course, at(emptyWorkspace(), { ...newProgress(), step: 'gone' }), 1)).toEqual({ module: 1, index: 0 })
+    expect(resumeAt(course, at(emptyWorkspace(), { ...newProgress(), step: 'watched' }))).toEqual({ module: 0, index: 0 })
+  })
+
+  it('is the last step of the part of the course the module jumped to is in, when every step from there is done', () => {
+    const progress = { finished: ['watched'], seeded: ['vague'], answers: {}, step: 'watched' }
+    expect(resumeAt(course, at(mended(), progress), 1)).toEqual({ module: 1, index: 1 })
+    // The module of one's own has a workspace of its own: the course's workspace does not open it.
+    expect(resumeAt(withOwn, at(mended(), progress), 1)).toEqual({ module: 1, index: 1 })
+  })
+
+  it("stays in a module done in a workspace of its own, wherever the learner was in the course's workspace", () => {
+    expect(resumeAt(withOwn, at(emptyWorkspace(), { ...newProgress(), step: 'kind' }), 2)).toEqual({ module: 2, index: 0 })
+    expect(resumeAt(withOwn, at(emptyWorkspace(), { ...newProgress(), step: 'yours', finished: ['yours'] }), 2)).toEqual({ module: 2, index: 0 })
   })
 })

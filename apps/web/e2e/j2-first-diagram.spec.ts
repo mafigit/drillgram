@@ -19,11 +19,9 @@ test('J2 A box without a title is not added, and the form says why', async ({ pa
   await editor.open()
 
   await editor.pickShape('Container')
-  // What it is in UML comes after the technology: most boxes are no UML element.
-  const after = await page.getByRole('textbox', { name: 'Technology' }).evaluate(
-    (technology) => !!(technology.compareDocumentPosition(document.querySelector('select[aria-label="UML"]')!) & Node.DOCUMENT_POSITION_FOLLOWING),
-  )
-  expect(after).toBe(true)
+  // It asks nothing of UML: most boxes are no UML element, and UML shows only where it is in use (J117).
+  await expect(page.getByRole('textbox', { name: 'Technology' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'UML' })).toHaveCount(0)
   await page.getByRole('textbox', { name: 'Technology' }).fill('Node.js')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
 
@@ -88,7 +86,7 @@ test('J2 The form for a new line\'s label keeps clear of the key, the toolbar an
   await expect.poll(async () => editor.outOfSight(fields, over)).toEqual([])
   // Opened, its style too.
   await page.getByRole('button', { name: 'Style' }).click()
-  const style = [page.getByRole('radio', { name: 'Orange' }), page.getByRole('combobox', { name: 'UML relationship' }), page.getByRole('radio', { name: 'Dotted' })]
+  const style = [page.getByRole('radio', { name: 'Orange' }), page.getByRole('radio', { name: 'Dotted' })]
   await expect.poll(async () => editor.outOfSight([...fields, ...style], over)).toEqual([])
 })
 
@@ -100,7 +98,7 @@ test('J2 The form for a line\'s label asks for the label and technology first, i
   await editor.connect('Customer', 'Online Shop')
   const label = page.getByRole('textbox', { name: 'Relationship label' })
   const style = page.getByRole('button', { name: 'Style' })
-  // Label, technology, Delete and "Style": colour, line, UML and constraint wait under it.
+  // Label, technology, Delete and "Style": colour and line wait under it (UML only where it is in use, J117).
   await expect(label).toBeFocused()
   await expect(page.getByRole('textbox', { name: 'Relationship technology' })).toBeVisible()
   await expect(style).toHaveAttribute('aria-expanded', 'false')
@@ -120,8 +118,8 @@ test('J2 The form for a line\'s label asks for the label and technology first, i
   await expect(style).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByRole('radiogroup', { name: 'Colour' })).toBeVisible()
   await expect(page.getByRole('radiogroup', { name: 'Line' })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'UML relationship' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Add constraint' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'UML relationship' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add constraint' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await editor.connect('Online Shop', 'Payments')
   await expect(style).toHaveAttribute('aria-expanded', 'true')

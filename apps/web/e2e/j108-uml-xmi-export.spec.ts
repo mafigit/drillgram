@@ -153,7 +153,7 @@ test('J108 The class diagram of J89 exported as XMI 2.5.1, valid, with a C4 kind
   expect(placesEdge.attributes).toMatchObject({ source: shapeId('Customer'), target: shapeId('Order') })
   expect(placesEdge.children.filter((child) => child.local === 'waypoint').length).toBeGreaterThanOrEqual(2)
 
-  // XMI is offered for a view in any notation: the boxes of C4 are classes with their stereotypes.
+  // XMI is offered for a view in any notation once the workspace uses UML (J117): the boxes of C4 are classes with their stereotypes.
   await editor.setNotation('Any shapes')
   await editor.fileMenu(['Export'])
   await expect(page.getByRole('menuitem', { name: 'XMI' })).toBeVisible()

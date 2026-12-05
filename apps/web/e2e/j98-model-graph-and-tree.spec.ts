@@ -190,6 +190,8 @@ test('J98 "Model views" is one labelled menu: each entry with its icon and its n
     await expect(entry, name).toHaveText(name)
     await expect(entry.locator('svg'), name).toBeVisible()
   }
+  // No UML in use here: no "New sequence diagram" (J117).
+  await expect(editor.modelViewEntry('New sequence diagram')).toHaveCount(0)
   // A panel that is closed is not checked; Escape closes the menu.
   await expect(editor.modelViewEntry('Decisions')).toHaveAttribute('aria-checked', 'false')
   await expect(editor.modelViewEntry('Tags and perspectives')).toHaveAttribute('aria-checked', 'false')
@@ -214,11 +216,10 @@ test('J98 "Model views" is one labelled menu: each entry with its icon and its n
   await page.keyboard.press('Escape')
   await expect(editor.matrix).toBeHidden()
 
-  // Locked, a new sequence diagram is not offered: it changes the workspace. The rest only look.
+  // Locked, they are all there: they only look. ("New sequence diagram", where UML is in use, is not: J117.)
   await editor.lockButton.click()
   await button.click()
-  await expect(editor.modelViewEntry('New sequence diagram')).toHaveCount(0)
-  for (const name of MODEL_VIEWS.filter((name) => name !== 'New sequence diagram')) await expect(editor.modelViewEntry(name), name).toBeVisible()
+  for (const name of MODEL_VIEWS) await expect(editor.modelViewEntry(name), name).toBeVisible()
   await page.keyboard.press('Escape')
   expect(consoleErrors).toEqual([])
 })

@@ -16,8 +16,9 @@ export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'PlantUML' | 'XMI'
 export type DiagramKind = 'System Landscape' | 'Free-form'
 /** The parts of a transition of a state machine (J105), each in a field of its own. */
 /** The entries of "Model views" (J98), in their order. */
-export const MODEL_VIEWS = ['Dependency matrix', 'Model graph', 'Model tree', 'Tags and perspectives', 'Decisions', 'New sequence diagram'] as const
-export type ModelView = (typeof MODEL_VIEWS)[number]
+/** The entries of "Model views" (J98) in any workspace; "New sequence diagram" joins them where UML is in use (J117). */
+export const MODEL_VIEWS = ['Dependency matrix', 'Model graph', 'Model tree', 'Tags and perspectives', 'Decisions'] as const
+export type ModelView = (typeof MODEL_VIEWS)[number] | 'New sequence diagram'
 export type TransitionParts = { trigger?: string; guard?: string; effect?: string }
 /** What a marker of hints on a card or a line is called: "Hint: …", or "2 hints: …" (J87). */
 const HINT_MARK = /^(Hint|\d+ hints): /
@@ -1424,9 +1425,18 @@ export class DiagramEditor {
     await expect(form.getByRole('textbox', { name: 'Step text' })).toHaveValue('')
   }
 
-  /** Add a UML sequence diagram (J107) to the box that is open, beside its views; it opens. */
+  /**
+   * Add a UML sequence diagram (J107) to the box that is open, beside its views; it opens. Asked
+   * for in the notation picker, where it always is (J117); on a view with no picker (a sequence
+   * diagram's own), in "Model views", where it is once UML is in use.
+   */
   async newSequenceDiagram(name: string): Promise<void> {
-    await this.modelView('New sequence diagram')
+    const sequence = this.page.getByRole('complementary', { name: 'Sequence' })
+    await expect(this.notation.or(sequence).first()).toBeVisible()
+    if (await this.notation.isVisible()) {
+      await this.notation.click()
+      await this.page.getByRole('combobox', { name: 'Notation' }).selectOption({ label: 'New sequence diagram…' })
+    } else await this.modelView('New sequence diagram')
     const form = this.page.getByRole('form', { name: 'New sequence diagram' })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
     await form.getByRole('button', { name: 'Add sequence diagram' }).click()

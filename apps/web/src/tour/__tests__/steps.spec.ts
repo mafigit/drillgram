@@ -68,15 +68,13 @@ describe('tourSteps', () => {
     for (const id of ['connect', 'move', 'card']) expect(step(id).side, id).toBe('away')
   })
 
-  it('shows the frame of the opened box before it goes on to its views, a flow after them, then a sequence diagram', () => {
-    expect(steps.map((known) => known.id).slice(1, 7)).toEqual(['open', 'inside', 'views', 'flow', 'sequence', 'back'])
+  it('shows the frame of the opened box before it goes on to its views, a flow after them, then the way back', () => {
+    expect(steps.map((known) => known.id).slice(1, 6)).toEqual(['open', 'inside', 'views', 'flow', 'back'])
     expect(step('inside').at).toBe('inside')
   })
 
-  it('points at "Model views", where "New sequence diagram" is, with the controls of the view, back inside the box (#42)', () => {
-    expect(step('sequence').target).toEqual(['button[aria-label="Model views"]'])
-    expect(step('sequence').at).toBe('inside')
-    for (const said of ['New sequence diagram', 'Model views', 'lifeline', 'communication', 'timing', 'Mermaid']) expect(step('sequence').text).toContain(said)
+  it('is about C4 and free drawing: no step speaks of UML (J117)', () => {
+    for (const known of steps) expect(`${known.title} ${known.text}`, known.id).not.toMatch(/\bUML\b/)
   })
 
   it('tells a flow on the flow of the example, its steps in the light', () => {

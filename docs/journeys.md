@@ -59,8 +59,8 @@ The app opens on the Overview: the boxes that stand inside no other box.
 
 Expected: both elements and the labelled relationship are still there. In step 6 the form stays
 open with the technology kept, the title field is marked and says "Give it a name.", and the
-cursor is in it; what it is in UML ("Not UML") comes after the technology, as most boxes are no
-UML element; with the title typed the mark goes, and Enter adds "Shop API", which then has
+cursor is in it; it asks nothing of UML: what a box is in UML is asked only where UML is in use
+(J117); with the title typed the mark goes, and Enter adds "Shop API", which then has
 the keyboard's focus. In step 7 the form for the new line's label stands beside the line, under
 it or right of it, and past the cards at its ends: it covers neither the line nor a card. In step
 8, on a desktop, the toolbar's buttons stay where they were; "Group" and "Delete" come on its
@@ -72,8 +72,8 @@ the button the picker came from. In step 10 a card's handle to connect is not sh
 it shows on the card under the pointer, on the selected card and, while a line is drawn, on
 every card. A touch screen has no pointer that hovers: there the handle is always shown.
 In step 11 the form shows the label, the technology,
-Delete and a button "Style" (`aria-expanded`); the colours, the line styles, what it is in UML
-and "Add constraint" wait under "Style". Enter saves the label. "Style" opened stays open for the
+Delete and a button "Style" (`aria-expanded`); the colours and the line styles wait under
+"Style" (what it is in UML and "Add constraint" too, where UML is in use: J117). Enter saves the label. "Style" opened stays open for the
 next form, over a reload, while the browser is open; closed, it stays closed, but a line with a
 colour, a line style or a UML kind of its own opens it by itself. In step 12 the form keeps
 clear of what floats over the canvas (the key, the toolbar, the zoom buttons, the minimap and the
@@ -1244,8 +1244,8 @@ Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
 
 Expected: the start diagram is titled "Overview". A few libraries are on tabs: "Basic" and "C4",
 the one of the view's notation (J89), the one open and the three picked from last; "More
-libraries" (`aria-expanded`) shows them all, and pressed again takes them away: "Basic", "Flowchart", "C4", "Code" (J46), the UML ones, "Network"
-(J75) and a library per cloud (J76). After "Kubernetes" was picked the tabs are "Basic", "C4"
+libraries" (`aria-expanded`) shows them all, and pressed again takes them away: "Basic", "Flowchart", "C4", "Code" (J46), "Network"
+(J75), a library per cloud (J76), then the UML ones (J117). After "Kubernetes" was picked the tabs are "Basic", "C4"
 and "Kubernetes". C4 offers
 "Add Person", "Add Software System", "Add Container", "Add Component", "Add Infrastructure
 Node" (J82) and "Add Deployment Node" (J83), on every diagram alike. The box shows its name and description and no kind line; it has an "Open" button like
@@ -1806,12 +1806,12 @@ browser the tour was never shown to.
 
 Expected: a card in the middle of the screen welcomes and says how long the tour takes (about
 four minutes); the page behind it waits. "Start the tour" loads the example, and each of the 22
-steps that follow ("Step 1 of 22"; one more where the app shares a workspace with an agent,
+steps that follow ("Step 1 of 21"; one more where the app shares a workspace with an agent,
 "Connect agent") says what a part of the app is
 for, with a frame of light around that part and the card beside it, never on it. After the
 views of "Web Shop" the tour opens the example's flow "Checkout" inside "Shop API" (J13), with
-its list of steps in the light, then goes back inside "Web Shop" to light "Model views", where "New sequence diagram" is,
-with the controls of the view (J107: no tab beside the views); after the selection of several cards, the Overview's view
+its list of steps in the light, then goes back inside "Web Shop" for the way back; no step is
+about UML (J117); after the selection of several cards, the Overview's view
 "Deployment", with a frame inside frames in the light (J77, J79), and goes back to the Overview
 for the step after it. Both are shown whole, as "Fit to screen" shows them, the flow's cards beside
 its list of steps, not under it. A step after "Add a shape"
@@ -2912,9 +2912,10 @@ The other views of the model are one menu, "Model views", in a bar of its own ab
 (where the header has no room, the count of hints J87 stands beside it): its name in words from
 a tablet (sm) up; on a phone an icon with that name, and the menu says it at its top. A finger never sees a tooltip, so each
 entry says its name beside its icon: "Dependency matrix", "Model graph", "Model tree", "Tags and
-perspectives", "Decisions" and "New sequence diagram". An entry does what its button did;
-"Tags and perspectives" and "Decisions" are checked while their panel is open, and pressed again
-close it. Locked and in the viewer "New sequence diagram" is not offered, the rest only look.
+perspectives" and "Decisions", and "New sequence diagram" where UML is in use (J117). An entry
+does what its button did; "Tags and perspectives" and "Decisions" are checked while their panel
+is open, and pressed again close it. Locked and in the viewer "New sequence diagram" is not
+offered, the rest only look.
 With a card selected, neither the menu's button nor the zoom's (nor "Keyboard shortcuts",
 where a keyboard is at hand) lies under the toolbar of the canvas or under another, nor does an entry of the open menu, on a desktop and a tablet alike
 (on a phone: J65).
@@ -3190,8 +3191,8 @@ partitions are frames of that view again, of their style, "Send invoice" inside 
 
 Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
 
-1. Open the app and press "New sequence diagram" in "Model views" with the controls of the view, bottom right; call it
-   "Checkout".
+1. Open the app, press "Notation" beside the view tabs and pick "New sequence diagram…" under
+   "UML" (J117; once UML is in use it is in "Model views" too); call it "Checkout".
 2. Add the person "Customer", the software system "Shop" and the container "Order" to it.
 3. Under "Add message" in the list beside the canvas, add a synchronous call "placeOrder()" from
    "Customer" to "Shop", a create message "new" from "Shop" to "Order", and the replies
@@ -3281,7 +3282,7 @@ as UML's diagram interchange (UMLDI, UML 2.5.1 Annex B), positions and sizes onl
 `umldi:UMLClassDiagram`, a `umldi:UMLShape` of each of the six classifiers whose `dc:Bounds` stand
 to each other as the cards on the canvas do, a `umldi:UMLEdge` of each of the five relationships,
 "places" from the shape of "Customer" to that of "Order" along two points or more. "XMI" is in the
-export menu for a view in any notation. Imported into the empty workspace, the report says "5
+export menu for a view in any notation, as the workspace uses UML (J117). Imported into the empty workspace, the report says "5
 elements and 5 relationships read, laid out as in the file.", each shape of the file exported again
 stands where it stood from the first, and the cards stand to each other as before, each as large as
 it was: "Order" too (#43). The part of no type (#43): "shaft" is a `uml:Port` of a `uml:Class` of
@@ -3729,3 +3730,32 @@ whole (valid): "Checkout" with the lifelines "Cart" and "Payments" and the messa
 "paid", "Refund" with "refund()". "Checkout" opens onto its sequence diagram with "pay()" and
 "paid"; brought into the empty workspace the file gives the same overview, flows and sequence
 diagrams.
+
+## J117 UML only where it is in use
+
+Test: `apps/web/e2e/j117-uml-only-where-used.spec.ts`
+
+1. Open the app and press "Notation" beside the view tabs; look at its choices.
+2. Pick "C4 diagram", add the person "Customer" and the software system "Shop", connect them
+   "Uses". Open the form of "Customer", the form of the line with "Style", "More actions" of
+   "Shop", "Model views" and File ▸ Export. Start a container from "Add shape".
+3. Pick "Any shapes" and look at the same; open File ▸ Import.
+4. Pick "UML class diagram" and look at the same.
+5. Make "Customer" a class in its form, pick "C4 diagram" again and look at the same; lock the
+   workspace and open "Model views".
+6. A second test: in a new workspace with "Shop", open "Model views"; then pick "New sequence
+   diagram…" in "Notation" and add "Checkout".
+
+Expected: the app is for C4 and free drawing first; UML shows only where it is in use. "Notation"
+says "Notation: C4, UML or any shapes" and offers "Any shapes", "C4 diagram", then the UML
+diagrams in a group "UML", "UML class diagram" first and "New sequence diagram…" last. In a C4
+view and in a view of no notation, a box's form has no "UML" field, a line's "Style" has its
+colours and line styles but no "UML relationship" and no "Add constraint", the card's "More
+actions" has no "Add port" nor "Add constraint", "Model views" has no "New sequence diagram" and
+Export no "XMI". File ▸ Import still has "XMI", last. In a view in a UML notation all of them are
+there. A box that is UML keeps its UML fields in any view, and so does a line from or to one (its
+"UML relationship" and "Add constraint"); once the workspace uses UML (a view in
+a UML notation, a box or a line with UML data), "New sequence diagram" and "XMI" stay, but not
+while it is locked. "New sequence diagram…" in "Notation" opens the form of a new sequence diagram,
+its title focused, and leaves the view's notation as it was; added, the sequence diagram opens as
+a view of its own.

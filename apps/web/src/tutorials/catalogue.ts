@@ -32,6 +32,7 @@ export const COURSES: readonly CourseEntry[] = [
     about: 'Draw software architecture at four levels of detail, on the diagrams of a city bike-sharing company.',
     minutes: 180,
     card: async () => (await import('./c4/about.md?raw')).default,
+    load: async () => (await import('./c4/course')).c4Tutorial,
   },
 ]
 

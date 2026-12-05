@@ -78,9 +78,11 @@ export interface LessonInputs {
   keyEntries: ComputedRef<readonly TutorialKeyEntry[]>
   /** Opens a view and a panel "Do it for me" takes the learner to. */
   go: (nav: Partial<Nav>) => unknown
+  /** Closes the panel open beside the canvas: a module begins with none, as the course is played (`walkCourse`). */
+  closePanel?: () => unknown
 }
 
-export function useLesson({ store, workspace, router, nav, keyEntries, go }: LessonInputs) {
+export function useLesson({ store, workspace, router, nav, keyEntries, go, closePanel }: LessonInputs) {
   const bookmark = shallowRef<Bookmark | undefined>(bookmarkInWorkspace(workspace))
   const tutorial = shallowRef<Tutorial>()
   const entry = computed(() => (bookmark.value ? courseNamed(bookmark.value.course) : undefined))
@@ -247,7 +249,10 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go }: Les
       gate.value = true
       return
     }
-    open(lastOfModule.value ? { module: place.value.module + 1, index: 0 } : { module: place.value.module, index: place.value.index + 1 })
+    if (!lastOfModule.value) return open({ module: place.value.module, index: place.value.index + 1 })
+    // A module begins with no panel open: the one a step of the module before opened (its decisions, say) goes.
+    closePanel?.()
+    open({ module: place.value.module + 1, index: 0 })
   }
 
   function back() {

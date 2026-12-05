@@ -3902,6 +3902,12 @@ watch(
 watch([showHistory, showComments, showHints, usagesOf, showTags, driftOf], (now) => {
   if (now.some(Boolean)) showDecisions.value = false
 })
+/** Closes the panel in the top right corner, whichever it is. */
+function closeCorner() {
+  showHistory.value = showComments.value = showHints.value = showTags.value = showDecisions.value = false
+  usagesOf.value = undefined
+  driftOf.value = undefined
+}
 /** The list of a flow's steps with the space around it, in px of the screen, as it is now: as the minimap's room. */
 const flowStepsSize = useElementSize(() => (flowSteps.value ?? interactionPanel.value)?.$el as HTMLElement | undefined, undefined, { box: 'border-box' })
 const flowStepsRoom = computed(() => {
@@ -4133,9 +4139,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   }
   // Escape closes the panel in the top right corner, as its button does; a dialog or menu keeps its own.
   if (event.key === 'Escape' && cornerTaken.value && !(event.target instanceof Element && event.target.closest('[role=dialog], [role=menu]'))) {
-    showHistory.value = showComments.value = showHints.value = showTags.value = showDecisions.value = false
-    usagesOf.value = undefined
-    driftOf.value = undefined
+    closeCorner()
     return
   }
   // On the line with the focus (J37): Enter opens its form, Delete deletes it. The line itself, not its marker of hints.
@@ -4555,12 +4559,19 @@ async function lessonGo(to: Partial<Nav>) {
   const preview = COLOUR_PREVIEWS.find((known) => known.id === to.preview)
   if (preview) setColourPreview(preview.id)
 }
-const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo })
+const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo, closePanel: closeCorner })
 const lessonShown = computed(() => !guest && !readOnly && lesson.shown.value)
 // A course opens with its diagram shown whole, beside the column that just took its room.
 watch(lesson.tutorial, (now, before) => {
   if (now && !before) void tourShowWhole()
 })
+// So does a jump to a module, the learner's or an agent's: another diagram in place of this one.
+watch(
+  () => store.history.value.log[store.history.value.cursor - 1],
+  (now, before) => {
+    if (now && now !== before && now.event.type === 'checkpointLoaded') void tourShowWhole()
+  },
+)
 /** The catalogue of tutorials is open. */
 const learning = ref(false)
 watch(useWorkspaceMenu().learnAsked, () => (learning.value = true))

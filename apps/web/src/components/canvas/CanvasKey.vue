@@ -181,7 +181,7 @@ function cancel() {
           <span
             data-testid="key-sign"
             class="grid h-5 min-w-5 shrink-0 place-items-center"
-            :data-colour="entry.sign.type === 'line' && entry.sign.colour !== 'destructive' ? entry.sign.colour : undefined"
+            :data-colour="entry.sign.type === 'line' ? entry.sign.colour : undefined"
             :data-shape="entry.sign.type === 'shape' ? entry.sign.shape : undefined"
             :class="{
               'w-5': entry.sign.type !== 'instances',
@@ -196,8 +196,8 @@ function cancel() {
               'is-tinted': entry.sign.type === 'groupStyle' && entry.sign.style.tinted,
               'rounded-md border': entry.sign.type === 'fill' || entry.sign.type === 'note',
               'bg-card rounded-md border opacity-25': entry.sign.type === 'untagged',
-              'text-muted-foreground': (entry.sign.type !== 'line' || entry.sign.colour !== 'destructive') && ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'umlFlow', 'umlGuard', 'umlInterrupting', 'umlStructure', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
-              'text-destructive': entry.sign.type === 'line' && entry.sign.colour === 'destructive',
+              'text-muted-foreground': (entry.sign.type !== 'line' || !entry.sign.open) && ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'umlFlow', 'umlGuard', 'umlInterrupting', 'umlStructure', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
+              'text-foreground': entry.sign.type === 'line' && entry.sign.open,
             }"
             :style="
               entry.sign.type === 'groupStyle'
@@ -208,7 +208,7 @@ function cancel() {
                     ? { backgroundColor: FILL_COLOUR_HEX[entry.sign.colour] }
                     : entry.sign.type === 'note'
                       ? { backgroundColor: FILL_COLOUR_HEX.yellow }
-                      : entry.sign.type === 'line' && entry.sign.colour && entry.sign.colour !== 'destructive'
+                      : entry.sign.type === 'line' && entry.sign.colour
                         ? { color: `var(--line-${entry.sign.colour})` }
                         : entry.sign.type === 'kind'
                           ? { '--kind': `var(--kind-${entry.sign.kind})` }
@@ -218,7 +218,8 @@ function cancel() {
             <component :is="KIND_ICON[entry.sign.kind]" v-if="entry.sign.type === 'kind'" class="size-3" aria-hidden="true" />
             <svg v-else-if="entry.sign.type === 'line'" class="h-2 w-5" viewBox="0 0 20 8" aria-hidden="true">
               <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="entry.sign.lifted ? LIFTED_DASHES : entry.sign.line ? LINE_DASHES[entry.sign.line] : undefined" />
-              <path d="M14 1l6 3-6 3z" fill="currentColor" />
+              <path v-if="entry.sign.open" d="M14 1l6 3-6 3" fill="none" stroke="currentColor" stroke-width="1.2" />
+              <path v-else d="M14 1l6 3-6 3z" fill="currentColor" />
             </svg>
             <svg v-else-if="entry.sign.type === 'umlClass'" class="h-4 w-5" viewBox="0 0 20 16" aria-hidden="true">
               <rect x="1" y="1" width="18" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.2" />

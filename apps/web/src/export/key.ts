@@ -21,6 +21,9 @@ export const LIFELINE_KEY = 'Lifeline'
 /** What the key says a line one level up is: it stands for the connections of the parts inside its cards. */
 export const LIFTED_KEY = 'Relationship of their parts, one level down'
 
+/** What the key says of a line that runs to the opened box's frame (J40): the box has it, none of its parts yet. */
+export const TO_FRAME_KEY = 'Relationship of the box, not yet of a part'
+
 /** The kinds of UML relationship the key tells apart (J89). */
 export type UmlKeyRelationship =
   | 'Association'
@@ -200,8 +203,8 @@ export type KeySign =
   | { type: 'group' }
   | { type: 'groupStyle'; style: GroupStyleLook }
   | { type: 'groupColour'; style?: GroupStyleLook; colour: LineColour }
-  /** An arrow; `colour` a line colour or red for "not yet to a part"; dashed or dotted by `line`. */
-  | { type: 'line'; colour?: LineColour | 'destructive'; line?: LineStyle; lifted?: true }
+  /** An arrow; `colour` a line colour; dashed or dotted by `line`; `open`: in ink with an open head, a relationship not yet of a part. */
+  | { type: 'line'; colour?: LineColour; line?: LineStyle; lifted?: true; open?: true }
   | { type: 'umlClass' }
   | { type: 'umlAbstract' }
   | { type: 'umlRelationship'; kind: UmlKeyRelationship }
@@ -351,7 +354,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   for (const colour of key.lineColours ?? []) entries.push({ id: `line-colour:${colour}`, words: `Relationship, ${colour}`, sign: { type: 'line', colour } })
   for (const line of key.lineStyles ?? []) entries.push({ id: `line:${line}`, words: LINE_STYLE_LABEL[line], sign: { type: 'line', line } })
   if (key.lifted) entries.push({ id: 'lifted', words: LIFTED_KEY, sign: { type: 'line', lifted: true } })
-  if (key.toFrame) entries.push({ id: 'to-frame', words: 'Not yet to a part', sign: { type: 'line', colour: 'destructive' } })
+  if (key.toFrame) entries.push({ id: 'to-frame', words: TO_FRAME_KEY, sign: { type: 'line', line: 'dashed', open: true } })
   // A flow (J13): its lines are its steps, each said with its number.
   if (key.steps) entries.push({ id: 'step', words: STEP_KEY, sign: { type: 'line' } })
   // A flow drawn as a sequence (J97): a reply is dashed, each participant has a lifeline.

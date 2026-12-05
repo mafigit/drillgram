@@ -265,6 +265,7 @@ import { joins, routePath } from './canvas/routePath'
 import { toOutlines } from './canvas/outlineEnds'
 import { routeWithClearLabels } from './canvas/routeLabels'
 import { nearestPlace, placeBlock } from './canvas/blockPlace'
+import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import type { CardText } from './canvas/cardRoom'
 import { languageIcon } from './canvas/codeLanguages'
@@ -5337,12 +5338,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 </div>
               </template>
               <!-- The framed object's own connections: lines of our own between a card and the
-                   frame, as the frame is no card for Vue Flow to connect. Red: no part of the
-                   object has them yet. -->
+                   frame, as the frame is no card for Vue Flow to connect. No part of the object
+                   has them yet: not done, nothing wrong, so dashed ink with an open head, not red. -->
               <svg v-if="boundaryLinks.length > 0" class="pointer-events-none absolute top-0 left-0 size-px overflow-visible">
                 <defs>
                   <marker id="boundary-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
-                    <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--destructive)" />
+                    <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="var(--foreground)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
                   </marker>
                 </defs>
                 <path
@@ -5351,8 +5352,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   data-testid="boundary-connector"
                   :d="link.path"
                   fill="none"
-                  stroke="var(--destructive)"
+                  stroke="var(--foreground)"
                   stroke-width="1.5"
+                  :stroke-dasharray="LINE_DASHES.dashed"
                   marker-end="url(#boundary-arrow)"
                 />
               </svg>
@@ -5362,7 +5364,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 data-testid="boundary-relationship"
                 role="img"
                 :aria-label="link.says"
-                class="boundary-label text-destructive pointer-events-none absolute top-0 left-0 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
+                class="boundary-label text-foreground pointer-events-none absolute top-0 left-0 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
                 :style="{ transform: `translate(-50%, -50%) translate(${link.labelX}px, ${link.labelY}px)` }"
               >
                 {{ link.label }}

@@ -758,6 +758,11 @@ function arrow(id: string, colour: string): string {
   return `<marker id="${id}" viewBox="-10 -10 20 20" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse" refX="0" refY="0"><polyline points="-5,-4 0,0 -5,4 -5,-4" fill="${colour}" stroke="${colour}" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/></marker>`
 }
 
+/** An open arrowhead, two strokes: a line to the frame (J40). */
+function openArrow(id: string, colour: string): string {
+  return `<marker id="${id}" viewBox="-10 -10 20 20" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse" refX="0" refY="0"><polyline points="-5,-4 0,0 -5,4" fill="none" stroke="${colour}" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/></marker>`
+}
+
 /** The label of a connector: on the canvas colour, as Vue Flow draws it. */
 const LABEL = { padX: 6, height: 22, radius: 4 }
 
@@ -786,11 +791,12 @@ function umlEndMarks(uml: UmlConnection, points: readonly Point[], colour: strin
 }
 
 function connector(connector: SceneConnector, measure: SvgOptions['measure']): string {
-  const colour = connector.toFrame ? COLOURS.destructive : connector.colour ? LINE_COLOUR_HEX[connector.colour] : COLOURS['muted-foreground']
+  // To the frame (J40): not done yet, nothing wrong; in ink, dashed, with an open arrowhead.
+  const colour = connector.toFrame ? COLOURS.foreground : connector.colour ? LINE_COLOUR_HEX[connector.colour] : COLOURS['muted-foreground']
   const marker = connector.toFrame ? 'arrow-to-frame' : connector.colour ? `arrow-${connector.colour}` : 'arrow'
   const { uml } = connector
   // A realization, a dependency, an include, an extend and an object flow (J106) are dashed, as on the canvas (ConnectionEdge.vue).
-  const style = connector.line ?? (umlDashed(uml) ? 'dashed' : undefined)
+  const style = connector.line ?? (umlDashed(uml) || connector.toFrame ? 'dashed' : undefined)
   const dashes = connector.lifted ? ` stroke-dasharray="${LIFTED_DASHES}"` : style ? ` stroke-dasharray="${LINE_DASHES[style]}"` : ''
   // A UML relationship has its ends instead of the arrow.
   const drawn = `<path d="${connector.path}" fill="none" stroke="${colour}" stroke-width="1.5"${dashes}${uml ? '' : ` marker-end="url(#${marker})"`}/>${uml ? umlEndMarks(uml, connector.points, colour) : ''}`
@@ -808,7 +814,7 @@ function connector(connector: SceneConnector, measure: SvgOptions['measure']): s
     font: FONT.label,
     size: 12,
     weight: 500,
-    fill: connector.toFrame ? COLOURS.destructive : COLOURS.foreground,
+    fill: COLOURS.foreground,
   })}`
 }
 
@@ -960,9 +966,10 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
       return square(`fill="${hex}" fill-opacity="0.1" stroke="${hex}" stroke-width="1.5"${!sign.style || sign.style.dashed ? ' stroke-dasharray="4 3"' : ''}`)
     }
     case 'line': {
-      const colour = sign.colour === undefined ? muted : sign.colour === 'destructive' ? COLOURS.destructive : LINE_COLOUR_HEX[sign.colour]
+      const colour = sign.open ? COLOURS.foreground : sign.colour === undefined ? muted : LINE_COLOUR_HEX[sign.colour]
       const dashes = sign.lifted ? ` stroke-dasharray="${LIFTED_DASHES}"` : sign.line ? ` stroke-dasharray="${LINE_DASHES[sign.line]}"` : ''
-      return `<g transform="translate(${n(x)} ${n(y + 6)})"><path d="M0 4h15" stroke="${colour}" stroke-width="1.5"${dashes}/><path d="M14 1l6 3-6 3z" fill="${colour}"/></g>`
+      const head = sign.open ? `<path d="M14 1l6 3-6 3" fill="none" stroke="${colour}" stroke-width="1.2"/>` : `<path d="M14 1l6 3-6 3z" fill="${colour}"/>`
+      return `<g transform="translate(${n(x)} ${n(y + 6)})"><path d="M0 4h15" stroke="${colour}" stroke-width="1.5"${dashes}/>${head}</g>`
     }
     case 'umlClass':
       return `<g transform="translate(${n(x)} ${n(y + 2)})" fill="none" stroke="${muted}"><rect x="1" y="1" width="18" height="14" rx="1" stroke-width="1.2"/><path d="M1 6h18M1 10.5h18" stroke-width="1"/></g>`
@@ -1227,7 +1234,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img">`,
     `<title>${escapeXml(scene.title)}</title>`,
-    `<defs>${font}${arrow('arrow', COLOURS['muted-foreground'])}${scene.connectors.some((c) => c.toFrame) ? arrow('arrow-to-frame', COLOURS.destructive) : ''}${LINE_COLOURS.filter((colour) => scene.connectors.some((c) => !c.toFrame && c.colour === colour)).map((colour) => arrow(`arrow-${colour}`, LINE_COLOUR_HEX[colour])).join('')}</defs>`,
+    `<defs>${font}${arrow('arrow', COLOURS['muted-foreground'])}${scene.connectors.some((c) => c.toFrame) ? openArrow('arrow-to-frame', COLOURS.foreground) : ''}${LINE_COLOURS.filter((colour) => scene.connectors.some((c) => !c.toFrame && c.colour === colour)).map((colour) => arrow(`arrow-${colour}`, LINE_COLOUR_HEX[colour])).join('')}</defs>`,
     `<rect width="${width}" height="${height}" fill="${COLOURS.canvas}"/>`,
     text({ x: MARGIN, y: MARGIN + TITLE_HEIGHT / 2, text: scene.title, font: FONT.title, size: 16, weight: 600, fill: COLOURS.foreground, anchor: 'start' }),
     `<g transform="${shift}">`,

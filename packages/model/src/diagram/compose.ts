@@ -195,10 +195,24 @@ function containersOf(ws: Workspace, boxId: string): ModelObject[] {
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
+/** A name as a file and a model may both write it: `ride-api`, `ride_api` and "Ride API" are one. */
+const looseName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+
+/**
+ * Whether the technology a model gives a container is what a service of the file says. A built
+ * service names the folder it is built from, not what it is written in: only a model that says a
+ * build too is compared with it.
+ */
+function sameTechnology(model: string | undefined, file: string | undefined): boolean {
+  if (file?.startsWith('build: ') && !(model ?? '').trim().startsWith('build: ')) return true
+  return same(model ?? '', file ?? '')
+}
+
 /**
  * What differs between a Compose file and the containers of a box: services the box has no
- * container for (by name, case aside), containers whose technology looks like an image that the
- * file has no service for, and containers whose technology is not the file's (an image's tag).
+ * container for (by name, case, blanks, dashes and dots aside: `ride-api` is "Ride API"),
+ * containers whose technology looks like an image that the file has no service for, and
+ * containers whose technology is not the file's (an image's tag).
  * Throws `DiagramFormatError` as `readCompose` does.
  */
 export function composeDrift(ws: Workspace, boxId: string, text: string): DriftEntry[] {
@@ -206,15 +220,15 @@ export function composeDrift(ws: Workspace, boxId: string, text: string): DriftE
   const containers = containersOf(ws, boxId)
   const entries: DriftEntry[] = []
   for (const service of file.services) {
-    const found = containers.find((container) => same(container.name, service.name))
+    const found = containers.find((container) => looseName(container.name) === looseName(service.name))
     if (!found) {
       entries.push({ kind: 'missing', service: service.name, ...(service.technology && { technology: service.technology }), ...(service.description && { description: service.description }) })
-    } else if (!same(found.technology ?? '', service.technology ?? '')) {
+    } else if (!sameTechnology(found.technology, service.technology)) {
       entries.push({ kind: 'differing', box: found.id, name: found.name, ...(found.technology && { model: found.technology }), ...(service.technology && { file: service.technology }) })
     }
   }
   for (const container of containers) {
-    if (!looksLikeImage(container.technology) || file.services.some((service) => same(service.name, container.name))) continue
+    if (!looksLikeImage(container.technology) || file.services.some((service) => looseName(service.name) === looseName(container.name))) continue
     entries.push({ kind: 'extra', box: container.id, name: container.name, technology: container.technology! })
   }
   return entries

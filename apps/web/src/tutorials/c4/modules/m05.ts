@@ -82,6 +82,26 @@ function withWords(ws: Workspace, match: ObjectMatch): Verdict {
   return box ? wordsLacking(box) : missing(match)
 }
 
+/** The containers of Ride Platform whose name one before them has, loosely: the copies. */
+function copiesOf(ws: Workspace) {
+  const parts = platformParts(ws).filter((o) => o.kind === 'container')
+  return parts.filter((one, at) => parts.slice(0, at).some((other) => sameName(other.name, one.name)))
+}
+
+/** A container drawn twice in Ride Platform; why that is not done. */
+function copied(ws: Workspace): Verdict {
+  const copy = copiesOf(ws)[0]
+  return copy && `There are two boxes called ${copy.name} in Ride Platform: one was there already, so delete the copy`
+}
+
+/** "Do it for me" of a step that asks for lines: the copies go first. */
+const withoutCopies = (keys: readonly LineKey[]) =>
+  part((plan) => {
+    const copies = copiesOf(plan.state).map((o) => o.id)
+    if (copies.length > 0) plan.do({ type: 'objectsRemoved', objects: copies })
+    lines(plan, keys)
+  })
+
 // Checks.
 
 const opened = stateCheck('opened', 'Open Ride Platform', (ws, nav) => {
@@ -92,6 +112,7 @@ const opened = stateCheck('opened', 'Open Ride Platform', (ws, nav) => {
 
 const peopleUseApps = stateCheck('people-use-apps', 'Connect each person to the app they use', (ws) =>
   first(
+    () => copied(ws),
     () => lineOf(ws, RIDER, RIDER_APP, false),
     () => lineOf(ws, TECHNICIAN, OPS_CONSOLE, false),
     () => lineOf(ws, AGENT, OPS_CONSOLE, false),
@@ -111,7 +132,7 @@ const appsCallApi = stateCheck('apps-call-api', 'Both apps talk to the Ride API,
 const archiveInside = stateCheck('archive-inside', 'Add the Trip Archive inside Ride Platform; it and the Ride Store say their technology and what they hold', (ws) => {
   const archive = tripArchive(ws)
   if (!archive) return 'There is no Trip Archive in Ride Platform yet'
-  return wordsLacking(archive) ?? withWords(ws, RIDE_STORE)
+  return copied(ws) ?? wordsLacking(archive) ?? withWords(ws, RIDE_STORE)
 })
 
 const apiWritesData = stateCheck('api-writes-data', 'The Ride API writes to both, with a protocol', (ws) => {
@@ -124,7 +145,7 @@ const apiWritesData = stateCheck('api-writes-data', 'The Ride API writes to both
 })
 
 /** The issue's check: every line of the System Context goes on to a container of Ride Platform. */
-const continues = stateCheck('continues', 'Every line of the System Context goes on to a container, with a protocol to other systems', (ws) => {
+const continues = stateCheck('continues', 'Every line of the System Context goes on to a container, and each line to another system says its protocol', (ws) => {
   const platform = found(ws, PLATFORM)
   if (!platform) return 'There is no software system Ride Platform yet'
   const parts = new Set(platformParts(ws).map((o) => o.id))
@@ -134,7 +155,8 @@ const continues = stateCheck('continues', 'Every line of the System Context goes
     const there = ws.model.connections.filter((c) => (c.from === id && parts.has(c.to)) || (c.to === id && parts.has(c.from)))
     if (there.length === 0) return `${nameOf(ws, id)} is connected to Ride Platform, but to none of its containers yet`
     const person = ws.model.objects.find((o) => o.id === id)?.kind === 'person'
-    if (!person && !there.some((c) => said(c.technology))) return `The line between ${nameOf(ws, id)} and Ride Platform's container says no protocol yet`
+    const bare = person ? undefined : there.find((c) => !said(c.technology))
+    if (bare) return `The line from ${nameOf(ws, bare.from)} to ${nameOf(ws, bare.to)} says no protocol yet: every line to another system crosses a network`
   }
   return undefined
 })
@@ -257,7 +279,7 @@ export default {
         'A label reads as a sentence from one box to the other: Rider, finds and unlocks bikes with, Rider App.',
       ],
       checks: [peopleUseApps, appsCallApi],
-      solve: part((plan) => lines(plan, ['riderUsesApp', 'technicianUsesConsole', 'agentUsesConsole', 'appCallsApi', 'consoleCallsApi'])),
+      solve: withoutCopies(['riderUsesApp', 'technicianUsesConsole', 'agentUsesConsole', 'appCallsApi', 'consoleCallsApi']),
     },
     {
       kind: 'do',
@@ -267,28 +289,7 @@ export default {
       showMe: ['add-shape'],
       hints: ['For a data store, the description says what it holds: riders, bikes, stations and trips.', 'The archive is a container too: its technology is an object storage bucket of Parquet files.'],
       checks: [archiveInside, apiWritesData],
-      solve: part((plan) => lines(plan, ['apiStores', 'apiArchives'])),
-    },
-    {
-      kind: 'quiz',
-      id: 'containers-yours',
-      title: 'Inside or outside?',
-      text: say('containers-yours'),
-      quiz: {
-        type: 'choose',
-        question: 'Why does the Trip Archive go inside Ride Platform, while the Payment Provider stays outside?',
-        options: [
-          {
-            id: 'decide',
-            text: 'Bike Share decides what the archive keeps and in what form; the Payment Provider it only calls',
-            right: true,
-            why: 'Right. Whose data it is and who shapes it decides, not whose disks it sits on. A service you only call, and need not understand inside, is a system of its own.',
-          },
-          { id: 'servers', text: 'The archive runs on servers of Bike Share', right: false, why: 'It does not: it sits in storage rented from a cloud company. Where a thing is hosted does not make it yours or theirs.' },
-          { id: 'size', text: 'The Payment Provider is too big to draw inside', right: false, why: 'Size has nothing to do with it. The Payment Provider stays outside because another company builds and runs it.' },
-          { id: 'cloud', text: 'Whatever a cloud company runs stays outside', right: false, why: 'Then the archive would be outside too. Rented storage that holds your files, in a layout you chose, is one of your containers.' },
-        ],
-      },
+      solve: withoutCopies(['apiStores', 'apiArchives']),
     },
     {
       kind: 'do',
@@ -296,8 +297,8 @@ export default {
       title: 'The lines go on',
       text: say('containers-neighbours'),
       hints: [
-        'Draw from the Rider App to the Map Service, from the Ride API to the Payment Provider and to Push & SMS, and from the Journey Planner to the Ride API.',
-        'A line to another system crosses a network: its technology is the protocol, HTTPS or HTTPS/JSON.',
+        'Draw from the Rider App to the Map Service and from the Journey Planner to the Ride API. The lines from the Ride API to the Payment Provider and to Push & SMS are there already.',
+        'A line to another system crosses a network: its technology is the protocol, HTTPS or HTTPS/JSON. Every one of the four needs it.',
       ],
       checks: [continues],
       solve: inTurn(systemContext, part((plan) => lines(plan, ['appDrawsMap', 'apiCharges', 'apiNotifies', 'plannerReadsApi']))),
@@ -309,8 +310,8 @@ export default {
       text: say('containers-polling'),
       hints: [
         'Delete the line from the Smart Lock to the Ride API: select it and press Delete.',
-        'Add the Lock Gateway (Go, MQTT) and lock-events (MQTT topic) as containers.',
-        'Lines: Ride API to lock-events, Lock Gateway to lock-events, Lock Gateway to the Smart Lock and back, Lock Gateway to the Ride Store. Each says its protocol.',
+        'Add the Lock Gateway (Go, MQTT) and lock-events (MQTT topic) as containers, each with a line about its job.',
+        'Lines: Ride API to lock-events, Lock Gateway to lock-events, Lock Gateway to the Smart Lock and back, Lock Gateway to the Ride Store. Each says its protocol: MQTT, or SQL to the store.',
       ],
       seed: pollingSeed,
       checks: [noPolling, gatewayBetween, throughTopic],
@@ -321,6 +322,27 @@ export default {
         if (stray.length > 0) plan.do({ type: 'connectionsRemoved', connections: stray })
         lines(plan, ['apiPublishes', 'gatewaySubscribes', 'gatewayCommands', 'lockReports', 'gatewayRecords'])
       }),
+    },
+    {
+      kind: 'quiz',
+      id: 'containers-yours',
+      title: 'Inside or outside?',
+      text: say('containers-yours'),
+      quiz: {
+        type: 'choose',
+        question: 'Why is lock-events a container of Ride Platform, while Push & SMS is a system of its own?',
+        options: [
+          {
+            id: 'change',
+            text: 'Bike Share decides what lock-events carries and changes it in its own releases; Push & SMS changes when its makers decide',
+            right: true,
+            why: 'Right. Ask who can change it. The topic\'s name, the shape of an unlock request and who reads it are all Bike Share\'s to decide, shipped with the Ride API. Push & SMS takes a number and a text; how it delivers them is another company\'s work.',
+          },
+          { id: 'machines', text: 'lock-events runs on machines of Bike Share', right: false, why: 'It does not: the broker under it is rented and run by a cloud company. Whose machine it sits on does not say whose part it is.' },
+          { id: 'price', text: 'Push & SMS costs money for every message', right: false, why: 'The managed broker costs money by the hour as well. What a thing costs does not move it in or out.' },
+          { id: 'messages', text: 'Whatever passes messages on for others is a system of its own', right: false, why: 'Then lock-events would be outside too. A topic whose messages your team defines is as much a part of the platform as its database.' },
+        ],
+      },
     },
     {
       kind: 'fix',
@@ -344,9 +366,9 @@ export default {
     { kind: 'read', id: 'containers-skip', title: 'When to skip it', text: say('containers-skip') },
   ],
   remember: [
-    '- A container runs or keeps data: an app, a server program, a schema, a bucket, a topic. Docker has nothing to do with it.',
-    '- Each container says its technology and its job; each line between processes says its protocol.',
-    '- Data you shape is yours, wherever it is hosted; a service you only call is another system.',
+    '- A container is a part of the system that runs, or keeps data: an app, a program on a server, a schema, a bucket, a topic. Docker plays no part in it.',
+    '- Every container says its technology and its job; every line between two processes says how they talk.',
+    '- Ask who can change it: what your team defines and releases is a container, wherever it runs; what another company changes is a system of its own.',
     '- Load balancers, clusters and servers wait for the deployment view.',
     '- In Drillgram, opening a software system shows its container view, with its neighbours around the frame.',
   ].join('\n'),

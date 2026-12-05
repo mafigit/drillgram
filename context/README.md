@@ -58,7 +58,9 @@ Project started 2026-11-03.
   `cardShownAgain`), `syncView` never brings it back, none of its connections is drawn there,
   and no hint is given about it. A note beside the key ("Left off this view: Logging"; renamed from
   the book's phrase on 2026-12-05) names them; a name pressed there shows it again. The SVG and
-  PNG carry the note. Gaps: [C4](../docs/agents/c4.md#open-gaps).
+  PNG carry the note. Gaps: [C4](../docs/agents/c4.md#open-gaps). On one card of several selected,
+  "Leave off this view" leaves all of the selection that can be off as one change and names how
+  many (2026-12-05, #57; `leavingWith` in `DiagramEditor.vue`, `leaveCount` of the canvas actions).
 - Moving a box (J121, 2026-12-05, #51): "Move into…" in a card's "More actions" (`MoveIntoDialog.vue`)
   moves a box into another box of the model or out to the top, keeping its id, parts and
   connections (`moveInto`, `canMoveInto`, `moveTargets` in `workspace.ts`; the event
@@ -121,6 +123,8 @@ Project started 2026-11-03.
   goes through the steps (a status "Flow step", the arrow keys, Escape), the step's line and its
   two cards in focus. Every change is an event (`flowAdded`, `flowStepAdded`, `flowStepEdited`,
   `flowStepMoved`, `flowStepRemoved`), so undo, the history and sharing know it. A deleted
+  step takes off the cards it alone brought: its ends no other step goes through
+  (`stepOnlyEnds`, 2026-12-05, #57: a flow shows only what takes part); the history names them. A deleted
   connection or object, or a card taken off the flow, takes its steps along, and the history
   says so. The SVG and PNG are the flow as drawn; Mermaid and D2 write a sequence diagram
   (`sequence.ts`). A saved step along a connection that is not there is left out on load. An
@@ -216,7 +220,8 @@ Project started 2026-11-03.
   `DiagramEditor.vue`).
 - The form of a connection (`ConnectionEdge.vue`) asks for the label and technology first;
   colour, line style, UML kind and constraint wait under "Style" (J2), open while the tab
-  remembers it so (`sessionStorage`) or when the line has one of them already.
+  remembers it so (`sessionStorage`), when the line has one of them already, or on a view in a UML
+  notation, where the kind of relationship comes first (2026-12-05, #57; not remembered).
   It stands beside the line, past its cards, and under none of the panels over the canvas or
   the toolbar (`canvas/formPlace.ts`), and off every card where it can (cards lie over it): else
   on the line's other side, or the nearest free place.
@@ -888,7 +893,9 @@ Project started 2026-11-03.
   canvas gives it room and its key, bar, zoom and "Fit" keep to its edge; it folds to a rail
   ("4/8 · 2/4"). Below 640px (`useNarrow`, a phone) it is a sheet under the canvas, resting at
   the step's line and checks, pulled up for the whole step; tablets, in either orientation, have
-  the column. A step: its text (Markdown, the touch text on a touch screen), a live checklist
+  the column. A step: its text (Markdown, the touch text on a touch screen); a block of code in it
+  has a button "Copy" in its corner (`lib/copyCode.ts`, `components/CodeCopy.vue`; #57, for the
+  Compose file to paste into "Compare with Docker Compose"), a live checklist
   run 150 ms after a change (an open check says why; a passed one is an ink tick, no hue),
   hints one at a time, "Show me" (the registry `SHOW_ME` in `tutorials/anchors.ts`), "Do it
   for me" (one `changesApplied`, one undo), Back and Next. The gate is soft: Next asks while a
@@ -967,7 +974,10 @@ Project started 2026-11-03.
   press (J3); the zoom buttons and the key stand above the canvas toolbar and the key folds away; the view
   fits itself when it opens with no card in sight and centres a new card that a fit cannot
   show; the label form of a connection keeps its size and stays on the screen at any zoom;
-  "Select several" (touch screens only) holds the multi-select key down. The tour speaks of
+  "Select several" (touch screens only) holds the multi-select key down. Zoomed far out the bar
+  over a selected card ("Selected card") has "More actions" too, the card's own list
+  (`canvas/cardMenu.ts`, `CardMenu.vue`); under a finger the bar's buttons and the menu's entries
+  are 40 px, so Move into… and Change kind… are a finger away (J8, #57). The tour speaks of
   taps on touch screens (`touch` of a step), brings the cards a step asks to work on near on a
   phone (`near`), and a reload in the middle of it goes on at the same step (the tab's
   `sessionStorage`). Touch drags of cards need `@xyflow/vue` 2.0.3 or later: 2.0.2 bound a new
@@ -1047,7 +1057,7 @@ Project started 2026-11-03.
   its top-left corner where the cards' was. A card with many connections may come back taller
   (from five on one side also wider): only that card grows, and the view stores its size
   (`View.sizes`). If no seed keeps the cards apart, nothing moves and the editor says so. The
-  With two or more cards selected (Ctrl or Cmd with a click, or a frame drawn with Shift
+  With two or more cards selected (Ctrl, Cmd or Shift with a click, or a frame drawn with Shift
   held; J33) only those are arranged, by the connections among them; they move aside as one
   group when a card that stays is in the way (`canvas/blockPlace.ts`). The
   engine works in a web worker, so the page stays live: the button spins, the cards shuffle

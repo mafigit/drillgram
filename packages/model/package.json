@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./ocl": "./src/oclEntry.ts",
-    "./xmi-read": "./src/xmiReadEntry.ts"
+    "./xmi-read": "./src/xmiReadEntry.ts",
+    "./tutorial-integrity": "./src/tutorial/integrity.ts"
   },
   "types": "./src/index.ts",
   "scripts": {

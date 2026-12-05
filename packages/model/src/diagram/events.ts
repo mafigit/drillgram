@@ -273,6 +273,20 @@ export type WorkspaceEvent =
   | TimingEvent
   /** An OCL constraint added to a box (UML 10/15): uml/constraints.ts. */
   | ConstraintEvent
+  /**
+   * Several changes as one (Tutorial 1/11, "Do it for me"): one entry of the log, so one undo
+   * takes all of them back. Each is applied as it would be alone, in its order. `label`: what
+   * they did together, in words, for the change log.
+   */
+  | { type: 'changesApplied'; label: string; events: WorkspaceEvent[] }
+  /**
+   * A tutorial's checkpoint was loaded (Tutorial 1/11, "jump to a module"): the snapshot it
+   * carries takes the place of all that was there, as `workspaceBrought` does in an empty
+   * workspace. Replayed from the snapshot it carries, never built from the course anew, so a
+   * later change to the course never changes a learner's log. `module`: its number in the
+   * course, the first 0.
+   */
+  | { type: 'checkpointLoaded'; tutorial: string; module: number; workspace: Workspace }
 
 /**
  * The workspace after an event. Never mutates; an event that cannot apply or changes nothing
@@ -311,6 +325,11 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
       return unlinkDecision(ws, event.number, event)
     case 'decisionRemoved':
       return removeDecision(ws, event.number)
+    // Each event of these goes through all that follows itself, and keeps the settings as alone.
+    case 'changesApplied':
+      return appliedTogether(ws, event.events)
+    case 'checkpointLoaded':
+      return loadedCheckpoint(ws, event.workspace)
   }
   const after = applied(ws, event)
   // Every other change keeps the settings of hints, the key's meanings, the groups of tags and the
@@ -452,6 +471,25 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       if (isConstraintEvent(event)) return onView(ws, event.view, (w) => applyConstraintEvent(w, event))
       return isInteractionEvent(event) ? applyInteractionEvent(ws, event) : ws
   }
+}
+
+/** The workspace after several events, each applied as it would be alone; what is no event is passed over. */
+function appliedTogether(ws: Workspace, events: unknown): Workspace {
+  if (!Array.isArray(events)) return ws
+  let after = ws
+  for (const event of events) {
+    if (typeof event === 'object' && event !== null && typeof (event as { type?: unknown }).type === 'string') after = applyEvent(after, event as WorkspaceEvent)
+  }
+  return after
+}
+
+/**
+ * The snapshot of a checkpoint in place of the workspace. The workspace itself when it is the
+ * snapshot already, so that loading it again is no change, and when the snapshot is no workspace.
+ */
+function loadedCheckpoint(ws: Workspace, snapshot: unknown): Workspace {
+  const loaded = brought(snapshot)
+  return loaded === undefined || JSON.stringify(loaded) === JSON.stringify(ws) ? ws : loaded
 }
 
 /** A workspace that came in an event, checked as one that was saved is; none when it is no workspace. */
@@ -740,6 +778,13 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       const title = before.decisions?.find((d) => d.number === event.number)?.title
       return `Deleted ${adrName(event.number)}${title === undefined ? '' : ` "${title}"`}`
     }
+    case 'changesApplied': {
+      const label = typeof event.label === 'string' ? event.label.trim() : ''
+      const count = Array.isArray(event.events) ? event.events.length : 0
+      return label !== '' ? label : `Made ${count === 1 ? '1 change' : `${count} changes`}`
+    }
+    case 'checkpointLoaded':
+      return `Went to the start of module ${event.module} of the tutorial "${event.tutorial}"`
     default:
       if (isProfileEvent(event)) return describeProfileEvent(before, event)
       if (isInteractionOverviewEvent(event)) return describeInteractionOverviewEvent(before, event)

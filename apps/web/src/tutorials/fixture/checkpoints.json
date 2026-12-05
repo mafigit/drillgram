@@ -1,0 +1,60 @@
+[
+  {
+    "model": {
+      "objects": [
+        {
+          "id": "Rider",
+          "kind": "person",
+          "name": "Rider"
+        }
+      ],
+      "connections": []
+    },
+    "views": [
+      {
+        "id": "landscape",
+        "positions": {
+          "Rider": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "connections": []
+      }
+    ]
+  },
+  {
+    "model": {
+      "objects": [
+        {
+          "id": "Rider",
+          "kind": "person",
+          "name": "Rider"
+        },
+        {
+          "id": "RidePlatform",
+          "kind": "softwareSystem",
+          "name": "Ride Platform",
+          "description": "Lets riders find, unlock and pay for a bike."
+        }
+      ],
+      "connections": []
+    },
+    "views": [
+      {
+        "id": "landscape",
+        "positions": {
+          "Rider": {
+            "x": 40,
+            "y": 40
+          },
+          "RidePlatform": {
+            "x": 360,
+            "y": 40
+          }
+        },
+        "connections": []
+      }
+    ]
+  }
+]

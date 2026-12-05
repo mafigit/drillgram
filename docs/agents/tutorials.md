@@ -69,8 +69,10 @@ by view, and the course's tests call it. Look at the views of a new checkpoint a
 before handing it over.
 
 Modules 0 to 4 carry Bike Share's first sketch (`sketchSeed`) through to the model the later
-modules start from, without drawing it again: its boxes keep their ids. Module 1 names each from
-the domain and gives it its kind (`ensureKind`), module 2 moves the parts into Ride Platform
+modules start from, without drawing it again: its boxes keep their ids. Module 1 mends it in the
+order a newcomer asks about it: each box's kind (`ensureKind`, checked box by box, and the
+Database shape of the store), a label on every line, a name from the domain, then the technology;
+a check that finds several faults names the first and says how many more. Module 2 moves the parts into Ride Platform
 (`objectMovedInto`) and puts each card at its place in `bikeShare.ts`, module 3 makes the System
 Context and module 4 gives the containers their words. A box of the sketch is found by its name
 then or now, whatever its kind (`sketchKey` in `modules/m01.ts`). Module 4 ends with what

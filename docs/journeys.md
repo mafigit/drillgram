@@ -538,6 +538,13 @@ lesson's jump does, at "Mend the line" with the line "uses" in place, whose chec
 tells nothing; solving it labels the line "Finds and rents bikes with". After the reload the
 lesson opens at the quiz the learner left.
 
+An agent changes a box's kind with `change_box_kind` (J122): the plain box "Staff" becomes a
+person and the container "Backend" (Go) a software system, each with its ID, its name and the line
+between them, as `read_workspace` shows; the answer gives the new kind and `dropped`, what the new
+kind could not carry, in words (`its technology "Go"`). With `shape` it takes that outline (a
+container drawn as a cylinder), with `uml` a metaclass (a UML class). A box at the top made a
+port is refused in words: a port stands on the border of a box.
+
 ## J8 Tablet
 
 Test: `apps/web/e2e/j8-tablet.spec.ts`. Tablet project only (touch).
@@ -3915,3 +3922,39 @@ the first view of the box it goes into (made when it was never opened) places it
 a view that may no longer show a card (`canShow`) drops it, frames hold only the parts of their
 view's box, and an added view keeps what was put on it. Only a box into itself or into a box
 inside it is refused (`canMoveInto`). An agent moves boxes with `move_box_into` (J7).
+
+## J122 Change a box's kind, keeping its id, name and lines
+
+Test: `apps/web/e2e/j122-change-a-box-kind.spec.ts`
+
+1. Open the app, add the plain boxes "Staff" and "Admin" and connect "Staff" to "Admin"
+   ("Repairs bikes using").
+2. Press "Change kind…" in "More actions" on "Admin" and look at the list; type "software" and
+   press Enter.
+3. Change "Staff" to a Person. Open the history. Undo, redo.
+4. Open "Admin", add the container "Ride API" (Go), open it, add the component "Trips" and go
+   back to "Admin". Change "Ride API" to a Software System. Open the history.
+5. Go to the Overview and reload; open "Admin", then "Ride API".
+
+Expected: a box becomes another kind and keeps its ID, name, description, tags, decisions, parts
+and lines (#58; the C4 course turns its first sketch of plain boxes into C4 so, without drawing
+them again). "Change kind…" in "More actions" of a card (not a sticky note nor a port) opens a list
+to type in, "Change the kind of "Admin"": the kinds of Basic and C4, of the open view's notation
+and of every library a box of the workspace is from, grouped by library as "Add shape" has them;
+no UML here, where UML is not in use. What the box is now is marked ("Box (Basic), now") and
+picks nothing. Typed, only "Software System" is left; Enter makes "Admin" one ("Software
+system" on its card). "Staff" becomes a person, the line stays ("Staff to Admin: Repairs bikes
+using"), and the history says "Changed "Staff" from a box to a person". Undo makes it a plain box
+again, still on its line; redo a person. "Ride API" becomes a software system with its part
+"Trips"; its technology goes, which a software system has none of, and the history says
+"Changed "Ride API" from a container to a software system, without its technology "Go"". Kept
+over a reload. What the new kind cannot carry goes: a technology, "external" (people and software
+systems only), the instances of a deployment node, a table's columns, UML data its metaclass has
+not; where the old kind had nothing the new one wants (a container's technology), it stays empty.
+The outline is the kind's. The views follow as `syncView` says (`changeKind`, the event
+`objectKindChanged`): a deployment node that is one no more deploys nothing, a container that is
+none is deployed nowhere, and a box that is no infrastructure node comes onto the Overview.
+Refused only where the model forbids it, with the reason on a card (`kindChangeProblem`): a box
+gathered from another workspace, a sticky note or port that would hold parts, a port that stands
+in no box. C4's hints may warn about the result; they never refuse it. An agent changes kinds with
+`change_box_kind` (J7).

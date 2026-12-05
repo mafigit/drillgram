@@ -590,7 +590,7 @@ function deployments(ws: Workspace): Deployments {
  * "Development", also when it is put on a later view too. Which view came first is all a workspace
  * knows: when a card was put on a view is not kept.
  */
-function environmentOf(ws: Workspace, nodeId: string): string {
+export function environmentOf(ws: Workspace, nodeId: string): string {
   let top: ModelObject | undefined
   for (const object of ancestors(ws, nodeId)) {
     if (!isDeploymentNode(object)) break

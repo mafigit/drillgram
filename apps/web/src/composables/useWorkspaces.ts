@@ -89,8 +89,8 @@ async function fromFile(text: string): Promise<WorkspaceInfo> {
   return withLog(freeName(file.name), file.entries.map((entry) => ({ ...entry, id: crypto.randomUUID() })))
 }
 
-/** A new workspace with a log: all of it, or nothing is made. */
-async function withLog(name: string, entries: LogEntry[]): Promise<WorkspaceInfo> {
+/** A new workspace with a log: all of it, or nothing is made. A tutorial's course opens in one (Tutorial 1/11). */
+export async function withLog(name: string, entries: LogEntry[]): Promise<WorkspaceInfo> {
   const made = await create(name)
   try {
     let head = 0

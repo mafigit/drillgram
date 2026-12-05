@@ -144,12 +144,22 @@ function labelOf(id: string): string {
 
 const groups = computed(() => (props.quiz.type === 'sort' ? props.quiz.groups : []))
 const options = computed(() => (props.quiz.type === 'choose' ? props.quiz.options : []))
+/** A pick of several boxes: how many right ones are found, of how many (#57). */
+const found = computed(() => {
+  const graded = props.quiz.type === 'pick' ? props.result : undefined
+  if (!graded) return undefined
+  const right = graded.said.filter((part) => part.right).length
+  const of = right + (graded.missed ?? 0)
+  return of > 1 ? { right, of } : undefined
+})
 const name = `quiz-${Math.random().toString(36).slice(2)}`
 </script>
 
 <template>
   <fieldset class="flex min-w-0 flex-col gap-2.5">
     <legend class="mb-2.5 text-sm font-medium">{{ quiz.question }}</legend>
+    <!-- How many to choose, as the buttons say it to the eye (#57): never which. -->
+    <p v-if="quiz.type === 'choose'" class="text-muted-foreground -mt-1.5 text-xs">{{ several ? 'Choose every answer that fits.' : 'Choose one.' }}</p>
 
     <!-- Choose. -->
     <div v-if="quiz.type === 'choose'" class="flex flex-col gap-1.5">
@@ -233,6 +243,7 @@ const name = `quiz-${Math.random().toString(36).slice(2)}`
         Pick on the canvas
       </Button>
       <p v-if="picking" class="text-muted-foreground text-xs">Press a box on the canvas. Escape stops picking.</p>
+      <p v-if="found" class="text-muted-foreground text-xs tabular-nums" aria-live="polite">{{ found.right }} of {{ found.of }} found</p>
     </div>
 
     <Button v-if="quiz.type !== 'pick'" variant="outline" class="self-start" :disabled="!answer" @click="submit">Check answer</Button>
@@ -249,6 +260,9 @@ const name = `quiz-${Math.random().toString(36).slice(2)}`
         </span>
       </li>
       <li v-if="feedback.right && feedback.said.length > 1" class="text-sm font-medium">All of it is right.</li>
+      <li v-else-if="!feedback.right && quiz.type === 'choose' && feedback.missed" class="text-sm font-medium">
+        {{ feedback.missed === 1 ? '1 right answer is not chosen yet.' : `${feedback.missed} right answers are not chosen yet.` }}
+      </li>
     </ul>
   </fieldset>
 </template>

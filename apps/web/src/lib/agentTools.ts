@@ -569,8 +569,10 @@ export const agentTools = {
   tutorial_status: tool('Read the lesson of the tutorial of the open workspace, as the user sees it beside the canvas: the module and '
     + 'its step (id, title, kind: read, do, fix or quiz; its text and hints in Markdown; whether it is done), every module with whether it '
     + 'is done, how many steps are done, and each check of a do or fix step with pass and, while it fails, why. A quiz gives its question '
-    + 'and options and whether the user answered it right, never its answer: coach the user, do not answer for them. Opens the lesson '
-    + 'when it was closed.',
+    + 'and options and whether the user answered it right, never its answer: coach the user, do not answer for them. To coach, a choice says '
+    + 'whether it takes one answer or several (answers), a sort answered wrong names its cards in a wrong group (misplaced, never the group '
+    + 'they belong in), and a pick how many right boxes are found of how many. Opens the lesson when it '
+    + 'was closed.',
     z.object({}), 'read'),
   check_tutorial_step: tool('Run the checks of the open step of the tutorial now, as the lesson ticks them: each with pass and, while it '
     + 'fails, why; done when all pass.',
@@ -581,8 +583,10 @@ export const agentTools = {
     z.object({}), 'edit'),
   load_tutorial_checkpoint: tool('Jump to a module of the tutorial (module: its number, 0 the first, as tutorial_status lists them): the '
     + 'diagram as that module starts takes the place of the workspace\'s content, as one change that undo takes back, and the lesson opens '
-    + 'at its first step; that module\'s steps and the ones after are to be done again. Returns the same as tutorial_status.',
-    z.object({ module: z.number().int().min(0).max(1_000) }), 'edit'),
+    + 'at its first step; that module\'s steps and the ones after are to be done again, their quiz answers too. In a workspace that holds the '
+    + 'user\'s own diagram (a module of the course done in a workspace of its own) it is refused, as it would replace that diagram: ask the user, '
+    + 'and only with their yes call again with overwrite: true. Returns the same as tutorial_status.',
+    z.object({ module: z.number().int().min(0).max(1_000), overwrite: z.boolean().optional() }), 'edit'),
   change_box_kind: tool('Change what kind a box is (kind, and its outline as shape, or what it is in UML as uml), e.g. a plain box of a '
     + 'sketch into a softwareSystem or a person. It keeps its ID, name, description, tags, decisions, parts and relationships; shape is the '
     + 'outline of the new kind (none: the plain one). What the new kind cannot carry goes, and dropped lists it in words: a technology on a '

@@ -4559,7 +4559,13 @@ async function lessonGo(to: Partial<Nav>) {
   const preview = COLOUR_PREVIEWS.find((known) => known.id === to.preview)
   if (preview) setColourPreview(preview.id)
 }
-const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo, closePanel: closeCorner })
+/** A module begins as the course is played: no panel beside the canvas, and no perspective (#57: the one of a module before stayed on). */
+function lessonFreshModule() {
+  closeCorner()
+  if (tagLens.value.perspective === undefined) return
+  tagLens.value = { focus: tagLens.value.focus, hidden: tagLens.value.hidden }
+}
+const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo, closePanel: lessonFreshModule, fit: tourShowWhole })
 const lessonShown = computed(() => !guest && !readOnly && lesson.shown.value)
 // A course opens with its diagram shown whole, beside the column that just took its room.
 watch(lesson.tutorial, (now, before) => {
@@ -4579,9 +4585,9 @@ function startCourse(course: CourseEntry) {
   learning.value = false
   void lesson.start(course)
 }
-function resumeCourse(course: CourseEntry) {
+function resumeCourse(course: CourseEntry, options: { review?: boolean } = {}) {
   learning.value = false
-  void lesson.resume(course)
+  void lesson.resume(course, options)
 }
 /** A quiz's pick mode: a press on a card answers, instead of selecting it or opening it. */
 function onPickPress(event: PointerEvent | MouseEvent) {

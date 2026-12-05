@@ -10,7 +10,8 @@ export function gradeQuiz(quiz: Quiz, answer: QuizAnswer, ws: Workspace): QuizRe
       if (answer.type !== 'choose') break
       const chosen = new Set(answer.chosen)
       const said = quiz.options.filter((option) => chosen.has(option.id)).map((option) => ({ id: option.id, right: option.right, why: option.why }))
-      return { right: chosen.size > 0 && quiz.options.every((option) => option.right === chosen.has(option.id)), said }
+      const missed = quiz.options.filter((option) => option.right && !chosen.has(option.id)).length
+      return { right: chosen.size > 0 && quiz.options.every((option) => option.right === chosen.has(option.id)), said, missed }
     }
     case 'sort': {
       if (answer.type !== 'sort') break
@@ -31,7 +32,8 @@ export function gradeQuiz(quiz: Quiz, answer: QuizAnswer, ws: Workspace): QuizRe
       const right = new Set(quiz.right(ws))
       const picked = new Set(answer.picked)
       const said = [...picked].map((id) => ({ id, right: right.has(id), why: quiz.why(ws, id) }))
-      return { right: picked.size > 0 && picked.size === right.size && [...picked].every((id) => right.has(id)), said }
+      const missed = [...right].filter((id) => !picked.has(id)).length
+      return { right: picked.size > 0 && picked.size === right.size && [...picked].every((id) => right.has(id)), said, missed }
     }
   }
   return { right: false, said: [] }

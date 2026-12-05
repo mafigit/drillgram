@@ -4782,7 +4782,7 @@
   },
   {
     "name": "tutorial_status",
-    "description": "Read the lesson of the tutorial of the open workspace, as the user sees it beside the canvas: the module and its step (id, title, kind: read, do, fix or quiz; its text and hints in Markdown; whether it is done), every module with whether it is done, how many steps are done, and each check of a do or fix step with pass and, while it fails, why. A quiz gives its question and options and whether the user answered it right, never its answer: coach the user, do not answer for them. Opens the lesson when it was closed.",
+    "description": "Read the lesson of the tutorial of the open workspace, as the user sees it beside the canvas: the module and its step (id, title, kind: read, do, fix or quiz; its text and hints in Markdown; whether it is done), every module with whether it is done, how many steps are done, and each check of a do or fix step with pass and, while it fails, why. A quiz gives its question and options and whether the user answered it right, never its answer: coach the user, do not answer for them. To coach, a choice says whether it takes one answer or several (answers), a sort answered wrong names its cards in a wrong group (misplaced, never the group they belong in), and a pick how many right boxes are found of how many. Opens the lesson when it was closed.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -4833,7 +4833,7 @@
   },
   {
     "name": "load_tutorial_checkpoint",
-    "description": "Jump to a module of the tutorial (module: its number, 0 the first, as tutorial_status lists them): the diagram as that module starts takes the place of the workspace's content, as one change that undo takes back, and the lesson opens at its first step; that module's steps and the ones after are to be done again. Returns the same as tutorial_status.",
+    "description": "Jump to a module of the tutorial (module: its number, 0 the first, as tutorial_status lists them): the diagram as that module starts takes the place of the workspace's content, as one change that undo takes back, and the lesson opens at its first step; that module's steps and the ones after are to be done again, their quiz answers too. In a workspace that holds the user's own diagram (a module of the course done in a workspace of its own) it is refused, as it would replace that diagram: ask the user, and only with their yes call again with overwrite: true. Returns the same as tutorial_status.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -4842,6 +4842,9 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 1000
+        },
+        "overwrite": {
+          "type": "boolean"
         }
       },
       "required": [

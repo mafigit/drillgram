@@ -83,22 +83,48 @@ export function ruleHints(ws: Workspace, set: RuleSet, rules?: string | readonly
 
 /**
  * None of the rules gives a hint (about the boxes a match describes, or a line to or from one):
- * the rule's own words say why not.
+ * the rules' own words say why not, for every fault they find, not only the first (#57). About
+ * boxes that are not there, it does not pass: there is nothing to be right yet.
  */
 export function noHint(id: string, says: string, set: RuleSet, rules: string | readonly string[], about?: ObjectMatch): StateCheck {
   return stateCheck(id, says, (ws) => {
     const objects = new Map(ws.model.objects.map((o) => [o.id, o]))
+    if (about !== undefined && !ws.model.objects.some((object) => matchesObject(ws, object, about))) return `There is no ${wanted(about)} yet`
     const isAbout = (objectId: string | undefined) => {
       const object = objectId === undefined ? undefined : objects.get(objectId)
       return object !== undefined && matchesObject(ws, object, about!)
     }
-    const found = ruleHints(ws, set, rules).find((hint) => {
+    const found = ruleHints(ws, set, rules).filter((hint) => {
       if (about === undefined) return true
       if (hint.element.kind === 'object') return isAbout(hint.element.id)
       const line = ws.model.connections.find((c) => c.id === hint.element.id)
       return isAbout(line?.from) || isAbout(line?.to)
     })
-    return found?.message
+    return faults(found.map((hint) => hint.message))
+  })
+}
+
+/** At most this many faults are named in one check's words; the rest are counted. */
+const NAMED = 5
+
+/** What is wrong, every fault in words, the same one once; none when nothing is. */
+function faults(found: readonly string[]): Verdict {
+  const unique = [...new Set(found)]
+  if (unique.length === 0) return undefined
+  const named = unique.slice(0, NAMED).join('; ')
+  return unique.length > NAMED ? `${named}; and ${unique.length - NAMED} more` : named
+}
+
+/**
+ * A check of every one of a collection (#57): it fails when the collection is empty, with `none`
+ * (nothing passes a check of every person while there is no person), and names every one that
+ * fails, not only the first.
+ */
+export function everyOf<T>(id: string, says: string, { of, none, test }: { of: (ws: Workspace) => readonly T[]; none: string; test: (item: T, ws: Workspace) => Verdict }): StateCheck {
+  return stateCheck(id, says, (ws) => {
+    const items = of(ws)
+    if (items.length === 0) return none
+    return faults(items.flatMap((item) => test(item, ws) ?? []))
   })
 }
 
@@ -141,6 +167,19 @@ export function actionsSince(history: History, mark: StepMark): WorkspaceEvent[]
     while (start < mark.cursor && start < history.log.length && same(history.log[start], mark.log[start])) start++
   }
   return flatEvents(history.log.slice(start, Math.max(start, history.cursor)).map((entry) => entry.event))
+}
+
+/**
+ * Whether the change a mark stands after is still done (#57): an undo went back before it, or went
+ * back and did something else, and it is not. Still done when it went into the base (all of
+ * today's log is newer), and for a mark before any change.
+ */
+export function stillDone(history: History, mark: StepMark): boolean {
+  const last = mark.cursor > 0 ? mark.log[mark.cursor - 1] : undefined
+  if (!last) return true
+  for (let at = history.log.length - 1; at >= 0; at--) if (same(history.log[at], last)) return at < history.cursor
+  const oldest = history.log[0]
+  return oldest !== undefined && oldest.at > last.at
 }
 
 /** Changes with those that hold several (`changesApplied`) taken apart, in their order. */

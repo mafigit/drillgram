@@ -149,6 +149,13 @@ export interface Module {
   steps: readonly Step[]
   /** "What to remember": a few lines at the end of the module, in Markdown, nothing new. */
   remember?: string
+  /**
+   * Done in a new workspace of its own, not on the diagram of the modules before it (the
+   * learner's own system): the workspace's name, and the changes to an empty workspace it begins
+   * with, its checkpoint. It begins a part of the course (`partStart`): the modules up to the next
+   * such one are done in that workspace.
+   */
+  fresh?: { name: string; start: readonly WorkspaceEvent[] }
 }
 
 export interface Tutorial {

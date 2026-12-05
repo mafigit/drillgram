@@ -75,9 +75,14 @@ export function stepDone(step: Step, { ws, nav, key, progress }: ProgressContext
   }
 }
 
-/** The first step of the course that is not done, in order: where the course opens again. Nothing when every step is done. */
-export function firstUndone(tutorial: Tutorial, context: ProgressContext): StepPlace | undefined {
+/**
+ * The first step of the course that is not done, in order: where the course opens again. Nothing
+ * when every step is done. `from`: only that module and the ones after it, the part of the course
+ * a workspace of its own is for (`partStart`).
+ */
+export function firstUndone(tutorial: Tutorial, context: ProgressContext, from = 0): StepPlace | undefined {
   for (const [module, { steps }] of tutorial.modules.entries()) {
+    if (module < from) continue
     const index = steps.findIndex((step) => !stepDone(step, context))
     if (index >= 0) return { module, index }
   }

@@ -2,6 +2,7 @@ import { applyEvent } from '../diagram/events'
 import type { WorkspaceEvent } from '../diagram/events'
 import { ROOT_VIEW_ID, emptyWorkspace, parseWorkspace } from '../diagram/workspace'
 import type { Workspace } from '../diagram/workspace'
+import type { History } from '../diagram/history'
 import type { Nav, Step, Tutorial } from './types'
 
 // A course as a whole: the checkpoint each module starts from, and the one change that each
@@ -23,6 +24,8 @@ export function deriveCheckpoints(tutorial: Tutorial): Workspace[] {
   const made: Workspace[] = []
   let ws = applied(emptyWorkspace(), tutorial.start)
   for (const module of tutorial.modules) {
+    // A module done in a workspace of its own begins at its own start.
+    if (module.fresh) ws = applied(emptyWorkspace(), module.fresh.start)
     made.push(ws)
     for (const step of module.steps) {
       if (step.kind !== 'do' && step.kind !== 'fix') continue
@@ -31,6 +34,27 @@ export function deriveCheckpoints(tutorial: Tutorial): Workspace[] {
     }
   }
   return made
+}
+
+/**
+ * Where the part of a course that a module is in begins: the last module up to it that is done in
+ * a workspace of its own (`fresh`), else the first. The modules of a part share a workspace.
+ */
+export function partStart(tutorial: Tutorial, module: number): number {
+  for (let at = Math.min(module, tutorial.modules.length - 1); at > 0; at--) if (tutorial.modules[at]?.fresh) return at
+  return 0
+}
+
+/**
+ * The module of a course whose checkpoint was loaded last in what is done of a workspace's
+ * history (a jump to it, or the start of the workspace); none when none is there any more.
+ */
+export function loadedModule(history: History, tutorial: string): number | undefined {
+  for (let at = Math.min(history.cursor, history.log.length) - 1; at >= 0; at--) {
+    const event = history.log[at]!.event
+    if (event.type === 'checkpointLoaded' && event.tutorial === tutorial) return event.module
+  }
+  return undefined
 }
 
 /** The stored checkpoint of a module, checked as a saved workspace; none when there is none or it is no workspace. */

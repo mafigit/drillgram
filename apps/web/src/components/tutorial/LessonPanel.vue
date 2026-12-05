@@ -182,7 +182,10 @@ const jumping = computed(() => (lesson.jumpTo.value === undefined ? undefined : 
           </li>
         </ul>
         <div v-if="jumping" class="bg-muted mt-2 flex flex-col gap-2 rounded-xl p-3" role="group" aria-label="Jump to a module">
-          <p class="leading-snug">
+          <p v-if="lesson.opensWorkspace(lesson.jumpTo.value!)" class="leading-snug">
+            Jumping to "{{ jumping.title }}" opens a new, empty workspace for it. This workspace keeps its diagram.
+          </p>
+          <p v-else class="leading-snug">
             Jumping to "{{ jumping.title }}" replaces the diagram with the start of that module. One undo brings it back.
           </p>
           <div class="flex justify-end gap-2">

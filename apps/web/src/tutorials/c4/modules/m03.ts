@@ -2,7 +2,7 @@ import { ROOT_VIEW_ID, contextViewOf, findObject, isVagueLabel, stateCheck } fro
 import type { Module, ModelObject, Workspace } from '@drillgram/model'
 import { BOXES, ensureBox, ensureLine } from '../bikeShare'
 import type { BoxKey } from '../bikeShare'
-import { part, said, stepTexts } from '../lesson'
+import { nameOf, part, said, stepTexts } from '../lesson'
 import { systemContext } from '../parts'
 import { NAMES } from './m01'
 import { PLATFORM } from './m05'
@@ -37,12 +37,25 @@ export function neighbours(ws: Workspace): ModelObject[] {
   return ws.model.objects.filter((o) => ends.has(o.id))
 }
 
-/** A labelled line between a box and Ride Platform or one of its parts, either way round. */
-function reaches(ws: Workspace, id: string): boolean {
+/**
+ * What is wrong with the line between a box and Ride Platform or one of its parts: none there, one
+ * that points the wrong way, or one that says nothing; nothing when it is right. `starts`: the box
+ * is where the line starts, as a person's line does.
+ */
+function lineProblem(ws: Workspace, id: string, starts: boolean): string | undefined {
   const platform = findObject(ws, PLATFORM)
-  if (!platform) return false
+  if (!platform) return 'There is no software system Ride Platform on the Overview yet'
   const ours = within(ws, platform.id)
-  return ws.model.connections.some((c) => ((c.from === id && ours.has(c.to)) || (c.to === id && ours.has(c.from))) && said(c.label) && !isVagueLabel(c.label!))
+  const name = nameOf(ws, id)
+  const [from, to] = starts ? [name, platform.name] : [platform.name, name]
+  const right = ws.model.connections.filter((c) => (starts ? c.from === id && ours.has(c.to) : c.to === id && ours.has(c.from)))
+  if (right.some((c) => said(c.label) && !isVagueLabel(c.label!))) return undefined
+  const vague = right.find((c) => said(c.label))
+  if (vague) return `"${vague.label!.trim()}" tells nothing: say what ${from} does with ${to}`
+  if (ws.model.connections.some((c) => (starts ? c.to === id && ours.has(c.from) : c.from === id && ours.has(c.to)))) {
+    return `The line between ${name} and ${platform.name} points the wrong way: ${from} starts it`
+  }
+  return right.length > 0 ? `The line from ${from} to ${to} says nothing yet` : `${name} has no line ${starts ? 'to' : 'from'} ${platform.name} yet`
 }
 
 /** The System Context view of Ride Platform, when it has one. */
@@ -52,10 +65,11 @@ export const contextOf = (ws: Workspace) => {
 }
 
 const PEOPLE: readonly BoxKey[] = ['rider', 'fleetTechnician', 'supportAgent']
-const OTHERS = {
-  mapService: ['Map Service', 'Maps', 'Map Provider', 'Street Maps'],
-  journeyPlanner: ['Journey Planner', 'City Journey Planner', 'Trip Planner', 'City Planner'],
-} as const
+/** The two systems the step adds: their names, and whether their line starts at them. */
+const OTHERS = [
+  { names: ['Map Service', 'Maps', 'Map Provider', 'Street Maps'], starts: false },
+  { names: ['Journey Planner', 'City Journey Planner', 'Trip Planner', 'City Planner'], starts: true },
+] as const
 
 // Checks.
 
@@ -75,7 +89,8 @@ const peopleLines = stateCheck('people-lines', 'Each of the three people has a l
   for (const key of PEOPLE) {
     const person = findObject(ws, { kind: 'person', name: NAMES[key as keyof typeof NAMES] })
     if (!person) return `There is no person ${BOXES[key].name} yet`
-    if (!reaches(ws, person.id)) return `${person.name} has no line to Ride Platform that says what they do with it yet`
+    const problem = lineProblem(ws, person.id, true)
+    if (problem) return problem
   }
   return undefined
 })
@@ -89,10 +104,11 @@ const outsideExternal = stateCheck('outside-external', 'Each system of another c
 })
 
 const others = stateCheck('neighbours', 'Ride Platform gets maps from the Map Service, and the Journey Planner reads from it', (ws) => {
-  for (const names of Object.values(OTHERS)) {
+  for (const { names, starts } of OTHERS) {
     const found = findObject(ws, { kind: 'softwareSystem', name: names, parent: 'top' })
     if (!found) return `There is no software system ${names[0]} yet`
-    if (!reaches(ws, found.id)) return `${found.name} has no line to Ride Platform that says what it is for yet`
+    const problem = lineProblem(ws, found.id, starts)
+    if (problem) return problem
   }
   return undefined
 })
@@ -127,9 +143,9 @@ export default {
         type: 'choose',
         question: 'Which of these belong on the System Context of Ride Platform?',
         options: [
-          { id: 'agent', text: 'The Support Agent, who looks up trips and gives refunds', right: true, why: 'Right. Part of the platform, the Ops Console, was built for staff like them.' },
-          { id: 'technician', text: 'The Fleet Technician, who finds broken bikes in it', right: true, why: 'Right. They use the Ops Console every day: a user, with a line of their own.' },
-          { id: 'logs', text: 'The engineer on call, who only reads the server logs', right: false, why: 'Nothing of Ride Platform was built for them; the logs belong to how it is run. Leave them off.' },
+          { id: 'agent', text: 'The Support Agent, who looks up trips and gives refunds', right: true, why: 'Right. Their line writes itself: looks up trips and gives refunds in Ride Platform.' },
+          { id: 'technician', text: 'The Fleet Technician, who finds broken bikes in it', right: true, why: 'Right. Sees broken and stranded bikes in Ride Platform: a line with something true to say.' },
+          { id: 'board', text: "Bike Share's board, who read a yearly report on rides that the accountants write", right: false, why: 'Try to write their line: they never touch Ride Platform. Their arrow would point at the accountants, so they belong on another view, if any.' },
           { id: 'named', text: 'Each rider by name, so nobody is forgotten', right: false, why: 'Draw roles, not people: one Rider stands for every rider.' },
         ],
       },
@@ -139,9 +155,10 @@ export default {
       id: 'context-people',
       title: 'The people',
       text: say('context-people'),
+      showMe: ['add-existing'],
       hints: [
         "Describe a person in the form of their card: select it and press Edit.",
-        'Draw a line from the Support Agent to Ride Platform by dragging from the edge of one card to the other.',
+        'Add existing object puts the Support Agent on the view. Then drag from the edge of their card to Ride Platform: the line starts where you start dragging.',
         'Support Agent: looks up trips and gives refunds in, Ride Platform.',
       ],
       checks: [peopleDescribed, peopleLines],
@@ -171,7 +188,7 @@ export default {
   ],
   remember: [
     '- One system in the middle: who uses it, and which systems it works with. Nothing of its insides.',
-    '- People are roles; staff count when part of the system was built for them.',
+    '- People are roles; a person belongs when you can write what they do with the system on their line.',
     "- Other companies' systems are marked external, bought and rented ones too.",
     '- Every line says in plain words what happens, read from where it starts.',
     "- In Drillgram, System Context in a card's More actions makes a view that fills and updates itself.",

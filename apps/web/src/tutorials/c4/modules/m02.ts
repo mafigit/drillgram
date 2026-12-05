@@ -54,10 +54,10 @@ const parents = stateCheck('parents', 'Each container stands in a software syste
   return undefined
 })
 
-const noStoreParts = stateCheck('no-store-parts', 'A data store holds no components', (ws) => {
+const noStoreParts = stateCheck('no-store-parts', 'A data store holds no components, nor any other part', (ws) => {
   for (const store of ws.model.objects.filter(isStore)) {
-    const part = partsOf(ws, store.id).find((o) => o.kind === 'component')
-    if (part) return `${part.name} is a component inside ${store.name}, which only keeps data`
+    const part = partsOf(ws, store.id)[0]
+    if (part) return `${part.name} is ${WORD[part.kind] ?? 'a box'} inside ${store.name}, which only keeps data`
   }
   return undefined
 })
@@ -121,7 +121,7 @@ export default {
   id: 'one-vocabulary',
   title: 'One vocabulary',
   steps: [
-    { kind: 'read', id: 'vocab-question', title: 'Five words for one team', text: say('vocab-question') },
+    { kind: 'read', id: 'vocab-question', title: 'A size for every box', text: say('vocab-question') },
     { kind: 'read', id: 'vocab-words', title: 'The five abstractions', text: say('vocab-words') },
     {
       kind: 'quiz',
@@ -145,7 +145,7 @@ export default {
           { id: 'finance', text: 'Finance, an accounting package Bike Share bought', group: 'system', why: 'Bought software is still a software system. Nobody at Bike Share builds it, but they use and run it.' },
           { id: 'cron', text: 'A cron script that closes trips left open each night', group: 'container', why: 'It has to run for the system to work, as a process of its own: a container, however small.' },
           { id: 'function', text: 'A function as a service that shrinks station photos', group: 'container', why: 'Each function that runs on its own is a container, even when a cloud company starts it for you.' },
-          { id: 'bucket', text: 'The bucket of trip files in object storage', group: 'container', why: 'It holds data the system needs, in a form Bike Share decides: a data store, so a container.' },
+          { id: 'cache', text: 'The Redis cache of free bikes near each station', group: 'container', why: 'The Ride API keeps data in it and reads it back: a store of its own, so a container, even though it could be filled again from the Ride Store.' },
           { id: 'schema', text: 'The Ride Store schema in PostgreSQL', group: 'container', why: 'The schema is the data store one program owns: a container.' },
           { id: 'app', text: 'The Rider App on a phone', group: 'container', why: 'An app that runs on a device is a container of the system it belongs to.' },
           { id: 'server', text: 'The PostgreSQL server the schema runs on', group: 'none', why: 'The server is where the schema runs. It shows up only on a deployment view, as a node, never among the five.' },
@@ -186,11 +186,12 @@ export default {
       id: 'vocab-store',
       title: 'A store has no components',
       text: say('vocab-store'),
-      hints: ['Open the Ride Store from its card, select both tables and delete them.'],
+      hints: ['Open the Ride Store from its card, select both tables and delete them.', 'Changing a table into another kind of box does not help: nothing belongs inside a store.'],
       seed: tablesSeed,
       checks: [noStoreParts],
       solve: part((plan) => {
-        const extra = plan.state.model.objects.filter((o) => o.kind === 'component' && isStore(plan.state.model.objects.find((p) => p.id === o.parent) ?? o))
+        const stores = new Set(plan.state.model.objects.filter(isStore).map((o) => o.id))
+        const extra = plan.state.model.objects.filter((o) => o.parent !== undefined && stores.has(o.parent))
         if (extra.length > 0) plan.do({ type: 'objectsRemoved', objects: extra.map((o) => o.id) })
       }),
       nav: (ws) => ({ view: inside(findObject(ws, RIDE_STORE)?.id ?? '') }),

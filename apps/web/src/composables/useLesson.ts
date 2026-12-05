@@ -2,7 +2,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import type { ComputedRef } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 import type { Router } from 'vue-router'
-import { actionsSince, checkpointEvent, firstUndone, gradeQuiz, markStep, runChecks, seedEvent, solveEvent, stepDone } from '@drillgram/model'
+import { actionsSince, checkpointEvent, firstUndone, gradeQuiz, loadedModule, markStep, partStart, runChecks, seedEvent, solveEvent, stepDone } from '@drillgram/model'
 import type { CheckStatus, Nav, QuizAnswer, QuizResult, Step, StepMark, StepPlace, Tutorial, TutorialKeyEntry, WorkspaceEvent } from '@drillgram/model'
 import { agentActive } from '../lib/agentSharing'
 import { failureText } from '../lib/api'
@@ -99,7 +99,17 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go }: Les
   const module = computed(() => tutorial.value?.modules[place.value.module])
   const step = computed(() => module.value?.steps[place.value.index])
   const lastOfModule = computed(() => module.value !== undefined && place.value.index === module.value.steps.length - 1)
-  const first = computed(() => place.value.module === 0 && place.value.index === 0)
+  /**
+   * Where the part of the course this workspace is for begins: a module done in a workspace of
+   * its own (`fresh`) begins one. The checkpoint loaded last says which part it is, or the
+   * bookmark, when loading it changed nothing (an empty start on an empty workspace).
+   */
+  const part = computed(() => {
+    const course = tutorial.value
+    return course ? partStart(course, loadedModule(store.history.value, course.id) ?? bookmark.value?.part ?? 0) : 0
+  })
+  /** The first step of the course, or of the part of it in a workspace of its own: there is nothing to go back to. */
+  const first = computed(() => place.value.module === part.value && place.value.index === 0)
   const last = computed(() => tutorial.value !== undefined && place.value.module === tutorial.value.modules.length - 1 && lastOfModule.value)
 
   /** Where the change log stood as the step began: its action checks count from there. */
@@ -137,6 +147,10 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go }: Les
     const course = tutorial.value
     const next = course?.modules[to.module]?.steps[to.index]
     if (!course || !next) return
+    if (opensWorkspace(to.module)) {
+      void enterPart(to.module)
+      return
+    }
     place.value = to
     mark = markStep(store.history.value)
     hintsShown.value = 0
@@ -156,13 +170,62 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go }: Les
     check()
   }
 
-  /** Where the course opens: at the first step that is not done, or its last when all are. */
+  /**
+   * Where the course opens: at the first step that is not done, or its last when all are; in the
+   * part of the course this workspace is for.
+   */
   function resume() {
     const course = tutorial.value
     if (!course || !bookmark.value) return
-    const at = firstUndone(course, { ...context(), progress: bookmark.value })
-    const lastModule = course.modules.length - 1
-    open(at ?? { module: lastModule, index: course.modules[lastModule]!.steps.length - 1 })
+    const from = part.value
+    let lastModule = course.modules.length - 1
+    for (let at = from + 1; at < course.modules.length; at++) if (partStart(course, at) !== from) { lastModule = at - 1; break }
+    const at = firstUndone(course, { ...context(), progress: bookmark.value }, from)
+    open(at && at.module <= lastModule ? at : { module: lastModule, index: course.modules[lastModule]!.steps.length - 1 })
+  }
+
+  /** Whether going to a module opens a new workspace: it begins a part of the course of its own (`fresh`), and this workspace is for another. */
+  function opensWorkspace(module: number): boolean {
+    const course = tutorial.value
+    if (!course) return false
+    const start = partStart(course, module)
+    return course.modules[start]?.fresh !== undefined && start !== part.value
+  }
+
+  /**
+   * Goes on into a part of the course done in a workspace of its own: a new workspace, made with
+   * the part's checkpoint as its one change, and the lesson moves there. This workspace keeps its
+   * diagram. Busy at once, as starting a course is.
+   */
+  async function enterPart(module: number): Promise<void> {
+    const course = tutorial.value
+    const start = course ? partStart(course, module) : 0
+    const fresh = course?.modules[start]?.fresh
+    const kept = bookmark.value
+    if (!course || !fresh || !kept || starting.value) return
+    const event = checkpointEvent(course, start)
+    if (!event) return
+    starting.value = course.id
+    try {
+      const made = await withLog(fresh.name, [{ id: crypto.randomUUID(), type: 'change', at: new Date().toISOString(), event }])
+      // The part's steps are to be done there, again.
+      const again = new Set(course.modules.slice(start).flatMap((one) => one.steps.map((s) => s.id)))
+      keepBookmark({
+        ...kept,
+        workspace: made.id,
+        part: start,
+        step: course.modules[start]!.steps[0]?.id,
+        finished: kept.finished.filter((id) => !again.has(id)),
+        seeded: kept.seeded.filter((id) => !again.has(id)),
+        ...(agentActive.value && { pairAgain: true }),
+      })
+      bookmark.value = undefined
+      await router.push(`/w/${made.id}`)
+    } catch (failure) {
+      showError(`"${fresh.name}" could not be made. ${failureText(failure)}`)
+    } finally {
+      starting.value = undefined
+    }
   }
 
   async function load() {
@@ -242,16 +305,28 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go }: Les
     if (right.length === 1) picking.value = false
   }
 
-  /** "Jump to module": asked first, then the module's stored start in place of the diagram, one change. */
+  /**
+   * "Jump to module": asked first, then the module's stored start in place of the diagram, one
+   * change. A module done in a workspace of its own opens a new one, at the learner's press; an
+   * agent's jump stays here, where it is paired.
+   */
   async function jump(to: number, by?: LessonDispatch): Promise<boolean> {
     const course = tutorial.value
     const event = course && checkpointEvent(course, to)
     jumpTo.value = undefined
     if (!event) return false
+    if (!by && opensWorkspace(to)) {
+      await enterPart(to)
+      return true
+    }
     await (by ?? store.dispatch)(event)
     // The module's steps are to be done again.
     const again = new Set(course.modules.slice(to).flatMap((one) => one.steps.map((s) => s.id)))
-    keep({ finished: (bookmark.value?.finished ?? []).filter((id) => !again.has(id)), seeded: (bookmark.value?.seeded ?? []).filter((id) => !again.has(id)) })
+    keep({
+      finished: (bookmark.value?.finished ?? []).filter((id) => !again.has(id)),
+      seeded: (bookmark.value?.seeded ?? []).filter((id) => !again.has(id)),
+      part: partStart(course, to) || undefined,
+    })
     open({ module: to, index: 0 })
     return true
   }
@@ -345,6 +420,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go }: Les
     answerQuiz,
     pick,
     jump,
+    opensWorkspace,
     moduleDone,
     done,
     showMe,

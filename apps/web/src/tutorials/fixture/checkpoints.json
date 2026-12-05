@@ -56,5 +56,18 @@
         "connections": []
       }
     ]
+  },
+  {
+    "model": {
+      "objects": [],
+      "connections": []
+    },
+    "views": [
+      {
+        "id": "landscape",
+        "positions": {},
+        "connections": []
+      }
+    ]
   }
 ]

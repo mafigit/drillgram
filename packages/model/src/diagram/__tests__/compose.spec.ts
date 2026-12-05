@@ -124,4 +124,46 @@ describe('composeDrift', () => {
       { kind: 'extra', box: idOf(ws, 'mailer'), name: 'mailer', technology: 'acme/mailer:2' },
     ])
   })
+
+  it('takes a service for the container of the same name written as people write it: case, blanks, dashes and dots aside', () => {
+    let ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'softwareSystem', 'Online Shop')
+    const shop = idOf(ws, 'Online Shop')
+    ws = ensureViewInside(ws, shop)
+    const inside = `inside-${shop}`
+    ws = addObject(ws, inside, 'container', 'Order API', { technology: 'acme/shop-api:1.4' })
+    ws = addObject(ws, inside, 'container', 'Session Cache', { technology: 'redis' })
+    ws = addObject(ws, inside, 'container', 'Mail.Sender', { technology: 'acme/mailer:2' })
+    const file = `services:
+  order-api:
+    image: acme/shop-api:1.5
+  session_cache:
+    image: redis
+  mail-sender:
+    image: acme/mailer:2
+  web:
+    image: nginx
+`
+    expect(composeDrift(ws, shop, file)).toEqual([
+      { kind: 'differing', box: idOf(ws, 'Order API'), name: 'Order API', model: 'acme/shop-api:1.4', file: 'acme/shop-api:1.5' },
+      { kind: 'missing', service: 'web', technology: 'nginx' },
+    ])
+  })
+
+  it("does not set a built service's folder against the language the model gives its container", () => {
+    let ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'softwareSystem', 'Online Shop')
+    const shop = idOf(ws, 'Online Shop')
+    ws = ensureViewInside(ws, shop)
+    const inside = `inside-${shop}`
+    ws = addObject(ws, inside, 'container', 'Web', { technology: 'Vue 3' })
+    ws = addObject(ws, inside, 'container', 'Worker', { technology: 'build: ./jobs' })
+    const file = `services:
+  web:
+    build: ./web
+  worker:
+    build: ./worker
+`
+    // The file says where a service is built from, not what it is written in: only a model that
+    // says a build too is compared with it.
+    expect(composeDrift(ws, shop, file)).toEqual([{ kind: 'differing', box: idOf(ws, 'Worker'), name: 'Worker', model: 'build: ./jobs', file: 'build: ./worker' }])
+  })
 })

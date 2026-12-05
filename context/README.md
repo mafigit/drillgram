@@ -617,7 +617,9 @@ Project started 2026-11-03.
   server, in `browserServer.ts` or the Worker. See [c4](../docs/agents/c4.md).
 - Docker Compose (J100, 2026-12-01): Import reads a Compose file, a container per service with
   its image as technology and `depends_on` as "Depends on"; "Compare with Docker Compose" (in "More actions") on a
-  software system lists what differs and adds or updates one container at a time. Not yet: a
+  software system lists what differs and adds or updates one container at a time. It finds a
+  container by its service's name loosely (`ride-api` is "Ride API", 2026-12-05), and sets a built
+  service's folder only against a container that says a build too. Not yet: a
   deployment view from the file.
 - Where used (J88, 2026-12-01; MagicDraw's "Used by / Depends on"): "Where used" in "More actions" on every card (the card's menu of what more there is to do with it: tags J12, leaving it off J94, Compare with Docker Compose J100, System Context J95; as buttons they took a second row over the card's name)
   (also locked) opens a panel in the top right corner (`UsagesPanel.vue`) from `findUsages` in
@@ -900,6 +902,10 @@ Project started 2026-11-03.
   is not done (`firstUndone` in the model). Leaving the course's workspace leaves the lesson
   behind; "Learn" offers Resume. The checks get `nav` (the view, the breadcrumb, the panel open
   beside the canvas, the perspective) and the key's entries of the canvas.
+  A module can be done in a workspace of its own (`fresh`; the C4 course's last, the learner's
+  own system; Tutorial 10/11): "Next" into it or a jump to it makes a new workspace with the
+  module's start and moves the lesson there, and the course's workspace keeps its diagram. The
+  lesson resumes in the part of the course its workspace is for, and Back stops at its start.
   An agent paired with the workspace (J7; Tutorial 3/11, `lib/agentTutorials.ts`) works on the
   same lesson: `list_tutorials`, `start_tutorial` (in an empty workspace only: a course's own
   workspace would end the pairing), `tutorial_status` (the step, its text and hints, each check

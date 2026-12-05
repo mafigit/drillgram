@@ -15,6 +15,11 @@ export interface Bookmark extends TutorialProgress {
   pairAgain?: boolean
   /** The column is folded to its rail. */
   folded?: boolean
+  /**
+   * The module whose part of the course the workspace is for, when it is a module done in a
+   * workspace of its own (`fresh`): where the lesson resumes there, when its log cannot say.
+   */
+  part?: number
 }
 
 const KEY = 'drillgram.tutorials'

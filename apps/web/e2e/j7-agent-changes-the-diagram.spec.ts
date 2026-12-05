@@ -2205,14 +2205,14 @@ test('J7 An agent takes a tutorial with the learner: starts it in an empty works
     expect(await call('tutorial_status')).toMatchObject({
       tutorial_id: 'fixture',
       module: { index: 0, id: 'first-box', title: 'A first box' },
-      modules: [{ index: 0, done: false }, { index: 1, done: false }],
+      modules: [{ index: 0, done: false }, { index: 1, done: false }, { index: 2, done: false }],
       step: { id: 'add-platform', kind: 'do', number: 1, of: 2, done: false, hints: expect.arrayContaining([expect.stringContaining('Add shape')]) },
       checks: [
         { id: 'platform', pass: false, why: expect.stringContaining('There is no software system "Ride Platform" yet') },
         { id: 'platform-described', pass: false },
       ],
       steps_done: 0,
-      steps: 6,
+      steps: 7,
     })
 
     // The learner (here the agent) adds the box: the check ticks for both.

@@ -1,5 +1,5 @@
-import { C4_RULES, ROOT_VIEW_ID, described, ensureConnection, ensureObject, hasObject, labelled, noHint, solution } from '@drillgram/model'
-import type { Tutorial, WorkspaceEvent } from '@drillgram/model'
+import { C4_RULES, ROOT_VIEW_ID, described, ensureConnection, ensureObject, hasObject, labelled, noHint, sameName, solution, stateCheck } from '@drillgram/model'
+import type { Tutorial, Workspace, WorkspaceEvent } from '@drillgram/model'
 import checkpoints from './checkpoints.json'
 
 // The fixture course (Tutorial 1/11): a few steps in two modules, made to try the tutorial
@@ -8,6 +8,9 @@ import checkpoints from './checkpoints.json'
 // city bike-sharing company.
 
 const rider: WorkspaceEvent = { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Rider' }
+
+/** A software system of the learner's own: any but Ride Platform. */
+const ownSystem = (ws: Workspace) => ws.model.objects.find((o) => o.kind === 'softwareSystem' && !sameName(o.name, 'Ride Platform'))
 
 /** Ride Platform as the first step asks for it. */
 const platform = { view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Ride Platform', details: { description: 'Lets riders find, unlock and pay for a bike.' } } as const
@@ -130,6 +133,30 @@ export const fixtureTutorial: Tutorial = {
         },
       ],
       remember: 'A line says what one box does with the other. A word such as "uses" tells the reader nothing.',
+    },
+    {
+      id: 'own-diagram',
+      title: 'A diagram of your own',
+      // Done in a new, empty workspace: the course's workspace keeps its diagram.
+      fresh: { name: 'My diagram', start: [] },
+      steps: [
+        {
+          kind: 'do',
+          id: 'own-system',
+          title: 'A system you know',
+          text: 'This is a new workspace, empty, for a diagram of your own. Add a **software system** you know well, and say what it does.',
+          // Any system but Bike Share's: in the course's workspace the step is not done.
+          checks: [
+            stateCheck('own-system', 'Add a software system of your own', (ws) => (ownSystem(ws) ? undefined : 'There is no software system of your own yet')),
+            stateCheck('own-described', 'Say what it does', (ws) => {
+              const system = ownSystem(ws)
+              if (!system) return 'There is no software system of your own yet'
+              return (system.description ?? '').trim() === '' ? `${system.name} has no description yet` : undefined
+            }),
+          ],
+          solve: solution((plan) => void ensureObject(plan, { view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Book Club', details: { description: 'Lends books between neighbours.' } })),
+        },
+      ],
     },
   ],
 }

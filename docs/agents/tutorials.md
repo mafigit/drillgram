@@ -21,6 +21,11 @@ model. These rules hold for every course and for everybody who writes one, perso
 - A step can have a text for touch screens (`touch`: "tap", not "click"), as the tour has, and
   `hints`, shown one at a time. A module's `remember` is its "What to remember" card, shown on
   its last step.
+- A module done on a diagram of the learner's own (the C4 course's last, "Your turn") says
+  `fresh: { name, start }`: its checkpoint is that start, not where the module before ended, and
+  "Next" into it or a jump to it opens a new workspace of that name, so the course's workspace
+  keeps its diagram (J118). Its checks look at the shape of the diagram only, and its solutions
+  draw a made-up example to compare with.
 
 ## The C4 course's files
 

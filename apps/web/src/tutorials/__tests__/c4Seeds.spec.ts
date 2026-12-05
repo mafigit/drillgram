@@ -239,9 +239,12 @@ describe("the development setup's compose file", () => {
     expect(object(full, 'devBroker')?.technology).toBe('eclipse-mosquitto:2')
   })
 
-  it('differs from Ride Platform where the model names its containers otherwise', () => {
+  it('finds the Ride API and the Lock Gateway in Ride Platform, and lists what runs in development only as missing', () => {
+    // ride-api is the Ride API and lock-gateway the Lock Gateway, written as a file writes names.
+    // The database server, the broker and the simulator are no containers of Ride Platform: the
+    // model has the schema and the topic they hold, and the simulator only in Development.
     const drift = composeDrift(full, boxId(full, 'ridePlatform')!, DEVELOPMENT_COMPOSE)
-    expect(drift.map((entry) => entry.kind === 'missing' && entry.service)).toEqual(Object.keys(COMPOSE_SERVICES))
+    expect(drift.map((entry) => entry.kind === 'missing' && entry.service)).toEqual(['ride-db', 'broker', 'lock-simulator'])
   })
 })
 

@@ -1,5 +1,6 @@
 import type { Workspace } from '../diagram/workspace'
 import { runChecks } from './checks'
+import { partStart } from './course'
 import { gradeQuiz } from './quiz'
 import type { Nav, QuizAnswer, Step, Tutorial, TutorialKeyEntry } from './types'
 
@@ -87,4 +88,26 @@ export function firstUndone(tutorial: Tutorial, context: ProgressContext, from =
     if (index >= 0) return { module, index }
   }
   return undefined
+}
+
+/**
+ * Where a course opens again: the first step not done at or after the module the learner last
+ * jumped to (`loaded`, the module whose checkpoint was loaded last: a jump, an agent's, the start
+ * of a part done in a workspace of its own), so a reload keeps a jump; or at or after the module
+ * Back took them to before it (the one of the step open last). Only in the part of the course
+ * that module is in, and at its last step when every step there is done.
+ */
+export function resumeAt(tutorial: Tutorial, context: ProgressContext, loaded = 0): StepPlace {
+  const part = partStart(tutorial, loaded)
+  const open = context.progress.step === undefined ? undefined : stepAt(tutorial, context.progress.step)?.module
+  const from = Math.max(part, Math.min(loaded, open ?? loaded))
+  let last = tutorial.modules.length - 1
+  for (let at = part + 1; at < tutorial.modules.length; at++) {
+    if (partStart(tutorial, at) !== part) {
+      last = at - 1
+      break
+    }
+  }
+  const at = firstUndone(tutorial, context, from)
+  return at && at.module <= last ? at : { module: last, index: tutorial.modules[last]!.steps.length - 1 }
 }

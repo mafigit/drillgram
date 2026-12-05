@@ -2260,9 +2260,12 @@ test('J7 An agent takes a tutorial with the learner: starts it in an empty works
     expect(await call('solve_tutorial_step')).toMatchObject({ step_id: 'mend-line', done: true })
     await expect(editor.relationship('Finds and rents bikes with')).toHaveCount(1)
 
-    // The lesson and the agent keep one bookmark: a reload opens the first step not done, the quiz the learner left.
+    // The lesson and the agent keep one bookmark: a reload keeps the agent's jump, and opens the first step not done
+    // from the module jumped to, not the quiz the learner left before it.
+    expect(await call('tutorial_status')).toMatchObject({ module: { index: 1 }, step: { id: 'mend-line', done: true } })
     await page.reload()
-    await expect(editor.lessonStep).toHaveText('What kind of box?')
+    await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 2 of 4')
+    await expect(editor.lessonStep).toHaveText('Sort the boxes')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

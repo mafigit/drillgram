@@ -898,9 +898,12 @@ Project started 2026-11-03.
   outlined, a press answers, Escape stops). The header opens the outline, with a jump to any
   module (`checkpointLoaded`, asked first, one undo). Progress is in this browser only
   (`tutorials/bookmark.ts`, `drillgram.tutorials`): the step, the steps finished, the faults of
-  fix steps put in place, the quiz answers; a reload opens the course at the first step that
-  is not done (`firstUndone` in the model). Leaving the course's workspace leaves the lesson
-  behind; "Learn" offers Resume. The checks get `nav` (the view, the breadcrumb, the panel open
+  fix steps put in place, the quiz answers, the module jumped to last (`loaded`); a reload opens
+  the course at the first step not done from the module jumped to last on (`resumeAt` in the
+  model; the bookmark says which module that is, as a jump that changed nothing is not in the
+  log, else the log: `loadedIn`), or from the module Back went to before it. So a reload keeps a
+  jump, the learner's or an agent's, and Back and the outline still reach the modules before it.
+  Leaving the course's workspace leaves the lesson behind; "Learn" offers Resume. The checks get `nav` (the view, the breadcrumb, the panel open
   beside the canvas, the perspective, the colour-vision preview of the theme menu) and the key's entries of the canvas; "Do it for me" may open a view or a panel, or set the preview.
   A module can be done in a workspace of its own (`fresh`; the C4 course's last, the learner's
   own system; Tutorial 10/11): "Next" into it or a jump to it makes a new workspace with the

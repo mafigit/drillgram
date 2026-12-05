@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { bookmarkInWorkspace, bookmarkOf, keepBookmark, newBookmark } from '../bookmark'
+import { MAX_LOG, ROOT_VIEW_ID, checkpointEvent, emptyWorkspace, record, resumeAt, startHistory, undo } from '@drillgram/model'
+import type { History, WorkspaceEvent } from '@drillgram/model'
+import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark } from '../bookmark'
+import type { Bookmark } from '../bookmark'
+import { fixtureTutorial } from '../fixture/course'
 
 // Where a learner is in a course, kept in this browser (Tutorial 2/11; owner, Q1 A).
 
@@ -41,5 +45,51 @@ describe('the bookmark of a course', () => {
     })
     expect(() => keepBookmark(newBookmark('fixture', 'w1'))).not.toThrow()
     expect(bookmarkOf('fixture')).toBeUndefined()
+  })
+})
+
+describe('where the lesson resumes after a jump (#57)', () => {
+  const AT = '2026-12-05T09:00:00.000Z'
+  const course = fixtureTutorial
+  const loaded = (module: number) => checkpointEvent(course, module)!
+  /** A workspace's history: the course's start, then each change. */
+  const historyOf = (...events: WorkspaceEvent[]): History => [loaded(0), ...events].reduce((history, event) => record(history, event, AT), startHistory(emptyWorkspace()))
+  const resumes = (history: History, bookmark: Bookmark) =>
+    resumeAt(course, { ws: history.states[history.cursor]!, nav: { view: ROOT_VIEW_ID }, key: [], progress: bookmark }, loadedIn(bookmark, history))
+  /** Jumped to "Who uses it" with nothing of "A first box" done, its fix step's faults in place. */
+  const jumped = (): Bookmark => ({ ...newBookmark('fixture', 'w1'), loaded: 1, step: 'mend-line', seeded: ['mend-line'] })
+
+  it('opens the module jumped to, by its checkpoint in the log, not a step not done of the module before', () => {
+    expect(resumes(historyOf(loaded(1)), { ...jumped(), loaded: undefined })).toEqual({ module: 1, index: 0 })
+    expect(resumes(historyOf(loaded(1)), jumped())).toEqual({ module: 1, index: 0 })
+  })
+
+  it('opens it too when the log no longer says so: cut short after many changes', () => {
+    let history = historyOf(loaded(1))
+    for (let at = 0; at <= MAX_LOG; at++) history = record(history, { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: `Rider ${at}` }, AT)
+    expect(history.log.some((entry) => entry.event.type === 'checkpointLoaded')).toBe(false)
+    expect(resumes(history, jumped())).toEqual({ module: 1, index: 0 })
+  })
+
+  it('opens it too when the jump changed nothing, so the log has none: the diagram was the module\'s start already', () => {
+    // "Do it for me" on the first module leaves its answer, which is the next module's checkpoint.
+    const done = historyOf(...fixtureTutorial.modules[0]!.steps.flatMap((step) => (step.kind === 'do' ? step.solve(historyOf().states[1]!) : [])))
+    expect(record(done, loaded(1), AT)).toBe(done)
+    expect(resumes(done, jumped())).toEqual({ module: 1, index: 0 })
+  })
+
+  it('stays at the module jumped to when the jump was undone: the lesson stayed there too', () => {
+    expect(loadedIn(jumped(), undo(historyOf(loaded(1))))).toBe(1)
+    expect(resumes(undo(historyOf(loaded(1))), jumped())).toEqual({ module: 1, index: 0 })
+  })
+
+  it('is what the log says for a bookmark that kept none, else the start of the course', () => {
+    expect(loadedIn(newBookmark('fixture', 'w1'), historyOf(loaded(1)))).toBe(1)
+    expect(loadedIn(newBookmark('fixture', 'w1'), startHistory(emptyWorkspace()))).toBe(0)
+  })
+
+  it('is kept with the bookmark', () => {
+    keepBookmark(jumped())
+    expect(bookmarkOf('fixture')).toMatchObject({ loaded: 1 })
   })
 })

@@ -1,5 +1,5 @@
-import { newProgress } from '@drillgram/model'
-import type { TutorialProgress } from '@drillgram/model'
+import { loadedModule, newProgress } from '@drillgram/model'
+import type { History, TutorialProgress } from '@drillgram/model'
 
 // Where a learner is in each course, kept in this browser (owner, Q1 A), as the tour keeps its
 // step: the step that was open, the steps finished, the quiz answers, and the workspace the
@@ -16,11 +16,21 @@ export interface Bookmark extends TutorialProgress {
   /** The column is folded to its rail. */
   folded?: boolean
   /**
-   * The module whose part of the course the workspace is for, when it is a module done in a
-   * workspace of its own (`fresh`): where the lesson resumes there, when its log cannot say.
+   * The module whose checkpoint was loaded last in the workspace: a jump to it, the learner's or
+   * an agent's, or the start of a module done in a workspace of its own (`fresh`). The lesson
+   * resumes there or after it, and the part of the course the workspace is for is the one it is
+   * in (`loadedIn`).
    */
-  part?: number
+  loaded?: number
 }
+
+/**
+ * The module whose checkpoint was loaded last in a course's workspace, as the bookmark kept it: the
+ * log cannot always say (a jump that changed nothing is no change in it, and a long log is cut
+ * short), and a jump undone leaves the lesson where it was. Else the last one in the log (a
+ * course an agent started here), else the course's start.
+ */
+export const loadedIn = (bookmark: Bookmark, history: History): number => bookmark.loaded ?? loadedModule(history, bookmark.course) ?? 0
 
 const KEY = 'drillgram.tutorials'
 

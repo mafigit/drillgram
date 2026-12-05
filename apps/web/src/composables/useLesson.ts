@@ -2,11 +2,11 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import type { ComputedRef } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 import type { Router } from 'vue-router'
-import { actionsSince, checkpointEvent, firstUndone, gradeQuiz, loadedModule, markStep, partStart, runChecks, seedEvent, solveEvent, stepDone } from '@drillgram/model'
+import { actionsSince, checkpointEvent, gradeQuiz, markStep, partStart, resumeAt, runChecks, seedEvent, solveEvent, stepDone } from '@drillgram/model'
 import type { CheckStatus, Nav, QuizAnswer, QuizResult, Step, StepMark, StepPlace, Tutorial, TutorialKeyEntry, WorkspaceEvent } from '@drillgram/model'
 import { agentActive } from '../lib/agentSharing'
 import { failureText } from '../lib/api'
-import { bookmarkInWorkspace, bookmarkOf, keepBookmark, newBookmark } from '../tutorials/bookmark'
+import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark } from '../tutorials/bookmark'
 import type { Bookmark } from '../tutorials/bookmark'
 import { courseNamed } from '../tutorials/catalogue'
 import type { CourseEntry } from '../tutorials/catalogue'
@@ -101,15 +101,13 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   const module = computed(() => tutorial.value?.modules[place.value.module])
   const step = computed(() => module.value?.steps[place.value.index])
   const lastOfModule = computed(() => module.value !== undefined && place.value.index === module.value.steps.length - 1)
+  /** The module whose checkpoint was loaded last here: the lesson resumes there or after it. */
+  const loaded = () => (bookmark.value ? loadedIn(bookmark.value, store.history.value) : 0)
   /**
    * Where the part of the course this workspace is for begins: a module done in a workspace of
-   * its own (`fresh`) begins one. The checkpoint loaded last says which part it is, or the
-   * bookmark, when loading it changed nothing (an empty start on an empty workspace).
+   * its own (`fresh`) begins one. The checkpoint loaded last says which part it is.
    */
-  const part = computed(() => {
-    const course = tutorial.value
-    return course ? partStart(course, loadedModule(store.history.value, course.id) ?? bookmark.value?.part ?? 0) : 0
-  })
+  const part = computed(() => (tutorial.value ? partStart(tutorial.value, loaded()) : 0))
   /** The first step of the course, or of the part of it in a workspace of its own: there is nothing to go back to. */
   const first = computed(() => place.value.module === part.value && place.value.index === 0)
   const last = computed(() => tutorial.value !== undefined && place.value.module === tutorial.value.modules.length - 1 && lastOfModule.value)
@@ -173,17 +171,13 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   }
 
   /**
-   * Where the course opens: at the first step that is not done, or its last when all are; in the
-   * part of the course this workspace is for.
+   * Where the course opens: at the first step not done from the module jumped to last on (a reload
+   * keeps a jump), or its last when all are; in the part of the course this workspace is for.
    */
   function resume() {
     const course = tutorial.value
     if (!course || !bookmark.value) return
-    const from = part.value
-    let lastModule = course.modules.length - 1
-    for (let at = from + 1; at < course.modules.length; at++) if (partStart(course, at) !== from) { lastModule = at - 1; break }
-    const at = firstUndone(course, { ...context(), progress: bookmark.value }, from)
-    open(at && at.module <= lastModule ? at : { module: lastModule, index: course.modules[lastModule]!.steps.length - 1 })
+    open(resumeAt(course, { ...context(), progress: bookmark.value }, loaded()))
   }
 
   /** Whether going to a module opens a new workspace: it begins a part of the course of its own (`fresh`), and this workspace is for another. */
@@ -215,7 +209,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
       keepBookmark({
         ...kept,
         workspace: made.id,
-        part: start,
+        loaded: start,
         step: course.modules[start]!.steps[0]?.id,
         finished: kept.finished.filter((id) => !again.has(id)),
         seeded: kept.seeded.filter((id) => !again.has(id)),
@@ -330,7 +324,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     keep({
       finished: (bookmark.value?.finished ?? []).filter((id) => !again.has(id)),
       seeded: (bookmark.value?.seeded ?? []).filter((id) => !again.has(id)),
-      part: partStart(course, to) || undefined,
+      loaded: to,
     })
     open({ module: to, index: 0 })
     return true

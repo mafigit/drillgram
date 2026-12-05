@@ -204,6 +204,15 @@ test("J118 A module of the learner's own opens in a new, empty workspace, and th
   await editor.lesson.getByRole('button', { name: 'Jump to Who uses it' }).click()
   await editor.lessonPress('Jump')
   await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 1 of 4')
+  // A reload keeps the jump: the lesson opens in the module jumped to, not at the quiz left undone before it.
+  await page.reload()
+  await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 1 of 4')
+  await expect(editor.relationship('uses')).toHaveCount(1)
+  // Back still reaches the module before.
+  await editor.lessonPress('Back')
+  await expect(editor.lessonWhere).toHaveText('Module 1 · A first box · Step 2 of 2')
+  await editor.lessonPress('Next')
+  await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 1 of 4')
   await editor.lessonPress('Next')
   await editor.lessonPress('Continue anyway')
   await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 2 of 4')

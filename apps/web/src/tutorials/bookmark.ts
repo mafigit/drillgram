@@ -1,0 +1,63 @@
+import { newProgress } from '@drillgram/model'
+import type { TutorialProgress } from '@drillgram/model'
+
+// Where a learner is in each course, kept in this browser (owner, Q1 A), as the tour keeps its
+// step: the step that was open, the steps finished, the quiz answers, and the workspace the
+// course opened in. Nothing of it is in the workspace's log.
+
+export interface Bookmark extends TutorialProgress {
+  course: string
+  /** The workspace the course opened in: the lesson is there and nowhere else. */
+  workspace: string
+  /** The lesson is shown in its workspace; closed, "Learn" offers to resume. */
+  open: boolean
+  /** An agent was paired with the workspace that was left for the course: it is to pair again here. */
+  pairAgain?: boolean
+  /** The column is folded to its rail. */
+  folded?: boolean
+}
+
+const KEY = 'drillgram.tutorials'
+
+export function newBookmark(course: string, workspace: string): Bookmark {
+  return { course, workspace, open: true, ...newProgress() }
+}
+
+const isBookmark = (value: unknown, course: string): value is Bookmark => {
+  const kept = value as Partial<Bookmark> | null
+  return (
+    typeof kept === 'object' &&
+    kept !== null &&
+    kept.course === course &&
+    typeof kept.workspace === 'string' &&
+    Array.isArray(kept.finished) &&
+    Array.isArray(kept.seeded) &&
+    typeof kept.answers === 'object' &&
+    kept.answers !== null
+  )
+}
+
+function readAll(): Record<string, Bookmark> {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>
+    if (typeof kept !== 'object' || kept === null) return {}
+    return Object.fromEntries(Object.entries(kept).filter(([course, value]) => isBookmark(value, course))) as Record<string, Bookmark>
+  } catch {
+    return {}
+  }
+}
+
+/** The bookmark of a course; none when it was never started in this browser. */
+export const bookmarkOf = (course: string): Bookmark | undefined => readAll()[course]
+
+/** The bookmark of the course that opened in this workspace; none in any other. */
+export const bookmarkInWorkspace = (workspace: string): Bookmark | undefined => Object.values(readAll()).find((kept) => kept.workspace === workspace)
+
+/** Keeps a bookmark, in the place of the course's one before. */
+export function keepBookmark(bookmark: Bookmark): void {
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify({ ...readAll(), [bookmark.course]: bookmark }))
+  } catch {
+    // Storage refused (a private window): a reload opens the course at its first step not done.
+  }
+}

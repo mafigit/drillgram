@@ -635,6 +635,18 @@
   }
 }
 
+/* A quiz's pick mode (Tutorial 2/11): the card under the pointer is outlined in ink, a press
+   answers. No hue: the outline is the chrome's. */
+.is-picking .vue-flow__node {
+  cursor: pointer;
+
+  &:hover .object-card,
+  &:focus-visible .object-card {
+    outline: 2px solid var(--foreground);
+    outline-offset: 3px;
+  }
+}
+
 /* A step in the history: the connectors are gone at once, their new routes would jump. No glow:
    nothing is being worked on. */
 .is-travelling {

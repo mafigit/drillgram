@@ -46,7 +46,7 @@ export const fixtureTutorial: Tutorial = {
             type: 'choose',
             question: 'Why is Ride Platform a software system?',
             options: [
-              { id: 'owned', text: 'It delivers something to its users, and one team owns it', right: true, why: 'Right: a software system is what gives its users something, built and run by one team.' },
+              { id: 'owned', text: 'It delivers something to its users, and one team owns it', right: true, why: 'A software system is what gives its users something, built and run by one team.' },
               { id: 'runs', text: 'It is a program that runs on its own', right: false, why: 'A program that runs on its own is a container, a part of a software system.' },
               { id: 'code', text: 'It is a class in the code', right: false, why: 'A class is code, the closest level: far inside a software system.' },
             ],
@@ -109,7 +109,7 @@ export const fixtureTutorial: Tutorial = {
             right: (ws) => ws.model.objects.filter((object) => object.kind === 'person').map((object) => object.id),
             why: (ws, id) => {
               const object = ws.model.objects.find((one) => one.id === id)
-              return object?.kind === 'person' ? `Right: ${object.name} is a person, somebody who uses the platform.` : `${object?.name ?? 'This box'} is no person: it is software that people use.`
+              return object?.kind === 'person' ? `${object.name} is a person, somebody who uses the platform.` : `${object?.name ?? 'This box'} is no person: it is software that people use.`
             },
           },
         },

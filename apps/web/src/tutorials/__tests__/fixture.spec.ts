@@ -2,6 +2,7 @@
 import { writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { describeCourse } from '@drillgram/model/tutorial-integrity'
+import { tutorialKey } from '../../export/viewKey'
 import { fixtureTutorial } from '../fixture/course'
 
 // The course-integrity test of the fixture course (Tutorial 1/11), one test per step and per
@@ -13,6 +14,7 @@ import { fixtureTutorial } from '../fixture/course'
 const CHECKPOINTS = new URL('../fixture/checkpoints.json', import.meta.url)
 
 describeCourse(fixtureTutorial, {
+  keyOf: tutorialKey,
   write: process.env.DRILLGRAM_WRITE_TUTORIAL_CHECKPOINTS === '1' ? (snapshots) => writeFileSync(CHECKPOINTS, `${JSON.stringify(snapshots, null, 2)}\n`) : undefined,
 })
 

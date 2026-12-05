@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CheckIcon, ChevronsUpDownIcon, FileDownIcon, FileUpIcon, LayersIcon, LoaderCircleIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
+import { CheckIcon, ChevronsUpDownIcon, FileDownIcon, FileUpIcon, GraduationCapIcon, LayersIcon, LoaderCircleIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
 import { WorkspaceFileError } from '@drillgram/model'
 import {
   DropdownMenuContent,
@@ -184,6 +184,15 @@ function importFile() {
         >
           <FileDownIcon class="size-4" aria-hidden="true" />
           Export workspace
+        </DropdownMenuItem>
+        <!-- The tutorials (Tutorial 2/11): a course opens in a workspace of its own. -->
+        <DropdownMenuItem
+          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none"
+          title="Tutorials: learn by doing, in a workspace of their own"
+          @select="asked.askLearn()"
+        >
+          <GraduationCapIcon class="size-4" aria-hidden="true" />
+          Learn
         </DropdownMenuItem>
         <!-- Only its owner changes a workspace. -->
         <template v-if="open?.role === 'owner'">

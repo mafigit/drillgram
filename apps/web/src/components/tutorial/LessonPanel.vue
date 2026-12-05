@@ -1,0 +1,366 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { onKeyStroke, useEventListener } from '@vueuse/core'
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  LightbulbIcon,
+  LoaderCircleIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  ScanSearchIcon,
+  WandSparklesIcon,
+  XIcon,
+} from '@lucide/vue'
+import { Button } from '@/components/ui/button'
+import { renderMarkdown } from '@/lib/markdown'
+import { useSpotlight } from '../../composables/useSpotlight'
+import type { Lesson } from '../../composables/useLesson'
+import { SHOW_ME } from '../../tutorials/anchors'
+import LessonQuiz from './LessonQuiz.vue'
+
+// The lesson of a tutorial (Tutorial 2/11, design brief on #48): a column beside the canvas, not
+// over it, that folds to a slim rail; on a phone a sheet under the canvas that rests at the step
+// and its checks and is pulled up for the whole step. The step comes first; the outline of the
+// course opens from the header. A check that passes is an ink tick, no hue: colour belongs to the map.
+const props = defineProps<{
+  lesson: Lesson
+  /** A phone: the sheet under the canvas. */
+  narrow: boolean
+  /** A finger: the steps' texts for touch. */
+  touch: boolean
+  /** What a box picked on the canvas is called. */
+  nameOf: (object: string) => string
+}>()
+
+const lesson = props.lesson
+const tutorial = lesson.tutorial
+const step = lesson.step
+const module = lesson.module
+
+/** On a phone: pulled up for the whole step; it stays up from one step to the next until pulled down. */
+const expanded = ref(false)
+const whole = computed(() => !props.narrow || expanded.value)
+
+const where = computed(() => {
+  const at = lesson.place.value
+  const steps = module.value?.steps.length ?? 0
+  return `Module ${at.module + 1} · ${module.value?.title ?? ''} · Step ${at.index + 1} of ${steps}`
+})
+/** The rail's words: the step of the module, and the checks passed. */
+const brief = computed(() => {
+  const at = lesson.place.value
+  const steps = `${at.index + 1}/${module.value?.steps.length ?? 0}`
+  const checks = lesson.checks.value
+  return checks.length > 0 ? `${steps} · ${lesson.passed.value}/${checks.length}` : steps
+})
+
+const text = computed(() => {
+  const now = step.value
+  if (!now) return ''
+  return renderMarkdown(props.touch ? (now.touch ?? now.text) : now.text)
+})
+const remember = computed(() => (lesson.lastOfModule.value && module.value?.remember ? renderMarkdown(module.value.remember) : undefined))
+const hints = computed(() => step.value?.hints ?? [])
+const solvable = computed(() => step.value?.kind === 'do' || step.value?.kind === 'fix')
+
+/** Next is the button to press: every check passes, the quiz is answered right, or there is nothing to do. */
+const ready = computed(() => {
+  const now = step.value
+  if (!now) return false
+  if (now.kind === 'quiz') return lesson.result.value?.right ?? false
+  if (now.kind === 'read') return true
+  return lesson.allPassed.value
+})
+
+/** A link "Show me" in the text: lights its control instead of going anywhere. */
+function onText(event: MouseEvent) {
+  const link = (event.target as Element).closest?.('a[href^="#show:"]')
+  if (!link) return
+  event.preventDefault()
+  lesson.showMe(link.getAttribute('href')!.slice('#show:'.length))
+}
+
+// The light of "Show me": on its control until the learner does something elsewhere or presses Escape.
+const panel = ref<HTMLElement>()
+const { light } = useSpotlight({ target: () => (lesson.spot.value ? SHOW_ME[lesson.spot.value]?.target : undefined), active: () => lesson.spot.value !== undefined, anyShown: true })
+useEventListener(
+  window,
+  'pointerdown',
+  (event: PointerEvent) => {
+    if (lesson.spot.value !== undefined && !panel.value?.contains(event.target as Node)) lesson.spot.value = undefined
+  },
+  { capture: true },
+)
+onKeyStroke('Escape', () => {
+  if (lesson.spot.value !== undefined) lesson.spot.value = undefined
+})
+
+const gateWords = computed(() => `${lesson.passed.value} of ${lesson.checks.value.length} done: continue anyway?`)
+const jumping = computed(() => (lesson.jumpTo.value === undefined ? undefined : tutorial.value?.modules[lesson.jumpTo.value]))
+</script>
+
+<template>
+  <aside
+    ref="panel"
+    aria-label="Lesson"
+    :aria-busy="lesson.loading.value"
+    class="lesson bg-background text-foreground relative z-10 flex shrink-0 flex-col text-sm"
+    :class="
+      narrow
+        ? ['border-t', expanded ? 'max-h-[70dvh]' : 'max-h-[45dvh]']
+        : lesson.folded.value
+          ? 'w-12 border-r'
+          : 'w-88 border-r'
+    "
+  >
+    <!-- Busy at once: the course is being opened. -->
+    <div v-if="lesson.loading.value" class="text-muted-foreground flex items-center gap-2 p-4" role="status">
+      <LoaderCircleIcon class="size-4 animate-spin" aria-hidden="true" />
+      Opening the course…
+    </div>
+
+    <!-- The rail: the step and the checks, the rest of the room is the map's. -->
+    <div v-else-if="lesson.folded.value && !narrow" class="flex h-full flex-col items-center gap-3 py-2">
+      <Button variant="ghost" size="icon" aria-label="Open the lesson" title="Open the lesson" @click="lesson.fold(false)">
+        <PanelLeftOpenIcon aria-hidden="true" />
+      </Button>
+      <p class="rail-words text-muted-foreground font-mono text-xs tabular-nums">{{ brief }}</p>
+      <span v-if="lesson.allPassed.value" class="bg-foreground text-background grid size-4 place-items-center rounded-full" aria-hidden="true">
+        <CheckIcon class="size-3" stroke-width="3" />
+      </span>
+    </div>
+
+    <template v-else-if="step && tutorial">
+      <!-- On a phone, the handle that pulls the sheet up. -->
+      <button
+        v-if="narrow"
+        type="button"
+        class="flex h-5 w-full shrink-0 items-center justify-center"
+        aria-label="Show the whole step"
+        :aria-expanded="expanded"
+        @click="expanded = !expanded"
+      >
+        <span class="bg-foreground/25 h-1 w-9 rounded-full" aria-hidden="true" />
+      </button>
+
+      <header class="flex shrink-0 items-center gap-1 px-2 pt-1" :class="narrow ? 'pb-0' : 'pt-2 pb-1'">
+        <button
+          type="button"
+          class="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 aria-expanded:bg-muted aria-expanded:text-foreground flex min-w-0 flex-1 items-center gap-1 rounded-lg px-2 py-1.5 text-left text-xs font-medium outline-none focus-visible:ring-3"
+          :aria-expanded="lesson.outline.value"
+          title="The modules of the course"
+          @click="lesson.outline.value = !lesson.outline.value"
+        >
+          <span class="truncate">{{ where }}</span>
+          <ChevronDownIcon class="size-3.5 shrink-0 transition-transform" :class="{ 'rotate-180': lesson.outline.value }" aria-hidden="true" />
+        </button>
+        <Button v-if="!narrow" variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Fold the lesson" title="Fold the lesson: the map gets its width back" @click="lesson.fold(true)">
+          <PanelLeftCloseIcon aria-hidden="true" />
+        </Button>
+        <Button variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Close the lesson" title="Close the lesson: Learn, in the workspace menu, opens it again" @click="lesson.close()">
+          <XIcon aria-hidden="true" />
+        </Button>
+      </header>
+
+      <!-- The outline: the modules with their done marks, and a jump to any of them. -->
+      <div v-if="lesson.outline.value" class="border-b px-3 pb-3">
+        <ul aria-label="Modules" class="flex flex-col">
+          <li v-for="(one, at) in tutorial.modules" :key="one.id" class="flex items-center gap-2 py-1">
+            <span
+              class="grid size-4 shrink-0 place-items-center rounded-full"
+              :class="lesson.moduleDone(at) ? 'bg-foreground text-background' : 'border-foreground/30 border'"
+              aria-hidden="true"
+            >
+              <CheckIcon v-if="lesson.moduleDone(at)" class="size-3" stroke-width="3" />
+            </span>
+            <span class="min-w-0 flex-1 truncate" :class="{ 'font-medium': at === lesson.place.value.module }">
+              <span class="text-muted-foreground tabular-nums">{{ at + 1 }}</span> {{ one.title }}
+              <span class="sr-only">{{ lesson.moduleDone(at) ? ', Done' : '' }}</span>
+            </span>
+            <Button variant="ghost" size="xs" :aria-label="`Jump to ${one.title}`" @click="lesson.jumpTo.value = at">Jump</Button>
+          </li>
+        </ul>
+        <div v-if="jumping" class="bg-muted mt-2 flex flex-col gap-2 rounded-xl p-3" role="group" aria-label="Jump to a module">
+          <p class="leading-snug">
+            Jumping to "{{ jumping.title }}" replaces the diagram with the start of that module. One undo brings it back.
+          </p>
+          <div class="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" @click="lesson.jumpTo.value = undefined">Cancel</Button>
+            <Button size="sm" @click="lesson.jump(lesson.jumpTo.value!)">Jump</Button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-1 pb-3">
+        <h3 class="text-base leading-tight font-semibold tracking-tight">{{ step.title }}</h3>
+
+        <p v-if="lesson.bookmark.value?.pairAgain && whole" class="bg-muted flex items-start gap-2 rounded-xl p-2.5 text-xs leading-snug">
+          <span class="flex-1">The course has a workspace of its own, so your agent was left behind: pair it again here with "Connect agent".</span>
+          <button type="button" class="font-medium underline underline-offset-2" @click="lesson.pairedAgain()">
+            Got it
+          </button>
+        </p>
+
+        <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
+        <div v-show="whole" class="lesson-text leading-relaxed" @click="onText" v-html="text" />
+
+        <ul v-if="lesson.checks.value.length > 0" aria-label="Checks" class="flex flex-col gap-2">
+          <li v-for="status in lesson.checks.value" :key="status.id" class="flex items-start gap-2.5">
+            <span class="relative mt-0.5 size-4 shrink-0" aria-hidden="true">
+              <Transition name="tick">
+                <span v-if="status.pass" class="bg-foreground text-background absolute inset-0 grid place-items-center rounded-full">
+                  <CheckIcon class="size-3" stroke-width="3" />
+                </span>
+                <span v-else class="border-foreground/40 absolute inset-0 rounded-full border-[1.5px]" />
+              </Transition>
+            </span>
+            <span class="min-w-0 leading-snug">
+              <span class="sr-only">{{ status.pass ? 'Done:' : 'Not done:' }}</span>
+              <span :class="{ 'text-muted-foreground': status.pass }">{{ status.says }}</span>
+              <span v-if="!status.pass && status.why" class="text-muted-foreground block text-xs">{{ status.why }}</span>
+            </span>
+          </li>
+        </ul>
+
+        <template v-if="whole">
+          <LessonQuiz
+            v-if="step.kind === 'quiz'"
+            :key="step.id"
+            :quiz="step.quiz"
+            :result="lesson.result.value"
+            :kept="lesson.answer.value"
+            :picking="lesson.picking.value"
+            :name-of="nameOf"
+            @answer="lesson.answerQuiz"
+            @pick="lesson.picking.value = !lesson.picking.value"
+          />
+
+          <ol v-if="lesson.hintsShown.value > 0" aria-label="Hints for this step" class="flex flex-col gap-1.5">
+            <li v-for="(hint, at) in hints.slice(0, lesson.hintsShown.value)" :key="at" class="bg-muted flex items-start gap-2 rounded-xl px-2.5 py-2 text-xs leading-snug">
+              <LightbulbIcon class="text-muted-foreground mt-px size-3.5 shrink-0" aria-hidden="true" />
+              <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
+              <span class="lesson-text" @click="onText" v-html="renderMarkdown(hint)" />
+            </li>
+          </ol>
+
+          <div v-if="hints.length > lesson.hintsShown.value || step.showMe?.length || solvable" class="flex flex-wrap gap-1.5">
+            <Button v-if="hints.length > lesson.hintsShown.value" variant="ghost" size="sm" @click="lesson.hintsShown.value++">
+              <LightbulbIcon aria-hidden="true" />
+              {{ lesson.hintsShown.value === 0 ? 'Hint' : 'Another hint' }}
+            </Button>
+            <Button v-if="step.showMe?.length" variant="ghost" size="sm" :aria-pressed="lesson.spot.value !== undefined" @click="lesson.showMe()">
+              <ScanSearchIcon aria-hidden="true" />
+              Show me
+            </Button>
+            <Button v-if="solvable" variant="ghost" size="sm" :aria-busy="lesson.solving.value" :disabled="lesson.solving.value" @click="lesson.solve()">
+              <LoaderCircleIcon v-if="lesson.solving.value" class="animate-spin" aria-hidden="true" />
+              <WandSparklesIcon v-else aria-hidden="true" />
+              Do it for me
+            </Button>
+          </div>
+
+          <section v-if="remember" aria-label="What to remember" class="rounded-xl border p-3">
+            <h4 class="text-muted-foreground mb-1 text-xs font-medium">What to remember</h4>
+            <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
+            <div class="lesson-text leading-relaxed" v-html="remember" />
+          </section>
+        </template>
+      </div>
+
+      <footer class="flex shrink-0 flex-col gap-2 border-t px-3 py-2.5">
+        <div v-if="lesson.gate.value" class="flex flex-col gap-2" role="group" aria-label="Continue anyway?">
+          <p class="leading-snug">{{ gateWords }}</p>
+          <div class="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" @click="lesson.gate.value = false">Stay</Button>
+            <Button size="sm" @click="lesson.last.value ? lesson.close() : lesson.forward(true)">Continue anyway</Button>
+          </div>
+        </div>
+        <div v-else class="flex items-center justify-between gap-2">
+          <Button variant="ghost" :disabled="lesson.first.value" @click="lesson.back()">Back</Button>
+          <Button v-if="lesson.last.value" :variant="ready ? 'default' : 'outline'" @click="ready ? lesson.close() : (lesson.gate.value = true)">Finish</Button>
+          <Button v-else :variant="ready ? 'default' : 'outline'" @click="lesson.forward(ready)">Next</Button>
+        </div>
+      </footer>
+    </template>
+
+    <Teleport to="body">
+      <div v-if="light" data-testid="lesson-spotlight" class="lesson-light pointer-events-none fixed z-40 rounded-xl" :style="light" />
+    </Teleport>
+  </aside>
+</template>
+
+<style scoped>
+.rail-words {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.lesson-text :deep(p + p),
+.lesson-text :deep(ul),
+.lesson-text :deep(ol) {
+  margin-top: 0.5rem;
+}
+.lesson-text :deep(ul) {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.lesson-text :deep(ol) {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.lesson-text :deep(strong) {
+  font-weight: 600;
+}
+.lesson-text :deep(a) {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+.lesson-text :deep(a:hover) {
+  text-decoration-color: currentColor;
+}
+.lesson-text :deep(code) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+}
+
+/* The frame of "Show me", and around it the dark that makes the rest of the page step back. */
+.lesson-light {
+  box-shadow:
+    0 0 0 2px var(--primary),
+    0 0 0 200vmax rgb(0 0 0 / 0.18);
+}
+
+/* The focal moment: a check that passes fills its ring with ink, with a short pop. */
+.tick-enter-active {
+  animation: tick-pop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tick-leave-active {
+  transition: opacity 120ms ease;
+}
+.tick-leave-to {
+  opacity: 0;
+}
+@keyframes tick-pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tick-enter-active {
+    animation: none;
+  }
+  .tick-leave-active {
+    transition: none;
+  }
+}
+</style>

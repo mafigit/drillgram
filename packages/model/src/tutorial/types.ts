@@ -16,6 +16,8 @@ export interface Nav {
   panel?: string
   /** The perspective the diagram is seen through (a tag group's lens, kept in the browser), when there is one. */
   lens?: string
+  /** The breadcrumb: the views from the Overview to the open one, by their ids. */
+  trail?: readonly string[]
 }
 
 /** One entry of the key of the open view, as the app's key gives it (`export/key.ts`). */
@@ -65,6 +67,10 @@ interface StepBase {
   title: string
   /** What the step says, in Markdown: a few sentences, about 120 words at most. */
   text: string
+  /** What the step says on a touch screen, where it differs (tap, not click), as the tour has it. */
+  touch?: string
+  /** Hints the learner asks for, one at a time, in Markdown. */
+  hints?: readonly string[]
   /** The places of the editor "Show me" points at, by their names in the app's registry. */
   showMe?: readonly string[]
 }
@@ -141,6 +147,8 @@ export interface Module {
   id: string
   title: string
   steps: readonly Step[]
+  /** "What to remember": a few lines at the end of the module, in Markdown, nothing new. */
+  remember?: string
 }
 
 export interface Tutorial {

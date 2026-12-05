@@ -314,8 +314,9 @@ watch(
 </script>
 
 <template>
-  <!-- On a phone above the toolbar of the canvas, which takes the whole width there. -->
-  <Panel position="bottom-right" class="flex flex-col items-end gap-1.5 max-sm:mb-20!">
+  <!-- On a phone above the toolbar of the canvas, which takes the whole width there; so too on a
+       canvas as narrow beside the lesson of a tutorial (Tutorial 2/11: a tablet upright). -->
+  <Panel position="bottom-right" class="flex flex-col items-end gap-1.5 max-sm:mb-20! @max-[40rem]:mb-20!">
     <!-- What the editor adds to the ways of looking at the view (the dependency matrix J88, the
          count of hints J87 where the header has no room, tags and perspectives J12, the model's
          graph and tree J98, the decisions J101): a bar of their own above the zoom, on every width,

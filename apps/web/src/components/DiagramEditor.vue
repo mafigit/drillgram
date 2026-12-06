@@ -3974,8 +3974,6 @@ const selectionBar = useTemplateRef<HTMLElement>('selectionBar')
 const selectionBarStyle = ref<Record<string, string>>({ visibility: 'hidden' })
 /** What the bar was last placed for: the card, the bar and the panels, where they were. */
 let selectionBarFor = ''
-// No card alone selected, no bar: the card's own tools are back (main.css `.has-card-bar`).
-watch(soleCard, (now) => now || document.querySelectorAll('.vue-flow.has-card-bar').forEach((canvas) => canvas.classList.remove('has-card-bar')))
 const { pause: stopFollowing, resume: followCard } = useRafFn(
   () => {
     const bar = selectionBar.value
@@ -3986,11 +3984,8 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     if (!canvas.classList.contains('is-far')) {
       if (selectionBarStyle.value.display !== 'none') selectionBarStyle.value = { display: 'none' }
       selectionBarFor = ''
-      canvas.classList.remove('has-card-bar')
       return
     }
-    // The bar holds what the card's own tools do: they give way to it (main.css `.has-card-bar`).
-    canvas.classList.add('has-card-bar')
     const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
     const panels = floatingPanels(canvas, room)
     const size = { width: bar.offsetWidth, height: bar.offsetHeight }
@@ -4009,16 +4004,20 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     // The card's own tools float over its top edge (J123): the bar stands clear of them too.
     const chip = card.querySelector('.card-tools')
     const tools = chip && getComputedStyle(chip).visibility === 'visible' ? chip.getBoundingClientRect() : undefined
-    const middle = placeForm({
-      at: { x: at.left + at.width / 2 - room.left, y: at.top + at.height / 2 - room.top },
-      across: true,
-      above: true,
-      size,
-      ends: [box(at), ...(tools ? [box(tools)] : [])],
-      cards: inTheWay.filter((other) => other.width > 0 && other.height > 0),
-      room,
-      panels,
-    })
+    const cards = inTheWay.filter((other) => other.width > 0 && other.height > 0)
+    const place = (ends: ReturnType<typeof box>[]) =>
+      placeForm({ at: { x: at.left + at.width / 2 - room.left, y: at.top + at.height / 2 - room.top }, across: true, above: true, size, ends, cards, room, panels })
+    const covers = (middle: { x: number; y: number }) => {
+      const b = { x: middle.x - size.width / 2, y: middle.y - size.height / 2, ...size }
+      return cards.some((c) => b.x < c.x + c.width && c.x < b.x + b.width && b.y < c.y + c.height && c.y < b.y + b.height)
+    }
+    // Clear of the card's own tools where there is room; where there is none (a low screen) it
+    // may lie over them rather than over the next card: it holds what they do (J98).
+    let middle = place([box(at), ...(tools ? [box(tools)] : [])])
+    if (tools && covers(middle)) {
+      const without = place([box(at)])
+      if (!covers(without)) middle = without
+    }
     const style = { left: `${Math.round(middle.x - size.width / 2)}px`, top: `${Math.round(middle.y - size.height / 2)}px` }
     if (style.left !== selectionBarStyle.value.left || style.top !== selectionBarStyle.value.top) selectionBarStyle.value = style
   },

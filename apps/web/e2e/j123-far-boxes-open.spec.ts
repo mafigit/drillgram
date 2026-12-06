@@ -34,12 +34,16 @@ test('J123 Far out, a box with parts has a badge to press, and a double-click op
     expect(each.width, (await button.getAttribute('aria-label')) ?? '').toBeGreaterThanOrEqual(23.9)
     expect(each.height, (await button.getAttribute('aria-label')) ?? '').toBeGreaterThanOrEqual(23.9)
   }
-  // Selected, the bar over it holds the same, larger: they give way to it.
+  // Selected, the bar over it keeps clear of them.
   await editor.element('Analytics').click()
   const bar = page.getByRole('toolbar', { name: 'Selected card' })
   await expect(bar.getByRole('button', { name: 'Edit' })).toBeVisible()
-  await expect(tools).toBeHidden()
-  await expect(bar.getByRole('button', { name: 'More actions' })).toBeVisible()
+  await expect
+    .poll(async () => {
+      const [a, b] = [(await bar.boundingBox())!, (await tools.boundingBox())!]
+      return a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height
+    })
+    .toBe(true)
 
   // A double-click on a box with parts opens it, on its name too.
   await editor.element('Web Shop').locator('[data-card-name]').dblclick()

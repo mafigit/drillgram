@@ -162,6 +162,10 @@ describe('module 10, where it runs', () => {
     expect(decision?.context).not.toMatch(/cost|coverage|leak|live records/i)
   })
 
+  it("names the bar's Open beside the card's magnifier where it says how to open a node", () => {
+    expect((findStep('where-dev-nodes').hints ?? []).join(' ')).toMatch(/bar/i)
+  })
+
   it('asks for each environment a view that starts empty, and says why', () => {
     for (const id of ['where-dev-nodes', 'where-live-nodes']) {
       expect(findStep(id).text, id).toMatch(/untick \*?Start with the cards of this view/i)
@@ -277,6 +281,16 @@ describe('module 11, the landscape', () => {
     // Another landscape, another answer: worked out, not written down.
     const ws = applyEvent(walked.before, { type: 'connected', view: ROOT_VIEW_ID, from: boxId(walked.before, 'supportDesk')!, to: boxId(walked.before, 'finance')!, label: 'Sends refunds to' })
     expect(step.quiz.right(ws)).toContain(boxId(ws, 'supportDesk'))
+  })
+
+  it("does not tick the frames with Bike Share's frame alone: the City and the vendors need theirs", () => {
+    const walked = walkCourse(c4Tutorial).find((one) => one.step.id === 'landscape-frames')!
+    const check = checkOf('landscape-frames', 'landscape-framed')
+    const ws = walked.before
+    const own = ['fleetTechnician', 'supportAgent', 'fleetManagement', 'ridePlatform', 'finance', 'bikeTelemetry', 'supportDesk'] as const
+    const alone = applyEvent(ws, { type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: own.map((key) => boxId(ws, key)!), name: 'Bike Share' })
+    expect(check.test(alone, { view: ROOT_VIEW_ID }, [])).toMatch(/Journey Planner|Payment Provider|Map Service|Push/)
+    expect(check.test(after(11), { view: ROOT_VIEW_ID }, [])).toBeUndefined()
   })
 
   it('checks that Ride Platform was opened from where the learner is, not from the workspace', () => {

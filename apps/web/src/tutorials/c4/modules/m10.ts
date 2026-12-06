@@ -174,7 +174,7 @@ export default {
       showMe: ['views'],
       hints: [
         'The plus beside the view tabs adds a view of the Overview: name it Development and untick Start with the cards of this view.',
-        'Add the Dev Workstation as a Deployment Node, open it with the magnifier at the top left of its card, and add Docker there. Inside Docker go ride-db and broker; the Test Phone and the Workshop Tablet stand beside the workstation.',
+        'Add the Dev Workstation as a Deployment Node, select it and press Open in the bar over it (or the magnifier at the top left of its card), and add Docker there. Inside Docker go ride-db and broker; the Test Phone and the Workshop Tablet stand beside the workstation.',
       ],
       checks: [
         stateCheck('dev-view', 'Add a view Development to the Overview', inEnvironment(DEVELOPMENT_NAMES, () => undefined)),

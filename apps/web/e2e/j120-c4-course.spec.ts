@@ -283,3 +283,36 @@ test('J120 What stands around a frame stays outside it, done by hand, and the ke
   await expect(keyClear).toPass()
   expect(consoleErrors).toEqual([])
 })
+
+test('J120 "Do it for me" shows the view in greyscale, and the next step is in full colour again', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  await editor.lessonWhere.click()
+  await editor.lesson.getByRole('button', { name: 'Jump to Notation in depth' }).click()
+  await editor.lessonPress('Jump')
+  const next = editor.lesson.getByRole('button', { name: 'Next', exact: true })
+  const previewed = async (name: string) => {
+    await page.getByRole('button', { name: 'Theme' }).click()
+    await expect(page.getByRole('group', { name: 'Colour vision' }).getByRole('menuitemradio', { name, exact: true })).toHaveAttribute('aria-checked', 'true')
+    await page.keyboard.press('Escape')
+  }
+  await next.click()
+  await expect(editor.lessonStep).toHaveText('One colour, one meaning')
+  await editor.lessonPress('Do it for me')
+  await expect(next).toHaveAttribute('data-variant', 'default')
+  await next.click()
+
+  // The step asks for a look without colour: "Do it for me" shows it, and the step is done.
+  await expect(editor.lessonStep).toHaveText('Without colour')
+  await editor.lessonPress('Do it for me')
+  await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+  await previewed('Greyscale')
+  // The lesson goes on in full colour, as the text asks the learner to choose again; the step stays done.
+  await next.click()
+  await expect(editor.lessonStep).toHaveText('Even sizes')
+  await previewed('Full colour')
+  await editor.lessonPress('Back')
+  await expect(editor.lessonStep).toHaveText('Without colour')
+  await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})

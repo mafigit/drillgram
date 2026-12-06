@@ -1142,9 +1142,9 @@
     ],
     "key": {
       "meanings": {
-        "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
+        "kind:person": "Somebody who uses the software on the view: a role, such as every rider, not one named person",
         "kind:softwareSystem": "Software that gives its users something on its own, built and owned by one team",
-        "external": "Built and run by another company or the city; Bike Share only uses it",
+        "external": "Built and run by another company or the city, and only used here",
         "relationship": "Read it from the box it starts at, through its label, to the box it points at"
       }
     }
@@ -1620,9 +1620,9 @@
     ],
     "key": {
       "meanings": {
-        "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
+        "kind:person": "Somebody who uses the software on the view: a role, such as every rider, not one named person",
         "kind:softwareSystem": "Software that gives its users something on its own, built and owned by one team",
-        "external": "Built and run by another company or the city; Bike Share only uses it",
+        "external": "Built and run by another company or the city, and only used here",
         "relationship": "Read it from the box it starts at, through its label, to the box it points at"
       }
     }
@@ -2161,9 +2161,9 @@
     ],
     "key": {
       "meanings": {
-        "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
+        "kind:person": "Somebody who uses the software on the view: a role, such as every rider, not one named person",
         "kind:softwareSystem": "Software that gives its users something on its own, built and owned by one team",
-        "external": "Built and run by another company or the city; Bike Share only uses it",
+        "external": "Built and run by another company or the city, and only used here",
         "relationship": "Read it from the box it starts at, through its label, to the box it points at"
       }
     }
@@ -2972,9 +2972,9 @@
     ],
     "key": {
       "meanings": {
-        "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
+        "kind:person": "Somebody who uses the software on the view: a role, such as every rider, not one named person",
         "kind:softwareSystem": "Software that gives its users something on its own, built and owned by one team",
-        "external": "Built and run by another company or the city; Bike Share only uses it",
+        "external": "Built and run by another company or the city, and only used here",
         "relationship": "Read it from the box it starts at, through its label, to the box it points at"
       }
     }
@@ -3895,9 +3895,9 @@
     ],
     "key": {
       "meanings": {
-        "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
+        "kind:person": "Somebody who uses the software on the view: a role, such as every rider, not one named person",
         "kind:softwareSystem": "Software that gives its users something on its own, built and owned by one team",
-        "external": "Built and run by another company or the city; Bike Share only uses it",
+        "external": "Built and run by another company or the city, and only used here",
         "relationship": "Read it from the box it starts at, through its label, to the box it points at"
       }
     }
@@ -4896,9 +4896,9 @@
     ],
     "key": {
       "meanings": {
-        "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
+        "kind:person": "Somebody who uses the software on the view: a role, such as every rider, not one named person",
         "kind:softwareSystem": "Software that gives its users something on its own, built and owned by one team",
-        "external": "Built and run by another company or the city; Bike Share only uses it",
+        "external": "Built and run by another company or the city, and only used here",
         "relationship": "Read it from the box it starts at, through its label, to the box it points at"
       }
     }
@@ -6445,9 +6445,9 @@
     ],
     "key": {
       "meanings": {
-        "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
+        "kind:person": "Somebody who uses the software on the view: a role, such as every rider, not one named person",
         "kind:softwareSystem": "Software that gives its users something on its own, built and owned by one team",
-        "external": "Built and run by another company or the city; Bike Share only uses it",
+        "external": "Built and run by another company or the city, and only used here",
         "relationship": "Read it from the box it starts at, through its label, to the box it points at",
         "shape:deploymentNode:device": "Hardware out in the street: reached only over the mobile network"
       }
@@ -8124,9 +8124,9 @@
     ],
     "key": {
       "meanings": {
-        "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
+        "kind:person": "Somebody who uses the software on the view: a role, such as every rider, not one named person",
         "kind:softwareSystem": "Software that gives its users something on its own, built and owned by one team",
-        "external": "Built and run by another company or the city; Bike Share only uses it",
+        "external": "Built and run by another company or the city, and only used here",
         "relationship": "Read it from the box it starts at, through its label, to the box it points at",
         "shape:deploymentNode:device": "Hardware out in the street: reached only over the mobile network"
       }
@@ -9973,9 +9973,9 @@
     ],
     "key": {
       "meanings": {
-        "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
+        "kind:person": "Somebody who uses the software on the view: a role, such as every rider, not one named person",
         "kind:softwareSystem": "Software that gives its users something on its own, built and owned by one team",
-        "external": "Built and run by another company or the city; Bike Share only uses it",
+        "external": "Built and run by another company or the city, and only used here",
         "relationship": "Read it from the box it starts at, through its label, to the box it points at",
         "shape:deploymentNode:device": "Hardware out in the street: reached only over the mobile network"
       }
@@ -11894,13 +11894,13 @@
     ],
     "key": {
       "meanings": {
-        "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
+        "kind:person": "Somebody who uses the software on the view: a role, such as every rider, not one named person",
         "kind:softwareSystem": "Software that gives its users something on its own, built and owned by one team",
-        "external": "Built and run by another company or the city; Bike Share only uses it",
+        "external": "Built and run by another company or the city, and only used here",
         "relationship": "Read it from the box it starts at, through its label, to the box it points at",
         "shape:deploymentNode:device": "Hardware out in the street: reached only over the mobile network",
         "line-colour:orange": "Over the mobile network",
-        "kind:container": "A part of Ride Platform that runs on its own or keeps data",
+        "kind:container": "A part of a software system that runs on its own or keeps data",
         "shape:container:cylinder": "Keeps data: a database schema",
         "shape:container:device": "A piece of hardware with our firmware in it",
         "shape:container:bucket": "Files in object storage",
@@ -13860,13 +13860,13 @@
     "lastDecision": 2,
     "key": {
       "meanings": {
-        "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
+        "kind:person": "Somebody who uses the software on the view: a role, such as every rider, not one named person",
         "kind:softwareSystem": "Software that gives its users something on its own, built and owned by one team",
-        "external": "Built and run by another company or the city; Bike Share only uses it",
+        "external": "Built and run by another company or the city, and only used here",
         "relationship": "Read it from the box it starts at, through its label, to the box it points at",
         "shape:deploymentNode:device": "Hardware out in the street: reached only over the mobile network",
         "line-colour:orange": "Over the mobile network",
-        "kind:container": "A part of Ride Platform that runs on its own or keeps data",
+        "kind:container": "A part of a software system that runs on its own or keeps data",
         "shape:container:cylinder": "Keeps data: a database schema",
         "shape:container:device": "A piece of hardware with our firmware in it",
         "shape:container:bucket": "Files in object storage",

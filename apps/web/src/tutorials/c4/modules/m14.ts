@@ -75,7 +75,7 @@ export default {
       showMe: ['model-views'],
       quiz: {
         type: 'pick',
-        question: 'Open Ride Platform and pick the container that the most lines point at.',
+        question: "Pick the container of Ride Platform that the most lines point at, on Ride Platform's own view.",
         right: (ws) => {
           const counts = linesInto(ws)
           const most = Math.max(0, ...counts.values())
@@ -84,7 +84,7 @@ export default {
         why: (ws, id) => {
           const counts = linesInto(ws)
           const name = ws.model.objects.find((o) => o.id === id)?.name ?? 'This box'
-          if (!counts.has(id)) return `${name} is not a container of Ride Platform: open Ride Platform and pick among its containers.`
+          if (!counts.has(id)) return `${name} is not one of Ride Platform's containers: those are the cards inside its frame, on its own view.`
           const most = Math.max(...counts.values())
           const n = counts.get(id)!
           const lines = `${n} ${n === 1 ? 'line points' : 'lines point'} at ${name}`

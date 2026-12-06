@@ -358,6 +358,7 @@ export default {
         ],
       },
     },
+    { kind: 'read', id: 'teams-skip', title: 'When to skip it', text: t('teams-skip') },
   ],
   remember: [
     'What one team builds and changes on its own schedule is one software system; its parts move into it, lines and all.',

@@ -176,7 +176,7 @@ export default {
       title: 'What the tool drew',
       text: say('code-dump'),
       hints: [
-        'Open Ride Platform, then the Ride API, then Pricing.',
+        'Pricing is open already; if you left it, open Ride Platform, then the Ride API, then Pricing.',
         'Zoom in to read the names: twenty cards are small at first.',
         'Click one box inside the frame of Pricing, then hold Ctrl (Cmd on a Mac) and click each other one there but Tariff, PerMinuteTariff and DayPassTariff. Press Delete: their lines go with them. Ride Handlers and the Ride Store, outside the frame, stay.',
       ],

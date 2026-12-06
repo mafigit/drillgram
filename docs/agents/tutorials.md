@@ -86,9 +86,9 @@ with `writeDiagramFile`, a view by its address.
 
 Modules 0 to 4 carry Bike Share's first sketch (`sketchSeed`) through to the model the later
 modules start from, without drawing it again: its boxes keep their ids. Module 1 mends it in the
-order a newcomer asks about it: each box's kind (`ensureKind`, checked box by box, and the
-Database shape of the store), a label on every line, a name from the domain, then the technology;
-a check that finds several faults names the first and says how many more. Module 2 moves the parts into Ride Platform
+order the city's question in its opening leads through it: a label on every line, each box's kind
+(`ensureKind`, checked box by box, and the Database shape of the store), the technology, then a
+name from the domain; a check that finds several faults names the first and says how many more. Module 2 moves the parts into Ride Platform
 (`objectMovedInto`) and puts each card at its place in `bikeShare.ts`, module 3 makes the System
 Context and module 4 gives the containers their words. A box of the sketch is found by its name
 then or now, whatever its kind (`sketchKey` in `modules/m01.ts`). Module 4 ends with what

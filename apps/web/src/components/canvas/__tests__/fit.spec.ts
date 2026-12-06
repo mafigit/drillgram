@@ -116,3 +116,49 @@ describe('fitPadding with the key', () => {
     }
   })
 })
+
+describe('fitPadding with the controls bottom right', () => {
+  const CONTROLS = { width: 160, height: 110 }
+
+  it('leaves a diagram as it is when no card would lie under them', () => {
+    expect(fitPadding([card(0, 0), card(300, 0)], CANVAS, { controls: CONTROLS })).toEqual({ top: 56, bottom: 80, left: 24, right: 24 })
+  })
+
+  it('keeps the cards clear of them, beside or above them, and of the key too (#62)', () => {
+    // Larger than the screen, as high as it may be, a card in each bottom corner.
+    const cards = [card(0, 0), card(2400, 0), card(0, 1300), card(2400, 1300)]
+    const KEY = { width: 240, height: 210 }
+    const under = fitted(cards, fitPadding(cards, CANVAS, {})).filter((box) => box.x + box.width > CANVAS.width - CONTROLS.width && box.y + box.height > CANVAS.height - CONTROLS.height)
+    expect(under).toHaveLength(1)
+    for (const room of [{ controls: CONTROLS }, { controls: CONTROLS, key: KEY }]) {
+      for (const box of fitted(cards, fitPadding(cards, CANVAS, room))) {
+        expect(box.x + box.width > CANVAS.width - CONTROLS.width && box.y + box.height > CANVAS.height - CONTROLS.height).toBe(false)
+        if (room.key) expect(box.x < KEY.width && box.y + box.height > CANVAS.height - KEY.height).toBe(false)
+      }
+    }
+  })
+})
+
+describe('fitPadding for a diagram wider than the canvas is high', () => {
+  // A tablet upright beside a lesson: a row of cards, the key folded in its corner.
+  const TALL = { width: 700, height: 1500 }
+  const KEY = { width: 300, height: 280 }
+  const CONTROLS = { width: 220, height: 170 }
+  const row = [card(0, 0), card(500, 0), card(1000, 0), card(1500, 0), card(750, 300)]
+
+  it('stands in the middle of the room the title above and the key and the controls below leave, at the zoom it had', () => {
+    const plain = fitPadding(row, TALL, {})
+    const padding = fitPadding(row, TALL, { key: KEY, controls: CONTROLS })
+    const [before, after] = [fitted(row, plain, TALL), fitted(row, padding, TALL)]
+    expect(after[0]!.width).toBeCloseTo(before[0]!.width, 5)
+    const top = Math.min(...after.map((box) => box.y))
+    const bottom = Math.max(...after.map((box) => box.y + box.height))
+    const free = TALL.height - Math.max(KEY.height, CONTROLS.height) - 24
+    expect(top - 56).toBeCloseTo(free - bottom, 0)
+  })
+
+  it('stays in the middle where nothing stands under it, and a diagram shown at full size stays where it is', () => {
+    expect(fitPadding(row, TALL, {})).toEqual({ top: 56, bottom: 80, left: 24, right: 24 })
+    expect(fitPadding([card(0, 0)], TALL, { key: KEY, controls: CONTROLS })).toEqual({ top: 56, bottom: 80, left: 24, right: 24 })
+  })
+})

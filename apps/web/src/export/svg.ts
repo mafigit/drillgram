@@ -12,6 +12,7 @@ import { ARTIFACT_SIGN } from '../components/canvas/structureShapes'
 import { RAKE, activityKeyParts, activitySign } from '../components/canvas/activityNodes'
 import { frameTag, interactionNodeKeyParts } from '../components/canvas/interactionNodes'
 import { COMPONENT_ICON, assemblySign, interfaceSigns, structureKeyParts } from '../components/canvas/componentNodes'
+import { INSIDE_SHOWN } from '../components/canvas/types'
 import { COLOURS } from './palette'
 import { interactionBoxes, interactionSvg } from './interactionSvg'
 import type { SceneInteraction } from './interactionSvg'
@@ -48,6 +49,8 @@ export interface SceneCard {
   fill?: FillColour
   /** A deployment node's instance count, without the "x" (J84). */
   instances?: string
+  /** What runs inside a deployment node (J83), in the order its card names it: a small box each under its name (#63). */
+  inside?: readonly string[]
   /** Under a perspective (J12): its tag of the perspective's group, a badge on its bottom edge. */
   perspective?: { group: string; tag: string; colour: LineColour }
   /** Faded: under a perspective it has no tag of its group. */
@@ -153,6 +156,7 @@ const FONT = {
   feature: `400 11px ${SANS}`,
   end: `400 11px ${SANS}`,
   badge: `600 10px ${MONO}`,
+  inside: `400 10px ${SANS}`,
   constraint: `400 11px ${MONO}`,
   label: `500 12px ${SANS}`,
   boundaryName: `600 14px ${SANS}`,
@@ -280,6 +284,48 @@ const CARD = {
   icon: 26,
   iconStep: 18,
   figure: 28,
+}
+
+/**
+ * A deployment node's Inside list (J83, `.card-inside` in assets/main.css): a box each of a line
+ * of 10 px text, rows centred, as many as its two rows of room hold.
+ */
+const INSIDE = { line: 12, padX: 5, padY: 1, more: 2, gap: 3, radius: 6, rows: 2 }
+const INSIDE_ROW = INSIDE.line + 2 * INSIDE.padY + 2
+
+/** The rows of a node's Inside list: the first few names, each in a box, and how many more there are, wrapped to a width. */
+function insideRows(inside: readonly string[], width: number, measure: SvgOptions['measure']): { text: string; width: number; box: boolean }[][] {
+  const items = [
+    ...inside.slice(0, INSIDE_SHOWN).map((name) => {
+      const text = truncate(name, width - 2 * INSIDE.padX - 2, FONT.inside, measure)
+      return { text, width: measure(text, FONT.inside) + 2 * INSIDE.padX + 2, box: true }
+    }),
+    ...(inside.length > INSIDE_SHOWN ? [{ text: `+${inside.length - INSIDE_SHOWN} more`, width: measure(`+${inside.length - INSIDE_SHOWN} more`, FONT.inside) + 2 * INSIDE.more, box: false }] : []),
+  ]
+  const rows: { text: string; width: number; box: boolean }[][] = []
+  for (const item of items) {
+    const row = rows.at(-1)
+    if (row && row.reduce((sum, one) => sum + one.width + INSIDE.gap, 0) + item.width <= width) row.push(item)
+    else rows.push([item])
+  }
+  return rows.slice(0, INSIDE.rows)
+}
+
+/** The rows of an Inside list drawn, from `top`, each centred on `middle`. */
+function insideList(rows: { text: string; width: number; box: boolean }[][], middle: number, top: number): string {
+  const parts = rows.flatMap((row, at) => {
+    const y = top + at * (INSIDE_ROW + INSIDE.gap)
+    let x = middle - (row.reduce((sum, one) => sum + one.width, 0) + INSIDE.gap * (row.length - 1)) / 2
+    return row.map((item) => {
+      const drawn = [
+        item.box ? `<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="${n(item.width - 1)}" height="${INSIDE_ROW - 1}" rx="${INSIDE.radius}" fill="${COLOURS.card}" stroke="${COLOURS.border}"/>` : '',
+        text({ x: x + item.width / 2, y: y + INSIDE_ROW / 2, text: item.text, font: FONT.inside, size: 10, weight: 400, fill: item.box ? COLOURS.foreground : COLOURS['muted-foreground'] }),
+      ].join('')
+      x += item.width + INSIDE.gap
+      return drawn
+    })
+  })
+  return `<g data-inside="">${parts.join('')}</g>`
 }
 
 /** Class-box layout of a code element: `.object-card.is-code` in assets/main.css, in pixels. */
@@ -658,17 +704,23 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
   if (constraint !== undefined) return `<g data-constraint="">${parts.join('')}${constraintLines(card, constraint, inner, pad, options.measure)}</g>`
   const name = wrap(card.name, Math.max(inner - 2 * iconsRoom, 20), 2, FONT.name, measure)
   const nameHeight = Math.max(name.length, 1) * CARD.nameLine
+  // What runs inside a deployment node, under its name, as its card names it (J83, #63).
+  const inside = card.inside && card.inside.length > 0 ? insideRows(card.inside, inner, measure) : []
+  const insideHeight = inside.length > 0 ? CARD.descriptionGap + inside.length * INSIDE_ROW + (inside.length - 1) * INSIDE.gap : 0
   // The description is Markdown; a picture has nothing but text for it, so it is drawn as plain
   // lines, as many as the card has room for (a card grows with its text), at least two.
-  const room = card.height - pad.top - pad.bottom - CARD.typeLine - nameHeight - CARD.descriptionGap
-  const most = Math.max(2, Math.floor(room / CARD.descriptionLine))
+  const room = card.height - pad.top - pad.bottom - CARD.typeLine - nameHeight - insideHeight - CARD.descriptionGap
+  // Under an Inside list, only the lines there is room for: the canvas cuts the text there (#63).
+  const most = Math.max(inside.length > 0 ? 0 : 2, Math.floor(room / CARD.descriptionLine))
   const lines = card.description ? plainLines(card.description).flatMap((line) => wrap(line, inner, Infinity, FONT.description, measure)) : []
   const description =
     lines.length <= most
       ? lines
-      : // The last line takes what is left, as far as it goes.
-        [...lines.slice(0, most - 1), truncate(lines.slice(most - 1).join(' '), inner, FONT.description, measure)]
-  const content = nameHeight + (description.length > 0 ? CARD.descriptionGap + description.length * CARD.descriptionLine : 0)
+      : most === 0
+        ? []
+        : // The last line takes what is left, as far as it goes.
+          [...lines.slice(0, most - 1), truncate(lines.slice(most - 1).join(' '), inner, FONT.description, measure)]
+  const content = nameHeight + insideHeight + (description.length > 0 ? CARD.descriptionGap + description.length * CARD.descriptionLine : 0)
   const top = card.y + pad.top
   const bottom = card.y + card.height - pad.bottom - CARD.typeLine
   // An icon node's name stands right under its icon; other text in the middle of the card.
@@ -698,7 +750,8 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
       `<image x="${n(card.x + pad.left + i * CARD.iconStep)}" y="${n(start + nameHeight / 2 - CARD.icon / 2)}" width="${CARD.icon}" height="${CARD.icon}" preserveAspectRatio="xMidYMid meet" href="${options.icons!.get(icon)!}"/>`,
     ),
   )
-  const below = start + nameHeight + CARD.descriptionGap
+  if (inside.length > 0) parts.push(insideList(inside, middle, start + nameHeight + CARD.descriptionGap))
+  const below = start + nameHeight + insideHeight + CARD.descriptionGap
   description.forEach((line, i) =>
     parts.push(
       text({ x: middle, y: below + CARD.descriptionLine * (i + 0.5), text: line, font: FONT.description, size: 11, weight: 400, fill: COLOURS['muted-foreground'] }),

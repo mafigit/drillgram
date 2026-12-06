@@ -3,6 +3,9 @@ import type { Edge, Node } from '@xyflow/vue'
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, TableColumn, UmlConnection, UmlElement, UmlStereotype } from '@drillgram/model'
 import type { EndsForm, RelationshipKind } from './umlForm'
 
+/** How many of what runs inside a deployment node its card names (J83); the rest it counts. The SVG export draws it so too (#63). */
+export const INSIDE_SHOWN = 4
+
 /** A model object as Vue Flow draws it. */
 export type ObjectNode = Node<
   {

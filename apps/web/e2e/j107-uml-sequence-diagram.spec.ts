@@ -184,6 +184,25 @@ test('J107 A message is dragged and a lifeline reordered with a finger', async (
   expect(consoleErrors).toEqual([])
 })
 
+test('J107 The bar over a selected lifeline lies over no message: a finger drags one while the head is selected', async ({ page, editor, hasTouch, consoleErrors }) => {
+  test.skip(!hasTouch, 'Touch runs on the tablet project only')
+  await checkout(editor)
+  // Zoomed far out the bar over a selected card comes, at full size: under the head it lay over
+  // the first message's label, and a drag of that message started on the bar (#57).
+  await editor.element('Customer').tap()
+  const bar = page.getByRole('toolbar', { name: 'Selected card' })
+  await expect(bar).toBeVisible()
+  const labels = editor.interactionMessages.getByTestId('message-label')
+  await expect(labels).toHaveCount(4)
+  await expect(async () => {
+    for (const label of await labels.all()) expect(await editor.apart(bar, label), `the bar lies over "${await label.textContent()}"`).toBe(true)
+  }).toPass()
+  const messages = editor.interactionMessages
+  await editor.fingerDragTo(messages.filter({ hasText: 'placeOrder()' }).getByTestId('message-label'), messages.filter({ hasText: 'new' }).getByTestId('message-label'))
+  await expect(messages).toHaveText(['new', 'placeOrder()', 'confirmed', 'refused'])
+  expect(consoleErrors).toEqual([])
+})
+
 test('J107 On a tablet a sequence diagram has one camera: built, opened again and fitted, at the top beside the list of messages', async ({ page, editor, hasTouch, consoleErrors }) => {
   test.skip(!hasTouch, 'The list beside the canvas covers half of it on the tablet project only')
   await checkout(editor)

@@ -367,7 +367,10 @@ describe('module 12, teams, services, queues and devices', () => {
 
   it('reasons in its own way about the hub, the device and grouping', () => {
     expect(textsOf(12).join(' ')).not.toMatch(/layer/i)
-    expect(findStep('teams-topics').text).not.toMatch(/who reads|who depends/i)
+    expect(findStep('teams-topics').text).not.toMatch(/who reads|who depends|every arrow|every message|pass(es)? through|goes through/i)
+    // It leads with a reason of its own: whom the hub belongs to.
+    expect(findStep('teams-topics').text.split(/\n\n/)[0]).toMatch(/\bowns?\b|owner/i)
+    expect(TELEMETRY_SEED.bus.description).not.toMatch(/every message|goes through/i)
     expect(findStep('teams-device').text).not.toMatch(/board|draw nothing inside/i)
   })
 

@@ -5,7 +5,7 @@ import { TELEMETRY_SEED, messageBusSeed } from '../seeds'
 import markdown from './m12.md?raw'
 import { stepTexts } from '../lesson'
 
-// Module 12 of the C4 course, teams, services, queues and devices (Tutorial 9/11), told as one
+// Module 12 of the C4 course, from the lock to its readers (Tutorial 9/11), told as one
 // battery reading followed from the lock to its readers: the Smart Lock drawn as a device that
 // changes slowly; a topic in place of the hub every message went through, its readers subscribed;
 // an owner for every container, which shows the IoT team's parts inside Ride Platform; those
@@ -230,7 +230,7 @@ const unpeeked = step((plan) => {
 
 export default {
   id: 'teams-services-queues-devices',
-  title: 'Teams, services, queues, devices',
+  title: 'From the lock to its readers',
   steps: [
     { kind: 'read', id: 'teams-question', title: 'Follow one reading', text: t('teams-question') },
     {

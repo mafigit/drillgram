@@ -36,7 +36,7 @@ describe('the C4 course', () => {
       'One feature at runtime',
       'Where it runs',
       'The landscape',
-      'Teams, services, queues, devices',
+      'From the lock to its readers',
       'Notation in depth',
       'Working at scale',
       'Review like a reader',

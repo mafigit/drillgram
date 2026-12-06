@@ -135,7 +135,7 @@ export const OWNERS: Readonly<Record<string, readonly BoxKey[]>> = {
   'Fleet team': ['fleetApi', 'fleetStore'],
 }
 
-/** Module 12: Bike Telemetry a system of its own with a topic, every container's owner, the lock an opaque device. */
+/** Module 12: Bike Telemetry a system of its own with a topic, every container's owner, the lock a device drawn as one box. */
 export const teams = solution((plan) => {
   boxes(plan, ['bikeTelemetry', 'telemetryApi', 'telemetryStore', 'bikeTelemetryTopic'])
   lines(plan, ['lockSendsReadings', 'telemetrySubscribes', 'apiSubscribesLowBattery', 'telemetryStores', 'fleetAsksTelemetry', 'unlockSubscribesLowBattery'])

@@ -134,14 +134,14 @@ export const fleetFeaturesSeed = seedOf((plan) => {
   seedLine(plan, view, repairs, parts, 'Keeps parts for a repair with', 'Go function call')
 })
 
-// Module 12: telemetry built inside Ride Platform by the IoT team, and every message through one
-// hub box. The fix: a topic for the readings that each reader subscribes to, the IoT team's
+// Module 12: telemetry built inside Ride Platform by the IoT team, and a hub box that no team
+// owns. The fix: a topic for the readings that each reader subscribes to, the IoT team's
 // containers in a frame, then out to a software system of their own (`objectMovedInto` keeps
 // their ids and lines).
 
 /** The boxes of module 12's fault, inside Ride Platform: name, technology, words, card's place. */
 export const TELEMETRY_SEED = {
-  bus: { name: 'Message Bus', technology: 'MQTT broker', description: 'every message of the platform goes through here.', at: at(5, 3) },
+  bus: { name: 'Message Bus', technology: 'MQTT broker', description: 'Carries the readings and commands of the locks.', at: at(5, 3) },
   api: { name: BOXES.telemetryApi.name, technology: BOXES.telemetryApi.technology, description: BOXES.telemetryApi.description, at: at(5, 2) },
   store: { name: BOXES.telemetryStore.name, technology: BOXES.telemetryStore.technology, description: BOXES.telemetryStore.description, shape: 'cylinder', at: at(5, 1) },
 } as const

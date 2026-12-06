@@ -5666,7 +5666,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 role="img"
                 :aria-label="link.says"
                 class="boundary-label text-foreground pointer-events-none absolute top-0 left-0 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
-                :style="{ transform: `translate(-50%, -50%) translate(${link.labelX}px, ${link.labelY}px) scale(var(--far-label, 1))` }"
+                :style="{ transform: `translate(-50%, -50%) translate(${link.labelX}px, ${link.labelY}px)` }"
               >
                 {{ link.label }}
               </div>
@@ -5944,7 +5944,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <p v-if="flowView">No steps yet. Add the first in the list of steps: its cards come with it.</p>
         <p v-else>Nothing here yet. Add something from the bar below.</p>
         <!-- One main action, then the example, then the tour and the tutorials; the catalogue is in File, Import. -->
-        <div v-if="workspace.model.objects.length === 0 && !locked" role="group" aria-label="Start" class="pointer-events-auto flex flex-col items-center gap-2">
+        <div v-if="workspace.model.objects.length === 0 && !locked" role="group" aria-label="Start" class="flex flex-col items-center gap-2 *:pointer-events-auto">
           <Button @click="shapesAsked = { byKey: false }">
             <ShapesIcon aria-hidden="true" />
             Add your first box
@@ -6075,9 +6075,6 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         </Button>
         <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
           <SplineIcon aria-hidden="true" /><span class="max-lg:sr-only">Connect to…</span>
-        </Button>
-        <Button variant="ghost" size="sm" aria-label="Record decision" title="Record a decision about it (ADR)" @click="recordDecision(soleCard.id)">
-          <ScrollTextIcon aria-hidden="true" /><span class="max-lg:sr-only">Record decision</span>
         </Button>
         <CardMenu :items="soleCardMenu">
           <Button ref="soleCardMore" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="More actions" title="More actions: tags, leave it off, move it into another box, change its kind and more">

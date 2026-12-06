@@ -284,7 +284,9 @@ test('J101 A decision is recorded from its card, and "Decisions" stands beside H
   await editor.delete('Online Shop')
   await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await editor.element('Web Shop').click()
-  await editor.selectedCardButton('Record decision').click()
+  // Its "More actions" holds it, as the card's own does.
+  await editor.selectedCardButton('More actions').click()
+  await page.getByRole('menuitem', { name: 'Record decision', exact: true }).click()
   await expect(form).toContainText('About: Web Shop')
   expect(consoleErrors).toEqual([])
 })

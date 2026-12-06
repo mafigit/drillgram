@@ -234,7 +234,7 @@ const formStyle = computed(() => {
       :style="data?.colour ? { stroke: `var(--line-${data.colour})` } : undefined"
     />
     <!-- Zoomed far out the label waits (main.css `.is-far-labels`): shown on the selected card's lines. -->
-    <g class="edge-label" :class="{ 'is-near': data?.flowing || data?.keepLabel }">
+    <g class="edge-label" :class="{ 'is-near': data?.flowing || data?.keepLabel, 'is-lit': data?.flowing }">
       <EdgeText
         v-if="label"
         :x="line.labelX"

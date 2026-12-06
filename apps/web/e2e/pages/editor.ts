@@ -1258,7 +1258,7 @@ export class DiagramEditor {
     await this.openButton(name).click()
   }
 
-  /** A button of the bar over the selected card, zoomed far out: "Open", "Edit", "Record decision". */
+  /** A button of the bar over the selected card, zoomed far out: "Open", "Edit", "More actions". */
   selectedCardButton(name: string): Locator {
     return this.page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name, exact: true })
   }

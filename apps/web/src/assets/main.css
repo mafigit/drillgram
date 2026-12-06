@@ -613,14 +613,16 @@
   }
 }
 
-/* Shown far out, a label can be read: its 12 px grow to 11 px of the screen at the least, as a
-   far card's name does (`--far-name`). On the lines of a selected card, a line pointed at or
-   tapped, and the lines to an opened box's frame (DiagramEditor.vue `boundary-label`). */
+/* Shown far out for a moment, a label can be read: its 12 px grow to 11 px of the screen at the
+   least, as a far card's name does (`--far-name`). On the lines of a selected card
+   (ConnectionEdge.vue `is-lit`), a line pointed at or tapped. Not a label that always shows (a
+   flow's, a line's to an opened box's frame): Arrange leaves room for it at its size, and grown it
+   lay on the frame and on the steps (J13, J42). */
 .is-far-labels {
   --far-label: max(1, calc(11 / 12 / var(--zoom, 1)));
 }
 
-.is-far-labels :is(.edge-label.is-near, .vue-flow__edge:hover .edge-label, .vue-flow__edge.selected .edge-label) {
+.is-far-labels :is(.edge-label.is-lit, .vue-flow__edge:hover .edge-label, .vue-flow__edge.selected .edge-label) {
   transform-box: fill-box;
   transform-origin: center;
   scale: var(--far-label);

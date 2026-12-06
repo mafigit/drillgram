@@ -28,8 +28,8 @@ export interface Bookmark extends TutorialProgress {
    * workspace of its own opens the same one again. The open part's is `workspace`.
    */
   parts?: Readonly<Record<string, string>>
-  /** A jump asked in another workspace (#57): the module, and whether its checkpoint is loaded here when the lesson opens. */
-  jump?: { module: number; load: boolean }
+  /** A jump asked in another workspace (#57): the module, whether its checkpoint is loaded here when the lesson opens, and the step it opens at (Back, #62; its first without). */
+  jump?: { module: number; load: boolean; index?: number }
   /** The course was finished once: the catalogue says so (#64). */
   done?: boolean
   /**

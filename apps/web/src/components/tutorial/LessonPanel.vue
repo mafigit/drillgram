@@ -129,6 +129,18 @@ const jumpWords = computed(() => {
   return `Jumping to "${title}" replaces the diagram with the start of that module. One undo brings it back.`
 })
 
+/** What Back from the first step of a part does, in words, before it goes to the part before's workspace (#62). */
+const backWords = computed(() => {
+  const to = lesson.place.value.module - 1
+  const title = tutorial.value?.modules[to]?.title
+  if (!lesson.backAsked.value || title === undefined) return ''
+  const where = lesson.jumpPlace(to)
+  if (where.kind === 'there' && where.own) return `Back opens your workspace "${where.name}" again, with your diagram as you left it.`
+  if (where.kind === 'there') return `Back opens the course's workspace "${where.name}" as you left it, at the end of "${title}". "${where.here}" keeps your diagram.`
+  if (where.kind === 'new') return `Back opens a new workspace "${where.name}" with the start of "${title}". This workspace keeps its diagram.`
+  return ''
+})
+
 /** Finish: the course is done; with every check passed, else asked first, as Next is. */
 const finishPressed = () => (ready.value ? lesson.finish() : (lesson.gate.value = true))
 /** The steps done of the whole course, for the moment it is finished. */
@@ -330,6 +342,16 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
           <div class="flex justify-end gap-2">
             <Button variant="ghost" size="sm" @click="lesson.gate.value = false">Stay</Button>
             <Button size="sm" @click="lesson.last.value ? lesson.finish() : lesson.forward(true)">Continue anyway</Button>
+          </div>
+        </div>
+        <div v-else-if="lesson.backAsked.value" class="flex flex-col gap-2" role="group" aria-label="Back to the module before">
+          <p class="leading-snug">{{ backWords }}</p>
+          <div class="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" @click="lesson.backAsked.value = false">Stay</Button>
+            <Button size="sm" :aria-busy="lesson.starting.value !== undefined" :disabled="lesson.starting.value !== undefined" @click="lesson.goBack()">
+              <LoaderCircleIcon v-if="lesson.starting.value !== undefined" class="animate-spin" aria-hidden="true" />
+              Go back
+            </Button>
           </div>
         </div>
         <div v-else class="flex items-center justify-between gap-2">

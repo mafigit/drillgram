@@ -260,8 +260,9 @@ const name = `quiz-${Math.random().toString(36).slice(2)}`
         </span>
       </li>
       <li v-if="feedback.right && feedback.said.length > 1" class="text-sm font-medium">All of it is right.</li>
+      <!-- One answer to choose: another one; of several, how many right ones are missing (#62). -->
       <li v-else-if="!feedback.right && quiz.type === 'choose' && feedback.missed" class="text-sm font-medium">
-        {{ feedback.missed === 1 ? '1 right answer is not chosen yet.' : `${feedback.missed} right answers are not chosen yet.` }}
+        {{ !several ? 'Choose another answer.' : feedback.missed === 1 ? '1 right answer is not chosen yet.' : `${feedback.missed} right answers are not chosen yet.` }}
       </li>
     </ul>
   </fieldset>

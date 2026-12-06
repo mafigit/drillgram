@@ -67,6 +67,9 @@ test('J83 A deployment node opens one level at a time and its containers are dep
     await expect(editor.element('db-01')).toBeVisible()
     await expect(editor.element('API')).toHaveCount(0)
     await expect(editor.relationships).toHaveAccessibleName('web-01 to db-01: Reads from and writes to [SQL]')
+    // Each node's card says what runs inside it, a box each, as C4 draws a node nested.
+    await expect(editor.inside('web-01')).toHaveText(['API', 'Mail'])
+    await expect(editor.inside('db-01')).toHaveText(['Database'])
   }
   await onCentre()
 
@@ -85,6 +88,7 @@ test('J83 A deployment node opens one level at a time and its containers are dep
     await editor.views.nth(1).click()
     await expect(editor.title).toHaveText('Overview: Deployment')
     await expect(editor.element('Data centre')).toBeVisible()
+    await expect(editor.inside('Data centre')).toHaveText(['web-01', 'db-01'])
     await expect(editor.relationships).toHaveCount(0)
   }
   await structures()

@@ -131,7 +131,11 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
       await expect(next).toHaveAttribute('data-variant', 'default')
     }
     if (step === 9) await expect(editor.lesson.getByRole('region', { name: 'What to remember' })).toBeVisible()
+    if (step === 4) await expect(editor.decisionsPanel).toBeVisible()
     await next.click()
+    // The decisions the simulator's step opened go when the lesson moves on: they covered the
+    // Live environment's steps (#62).
+    if (step === 4) await expect(editor.decisionsPanel).toHaveCount(0)
   }
   // The module built both environments and recorded why the locks are simulated in development.
   await expect(editor.views.filter({ hasText: 'Development' })).toHaveCount(1)

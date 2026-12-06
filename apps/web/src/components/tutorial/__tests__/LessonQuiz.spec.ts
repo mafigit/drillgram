@@ -123,6 +123,18 @@ describe('LessonQuiz', () => {
     expect(feedback).not.toContain('Payment Provider')
   })
 
+  it('answers a wrong pick of a single choice with its own words, not those of a choice of several (#62)', async () => {
+    const { wrapper, answered, button } = quizOf(choose)
+    // "It runs on its own": not right.
+    await wrapper.findAll('input[type=radio]')[1]!.setValue(true)
+    await button('Check answer')!.trigger('click')
+    await answered()
+    const feedback = wrapper.get('[aria-label="Feedback"]').text()
+    expect(feedback).toContain('Not right')
+    expect(feedback).not.toContain('not chosen yet')
+    expect(feedback).toContain('Choose another answer.')
+  })
+
   it('counts the boxes found on the canvas in a pick of several (#57)', async () => {
     const pick: Quiz = { type: 'pick', question: 'Pick the outside systems.', right: () => ['a', 'b'], why: () => 'Outside.' }
     const wrapper = mount(LessonQuiz, { props: { quiz: pick, result: { right: false, said: [{ id: 'a', right: true, why: 'Outside.' }], missed: 1 } }, attachTo: document.body })

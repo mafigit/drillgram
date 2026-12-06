@@ -44,6 +44,8 @@ export default {
         'One sentence is enough: who riders are and what they come for.',
       ],
       checks: [riderDescribed],
+      // The hints the step before opened stay open: the text reads the first one (#62).
+      nav: () => ({ panel: 'hints' }),
       solve: part((plan) => {
         const rider = sketchBox(plan.state, 'rider')
         if (rider && !said(rider.description)) plan.do({ type: 'objectEdited', object: rider.id, name: rider.name, details: { description: BOXES.rider.description } })

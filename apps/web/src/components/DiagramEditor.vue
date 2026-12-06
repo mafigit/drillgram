@@ -4612,10 +4612,11 @@ const lessonNav = computed(
   }),
 )
 const lessonKey = computed(() => keyEntries.value.map(({ id, words }) => ({ id, words })))
-/** Where "Do it for me" takes the learner: a view to open, a panel. */
+/** Where "Do it for me" takes the learner: a view to open, a panel; the panel `none` closes the one open (#62). */
 async function lessonGo(to: Partial<Nav>) {
   if (to.view && to.view !== viewId.value) await router.push(viewPath(to.view, ROOT_VIEW_ID))
-  if (to.panel === 'hints') openHints(true)
+  if (to.panel === 'none') closeCorner()
+  else if (to.panel === 'hints') openHints(true)
   else if (to.panel === 'history') showHistory.value = true
   else if (to.panel === 'tags') showTags.value = true
   else if (to.panel === 'decisions') showDecisions.value = true

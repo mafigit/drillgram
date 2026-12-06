@@ -20,15 +20,12 @@ import { RAKE, activitySign } from './activityNodes'
 import { frameTag } from './interactionNodes'
 import { COMPONENT_ICON, interfaceSigns } from './componentNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
-import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
+import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, INSIDE_SHOWN, hintsLabel } from './types'
 import CardMenu from './CardMenu.vue'
 import { cardMenu } from './cardMenu'
 import type { ObjectNode } from './types'
 
 const props = defineProps<NodeProps<ObjectNode>>()
-
-/** How many of what runs inside a deployment node its card names (J83); the rest it counts. */
-const INSIDE_SHOWN = 4
 
 const actions = inject(CANVAS_ACTIONS)
 const locked = computed(() => actions?.locked.value === true)

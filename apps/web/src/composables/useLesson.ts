@@ -116,7 +116,7 @@ export interface LessonInputs {
   nav: ComputedRef<Nav>
   /** The key of the open view, as the editor's key lists it. */
   keyEntries: ComputedRef<readonly TutorialKeyEntry[]>
-  /** Opens a view and a panel "Do it for me" takes the learner to. */
+  /** Opens a view and a panel "Do it for me" takes the learner to; the panel `none` closes the one open. */
   go: (nav: Partial<Nav>) => unknown
   /**
    * A module begins as the course is played (`walkCourse`): with no panel open beside the canvas
@@ -138,8 +138,20 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
 
   function keep(change: Partial<Bookmark>) {
     if (!bookmark.value) return
-    bookmark.value = { ...bookmark.value, ...change }
+    const kept = { ...bookmark.value, ...change }
+    bookmark.value = kept.done ? { ...kept, complete: everyStepDone(kept) } : kept
     keepBookmark(bookmark.value)
+  }
+
+  /**
+   * Whether every step of the course is done, from this workspace: a course finished once says so
+   * in the catalogue while it is (#64). As before when the course is not loaded yet.
+   */
+  function everyStepDone(kept: Bookmark): boolean | undefined {
+    const course = tutorial.value
+    if (!course) return kept.complete
+    const now = { ...context(), progress: kept, part: part.value }
+    return course.modules.every((one, at) => one.steps.every((each) => stepDoneIn(course, at, each, now)))
   }
 
   const place = ref<StepPlace>({ module: 0, index: 0 })
@@ -153,8 +165,8 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
    * its own (`fresh`) begins one. The checkpoint loaded last says which part it is.
    */
   const part = computed(() => (tutorial.value ? partStart(tutorial.value, loaded()) : 0))
-  /** The first step of the course, or of the part of it in a workspace of its own: there is nothing to go back to. */
-  const first = computed(() => place.value.module === part.value && place.value.index === 0)
+  /** The first step of the course: there is nothing to go back to. From the first of a part in a workspace of its own, Back goes into the part before (#62). */
+  const first = computed(() => place.value.module === 0 && place.value.index === 0)
   const last = computed(() => tutorial.value !== undefined && place.value.module === tutorial.value.modules.length - 1 && lastOfModule.value)
 
   /** Where the change log stood as the step began: its action checks count from there. */
@@ -165,6 +177,8 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   let latched = new Set<string>()
   /** A preview of colour vision that "Do it for me" turned on: the lesson turns it off when it goes to another step (#57). */
   let solvedPreview: string | undefined
+  /** A step was opened here: the panel it worked in may be left open. */
+  let visited = false
   const hintsShown = ref(0)
   /** Next was pressed with checks open: the lesson asks whether to go on. */
   const gate = ref(false)
@@ -178,6 +192,8 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   const jumpTo = ref<number>()
   /** The course was just finished: the lesson says so (#57). */
   const ended = ref(false)
+  /** Back was pressed on the first step of a part of the course: the lesson says first that it goes to the part before's workspace (#62). */
+  const backAsked = ref(false)
 
   const context = () => ({ ws: store.workspace.value, nav: nav.value, key: keyEntries.value })
   const checks = shallowRef<CheckStatus[]>([])
@@ -229,6 +245,11 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     }
     if (solvedPreview !== undefined && nav.value.preview === solvedPreview) void go({ preview: 'none' })
     solvedPreview = undefined
+    // So does the panel the step left worked in, which "Do it for me" opens (the decisions, say),
+    // unless the next step works in it too: it covered the canvas of the steps after it (#62).
+    const panel = nav.value.panel
+    if (visited && panel !== undefined && panelOf(step.value) === panel && panelOf(next) !== panel) void go({ panel: 'none' })
+    visited = true
     place.value = to
     mark = markStep(store.history.value)
     passedAt = undefined
@@ -240,6 +261,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     outline.value = false
     jumpTo.value = undefined
     ended.value = false
+    backAsked.value = false
     const finished = bookmark.value?.finished ?? []
     keep({ step: next.id, ...(next.kind === 'read' && !finished.includes(next.id) && { finished: [...finished, next.id] }) })
     if (next.kind === 'fix' && !bookmark.value?.seeded.includes(next.id)) {
@@ -252,6 +274,16 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
       mark = markStep(store.history.value)
     }
     check()
+  }
+
+  /** The panel a step works in: the one "Do it for me" opens for it; none where it opens none, or its way cannot be worked out on this diagram. */
+  function panelOf(one: Step | undefined): string | undefined {
+    if ((one?.kind !== 'do' && one?.kind !== 'fix') || !one.nav) return undefined
+    try {
+      return one.nav(store.workspace.value).panel
+    } catch {
+      return undefined
+    }
   }
 
   /** Shows the faults a step put in place: the view they are on, when it is one and not the open one, and the diagram whole. */
@@ -294,9 +326,10 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
    * it had, else one the course made of its name before, else a new one with the module's
    * checkpoint as its one change. The learner's own diagram is never replaced: a part of their
    * own opens again as it is, at its first module. What is done in the part left counts on from
-   * there. Busy at once, as starting a course is.
+   * there. Busy at once, as starting a course is. `last`: at the module's last step, its workspace as
+   * it was left, which Back goes to from the first step of the part after (#62).
    */
-  async function toPart(to: number): Promise<void> {
+  async function toPart(to: number, { last = false } = {}): Promise<void> {
     const course = tutorial.value
     const kept = bookmark.value
     if (!course || !kept || starting.value) return
@@ -308,14 +341,16 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     const paired = agentActive.value && { pairAgain: true }
     const first = course.modules[to]!.steps[0]?.id
     if (other) {
-      const load = !(fresh && to === start)
+      const load = !last && !(fresh && to === start)
+      const index = course.modules[to]!.steps.length - 1
       keepBookmark({
-        ...(load ? { ...progress, ...forgetFrom(course, progress, to) } : progress),
+        // A jump forgets the module's steps: a course finished once is not done any more (#64).
+        ...(load ? { ...progress, ...forgetFrom(course, progress, to), ...(progress.done && { complete: false }) } : progress),
         workspace: other.id,
         parts: { ...map, [start]: other.id },
-        loaded: load ? to : start,
-        step: first,
-        jump: { module: to, load },
+        loaded: load || last ? to : start,
+        step: last ? course.modules[to]!.steps[index]?.id : first,
+        jump: { module: to, load, ...(last && { index }) },
         open: true,
         ...paired,
       })
@@ -329,7 +364,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     starting.value = course.id
     try {
       const made = await withLog(name, [{ id: crypto.randomUUID(), type: 'change', at: new Date().toISOString(), event }])
-      keepBookmark({ ...progress, ...forgetFrom(course, progress, to), workspace: made.id, parts: { ...map, [start]: made.id }, loaded: to, step: first, open: true, ...paired })
+      keepBookmark({ ...progress, ...forgetFrom(course, progress, to), ...(progress.done && { complete: false }), workspace: made.id, parts: { ...map, [start]: made.id }, loaded: to, step: first, open: true, ...paired })
       bookmark.value = undefined
       await router.push(`/w/${made.id}`)
     } catch (failure) {
@@ -354,7 +389,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
       keep({ jump: undefined })
       const event = asked.load ? checkpointEvent(tutorial.value, asked.module) : undefined
       if (event) store.dispatch(event)
-      open({ module: asked.module, index: 0 })
+      open({ module: asked.module, index: asked.index ?? 0 })
     } else resume()
     reviewAsked()
   }
@@ -383,8 +418,21 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   function back() {
     const course = tutorial.value
     if (!course || first.value) return
-    if (place.value.index > 0) open({ module: place.value.module, index: place.value.index - 1 })
-    else open({ module: place.value.module - 1, index: course.modules[place.value.module - 1]!.steps.length - 1 })
+    if (place.value.index > 0) return open({ module: place.value.module, index: place.value.index - 1 })
+    const to = place.value.module - 1
+    // The module before is in another workspace of the course: said first, as a jump is (#62).
+    if (partStart(course, to) !== part.value) {
+      gate.value = false
+      backAsked.value = true
+      return
+    }
+    open({ module: to, index: course.modules[to]!.steps.length - 1 })
+  }
+
+  /** Back, said and agreed to: the last step of the module before, in the workspace of its part as it was left (#62). */
+  async function goBack(): Promise<void> {
+    backAsked.value = false
+    await toPart(place.value.module - 1, { last: true })
   }
 
   /** "Finish" on the last step: the course is done, the lesson says so and the catalogue offers to review it (#57). */
@@ -567,11 +615,13 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     outline,
     jumpTo,
     ended,
+    backAsked,
     folded,
     answer,
     result,
     forward,
     back,
+    goBack,
     finish,
     review,
     solve,

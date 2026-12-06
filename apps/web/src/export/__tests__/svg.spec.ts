@@ -604,6 +604,49 @@ describe('a deployment node with its instance count and a dashed line (J84, J85)
   })
 })
 
+describe("a deployment node's Inside list (J83, #63)", () => {
+  const node = { x: 40, y: 40, width: 260, height: 160, name: 'Live Cluster', kind: 'deploymentNode' as const, technology: 'Kubernetes', external: false, icons: [] }
+  const inside = ['Ride API', 'Lock Gateway', 'Ride Store', 'Broker', 'Ops Console']
+  const scene = (shown: readonly string[]): Scene => ({ ...SCENE, cards: [{ ...node, inside: shown }], connectors: [], key: { kinds: ['deploymentNode'], external: false, relationships: false } })
+  /** The texts of the card, top to bottom, as the canvas has them. */
+  const said = (doc: Document) => [...doc.getElementsByTagName('text')].filter((t) => Number(t.getAttribute('y')) < node.y + node.height).map((t) => t.textContent)
+
+  it('names the first four of what runs in it, in its order, each in a box of its own, and counts the rest', () => {
+    const doc = parse(diagramSvg(scene(inside), { measure }))
+    const all = said(doc)
+    expect(all.filter((t) => inside.includes(t!) || t === '+1 more')).toEqual(['Ride API', 'Lock Gateway', 'Ride Store', 'Broker', '+1 more'])
+    const boxes = [...doc.querySelectorAll('[data-inside] rect')]
+    expect(boxes).toHaveLength(4)
+    // Under the name, over the type, and inside the card.
+    const names = all.indexOf('Live Cluster')
+    expect(names).toBeLessThan(all.indexOf('Ride API'))
+    expect(all.indexOf('+1 more')).toBeLessThan(all.findIndex((t) => t?.startsWith('Deployment node')))
+    for (const box of boxes) {
+      const at = (name: string) => Number(box.getAttribute(name))
+      expect(at('x')).toBeGreaterThanOrEqual(node.x)
+      expect(at('x') + at('width')).toBeLessThanOrEqual(node.x + node.width)
+      expect(at('y')).toBeGreaterThan(node.y)
+      expect(at('y') + at('height')).toBeLessThan(node.y + node.height)
+    }
+  })
+
+  it('keeps the description clear of the type line where the list leaves it little room, as the canvas cuts it', () => {
+    const small = { ...node, height: 110, description: 'Each bike of the fleet, with its lock on a mobile network, out in the street all day' }
+    const doc = parse(diagramSvg({ ...scene(inside), cards: [{ ...small, inside }] }, { measure }))
+    const all = [...doc.getElementsByTagName('text')]
+    const type = all.find((t) => t.textContent?.startsWith('Deployment node'))!
+    const lowest = Math.max(...[...doc.querySelectorAll('[data-inside] rect')].map((box) => Number(box.getAttribute('y')) + Number(box.getAttribute('height'))))
+    const words = all.filter((t) => Number(t.getAttribute('y')) > lowest && t !== type && Number(t.getAttribute('y')) < small.y + small.height)
+    for (const line of words) expect(Number(line.getAttribute('y')) + 7).toBeLessThanOrEqual(Number(type.getAttribute('y')) - 5)
+  })
+
+  it('draws no count while everything is named, and nothing for a node that holds nothing', () => {
+    expect(said(parse(diagramSvg(scene(inside.slice(0, 2)), { measure })))).not.toContain('+0 more')
+    expect(parse(diagramSvg(scene(inside.slice(0, 2)), { measure })).querySelectorAll('[data-inside] rect')).toHaveLength(2)
+    expect(parse(diagramSvg({ ...scene([]), cards: [node] }, { measure })).querySelectorAll('[data-inside]')).toHaveLength(0)
+  })
+})
+
 describe('a perspective (J12) and what is left off the view (J94)', () => {
   const scene: Scene = {
     ...SCENE,

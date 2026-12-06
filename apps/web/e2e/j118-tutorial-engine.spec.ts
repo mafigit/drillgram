@@ -262,8 +262,20 @@ test("J118 A module of the learner's own opens in a new, empty workspace, and th
   await expect(editor.lessonWhere).toHaveText('Module 3 · A diagram of your own · Step 1 of 1')
   await expect(editor.cards).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Tour' })).toHaveCount(0)
-  // The module begins its part of the course: nothing to go back to here.
-  await expect(editor.lesson.getByRole('button', { name: 'Back', exact: true })).toBeDisabled()
+  // Back from the first step of its part goes into the module before, in the course's workspace as
+  // it was left, and says so first (#62); Next comes back here.
+  await editor.lessonPress('Back')
+  const goingBack = editor.lesson.getByRole('group', { name: 'Back to the module before' })
+  await expect(goingBack).toContainText(`opens the course's workspace "${COURSE}"`)
+  await expect(goingBack).toContainText('"My diagram" keeps your diagram')
+  await editor.lessonPress('Go back')
+  await expect(editor.workspace).toContainText(COURSE)
+  await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 4 of 4')
+  await expect(editor.relationship('uses')).toHaveCount(1)
+  await editor.lessonPress('Next')
+  await expect(editor.workspace).toContainText('My diagram')
+  await expect(editor.lessonWhere).toHaveText('Module 3 · A diagram of your own · Step 1 of 1')
+  await expect(editor.cards).toHaveCount(0)
   await editor.lessonPress('Do it for me')
   await expect(editor.element('Book Club')).toBeVisible()
   // A reload opens the lesson here again, at its step.
@@ -313,8 +325,117 @@ test("J118 A module of the learner's own opens in a new, empty workspace, and th
   await editor.lessonPress('Close')
   await expect(editor.lesson).toHaveCount(0)
   await editor.learn()
-  await expect(editor.tutorials.getByRole('article', { name: COURSE })).toContainText('Course done')
+  // Finished with steps left (#64): the card keeps that it was finished, and offers to resume and to review.
+  const card = editor.tutorials.getByRole('article', { name: COURSE })
+  await expect(card).toContainText('Finished')
+  await expect(card).not.toContainText('Course done')
+  await expect(editor.tutorials.getByRole('button', { name: `Resume ${COURSE}` })).toBeVisible()
   await editor.tutorials.getByRole('button', { name: `Review ${COURSE}` }).click()
   await expect(editor.lesson.getByRole('list', { name: 'Modules' })).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J118 A fix step opens with its faults in place, the diagram whole and no perspective on (#65)', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  const next = editor.lesson.getByRole('button', { name: 'Next', exact: true })
+  await editor.lessonPress('Do it for me')
+  await expect(next).toHaveAttribute('data-variant', 'default')
+  await next.click()
+  await editor.lesson.getByRole('radio', { name: 'It delivers something to its users, and one team owns it' }).check()
+  await editor.lessonPress('Check answer')
+  await expect(next).toHaveAttribute('data-variant', 'default')
+
+  // The learner looks through a perspective and zooms in, so the diagram is no longer whole.
+  await editor.tag('Rider', 'Audience', 'Public')
+  await editor.perspective('Audience')
+  await expect(editor.perspectiveBadge('Rider')).toBeVisible()
+  /** Whether every card lies wholly on the canvas. */
+  const whole = async () => {
+    const room = (await editor.canvas.boundingBox())!
+    const cards = await editor.cards.evaluateAll((all) => all.map((card) => card.getBoundingClientRect().toJSON() as DOMRect))
+    return cards.length > 0 && cards.every((card) => card.x >= room.x - 1 && card.y >= room.y - 1 && card.x + card.width <= room.x + room.width + 1 && card.y + card.height <= room.y + room.height + 1)
+  }
+  const zoomIn = page.getByRole('button', { name: 'Zoom in' })
+  for (let press = 0; press < 8 && (await whole()); press++) await zoomIn.click()
+  await expect.poll(whole).toBe(false)
+
+  // Next into the fix step: its faults are put in place and shown whole, without the perspective.
+  await next.click()
+  await expect(editor.lessonStep).toHaveText('Mend the line')
+  await expect(editor.relationship('uses')).toHaveCount(1)
+  await expect.poll(whole).toBe(true)
+  await expect(editor.perspectiveBadge('Rider')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J118 Learn says "Course done" while every step is done; after a jump back it keeps "Finished" and resumes (#64)', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  const next = editor.lesson.getByRole('button', { name: 'Next', exact: true })
+  const feedback = editor.lesson.getByRole('list', { name: 'Feedback' })
+  const done = async () => {
+    await expect(next).toHaveAttribute('data-variant', 'default')
+    await next.click()
+  }
+
+  // Every step of the course, done.
+  await editor.lessonPress('Do it for me')
+  await done()
+  await editor.lesson.getByRole('radio', { name: 'It delivers something to its users, and one team owns it' }).check()
+  await editor.lessonPress('Check answer')
+  await done()
+  await expect(editor.lessonStep).toHaveText('Mend the line')
+  await editor.lessonPress('Do it for me')
+  await done()
+  const group = (name: string) => editor.lesson.getByRole('group', { name, exact: true })
+  await editor.lesson.getByRole('button', { name: 'Rider', exact: true }).dragTo(group('Person'))
+  await editor.lesson.getByRole('button', { name: 'Ride Platform', exact: true }).dragTo(group('Software system'))
+  await editor.lessonPress('Check answer')
+  await done()
+  await editor.lessonPress('Pick on the canvas')
+  await editor.element('Rider').click()
+  await expect(feedback).toContainText('Rider is a person')
+  await done()
+  const RIDE = ['Find a bike on the map', 'Unlock it', 'Pay for the ride']
+  const order = editor.lesson.getByRole('list', { name: 'Order' }).getByRole('listitem')
+  for (const [at, item] of RIDE.entries()) {
+    const now = (await order.allInnerTexts()).map((text) => text.trim()).indexOf(item)
+    for (let up = now; up > at; up--) await editor.lesson.getByRole('button', { name: `Move ${item} up` }).click()
+    await expect(order.nth(at)).toHaveText(item)
+  }
+  await editor.lessonPress('Check answer')
+  await expect(feedback).not.toContainText('Not right')
+  await done()
+  await expect(editor.workspace).toContainText('My diagram')
+  await editor.lessonPress('Do it for me')
+  await expect(editor.lesson.getByRole('button', { name: 'Finish' })).toHaveAttribute('data-variant', 'default')
+  await editor.lessonPress('Finish')
+  await expect(editor.lesson).toContainText('7 of 7 steps done')
+  await editor.lessonPress('Close')
+
+  // Every step done: "Course done", and Review alone.
+  await editor.learn()
+  const card = editor.tutorials.getByRole('article', { name: COURSE })
+  await expect(card).toContainText('Course done')
+  await expect(editor.tutorials.getByRole('button', { name: `Resume ${COURSE}` })).toHaveCount(0)
+  await editor.tutorials.getByRole('button', { name: `Review ${COURSE}` }).click()
+
+  // A jump back into the course: its steps are to be done again.
+  await editor.lesson.getByRole('button', { name: 'Jump to Who uses it' }).click()
+  await editor.lessonPress('Jump')
+  await expect(editor.workspace).toContainText(COURSE)
+  await expect(editor.lessonStep).toHaveText('Mend the line')
+  await editor.lesson.getByRole('button', { name: 'Close the lesson' }).click()
+
+  // The card keeps that the course was finished once, and leads back in at the first step not done; Review is still there.
+  await editor.learn()
+  await expect(card).toContainText('Finished')
+  await expect(card).not.toContainText('Course done')
+  await expect(editor.tutorials.getByRole('button', { name: `Review ${COURSE}` })).toBeVisible()
+  await editor.tutorials.getByRole('button', { name: `Resume ${COURSE}` }).click()
+  await expect(editor.workspace).toContainText(COURSE)
+  await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 1 of 4')
+  await expect(editor.lesson.getByRole('list', { name: 'Modules' })).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })

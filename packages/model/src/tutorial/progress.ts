@@ -14,7 +14,8 @@ export interface TutorialProgress {
   step?: string
   /**
    * Steps finished: a read step seen, and a do or fix step whose checks all passed while it was
-   * open (what an action check saw is gone after a reload).
+   * open (what an action check saw is gone after a reload); and any step done in a part of the
+   * course whose workspace was left (`keptPart`).
    */
   finished: readonly string[]
   /** Fix steps whose faults were put in place. */
@@ -57,7 +58,8 @@ export function stepAt(tutorial: Tutorial, id: string): StepPlace | undefined {
 }
 
 /**
- * Whether a step is done. A read step: seen. A quiz: the answer kept is right. A do or fix step:
+ * Whether a step is done. A read step: seen. A quiz: the answer kept is right (`live` false: or it
+ * was right when its part's workspace was left, `keptPart`). A do or fix step:
  * finished, its checks all passed once while it was open, which stays (#57: undoing a one-time
  * action, as a text asks, does not un-tick it); or its checks pass on the workspace now, whether
  * or not the step was ever open, but not for a step with a check of what was done (an action
@@ -71,7 +73,9 @@ export function stepDone(step: Step, { ws, nav, key, progress }: ProgressContext
       return finished
     case 'quiz': {
       const answer = progress.answers[step.id]
-      return answer !== undefined && gradeQuiz(step.quiz, answer, ws).right
+      // A box picked is one of the workspace it was picked in: seen from the workspace of another
+      // part of the course, a quiz answered right there counts by what was kept (#64).
+      return (answer !== undefined && gradeQuiz(step.quiz, answer, ws).right) || (!live && finished)
     }
     case 'fix':
       if (finished) return true
@@ -97,12 +101,13 @@ function partModules(tutorial: Tutorial, part: number): number[] {
 
 /**
  * What is kept when the workspace of a part of the course is left (#57): every step of the part
- * done there now is finished, so it counts as done from any other workspace.
+ * done there now is finished, so it counts as done from any other workspace; a quiz too, whose
+ * boxes picked are of that workspace alone (#64).
  */
 export function keptPart(tutorial: Tutorial, context: ProgressContext, part: number): TutorialProgress {
   const { progress } = context
   const done = partModules(tutorial, part).flatMap((module) =>
-    tutorial.modules[module]!.steps.filter((step) => (step.kind === 'do' || step.kind === 'fix') && !progress.finished.includes(step.id) && stepDone(step, context)).map((step) => step.id),
+    tutorial.modules[module]!.steps.filter((step) => step.kind !== 'read' && !progress.finished.includes(step.id) && stepDone(step, context)).map((step) => step.id),
   )
   return done.length === 0 ? progress : { ...progress, finished: [...progress.finished, ...done] }
 }

@@ -31,10 +31,12 @@ test('J118 A course opens in a workspace of its own, its checks tick as the lear
   await expect(editor.lessonCheck('Add the software system Ride Platform')).toContainText('There is no software system "Ride Platform" yet')
   // A column beside the canvas, not over it.
   expect(await editor.apart(editor.lesson, editor.canvas)).toBe(true)
-  // Every control "Show me" may name is on the page of a course (the registry, src/tutorials/anchors.ts).
+  // Every control "Show me" may name is on the page of a course (the registry, src/tutorials/anchors.ts);
+  // Open is the selected card's, found below once a card that opens is selected.
+  const shown = (selectors: readonly string[]) => page.evaluate((all) => all.some((selector) => [...document.querySelectorAll(selector)].some((element) => element.getBoundingClientRect().width > 0)), selectors)
+  const OF_THE_SELECTED_CARD = ['open']
   for (const [name, anchor] of Object.entries(SHOW_ME)) {
-    const found = await page.evaluate((selectors) => selectors.some((selector) => [...document.querySelectorAll(selector)].some((element) => element.getBoundingClientRect().width > 0)), anchor.target)
-    expect(found, `"Show me" finds ${name}`).toBe(true)
+    if (!OF_THE_SELECTED_CARD.includes(name)) expect(await shown(anchor.target), `"Show me" finds ${name}`).toBe(true)
   }
 
   // "Show me" lights the control, from its button and from the link in the text.
@@ -48,6 +50,9 @@ test('J118 A course opens in a workspace of its own, its checks tick as the lear
   // A check ticks as the learner works.
   await editor.addElement('Software System', 'Ride Platform')
   await expect(page.getByTestId('lesson-spotlight')).toHaveCount(0)
+  // A card that opens, selected: "Show me" finds its Open.
+  await editor.element('Ride Platform').click()
+  for (const name of OF_THE_SELECTED_CARD) expect(await shown(SHOW_ME[name]!.target), `"Show me" finds ${name}`).toBe(true)
   await expect(editor.lessonCheck('Add the software system Ride Platform')).toContainText('Done')
   await expect(editor.lessonCheck('Add the software system Ride Platform')).not.toContainText('Not done')
   await expect(editor.lessonCheck('Say what Ride Platform does')).toContainText('Ride Platform has no description yet')

@@ -3858,7 +3858,8 @@ its header says "Module 1 · A first box · Step 1 of 2", then the step's title,
 checklist in which each open check says why it is not done ("There is no software system "Ride
 Platform" yet"). Back is off on the first step. "Show me", and a "Show me" link in the text,
 light the control the step names (from the registry `SHOW_ME` in
-`apps/web/src/tutorials/anchors.ts`, every one of which is on the page of a course) until
+`apps/web/src/tutorials/anchors.ts`, every one of which is on the page of a course; Open, the
+selected card's, once a card that opens is selected) until
 Escape or a press elsewhere. A check ticks as the learner works, a moment after the change: an
 ink tick, no hue, and its line dims. Hints come one at a time. Next always works, but while a
 check is open it asks "1 of 2 done: continue anyway?"; when every check passes, Next becomes the

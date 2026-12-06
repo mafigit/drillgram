@@ -48,7 +48,7 @@ export const BOXES = {
   rider: { kind: 'person', name: 'Rider', description: 'Rents a bike with the app, rides it across town and leaves it at any station.', external: true, at: at(2, 0) },
   fleetTechnician: { kind: 'person', name: 'Fleet Technician', description: 'Repairs bikes and moves them between stations.', at: at(0, 1) },
   supportAgent: { kind: 'person', name: 'Support Agent', description: 'Helps riders on the phone and gives refunds.', at: at(3, 1) },
-  financeClerk: { kind: 'person', name: 'Finance Clerk', description: 'Books the takings of each day and pays the vendors.', at: at(4, 1) },
+  taxAdviser: { kind: 'person', name: 'Tax Adviser', description: "Works for an outside firm: files Bike Share's tax returns from the books kept in Finance.", external: true, at: { x: col(4), y: 1300 } },
 
   // Bike Share's own software systems.
   ridePlatform: { kind: 'softwareSystem', name: 'Ride Platform', description: 'Lets riders find, unlock, ride and pay for a bike.', at: at(2, 2) },
@@ -208,7 +208,7 @@ export const LINES = {
   technicianFleet: { from: 'fleetTechnician', to: 'fleetManagement', label: 'Plans repairs and moves with' },
   fleetReadsTelemetry: { from: 'fleetManagement', to: 'bikeTelemetry', label: 'Reads battery and position of each bike from' },
   platformBooks: { from: 'ridePlatform', to: 'finance', label: 'Sends the takings of each day to' },
-  clerkBooks: { from: 'financeClerk', to: 'finance', label: 'Books takings and refunds in' },
+  adviserFiles: { from: 'taxAdviser', to: 'finance', label: 'Files the tax returns from the books in' },
   deskCallsApi: { from: 'supportDesk', to: 'rideApi', label: 'Looks up the trips of a rider in', technology: 'HTTPS/JSON', on: 'ridePlatform' },
   apiSendsTakings: { from: 'rideApi', to: 'finance', label: 'Sends the takings of each day to', technology: 'SFTP, CSV', on: 'ridePlatform' },
 

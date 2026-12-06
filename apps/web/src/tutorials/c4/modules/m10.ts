@@ -6,7 +6,7 @@ import markdown from './m10.md?raw'
 import { stepTexts } from '../lesson'
 
 // Module 10 of the C4 course, where it runs (Tutorial 9/11): one deployment view per environment,
-// nodes inside nodes, infrastructure nodes, instances, a count, an outside system as one opaque
+// nodes inside nodes, infrastructure nodes, instances, a count, an outside system placed whole as one
 // instance, a device the key explains, and the decision behind the lock simulator. Its answer
 // is `development` and `live` of parts.ts, split into steps; its text is in m10.md.
 
@@ -80,6 +80,24 @@ const missingIn = (ws: Workspace, viewId: string, keys: readonly BoxKey[]) =>
 const nodeLike = (ws: Workspace, viewId: string, pattern: RegExp) => nodesOf(ws, viewId).filter((o) => pattern.test(o.name) || pattern.test(o.technology ?? ''))
 
 const SIMULATOR = /simulat|fake lock|mock lock/i
+/** A node that passes messages on: the broker of an environment. */
+const BROKER = /broker|mqtt|mosquitto/i
+
+/**
+ * Why Development has no lock simulator the step asks for; nothing when it has. It is a node (the
+ * step asks for an infrastructure node; a deployment node that runs it is taken too) somewhere in
+ * Development's nodes, and it talks to the broker. A container in its place is said to be the
+ * wrong kind, with why, rather than not found.
+ */
+function simulatorWired(ws: Workspace, view: View): Verdict {
+  const found = ws.model.objects.filter((o) => SIMULATOR.test(o.name) && (environmentOfNode(ws, o.id) === view.id || runsIn(ws, o.id, view.id)))
+  if (found.length === 0) return 'Development has no lock simulator yet'
+  const sim = found.find((o) => isInfrastructureNode(o) || isDeploymentNode(o))
+  if (!sim) return `${found[0]!.name} is drawn as a ${found[0]!.kind === 'container' ? 'container' : 'box of another kind'}: no release of Ride Platform ships it, so change its kind to an infrastructure node (Change kind… in the card's More actions)`
+  const brokers = new Set(nodeLike(ws, view.id, BROKER).map((o) => o.id))
+  const talks = ws.model.connections.some((c) => (c.from === sim.id && brokers.has(c.to)) || (c.to === sim.id && brokers.has(c.from)))
+  return talks ? undefined : `${sim.name} does not talk to the broker yet: connect them, saying what it does`
+}
 
 /** An environment's view, or why there is none. */
 function inEnvironment(names: readonly string[], test: (ws: Workspace, view: View) => Verdict): (ws: Workspace) => Verdict {
@@ -155,8 +173,8 @@ export default {
       text: t('where-dev-nodes'),
       showMe: ['views'],
       hints: [
-        'The plus beside the view tabs adds a view of the Overview; name it Development and start it empty.',
-        'Add the Dev Workstation as a Deployment Node, then double-click it and add Docker inside. Inside Docker go ride-db and broker; the Test Phone and the Workshop Tablet stand beside the workstation.',
+        'The plus beside the view tabs adds a view of the Overview: name it Development and untick Start with the cards of this view.',
+        'Add the Dev Workstation as a Deployment Node, open it with the magnifier at the top left of its card, and add Docker there. Inside Docker go ride-db and broker; the Test Phone and the Workshop Tablet stand beside the workstation.',
       ],
       checks: [
         stateCheck('dev-view', 'Add a view Development to the Overview', inEnvironment(DEVELOPMENT_NAMES, () => undefined)),
@@ -175,7 +193,7 @@ export default {
       text: t('where-dev-instances'),
       showMe: ['add-existing'],
       hints: [
-        'Double-click Docker to open it, then Add existing object and pick the Ride API. It is the same container, now an instance in Docker.',
+        'Open Docker with the magnifier at the top left of its card, then Add existing object and pick the Ride API. It is the same container, now an instance in Docker.',
         'The Rider App goes on the Test Phone, the Ops Console on the Workshop Tablet. The Payment Provider and the Smart Lock go nowhere in Development.',
       ],
       checks: [
@@ -197,12 +215,11 @@ export default {
       text: t('where-simulator'),
       showMe: ['model-views'],
       hints: [
-        'Open Docker and add the Lock Simulator there; connect it to the broker with what it does.',
-        'In Decisions, add one about using a simulator in development, and link the Lock Simulator to it.',
+        'Open Docker, add the Lock Simulator with Add shape as an Infrastructure Node, and drag a line from it to the broker that says what it does.',
+        'With the Lock Simulator selected, New decision in Decisions is about it from the start. Write the reasons in Context and the choice in Decision.',
       ],
       checks: [
-        stateCheck('simulator', 'Add a lock simulator to Development', inEnvironment(DEVELOPMENT_NAMES, (ws, view) =>
-          nodeLike(ws, view.id, SIMULATOR).length > 0 || ws.model.objects.some((o) => SIMULATOR.test(o.name) && runsIn(ws, o.id, view.id)) ? undefined : 'Development has no lock simulator yet')),
+        stateCheck('simulator', 'Add a lock simulator to Docker as an infrastructure node, talking to the broker', inEnvironment(DEVELOPMENT_NAMES, simulatorWired)),
         stateCheck('simulator-decision', 'Record why, in a decision linked to the simulator', (ws) => {
           const sims = new Set(ws.model.objects.filter((o) => SIMULATOR.test(o.name)).map((o) => o.id))
           const decision = (ws.decisions ?? []).find((d) => (d.boxes ?? []).some((id) => sims.has(id)))
@@ -229,7 +246,7 @@ export default {
         cards: [
           { id: 'simulator', text: 'Lock Simulator', group: 'dev', why: 'It plays the locks for the tests of each workstation; in Live the real locks answer.' },
           { id: 'firmware', text: 'Smart Lock firmware', group: 'live', why: 'It runs inside the lock of a bike, and bikes are in Live alone.' },
-          { id: 'api', text: 'Ride API', group: 'both', why: 'The same container runs in Docker on a laptop and in pods in the cloud.' },
+          { id: 'api', text: 'Ride API', group: 'both', why: 'The same container runs in Docker on every workstation and in pods in the cloud.' },
           { id: 'provider', text: 'Payment Provider', group: 'live', why: 'Development books every test ride as paid; only Live charges cards, through the provider.' },
           { id: 'cdn', text: 'CDN', group: 'live', why: 'A developer opens the Ops Console from the dev server; the CDN serves its files to staff in Live.' },
           { id: 'store', text: 'Ride Store', group: 'both', why: 'The schema runs on postgres in Docker and on the managed database in Live: one container, two instances.' },
@@ -312,7 +329,7 @@ export default {
           { id: 'one-env', text: 'One view per environment', right: true, why: 'A reader looks up one place at a time; Development and Live mixed on one view tell neither.' },
           { id: 'lb-node', text: 'A load balancer drawn as a deployment node with the Ride API inside it', right: false, why: 'Nothing is deployed into a load balancer: it is an infrastructure node, and the Ride API runs in its pods.' },
           { id: 'server-schema', text: 'The database server as the node, the schema as the container in it', right: true, why: 'The server is where it runs; the schema is what Bike Share deploys there.' },
-          { id: 'their-servers', text: "The Payment Provider's own servers, drawn inside the Payment Network", right: false, why: 'Those are not ours and we cannot know them; one opaque instance of the provider says enough.' },
+          { id: 'their-servers', text: "The Payment Provider's own servers, drawn inside the Payment Network", right: false, why: 'Those machines are the provider\'s to change, and we could not keep them right; the provider goes in whole, as one instance that shows nothing of its inside.' },
           { id: 'components', text: 'The components of the Ride API, each in a pod', right: false, why: 'Components run inside their container; only containers and systems are placed in nodes.' },
         ],
       },
@@ -322,7 +339,7 @@ export default {
   remember: [
     'A deployment view shows one environment: nodes inside nodes, and the containers placed in them.',
     'Infrastructure nodes such as DNS or a load balancer are used, not deployed into: they hold nothing.',
-    'An outside system is one opaque instance; a count says how often a node runs.',
+    'An outside system goes in whole, as one instance whose inside is its owner\'s business; a count says how often a node runs.',
     'In Drillgram an added view of the Overview is an environment, and Add existing object puts the same container in a node as an instance.',
   ].join('\n'),
 } satisfies Module

@@ -7018,10 +7018,11 @@
           "instances": "2"
         },
         {
-          "id": "FinanceClerk",
+          "id": "TaxAdviser",
           "kind": "person",
-          "name": "Finance Clerk",
-          "description": "Books the takings of each day and pays the vendors."
+          "name": "Tax Adviser",
+          "description": "Works for an outside firm: files Bike Share's tax returns from the books kept in Finance.",
+          "external": true
         },
         {
           "id": "Finance",
@@ -7396,9 +7397,9 @@
         },
         {
           "id": "c56",
-          "from": "FinanceClerk",
+          "from": "TaxAdviser",
           "to": "Finance",
-          "label": "Books takings and refunds in"
+          "label": "Files the tax returns from the books in"
         },
         {
           "id": "c57",
@@ -7456,9 +7457,9 @@
             "x": 40,
             "y": 640
           },
-          "FinanceClerk": {
+          "TaxAdviser": {
             "x": 1400,
-            "y": 340
+            "y": 1300
           },
           "Finance": {
             "x": 1400,
@@ -7497,7 +7498,6 @@
             "members": [
               "Staff",
               "SupportAgent",
-              "FinanceClerk",
               "FleetManagement",
               "RidePlatform",
               "Finance",
@@ -7520,7 +7520,8 @@
             "members": [
               "Payments",
               "MapService",
-              "Texts"
+              "Texts",
+              "TaxAdviser"
             ]
           }
         ]
@@ -8360,12 +8361,12 @@
           "kind": "container",
           "name": "Smart Lock",
           "parent": "RidePlatform",
-          "tags": [
-            "t1"
-          ],
           "description": "The firmware in the lock of each bike: opens on command and says when it is shut.",
           "technology": "Embedded C",
-          "shape": "device"
+          "shape": "device",
+          "tags": [
+            "t1"
+          ]
         },
         {
           "id": "DB",
@@ -8782,10 +8783,11 @@
           "instances": "2"
         },
         {
-          "id": "FinanceClerk",
+          "id": "TaxAdviser",
           "kind": "person",
-          "name": "Finance Clerk",
-          "description": "Books the takings of each day and pays the vendors."
+          "name": "Tax Adviser",
+          "description": "Works for an outside firm: files Bike Share's tax returns from the books kept in Finance.",
+          "external": true
         },
         {
           "id": "Finance",
@@ -8811,10 +8813,10 @@
           "name": "Telemetry API",
           "description": "Keeps the latest readings of each bike and answers for them.",
           "technology": "Go",
-          "parent": "BikeTelemetry",
           "tags": [
             "t2"
-          ]
+          ],
+          "parent": "BikeTelemetry"
         },
         {
           "id": "TelemetryStore",
@@ -8823,22 +8825,22 @@
           "description": "Readings of battery and position, kept for 90 days.",
           "technology": "PostgreSQL schema",
           "shape": "cylinder",
-          "parent": "BikeTelemetry",
           "tags": [
             "t2"
-          ]
+          ],
+          "parent": "BikeTelemetry"
         },
         {
           "id": "biketelemetry",
           "kind": "container",
           "name": "bike-telemetry",
-          "parent": "BikeTelemetry",
           "description": "Carries the readings every bike sends each minute.",
           "technology": "MQTT topic",
           "shape": "queue",
           "tags": [
             "t2"
-          ]
+          ],
+          "parent": "BikeTelemetry"
         }
       ],
       "connections": [
@@ -9195,9 +9197,9 @@
         },
         {
           "id": "c56",
-          "from": "FinanceClerk",
+          "from": "TaxAdviser",
           "to": "Finance",
-          "label": "Books takings and refunds in"
+          "label": "Files the tax returns from the books in"
         },
         {
           "id": "c57",
@@ -9290,9 +9292,9 @@
             "x": 40,
             "y": 640
           },
-          "FinanceClerk": {
+          "TaxAdviser": {
             "x": 1400,
-            "y": 340
+            "y": 1300
           },
           "Finance": {
             "x": 1400,
@@ -9331,7 +9333,6 @@
             "members": [
               "Staff",
               "SupportAgent",
-              "FinanceClerk",
               "FleetManagement",
               "RidePlatform",
               "Finance",
@@ -9354,7 +9355,8 @@
             "members": [
               "Payments",
               "MapService",
-              "Texts"
+              "Texts",
+              "TaxAdviser"
             ]
           }
         ]
@@ -10138,39 +10140,34 @@
         "id": "inside-BikeTelemetry",
         "scope": "BikeTelemetry",
         "positions": {
-          "TelemetryAPI": {
-            "x": 380,
+          "biketelemetry": {
+            "x": 40,
             "y": 40
           },
           "FleetManagement": {
             "x": 40,
             "y": -212
           },
+          "RidePlatform": {
+            "x": 360,
+            "y": -212
+          },
           "TelemetryStore": {
             "x": 380,
             "y": 340
           },
-          "biketelemetry": {
-            "x": 40,
+          "TelemetryAPI": {
+            "x": 380,
             "y": 40
-          },
-          "Locks": {
-            "x": 40,
-            "y": 560
-          },
-          "Backend": {
-            "x": 680,
-            "y": 560
           }
         },
         "connections": [
           "c62",
-          "c59",
-          "c60",
-          "c61"
+          "c60"
         ],
         "around": [
-          "FleetManagement"
+          "FleetManagement",
+          "RidePlatform"
         ]
       }
     ],
@@ -10273,12 +10270,12 @@
           "kind": "container",
           "name": "Smart Lock",
           "parent": "RidePlatform",
-          "tags": [
-            "t1"
-          ],
           "description": "The firmware in the lock of each bike: opens on command and says when it is shut.",
           "technology": "Embedded C",
-          "shape": "device"
+          "shape": "device",
+          "tags": [
+            "t1"
+          ]
         },
         {
           "id": "DB",
@@ -10695,10 +10692,11 @@
           "instances": "2"
         },
         {
-          "id": "FinanceClerk",
+          "id": "TaxAdviser",
           "kind": "person",
-          "name": "Finance Clerk",
-          "description": "Books the takings of each day and pays the vendors."
+          "name": "Tax Adviser",
+          "description": "Works for an outside firm: files Bike Share's tax returns from the books kept in Finance.",
+          "external": true
         },
         {
           "id": "Finance",
@@ -10724,10 +10722,10 @@
           "name": "Telemetry API",
           "description": "Keeps the latest readings of each bike and answers for them.",
           "technology": "Go",
-          "parent": "BikeTelemetry",
           "tags": [
             "t2"
-          ]
+          ],
+          "parent": "BikeTelemetry"
         },
         {
           "id": "TelemetryStore",
@@ -10736,22 +10734,22 @@
           "description": "Readings of battery and position, kept for 90 days.",
           "technology": "PostgreSQL schema",
           "shape": "cylinder",
-          "parent": "BikeTelemetry",
           "tags": [
             "t2"
-          ]
+          ],
+          "parent": "BikeTelemetry"
         },
         {
           "id": "biketelemetry",
           "kind": "container",
           "name": "bike-telemetry",
-          "parent": "BikeTelemetry",
           "description": "Carries the readings every bike sends each minute.",
           "technology": "MQTT topic",
           "shape": "queue",
           "tags": [
             "t2"
-          ]
+          ],
+          "parent": "BikeTelemetry"
         },
         {
           "id": "Spoke",
@@ -11121,9 +11119,9 @@
         },
         {
           "id": "c56",
-          "from": "FinanceClerk",
+          "from": "TaxAdviser",
           "to": "Finance",
-          "label": "Books takings and refunds in"
+          "label": "Files the tax returns from the books in"
         },
         {
           "id": "c57",
@@ -11216,9 +11214,9 @@
             "x": 40,
             "y": 640
           },
-          "FinanceClerk": {
+          "TaxAdviser": {
             "x": 1400,
-            "y": 340
+            "y": 1300
           },
           "Finance": {
             "x": 1400,
@@ -11257,7 +11255,6 @@
             "members": [
               "Staff",
               "SupportAgent",
-              "FinanceClerk",
               "FleetManagement",
               "RidePlatform",
               "Finance",
@@ -11280,7 +11277,8 @@
             "members": [
               "Payments",
               "MapService",
-              "Texts"
+              "Texts",
+              "TaxAdviser"
             ]
           }
         ]
@@ -12068,39 +12066,34 @@
         "id": "inside-BikeTelemetry",
         "scope": "BikeTelemetry",
         "positions": {
-          "TelemetryAPI": {
-            "x": 380,
+          "biketelemetry": {
+            "x": 40,
             "y": 40
           },
           "FleetManagement": {
             "x": 40,
             "y": -212
           },
+          "RidePlatform": {
+            "x": 360,
+            "y": -212
+          },
           "TelemetryStore": {
             "x": 380,
             "y": 340
           },
-          "biketelemetry": {
-            "x": 40,
+          "TelemetryAPI": {
+            "x": 380,
             "y": 40
-          },
-          "Locks": {
-            "x": 40,
-            "y": 560
-          },
-          "Backend": {
-            "x": 680,
-            "y": 560
           }
         },
         "connections": [
           "c62",
-          "c59",
-          "c60",
-          "c61"
+          "c60"
         ],
         "around": [
-          "FleetManagement"
+          "FleetManagement",
+          "RidePlatform"
         ]
       }
     ],
@@ -12151,9 +12144,7 @@
         "shape:container:cylinder": "Keeps data: a database schema",
         "shape:container:device": "A piece of hardware with our firmware in it",
         "shape:container:bucket": "Files in object storage",
-        "shape:container:queue": "A topic or a queue that carries messages",
-        "lifted": "The lines of their parts, one level down, shown as one",
-        "to-frame": "A line not yet drawn to a part"
+        "shape:container:queue": "A topic or a queue that carries messages"
       }
     }
   },
@@ -12211,12 +12202,12 @@
           "kind": "container",
           "name": "Smart Lock",
           "parent": "RidePlatform",
-          "tags": [
-            "t1"
-          ],
           "description": "The firmware in the lock of each bike: opens on command and says when it is shut.",
           "technology": "Embedded C",
-          "shape": "device"
+          "shape": "device",
+          "tags": [
+            "t1"
+          ]
         },
         {
           "id": "DB",
@@ -12639,10 +12630,11 @@
           "instances": "2"
         },
         {
-          "id": "FinanceClerk",
+          "id": "TaxAdviser",
           "kind": "person",
-          "name": "Finance Clerk",
-          "description": "Books the takings of each day and pays the vendors."
+          "name": "Tax Adviser",
+          "description": "Works for an outside firm: files Bike Share's tax returns from the books kept in Finance.",
+          "external": true
         },
         {
           "id": "Finance",
@@ -12677,10 +12669,10 @@
           "name": "Telemetry API",
           "description": "Keeps the latest readings of each bike and answers for them.",
           "technology": "Go",
-          "parent": "BikeTelemetry",
           "tags": [
             "t2"
-          ]
+          ],
+          "parent": "BikeTelemetry"
         },
         {
           "id": "TelemetryStore",
@@ -12689,22 +12681,22 @@
           "description": "Readings of battery and position, kept for 90 days.",
           "technology": "PostgreSQL schema",
           "shape": "cylinder",
-          "parent": "BikeTelemetry",
           "tags": [
             "t2"
-          ]
+          ],
+          "parent": "BikeTelemetry"
         },
         {
           "id": "biketelemetry",
           "kind": "container",
           "name": "bike-telemetry",
-          "parent": "BikeTelemetry",
           "description": "Carries the readings every bike sends each minute.",
           "technology": "MQTT topic",
           "shape": "queue",
           "tags": [
             "t2"
-          ]
+          ],
+          "parent": "BikeTelemetry"
         },
         {
           "id": "Spoke",
@@ -13074,9 +13066,9 @@
         },
         {
           "id": "c56",
-          "from": "FinanceClerk",
+          "from": "TaxAdviser",
           "to": "Finance",
-          "label": "Books takings and refunds in"
+          "label": "Files the tax returns from the books in"
         },
         {
           "id": "c57",
@@ -13169,9 +13161,9 @@
             "x": 40,
             "y": 640
           },
-          "FinanceClerk": {
+          "TaxAdviser": {
             "x": 1400,
-            "y": 340
+            "y": 1300
           },
           "Finance": {
             "x": 1400,
@@ -13210,7 +13202,6 @@
             "members": [
               "Staff",
               "SupportAgent",
-              "FinanceClerk",
               "FleetManagement",
               "RidePlatform",
               "Finance",
@@ -13233,7 +13224,8 @@
             "members": [
               "Payments",
               "MapService",
-              "Texts"
+              "Texts",
+              "TaxAdviser"
             ]
           }
         ]
@@ -14036,39 +14028,34 @@
         "id": "inside-BikeTelemetry",
         "scope": "BikeTelemetry",
         "positions": {
-          "TelemetryAPI": {
-            "x": 380,
+          "biketelemetry": {
+            "x": 40,
             "y": 40
           },
           "FleetManagement": {
             "x": 40,
             "y": -212
           },
+          "RidePlatform": {
+            "x": 360,
+            "y": -212
+          },
           "TelemetryStore": {
             "x": 380,
             "y": 340
           },
-          "biketelemetry": {
-            "x": 40,
+          "TelemetryAPI": {
+            "x": 380,
             "y": 40
-          },
-          "Locks": {
-            "x": 40,
-            "y": 560
-          },
-          "Backend": {
-            "x": 680,
-            "y": 560
           }
         },
         "connections": [
           "c62",
-          "c59",
-          "c60",
-          "c61"
+          "c60"
         ],
         "around": [
-          "FleetManagement"
+          "FleetManagement",
+          "RidePlatform"
         ]
       },
       {
@@ -14192,9 +14179,7 @@
         "shape:container:cylinder": "Keeps data: a database schema",
         "shape:container:device": "A piece of hardware with our firmware in it",
         "shape:container:bucket": "Files in object storage",
-        "shape:container:queue": "A topic or a queue that carries messages",
-        "lifted": "The lines of their parts, one level down, shown as one",
-        "to-frame": "A line not yet drawn to a part"
+        "shape:container:queue": "A topic or a queue that carries messages"
       }
     },
     "tags": [

@@ -14,7 +14,8 @@ model. These rules hold for every course and for everybody who writes one, perso
 - "Show me" names a control from `SHOW_ME` (`apps/web/src/tutorials/anchors.ts`), the one
   registry: a step's `showMe`, or a link in its text: `[Add shape](#show:add-shape)`. A control
   that is not there yet gets an entry at the end, with its selectors; J118 finds every one of
-  them on the page of a course.
+  them on the page of a course, and those of the selected card (`open`) once a card that opens
+  is selected.
 - A course is offered by "Learn" once it has an entry in `COURSES`
   (`apps/web/src/tutorials/catalogue.ts`), with a `load` that imports it: course content is
   loaded only when it is started, so the main bundle stays as it is.
@@ -79,6 +80,21 @@ then or now, whatever its kind (`sketchKey` in `modules/m01.ts`). Module 4 ends 
 `parts.ts` says modules 0 to 4 build and no line between the containers that says its protocol,
 so module 5's checks still ask for something (`__tests__/c4Modules0to4.spec.ts`). The line on
 which the locks ask the Ride API for their commands stays from the sketch: it is module 5's fault.
+
+Modules 10 to 13 carry a few things a reader of their code needs to know. Module 10's lock
+simulator is an infrastructure node in Development's Docker, talking to the broker: no release of
+Ride Platform ships it, and its check says so of a container drawn in its place; its text says
+that the decision's reasons go in Context and the choice in Decision, as the check asks. Module 11
+opens Ride Platform before it draws the landscape, by selecting it and pressing Open, which its
+"Show me" lights (`open`: the magnifier of the selected card, or the bar over it zoomed out). No
+text tells a learner to open a box with a double-click: on a card that renames it or writes its
+description. Module 11 adds a Tax Adviser of an outside firm, marked
+external, to the vendors' frame: a frame holds people too, and only the Rider stands outside
+every frame. Module 12 follows one reading from the lock: its topic `bike-telemetry` is made
+inside Ride Platform, where the seed's telemetry parts stand, gets its owner there, and moves
+into Bike Telemetry with them, the topic first, so it takes the place `bikeShare.ts` gives it.
+Module 13's check of the key asks no meaning of the entries the editor adds for marks of its own
+("Not yet to a part").
 
 ## Originality
 

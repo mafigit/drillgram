@@ -117,6 +117,7 @@ test('J119 On a phone the sheet pulled up leaves the canvas as it was, and a qui
 
   // A card selected stays where it was on the next step, clear of the floating toolbar (#62).
   await expect(editor.lessonStep).toHaveText('A hint, then Do it for me')
+  await editor.hintsPanel.getByRole('button', { name: 'Close' }).tap()
   await editor.element('Rider').tap()
   await handle.tap()
   await editor.lessonPress('Do it for me')

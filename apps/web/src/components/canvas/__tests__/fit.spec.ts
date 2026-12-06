@@ -157,6 +157,15 @@ describe('fitPadding for a diagram wider than the canvas is high', () => {
     expect(top - 56).toBeCloseTo(free - bottom, 0)
   })
 
+  it('kept above a key unfolded high, stands in the middle of the room above it, not pressed down onto it', () => {
+    const tall = { width: 300, height: 800 }
+    const padding = fitPadding(row, TALL, { key: tall })
+    const after = fitted(row, padding, TALL)
+    const [top, bottom] = [Math.min(...after.map((box) => box.y)), Math.max(...after.map((box) => box.y + box.height))]
+    expect(bottom).toBeLessThanOrEqual(TALL.height - tall.height)
+    expect(top - 56).toBeCloseTo(TALL.height - tall.height - 24 - bottom, 0)
+  })
+
   it('stays in the middle where nothing stands under it, and a diagram shown at full size stays where it is', () => {
     expect(fitPadding(row, TALL, {})).toEqual({ top: 56, bottom: 80, left: 24, right: 24 })
     expect(fitPadding([card(0, 0)], TALL, { key: KEY, controls: CONTROLS })).toEqual({ top: 56, bottom: 80, left: 24, right: 24 })

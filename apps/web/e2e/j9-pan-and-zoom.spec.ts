@@ -108,14 +108,17 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
       const zoom = Number(getComputedStyle(name.closest('.vue-flow')!).getPropertyValue('--zoom'))
       return parseFloat(getComputedStyle(name).fontSize) * zoom
     })
-  // 12 px of the screen, or 34 px of the diagram where that is less (a tablet's fit), a hair less for rounding.
+  // 12 px of the screen, or 34 px of the diagram where that is less (a tablet's fit), a hair less
+  // for rounding, where its words fit the card at that size ("Web Shop").
   const zoom = await editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
   const least = Math.min(12, 34 * zoom) - 0.5
-  await expect.poll(() => nameOnScreen('Recommendations')).toBeGreaterThanOrEqual(least)
+  await expect.poll(() => nameOnScreen('Web Shop')).toBeGreaterThanOrEqual(least)
 
-  // No name is cut mid-letter: a long word goes on in the next line ("Recommendations").
+  // No name is cut mid-letter, nor broken in the middle of a word: a word too long for the card at
+  // that size is smaller instead, whole on its line ("Recommendations", #62).
   const cut = () => names.evaluateAll((all) => all.filter((name) => name.scrollWidth > name.clientWidth + 1).map((name) => name.textContent))
   await expect.poll(cut).toEqual([])
+  await expect.poll(() => editor.namesBrokenMidWord()).toEqual([])
   // A name longer than the card has room for says itself whole where it is pointed at.
   if (!hasTouch) {
     const longName = editor.element(long).locator('[data-card-name]')

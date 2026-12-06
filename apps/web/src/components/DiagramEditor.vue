@@ -4917,10 +4917,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                every view, and the tabs stay in place. The type of the diagram (J93) stands small
                over the box's name, in the room above the row: the row grows no wider for it. -->
           <!-- A faint ground of the canvas behind it: a card panned under the title does not print through. -->
-          <Panel position="top-left" class="view-title-panel -m-1 flex max-w-[calc(100%-30px)] flex-wrap items-center gap-2.5 rounded-lg p-1">
+          <Panel position="top-left" class="view-title-panel -m-1 flex max-w-[calc(100%-30px)] items-center gap-2.5 rounded-lg p-1">
             <!-- On a phone in words to a screen reader only: the breadcrumb says the box there too,
                  and the tabs keep to the title's row, over less of the canvas. -->
-            <h2 class="relative text-base font-semibold max-sm:sr-only">
+            <h2 class="relative shrink-0 text-base font-semibold whitespace-nowrap max-sm:sr-only">
               <span
                 v-if="heading.type"
                 data-testid="view-type"

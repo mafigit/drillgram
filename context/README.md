@@ -42,7 +42,10 @@ Project started 2026-11-03.
   D2 writes it as is.
 - Several views of one box (J51): a box, and the Overview, has a first view ("Structure") and
   any number of added ones with a name ("Deployment", a flow), on tabs beside the diagram's
-  title. Each view has its own cards, places and sizes; an added view starts with the cards of
+  title, on its row. More tabs than that room (a tablet beside a lesson) scroll sideways: a swipe,
+  or "Earlier views" and "More views" at the strip's ends, which show only then, move it a strip's
+  width and bring the tab cut there whole; the side with more fades out, and the open tab is
+  always all in sight (`ViewTabs.vue`, #59). Each view has its own cards, places and sizes; an added view starts with the cards of
   the view it is made from or empty, gets nothing by itself afterwards, and is renamed and
   deleted in its tab. Opening a box from an added view opens the box's view of the same name
   when it has one (J74), so a layer is followed down; else, and from a first view, its first view.
@@ -683,8 +686,16 @@ Project started 2026-11-03.
   (the button, a diagram that opens with a card out of sight, a new card out of sight) leaves
   room around the cards for what stands over the canvas: the title, the toolbar, air at the
   sides, the frame of an opened box, and the minimap when a card would lie under it and the
-  diagram cannot be shown whole without that room (else the minimap hides; `canvas/fit.ts`, J21, J45). It shows the frames around cards and the labels of the lines whole
-  too, which can reach past the cards (J13, J79). A list in the top right corner (a flow's steps,
+  diagram cannot be shown whole without that room (else the minimap hides; `canvas/fit.ts`, J21, J45),
+  the key bottom left and the controls bottom right ("Model views", the zoom), beside or above
+  them, whichever shows it larger (#62). A diagram shown smaller than full size with room to spare
+  above and under it stands in the middle of the room above the key and the controls, not low on
+  the canvas. The canvas grown smaller under a diagram that was all in sight (a lesson's sheet
+  or column coming, for a size it keeps two frames) shows it whole again. It shows the frames around cards and the labels of the lines whole
+  too, which can reach past the cards (J13, J79). Zoomed out below 0.9 a card says its name
+  alone (`.is-far` in `main.css`), up to 12 px of the screen and as large as its longest word fits
+  the card: a line ends between words only, also where a word of a name written as one begins
+  (`nameParts` in `ObjectNode.vue`, a `<wbr>` there), never in a word (#62). A list in the top right corner (a flow's steps,
   an interaction's messages) is measured before an opened diagram is checked for a card out of
   sight (`cameraView` in `DiagramEditor.vue`, unset on a reload onto such a diagram until then, so
   that a reload gives the camera opening it from another diagram gives, #44), and when it grows over a card that was in sight the
@@ -903,7 +914,9 @@ Project started 2026-11-03.
   logic in `composables/useLesson.ts`) is a column beside the canvas, 352px, not over it: the
   canvas gives it room and its key, bar, zoom and "Fit" keep to its edge; it folds to a rail
   ("4/8 · 2/4"). Below 640px (`useNarrow`, a phone) it is a sheet under the canvas, resting at
-  the step's line and checks, pulled up for the whole step, resting again when a panel opens in
+  the step's line and checks, pulled up for the whole step over the canvas (a negative top margin
+  as high as it grew: the canvas keeps its size, its cards and controls stay where they were,
+  #62; "Show me" lets it rest first), resting again when a panel opens in
   the canvas's corner (`panelOpen`; #57: the floating toolbar lay over the hints; the hints panel
   has a "Close" of its own, as it covers its count there); tablets, in either orientation, have
   the column. A step: its text (Markdown, the touch text on a touch screen); a block of code in it
@@ -953,7 +966,8 @@ Project started 2026-11-03.
   "Finish" shows "Course done" (steps done of all, Review the course, Close) and the catalogue
   then says "Course done" and offers "Review", which opens the lesson with its outline. On a
   phone a new step lets the sheet rest again, and a read step or a quiz shows its text and
-  question at rest; a text without a `touch` one taps instead of pressing (`forTouch`). The
+  question at rest; a question to choose from (not one picked on the canvas) rests over the
+  canvas as high as it needs, scrolled to its question, every option in sight (#62); a text without a `touch` one taps instead of pressing (`forTouch`). The
   header keeps the step's count whole. A choice says "Choose one." or "Choose every answer that
   fits.", a wrong one how many right answers are missing, a pick of several "1 of 2 found".
   For a coaching agent `tutorial_status` adds `answers` (one or several), `misplaced` (cards of
@@ -1015,7 +1029,9 @@ Project started 2026-11-03.
   are 40 px, so Move into… and Change kind… are a finger away (J8, #57); the bar waits while a
   line's form is open, and keeps clear of every card and every control a finger presses or drags
   on the canvas (`FINGER_TARGETS`: buttons and the like, a frame's name, a message, a line's
-  label; J77, J107), not of one kind at a time. The journeys' `cardAction` takes a finger's path: the card's own button
+  label; J77, J107), not of one kind at a time, and of the panels open in the canvas's corner
+  (`side-panel`: the decisions, the hints; `floatingPanels` in `canvas/formPlace.ts`, which the
+  forms of lines use too; #62). The journeys' `cardAction` takes a finger's path: the card's own button
   while it is large enough, else the bar's. The tour speaks of
   taps on touch screens (`touch` of a step), brings the cards a step asks to work on near on a
   phone (`near`), and a reload in the middle of it goes on at the same step (the tab's

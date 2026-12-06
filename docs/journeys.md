@@ -4000,6 +4000,9 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
    the Smart Lock into "Ride Platform" one by one with "Move into…", and open "Ride Platform".
    Jump to "System context", on to "Its title and its key", press "Show me". Jump to "Boxes and
    arrows that explain themselves", on to "What the key means", press "Do it for me".
+10. A fifth test: start the course and jump to "Notation in depth". Press "Next", "Do it for
+   me" and "Next"; on "Without colour" press "Do it for me" and look at the theme menu (Greyscale).
+   Press "Next" and look again (Full colour); press "Back": the step is still done.
 
 Expected: "Learn" offers the course, "About 3 hours, over several sittings", with Start, no
 longer "Being written"; its content loads only when it starts. It opens at "Module 1 · How this
@@ -4019,7 +4022,8 @@ opened are closed at "Module 12 · The landscape". "Your turn" opens a new, empt
 system" ("Module 17 · Your turn · Step 1 of 6"), where the tour does not start; its checks look
 at the shape of the diagram only: one software system in focus, whatever it is called, passes.
 "Do it for me" draws the rest of a made-up example beside it; the last step has "Finish", which
-shows "Course done" (#57); "Close" closes the lesson. The course's workspace keeps Bike Share. No console errors.
+shows "Course done" (#57); "Close" closes the lesson. The course's workspace keeps Bike Share. No console errors. A preview of colour vision that "Do it for me" turned on is
+turned off when the lesson goes to another step; the step it was for stays done.
 
 A third test: in the module "Working at scale", the step "Compare with what runs" shows the course's
 Compose file as a block of code with a button "Copy" in its corner (`lib/copyCode.ts`, on any block

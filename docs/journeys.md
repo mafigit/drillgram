@@ -2291,6 +2291,10 @@ A title left empty is the style's name ("Public subnet"). The key lists each sty
 diagram with its colour. The style is kept, and a change of it is undone like any other. The
 SVG export draws the frame the same, its icon too. Frames stand inside frames in J79.
 
+A second test, on a tablet zoomed far out: the bar over a card in a frame ("Selected card") lies
+over none of the frame's buttons, and a double tap on the frame's name opens its form. The bar
+keeps clear of every control on the canvas a finger presses or drags, as of the cards (#57).
+
 ## J78 Connectors spread over the side of a card
 
 Test: `apps/web/e2e/j78-connectors-spread-over-a-side.spec.ts`

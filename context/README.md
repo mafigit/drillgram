@@ -1013,7 +1013,9 @@ Project started 2026-11-03.
   over a selected card ("Selected card") has "More actions" too, the card's own list
   (`canvas/cardMenu.ts`, `CardMenu.vue`); under a finger the bar's buttons and the menu's entries
   are 40 px, so Move into… and Change kind… are a finger away (J8, #57); the bar waits while a
-  line's form is open, and keeps clear of the labels of lines and messages as of cards (J107). The journeys' `cardAction` takes a finger's path: the card's own button
+  line's form is open, and keeps clear of every card and every control a finger presses or drags
+  on the canvas (`FINGER_TARGETS`: buttons and the like, a frame's name, a message, a line's
+  label; J77, J107), not of one kind at a time. The journeys' `cardAction` takes a finger's path: the card's own button
   while it is large enough, else the bar's. The tour speaks of
   taps on touch screens (`touch` of a step), brings the cards a step asks to work on near on a
   phone (`near`), and a reload in the middle of it goes on at the same step (the tab's

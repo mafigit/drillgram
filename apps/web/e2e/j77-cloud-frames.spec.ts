@@ -78,3 +78,25 @@ test('J77 A frame takes the style of a cloud: its colour, its line and its icon'
   await expect(editor.key).toContainText('Namespace')
   expect(consoleErrors).toEqual([])
 })
+
+test('J77 The bar over a card in a frame lies over none of the frame\'s buttons: its name opens with a finger', async ({ editor, page, hasTouch, consoleErrors }) => {
+  test.skip(!hasTouch, 'The bar over a selected card is for a finger zoomed far out: the tablet project')
+  await editor.open()
+  await editor.addElement('Box', 'Mail')
+  await editor.move('Mail', { x: 0, y: 200 })
+  await editor.groupCards(['Mail'], 'jobs')
+  // Zoomed far out the bar over a selected card comes: over the card it lay over the frame's name
+  // and its button that takes the frame away (#57).
+  const bar = page.getByRole('toolbar', { name: 'Selected card' })
+  for (let press = 0; press < 3; press++) await page.getByRole('button', { name: 'Zoom out' }).tap()
+  await editor.element('Mail').tap()
+  await expect(bar).toBeVisible()
+  const controls = editor.group('jobs').getByRole('button')
+  await expect(controls.first()).toBeVisible()
+  await expect(async () => {
+    for (const control of await controls.all()) expect(await editor.apart(bar, control), `the bar lies over "${await control.getAttribute('aria-label')}"`).toBe(true)
+  }).toPass()
+  await editor.group('jobs').getByRole('button', { name: 'Group jobs', exact: true }).dblclick()
+  await expect(page.getByRole('form', { name: 'Edit the group' })).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

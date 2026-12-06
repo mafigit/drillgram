@@ -330,17 +330,27 @@ export default {
       text: say('containers-yours'),
       quiz: {
         type: 'choose',
-        question: 'Why is lock-events a container of Ride Platform, while Push & SMS is a system of its own?',
+        question: 'Why is the Ops Console a container of Ride Platform, while the Map Service is a system of its own?',
         options: [
           {
-            id: 'change',
-            text: 'Bike Share decides what lock-events carries and changes it in its own releases; Push & SMS changes when its makers decide',
+            id: 'paged',
+            text: "When the Ops Console breaks, Bike Share's on-call engineer is paged and Bike Share's next release ships the fix; when the Map Service breaks, its makers fix it and Bike Share waits",
             right: true,
-            why: 'Right. Ask who can change it. The topic\'s name, the shape of an unlock request and who reads it are all Bike Share\'s to decide, shipped with the Ride API. Push & SMS takes a number and a text; how it delivers them is another company\'s work.',
+            why: 'Right. Ask who is paged and whose release ships the fix. Since the fork, every change to the Ops Console goes out with Bike Share\'s own releases. A fault in the maps is another company\'s to find and mend, on their schedule.',
           },
-          { id: 'machines', text: 'lock-events runs on machines of Bike Share', right: false, why: 'It does not: the broker under it is rented and run by a cloud company. Whose machine it sits on does not say whose part it is.' },
-          { id: 'price', text: 'Push & SMS costs money for every message', right: false, why: 'The managed broker costs money by the hour as well. What a thing costs does not move it in or out.' },
-          { id: 'messages', text: 'Whatever passes messages on for others is a system of its own', right: false, why: 'Then lock-events would be outside too. A topic whose messages your team defines is as much a part of the platform as its database.' },
+          {
+            id: 'own-code',
+            text: "The Ops Console holds more of Bike Share's own code",
+            right: false,
+            why: 'Perhaps not: most of its lines may still be the template\'s. Counting lines settles nothing; who ships the next change does.',
+          },
+          { id: 'price', text: 'The Map Service costs money for every map it draws', right: false, why: 'The Ops Console costs money too, in the time of the people who keep the fork. What a thing costs does not move it in or out.' },
+          {
+            id: 'borrowed',
+            text: "Whatever began as somebody else's code is a system of its own",
+            right: false,
+            why: 'Then the Ops Console would be outside, and so would every app built on a framework. Once Bike Share keeps the fork and ships it, it is a part of Ride Platform.',
+          },
         ],
       },
     },
@@ -368,7 +378,7 @@ export default {
   remember: [
     '- A container is a part of the system that runs, or keeps data: an app, a program on a server, a schema, a bucket, a topic. Docker plays no part in it.',
     '- Every container says its technology and its job; every line between two processes says how they talk.',
-    '- Ask who can change it: what your team defines and releases is a container, wherever it runs; what another company changes is a system of its own.',
+    '- Ask who is paged when it breaks and whose release ships the fix: your team means a container, even where the code began elsewhere; another company means a system of its own.',
     '- Load balancers, clusters and servers wait for the deployment view.',
     '- In Drillgram, opening a software system shows its container view, with its neighbours around the frame.',
   ].join('\n'),

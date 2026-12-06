@@ -418,3 +418,49 @@ test('J120 Shown whole, the course\'s views keep their cards clear of the floati
   await expect.poll(() => editor.namesBrokenMidWord()).toEqual([])
   expect(consoleErrors).toEqual([])
 })
+
+test('J120 Shown whole on a laptop beside the lesson, the views with room for their line labels show them, large enough to read', async ({ page, editor, consoleErrors }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  const jump = async (module: string, title: string) => {
+    await editor.lessonWhere.click()
+    await editor.lesson.getByRole('button', { name: `Jump to ${module}` }).click()
+    await editor.lessonPress('Jump')
+    await expect(editor.lessonWhere).toContainText(` · ${module} · Step 1 of `)
+    while ((await editor.lessonStep.textContent()) !== title) {
+      const doIt = editor.lesson.getByRole('button', { name: 'Do it for me' })
+      if (await doIt.isVisible()) {
+        await doIt.click()
+        await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+      }
+      await editor.lessonPress('Next')
+    }
+  }
+  const labels = editor.canvas.getByTestId('relationship').locator('.vue-flow__edge-text')
+  /** The labels shown and their letters' size on the screen: the font's size as large as the diagram is drawn there. */
+  const shown = () =>
+    labels.evaluateAll((all) =>
+      all.map((text) => {
+        const box = text.getBoundingClientRect()
+        const size = parseFloat(getComputedStyle(text).fontSize) * ((text as SVGGraphicsElement).getScreenCTM()?.a ?? 0)
+        return { text: text.textContent, size: box.width > 0 ? Math.round(size * 10) / 10 : 0 }
+      }),
+    )
+  // The System Context view with its people and neighbours (about 0.6), the landscape with the
+  // systems of the other teams (about 0.35), and the Live environment (just under 0.7).
+  for (const [module, title, view] of [
+    ['System context', 'Its title and its key', 'System Context View: Ride Platform'],
+    ['The landscape', 'Who uses what', 'System Landscape View: Overview'],
+    ['Where it runs', 'What goes on it?', 'Deployment View: Overview - Live'],
+  ] as const) {
+    await jump(module, title)
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText(view)
+    await editor.fitToScreen()
+    const zoom = await editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+    expect(zoom, view).toBeLessThan(0.7)
+    await expect(labels.first()).toBeAttached()
+    await expect.poll(async () => (await shown()).filter((label) => label.size < 10 - 0.05), view).toEqual([])
+  }
+  expect(consoleErrors).toEqual([])
+})

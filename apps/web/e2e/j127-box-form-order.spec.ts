@@ -43,6 +43,7 @@ test('J127 Escape closes the form wherever the cursor is, and a line drawn close
   await editor.open()
   await editor.addElement('Container', 'API')
   await editor.addElement('Container', 'Web')
+  const before = await editor.element('API').boundingBox()
 
   await editor.pickShape('Software System')
   const form = page.getByRole('form', { name: 'New software system' })
@@ -53,9 +54,19 @@ test('J127 Escape closes the form wherever the cursor is, and a line drawn close
   await page.keyboard.press('Escape')
   await expect(form).toHaveCount(0)
   await expect(editor.element('Shop')).toHaveCount(0)
+  // The view went back to where it was.
+  await expect(async () => expect(await editor.element('API').boundingBox()).toEqual(before)).toPass()
 
   await editor.pickShape('Container')
   await page.keyboard.type('Cache')
+  // The form lies over no card: the view moves up until they are clear of it.
+  const newForm = page.getByRole('form', { name: 'New container' })
+  for (const name of ['API', 'Web']) {
+    await expect(async () => {
+      const [card, over] = [await editor.element(name).boundingBox(), await newForm.boundingBox()]
+      expect(card!.y + card!.height).toBeLessThanOrEqual(over!.y)
+    }).toPass()
+  }
   await editor.element('API').getByTestId('connection-handle').dragTo(editor.element('Web'))
   const label = page.getByRole('textbox', { name: 'Relationship label' })
   await expect(label).toBeFocused()

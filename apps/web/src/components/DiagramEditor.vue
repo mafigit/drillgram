@@ -4353,7 +4353,16 @@ function tourHistory(open: boolean) {
 const toolbar = useTemplateRef<HTMLElement>('toolbar')
 /** "Add shape" asked to open from elsewhere: N or / (J41), the empty workspace (J21). */
 const shapesAsked = shallowRef<{ byKey: boolean }>()
-const toolbarWidth = useElementSize(toolbar, undefined, { box: 'border-box' }).width
+const { width: toolbarWidth, height: toolbarHeight } = useElementSize(toolbar, undefined, { box: 'border-box' })
+// A new box's form grows the toolbar upwards over the canvas (J127): where it lies, in px of the
+// canvas, so that the view moves the cards under it clear of it (CanvasControls `cover`).
+const formCover = computed(() => {
+  const bar = toolbar.value
+  const canvas = bar && addingKind.value && !floatAt.value && toolbarHeight.value > 0 ? document.querySelector<HTMLElement>('.vue-flow') : null
+  if (!bar || !canvas) return undefined
+  const [at, room] = [bar.getBoundingClientRect(), canvas.getBoundingClientRect()]
+  return { x: at.left - room.left, y: at.top - room.top, width: at.width, height: at.height }
+})
 const toolbarSelection = useTemplateRef<HTMLElement>('toolbarSelection')
 const toolbarAdded = useElementSize(toolbarSelection, undefined, { box: 'border-box' }).width
 const toolbarRoom = useElementSize(() => toolbar.value?.parentElement ?? undefined).width
@@ -5346,7 +5355,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown">
+          <CanvasControls :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence

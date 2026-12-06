@@ -4259,8 +4259,9 @@ field while it is empty. The shape, and what it is in UML where UML is in use, w
 letters: "API" is a rectangle that says "Serves the shop" and "Go". The description's
 formatting buttons show only while the cursor is in it. The title stays "Title": iOS Safari
 offers a contact for any field called "Name". Escape closes the form wherever the cursor is,
-unless a field that takes Escape itself has it. Drawing a line closes the form of a new box
-(nothing was added): one form at a time. A line's form has its fields' names over them too,
+unless a field that takes Escape itself has it. The form lies over no card: where it would, the
+view moves up until the cards are clear of it, and back when the form closes. Drawing a line
+closes the form of a new box (nothing was added): one form at a time. A line's form has its fields' names over them too,
 and its "UML relationship" says "UML kind: none" for none.
 
 ## J128 Hints wait until a card is done, and C4's only in C4

@@ -10,6 +10,7 @@ import { CARD } from './geometry'
 import { fitPadding, toolbarRoom } from './fit'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
+import { liftClearOf } from './clearOfForm'
 
 const props = defineProps<{
   /**
@@ -60,6 +61,12 @@ const props = defineProps<{
   top?: boolean
   /** The people (C4's persons): on a phone "Fit to screen" shows them in the middle where the whole diagram would be too small to read. */
   people?: readonly string[]
+  /**
+   * Where a form lies over the canvas (a new box's, in the toolbar, J127), in px of the canvas:
+   * the view moves up until the cards under it are clear of it, and back when it is gone, unless
+   * the view was moved since.
+   */
+  cover?: { x: number; y: number; width: number; height: number }
 }>()
 
 type Room = { width: number; height: number }
@@ -241,6 +248,52 @@ watch(
   () => [vueFlowRef.value, farName.value] as const,
   ([root, size]) => root?.style.setProperty('--far-name', `${size}px`),
   { immediate: true },
+)
+
+// The view as it was before a form moved it (`cover`), and as the form left it: the view goes
+// back only if nobody moved it in between.
+// Nor after a card came (`reveal`): it was put where it is seen in the view as the form left it.
+let beforeCover: { x: number; y: number; zoom: number } | undefined
+let coveredAt: { x: number; y: number; zoom: number } | undefined
+let revealedAt: typeof props.reveal
+const viewNow = () => ({ x: transform.value[0], y: transform.value[1], zoom: transform.value[2] })
+const sameView = (a: { x: number; y: number; zoom: number }, b: { x: number; y: number; zoom: number }) =>
+  Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.zoom - b.zoom) < 1e-3
+watch(
+  () => JSON.stringify(props.cover ?? null),
+  () => {
+    const cover = props.cover
+    const canvas = vueFlowRef.value
+    if (!cover || !canvas) {
+      const back = beforeCover
+      beforeCover = undefined
+      const left = coveredAt
+      if (back && left && props.reveal === revealedAt && sameView(left, viewNow())) void then(() => setViewport(back, { duration: 200 }))
+      coveredAt = undefined
+      return
+    }
+    void then(async () => {
+      await nextTick()
+      const [x, y, zoom] = transform.value
+      const cards = getNodes.value
+        .filter((node) => !node.hidden)
+        .map((node) => ({
+          x: node.position.x * zoom + x,
+          y: node.position.y * zoom + y,
+          width: (typeof node.width === 'number' ? node.width : CARD.width) * zoom,
+          height: (typeof node.height === 'number' ? node.height : CARD.height) * zoom,
+        }))
+      const room = canvas.getBoundingClientRect()
+      const title = canvas.querySelector('.view-title-panel')?.getBoundingClientRect()
+      const top = (title && title.height > 0 ? title.bottom - room.top : 0) + 8
+      const lift = liftClearOf({ cards, cover, top, gap: 8 })
+      if (lift === 0) return
+      if (!beforeCover) [beforeCover, revealedAt] = [viewNow(), props.reveal]
+      const moved = { x, y: y + lift, zoom }
+      coveredAt = moved
+      await setViewport(moved, { duration: 200 })
+    })
+  },
 )
 
 /** Brings a card to the middle of the canvas, at the zoom there is. */

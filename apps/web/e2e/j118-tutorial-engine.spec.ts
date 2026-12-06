@@ -262,8 +262,20 @@ test("J118 A module of the learner's own opens in a new, empty workspace, and th
   await expect(editor.lessonWhere).toHaveText('Module 3 · A diagram of your own · Step 1 of 1')
   await expect(editor.cards).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Tour' })).toHaveCount(0)
-  // The module begins its part of the course: nothing to go back to here.
-  await expect(editor.lesson.getByRole('button', { name: 'Back', exact: true })).toBeDisabled()
+  // Back from the first step of its part goes into the module before, in the course's workspace as
+  // it was left, and says so first (#62); Next comes back here.
+  await editor.lessonPress('Back')
+  const goingBack = editor.lesson.getByRole('group', { name: 'Back to the module before' })
+  await expect(goingBack).toContainText(`opens the course's workspace "${COURSE}"`)
+  await expect(goingBack).toContainText('"My diagram" keeps your diagram')
+  await editor.lessonPress('Go back')
+  await expect(editor.workspace).toContainText(COURSE)
+  await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 4 of 4')
+  await expect(editor.relationship('uses')).toHaveCount(1)
+  await editor.lessonPress('Next')
+  await expect(editor.workspace).toContainText('My diagram')
+  await expect(editor.lessonWhere).toHaveText('Module 3 · A diagram of your own · Step 1 of 1')
+  await expect(editor.cards).toHaveCount(0)
   await editor.lessonPress('Do it for me')
   await expect(editor.element('Book Club')).toBeVisible()
   // A reload opens the lesson here again, at its step.

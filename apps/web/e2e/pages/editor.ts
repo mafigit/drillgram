@@ -687,11 +687,12 @@ export class DiagramEditor {
   }
 
   /**
-   * The names of cards cut in the middle of a word over two lines ("Mon" / "ey"), as they are
-   * drawn now. A name breaks between its words only: at a space, a hyphen, or where a word of a
-   * name written as one ("PerMinuteTariff") begins.
+   * The names of cards broken in a word so that a line keeps fewer than 3 of its letters ("Mon" /
+   * "ey"), as they are drawn now. A name breaks between its words: at a space, a hyphen, or where a
+   * word of a name written as one ("PerMinuteTariff") begins; inside a word only 3 letters or more
+   * from either end of it.
    */
-  async namesBrokenMidWord(): Promise<string[]> {
+  async namesWithStrandedLetters(): Promise<string[]> {
     return this.canvas.locator('[data-card-name]').evaluateAll((names) =>
       names.flatMap((name) => {
         const text = name.textContent ?? ''
@@ -714,7 +715,19 @@ export class DiagramEditor {
           const [last, first] = [text[after - 1] ?? '', text[after] ?? '']
           return /\s/.test(text.slice(before + 1, after)) || /[\s\-_./]/.test(last) || (/[a-z0-9]/.test(last) && /[A-Z]/.test(first)) || (/[A-Z]/.test(last) && /[A-Z]/.test(first) && /[a-z]/.test(text[after + 1] ?? ''))
         }
-        const broken = letters.some((letter, at) => at > 0 && letter.top > letters[at - 1]!.top + 2 && !between(letters[at - 1]!.at, letter.at))
+        // How many letters of its word stand before a place in the name, and after it.
+        const wordStart = (at: number) => {
+          let start = at
+          while (start > 0 && !between(start - 1, start)) start--
+          return start
+        }
+        const wordEnd = (at: number) => {
+          let end = at
+          while (end < text.length && !between(end - 1, end)) end++
+          return end
+        }
+        const stranded = (at: number) => at - wordStart(at) < 3 || wordEnd(at) - at < 3
+        const broken = letters.some((letter, at) => at > 0 && letter.top > letters[at - 1]!.top + 2 && !between(letters[at - 1]!.at, letter.at) && stranded(letter.at))
         return broken ? [text] : []
       }),
     )

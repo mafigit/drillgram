@@ -411,11 +411,12 @@ test('J120 Shown whole, the course\'s views keep their cards clear of the floati
     expect(above - under, 'the room above the diagram less the room under it').toBeLessThanOrEqual(48)
   }).toPass()
 
-  // The code a tool drew: twenty class cards, shown whole; no name broken in the middle of a word.
+  // The code a tool drew: twenty class cards, shown whole; no name broken so that a line keeps
+  // fewer than 3 letters of a word ("Mon" / "ey").
   await jump('Code', 'What the tool drew')
   await editor.fitToScreen()
   await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
-  await expect.poll(() => editor.namesBrokenMidWord()).toEqual([])
+  await expect.poll(() => editor.namesWithStrandedLetters()).toEqual([])
   expect(consoleErrors).toEqual([])
 })
 

@@ -915,9 +915,31 @@ Project started 2026-11-03.
   with why it fails; of a quiz the question and options, never the answer), `check_tutorial_step`,
   `solve_tutorial_step` ("Do it for me", one change) and `load_tutorial_checkpoint` (the jump).
   What it does ticks in the lesson, and the bookmark is one. Answering a quiz is no tool.
-  "Next" into a new module closes the panel open beside the canvas (`closePanel` of
-  `useLesson`, the editor's `closeCorner`): a module begins with none, as the course is played
-  (`walkCourse`), so the decisions a step of the module before opened do not stay open.
+  "Next" into a new module closes the panel open beside the canvas and drops the perspective
+  (`closePanel` of `useLesson`, the editor's `lessonFreshModule`): a module begins with none, as
+  the course is played (`walkCourse`), so the decisions a step of the module before opened, or
+  its owner perspective, do not stay on.
+  After the learner's play-through (#57, 2026-12-05): a step whose checks all passed stays done
+  and ticked (undoing a one-time action as the text asks does not un-tick it; an undo back
+  before that moment does); a fix step's faults are put in place however the step is reached,
+  and their view opens and the diagram is fitted; progress (the outline, `tutorial_status`) is
+  the same whichever workspace of the course is open: steps of another part count by what the
+  bookmark kept (`stepDoneIn`, `keptPart` when a part's workspace is left). The bookmark knows
+  each part's workspace (`parts`): a jump from "My system" to an earlier module goes to the
+  course's workspace (`jump` in the bookmark, loaded when the lesson opens there), a jump to the
+  learner's own module opens their workspace again as it is, and starting or entering a part
+  takes up a workspace of that name the course made before (in another browser) instead of a
+  second one. A jump forgets the quiz answers of the steps to be done again (`forgetFrom`).
+  "Finish" shows "Course done" (steps done of all, Review the course, Close) and the catalogue
+  then says "Course done" and offers "Review", which opens the lesson with its outline. On a
+  phone a new step lets the sheet rest again, and a read step or a quiz shows its text and
+  question at rest; a text without a `touch` one taps instead of pressing (`forTouch`). The
+  header keeps the step's count whole. A choice says "Choose one." or "Choose every answer that
+  fits.", a wrong one how many right answers are missing, a pick of several "1 of 2 found".
+  For a coaching agent `tutorial_status` adds `answers` (one or several), `misplaced` (cards of
+  a sort in a wrong group, never their group) and a pick's `found` of `of`; a check names every
+  fault it finds; `load_tutorial_checkpoint` in a workspace of the learner's own diagram is
+  refused without `overwrite: true`.
 - The C4 course (J120, 2026-12-05; Tutorial 6/11 to 11/11): "Learn" offers it, loaded only when
   it starts (`tutorials/c4/`, `c4Tutorial`). 17 modules, 0 to 16 (the panel counts from 1),
   about 120 steps and three hours, on Bike Share, a made-up city bike-sharing company with

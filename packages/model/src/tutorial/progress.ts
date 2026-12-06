@@ -33,6 +33,12 @@ export interface ProgressContext {
   nav: Nav
   key: readonly TutorialKeyEntry[]
   progress: TutorialProgress
+  /**
+   * The part of the course whose workspace is open (`partStart`): its steps are checked on `ws`,
+   * those of another part count by what was kept only (#57), so progress is the same whichever
+   * workspace is open. None: every step is checked on `ws`.
+   */
+  part?: number
 }
 
 /** Where a step is in its course: its module's number and its own in the module, from 0. */
@@ -51,12 +57,14 @@ export function stepAt(tutorial: Tutorial, id: string): StepPlace | undefined {
 }
 
 /**
- * Whether a step is done. A read step: seen. A quiz: the answer kept is right. A do step: its
- * checks pass on the workspace now, whether or not the step was ever open; a check of what was
- * done (an action check) counts once the step was finished. A fix step likewise, once its
- * faults were put in place.
+ * Whether a step is done. A read step: seen. A quiz: the answer kept is right. A do or fix step:
+ * finished, its checks all passed once while it was open, which stays (#57: undoing a one-time
+ * action, as a text asks, does not un-tick it); or its checks pass on the workspace now, whether
+ * or not the step was ever open, but not for a step with a check of what was done (an action
+ * check) and, for a fix step, only once its faults were put in place. `live` false: by what was
+ * kept only, as for a step of a part of the course whose workspace is not open.
  */
-export function stepDone(step: Step, { ws, nav, key, progress }: ProgressContext): boolean {
+export function stepDone(step: Step, { ws, nav, key, progress }: ProgressContext, live = true): boolean {
   const finished = progress.finished.includes(step.id)
   switch (step.kind) {
     case 'read':
@@ -66,13 +74,55 @@ export function stepDone(step: Step, { ws, nav, key, progress }: ProgressContext
       return answer !== undefined && gradeQuiz(step.quiz, answer, ws).right
     }
     case 'fix':
+      if (finished) return true
       if (!progress.seeded.includes(step.id)) return false
     // falls through: then it is done as a do step is.
     case 'do': {
+      if (finished) return true
       const states = step.checks.filter((check) => check.kind === 'state')
-      const watches = states.length < step.checks.length
-      return (!watches || finished) && runChecks(states, { ws, nav, key, actions: [] }).every((status) => status.pass)
+      return live && states.length === step.checks.length && runChecks(states, { ws, nav, key, actions: [] }).every((status) => status.pass)
     }
+  }
+}
+
+/** Whether a step of a module is done, checked on the workspace only in the part of the course that is open (`ProgressContext.part`). */
+export function stepDoneIn(tutorial: Tutorial, module: number, step: Step, context: ProgressContext): boolean {
+  return stepDone(step, context, context.part === undefined || partStart(tutorial, module) === context.part)
+}
+
+/** The modules of the part of a course that begins at `part`: from it to the module before the next part. */
+function partModules(tutorial: Tutorial, part: number): number[] {
+  return tutorial.modules.flatMap((_, at) => (at >= part && partStart(tutorial, at) === part ? [at] : []))
+}
+
+/**
+ * What is kept when the workspace of a part of the course is left (#57): every step of the part
+ * done there now is finished, so it counts as done from any other workspace.
+ */
+export function keptPart(tutorial: Tutorial, context: ProgressContext, part: number): TutorialProgress {
+  const { progress } = context
+  const done = partModules(tutorial, part).flatMap((module) =>
+    tutorial.modules[module]!.steps.filter((step) => (step.kind === 'do' || step.kind === 'fix') && !progress.finished.includes(step.id) && stepDone(step, context)).map((step) => step.id),
+  )
+  return done.length === 0 ? progress : { ...progress, finished: [...progress.finished, ...done] }
+}
+
+/**
+ * What is forgotten when a module is to be done again (a jump to it): what was kept of it and of
+ * the modules after it in its part (steps finished, faults put in place, quiz answers). Other
+ * parts keep theirs: their workspaces are not touched.
+ */
+export function forgetFrom(tutorial: Tutorial, progress: TutorialProgress, module: number): TutorialProgress {
+  const again = new Set(
+    partModules(tutorial, partStart(tutorial, module))
+      .filter((at) => at >= module)
+      .flatMap((at) => tutorial.modules[at]!.steps.map((step) => step.id)),
+  )
+  return {
+    ...progress,
+    finished: progress.finished.filter((id) => !again.has(id)),
+    seeded: progress.seeded.filter((id) => !again.has(id)),
+    answers: Object.fromEntries(Object.entries(progress.answers).filter(([id]) => !again.has(id))),
   }
 }
 
@@ -84,7 +134,7 @@ export function stepDone(step: Step, { ws, nav, key, progress }: ProgressContext
 export function firstUndone(tutorial: Tutorial, context: ProgressContext, from = 0): StepPlace | undefined {
   for (const [module, { steps }] of tutorial.modules.entries()) {
     if (module < from) continue
-    const index = steps.findIndex((step) => !stepDone(step, context))
+    const index = steps.findIndex((step) => !stepDoneIn(tutorial, module, step, context))
     if (index >= 0) return { module, index }
   }
   return undefined

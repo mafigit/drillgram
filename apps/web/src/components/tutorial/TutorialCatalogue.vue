@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { ChevronDownIcon, LoaderCircleIcon } from '@lucide/vue'
+import { CheckIcon, ChevronDownIcon, LoaderCircleIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { renderMarkdown } from '@/lib/markdown'
@@ -16,14 +16,21 @@ const props = defineProps<{
   /** The course being started, while it is. */
   starting?: string
 }>()
-const emit = defineEmits<{ 'update:open': [open: boolean]; start: [course: CourseEntry]; resume: [course: CourseEntry] }>()
+const emit = defineEmits<{ 'update:open': [open: boolean]; start: [course: CourseEntry]; resume: [course: CourseEntry, options: { review?: boolean }] }>()
 
 const { workspaces } = useWorkspaces()
-/** A course started in this browser whose workspace is still there: it is resumed. */
+/**
+ * A course started in this browser whose workspace is still there, or one whose workspace (named
+ * after it) was made in another: it is resumed, not started a second time (#57).
+ */
 const resumable = (course: CourseEntry) => {
   const kept = bookmarkOf(course.id)
-  return kept !== undefined && workspaces.value.some((known) => known.id === kept.workspace)
+  return workspaces.value.some((known) => (kept !== undefined && known.id === kept.workspace) || (known.name === course.name && known.role === 'owner'))
 }
+/** A course finished in this browser: it is offered to review (#57). */
+const finished = (course: CourseEntry) => resumable(course) && bookmarkOf(course.id)?.done === true
+/** What the course's button does. */
+const action = (course: CourseEntry) => (finished(course) ? 'Review' : resumable(course) ? 'Resume' : 'Start')
 const length = (minutes: number) => (minutes < 60 ? `About ${minutes} minutes` : `About ${Math.round(minutes / 60)} hours, over several sittings`)
 
 /** The About cards shown, by course, as HTML once loaded. */
@@ -52,19 +59,25 @@ watch(
             <div class="flex items-start gap-3">
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                 <h3 :id="`course-${course.id}`" class="font-medium">{{ course.name }}</h3>
-                <p class="text-muted-foreground text-xs">{{ length(course.minutes) }}</p>
+                <p class="text-muted-foreground flex items-center gap-1.5 text-xs">
+                  {{ length(course.minutes) }}
+                  <template v-if="finished(course)">
+                    <span aria-hidden="true">·</span>
+                    <span class="text-foreground inline-flex items-center gap-1 font-medium"><CheckIcon class="size-3.5" stroke-width="2.5" aria-hidden="true" />Course done</span>
+                  </template>
+                </p>
               </div>
               <Button
                 v-if="course.load"
-                :variant="resumable(course) ? 'default' : 'outline'"
+                :variant="action(course) === 'Resume' ? 'default' : 'outline'"
                 size="sm"
-                :aria-label="`${resumable(course) ? 'Resume' : 'Start'} ${course.name}`"
+                :aria-label="`${action(course)} ${course.name}`"
                 :aria-busy="starting === course.id"
                 :disabled="starting !== undefined"
-                @click="resumable(course) ? emit('resume', course) : emit('start', course)"
+                @click="action(course) === 'Start' ? emit('start', course) : emit('resume', course, { review: finished(course) })"
               >
                 <LoaderCircleIcon v-if="starting === course.id" class="animate-spin" aria-hidden="true" />
-                {{ resumable(course) ? 'Resume' : 'Start' }}
+                {{ action(course) }}
               </Button>
               <p v-else class="text-muted-foreground shrink-0 text-xs">Being written</p>
             </div>

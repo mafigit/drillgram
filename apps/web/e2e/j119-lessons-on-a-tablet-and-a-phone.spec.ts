@@ -39,10 +39,18 @@ test('J119 A lesson speaks of taps; on a phone it is a sheet under the canvas, a
   await editor.lesson.getByRole('button', { name: 'Do it for me' }).tap()
   await expect(next).toHaveAttribute('data-variant', 'default')
   await next.tap()
+  const handle = editor.lesson.getByRole('button', { name: 'Show the whole step' })
+  // A new step leaves the canvas its room: the sheet rests again (#57), and a quiz's question and options are there at rest.
+  if (narrow) await expect(handle).toHaveAttribute('aria-expanded', 'false')
+  await expect(editor.lesson.getByText('Why is Ride Platform a software system?')).toBeVisible()
   await editor.lesson.getByRole('radio', { name: 'It delivers something to its users, and one team owns it' }).tap()
   await editor.lesson.getByRole('button', { name: 'Check answer' }).tap()
   await next.tap()
   await expect(editor.lessonStep).toHaveText('Mend the line')
+  // A hint without words of its own for a finger taps too (#57).
+  if (narrow) await handle.tap()
+  await editor.lesson.getByRole('button', { name: 'Hint' }).tap()
+  await expect(editor.lesson.getByRole('list', { name: 'Hints for this step' })).toContainText('double-tap its label')
   await editor.lesson.getByRole('button', { name: 'Do it for me' }).tap()
   await expect(next).toHaveAttribute('data-variant', 'default')
   await next.tap()

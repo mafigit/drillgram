@@ -321,8 +321,11 @@ in the Cloudflare build: the relay is the server, or the Worker.
     and try to start "Try the tutorials" (`start_tutorial`); delete the box, try "The C4 model" and
     a course that is not there, then start "Try the tutorials". Read the status, add "Ride
     Platform", check the step, solve it twice, undo and solve it again. Press Next in the lesson
-    and read the status of the quiz; try to solve it. Try module 7, then load module 1
+    and read the status of the quiz; try to solve it; the learner answers it. Try module 7, then load module 1
     (`load_tutorial_checkpoint`), read the status and solve its step; read the status again. Reload.
+    The learner sorts both cards into "Person" and checks; read the status; they sort "Ride Platform"
+    into "Software system"; read it again. Load module 1 again, then module 2 (the learner's own);
+    add "Book Club" and try to load module 0; load it with `overwrite`.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
@@ -538,7 +541,12 @@ lesson's jump does, at "Mend the line" with the line "uses" in place, whose chec
 tells nothing; solving it labels the line "Finds and rents bikes with", and the status says the
 lesson is still at that step, done. After the reload the agent's jump holds: the lesson opens at
 the first step not done from module 1 on, "Sort the boxes" ("Module 2 · Who uses it · Step 2 of
-4"), not at the quiz the learner left in module 0 before it.
+4"), not at the quiz the learner left in module 0 before it. A sort answered wrong says which cards are misplaced
+(`misplaced`: Ride Platform), never the group they belong in; a choice says whether it takes one
+answer or several (`answers`). A jump to module 1 forgets the answers of its steps: 2 steps done,
+those of module 0. In the learner's own module, with a box drawn, a jump to module 0 is refused,
+saying to ask the user and to call again with `overwrite`; with it, Bike Share's start replaces the
+diagram (#57).
 
 An agent changes a box's kind with `change_box_kind` (J122): the plain box "Staff" becomes a
 person and the container "Backend" (Go) a software system, each with its ID, its name and the line
@@ -3838,17 +3846,22 @@ Played on the fixture course "Try the tutorials" (`apps/web/src/tutorials/fixtur
 3. Add the software system "Ride Platform". Press "Hint", then "Another hint".
 4. Press "Next", then "Stay". Press "Do it for me", then Undo.
 5. Open the hints of the editor; Escape. Fold the lesson, then open it again.
-6. Open the workspace you had before; press "Learn" and "Resume Try the tutorials".
+6. Open the workspace you had before; press "Learn" and "Resume Try the tutorials". Describe
+   "Ride Platform" in its form, then empty the description again; reload, press "Back". Forget this
+   browser's bookmark (another device), open the workspace you had, press "Learn" and "Resume Try
+   the tutorials".
 7. A second test: start the course, press "Do it for me" and "Next". Answer the question wrong,
    then right; reload the page.
 8. Press "Do it for me" and "Next"; drag the cards "Ride Platform" and "Rider" into the wrong
    groups, press "Check answer", drag them into the right ones and press it again.
 9. Press "Next", then "Pick on the canvas", Escape; pick "Ride Platform", then "Rider".
 10. Press the lesson's header; jump to "A first box", then Undo.
-11. A third test: start the course, press "Do it for me". Jump to "Who uses it" and reload;
+11. A third test: start the course, press "Do it for me". Press "Next" and answer the question right.
+    Jump to "Who uses it" and reload;
     press "Back", then "Next". Press "Next" ("Continue anyway") to its last step, then "Next". Press "Do it for me" and reload. Open the
-    course's workspace, press "Learn" and "Resume Try the tutorials". Jump to "A first box", then
-    to "A diagram of your own".
+    course's workspace, press "Learn" and "Resume Try the tutorials". Open the outline; jump to "A
+    first box", then to "A diagram of your own". Press "Finish", then "Close"; press "Learn" and
+    "Review Try the tutorials".
 
 Expected: "Learn" opens "Tutorials": each course with how long it takes, Start or Resume, and its
 About card, which credits Simon Brown and links c4model.com. A course opens at once in a new
@@ -3886,7 +3899,18 @@ empty workspace and that this one keeps its diagram), makes a new workspace "My 
 module's start, where the tour does not start, and the lesson moves there ("Module 3 · A diagram
 of your own · Step 1 of 1"); Back is off on its first step, and a reload opens it there again.
 The course's workspace keeps its diagram and has no lesson any more; "Resume" opens the new one.
-A jump to an earlier module loads that module in the new workspace. No console errors.
+From there, the outline marks "A first box" done: what was done in the course's workspace counts in
+every workspace of the course. A jump back to it says first that it opens the course's workspace
+"Try the tutorials" and that "My diagram" keeps the learner's diagram, and does so: the module's
+start there, the lesson at its first step. A jump to "A diagram of your own" from there says it
+opens "My diagram" again and does, with "Book Club" in it: there is one "My diagram". "Finish" shows
+"Course done" ("You finished …", the steps done of all, "Review the course", "Close"); the catalogue
+then says "Course done" and offers "Review", which opens the lesson with the outline open.
+A step done stays done (#57): the description emptied after the step was done leaves it ticked,
+and a reload opens the course at the step after it, whose "Back" shows every check done; only an
+undo back before it was done ("Do it for me", then Undo) takes the tick away. A browser that has no
+bookmark of the course (another device) is offered "Resume" for the workspace named after it, and
+no second one is made. No console errors.
 
 ## J119 Lessons on a tablet and a phone
 
@@ -3895,7 +3919,8 @@ on the desktop projects)
 
 1. Open the app and start "Try the tutorials" from "Learn".
 2. On a phone, press the handle at the top of the lesson.
-3. Press "Do it for me" and "Next", answer the question, "Next", "Do it for me" and "Next".
+3. Press "Do it for me" and "Next", answer the question, "Next". On a phone pull the sheet up; press
+   "Hint", then "Do it for me" and "Next".
 4. Tap the card "Rider", then "Put Rider in Person"; tap "Ride Platform", then "Put Ride Platform
    in Software system"; press "Check answer".
 
@@ -3904,7 +3929,9 @@ the column beside the canvas, as on a desktop. On a phone it is a sheet under th
 gives it room, resting at the step's line, its title and checks and the buttons Back and Next;
 its handle ("Show the whole step") pulls it up for the whole step, its text, hints and buttons.
 A tapped card is held (pressed) until a group is tapped; then it stands in that group. The answer
-is right, with why.
+is right, with why. A new step lets the sheet rest again (#57), and a quiz shows its question and
+options at rest: nothing to pull up to answer it. A hint without words of its own for touch taps
+too ("double-tap its label").
 
 ## J120 C4 course
 
@@ -3929,11 +3956,12 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
    it for me" where it is offered, then "Next". Open the decisions; Escape.
 8. Jump to "Your turn". Press "Next", add the software system "Allotment Booking" with a
    description, press "Next"; then "Do it for me" and "Next" on each step to the last; press
-   "Finish". Open the course's workspace.
+   "Finish", then "Close". Open the course's workspace.
 
 Expected: "Learn" offers the course, "About 3 hours, over several sittings", with Start, no
 longer "Being written"; its content loads only when it starts. It opens at "Module 1 · How this
-course works · Step 1 of 5"; the outline lists 17 modules. A jump to "System context" puts its
+course works · Step 1 of 5", the step's count whole beside the long title (#57); the outline lists
+17 modules. A jump to "System context" puts its
 start in place of the diagram, shown whole as when the course opens ("Module 4 · System context ·
 Step 1 of 7"). Each check of a step
 ticks as the learner does by hand what it asks, matched by role and loosely, never letter for
@@ -3948,7 +3976,7 @@ opened are closed at "Module 12 · The landscape". "Your turn" opens a new, empt
 system" ("Module 17 · Your turn · Step 1 of 6"), where the tour does not start; its checks look
 at the shape of the diagram only: one software system in focus, whatever it is called, passes.
 "Do it for me" draws the rest of a made-up example beside it; the last step has "Finish", which
-closes the lesson. The course's workspace keeps Bike Share. No console errors.
+shows "Course done" (#57); "Close" closes the lesson. The course's workspace keeps Bike Share. No console errors.
 
 ## J121 Move a box into another, or out to the top
 

@@ -22,7 +22,22 @@ export interface Bookmark extends TutorialProgress {
    * in (`loadedIn`).
    */
   loaded?: number
+  /**
+   * The workspace of each part of the course the learner was in, by the module the part begins
+   * with (#57): a jump to a module of another part goes to its workspace, and a part done in a
+   * workspace of its own opens the same one again. The open part's is `workspace`.
+   */
+  parts?: Readonly<Record<string, string>>
+  /** A jump asked in another workspace (#57): the module, and whether its checkpoint is loaded here when the lesson opens. */
+  jump?: { module: number; load: boolean }
+  /** The course was finished: the catalogue offers to review it. */
+  done?: boolean
+  /** "Review" was asked from the catalogue: the outline opens with the lesson, once. */
+  outline?: boolean
 }
+
+/** The workspace of each part of the course, the open one's too, by the module the part begins with (as a bookmark kept before parts were known has it, its own). */
+export const partsOf = (bookmark: Bookmark, part: number): Record<string, string> => ({ ...bookmark.parts, [part]: bookmark.workspace })
 
 /**
  * The module whose checkpoint was loaded last in a course's workspace, as the bookmark kept it: the

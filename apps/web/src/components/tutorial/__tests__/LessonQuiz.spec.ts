@@ -97,4 +97,37 @@ describe('LessonQuiz', () => {
     expect(await answered()).toEqual({ type: 'order', order: ['find', 'unlock', 'pay'] })
     expect(wrapper.get('[aria-label="Feedback"]').text()).not.toContain('Not right')
   })
+
+  it('says whether one answer or several are asked for (#57)', () => {
+    expect(quizOf(choose).wrapper.text()).toContain('Choose one.')
+    const several: Quiz = { ...choose, options: choose.options.map((option) => ({ ...option, right: true })) }
+    expect(quizOf(several).wrapper.text()).toContain('Choose every answer that fits.')
+  })
+
+  it('says a wrong choice of several still misses a right one, without naming it (#57)', async () => {
+    const three: Quiz = {
+      type: 'choose',
+      question: 'Which are software systems?',
+      options: [
+        { id: 'platform', text: 'Ride Platform', right: true, why: 'Bike Share runs it.' },
+        { id: 'payments', text: 'Payment Provider', right: true, why: 'Another company runs it.' },
+        { id: 'rider', text: 'Rider', right: false, why: 'A person.' },
+      ],
+    }
+    const { wrapper, answered, button } = quizOf(three)
+    await wrapper.findAll('input[type=checkbox]')[0]!.setValue(true)
+    await button('Check answer')!.trigger('click')
+    await answered()
+    const feedback = wrapper.get('[aria-label="Feedback"]').text()
+    expect(feedback).toContain('1 right answer is not chosen yet.')
+    expect(feedback).not.toContain('Payment Provider')
+  })
+
+  it('counts the boxes found on the canvas in a pick of several (#57)', async () => {
+    const pick: Quiz = { type: 'pick', question: 'Pick the outside systems.', right: () => ['a', 'b'], why: () => 'Outside.' }
+    const wrapper = mount(LessonQuiz, { props: { quiz: pick, result: { right: false, said: [{ id: 'a', right: true, why: 'Outside.' }], missed: 1 } }, attachTo: document.body })
+    expect(wrapper.text()).toContain('1 of 2 found')
+    await wrapper.setProps({ result: { right: true, said: [{ id: 'a', right: true, why: 'Outside.' }, { id: 'b', right: true, why: 'Outside.' }], missed: 0 } })
+    expect(wrapper.text()).toContain('2 of 2 found')
+  })
 })

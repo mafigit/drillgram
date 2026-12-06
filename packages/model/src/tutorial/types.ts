@@ -142,6 +142,8 @@ export type QuizAnswer =
 export interface QuizResult {
   right: boolean
   said: { id: string; right: boolean; why: string }[]
+  /** How many right parts the answer does not give yet (a choice's right options, a pick's right boxes): never which. */
+  missed?: number
 }
 
 /** A part of a course; it ends at a checkpoint, the start of the next. */

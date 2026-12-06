@@ -1,5 +1,5 @@
 import { gradeQuiz } from '@drillgram/model'
-import type { CheckStatus, Quiz, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { CheckStatus, Quiz, QuizAnswer, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { Lesson } from '../composables/useLesson'
 import { bookmarkOf } from '../tutorials/bookmark'
 import { COURSES, courseNamed } from '../tutorials/catalogue'
@@ -39,6 +39,25 @@ export function quizForAgent(quiz: Quiz): Record<string, unknown> {
     }
     case 'pick':
       return { type: quiz.type, question: quiz.question }
+  }
+}
+
+
+/**
+ * A quiz as an agent coaching the learner reads it (#57): what the learner sees, whether a choice
+ * takes one answer or several (the lesson's radio buttons or check boxes), whether it was answered
+ * and right, and what helps coach without giving the answer: the cards of a sort in a wrong group
+ * (never the group they belong in), how many right boxes of a pick are found.
+ */
+export function quizStatus(quiz: Quiz, answer: QuizAnswer | undefined, ws: Workspace): Record<string, unknown> {
+  const graded = answer === undefined ? undefined : gradeQuiz(quiz, answer, ws)
+  return {
+    ...quizForAgent(quiz),
+    ...(quiz.type === 'choose' && { answers: quiz.options.filter((option) => option.right).length > 1 ? 'several' : 'one' }),
+    answered: graded !== undefined,
+    ...(graded && { right: graded.right }),
+    ...(graded && !graded.right && quiz.type === 'sort' && { misplaced: graded.said.filter((part) => !part.right).map((part) => part.id) }),
+    ...(graded && quiz.type === 'pick' && { found: graded.said.filter((part) => part.right).length, of: graded.said.filter((part) => part.right).length + (graded.missed ?? 0) }),
   }
 }
 
@@ -82,7 +101,7 @@ function status(tab: TutorialTab): Record<string, unknown> {
     },
     ...(lesson.checks.value.length > 0 && { checks: checksForAgent(lesson.checks.value) }),
     ...(step.kind === 'quiz' && {
-      quiz: { ...quizForAgent(step.quiz), answered: answer !== undefined, ...(answer !== undefined && { right: gradeQuiz(step.quiz, answer, tab.ws()).right }) },
+      quiz: quizStatus(step.quiz, answer, tab.ws()),
     }),
     ...(lesson.lastOfModule.value && module.remember !== undefined && { remember: module.remember }),
     steps_done: steps.filter(lesson.done).length,
@@ -144,6 +163,13 @@ export async function runTutorialTool(tool: TutorialTool, tab: TutorialTab): Pro
       const tutorial = await lessonHere(tab)
       const last = tutorial.modules.length - 1
       if (tool.args.module > last) throw new Error(`"${tutorial.name}" has no module ${tool.args.module}: its modules are 0 to ${last}.`)
+      // The diagram of a part of the learner's own is theirs: a jump replaces it only when they said yes (#57).
+      const own = tutorial.modules[lesson.part.value]?.fresh
+      if (own && tab.ws().model.objects.length > 0 && !tool.args.overwrite) {
+        throw new Error(`This workspace holds the user's own diagram, drawn for "${tutorial.modules[lesson.part.value]!.title}": loading module ${tool.args.module} here `
+          + 'replaces it (one undo brings it back). Ask the user first, and call again with overwrite: true only when they agree; or the user '
+          + 'jumps from the outline of the lesson, which opens the course\'s own workspace for it where there is one.')
+      }
       if (!(await lesson.jump(tool.args.module, tab.commit))) throw new Error(`Module ${tool.args.module} of "${tutorial.name}" has no checkpoint to load.`)
       return status(tab)
     }

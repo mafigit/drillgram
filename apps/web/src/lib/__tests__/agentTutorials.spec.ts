@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { emptyWorkspace } from '@drillgram/model'
 import type { Quiz } from '@drillgram/model'
 import { fixtureTutorial } from '../../tutorials/fixture/course'
-import { quizForAgent } from '../agentTutorials'
+import { quizForAgent, quizStatus } from '../agentTutorials'
 
 // tutorial_status (Tutorial 3/11) shows an agent a quiz as the learner sees it, never its answer:
 // a paired agent can coach, not cheat.
@@ -49,5 +50,26 @@ describe('a quiz as an agent reads it', () => {
   it('does not say which boxes a pick quiz wants', () => {
     const quiz = of('pick')
     expect(quizForAgent(quiz)).toEqual({ type: 'pick', question: quiz.question })
+  })
+})
+
+describe('a quiz the learner answered, as an agent coaching them reads it (#57)', () => {
+  const ws = emptyWorkspace()
+
+  it('says whether a choice takes one answer or several, never which', () => {
+    expect(quizStatus(of('choose'), undefined, ws)).toMatchObject({ answers: 'one', answered: false })
+    const several = { ...of('choose'), options: of('choose').options.map((option) => ({ ...option, right: true })) }
+    expect(quizStatus(several, undefined, ws)).toMatchObject({ answers: 'several' })
+  })
+
+  it('names the cards of a sort that are in the wrong group, without the group they belong in', () => {
+    const quiz = of('sort')
+    const [first, second] = quiz.cards
+    // Both cards in the first card's group: the second is misplaced.
+    const said = quizStatus(quiz, { type: 'sort', groups: { [first!.id]: first!.group, [second!.id]: first!.group } }, ws)
+    expect(said).toMatchObject({ answered: true, right: false, misplaced: [second!.id] })
+    expect(JSON.stringify(said)).not.toContain(second!.why)
+    expect(JSON.stringify(said)).not.toMatch(/"group"/)
+    expect(quizStatus(quiz, { type: 'sort', groups: { [first!.id]: first!.group, [second!.id]: second!.group } }, ws)).not.toHaveProperty('misplaced')
   })
 })

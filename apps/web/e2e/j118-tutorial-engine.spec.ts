@@ -111,6 +111,36 @@ test('J118 A course opens in a workspace of its own, its checks tick as the lear
   await expect(editor.workspace).toContainText(COURSE)
   await expect(editor.lessonStep).toHaveText('Add the platform')
   await expect(editor.element('Ride Platform')).toBeVisible()
+
+  // A step done stays done (#57): taking away what it asked for does not un-tick it, not after a reload either.
+  const form = page.getByRole('form', { name: 'Edit software system' })
+  const describePlatform = async (words: string) => {
+    await editor.openEditForm('Ride Platform')
+    await form.getByRole('textbox', { name: 'Description' }).fill(words)
+    await form.getByRole('button', { name: 'Save' }).click()
+    await expect(form).toHaveCount(0)
+  }
+  await describePlatform('Lets riders find and rent bikes.')
+  await expect(next).toHaveAttribute('data-variant', 'default')
+  await describePlatform('')
+  await page.reload()
+  // The course opens at the first step not done: the step done is behind it.
+  await expect(editor.lessonStep).toHaveText('What kind of box?')
+  await editor.lessonPress('Back')
+  await expect(editor.lessonStep).toHaveText('Add the platform')
+  await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+
+  // Another device knows nothing of this browser's bookmark: "Learn" resumes the course's workspace, it makes no second one.
+  await page.evaluate(() => window.localStorage.removeItem('drillgram.tutorials'))
+  await editor.openWorkspace(own)
+  await editor.learn()
+  await editor.tutorials.getByRole('button', { name: `Resume ${COURSE}` }).click()
+  await expect(editor.workspace).toContainText(COURSE)
+  await expect(editor.lesson).toBeVisible()
+  await expect(editor.element('Ride Platform')).toBeVisible()
+  await editor.workspace.click()
+  await expect(page.getByRole('menuitemradio', { name: COURSE })).toHaveCount(1)
+  await page.keyboard.press('Escape')
   expect(consoleErrors).toEqual([])
 })
 
@@ -203,6 +233,9 @@ test("J118 A module of the learner's own opens in a new, empty workspace, and th
   await expect(editor.element('Ride Platform')).toBeVisible()
   // This browser has not seen the tour (J63) from here on: it must not start in the new workspace.
   await page.evaluate(() => window.localStorage.removeItem('drillgram.tour'))
+  await editor.lesson.getByRole('button', { name: 'Next', exact: true }).click()
+  await editor.lesson.getByRole('radio', { name: 'It delivers something to its users, and one team owns it' }).check()
+  await editor.lessonPress('Check answer')
 
   // Next at the end of the module before goes on into a workspace made for the module.
   await editor.lessonWhere.click()
@@ -247,17 +280,41 @@ test("J118 A module of the learner's own opens in a new, empty workspace, and th
   await expect(editor.workspace).toContainText('My diagram')
   await expect(editor.lessonWhere).toHaveText('Module 3 · A diagram of your own · Step 1 of 1')
 
-  // A jump back loads that module here; a jump to the module of one's own says first that it opens a new workspace.
+  // What was done in the course's workspace counts here too (#57): the first module is done.
   await editor.lessonWhere.click()
+  const modules = editor.lesson.getByRole('list', { name: 'Modules' }).getByRole('listitem')
+  await expect(modules.filter({ hasText: 'A first box' })).toContainText('Done')
+
+  // A jump back to the course's modules goes to the course's workspace (#57): the diagram of one's own stays as it is.
   await editor.lesson.getByRole('button', { name: 'Jump to A first box' }).click()
+  await expect(editor.lesson).toContainText(`opens the course's workspace "${COURSE}"`)
+  await expect(editor.lesson).toContainText('"My diagram" keeps your diagram')
   await editor.lessonPress('Jump')
+  await expect(editor.workspace).toContainText(COURSE)
   await expect(editor.lessonStep).toHaveText('Add the platform')
   await expect(editor.element('Rider')).toBeVisible()
+  await expect(editor.element('Ride Platform')).toHaveCount(0)
+  // A jump to the module of one's own opens its workspace again, with the diagram drawn there: no second one.
   await editor.lessonWhere.click()
   await editor.lesson.getByRole('button', { name: 'Jump to A diagram of your own' }).click()
-  await expect(editor.lesson).toContainText('opens a new, empty workspace')
+  await expect(editor.lesson).toContainText('opens your workspace "My diagram" again')
   await editor.lessonPress('Jump')
+  await expect(editor.workspace).toContainText('My diagram')
   await expect(editor.lessonWhere).toHaveText('Module 3 · A diagram of your own · Step 1 of 1')
-  await expect(editor.cards).toHaveCount(0)
+  await expect(editor.element('Book Club')).toBeVisible()
+  await editor.workspace.click()
+  await expect(page.getByRole('menuitemradio', { name: 'My diagram' })).toHaveCount(1)
+  await page.keyboard.press('Escape')
+
+  // Finish: the course is done, said so; the catalogue offers to review it.
+  await editor.lessonPress('Finish')
+  await expect(editor.lesson.getByRole('heading', { name: 'Course done' })).toBeVisible()
+  await expect(editor.lesson).toContainText(`You finished "${COURSE}"`)
+  await editor.lessonPress('Close')
+  await expect(editor.lesson).toHaveCount(0)
+  await editor.learn()
+  await expect(editor.tutorials.getByRole('article', { name: COURSE })).toContainText('Course done')
+  await editor.tutorials.getByRole('button', { name: `Review ${COURSE}` }).click()
+  await expect(editor.lesson.getByRole('list', { name: 'Modules' })).toBeVisible()
   expect(consoleErrors).toEqual([])
 })

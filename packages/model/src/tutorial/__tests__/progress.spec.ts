@@ -3,7 +3,7 @@ import { applyEvent } from '../../diagram/events'
 import type { WorkspaceEvent } from '../../diagram/events'
 import { ROOT_VIEW_ID, emptyWorkspace } from '../../diagram/workspace'
 import { actionCheck, hasObject, labelled } from '../checks'
-import { firstUndone, newProgress, resumeAt, stepAt, stepDone } from '../progress'
+import { firstUndone, forgetFrom, keptPart, newProgress, resumeAt, stepAt, stepDone, stepDoneIn } from '../progress'
 import type { TutorialProgress } from '../progress'
 import { ensureObject, solution } from '../solve'
 import type { Tutorial } from '../types'
@@ -212,5 +212,78 @@ describe('resumeAt: where a course opens again', () => {
   it("stays in a module done in a workspace of its own, wherever the learner was in the course's workspace", () => {
     expect(resumeAt(withOwn, at(emptyWorkspace(), { ...newProgress(), step: 'kind' }), 2)).toEqual({ module: 2, index: 0 })
     expect(resumeAt(withOwn, at(emptyWorkspace(), { ...newProgress(), step: 'yours', finished: ['yours'] }), 2)).toEqual({ module: 2, index: 0 })
+  })
+})
+
+describe('a step done stays done (#57)', () => {
+  const step = (id: string) => {
+    const found = stepAt(course, id)!
+    return course.modules[found.module]!.steps[found.index]!
+  }
+
+  it('takes a do or fix step finished as done, though its checks no longer pass: undoing a one-time action does not un-tick it', () => {
+    expect(stepDone(step('platform'), at(emptyWorkspace(), { ...newProgress(), finished: ['platform'] }))).toBe(true)
+    expect(stepDone(step('vague'), at(emptyWorkspace(), { ...newProgress(), finished: ['vague'], seeded: ['vague'] }))).toBe(true)
+  })
+})
+
+describe('progress that does not depend on the workspace open (#57)', () => {
+  /** The course with a third module done in a workspace of its own, which asks for a box of the learner's. */
+  const withOwn: Tutorial = {
+    ...course,
+    modules: [
+      ...course.modules,
+      {
+        id: 'own',
+        title: 'Your own',
+        fresh: { name: 'Mine', start: [] },
+        steps: [
+          {
+            kind: 'do',
+            id: 'own-system',
+            title: 'A system of yours',
+            text: 'Add one.',
+            checks: [hasObject('own', 'Add a software system', { kind: 'softwareSystem' })],
+            solve: () => [],
+          },
+        ],
+      },
+    ],
+  }
+  const own = withOwn.modules[2]!.steps[0]!
+  const platformStep = withOwn.modules[0]!.steps[1]!
+
+  it("counts a step of another part of the course by what was kept, never by the open workspace's diagram", () => {
+    // "Mine" is open (part 2): Ride Platform there says nothing of the course's workspace.
+    const mine = { ...at(apply([platform])), part: 2 }
+    expect(stepDoneIn(withOwn, 0, platformStep, mine)).toBe(false)
+    expect(stepDoneIn(withOwn, 0, platformStep, { ...mine, progress: { ...newProgress(), finished: ['platform'] } })).toBe(true)
+    expect(stepDoneIn(withOwn, 2, own, mine)).toBe(true)
+    // The course's workspace is open (part 0): Bike Share's software system is no system of the learner's own.
+    const course0 = { ...at(apply([platform])), part: 0 }
+    expect(stepDoneIn(withOwn, 2, own, course0)).toBe(false)
+    expect(stepDoneIn(withOwn, 0, platformStep, course0)).toBe(true)
+    // So the first step not done is the same from either workspace.
+    const progress = { ...newProgress(), finished: ['hello', 'platform'] }
+    expect(firstUndone(withOwn, { ...mine, progress })).toEqual(firstUndone(withOwn, { ...course0, ws: emptyWorkspace(), progress }))
+  })
+
+  it('keeps what is done in a part as finished when its workspace is left', () => {
+    const kept = keptPart(withOwn, { ...at(apply([platform]), { ...newProgress(), finished: ['hello'] }), part: 0 }, 0)
+    expect([...kept.finished].sort()).toEqual(['hello', 'platform'])
+    // Only the part left: the system of one's own is another part's.
+    expect(kept.finished).not.toContain('own-system')
+  })
+
+  it('forgets what was done from a module on, to the end of its part: steps finished, faults put in place and quiz answers', () => {
+    const progress: TutorialProgress = {
+      finished: ['hello', 'platform', 'watched', 'own-system'],
+      seeded: ['vague'],
+      answers: { kind: { type: 'choose', chosen: ['system'] } },
+      step: 'watched',
+    }
+    expect(forgetFrom(withOwn, progress, 0)).toEqual({ finished: ['own-system'], seeded: [], answers: {}, step: 'watched' })
+    expect(forgetFrom(withOwn, progress, 1)).toEqual({ ...progress, finished: ['hello', 'platform', 'own-system'], seeded: [] })
+    expect(forgetFrom(withOwn, progress, 2)).toEqual({ ...progress, finished: ['hello', 'platform', 'watched'] })
   })
 })

@@ -138,10 +138,10 @@ describe('module 1, why diagrams confuse', () => {
     expect(test(applyEvent(ws, { type: 'objectRenamed', object: api, name: 'Rental Engine' }))).toBeUndefined()
   })
 
-  it('asks for the kinds first, then the lines, then the names, then the technology', () => {
+  it("mends the sketch in the order the city's question leads: lines, kinds, technology, then names", () => {
     const doing = stepsOf(1).filter((step) => step.kind === 'do' || step.kind === 'fix').map((step) => step.id)
-    expect(doing).toEqual(['why-kinds', 'why-lines', 'why-names', 'why-technology'])
-    const first = findStep('why-kinds')
+    expect(doing).toEqual(['why-lines', 'why-kinds', 'why-technology', 'why-names'])
+    const first = findStep('why-lines')
     expect(first?.kind === 'fix' && first.seed).toBe(sketchSeed)
   })
 

@@ -33,6 +33,8 @@ const props = defineProps<{
   touch: boolean
   /** What a box picked on the canvas is called. */
   nameOf: (object: string) => string
+  /** A panel stands in the canvas's corner (the hints, the history, …). */
+  panelOpen?: boolean
 }>()
 
 const lesson = props.lesson
@@ -51,6 +53,12 @@ const textShown = computed(() => whole.value || step.value?.kind === 'read' || s
 watch(
   () => step.value?.id,
   () => (expanded.value = false),
+)
+// So does a panel opened in the canvas's corner: pulled up, the sheet leaves the canvas too little
+// room, and the floating toolbar lay over the hints (#57).
+watch(
+  () => props.panelOpen,
+  (open) => open && (expanded.value = false),
 )
 
 // The header: the module, cut short when its title is long, and the step's count, always whole (#57).

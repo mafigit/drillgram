@@ -903,7 +903,9 @@ Project started 2026-11-03.
   logic in `composables/useLesson.ts`) is a column beside the canvas, 352px, not over it: the
   canvas gives it room and its key, bar, zoom and "Fit" keep to its edge; it folds to a rail
   ("4/8 · 2/4"). Below 640px (`useNarrow`, a phone) it is a sheet under the canvas, resting at
-  the step's line and checks, pulled up for the whole step; tablets, in either orientation, have
+  the step's line and checks, pulled up for the whole step, resting again when a panel opens in
+  the canvas's corner (`panelOpen`; #57: the floating toolbar lay over the hints; the hints panel
+  has a "Close" of its own, as it covers its count there); tablets, in either orientation, have
   the column. A step: its text (Markdown, the touch text on a touch screen); a block of code in it
   has a button "Copy" in its corner (`lib/copyCode.ts`, `components/CodeCopy.vue`; #57, for the
   Compose file to paste into "Compare with Docker Compose"), a live checklist
@@ -1010,7 +1012,9 @@ Project started 2026-11-03.
   "Select several" (touch screens only) holds the multi-select key down. Zoomed far out the bar
   over a selected card ("Selected card") has "More actions" too, the card's own list
   (`canvas/cardMenu.ts`, `CardMenu.vue`); under a finger the bar's buttons and the menu's entries
-  are 40 px, so Move into… and Change kind… are a finger away (J8, #57). The tour speaks of
+  are 40 px, so Move into… and Change kind… are a finger away (J8, #57); the bar waits while a
+  line's form is open. The journeys' `cardAction` takes a finger's path: the card's own button
+  while it is large enough, else the bar's. The tour speaks of
   taps on touch screens (`touch` of a step), brings the cards a step asks to work on near on a
   phone (`near`), and a reload in the middle of it goes on at the same step (the tab's
   `sessionStorage`). Touch drags of cards need `@xyflow/vue` 2.0.3 or later: 2.0.2 bound a new

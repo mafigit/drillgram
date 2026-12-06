@@ -582,6 +582,11 @@ each entry 40 px high at least, and each opens its dialog ("Move "Web Shop" into
 kind of "Web Shop""). A learner on a tablet found the card's own button a few px wide far out
 (#57).
 
+A fourth test: "Connect to…" in the bar over a selected card, zoomed far out, draws a line to the
+card picked; while the line's form is open the bar waits, so it lies over no part of the form (it
+covered the form's styles, #57). A finger reaches a card's actions in the journeys as it would
+(`cardAction`): the card's own "More actions" while it is large enough, else the bar's.
+
 ## J9 Pan and zoom
 
 Test: `apps/web/e2e/j9-pan-and-zoom.spec.ts`
@@ -3961,7 +3966,9 @@ its handle ("Show the whole step") pulls it up for the whole step, its text, hin
 A tapped card is held (pressed) until a group is tapped; then it stands in that group. The answer
 is right, with why. A new step lets the sheet rest again (#57), and a quiz shows its question and
 options at rest: nothing to pull up to answer it. A hint without words of its own for touch taps
-too ("double-tap its label").
+too ("double-tap its label"). On a phone, the canvas's hints opened while the sheet is pulled up
+let it rest, and the floating toolbar lies over none of them (#57); the panel's own "Close" shuts
+it, since there it lies over the count that opened it.
 
 ## J120 C4 course
 

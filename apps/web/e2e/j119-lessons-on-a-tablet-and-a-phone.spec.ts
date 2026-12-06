@@ -51,6 +51,18 @@ test('J119 A lesson speaks of taps; on a phone it is a sheet under the canvas, a
   if (narrow) await handle.tap()
   await editor.lesson.getByRole('button', { name: 'Hint' }).tap()
   await expect(editor.lesson.getByRole('list', { name: 'Hints for this step' })).toContainText('double-tap its label')
+  if (narrow) {
+    // The canvas's hints opened while the sheet is pulled up: the sheet rests, and the floating
+    // toolbar lies over none of them (#57).
+    await editor.hintCount.tap()
+    await expect(editor.hintsPanel).toBeVisible()
+    await expect(handle).toHaveAttribute('aria-expanded', 'false')
+    expect(await editor.apart(editor.hintsPanel, page.getByRole('toolbar', { name: 'Diagram tools' }))).toBe(true)
+    // Closed by its own button: it lies over the count that opened it, and a finger has no Escape.
+    await editor.hintsPanel.getByRole('button', { name: 'Close' }).tap()
+    await expect(editor.hintsPanel).toHaveCount(0)
+    await handle.tap()
+  }
   await editor.lesson.getByRole('button', { name: 'Do it for me' }).tap()
   await expect(next).toHaveAttribute('data-variant', 'default')
   await next.tap()

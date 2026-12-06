@@ -480,9 +480,24 @@ export class DiagramEditor {
    * comparing it with Docker Compose, its System Context view. The card is selected first.
    */
   async cardAction(name: string, action: string): Promise<void> {
-    await this.element(name).click()
-    await this.element(name).getByRole('button', { name: 'More actions' }).click()
-    await this.page.getByRole('menuitem', { name: action, exact: true }).click()
+    const finger = await this.page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+    if (!finger) {
+      await this.element(name).click()
+      await this.element(name).getByRole('button', { name: 'More actions' }).click()
+      await this.page.getByRole('menuitem', { name: action, exact: true }).click()
+      return
+    }
+    // A finger takes the path it can reach (#57): the card's own button while it is large enough;
+    // zoomed far out, where it is a few px and a neighbour's handle may lie over it, the bar over
+    // the selected card, which has the same list.
+    await this.element(name).tap()
+    const own = this.element(name).getByRole('button', { name: 'More actions' })
+    // Measured once it shows: 24 px at zoom 1, and the bar comes below zoom 0.9 (21.6 px).
+    await expect(own).toBeVisible()
+    const small = ((await own.boundingBox())?.width ?? 0) < 21.5
+    const more = small ? this.page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name: 'More actions' }) : own
+    await more.tap()
+    await this.page.getByRole('menuitem', { name: action, exact: true }).tap()
   }
 
   /** Select a card and open its "Where used" (J88): its views, connections, flows and deployment. */

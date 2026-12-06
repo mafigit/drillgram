@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { EyeOffIcon, LightbulbIcon, PencilIcon, TriangleAlertIcon } from '@lucide/vue'
+import { EyeOffIcon, LightbulbIcon, PencilIcon, TriangleAlertIcon, XIcon } from '@lucide/vue'
 import type { Hint } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 
@@ -14,14 +14,18 @@ defineProps<{
   /** Looked at, not changed (J66): nothing to ignore or switch. */
   locked: boolean
 }>()
-const emit = defineEmits<{ go: [hint: Hint]; edit: [hint: Hint]; ignore: [hint: Hint]; switch: [ruleSet: string, on: boolean] }>()
+const emit = defineEmits<{ go: [hint: Hint]; edit: [hint: Hint]; ignore: [hint: Hint]; switch: [ruleSet: string, on: boolean]; close: [] }>()
 </script>
 
 <template>
   <aside aria-label="Hints" class="bg-popover/90 flex w-80 flex-col gap-2 rounded-2xl border p-3 text-sm shadow-lg backdrop-blur">
     <h3 class="flex items-baseline justify-between font-semibold">
       Hints
-      <span class="text-muted-foreground text-xs font-normal">{{ hints.length === 1 ? '1 hint' : `${hints.length} hints` }}</span>
+      <span class="text-muted-foreground ml-auto text-xs font-normal">{{ hints.length === 1 ? '1 hint' : `${hints.length} hints` }}</span>
+      <!-- Its own way out: on a phone the panel lies over the count that opened it, and a finger has no Escape (#57). -->
+      <Button variant="ghost" size="icon-xs" class="text-muted-foreground ml-2 self-center" aria-label="Close" title="Close" @click="emit('close')">
+        <XIcon aria-hidden="true" />
+      </Button>
     </h3>
     <!-- The workspace's settings: each rule set it uses, on or off. -->
     <div class="flex flex-wrap gap-x-4 gap-y-1">

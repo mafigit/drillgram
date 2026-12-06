@@ -2907,7 +2907,7 @@ On a view added inside a box a part can be left off too, such as a cross-cutting
 "Leave off this view" in its "More actions"; Delete still deletes or takes off a part). On the
 first view inside a box a part keeps its delete (J51, J88): its "More actions" offers no "Leave
 off this view". The view remembers what it leaves off (`View.leftOff`): it never brings it back,
-draws none of its connections there (not to the frame either, so no "Not yet to a part"), and
+draws none of its connections there (not to the frame either, so no "Relationship of the box, not yet of a part"), and
 gives no hint about it (J87). The box itself stays in the model and on its other views (a part
 left off "Runtime" stays on "Structure" with its lines). A note on the canvas, beside the key,
 says "Left off this view: Logging, Auditing" (our words, not the book's); a name pressed there

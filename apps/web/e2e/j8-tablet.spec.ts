@@ -48,7 +48,7 @@ test('J8 A tap selects a card and offers what can be done with it; a double tap 
 
 test('J8 Zoomed far out, the bar over a card holds its More actions: Move into… and Change kind… are a finger away', async ({ page, editor, consoleErrors }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).tap()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
   await expect(editor.element('Web Shop')).toBeVisible()
   await editor.element('Web Shop').tap()
   const bar = page.getByRole('toolbar', { name: 'Selected card' })
@@ -80,7 +80,7 @@ test('J8 Zoomed far out, the bar over a card holds its More actions: Move into�
 
 test('J8 While a new line\'s form is open, the bar over the card it starts from waits: it covered the form', async ({ page, editor, consoleErrors }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).tap()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
   await editor.element('Web Shop').tap()
   const bar = page.getByRole('toolbar', { name: 'Selected card' })
   await bar.getByRole('button', { name: 'Connect to…' }).tap()
@@ -94,6 +94,7 @@ test('J8 While a new line\'s form is open, the bar over the card it starts from 
   await label.press('Enter')
   await expect(editor.relationship('Reports sales to')).toHaveCount(1)
   expect(consoleErrors).toEqual([])
+})
 
 test.describe('J8 The key on a tablet', () => {
   test.use({ keyOpened: false })

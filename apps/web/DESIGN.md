@@ -176,7 +176,7 @@ diagram holds. Values above are the Light theme; every theme redefines the same 
   chrome. A card or a line with the keyboard's focus is ringed in Chart Ink instead, 2px of the
   screen at any zoom: half-strength grey had 1.5:1 on the canvas, WCAG 1.4.11 wants 3:1.
 - **Survey Red**: destructive actions, error cards, and the line of a relationship that is not
-  yet a part ("Not yet to a part").
+  yet a part ("Relationship of the box, not yet of a part").
 
 ### Tertiary: the kind key
 - **Kind Person** (sky blue), **Kind Software System** (indigo-violet), **Kind Container**

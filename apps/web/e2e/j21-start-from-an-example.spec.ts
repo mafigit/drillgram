@@ -60,8 +60,8 @@ test('J21 The example fills the landscape and can be drilled into', async ({ pag
 test('J21 An empty workspace offers one main action: the first box', async ({ page, editor, consoleErrors, hasTouch }) => {
   await editor.open()
   const empty = page.getByRole('group', { name: 'Start' })
-  // One main action, then the example, then the tour; the catalogue is in File, Import.
-  await expect(empty.getByRole('button')).toHaveText(['Add your first box', 'Open the bookshop example', 'Take the tour'])
+  // One main action, then the example, then the tour and the tutorials; the catalogue is in File, Import.
+  await expect(empty.getByRole('button')).toHaveText(['Add your first box', 'Open the bookshop example', 'Take the tour', 'Learn'])
   await expect(page.getByRole('button', { name: 'Browse examples' })).toHaveCount(0)
   // The main action looks it: filled with ink, the others not.
   const fill = (name: string) => empty.getByRole('button', { name }).evaluate((button) => getComputedStyle(button).backgroundColor)

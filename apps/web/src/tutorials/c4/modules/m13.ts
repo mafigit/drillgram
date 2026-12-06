@@ -174,7 +174,7 @@ const MEANINGS: Readonly<Record<string, string>> = {
  */
 const EDITOR_ENTRIES: readonly TutorialKeyEntry[] = [
   { id: 'lifted', words: 'Relationship of their parts, one level down' },
-  { id: 'to-frame', words: 'Not yet to a part' },
+  { id: 'to-frame', words: 'Relationship of the box, not yet of a part' },
 ]
 
 const meaningOf = (entry: TutorialKeyEntry) => MEANINGS[entry.id] ?? `${entry.words}, as Bike Share uses it`

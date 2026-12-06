@@ -118,7 +118,7 @@ every frame. Module 12 follows one reading from the lock: its topic `bike-teleme
 inside Ride Platform, where the seed's telemetry parts stand, gets its owner there, and moves
 into Bike Telemetry with them, the topic first, so it takes the place `bikeShare.ts` gives it.
 Module 13's check of the key asks no meaning of the entries the editor adds for marks of its own
-("Not yet to a part").
+("Relationship of the box, not yet of a part").
 
 ## Originality
 

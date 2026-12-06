@@ -477,17 +477,31 @@
     container-type: inline-size;
   }
 
-  /* Its longest word (`--word` letters, ObjectNode.vue) fits the line: smaller where it must, down
-     to 12 px of the screen; longer still, it goes on in the next line. */
+  /* Its longest word (`--word` letters, ObjectNode.vue) fits the line: smaller where it must, so
+     that a line ends between words only, never in one ("Mon" / "ey" on a narrow class card, #62).
+     A name written as one word ("PerMinuteTariff") ends a line where one of its words begins. */
   .card-name {
     display: -webkit-box;
-    font-size: max(
-      min(var(--far-name, 22px), calc(12px / var(--zoom, 1))),
-      min(var(--far-name, 22px), calc(100cqi / (var(--word, 1) * 0.64)))
-    );
+    font-size: min(var(--far-name, 22px), calc(100cqi / (var(--word, 1) * 0.64)));
     -webkit-line-clamp: 3;
-    overflow-wrap: anywhere;
-    hyphens: auto;
+    overflow-wrap: normal;
+    hyphens: manual;
+  }
+
+  /* A piece of code: its badge and its language's logo would take the name's room on a card a few
+     pixels wide; the chip on its corner says its kind. */
+  &.is-code .card-name-row {
+    gap: 0;
+    padding-inline: 0;
+
+    > .code-badge,
+    > .card-icons {
+      display: none;
+    }
+  }
+
+  &.is-uml .card-name {
+    padding-inline: 0;
   }
 
   &.has-kind {

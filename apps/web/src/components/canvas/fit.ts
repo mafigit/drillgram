@@ -52,6 +52,8 @@ type FitRoom = {
   corner?: Corner
   /** The key, bottom left: its width from the left edge, its height from the bottom one. */
   key?: Corner
+  /** The controls bottom right (the model's views, the zoom): their width from the right edge, their height from the bottom one. */
+  controls?: Corner
   minZoom?: number
   maxZoom?: number
 }
@@ -104,21 +106,61 @@ function padded(cards: readonly Box[], canvas: Corner, room: FitRoom): FitPaddin
     return corner.height <= corner.width ? { ...around, top: corner.height } : { ...around, right: corner.width + around.right - AIR }
   }
   const fitted = clearOfCorner(padding)
-  // The key in its corner. Where it folds into the row above the toolbar (a phone's window) the
-  // caller gives none: that row is in the toolbar's room already. A canvas narrow beside a lesson
-  // (a tablet) still has the key in its corner.
-  const key = room.key
-  if (!key) return fitted
-  const underKey = (around: FitPadding) => {
+  // The key in its corner, and the controls in the other. Where they stand in the row above the
+  // toolbar (a phone's window) the caller gives none: that row is in the toolbar's room already. A
+  // canvas narrow beside a lesson (a tablet) still has the key in its corner.
+  const { key, controls } = room
+  const under = (around: FitPadding, corner: Corner | undefined, side: 'left' | 'right') => {
+    if (!corner) return false
     const view = viewWith(around)
-    return cards.some((card) => onScreen(card, view).left < key.width && onScreen(card, view).bottom > canvas.height - key.height)
+    return cards.some((card) => {
+      const box = onScreen(card, view)
+      return (side === 'left' ? box.left < corner.width : box.right > canvas.width - corner.width) && box.bottom > canvas.height - corner.height
+    })
   }
-  if (!underKey(fitted)) return fitted
-  // Beside the key or above it: whichever shows the diagram larger. Compared as the zoom each would
-  // need, not held to the smallest: on a canvas as narrow as a tablet's beside a lesson both can
-  // need less, and beside would then run the diagram off the canvas where above shows it.
-  const beside = clearOfCorner({ ...padding, left: Math.max(padding.left, key.width + AIR) })
-  const above = clearOfCorner({ ...padding, bottom: Math.max(padding.bottom, key.height + AIR) })
+  const clear = (around: FitPadding) => !under(around, key, 'left') && !under(around, controls, 'right')
+  // Compared as the zoom each would need, not held to the smallest: on a canvas as narrow as a
+  // tablet's beside a lesson both can need less, and beside would then run the diagram off the
+  // canvas where above shows it.
   const needs = (around: FitPadding) => getViewportForBounds(bounds, canvas.width, canvas.height, 0, room.maxZoom ?? 1, around).zoom
-  return needs(beside) >= needs(above) ? beside : above
+  let chosen = fitted
+  if (!clear(fitted)) {
+    // Beside each or above it: whichever, of the ways clear of both, shows the diagram larger (the
+    // landscape's Tax Adviser lay under "Model views", #62).
+    const ways = (corner: Corner | undefined, side: 'left' | 'right') =>
+      corner ? [undefined, { [side]: corner.width + AIR }, { bottom: corner.height + AIR }] : [undefined]
+    const tried: FitPadding[] = []
+    for (const forKey of ways(key, 'left')) {
+      for (const forControls of ways(controls, 'right')) {
+        const around = { ...padding }
+        for (const [edge, value] of Object.entries({ ...forKey }).concat(Object.entries({ ...forControls })) as [keyof FitPadding, number][]) {
+          around[edge] = Math.max(around[edge], value)
+        }
+        tried.push(clearOfCorner(around))
+      }
+    }
+    const fine = tried.filter(clear)
+    chosen = (fine.length > 0 ? fine : tried).reduce((best, way) => (needs(way) > needs(best) ? way : best))
+  }
+  return lifted(chosen)
+
+  // A diagram the fit shows smaller than full size, wider than the room is high, has room to
+  // spare above and under it: it stands in the middle of the room left free by what stands under
+  // it (the key, the controls), not low on the canvas with the room above it empty, nor pressed
+  // down onto the key it keeps above (#62). Only as far as costs it no zoom. Vue Flow puts a diagram in the middle of the whole canvas and moves it
+  // only as far as the padding asks: the padding under it is the room wanted there.
+  function lifted(around: FitPadding): FitPadding {
+    const view = viewWith(around)
+    if (view.zoom >= (room.maxZoom ?? 1) - 1e-6) return around
+    const [left, right] = [bounds.x * view.zoom + view.x, (bounds.x + bounds.width) * view.zoom + view.x]
+    const below = [key && left < key.width ? key.height : 0, controls && right > canvas.width - controls.width ? controls.height : 0]
+    if (Math.max(...below) === 0) return around
+    const free = canvas.height - Math.max(around.bottom, Math.max(...below) + AIR)
+    const high = bounds.height * view.zoom
+    const bottom = canvas.height - Math.max((around.top + free) / 2 + high / 2, around.top + high)
+    if (bottom <= around.bottom + 0.5) return around
+    const up = { ...around, bottom }
+    // Not up under what stands top right.
+    return clearOfCorner(up) === up ? up : around
+  }
 }

@@ -192,6 +192,12 @@ test('J9 Far out, a view with room for its line labels draws them, at 10 px of t
   // It lies on neither card.
   const [shop, warehouse, box] = [await editor.element('Online Shop').boundingBox(), await editor.element('Warehouse').boundingBox(), await label.boundingBox()]
   for (const card of [shop!, warehouse!]) expect(box!.x + box!.width <= card.x || card.x + card.width <= box!.x || box!.y + box!.height <= card.y || card.y + card.height <= box!.y).toBe(true)
+  // A card at one end selected, it is not grown again: it reads already, and grown it would lie
+  // on what it was placed clear of.
+  await editor.element('Online Shop').click()
+  await expect(page.getByRole('toolbar', { name: 'Selected card' })).toBeVisible()
+  await expect(label).toBeVisible()
+  expect((await label.boundingBox())!.height).toBeLessThanOrEqual(box!.height + 0.5)
 })
 
 for (const screen of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }]) {

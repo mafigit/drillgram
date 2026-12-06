@@ -306,15 +306,21 @@ describe('module 5, the learner\'s findings', () => {
     expect(findStep('containers-polling')?.text).toMatch(/protocol/i)
   })
 
-  it('sorts inside from outside on a pair of its own: lock-events, after the step that adds it, against Push & SMS', () => {
+  it('sorts inside from outside on a pair of its own, by who is paged and whose release ships the fix, never by where it runs', () => {
     const ids = stepsOf(5).map((step) => step.id)
-    expect(ids.indexOf('containers-yours')).toBeGreaterThan(ids.indexOf('containers-polling'))
+    expect(ids.indexOf('containers-yours')).toBeGreaterThan(ids.indexOf('containers-neighbours'))
     const quiz = findStep('containers-yours')
     expect(quiz?.kind).toBe('quiz')
     const all = [quiz?.text ?? '', ...(quiz?.kind === 'quiz' && quiz.quiz.type === 'choose' ? [quiz.quiz.question, ...quiz.quiz.options.flatMap((o) => [o.text, o.why])] : [])].join(' ')
-    expect(all).toMatch(/lock-events/)
-    expect(all).toMatch(/Push & SMS/)
-    expect(all).not.toMatch(/Trip Archive|Payment Provider/)
+    expect(all).toMatch(/Ops Console/)
+    expect(all).toMatch(/Map Service/)
+    expect(all).toMatch(/fork/i)
+    expect(all).toMatch(/paged/i)
+    expect(all).not.toMatch(/lock-events|Push & SMS|Trip Archive|Payment Provider/)
+    expect(all).not.toMatch(/machine|host|broker|cloud/i)
+    const remember = moduleOf(5).remember ?? ''
+    expect(remember).not.toMatch(/who can change it/i)
+    expect(remember).toMatch(/paged/i)
   })
 })
 

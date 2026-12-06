@@ -172,6 +172,26 @@ describe('the frame of a group', () => {
     for (const [i, a] of cards.entries()) for (const b of cards.slice(i + 1)) expect(apart({ ...view.positions[a]!, ...CARD }, { ...view.positions[b]!, ...CARD }), `${a} and ${b}`).toBe(true)
   })
 
+  it("made around a card far from the others, over another frame's cards: that card goes beside the others, the other frame stays (M11)", () => {
+    // Bike Share's frame around Shop and Mail; Adviser above it, then in Vendors with Stores far under it.
+    let ws = played(
+      [
+        { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Adviser', at: { x: 340, y: 40 } },
+        { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Stores', at: { x: 40, y: 900 } },
+        { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Bank', at: { x: 340, y: 900 } },
+      ],
+      row(),
+    )
+    ws = applyEvent(ws, { type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: ['Shop', 'Stock', 'Mail'], name: 'Bike Share' })
+    const before = ws.views.find((v) => v.id === ROOT_VIEW_ID)!.positions
+    ws = applyEvent(ws, { type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: ['Stores', 'Bank', 'Adviser'], name: 'Vendors' })
+    expect(strangers(ws, ROOT_VIEW_ID)).toEqual([])
+    const view = ws.views.find((v) => v.id === ROOT_VIEW_ID)!
+    for (const id of ['Shop', 'Stock', 'Mail', 'Stores', 'Bank']) expect(view.positions[id], id).toEqual(before[id])
+    const [bikeShare, vendors] = [...frameBoxes(view).values()]
+    expect(apart(bikeShare!, vendors!)).toBe(true)
+  })
+
   it('leaves a card where it is when it joins the frame; taken out of it, the card goes out of it', () => {
     let ws = applyEvent(row(), { type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: ['Shop', 'Stock', 'Mail'], name: 'Bike Share' })
     expect(ws.views.find((v) => v.id === ROOT_VIEW_ID)!.positions.Stock).toEqual({ x: 340, y: 300 })

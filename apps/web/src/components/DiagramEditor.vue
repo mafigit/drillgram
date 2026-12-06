@@ -6058,6 +6058,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <TutorialCatalogue v-if="!guest && !readOnly" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />
       <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" :learn="guest ? undefined : () => (learning = true)" :select="tourSelect" />
 
+      <!-- The bar over the selected card zoomed far out (J98). Its buttons say their names on a wide
+           and high screen; below 1024 px wide or 700 px high, their signs alone: a dense diagram on
+           a low screen left it no room clear of the cards around. -->
       <div
         v-if="soleCard && !labelling"
         ref="selectionBar"
@@ -6069,20 +6072,20 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       >
         <p v-if="soleCard.about" class="text-muted-foreground order-last w-0 min-w-full truncate px-2 pb-0.5 text-xs" :title="soleCard.about">{{ soleCard.about }}</p>
         <Button v-if="soleCard.opens" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Open" title="Open it: the diagram inside (Enter)" @click="open(soleCard.id)">
-          <ZoomInIcon aria-hidden="true" /><span class="max-lg:sr-only">Open</span>
+          <ZoomInIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Open</span>
         </Button>
         <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Edit" title="Edit its name, description and more" @click="editSoleCard">
-          <PencilIcon aria-hidden="true" /><span class="max-lg:sr-only">Edit</span>
+          <PencilIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Edit</span>
         </Button>
         <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Icons" title="Give it icons" @click="iconsOfSoleCard">
-          <ImagePlusIcon aria-hidden="true" /><span class="max-lg:sr-only">Icons</span>
+          <ImagePlusIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Icons</span>
         </Button>
         <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
-          <SplineIcon aria-hidden="true" /><span class="max-lg:sr-only">Connect to…</span>
+          <SplineIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Connect to…</span>
         </Button>
         <CardMenu :items="soleCardMenu">
           <Button ref="soleCardMore" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="More actions" title="More actions: tags, leave it off, move it into another box, change its kind and more">
-            <EllipsisIcon aria-hidden="true" /><span class="max-lg:sr-only">More</span>
+            <EllipsisIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">More</span>
           </Button>
         </CardMenu>
       </div>

@@ -6,7 +6,7 @@ import { actionCheck, hasObject, labelled } from '../checks'
 import { firstUndone, forgetFrom, keptPart, newProgress, resumeAt, stepAt, stepDone, stepDoneIn } from '../progress'
 import type { TutorialProgress } from '../progress'
 import { ensureObject, solution } from '../solve'
-import type { Tutorial } from '../types'
+import type { Step, Tutorial } from '../types'
 
 const apply = (events: WorkspaceEvent[], ws = emptyWorkspace()) => events.reduce(applyEvent, ws)
 const nav = { view: ROOT_VIEW_ID }
@@ -273,6 +273,25 @@ describe('progress that does not depend on the workspace open (#57)', () => {
     expect([...kept.finished].sort()).toEqual(['hello', 'platform'])
     // Only the part left: the system of one's own is another part's.
     expect(kept.finished).not.toContain('own-system')
+  })
+
+  it('counts a box picked right in its part as done from the workspace of another part, where that box is not (#64)', () => {
+    const pickStep: Step = {
+      kind: 'quiz',
+      id: 'pick-platform',
+      title: 'Pick it',
+      text: 'Pick the platform.',
+      quiz: { type: 'pick', question: 'Pick the software system.', right: (ws) => ws.model.objects.filter((o) => o.kind === 'softwareSystem').map((o) => o.id), why: () => 'It is one, or not.' },
+    }
+    const withPick: Tutorial = { ...withOwn, modules: [{ ...withOwn.modules[0]!, steps: [...withOwn.modules[0]!.steps, pickStep] }, ...withOwn.modules.slice(1)] }
+    const course0 = apply([platform])
+    const progress = { ...newProgress(), answers: { 'pick-platform': { type: 'pick' as const, picked: [course0.model.objects[0]!.id] } } }
+    expect(stepDoneIn(withPick, 0, pickStep, { ...at(course0, progress), part: 0 })).toBe(true)
+    // The course's workspace is left: the pick is kept as done, and "Mine" counts it so.
+    const kept = keptPart(withPick, { ...at(course0, progress), part: 0 }, 0)
+    expect(kept.finished).toContain('pick-platform')
+    const mine = apply([{ ...platform, name: 'Book Club' }])
+    expect(stepDoneIn(withPick, 0, pickStep, { ...at(mine, kept), part: 2 })).toBe(true)
   })
 
   it('forgets what was done from a module on, to the end of its part: steps finished, faults put in place and quiz answers', () => {

@@ -113,7 +113,9 @@ Project started 2026-11-03.
   moved in) moves each card it came over out, to the row above or under it, into no other frame
   (`keptClearOfFrames`, run by `applyEvent` after every change but those that load saved views,
   2026-12-05, #57); so does a frame of a group that is made, joined or left (J52, J79). A card
-  that stood in a frame before the change stays, and so does one the change moved itself.
+  that stood in a frame before the change stays, and so does one the change moved itself. A card
+  of another frame is not moved, as it would take its frame along: a card of the new frame that
+  stands apart from the others goes beside them first (`gathered`).
 - Flows (J13, 2026-11-30): C4's dynamic diagram as a view of its own (`View.flow`), added with
   "New flow" beside the tabs of the Overview or of any box; its tab has a sign of its own. Each
   step goes along a connection of the model (`FlowStep`: connection, text, technology, reverse

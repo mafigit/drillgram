@@ -69,6 +69,7 @@ written.
 - A module's `.ts` takes each step's text from its `.md` (`import markdown from './m10.md?raw'` and `stepTexts` of `c4/lesson.ts`), so the prose is in one place. Hints, quizzes and what to remember stay in the `.ts`.
 - A check of the key reads the key of the open view; the integrity test hands it the one the workspace says (`tutorialKey`, `keyOf`). A check of a setting of the browser reads `nav`: the colour-vision preview is `nav.preview` (module 13), which "Do it for me" can set; the lesson turns a preview it set off
 again when it goes to another step, so the rest of the course is not grey.
+- A step works in a panel beside the canvas (the hints, the decisions, the tags) when its `nav` names it. The lesson closes that panel when it goes to a step whose `nav` does not name it too, so it covers nothing of the steps after it (#62). A step whose text reads a panel the step before opened says so in its own `nav` (module 0's `course-describe`, the hints).
 - The key's meanings belong to the workspace, not to a view: the view of a second company in the course's workspace (Scooter Share, in "Review like a reader") shows Bike Share's meanings in its key. A step there asks for no meaning in the key; a colour nothing explains is drawn plain.
 - "Leave off this view" in a card's More actions leaves that one card off. A step that leaves several off ("Working at scale") asks for them one at a time, and its check names a neighbour that only a part left off reached, which then reaches just the frame (`hangingOn` in `parts.ts`).
 

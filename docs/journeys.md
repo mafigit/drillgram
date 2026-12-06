@@ -2442,7 +2442,8 @@ execution environment) is in the "C4" tab beside the Infrastructure Node. Its ca
 "Deployment node: Hetzner" and has an "Open" button like any box; the key lists "Deployment
 Node" on a diagram that has one. Its card shows what runs inside it, a small box each, as C4
 draws a node nested: "Data centre" holds "web-01" and "db-01", "web-01" "API" and "Mail", "db-01"
-"Database" (the first four, then how many more; also zoomed far out). Opened, it is the frame
+"Database" (the first four, then how many more; also zoomed far out). The SVG and PNG export draw
+the list so too (#63; `export/__tests__/svg.spec.ts`). Opened, it is the frame
 around what stands in it, one level deeper each time: inside "Data centre" the cards "web-01" and "db-01"; inside "web-01" the
 container "API" itself, in the frame: deployed there, not copied. Around the frame stands what
 is connected to what stands in it, as any box's diagram has it, each as where it runs: inside
@@ -3901,10 +3902,18 @@ Played on the fixture course "Try the tutorials" (`apps/web/src/tutorials/fixtur
 10. Press the lesson's header; jump to "A first box", then Undo.
 11. A third test: start the course, press "Do it for me". Press "Next" and answer the question right.
     Jump to "Who uses it" and reload;
-    press "Back", then "Next". Press "Next" ("Continue anyway") to its last step, then "Next". Press "Do it for me" and reload. Open the
+    press "Back", then "Next". Press "Next" ("Continue anyway") to its last step, then "Next".
+    Press "Back", then "Go back", then "Next". Press "Do it for me" and reload. Open the
     course's workspace, press "Learn" and "Resume Try the tutorials". Open the outline; jump to "A
     first box", then to "A diagram of your own". Press "Finish", then "Close"; press "Learn" and
     "Review Try the tutorials".
+12. A fourth test (#65): start the course, press "Do it for me" and "Next", answer the question
+    right. Tag "Rider" (group "Audience", tag "Public"), look through the perspective "Audience",
+    press "Zoom in" until the diagram is no longer whole; press "Next".
+13. A fifth test (#64): start the course and do every step ("Do it for me", the right answers, the
+    cards sorted, "Rider" picked, the ride put in order with "Move … up"), then "Finish" and
+    "Close". Press "Learn" and "Review Try the tutorials"; jump to "Who uses it"; close the lesson.
+    Press "Learn" and "Resume Try the tutorials".
 
 Expected: "Learn" opens "Tutorials": each course with how long it takes, Start or Resume, and its
 About card, which credits Simon Brown and links c4model.com. A course opens at once in a new
@@ -3940,15 +3949,26 @@ Step 2 of 2"). The module "A diagram of your own" is done in a workspace of its 
 (`fresh`): "Next" from the module before, or a jump to it (which says first that it opens a new,
 empty workspace and that this one keeps its diagram), makes a new workspace "My diagram" with the
 module's start, where the tour does not start, and the lesson moves there ("Module 3 · A diagram
-of your own · Step 1 of 1"); Back is off on its first step, and a reload opens it there again.
+of your own · Step 1 of 1"); a reload opens it there again. Back on its first step says first
+that it opens the course's workspace "Try the tutorials" and that "My diagram" keeps the
+learner's diagram ("Stay", "Go back"; #62); gone back, the course's workspace is as it was left
+(the line "uses" still there) at "Module 2 · Who uses it · Step 4 of 4", and "Next" opens "My
+diagram" again, empty as before.
 The course's workspace keeps its diagram and has no lesson any more; "Resume" opens the new one.
 From there, the outline marks "A first box" done: what was done in the course's workspace counts in
 every workspace of the course. A jump back to it says first that it opens the course's workspace
 "Try the tutorials" and that "My diagram" keeps the learner's diagram, and does so: the module's
 start there, the lesson at its first step. A jump to "A diagram of your own" from there says it
 opens "My diagram" again and does, with "Book Club" in it: there is one "My diagram". "Finish" shows
-"Course done" ("You finished …", the steps done of all, "Review the course", "Close"); the catalogue
-then says "Course done" and offers "Review", which opens the lesson with the outline open.
+"Course done" ("You finished …", the steps done of all, "Review the course", "Close"). Finished
+with steps left, the catalogue then says "Finished" and offers "Resume" and "Review", which opens
+the lesson with the outline open (#64). A fix step reached by "Next" from the module before
+(#65) has its faults in place (the line "uses"), the diagram whole on the canvas again and no
+perspective on (no badge on "Rider"). With every step done, "Finish" says "7 of 7 steps done"
+(the person picked in the course's workspace counts from "My diagram" too) and the catalogue says
+"Course done" and offers "Review" alone; after a jump back to "Who uses it" it says "Finished" and
+offers "Review" and "Resume", which opens the course's workspace at the first step not done,
+"Module 2 · Who uses it · Step 1 of 4".
 A step done stays done (#57): the description emptied after the step was done leaves it ticked,
 and a reload opens the course at the step after it, whose "Back" shows every check done; only an
 undo back before it was done ("Do it for me", then Undo) takes the tick away. A browser that has no
@@ -4025,7 +4045,8 @@ outside systems external and described, Map Service and Journey Planner there wi
 The last step of the module shows "What to remember", and "Next" goes on to module 5. A jump to
 "Where it runs" ("Module 11 · Where it runs · Step 1 of 9") and "Do it for me" on each step leave
 every check passed; the views "Development" and "Live" are there, and one decision is recorded.
-A module begins with no panel open beside the canvas, so the decisions the module before
+The decisions that "Do it for me" opened for the Lock Simulator close on the next step, which
+works in no panel, so they cover nothing of the Live environment's steps (#62). A module begins with no panel open beside the canvas, so the decisions the module before
 opened are closed at "Module 12 · The landscape". "Your turn" opens a new, empty workspace "My
 system" ("Module 17 · Your turn · Step 1 of 6"), where the tour does not start; its checks look
 at the shape of the diagram only: one software system in focus, whatever it is called, passes.

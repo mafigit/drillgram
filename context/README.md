@@ -928,7 +928,8 @@ Project started 2026-11-03.
   A module can be done in a workspace of its own (`fresh`; the C4 course's last, the learner's
   own system; Tutorial 10/11): "Next" into it or a jump to it makes a new workspace with the
   module's start and moves the lesson there, and the course's workspace keeps its diagram. The
-  lesson resumes in the part of the course its workspace is for, and Back stops at its start.
+  lesson resumes in the part of the course its workspace is for; Back from its start goes, said
+  first, to the module before in the course's workspace.
   An agent paired with the workspace (J7; Tutorial 3/11, `lib/agentTutorials.ts`) works on the
   same lesson: `list_tutorials`, `start_tutorial` (in an empty workspace only: a course's own
   workspace would end the pairing), `tutorial_status` (the step, its text and hints, each check
@@ -950,8 +951,18 @@ Project started 2026-11-03.
   learner's own module opens their workspace again as it is, and starting or entering a part
   takes up a workspace of that name the course made before (in another browser) instead of a
   second one. A jump forgets the quiz answers of the steps to be done again (`forgetFrom`).
-  "Finish" shows "Course done" (steps done of all, Review the course, Close) and the catalogue
-  then says "Course done" and offers "Review", which opens the lesson with its outline. On a
+  "Finish" shows "Course done" (steps done of all, Review the course, Close). While every step
+  is done the catalogue then says "Course done" and offers "Review", which opens the lesson with
+  its outline; once a jump back made steps to do again (or the course was finished with steps
+  left) it says "Finished" and offers "Resume" at the first step not done, with "Review" beside
+  it (#64; the bookmark's `done` is finished once, `complete` every step done as the lesson saw
+  it last). A quiz answered right counts as done from another part's workspace too, where the
+  boxes a pick chose are not (`keptPart` keeps it as finished). Back on the first step of a part
+  done in a workspace of its own says first that it opens the course's workspace, then opens it
+  as it was left, at the last step of the module before (#62). The panel a step works in (the
+  one its "Do it for me" opens, the decisions say) closes on the next step unless that step
+  works in it too (#62). A wrong answer to a choice with one right answer says "Choose another
+  answer.". On a
   phone a new step lets the sheet rest again, and a read step or a quiz shows its text and
   question at rest; a text without a `touch` one taps instead of pressing (`forTouch`). The
   header keeps the step's count whole. A choice says "Choose one." or "Choose every answer that

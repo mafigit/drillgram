@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ActivityIcon, ChartNoAxesGanttIcon, LocateFixedIcon, NetworkIcon, PlusIcon, Trash2Icon, WorkflowIcon } from '@lucide/vue'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { ActivityIcon, ChartNoAxesGanttIcon, ChevronLeftIcon, ChevronRightIcon, LocateFixedIcon, NetworkIcon, PlusIcon, Trash2Icon, WorkflowIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
@@ -66,6 +67,66 @@ function remove(viewId: string) {
   emit('remove', viewId)
 }
 
+// More tabs than the room beside the title (a box with several views on a tablet, #59): the strip
+// scrolls sideways, a finger's swipe or the buttons at its ends, which show only then and say on
+// which side there is more; that side fades out. The open tab is always all in sight.
+const strip = ref<HTMLElement>()
+const more = ref({ before: false, after: false })
+const overflows = ref(false)
+function measure() {
+  const el = strip.value
+  if (!el) return
+  overflows.value = el.scrollWidth > el.clientWidth + 1
+  more.value = { before: el.scrollLeft > 1, after: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 }
+}
+const glide = (): ScrollBehavior => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
+/** How far in from the strip's edge a tab is brought: clear of the fade there. */
+const INSET = 24
+/** Moves the strip by this many px, within its ends. */
+function scrollStrip(el: HTMLElement, by: number, behavior: ScrollBehavior) {
+  if (Math.abs(by) <= 0.5) return
+  const left = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, el.scrollLeft + by))
+  // A page without a layout (the unit tests' jsdom) has no scrollTo.
+  if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior })
+  else el.scrollLeft = left
+}
+/**
+ * A press on an end: a strip's width further, the tab cut at that end whole at the other one
+ * (alone wider than the strip, at this one). A strip as narrow as a tablet's beside a lesson
+ * never jumps over a tab.
+ */
+function page(side: -1 | 1) {
+  const el = strip.value
+  if (!el) return
+  const room = el.getBoundingClientRect()
+  const tabs = [...el.children].map((tab) => tab.getBoundingClientRect())
+  const cut = side < 0 ? tabs.filter((tab) => tab.left < room.left - 0.5).at(-1) : tabs.find((tab) => tab.right > room.right + 0.5)
+  if (!cut) return
+  const wide = cut.width > room.width - 2 * INSET
+  const by = side < 0 ? (wide ? cut.left - room.left - INSET : cut.right - room.right + INSET) : wide ? cut.right - room.right + INSET : cut.left - room.left - INSET
+  scrollStrip(el, by, glide())
+}
+/** The open tab all in sight, clear of the fades: the strip goes no further than it must. */
+function showCurrent() {
+  const el = strip.value
+  const tab = el?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.parentElement
+  if (!el || !tab) return measure()
+  const [box, room] = [tab.getBoundingClientRect(), el.getBoundingClientRect()]
+  if (box.left < room.left + INSET) scrollStrip(el, box.left - room.left - INSET, 'auto')
+  else if (box.right > room.right - INSET) scrollStrip(el, box.right - room.right + INSET, 'auto')
+  measure()
+}
+useEventListener(strip, 'scroll', measure, { passive: true })
+useResizeObserver(strip, () => showCurrent())
+onMounted(showCurrent)
+watch(
+  () => [props.current, props.views.length],
+  async () => {
+    await nextTick()
+    showCurrent()
+  },
+)
+
 // Renaming: in the tab itself. Enter or leaving the field saves, Escape does not.
 const renaming = ref<string>()
 const renamed = ref('')
@@ -89,86 +150,116 @@ function commitRenaming() {
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-1" data-tour="views">
+  <div class="flex max-w-full min-w-0 items-center gap-1" data-tour="views">
     <!-- Nothing here changes its width with the view that is open: every added tab has its own
          delete button, so going from tab to tab moves no tab and no button. It shows on the open
          tab, a pointed-at one and where nothing hovers; elsewhere it keeps its room unseen. -->
-    <div role="tablist" aria-label="Views" class="bg-muted/70 flex items-center gap-0.5 rounded-lg p-0.5">
-      <div
-        v-for="view in views"
-        :key="view.id"
-        role="presentation"
-        class="group/tab flex h-7 items-center rounded-md transition-colors"
-        :class="view.id === current ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+    <div class="bg-muted/70 flex min-w-0 items-center rounded-lg p-0.5">
+      <button
+        v-if="overflows"
+        type="button"
+        class="view-strip-end text-muted-foreground hover:text-foreground hover:bg-background/70 grid h-7 w-6 shrink-0 place-items-center rounded-md pointer-coarse:w-8"
+        :class="{ invisible: !more.before }"
+        aria-label="Earlier views"
+        title="Earlier views"
+        @click="page(-1)"
       >
-        <input
-          v-if="renaming === view.id"
-          ref="field"
-          v-model="renamed"
-          aria-label="View title"
-          autocomplete="off"
-          class="bg-background text-foreground h-7 w-32 rounded-md border px-2 text-sm outline-none"
-          @keydown.enter="commitRenaming"
-          @keydown.esc="renaming = undefined"
-          @blur="commitRenaming"
-        />
-        <template v-else>
-          <RouterLink
-            role="tab"
-            :to="view.to"
-            :aria-selected="view.id === current"
-            :data-interaction="view.interaction ? 'true' : undefined"
-            :data-communication="view.communication ? 'true' : undefined"
-            :data-timing="view.timing ? 'true' : undefined"
-            :title="renamable(view) ? 'Double-click to rename' : undefined"
-            class="text-sm leading-7 font-medium whitespace-nowrap"
-            :class="changeable(view.id) ? 'pr-1 pl-2.5' : 'px-2.5'"
-            @dblclick.prevent="startRenaming(view)"
-          >
-            <WorkflowIcon v-if="view.flow" class="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" /><ChartNoAxesGanttIcon
-              v-else-if="view.interaction"
-              class="mr-1 inline size-3.5 align-[-2px]"
-              aria-hidden="true"
-            /><NetworkIcon
-              v-else-if="view.communication"
-              class="mr-1 inline size-3.5 align-[-2px]"
-              aria-hidden="true"
-            /><ActivityIcon
-              v-else-if="view.timing"
-              class="mr-1 inline size-3.5 align-[-2px]"
-              aria-hidden="true"
-            /><LocateFixedIcon
-              v-else-if="view.context"
-              class="mr-1 inline size-3.5 align-[-2px]"
-              aria-hidden="true"
-            />{{ view.name }}
-          </RouterLink>
-          <Popover
-            v-if="changeable(view.id)"
-            :open="removing === view.id"
-            @update:open="(open: boolean) => (removing = open ? view.id : undefined)"
-          >
-            <PopoverTrigger as-child>
-              <button
-                type="button"
-                class="hover:bg-muted hover:text-destructive text-muted-foreground mr-0.5 grid size-6 place-items-center rounded transition-opacity focus-visible:opacity-100 group-hover/tab:opacity-100 [@media(hover:none)]:opacity-100"
-                :class="view.id === current || removing === view.id ? 'opacity-100' : 'opacity-0'"
-                :aria-label="`Delete the view ${view.name}`"
-                title="Delete this view"
-              >
-                <Trash2Icon class="size-3.5" aria-hidden="true" />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="start" class="w-64">
-              <p class="text-sm">Delete the view “{{ view.name }}”? Undo brings it back.</p>
-              <div class="mt-3 flex justify-end gap-2">
-                <Button v-focus variant="ghost" size="sm" @click="removing = undefined">Keep</Button>
-                <Button variant="destructive" size="sm" @click="remove(view.id)">Delete</Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-        </template>
+        <ChevronLeftIcon class="size-4" aria-hidden="true" />
+      </button>
+      <div
+        ref="strip"
+        role="tablist"
+        aria-label="Views"
+        class="view-strip flex min-w-0 items-center gap-0.5 overflow-x-auto overscroll-x-contain"
+        :class="{ 'is-more-before': more.before, 'is-more-after': more.after }"
+      >
+        <div
+          v-for="view in views"
+          :key="view.id"
+          role="presentation"
+          class="group/tab flex h-7 shrink-0 items-center rounded-md transition-colors"
+          :class="view.id === current ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+        >
+          <input
+            v-if="renaming === view.id"
+            ref="field"
+            v-model="renamed"
+            aria-label="View title"
+            autocomplete="off"
+            class="bg-background text-foreground h-7 w-32 rounded-md border px-2 text-sm outline-none"
+            @keydown.enter="commitRenaming"
+            @keydown.esc="renaming = undefined"
+            @blur="commitRenaming"
+          />
+          <template v-else>
+            <RouterLink
+              role="tab"
+              :to="view.to"
+              :aria-selected="view.id === current"
+              :data-interaction="view.interaction ? 'true' : undefined"
+              :data-communication="view.communication ? 'true' : undefined"
+              :data-timing="view.timing ? 'true' : undefined"
+              :title="renamable(view) ? 'Double-click to rename' : undefined"
+              class="text-sm leading-7 font-medium whitespace-nowrap"
+              :class="changeable(view.id) ? 'pr-1 pl-2.5' : 'px-2.5'"
+              @dblclick.prevent="startRenaming(view)"
+            >
+              <WorkflowIcon v-if="view.flow" class="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" /><ChartNoAxesGanttIcon
+                v-else-if="view.interaction"
+                class="mr-1 inline size-3.5 align-[-2px]"
+                aria-hidden="true"
+              /><NetworkIcon
+                v-else-if="view.communication"
+                class="mr-1 inline size-3.5 align-[-2px]"
+                aria-hidden="true"
+              /><ActivityIcon
+                v-else-if="view.timing"
+                class="mr-1 inline size-3.5 align-[-2px]"
+                aria-hidden="true"
+              /><LocateFixedIcon
+                v-else-if="view.context"
+                class="mr-1 inline size-3.5 align-[-2px]"
+                aria-hidden="true"
+              />{{ view.name }}
+            </RouterLink>
+            <Popover
+              v-if="changeable(view.id)"
+              :open="removing === view.id"
+              @update:open="(open: boolean) => (removing = open ? view.id : undefined)"
+            >
+              <PopoverTrigger as-child>
+                <button
+                  type="button"
+                  class="hover:bg-muted hover:text-destructive text-muted-foreground mr-0.5 grid size-6 place-items-center rounded transition-opacity focus-visible:opacity-100 group-hover/tab:opacity-100 [@media(hover:none)]:opacity-100"
+                  :class="view.id === current || removing === view.id ? 'opacity-100' : 'opacity-0'"
+                  :aria-label="`Delete the view ${view.name}`"
+                  title="Delete this view"
+                >
+                  <Trash2Icon class="size-3.5" aria-hidden="true" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="start" class="w-64">
+                <p class="text-sm">Delete the view “{{ view.name }}”? Undo brings it back.</p>
+                <div class="mt-3 flex justify-end gap-2">
+                  <Button v-focus variant="ghost" size="sm" @click="removing = undefined">Keep</Button>
+                  <Button variant="destructive" size="sm" @click="remove(view.id)">Delete</Button>
+                </div>
+              </PopoverContent>
+            </Popover>
+          </template>
+        </div>
       </div>
+      <button
+        v-if="overflows"
+        type="button"
+        class="view-strip-end text-muted-foreground hover:text-foreground hover:bg-background/70 grid h-7 w-6 shrink-0 place-items-center rounded-md pointer-coarse:w-8"
+        :class="{ invisible: !more.after }"
+        aria-label="More views"
+        title="More views"
+        @click="page(1)"
+      >
+        <ChevronRightIcon class="size-4" aria-hidden="true" />
+      </button>
     </div>
     <Popover v-if="!locked" v-model:open="adding">
       <PopoverTrigger as-child>
@@ -203,3 +294,24 @@ function commitRenaming() {
     </Popover>
   </div>
 </template>
+
+<style scoped>
+/* A strip wider than its room: no bar of its own (the buttons at its ends and a swipe move it),
+   and it fades out on the side where there is more. */
+.view-strip {
+  scrollbar-width: none;
+  --fade: 24px;
+}
+.view-strip::-webkit-scrollbar {
+  display: none;
+}
+.view-strip.is-more-before {
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade));
+}
+.view-strip.is-more-after {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
+}
+.view-strip.is-more-before.is-more-after {
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+}
+</style>

@@ -4918,10 +4918,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                every view, and the tabs stay in place. The type of the diagram (J93) stands small
                over the box's name, in the room above the row: the row grows no wider for it. -->
           <!-- A faint ground of the canvas behind it: a card panned under the title does not print through. -->
-          <Panel position="top-left" class="view-title-panel -m-1 flex max-w-[calc(100%-30px)] flex-wrap items-center gap-2.5 rounded-lg p-1">
+          <Panel position="top-left" class="view-title-panel -m-1 flex max-w-[calc(100%-30px)] items-center gap-2.5 rounded-lg p-1">
             <!-- On a phone in words to a screen reader only: the breadcrumb says the box there too,
                  and the tabs keep to the title's row, over less of the canvas. -->
-            <h2 class="relative text-base font-semibold max-sm:sr-only">
+            <h2 class="relative shrink-0 text-base font-semibold whitespace-nowrap max-sm:sr-only">
               <span
                 v-if="heading.type"
                 data-testid="view-type"
@@ -5405,18 +5405,18 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         </VueFlow>
       </div>
 
-      <CommentsPanel v-if="showComments" class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[30vh]" :comments="comments" />
+      <CommentsPanel v-if="showComments" class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[30vh]" :comments="comments" />
       <!-- Where a box is used (J88), in the same corner. -->
       <UsagesPanel
         v-if="usagesShown && !showHistory && !showComments && !showHints"
-        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :usages="usagesShown"
         @go="goToCard"
         @close="usagesOf = undefined"
       />
       <ComposeDriftPanel
         v-if="driftOf && !showHistory && !showComments && !showHints"
-        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :name="objectName(driftOf.box)"
         :entries="drift.entries"
         :problem="drift.problem"
@@ -5463,7 +5463,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <InteractionPanel
         v-if="(interactionView || communicationView || timingView) && !cornerTaken"
         ref="interactionPanel"
-        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :lifelines="shownLifelines"
         :messages="shownMessages"
         :fragments="shownFragments"
@@ -5498,7 +5498,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <FlowSteps
         v-if="flowView && !cornerTaken"
         ref="flowSteps"
-        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :steps="shownSteps"
         :along="stepAlong"
         :elsewhere="stepElsewhere"
@@ -5512,7 +5512,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       />
       <TagsPanel
         v-if="showTags"
-        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :groups="tagGroups"
         :focus="tagLens.focus"
         :hidden="tagLens.hidden"
@@ -5530,7 +5530,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       />
       <HintsPanel
         v-if="showHints"
-        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :hints="notationHints"
         :rule-sets="hintRuleSets"
         :locked="locked"
@@ -5543,7 +5543,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <DecisionsPanel
         v-if="showDecisions"
         v-model:about="decisionsAboutBox"
-        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[55vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[55vh] max-sm:w-[calc(100%-1.5rem)]"
         :workspace="workspace"
         :locked="locked"
         :selected="selected"
@@ -5557,7 +5557,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       />
       <HistoryPanel
         v-if="showHistory"
-        class="absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] max-sm:max-h-[30vh]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] max-sm:max-h-[30vh]"
         :entries="changes"
         :cursor="history.cursor"
         @go="travel"

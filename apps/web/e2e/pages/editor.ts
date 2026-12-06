@@ -651,6 +651,75 @@ export class DiagramEditor {
     return this.page.getByRole('tablist', { name: 'Views' }).getByRole('tab')
   }
 
+  /**
+   * Go to a view by its tab, as a finger reaches it where the tabs are wider than their room (#59):
+   * the strip's "More views" or "Earlier views" until the tab is all in sight there, then the tab.
+   */
+  async goToView(name: string): Promise<void> {
+    const finger = await this.page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+    const press = (locator: Locator) => (finger ? locator.tap() : locator.click())
+    const tab = this.views.filter({ hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) })
+    // Where the tab is against the part of the strip in sight: -1 before it, 1 after it, 0 all in it.
+    const where = () =>
+      tab.evaluate((element) => {
+        const strip = element.closest('[role="tablist"]')!.getBoundingClientRect()
+        const box = element.getBoundingClientRect()
+        return box.left < strip.left - 0.5 ? -1 : box.right > strip.right + 0.5 ? 1 : 0
+      })
+    for (let presses = 0; ; presses++) {
+      const side = await where()
+      if (side === 0) break
+      if (presses === 12) throw new Error(`The tab "${name}" stays out of sight`)
+      await press(this.page.getByRole('button', { name: side > 0 ? 'More views' : 'Earlier views' }))
+      // The strip may glide: the next look waits until the tab stands still.
+      let before = ''
+      await expect
+        .poll(async () => {
+          const now = JSON.stringify(await tab.boundingBox())
+          const still = now === before
+          before = now
+          return still
+        })
+        .toBe(true)
+    }
+    await press(tab)
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+  }
+
+  /**
+   * The names of cards cut in the middle of a word over two lines ("Mon" / "ey"), as they are
+   * drawn now. A name breaks between its words only: at a space, a hyphen, or where a word of a
+   * name written as one ("PerMinuteTariff") begins.
+   */
+  async namesBrokenMidWord(): Promise<string[]> {
+    return this.canvas.locator('[data-card-name]').evaluateAll((names) =>
+      names.flatMap((name) => {
+        const text = name.textContent ?? ''
+        const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT)
+        // Each letter drawn, with its place in the name: a space at the end of a line is drawn as nothing.
+        const letters: { at: number; top: number }[] = []
+        let offset = 0
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const words = node.textContent ?? ''
+          for (let at = 0; at < words.length; at++) {
+            const range = document.createRange()
+            range.setStart(node, at)
+            range.setEnd(node, at + 1)
+            const box = [...range.getClientRects()].find((rect) => rect.width > 0)
+            if (box) letters.push({ at: offset + at, top: box.top })
+          }
+          offset += words.length
+        }
+        const between = (before: number, after: number) => {
+          const [last, first] = [text[after - 1] ?? '', text[after] ?? '']
+          return /\s/.test(text.slice(before + 1, after)) || /[\s\-_./]/.test(last) || (/[a-z0-9]/.test(last) && /[A-Z]/.test(first)) || (/[A-Z]/.test(last) && /[A-Z]/.test(first) && /[a-z]/.test(text[after + 1] ?? ''))
+        }
+        const broken = letters.some((letter, at) => at > 0 && letter.top > letters[at - 1]!.top + 2 && !between(letters[at - 1]!.at, letter.at))
+        return broken ? [text] : []
+      }),
+    )
+  }
+
   /** Add a view of the open box; it opens. `empty`: without the cards of the view it is made from. */
   async addView(name: string, options: { empty?: boolean } = {}): Promise<void> {
     await this.page.getByRole('button', { name: 'New view' }).click()

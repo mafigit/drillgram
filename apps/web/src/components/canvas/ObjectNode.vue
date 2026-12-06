@@ -189,7 +189,14 @@ const text = computed(() => {
 })
 
 /** The letters of the name's longest word: zoomed far out the name is made to fit it (main.css). */
-const longestWord = computed(() => Math.max(1, ...shownName.value.split(/\s+/).map((word) => word.length)))
+/**
+ * The name in the pieces a line may end after: where a word of a name written as one begins
+ * ("PerMinute|Tariff", "SMS|Gateway") and after a hyphen, a dot, a slash or an underscore, besides
+ * its spaces. A line never ends inside a piece ("Mon ey", #62): the name shrinks first (main.css).
+ */
+const nameParts = computed(() => shownName.value.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[-_./])(?=\S)/))
+/** Its longest piece, in letters: far out the name is as large as that fits on a line. */
+const longestWord = computed(() => Math.max(1, ...nameParts.value.flatMap((part) => part.split(/\s+/)).map((word) => word.length)))
 /** A name cut short (far out, three lines at most) says itself whole where it is pointed at. */
 function sayWholeName(event: PointerEvent) {
   const name = event.currentTarget as HTMLElement
@@ -484,7 +491,7 @@ function commitText() {
           @keydown.esc="newName = undefined"
           @blur="commitName"
         />
-        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign || isPortCard }" :style="{ '--word': longestWord }" @pointerenter="sayWholeName">{{ shownName }}</strong>
+        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign || isPortCard }" :style="{ '--word': longestWord }" @pointerenter="sayWholeName"><template v-for="(part, at) in nameParts" :key="at"><wbr v-if="at > 0" />{{ part }}</template></strong>
       </div>
       <!-- Gathered from other workspaces (J99), with their names: the key explains it. -->
       <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>

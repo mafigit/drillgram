@@ -10,8 +10,8 @@ const BESIDE = 12
 const STEP = 16
 
 /**
- * The panels that float over the canvas (the key, the zoom buttons, the minimap, the title) and
- * the toolbar of the diagram's tools, in px from `origin`'s top left corner (the canvas's unless
+ * The panels that float over the canvas (the key, the zoom buttons, the minimap, the title), those
+ * open in its corner (the decisions, the hints) and the toolbar of the diagram's tools, in px from `origin`'s top left corner (the canvas's unless
  * given). A form, a bar or a new card keeps clear of them. `title: false` leaves the title out:
  * a card whose edge lies under it is still seen (an empty diagram's first card stands there).
  */
@@ -20,7 +20,10 @@ export function floatingPanels(canvas: Element, origin: DOMRect = canvas.getBoun
   const panels = title ? '.vue-flow__panel:not(.pointer-events-none)' : '.vue-flow__panel:not(.pointer-events-none):not(.view-title-panel)'
   // The toolbar's own row: a form open in it (a new card's name) grows it upwards for a moment.
   const row = (element: Element, box: DOMRect) => (element === toolbar ? Math.max(box.top, box.bottom - TOOLBAR_HEIGHT) : box.top)
-  return [...canvas.querySelectorAll(panels), ...(toolbar ? [toolbar] : [])]
+  // The panels open beside the canvas in its corner (the decisions, the hints, the history,
+  // DiagramEditor.vue `side-panel`): a form or the bar over a card under one hid its words (#62).
+  const beside = canvas.ownerDocument.querySelectorAll('.side-panel')
+  return [...canvas.querySelectorAll(panels), ...beside, ...(toolbar ? [toolbar] : [])]
     .map((element) => [element, element.getBoundingClientRect()] as const)
     .filter(([, box]) => box.width > 0 && box.height > 0)
     .map(([element, box]) => ({ x: box.left - origin.left, y: row(element, box) - origin.top, width: box.width, height: box.bottom - row(element, box) }))

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { onKeyStroke, useEventListener } from '@vueuse/core'
+import { computed, nextTick, ref, watch } from 'vue'
+import { onKeyStroke, useElementSize, useEventListener, useWindowSize } from '@vueuse/core'
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -61,6 +61,67 @@ watch(
   (open) => open && (expanded.value = false),
 )
 
+/** The sheet (a phone) or the column. */
+const panel = ref<HTMLElement>()
+/**
+ * Pulled up, the sheet comes over the canvas: the canvas keeps the size it had with the sheet at
+ * rest, and with it the cards, the key and the controls stay where they were. Squeezed into the
+ * strip above it they lay over one another and over the tabs, the hints' button half under the
+ * header, and the cards went under the toolbar (#62). A question to choose from rests so too, as
+ * high as its options need: its text, its question and its options at once (#62); one answered on
+ * the canvas (pick) leaves the canvas its room.
+ */
+const quizUp = computed(() => props.narrow && step.value?.kind === 'quiz' && step.value.quiz.type !== 'pick')
+const over = computed(() => props.narrow && (expanded.value || quizUp.value))
+const { height: windowHeight } = useWindowSize()
+const { height: sheetHeight } = useElementSize(panel, undefined, { box: 'border-box' })
+/** How high the sheet stands in the page, under the canvas: as it rested when it was pulled up. */
+const restHeight = ref<number>()
+function pull() {
+  const sheet = panel.value
+  if (!expanded.value && sheet) restHeight.value = sheet.getBoundingClientRect().height + (parseFloat(getComputedStyle(sheet).marginTop) || 0)
+  expanded.value = !expanded.value
+}
+/**
+ * Its height measured at once when it changes what it shows, before the page is drawn: measured a
+ * frame later, the canvas under it shrank for that frame. Until the next measure comes.
+ */
+const heightNow = ref<number>()
+watch(sheetHeight, () => (heightNow.value = undefined))
+watch(
+  () => [over.value, expanded.value, step.value?.id],
+  () => (heightNow.value = panel.value?.getBoundingClientRect().height),
+  { flush: 'post' },
+)
+const sheetStyle = computed(() => {
+  if (!over.value) return undefined
+  const height = heightNow.value ?? sheetHeight.value
+  const resting = Math.min(height, windowHeight.value * 0.45)
+  const flow = expanded.value ? (restHeight.value ?? resting) : resting
+  return { marginTop: `${Math.min(0, flow - height)}px` }
+})
+// "Show me" lights a control on the canvas: the sheet lets it be seen whole first (#62).
+watch(
+  () => lesson.spot.value,
+  (spot) => spot !== undefined && props.narrow && (expanded.value = false),
+)
+// A question resting high: its question and options in sight, the text above it a scroll away.
+const body = ref<HTMLElement>()
+watch(
+  () => [step.value?.id, quizUp.value] as const,
+  async ([, up]) => {
+    if (!up) return
+    await nextTick()
+    requestAnimationFrame(() => {
+      const [room, quiz] = [body.value, body.value?.querySelector('fieldset')]
+      if (!room || !quiz) return
+      const top = quiz.getBoundingClientRect().top - room.getBoundingClientRect().top + room.scrollTop
+      room.scrollTop = Math.max(0, Math.min(top - 4, top + quiz.offsetHeight - room.clientHeight))
+    })
+  },
+  { immediate: true },
+)
+
 // The header: the module, cut short when its title is long, and the step's count, always whole (#57).
 const whereModule = computed(() => `Module ${lesson.place.value.module + 1} · ${module.value?.title ?? ''}`)
 const whereStep = computed(() => `Step ${lesson.place.value.index + 1} of ${module.value?.steps.length ?? 0}`)
@@ -100,7 +161,6 @@ function onText(event: MouseEvent) {
 }
 
 // The light of "Show me": on its control until the learner does something elsewhere or presses Escape.
-const panel = ref<HTMLElement>()
 const { light } = useSpotlight({ target: () => (lesson.spot.value ? SHOW_ME[lesson.spot.value]?.target : undefined), active: () => lesson.spot.value !== undefined, anyShown: true })
 useEventListener(
   window,
@@ -155,9 +215,10 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
     aria-label="Lesson"
     :aria-busy="lesson.loading.value"
     class="lesson bg-background text-foreground relative z-10 flex shrink-0 flex-col text-sm"
+    :style="sheetStyle"
     :class="
       narrow
-        ? ['border-t', expanded ? 'max-h-[70dvh]' : 'max-h-[45dvh]']
+        ? ['border-t', over ? 'lesson-over z-30 max-h-[70dvh] rounded-t-2xl' : 'max-h-[45dvh]']
         : lesson.folded.value
           ? 'w-12 border-r'
           : 'w-88 border-r'
@@ -188,7 +249,7 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
         class="flex h-5 w-full shrink-0 items-center justify-center"
         aria-label="Show the whole step"
         :aria-expanded="expanded"
-        @click="expanded = !expanded"
+        @click="pull"
       >
         <span class="bg-foreground/25 h-1 w-9 rounded-full" aria-hidden="true" />
       </button>
@@ -256,7 +317,7 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
         </p>
       </section>
 
-      <div v-else class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-1 pb-3">
+      <div v-else ref="body" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-1 pb-3">
         <h3 class="text-base leading-tight font-semibold tracking-tight">{{ step.title }}</h3>
 
         <p v-if="lesson.bookmark.value?.pairAgain && whole" class="bg-muted flex items-start gap-2 rounded-xl p-2.5 text-xs leading-snug">
@@ -369,6 +430,11 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
 </template>
 
 <style scoped>
+/* Over the canvas, the sheet floats over the map, as every tool over it does. */
+.lesson-over {
+  box-shadow: 0 -10px 28px -14px color-mix(in oklch, var(--foreground) 35%, transparent);
+}
+
 .rail-words {
   writing-mode: vertical-rl;
   transform: rotate(180deg);

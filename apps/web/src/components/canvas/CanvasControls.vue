@@ -85,7 +85,17 @@ function keyRoom(): { width: number; height: number } | undefined {
   return { width: key.right - canvas.left, height: canvas.bottom - key.top }
 }
 
-/** The whole diagram on the canvas, clear of the title, the toolbar, the minimap and the key (fit.ts); at its top when it grows downwards (`top`). */
+/** The room these controls take bottom right, as they stand now: from the right edge and from the bottom. Not on a phone, where they stand above the toolbar, in its room. */
+const controlsPanel = ref<{ $el: HTMLElement }>()
+function controlsRoom(): { width: number; height: number } | undefined {
+  if (narrow.value) return undefined
+  const canvas = vueFlowRef.value?.getBoundingClientRect()
+  const panel = controlsPanel.value?.$el?.getBoundingClientRect?.()
+  if (!canvas || !panel || panel.width === 0) return undefined
+  return { width: canvas.right - panel.left, height: canvas.bottom - panel.top }
+}
+
+/** The whole diagram on the canvas, clear of the title, the toolbar, the minimap, the key and these controls (fit.ts); at its top when it grows downwards (`top`). */
 function fit() {
   const cards = getNodes.value.map((node) => ({
     x: node.position.x,
@@ -94,7 +104,7 @@ function fit() {
     height: typeof node.height === 'number' ? node.height : CARD.height,
   }))
   const beyond = [...(props.frames ?? []), ...(props.labels ?? [])]
-  const padding = fitPadding([...cards, ...beyond], dimensions.value, { framed: props.framed, corner: props.corner, minimap: props.minimap, key: keyRoom(), minZoom: minZoom.value })
+  const padding = fitPadding([...cards, ...beyond], dimensions.value, { framed: props.framed, corner: props.corner, minimap: props.minimap, key: keyRoom(), controls: controlsRoom(), minZoom: minZoom.value })
   // Frames reach further than their cards (their names stand above them), and so can labels:
   // then their bounds.
   if (beyond.length === 0 || cards.length === 0) return fitView({ padding, maxZoom: 1 })
@@ -129,14 +139,14 @@ async function fitAndSay() {
  * is no card, and a card at the edge of the screen has its frame cut off. `corner`: the room taken
  * top right, the one there is unless another is asked about.
  */
-function inSight(node: { position: { x: number; y: number }; width?: unknown; height?: unknown }, corner: Room | null = cornerRoom.value ?? null): boolean {
+function inSight(node: { position: { x: number; y: number }; width?: unknown; height?: unknown }, corner: Room | null = cornerRoom.value ?? null, canvas: Room = dimensions.value): boolean {
   const [x, y, zoom] = transform.value
   const left = node.position.x * zoom + x
   const top = node.position.y * zoom + y
   const right = left + (typeof node.width === 'number' ? node.width : CARD.width) * zoom
   const bottom = top + (typeof node.height === 'number' ? node.height : CARD.height) * zoom
   const room = props.framed ? { side: FRAME.side * zoom, top: FRAME.top * zoom, bottom: FRAME.bottom * zoom } : { side: 0, top: 0, bottom: 0 }
-  const { width: canvasWidth, height: canvasHeight } = dimensions.value
+  const { width: canvasWidth, height: canvasHeight } = canvas
   if (left - room.side < 0 || top - room.top < 0 || right + room.side > canvasWidth || bottom + room.bottom > canvasHeight - toolbarRoom(canvasWidth)) return false
   return !corner || right <= canvasWidth - corner.width || top >= corner.height
 }
@@ -156,9 +166,9 @@ function clearOfPanels(node: { position: { x: number; y: number }; width?: unkno
 }
 
 /** Whether every card and every frame is in sight, clear of what stands in the corner (`corner`: that there is now). */
-function allInSight(corner: Room | null = cornerRoom.value ?? null): boolean {
+function allInSight(corner: Room | null = cornerRoom.value ?? null, canvas: Room = dimensions.value): boolean {
   const frames = (props.frames ?? []).map((frame) => ({ position: { x: frame.x, y: frame.y }, width: frame.width, height: frame.height }))
-  return [...getNodes.value, ...frames].every((node) => inSight(node, corner))
+  return [...getNodes.value, ...frames].every((node) => inSight(node, corner, canvas))
 }
 
 // The minimap shows while the diagram does not fit, whatever lies where it would stand: its own
@@ -327,6 +337,25 @@ watch(
   },
 )
 
+// The canvas grows smaller under a diagram that was all in sight (a lesson's sheet comes under it
+// on a phone, a lesson's column beside it, the window narrows): the whole of it is shown again, not
+// cut by the new edge or left under the toolbar (#62). Not where it was not all in sight before,
+// nor while a panel stands in the corner: on a phone it takes most of a short canvas.
+watch(
+  () => ({ width: dimensions.value.width, height: dimensions.value.height }),
+  (now, before) => {
+    if (before.width === 0 || before.height === 0 || (now.width >= before.width && now.height >= before.height) || props.corner) return
+    if (getNodes.value.length === 0 || !allInSight(cornerRoom.value ?? null, before) || allInSight()) return
+    void then(async () => {
+      // Only a size it keeps: for a frame or two the sheet pulled up over the canvas is measured
+      // before it stands over it (LessonPanel.vue), and a fit then went to the smallest zoom.
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      const kept = dimensions.value
+      if ((kept.width < before.width || kept.height < before.height) && !allInSight()) await fit()
+    })
+  },
+)
+
 // The card may not be drawn yet (the search opened another diagram): wait until it is.
 let toCentre: string | undefined
 watch(
@@ -348,7 +377,7 @@ watch(
 <template>
   <!-- On a phone above the toolbar of the canvas, which takes the whole width there; so too on a
        canvas as narrow beside the lesson of a tutorial (Tutorial 2/11: a tablet upright). -->
-  <Panel position="bottom-right" class="flex flex-col items-end gap-1.5 max-sm:mb-20! @max-[40rem]:mb-20!">
+  <Panel ref="controlsPanel" position="bottom-right" class="flex flex-col items-end gap-1.5 max-sm:mb-20! @max-[40rem]:mb-20!">
     <!-- What the editor adds to the ways of looking at the view (the dependency matrix J88, the
          count of hints J87 where the header has no room, tags and perspectives J12, the model's
          graph and tree J98, the decisions J101): a bar of their own above the zoom, on every width,

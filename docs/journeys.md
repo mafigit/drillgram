@@ -607,9 +607,10 @@ Expected: zooming makes the element larger, panning moves it, and after "Fit to 
 element is inside the canvas. Zoomed out below 0.9 a card says its name alone, larger (its
 description would be under 10 px of the screen; one step out from 1, at 0.83, it waits): at
 least 12 px of the screen, down to the zoom where 34 px of the diagram (three lines in a card) is
-the most it takes. Its name is all it says, so it takes the card's width: on a laptop
-(1440×900) "Recommendations" stays on one line; a word longer than that goes on in the next
-line, never cut off; a name longer than three lines ends in "…" and says itself whole where it
+the most it takes, where its words fit the card at that size. Its name is all it says, so it
+takes the card's width: on a laptop (1440×900) "Recommendations" stays on one line; a word
+longer than the card has room for makes the name smaller, whole on its line: a line ends between
+words only, never in one, nor is cut off (#62); a name longer than three lines ends in "…" and says itself whole where it
 is pointed at (its title). The kind stays: its chip at 12 px of the screen or more, in the kind's
 colour (a person's is not a system's), and the card's top edge in that colour, an external
 system's in grey. The chip stands where the card opens: the magnifier does not peek out from
@@ -1548,6 +1549,8 @@ Test: `apps/web/e2e/j51-several-views.spec.ts`
    cards of this view, delete "API" there and press Delete on "Customer", then "Leave off"; add
    "Queue" and delete it. On
    "Structure" delete "Web App", press "Delete" where it asks, and undo.
+9. In a fresh app: open "Online Shop" and add eight views, each without cards; go to "Structure"
+   and back to the last by the strip's buttons, as a finger does.
 
 Expected: every box, and the Overview, starts with one view, "Structure". An added view has a
 name, a tab and an address of its own (`/view/view-1`); its title is "Container View: Online Shop - Deployment" (J93).
@@ -1571,6 +1574,10 @@ no box), from every view; as it stands on another view too, it asks first (J88):
 other view of its box, is deleted with its card. A card outside the frame is never deleted
 there: Delete asks "Leave "Customer" off this view?" (J94); "Cancel" keeps it, "Leave off" takes it
 off that view only ("Deployment"), and "Structure" keeps it.
+In step 9 the tabs keep to the canvas, beside the title: wider than that room, the strip scrolls
+sideways and says so (#59): it fades out on the side where there are more, and "Earlier views"
+or "More views" at that end, there only then, moves it a strip's width and brings the tab cut
+there whole. The open tab is always all in sight; every tab is reached by them or by a swipe.
 
 ## J52 Frames that hold cards
 
@@ -2996,6 +3003,8 @@ Test: `apps/web/e2e/j98-model-graph-and-tree.spec.ts`
 6. In a fresh app: load the example and select "Web Shop"; press "Edit" in the bar over it,
    Escape, then "Open". Back on the Overview select "Web Shop", zoom in to 0.75, fit, select
    "Customer".
+7. In a fresh app: load the example, open "Decisions" and select, one by one, every card the
+   panel leaves free.
 
 Expected: two other views of the model, as the book's chapter 12 says (alternative
 visualisations): read-only, also when the workspace is locked and in the viewer (J80). "Model
@@ -3034,7 +3043,8 @@ at full size whatever the zoom (the card's own buttons shrink with it below 24 p
 "Open" (not for a person, which opens nothing), "Edit", "Icons" and "Connect to…". It follows
 the card as the view moves, goes under it where there is no room above, beside it where neither
 is free, and keeps clear of the toolbar, the buttons beside the zoom, the title and the key, on
-a low screen (1280 x 600) too, for the cards beside the key and over the toolbar; it covers
+a low screen (1280 x 600) too, for the cards beside the key and over the toolbar, and of a panel
+open in the canvas's corner (step 7: it lay over the decisions and hid their words, #62); it covers
 none of the cards. Under its buttons it says in a line, muted, what the far card does not: its
 kind and description ("Software system · Lets customers browse and buy books."), cut short with
 "…" and whole in its title. Nearer, the card's own buttons are big enough and there is no bar.
@@ -3986,6 +3996,9 @@ on the desktop projects)
    "Hint", then "Do it for me" and "Next".
 4. Tap the card "Rider", then "Put Rider in Person"; tap "Ride Platform", then "Put Ride Platform
    in Software system"; press "Check answer".
+5. A second test, on a phone: start "The C4 model", "Next"; pull the sheet up and press "Show me",
+   then the count of hints, "Next". Close the hints, tap the Rider, pull the sheet up, "Do it for
+   me", "Next"; answer the question.
 
 Expected: the step's text speaks of taps ("Tap Add shape"), not clicks. On a tablet the lesson is
 the column beside the canvas, as on a desktop. On a phone it is a sheet under the canvas, which
@@ -3996,7 +4009,14 @@ is right, with why. A new step lets the sheet rest again (#57), and a quiz shows
 options at rest: nothing to pull up to answer it. A hint without words of its own for touch taps
 too ("double-tap its label"). On a phone, the canvas's hints opened while the sheet is pulled up
 let it rest, and the floating toolbar lies over none of them (#57); the panel's own "Close" shuts
-it, since there it lies over the count that opened it.
+it, since there it lies over the count that opened it. Pulled up, the sheet comes over the canvas
+(#62): the canvas keeps its size, and its cards, the key and the controls stay where they were,
+nothing squeezed into the strip above it (the key lay over the tabs, the hints' button half under
+the header); the learner lets it rest to reach them, and "Show me" does, lighting a button all
+in sight. A card selected stays where it was on the next step, clear of the floating toolbar (it
+lay under it: the canvas that shrank under it as the sheet came shows the diagram whole again).
+A question to choose from rests as high as it needs over the canvas, its question and every
+option in sight.
 
 ## J120 C4 course
 
@@ -4018,8 +4038,8 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
    connect "Ride Platform" to the first ("Gets maps and routes from") and the second to "Ride
    Platform" ("Reads where bikes are free from"). Press "Next" to the module's end and once more.
 7. A second test: start the course and jump to "Where it runs". On each of its steps press "Do
-   it for me" where it is offered, then "Next". Open the view "Development". Open the decisions;
-   Escape.
+   it for me" where it is offered, then "Next". Open the view "Development", then "Live", by the
+   strip's buttons where the tabs are wider than their room (a tablet). Open the decisions; Escape.
 8. Jump to "Your turn". Press "Next", add the software system "Allotment Booking" with a
    description, press "Next"; then "Do it for me" and "Next" on each step to the last; press
    "Finish", then "Close". Open the course's workspace.
@@ -4031,6 +4051,9 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
 10. A fifth test: start the course and jump to "Notation in depth". Press "Next", "Do it for
    me" and "Next"; on "Without colour" press "Do it for me" and look at the theme menu (Greyscale).
    Press "Next" and look again (Full colour); press "Back": the step is still done.
+11. A sixth test: start the course, jump to "The landscape", on to "A frame for each
+   organisation", "Do it for me", "Fit to screen". Jump to "One vocabulary", on to "Build the
+   nesting", "Fit to screen". Jump to "Code", on to "What the tool drew", "Fit to screen".
 
 Expected: "Learn" offers the course, "About 3 hours, over several sittings", with Start, no
 longer "Being written"; its content loads only when it starts. It opens at "Module 1 · How this
@@ -4044,9 +4067,11 @@ every person described and the three with a line to Ride Platform that says what
 outside systems external and described, Map Service and Journey Planner there with their lines.
 The last step of the module shows "What to remember", and "Next" goes on to module 5. A jump to
 "Where it runs" ("Module 11 · Where it runs · Step 1 of 9") and "Do it for me" on each step leave
-every check passed; the views "Development" and "Live" are there, and one decision is recorded.
+every check passed; the views "Development" and "Live" are there, each reached by its tab, on a
+tablet too (#59), and one decision is recorded.
 The decisions that "Do it for me" opened for the Lock Simulator close on the next step, which
-works in no panel, so they cover nothing of the Live environment's steps (#62). A module begins with no panel open beside the canvas, so the decisions the module before
+works in no panel, so they cover nothing of the Live environment's steps (#62).
+A module begins with no panel open beside the canvas, so the decisions the module before
 opened are closed at "Module 12 · The landscape". "Your turn" opens a new, empty workspace "My
 system" ("Module 17 · Your turn · Step 1 of 6"), where the tour does not start; its checks look
 at the shape of the diagram only: one software system in focus, whatever it is called, passes.
@@ -4069,6 +4094,11 @@ the diagram is shown again clear of it, beside the key or above it. In "Your tur
 own system's people and neighbour stand around its frame after "Its containers". On a tablet the
 key, unfolded in its corner beside the lesson, lies over no card of the teams module's container
 view, and every card is on the canvas (the learner's replay). No console errors.
+
+In the sixth test (#62), shown whole: on the landscape no card lies under "Model views" or the
+zoom; the sketch, wider than the canvas is high, stands in the middle of the room the title above
+and the key and the controls below leave, not low with the room above it empty; and of the twenty
+class cards of the code a tool drew, no name breaks in the middle of a word.
 
 ## J121 Move a box into another, or out to the top
 

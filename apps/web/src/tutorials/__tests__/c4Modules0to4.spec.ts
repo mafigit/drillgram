@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, applyEvent, contextViewOf, deriveCheckpoints, emptyWorkspace, isGenericName, sameName, walkCourse } from '@drillgram/model'
 import type { BoxKind, Check, Module, Nav, Quiz, Solution, StateCheck, Step, Tutorial, TutorialKeyEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { SHOW_ME_ANCHORS } from '../anchors'
+import { forTouch } from '../touch'
 import { BOXES, boxId, inside, lineId } from '../c4/bikeShare'
 import type { BoxKey } from '../c4/bikeShare'
 import { c4Tutorial } from '../c4/course'
@@ -214,6 +215,14 @@ describe('module 2, one vocabulary', () => {
       expect(ws.model.objects.find((o) => o.id === container.parent)?.kind, container.name).toBe('softwareSystem')
     }
     expect(partsOf(ws, 'rideStore')).toEqual([])
+  })
+
+  it("names both places of Move into…: the card's More actions, and the bar over the selected card while the cards are small", () => {
+    const step = findStep('vocab-nest')!
+    for (const text of [step.text, step.touch ?? forTouch(step.text)]) {
+      expect(text).toMatch(/More actions/)
+      expect(text).toMatch(/bar over/)
+    }
   })
 
   it('finds a table left inside the Ride Store whatever its kind, a container too', () => {

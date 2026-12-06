@@ -401,6 +401,14 @@ describe('module 8, in an order of its own', () => {
     expect(objectOf(ws, 'tariff')?.uml?.operations ?? []).toEqual([])
   })
 
+  it('begins the trim in Pricing, where its seed opens the step, and does not send the learner to open it again', () => {
+    const step = findStep('code-dump')!
+    const ws = walkCourse(c4Tutorial).find((one) => one.step.id === 'code-dump')!.before
+    expect(step.kind === 'fix' && step.nav?.(ws)).toEqual({ view: inside(boxId(ws, 'pricing')!) })
+    expect([step.text, step.hints?.[0] ?? ''].join(' ')).not.toMatch(/^Open Pricing|press \*\*Open\*\*/m)
+    expect(step.text.split(/\n\n/)[0]).toMatch(/Pricing is open/)
+  })
+
   it('keeps Tariff and both tariffs through the trim, by name', () => {
     const test = stateTest(checkOf('code-dump', 'trimmed'))
     const ws = after(8)

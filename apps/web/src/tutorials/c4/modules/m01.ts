@@ -8,8 +8,8 @@ import { OPS_CONSOLE, RIDER_APP, RIDE_API, RIDE_STORE, SMART_LOCK } from './m05'
 import text from './m01.md?raw'
 
 // Module 1 of the C4 course: why diagrams confuse. The learner mends the first sketch of Bike
-// Share (`sketchSeed`) in the order a newcomer asks about it: the kind of every box, a label on
-// every line, names from the domain, and a technology where it is a decision. Each step's text
+// Share (`sketchSeed`) in the order the city's question leads through it: a label on every line,
+// the kind of every box, a technology where it is a decision, then names from the domain. Each step's text
 // is in m01.md. The boxes of the sketch keep their ids from here on: module 2 nests them in Ride
 // Platform (`objectMovedInto`), so each is known by its name, the sketch's or the example's,
 // whatever kind it is by then.
@@ -194,6 +194,19 @@ export default {
     { kind: 'read', id: 'why-question', title: 'A question the photo cannot answer', text: say('why-question') },
     {
       kind: 'fix',
+      id: 'why-lines',
+      title: 'Lines that tell what happens',
+      text: say('why-lines'),
+      hints: [
+        "Double-click a line's label, or select the line, to open its form.",
+        'Say what the box at the start does with the box at the end: App, asks for bikes and starts rides through, Backend.',
+      ],
+      seed: sketchSeed,
+      checks: [linesSay],
+      solve: labelled,
+    },
+    {
+      kind: 'do',
       id: 'why-kinds',
       title: 'What sort of thing',
       text: say('why-kinds'),
@@ -204,21 +217,20 @@ export default {
         'The shape is a field of the form: select DB, press Edit and pick Database under Shape.',
         'Add the Support Agent as a Person with Add shape, in the C4 library.',
       ],
-      seed: sketchSeed,
       checks: [rightKinds, storeShape, twoPeople],
       solve: kinded,
     },
     {
       kind: 'do',
-      id: 'why-lines',
-      title: 'Lines that tell what happens',
-      text: say('why-lines'),
+      id: 'why-technology',
+      title: 'What a change would cost',
+      text: say('why-technology'),
       hints: [
-        "Double-click a line's label, or select the line, to open its form.",
-        'Say what the box at the start does with the box at the end: App, asks for bikes and starts rides through, Backend.',
+        'The technology has a field of its own in the form of a container.',
+        'App: Kotlin Multiplatform. Admin: Vue. Backend: Go. DB: PostgreSQL schema. Locks: Embedded C.',
       ],
-      checks: [linesSay],
-      solve: labelled,
+      checks: [technology],
+      solve: built,
     },
     {
       kind: 'do',
@@ -232,18 +244,6 @@ export default {
       ],
       checks: [domainNames],
       solve: renamed,
-    },
-    {
-      kind: 'do',
-      id: 'why-technology',
-      title: 'What a change would cost',
-      text: say('why-technology'),
-      hints: [
-        'The technology has a field of its own in the form of a container.',
-        'Rider App: Kotlin Multiplatform. Ops Console: Vue. Ride API: Go. Ride Store: PostgreSQL schema. Smart Lock: Embedded C.',
-      ],
-      checks: [technology],
-      solve: built,
     },
     {
       kind: 'quiz',
@@ -287,8 +287,8 @@ export default {
     { kind: 'read', id: 'why-skip', title: 'When a sketch is enough', text: say('why-skip') },
   ],
   remember: [
-    '- Ask first what sort each box is: a person, a part you run, or a system of another company.',
-    '- Let the lines tell what happens, then name each box from the domain, not from what it is made of.',
+    '- Mend a diagram by following a real question through it: what stands in its way comes first.',
+    '- Lines tell what happens; kinds say what sort each box is; names come from the domain, not from what a box is made of.',
     '- Draw the decisions that are costly to take back (Booch); leave the cheap ones to the code.',
     '- Test a diagram with the questions a newcomer will ask, answered from the page alone.',
     "- In Drillgram, Change kind… turns a sketch's plain box into a C4 element and keeps its lines.",

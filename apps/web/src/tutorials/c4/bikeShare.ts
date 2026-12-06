@@ -542,3 +542,7 @@ function around(a: Box, b: Box): Box {
   const y = Math.min(a.y, b.y)
   return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y }
 }
+
+/** Where riders' personal data is kept (module 14): a tag group of its own, looked through as a perspective. */
+export const PERSONAL_DATA = { group: 'Personal data', tag: 'Kept here', boxes: ['rideStore', 'tripArchive'] } as const satisfies { group: string; tag: string; boxes: readonly BoxKey[] }
+

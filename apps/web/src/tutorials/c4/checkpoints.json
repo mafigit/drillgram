@@ -12198,7 +12198,7 @@
         {
           "id": "Admin",
           "kind": "container",
-          "name": "Ops Console",
+          "name": "Staff Console",
           "parent": "RidePlatform",
           "tags": [
             "t1"
@@ -12227,7 +12227,8 @@
           "technology": "PostgreSQL schema",
           "shape": "cylinder",
           "tags": [
-            "t1"
+            "t1",
+            "t4"
           ]
         },
         {
@@ -12247,17 +12248,14 @@
         {
           "id": "SupportAgent",
           "kind": "person",
-          "name": "Rider Care Agent",
+          "name": "Support Agent",
           "description": "Helps riders on the phone and gives refunds."
         },
         {
           "id": "RidePlatform",
           "kind": "softwareSystem",
           "name": "Ride Platform",
-          "description": "Lets riders find, unlock, ride and pay for a bike.",
-          "tags": [
-            "t1"
-          ]
+          "description": "Lets riders find, unlock, ride and pay for a bike."
         },
         {
           "id": "MapService",
@@ -12282,7 +12280,8 @@
           "technology": "Object storage bucket, Parquet",
           "shape": "bucket",
           "tags": [
-            "t1"
+            "t1",
+            "t4"
           ]
         },
         {
@@ -12312,10 +12311,7 @@
           "id": "FleetManagement",
           "kind": "softwareSystem",
           "name": "Fleet Management",
-          "description": "Plans repairs and the moving of bikes between stations.",
-          "tags": [
-            "t3"
-          ]
+          "description": "Plans repairs and the moving of bikes between stations."
         },
         {
           "id": "Repairs",
@@ -12648,28 +12644,19 @@
           "id": "Finance",
           "kind": "softwareSystem",
           "name": "Finance",
-          "description": "A bought accounting package: books takings, refunds and vendor bills.",
-          "tags": [
-            "t4"
-          ]
+          "description": "A bought accounting package: books takings, refunds and vendor bills."
         },
         {
           "id": "SupportDesk",
           "kind": "softwareSystem",
           "name": "Support Desk",
-          "description": "Keeps every rider question until it is answered.",
-          "tags": [
-            "t4"
-          ]
+          "description": "Keeps every rider question until it is answered."
         },
         {
           "id": "BikeTelemetry",
           "kind": "softwareSystem",
           "name": "Bike Telemetry",
-          "description": "Collects the battery level and position each bike reports.",
-          "tags": [
-            "t2"
-          ]
+          "description": "Collects the battery level and position each bike reports."
         },
         {
           "id": "TelemetryAPI",
@@ -12716,6 +12703,14 @@
           "tags": [
             "t3"
           ]
+        },
+        {
+          "id": "OpsConsole",
+          "kind": "container",
+          "name": "Ops Console",
+          "parent": "RidePlatform",
+          "description": "Single-page app for staff: bikes, stations, trips and refunds.",
+          "technology": "Vue"
         }
       ],
       "connections": [
@@ -13126,6 +13121,13 @@
           "to": "TelemetryAPI",
           "label": "Reads battery and position of each bike from",
           "technology": "HTTPS/JSON"
+        },
+        {
+          "id": "c64",
+          "from": "OpsConsole",
+          "to": "RideHandlers",
+          "label": "Reads and changes bikes and trips through",
+          "technology": "HTTPS/JSON"
         }
       ]
     },
@@ -13313,6 +13315,10 @@
           "BikeTelemetry": {
             "x": 680,
             "y": 1160
+          },
+          "OpsConsole": {
+            "x": 40,
+            "y": 400
           }
         },
         "connections": [
@@ -13513,6 +13519,10 @@
           "BikeTelemetry": {
             "x": 2280,
             "y": 884
+          },
+          "OpsConsole": {
+            "x": 1680,
+            "y": 860
           }
         },
         "connections": [
@@ -13533,7 +13543,8 @@
           "c42",
           "c43",
           "c44",
-          "c45"
+          "c45",
+          "c64"
         ],
         "around": [
           "App",
@@ -14073,7 +14084,7 @@
       },
       {
         "id": "view-5",
-        "name": "Unlocking",
+        "name": "Paying",
         "scope": "Backend",
         "positions": {
           "App": {
@@ -14092,10 +14103,6 @@
             "x": 700,
             "y": 980
           },
-          "lockevents": {
-            "x": 1020,
-            "y": 980
-          },
           "JourneyPlanner": {
             "x": 40,
             "y": -444
@@ -14112,53 +14119,9 @@
             "x": 720,
             "y": 40
           },
-          "UnlockService": {
-            "x": 380,
-            "y": 340
-          },
           "Accounts": {
             "x": 40,
             "y": 340
-          },
-          "SupportDesk": {
-            "x": 1960,
-            "y": -264
-          },
-          "Finance": {
-            "x": 1960,
-            "y": 884
-          },
-          "BikeTelemetry": {
-            "x": 2280,
-            "y": 884
-          }
-        },
-        "connections": [
-          "c28",
-          "c29",
-          "c36",
-          "c37",
-          "c38",
-          "c39",
-          "c40",
-          "c41",
-          "c42"
-        ],
-        "leftOff": [
-          "Pricing",
-          "PaymentAdapter",
-          "Notifier",
-          "AuditLog"
-        ]
-      },
-      {
-        "id": "view-6",
-        "name": "Paying",
-        "scope": "Backend",
-        "positions": {
-          "RideHandlers": {
-            "x": 720,
-            "y": 40
           },
           "Pricing": {
             "x": 720,
@@ -14171,15 +14134,51 @@
           "Notifier": {
             "x": 1400,
             "y": 340
+          },
+          "AuditLog": {
+            "x": 720,
+            "y": 640
+          },
+          "SupportDesk": {
+            "x": 1960,
+            "y": -264
+          },
+          "Finance": {
+            "x": 1960,
+            "y": 884
+          },
+          "BikeTelemetry": {
+            "x": 2280,
+            "y": 884
+          },
+          "OpsConsole": {
+            "x": 1680,
+            "y": 860
           }
         },
         "connections": [
+          "c29",
           "c30",
-          "c31"
+          "c31",
+          "c32",
+          "c34",
+          "c35",
+          "c36",
+          "c37",
+          "c38",
+          "c39",
+          "c42",
+          "c43",
+          "c44",
+          "c45",
+          "c64"
+        ],
+        "leftOff": [
+          "UnlockService",
+          "lockevents"
         ]
       }
     ],
-    "lastDecision": 2,
     "key": {
       "meanings": {
         "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
@@ -14197,6 +14196,7 @@
         "to-frame": "A line not yet drawn to a part"
       }
     },
+    "lastDecision": 2,
     "tags": [
       {
         "id": "g1",
@@ -14213,10 +14213,16 @@
           {
             "id": "t3",
             "name": "Fleet team"
-          },
+          }
+        ]
+      },
+      {
+        "id": "g2",
+        "name": "Personal data",
+        "tags": [
           {
             "id": "t4",
-            "name": "Back-office team"
+            "name": "Kept here"
           }
         ]
       }

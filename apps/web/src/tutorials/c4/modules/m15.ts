@@ -5,7 +5,7 @@ import { scooterSeed } from '../seeds'
 import { stepTexts } from '../lesson'
 import markdown from './m15.md?raw'
 
-// Module 15 of the C4 course, review like a reader (Tutorial 10/11): Scooter Share's container
+// The C4 course's "Review like a reader" (Tutorial 10/11): Scooter Share's container
 // diagram with the faults of `scooterSeed`, reviewed with our own checklist. Each fault of
 // `SCOOTER_FAULTS` and `SCOOTER_CONTENT_FAULTS` has a check of its id, so the module is done only
 // when every one is gone. Its boxes are found by their role, not by the names the learner gives
@@ -67,9 +67,11 @@ function cardOf(ws: Workspace, id: string) {
   return view?.sizes?.[id] ?? CARD
 }
 
-/** The red lines of Scooter Platform's parts that the key gives no meaning. */
-function unexplainedRed(ws: Workspace): Connection[] {
-  if ((ws.key?.meanings['line-colour:red'] ?? '').trim() !== '') return []
+/**
+ * The red lines of Scooter Platform's parts. The key's meanings are the workspace's, which Bike
+ * Share wrote, so none of them explains Scooter's red: the line is mended by drawing it plain.
+ */
+function redLines(ws: Workspace): Connection[] {
   const parts = new Set(partsOf(ws).map((o) => o.id))
   return ws.model.connections.filter((c) => c.colour === 'red' && (parts.has(c.from) || parts.has(c.to)))
 }
@@ -196,6 +198,7 @@ export default {
       text: text('review-notation'),
       hints: [
         'Add the queue as a container with the queue shape, then delete the plain box: its red line goes with it.',
+        "A line's colour is under *Style* in its form: choose *No colour* to draw it plain.",
         "Drag a corner of Fleet Service's card until it is as large as its neighbours.",
       ],
       checks: [
@@ -208,13 +211,13 @@ export default {
         }),
         stateCheck('minor-versions', 'Keep major versions only', (ws) => {
           const stale = containersOf(ws).find((o) => /\d+\.\d+/.test(o.technology ?? ''))
-          return stale ? `${stale.name} says "${stale.technology}": minor versions go stale, keep the major ones` : undefined
+          return stale ? `${stale.name} says "${stale.technology}"; a patch number is soon wrong, so keep the major version` : undefined
         }),
-        stateCheck('red-line', 'Explain the red line in the key, or draw it plain', (ws) => {
-          const red = unexplainedRed(ws)[0]
+        stateCheck('red-line', 'Draw the red line plain', (ws) => {
+          const red = redLines(ws)[0]
           if (!red) return undefined
           const name = (id: string) => ws.model.objects.find((o) => o.id === id)?.name
-          return `The line from ${name(red.from)} to ${name(red.to)} is red, and nothing says what red means`
+          return `The line from ${name(red.from)} to ${name(red.to)} is red, and nothing in Scooter's diagram says what red means`
         }),
         stateCheck('uneven-size', 'Bring Fleet Service to the size of its neighbours', (ws) => {
           const fleet = fleetOf(ws)
@@ -222,7 +225,7 @@ export default {
           const others = containersOf(ws).filter((o) => o.id !== fleet.id).map((o) => cardOf(ws, o.id))
           const [width, height] = [Math.max(CARD.width, ...others.map((s) => s.width)), Math.max(CARD.height, ...others.map((s) => s.height))]
           const size = cardOf(ws, fleet.id)
-          return size.width > width * 1.1 || size.height > height * 1.1 ? `The card of ${fleet.name} is larger than the others, which makes it look more important` : undefined
+          return size.width > width * 1.1 || size.height > height * 1.1 ? `The card of ${fleet.name} is larger than the others, for no reason the key gives: readers will hunt for one` : undefined
         }),
       ],
       solve: solution((plan) => {
@@ -243,7 +246,7 @@ export default {
           const majors = (object.technology ?? '').replace(/(\d+)(\.\d+)+/g, '$1')
           if (majors !== (object.technology ?? '')) edit(plan, object, object.name, { technology: majors })
         }
-        for (const line of unexplainedRed(plan.state)) plan.do({ type: 'connectionColoured', connection: line.id })
+        for (const line of redLines(plan.state)) plan.do({ type: 'connectionColoured', connection: line.id })
         const big = fleet && cardOf(plan.state, fleet.id)
         if (fleet && big && (big.width !== CARD.width || big.height !== CARD.height) && shownOn(plan.state, view, fleet.id)) {
           plan.do({ type: 'cardResized', view, object: fleet.id, size: { ...CARD } })
@@ -288,7 +291,9 @@ export default {
           const outside = ws.model.objects.find(
             (o) => o.kind === 'softwareSystem' && o.external === true && isWeather(o) && ws.model.connections.some((c) => c.to === o.id && parts.has(c.from)),
           )
-          return outside ? undefined : 'There is no external system for the forecasts yet, with a line from Scooter Platform to it'
+          if (outside) return undefined
+          const system = ws.model.objects.find((o) => o.kind === 'softwareSystem' && o.external === true && isWeather(o))
+          return system ? `No container of Scooter Platform has a line to ${system.name} yet: draw it from ${backendOf(ws)?.name ?? 'the one that asks for the forecast'}` : 'There is no external software system for the forecasts yet'
         }),
       ],
       solve: solution((plan) => {
@@ -322,7 +327,7 @@ export default {
     },
   ],
   remember: [
-    '- Review from the reader’s side: not *is it there?* but *would I understand it?*',
+    '- A review answers in the diagram what a reader would otherwise have to ask its author.',
     '- Most of the checklist the hints and the course check for you, box by box and line by line.',
     '- No checklist sees a box at the wrong level or in the wrong system: that takes a reader who knows how the system is built.',
   ].join('\n'),

@@ -1,6 +1,6 @@
-import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, solution as plain } from '@drillgram/model'
-import type { Plan, Solution, Workspace } from '@drillgram/model'
-import { BOXES, DEVELOPMENT, LIVE, OWNER, UNLOCK_FLOW, asDevice, at, boxId, clearOfFrames, deploy, ensureBox, ensureDecision, ensureLine, ensureNamedView, flowOf, frame, inside, show } from './bikeShare'
+import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, openView, sameName, solution as plain } from '@drillgram/model'
+import type { Plan, Solution, TagGroup, View, Workspace } from '@drillgram/model'
+import { BOXES, DEVELOPMENT, LIVE, OWNER, PERSONAL_DATA, UNLOCK_FLOW, asDevice, at, boxId, clearOfFrames, deploy, ensureBox, ensureDecision, ensureLine, ensureNamedView, flowOf, frame, inside, show, shownOn } from './bikeShare'
 import type { BoxKey, LineKey } from './bikeShare'
 import { START } from './seeds'
 
@@ -153,18 +153,85 @@ export const teams = solution((plan) => {
   }
 })
 
-/** Module 14: the Ride API split by feature, the cross-cutting Audit Log left off, and the decision to push the locks their commands. */
-export const atScale = solution((plan) => {
+/** The names a tag group of where personal data is kept may have (module 14). */
+export const PERSONAL_DATA_NAMES: readonly string[] = [PERSONAL_DATA.group, 'Personal', 'Privacy', 'Rider data', 'Data protection', 'PII', 'GDPR']
+
+/** The tag group that says where personal data is kept, by its name loosely; none yet. */
+export const personalDataGroup = (ws: Workspace): TagGroup | undefined => ws.tags?.find((g) => sameName(g.name, PERSONAL_DATA_NAMES))
+
+/** Whether a box has a tag of a group. */
+export function taggedIn(ws: Workspace, id: string, group: TagGroup | undefined): boolean {
+  const tags = ws.model.objects.find((o) => o.id === id)?.tags ?? []
+  return group?.tags.some((tag) => tags.includes(tag.id)) ?? false
+}
+
+/** The names the payments squad's view of the Ride API may have (module 14). */
+export const PAYING_NAMES: readonly string[] = ['Paying', 'Payment', 'Payments', 'Pay', 'Paying for a ride']
+/** What a payment goes through, which the payments squad's view shows. */
+export const PAYING_PARTS: readonly BoxKey[] = ['rideHandlers', 'pricing', 'paymentAdapter', 'auditLog', 'notifier']
+
+/** The payments squad's view of the Ride API, by its name loosely; none yet. */
+export function payingView(ws: Workspace): View | undefined {
+  const api = boxId(ws, 'rideApi')
+  return api === undefined ? undefined : ws.views.find((v) => v.scope === api && v.name !== undefined && !v.flow && !v.interaction && sameName(v.name, PAYING_NAMES))
+}
+
+/**
+ * The cards on a view inside a box that reach only its frame now: a part of the box has a line to
+ * them, but none of the parts on this view. A part left off takes such neighbours' lines with it,
+ * and the editor draws them to the frame, in red.
+ */
+export function hangingOn(ws: Workspace, viewId: string, scope: string): string[] {
+  const view = openView(ws, viewId).views.find((v) => v.id === viewId)
+  if (!view) return []
+  const placed = new Set(Object.keys(view.positions))
+  const parts = new Set(ws.model.objects.filter((o) => o.parent === scope).map((o) => o.id))
+  // An end as the view shows it: itself, or the box it stands in that has a card here.
+  const shownAs = (id: string | undefined): string | undefined => {
+    let at = id
+    while (at !== undefined && !placed.has(at)) at = ws.model.objects.find((o) => o.id === at)?.parent
+    return at
+  }
+  const partsReaching = (card: string) =>
+    ws.model.connections.flatMap((c) => (parts.has(c.from) && shownAs(c.to) === card ? [c.from] : parts.has(c.to) && shownAs(c.from) === card ? [c.to] : []))
+  return [...placed].filter((card) => {
+    if (parts.has(card) || card === scope) return false
+    const reaching = partsReaching(card)
+    return reaching.length > 0 && !reaching.some((part) => placed.has(part))
+  })
+}
+
+/** Module 14: where riders' personal data is kept, as tags of a group of its own (a perspective). */
+export const personalData = solution((plan) => {
+  for (const key of PERSONAL_DATA.boxes) {
+    const id = ensureBox(plan, key)
+    const group = personalDataGroup(plan.state)
+    if (id !== undefined && !taggedIn(plan.state, id, group)) plan.do({ type: 'objectTagged', object: id, group: group?.name ?? PERSONAL_DATA.group, tag: PERSONAL_DATA.tag })
+  }
+})
+
+/** Module 14: the payments squad's view of the Ride API, a copy of its first with Unlock Service left off, and what only it reached there. */
+export const paying = solution((plan) => {
   const api = ensureBox(plan, 'rideApi')
   if (api === undefined) return
-  const named = (name: string) => plan.state.views.find((v) => v.scope === api && v.name === name && !v.flow)
-  if (!named('Unlocking')) plan.do({ type: 'viewAdded', view: inside(api), name: 'Unlocking', copy: true })
-  const unlocking = named('Unlocking')!.id
-  const off = (['pricing', 'paymentAdapter', 'notifier', 'auditLog'] as const).map((key) => boxId(plan.state, key)).filter((id): id is string => id !== undefined)
-  plan.do({ type: 'cardsLeftOff', view: unlocking, objects: off })
-  if (!named('Paying')) plan.do({ type: 'viewAdded', view: inside(api), name: 'Paying', copy: false })
-  const paying = named('Paying')!.id
-  for (const key of ['rideHandlers', 'pricing', 'paymentAdapter', 'notifier'] as const) show(plan, paying, key, BOXES[key].at)
+  if (!payingView(plan.state)) plan.do({ type: 'viewAdded', view: inside(api), name: PAYING_NAMES[0]!, copy: true })
+  const view = payingView(plan.state)!.id
+  for (const key of PAYING_PARTS) show(plan, view, key, BOXES[key].at)
+  // Unlock Service is named in the view's note: a view built from empty shows it first, to leave it off.
+  const unlock = ensureBox(plan, 'unlockService')
+  const noted = () => openView(plan.state, view).views.find((v) => v.id === view)?.leftOff ?? []
+  if (unlock !== undefined && !noted().includes(unlock)) {
+    if (!shownOn(plan.state, view, unlock)) plan.do({ type: 'objectPlaced', view, object: unlock, at: BOXES.unlockService.at })
+    plan.do({ type: 'cardsLeftOff', view, objects: [unlock] })
+  }
+  const hanging = hangingOn(plan.state, view, api)
+  if (hanging.length > 0) plan.do({ type: 'cardsLeftOff', view, objects: hanging })
+})
+
+/** Module 14: why the locks get their commands pushed, as a decision record linked to the Lock Gateway. */
+export const pushDecision = solution((plan) => {
+  const gateway = boxId(plan.state, 'lockGateway')
+  if (gateway !== undefined && plan.state.decisions?.some((d) => d.boxes?.includes(gateway))) return
   ensureDecision(plan, 'lockPush')
 })
 
@@ -184,7 +251,7 @@ export const MODEL_BY_MODULE: Readonly<Record<number, readonly Solution[]>> = {
   10: [development, live],
   11: [landscape],
   12: [teams],
-  14: [atScale],
+  14: [personalData, paying, pushDecision],
 }
 
 /** Each solution played on the workspace it makes. */

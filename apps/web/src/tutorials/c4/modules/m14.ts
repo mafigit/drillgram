@@ -1,95 +1,35 @@
-import { ROOT_VIEW_ID, actionCheck, findObject, openView, sameName, solution, stateCheck } from '@drillgram/model'
-import type { Module, Plan, View, Workspace } from '@drillgram/model'
-import { BOXES, DECISIONS, OWNER, boxId, ensureBox, ensureDecision, inside, show, shownOn } from '../bikeShare'
+import { actionCheck, openView, sameName, solution, stateCheck } from '@drillgram/model'
+import type { Module, ModelObject, Workspace } from '@drillgram/model'
+import { BOXES, DECISIONS, PERSONAL_DATA, boxId, ensureBox, inside, shownOn } from '../bikeShare'
 import type { BoxKey } from '../bikeShare'
 import { DEVELOPMENT_COMPOSE } from '../compose'
-import { components } from '../parts'
+import { components, hangingOn, paying, payingView, personalData, personalDataGroup, pushDecision, taggedIn } from '../parts'
 import { stepTexts } from '../lesson'
 import markdown from './m14.md?raw'
 
-// Module 14 of the C4 course, working at scale (Tutorial 10/11): a model, not a drawing; feature
-// views and a part left off with its note; a perspective of owners; the most used box worked out
-// from the model; a decision record; Compare with Docker Compose; the ladder; what a coach reads.
-// Its text is in m14.md, one `##` section per step.
+// The C4 course's "Working at scale" (Tutorial 10/11), told as the questions of newcomers when Bike
+// Share grows: the container most others need, worked out from the model; a misleading name
+// changed once; where riders' personal data is kept, as a perspective; a view for the payments
+// squad with what it does not need left off and named in its note; a decision record; Compare with
+// Docker Compose; which answer fits which ask; what a coach reads. Its text is in m14.md, one `##`
+// section per step.
 
 const text = stepTexts(markdown)
 
-/** The person's new name, and what else will do for it. */
-const RIDER_CARE = ['Rider Care Agent', 'Rider Care']
-const renamedPerson = (ws: Workspace) => findObject(ws, { kind: 'person', name: RIDER_CARE })
-const supportAgent = (ws: Workspace) => findObject(ws, { kind: 'person', name: 'Support Agent' })
-
-/** The names a feature view may have. */
-const UNLOCKING = ['Unlocking', 'Unlock', 'Unlock a bike', 'Unlocking a bike']
-const PAYING = ['Paying', 'Payment', 'Payments', 'Pay', 'Paying for a ride']
-
-/** A view added inside the Ride API, by its name loosely. */
-function featureView(ws: Workspace, names: readonly string[]): View | undefined {
-  const api = boxId(ws, 'rideApi')
-  return api === undefined ? undefined : ws.views.find((v) => v.scope === api && v.name !== undefined && !v.flow && !v.interaction && sameName(v.name, names))
-}
-
-/** Every view added inside the Ride API: the feature views. */
-const featureViews = (ws: Workspace) => {
-  const api = boxId(ws, 'rideApi')
-  return ws.views.filter((v) => api !== undefined && v.scope === api && v.name !== undefined && !v.flow && !v.interaction)
-}
-
 const nameOf = (key: BoxKey) => BOXES[key].name
 
-/** Why a view does not show each box, in words; nothing when it shows them all. */
-function showing(ws: Workspace, view: View | undefined, viewName: string, keys: readonly BoxKey[]): string | undefined {
-  if (!view) return `There is no view ${viewName} inside the Ride API yet`
-  const missing = keys.find((key) => {
-    const id = boxId(ws, key)
-    return id === undefined || !shownOn(ws, view.id, id)
-  })
-  return missing === undefined ? undefined : `${nameOf(missing)} is not on ${view.name} yet`
+/** The console's new name, and what else will do for it. */
+const STAFF_CONSOLE = ['Staff Console', 'Staff Portal', 'Staff App', 'Staff Tool']
+const containersOfPlatform = (ws: Workspace): ModelObject[] => {
+  const platform = boxId(ws, 'ridePlatform')
+  return ws.model.objects.filter((o) => o.kind === 'container' && o.parent === platform)
 }
-
-/** A feature view of the Ride API, made when it is not there; its id. */
-function ensureFeatureView(plan: Plan, names: readonly string[], copy: boolean): string | undefined {
-  const api = ensureBox(plan, 'rideApi')
-  if (api === undefined) return undefined
-  if (!featureView(plan.state, names)) plan.do({ type: 'viewAdded', view: inside(api), name: names[0]!, copy })
-  return featureView(plan.state, names)?.id
-}
-
-/** Leaves boxes off a view, those still on it. */
-function leaveOff(plan: Plan, view: string, keys: readonly BoxKey[]): void {
-  const off = keys.map((key) => boxId(plan.state, key)).filter((id): id is string => id !== undefined && shownOn(plan.state, view, id))
-  if (off.length > 0) plan.do({ type: 'cardsLeftOff', view, objects: off })
-}
-
-const goTo = (names: readonly string[]) => (ws: Workspace) => {
-  const view = featureView(ws, names)
-  return view ? { view: view.id } : {}
-}
-
-/** The parts not about unlocking, which Unlocking leaves off. */
-const NOT_UNLOCKING: readonly BoxKey[] = ['pricing', 'paymentAdapter', 'notifier']
-const PAYING_PARTS: readonly BoxKey[] = ['rideHandlers', 'pricing', 'paymentAdapter', 'notifier']
-
-/** The team that owns each of Bike Share's own software systems. */
-const SYSTEM_OWNERS: Readonly<Partial<Record<BoxKey, string>>> = {
-  ridePlatform: 'Ride team',
-  fleetManagement: 'Fleet team',
-  bikeTelemetry: 'IoT team',
-  finance: 'Back-office team',
-  supportDesk: 'Back-office team',
-}
-
-/** Whether a box has a tag of the group Owner. */
-function owned(ws: Workspace, id: string): boolean {
-  const group = ws.tags?.find((g) => sameName(g.name, OWNER))
-  const tags = ws.model.objects.find((o) => o.id === id)?.tags ?? []
-  return group?.tags.some((tag) => tags.includes(tag.id)) ?? false
-}
+const renamedConsole = (ws: Workspace) => containersOfPlatform(ws).find((o) => sameName(o.name, STAFF_CONSOLE))
+const opsConsole = (ws: Workspace) => containersOfPlatform(ws).find((o) => sameName(o.name, nameOf('opsConsole')))
 
 /** How many lines end at each container of Ride Platform. */
 function linesInto(ws: Workspace): Map<string, number> {
-  const platform = boxId(ws, 'ridePlatform')
-  const counts = new Map(ws.model.objects.filter((o) => o.kind === 'container' && o.parent === platform).map((o) => [o.id, 0]))
+  const counts = new Map(containersOfPlatform(ws).map((o) => [o.id, 0]))
   for (const c of ws.model.connections) if (counts.has(c.to)) counts.set(c.to, counts.get(c.to)! + 1)
   return counts
 }
@@ -113,149 +53,23 @@ function gatewayDecision(ws: Workspace): string | undefined {
   return undefined
 }
 
+const NO_PAYING = 'There is no view Paying inside the Ride API yet'
+
+/** The payments squad's view, or the Ride API's first while there is none: where the step is done. */
+const toPaying = (ws: Workspace) => {
+  const view = payingView(ws)
+  const api = boxId(ws, 'rideApi')
+  return view ? { view: view.id } : api !== undefined ? { view: inside(api) } : {}
+}
+
 export default {
   id: 'at-scale',
   title: 'Working at scale',
   steps: [
     {
-      kind: 'do',
-      id: 'scale-rename',
-      title: 'A model, not a drawing',
-      text: text('scale-rename'),
-      hints: [
-        "Open the person's form on the Overview and change the name there.",
-        'There is nothing to change on the other views: they show the same box.',
-      ],
-      checks: [
-        stateCheck('renamed', 'Rename Support Agent to Rider Care Agent', (ws) => {
-          const old = supportAgent(ws)
-          if (!renamedPerson(ws)) return old ? 'The person is still called Support Agent' : 'There is no person Rider Care Agent yet'
-          return old ? 'Support Agent is still there beside Rider Care Agent: one person, one box' : undefined
-        }),
-        actionCheck('renamed-once', 'Rename the person you have; draw no new one', (actions, ws) => {
-          if (actions.some((a) => a.type === 'objectAdded' && a.kind === 'person' && sameName(a.name, RIDER_CARE))) {
-            return 'A new person was drawn with the new name: undo it and rename the one there is, so that every view follows'
-          }
-          const person = renamedPerson(ws)
-          const renamed = person && actions.some((a) => (a.type === 'objectRenamed' || a.type === 'objectEdited') && a.object === person.id && sameName(a.name, RIDER_CARE))
-          return renamed ? undefined : 'Not renamed yet'
-        }),
-      ],
-      solve: solution((plan) => {
-        if (renamedPerson(plan.state)) return
-        const agent = supportAgent(plan.state)?.id ?? ensureBox(plan, 'supportAgent')
-        if (agent !== undefined) plan.do({ type: 'objectRenamed', object: agent, name: RIDER_CARE[0]! })
-      }),
-    },
-    {
-      kind: 'do',
-      id: 'scale-split-unlock',
-      title: 'A view for one feature',
-      text: text('scale-split-unlock'),
-      showMe: ['views'],
-      hints: [
-        'Open the Ride API from Ride Platform. In the view tabs, add a view and choose to copy the one that is open.',
-        '*Leave off this view* is in the More actions of a selected card on an added view.',
-      ],
-      checks: [
-        stateCheck('unlocking-view', 'Add a view Unlocking inside the Ride API', (ws) => (featureView(ws, UNLOCKING) ? undefined : 'There is no view Unlocking inside the Ride API yet')),
-        stateCheck('unlocking-shows', 'Keep Ride Handlers and Unlock Service on it', (ws) => showing(ws, featureView(ws, UNLOCKING), 'Unlocking', ['rideHandlers', 'unlockService'])),
-        stateCheck('unlocking-leaves', 'Leave Pricing, Payment Adapter and Notifier off it', (ws) => {
-          const view = featureView(ws, UNLOCKING)
-          if (!view) return 'There is no view Unlocking inside the Ride API yet'
-          for (const key of NOT_UNLOCKING) {
-            const id = boxId(ws, key)
-            if (id === undefined) return `${nameOf(key)} is gone from the model: undo, and leave it off instead of deleting it`
-            if (shownOn(ws, view.id, id)) return `${nameOf(key)} is still on Unlocking`
-          }
-          return undefined
-        }),
-      ],
-      solve: solution((plan) => {
-        // The Ride API's components as module 7 draws them: nothing changes where they are there.
-        for (const event of components(plan.state)) plan.do(event)
-        const view = ensureFeatureView(plan, UNLOCKING, true)
-        if (view === undefined) return
-        for (const key of ['rideHandlers', 'unlockService'] as const) show(plan, view, key, BOXES[key].at)
-        leaveOff(plan, view, NOT_UNLOCKING)
-      }),
-      nav: goTo(UNLOCKING),
-    },
-    {
-      kind: 'do',
-      id: 'scale-audit-off',
-      title: 'Leave off what crosses everything',
-      text: text('scale-audit-off'),
-      hints: ['Select Audit Log on Unlocking and press *Leave off this view* in its More actions. Delete would take it out of the model.'],
-      checks: [
-        stateCheck('audit-left-off', 'Leave Audit Log off Unlocking, with the note', (ws) => {
-          const view = featureView(ws, UNLOCKING)
-          if (!view) return 'There is no view Unlocking inside the Ride API yet'
-          const audit = boxId(ws, 'auditLog')
-          if (audit === undefined) return 'Audit Log is gone from the model: undo, and leave it off instead of deleting it'
-          const opened = openView(ws, view.id).views.find((v) => v.id === view.id)
-          if (opened?.leftOff?.includes(audit)) return undefined
-          return shownOn(ws, view.id, audit) ? 'Audit Log is still on Unlocking' : 'Audit Log is not on Unlocking, but its note does not name it: show it again and leave it off'
-        }),
-      ],
-      solve: solution((plan) => {
-        const view = featureView(plan.state, UNLOCKING)
-        if (view) leaveOff(plan, view.id, ['auditLog'])
-      }),
-      nav: goTo(UNLOCKING),
-    },
-    {
-      kind: 'do',
-      id: 'scale-split-pay',
-      title: 'A second feature',
-      text: text('scale-split-pay'),
-      showMe: ['views'],
-      hints: ['Add the view inside the Ride API without copying; then put each card on it from the list of what the box holds.'],
-      checks: [
-        stateCheck('paying-view', 'Add a view Paying inside the Ride API', (ws) => (featureView(ws, PAYING) ? undefined : 'There is no view Paying inside the Ride API yet')),
-        stateCheck('paying-shows', 'Put Ride Handlers, Pricing, Payment Adapter and Notifier on it', (ws) => showing(ws, featureView(ws, PAYING), 'Paying', PAYING_PARTS)),
-        stateCheck('split-covers', 'Show every component but Audit Log on a feature view', (ws) => {
-          const api = boxId(ws, 'rideApi')
-          const views = featureViews(ws)
-          if (!ws.model.objects.some((o) => o.parent === api && o.kind === 'component')) return 'The Ride API has no components yet'
-          const left = ws.model.objects.find((o) => o.parent === api && o.kind === 'component' && !sameName(o.name, nameOf('auditLog')) && !views.some((v) => shownOn(ws, v.id, o.id)))
-          return left ? `${left.name} is on no feature view yet` : undefined
-        }),
-      ],
-      solve: solution((plan) => {
-        const view = ensureFeatureView(plan, PAYING, false)
-        if (view !== undefined) for (const key of PAYING_PARTS) show(plan, view, key, BOXES[key].at)
-      }),
-      nav: goTo(PAYING),
-    },
-    {
-      kind: 'do',
-      id: 'scale-owners',
-      title: 'Who owns what',
-      text: text('scale-owners'),
-      showMe: ['model-views'],
-      hints: [
-        'Select a system on the Overview and press *Tags* on its card: choose the group Owner and the team.',
-        'The perspective is a setting of this browser: it changes what you see, not the diagram.',
-      ],
-      checks: [
-        stateCheck('systems-owned', "Give each of Bike Share's software systems its team", (ws) => {
-          const unowned = ws.model.objects.find((o) => o.kind === 'softwareSystem' && !o.external && !owned(ws, o.id))
-          return unowned ? `${unowned.name} has no owner yet` : undefined
-        }),
-      ],
-      solve: solution((plan) => {
-        for (const [key, team] of Object.entries(SYSTEM_OWNERS) as [BoxKey, string][]) {
-          const id = boxId(plan.state, key)
-          if (id !== undefined && !owned(plan.state, id)) plan.do({ type: 'objectTagged', object: id, group: OWNER, tag: team })
-        }
-      }),
-      nav: () => ({ view: ROOT_VIEW_ID, panel: 'tags' }),
-    },
-    {
       kind: 'quiz',
       id: 'scale-hub',
-      title: 'The most used container',
+      title: 'What the most boxes need',
       text: text('scale-hub'),
       showMe: ['model-views'],
       quiz: {
@@ -268,17 +82,125 @@ export default {
         },
         why: (ws, id) => {
           const counts = linesInto(ws)
-          const object = ws.model.objects.find((o) => o.id === id)
-          const name = object?.name ?? 'This box'
+          const name = ws.model.objects.find((o) => o.id === id)?.name ?? 'This box'
           if (!counts.has(id)) return `${name} is not a container of Ride Platform: open Ride Platform and pick among its containers.`
           const most = Math.max(...counts.values())
           const n = counts.get(id)!
           const lines = `${n} ${n === 1 ? 'line points' : 'lines point'} at ${name}`
-          if (n === most) return `${lines}, more than at any other container: a change there reaches the most boxes.`
+          if (n === most) return `${lines}, more than at any other container. When it stops, the most boxes stop with it: watch it first, and warn the teams behind those lines before you change it.`
           const top = [...counts].filter(([, count]) => count === most).map(([at]) => ws.model.objects.find((o) => o.id === at)?.name)
-          return `${lines}; ${top.join(' and ')} has ${most}. The matrix counts them for you.`
+          return `${lines}; ${top.join(' and ')} has ${most}. The matrix counts them for you, one row a box.`
         },
       },
+    },
+    {
+      kind: 'do',
+      id: 'scale-rename',
+      title: 'One box, every view',
+      text: text('scale-rename'),
+      hints: [
+        "Double-click the console's name to type the new one, or change it in its form (Edit on its card).",
+        'There is nothing to change on the other views: they show the same box.',
+      ],
+      checks: [
+        stateCheck('renamed', 'Rename the Ops Console to Staff Console', (ws) => {
+          const old = opsConsole(ws)
+          if (!renamedConsole(ws)) return old ? 'The console is still called Ops Console' : 'There is no container Staff Console in Ride Platform yet'
+          return old ? 'Ops Console is still there beside Staff Console: one console, one box' : undefined
+        }),
+        actionCheck('renamed-once', 'Rename the console you have; draw no new one', (actions, ws) => {
+          if (actions.some((a) => a.type === 'objectAdded' && a.kind === 'container' && sameName(a.name, STAFF_CONSOLE))) {
+            return 'A new container was drawn with the new name: undo it and rename the one there is, so that every view follows'
+          }
+          const renamed = renamedConsole(ws)
+          const done = renamed && actions.some((a) => (a.type === 'objectRenamed' || a.type === 'objectEdited') && a.object === renamed.id && sameName(a.name, STAFF_CONSOLE))
+          return done ? undefined : 'Not renamed yet'
+        }),
+      ],
+      solve: solution((plan) => {
+        if (renamedConsole(plan.state)) return
+        const staff = opsConsole(plan.state)?.id ?? ensureBox(plan, 'opsConsole')
+        if (staff !== undefined) plan.do({ type: 'objectRenamed', object: staff, name: STAFF_CONSOLE[0]! })
+      }),
+      nav: (ws) => {
+        const platform = boxId(ws, 'ridePlatform')
+        return platform === undefined ? {} : { view: inside(platform) }
+      },
+    },
+    {
+      kind: 'do',
+      id: 'scale-perspective',
+      title: 'One more fact on every card',
+      text: text('scale-perspective'),
+      showMe: ['model-views'],
+      hints: [
+        'Select Ride Store and open *Tags* in its More actions: type the group Personal data and the tag Kept here. Then Trip Archive.',
+        'A perspective changes what you see, not the diagram: nobody else sees it, and it stays on until you turn it off.',
+      ],
+      checks: [
+        stateCheck('personal-data', 'Tag Ride Store and Trip Archive in a group Personal data', (ws) => {
+          const group = personalDataGroup(ws)
+          if (!group) return 'There is no tag group Personal data yet'
+          for (const key of PERSONAL_DATA.boxes) {
+            const id = boxId(ws, key)
+            if (id === undefined) return `There is no ${nameOf(key)} in Ride Platform any more`
+            if (!taggedIn(ws, id, group)) return `${nameOf(key)} keeps riders' data, but has no tag of ${group.name} yet`
+          }
+          return undefined
+        }),
+      ],
+      solve: personalData,
+      nav: (ws) => {
+        const platform = boxId(ws, 'ridePlatform')
+        return platform === undefined ? { panel: 'tags' } : { view: inside(platform), panel: 'tags' }
+      },
+    },
+    {
+      kind: 'do',
+      id: 'scale-feature-view',
+      title: 'A view for one question',
+      text: text('scale-feature-view'),
+      showMe: ['views'],
+      hints: [
+        'Open the Ride API from Ride Platform. In the view tabs, add a view and choose to copy the one that is open.',
+        '*Leave off this view* is in the More actions of a selected card on an added view. Delete would take it out of the model.',
+        'One card at a time: select it, then press Leave off this view in its More actions.',
+      ],
+      checks: [
+        stateCheck('paying-view', 'Add a view Paying inside the Ride API', (ws) => (payingView(ws) ? undefined : NO_PAYING)),
+        stateCheck('paying-note', 'Leave Unlock Service off Paying, so its note names it', (ws) => {
+          const view = payingView(ws)
+          if (!view) return NO_PAYING
+          const unlock = boxId(ws, 'unlockService')
+          if (unlock === undefined) return 'Unlock Service is gone from the model: undo, and leave it off instead of deleting it'
+          if (openView(ws, view.id).views.find((v) => v.id === view.id)?.leftOff?.includes(unlock)) return undefined
+          return shownOn(ws, view.id, unlock) ? `Unlock Service is still on ${view.name}` : `Unlock Service is not on ${view.name}, but its note does not name it: show it again and leave it off`
+        }),
+        stateCheck('paying-shows', 'Keep what a payment goes through on it', (ws) => {
+          const view = payingView(ws)
+          if (!view) return NO_PAYING
+          for (const key of ['rideHandlers', 'pricing', 'paymentAdapter'] as const) {
+            const id = boxId(ws, key)
+            if (id === undefined) return `${nameOf(key)} is gone from the model: undo, and leave it on`
+            if (!shownOn(ws, view.id, id)) return `${nameOf(key)} is not on ${view.name}, but a payment goes through it`
+          }
+          return undefined
+        }),
+        stateCheck('paying-hanging', 'Leave off what reaches only the frame', (ws) => {
+          const view = payingView(ws)
+          const api = boxId(ws, 'rideApi')
+          if (!view || api === undefined) return NO_PAYING
+          const hanging = hangingOn(ws, view.id, api)[0]
+          const name = ws.model.objects.find((o) => o.id === hanging)?.name
+          return hanging === undefined ? undefined : `${name} reaches only the frame of ${view.name}: no part on it uses ${name}, so leave it off too`
+        }),
+      ],
+      solve: solution((plan) => {
+        // The Ride API's components as an earlier module draws them: nothing changes where they are there.
+        for (const event of components(plan.state)) plan.do(event)
+        for (const event of paying(plan.state)) plan.do(event)
+      }),
+      nav: toPaying,
     },
     {
       kind: 'do',
@@ -287,7 +209,7 @@ export default {
       text: text('scale-adr'),
       showMe: ['model-views'],
       hints: [
-        'In the decision, say the situation under Context and the choice under Decision; what follows from it goes under Consequences.',
+        'In the decision, the situation goes under Context and the choice under Decision; what follows from it goes under Consequences.',
         'Link it to the Lock Gateway in the decision itself, or from the card of the Lock Gateway.',
       ],
       checks: [stateCheck('gateway-adr', 'Record why the locks get their commands pushed, linked to the Lock Gateway', gatewayDecision)],
@@ -297,7 +219,7 @@ export default {
         const said = DECISIONS.lockPush
         const linked = plan.state.decisions?.find((d) => gateway !== undefined && d.boxes?.includes(gateway))
         if (!linked) {
-          ensureDecision(plan, 'lockPush')
+          for (const event of pushDecision(plan.state)) plan.do(event)
           const titled = plan.state.decisions?.find((d) => d.title === said.title)
           const id = ensureBox(plan, 'lockGateway')
           if (titled && id !== undefined && !titled.boxes?.includes(id)) plan.do({ type: 'decisionLinked', number: titled.number, boxes: [id] })
@@ -323,24 +245,33 @@ export default {
         options: [
           { id: 'ride-db', text: 'ride-db', right: false, why: 'It is the database server. The container is the Ride Store, the schema on it; the server is a deployment node of Development.' },
           { id: 'broker', text: 'broker', right: false, why: 'The broker runs the topics. The container is lock-events, the topic Bike Share owns; the broker belongs on the deployment views.' },
-          { id: 'lock-simulator', text: 'lock-simulator', right: false, why: 'It plays the locks on each developer\'s workstation: an infrastructure node of Development, never a part of the live system.' },
+          { id: 'lock-simulator', text: 'lock-simulator', right: false, why: "It plays the locks on each developer's workstation: an infrastructure node of Development, never a part of the live system." },
           { id: 'none', text: 'None of them', right: true, why: 'Right: each is in the model already, as a node of Development or as what runs on it. A drift is a question to answer, not a list to add.' },
         ],
       },
     },
     {
       kind: 'quiz',
-      id: 'scale-ladder',
-      title: 'How far along is Bike Share?',
-      text: text('scale-ladder'),
+      id: 'scale-asks',
+      title: 'Which answer fits?',
+      text: text('scale-asks'),
       quiz: {
-        type: 'choose',
-        question: 'Which rung does Bike Share stand on after this module?',
-        options: [
-          { id: 'two', text: 'The second', right: false, why: 'Bike Share has more than a notation with a key: its views are drawn at agreed levels, from one model.' },
-          { id: 'three', text: 'The third', right: false, why: 'Its diagrams are more than drawings at agreed levels: each box is defined once, and every view is drawn from that model.' },
-          { id: 'four', text: 'The fourth', right: true, why: 'Right: one model, each box once, every view drawn from it, all kept by hand. The Compose comparison checks one corner, but nothing is made from the code.' },
-          { id: 'five', text: 'The fifth', right: false, why: 'Nothing of the model is made from the code or from what runs, and its landscape is one team\'s drawing, not gathered from many.' },
+        type: 'sort',
+        question: 'Sort each ask to the answer that fits it, or to Not worth it yet.',
+        groups: [
+          { id: 'model', name: 'Ask the model' },
+          { id: 'perspective', name: 'A perspective' },
+          { id: 'view', name: 'A view for one question' },
+          { id: 'decision', name: 'A decision record' },
+          { id: 'not-yet', name: 'Not worth it yet' },
+        ],
+        cards: [
+          { id: 'down', text: 'Before a broker upgrade, ops asks what stops while lock-events is down', group: 'model', why: 'Every line that points at lock-events is in the model already: the graph or the matrix shows them at once, with no view to draw.' },
+          { id: 'internet', text: 'An auditor asks which boxes can be reached from the internet', group: 'perspective', why: 'One more fact about boxes you already draw: a tag group of its own, shown on the views you have through a perspective.' },
+          { id: 'pricing', text: 'The pricing squad wants the Ride API with only what works out a price', group: 'view', why: 'One question that needs a few of the parts: a copy of the view, the rest left off and named in its note.' },
+          { id: 'archive', text: 'A new developer asks why trips are archived once a day, not every hour', group: 'decision', why: 'A choice and its reasons, which no box or line can show: a decision record, linked to the Trip Archive.' },
+          { id: 'owners', text: 'A team of two with one container asks for a perspective of owners', group: 'not-yet', why: 'Every box has the same owner: a tag that is the same on every card tells a reader nothing.' },
+          { id: 'talk', text: 'A developer wants a view of Pricing alone for a talk tomorrow', group: 'not-yet', why: 'A question asked once: select Pricing on the view there is, or sketch it. A view kept for one talk is upkeep for nothing.' },
         ],
       },
     },
@@ -351,20 +282,20 @@ export default {
       text: text('scale-coach'),
       quiz: {
         type: 'choose',
-        question: 'Why does a coach agent read the model rather than a screenshot of the view?',
+        question: 'How does a coach agent know where riders’ personal data is kept?',
         options: [
-          { id: 'model', text: 'The text names every box once, with its kind, words and lines, and stays true after a rename', right: true, why: 'Right: the model says what each box is, which a picture only suggests, and it is the one place every change goes.' },
-          { id: 'size', text: 'A screenshot is too large to send', right: false, why: 'Size is not the point. A picture of any size leaves the agent guessing what a box is and what a view leaves off.' },
-          { id: 'images', text: 'An agent cannot take pictures over MCP', right: false, why: 'It can. A picture still hides the kinds of the boxes, the parts left off and the views that are not on the screen.' },
+          { id: 'tags', text: 'From the tags in the model, which it reads as text', right: true, why: 'Right: a tag belongs to the box, once, whatever a view shows or a screen holds.' },
+          { id: 'screenshot', text: 'From a screenshot taken with the perspective on', right: false, why: 'A picture shows the badges of the cards on that one screen only; the boxes on other views and off the screen are missing.' },
+          { id: 'names', text: 'From the names: a store keeps data', right: false, why: 'Trip Archive says nothing of riders in its name, and a store may keep no personal data at all. Only the tag says it.' },
         ],
       },
     },
   ],
   remember: [
-    '- Each box is defined once in the model: a rename reaches every view.',
-    '- Split a crowded view by feature, and leave a part that crosses everything off with its note (*Leave off this view*).',
-    '- A perspective adds one fact, such as the owner, to the views you have (*Tags and perspectives*).',
-    '- The why goes into a decision record (*Decisions*); the drift against a Compose file is a question, not a list to add.',
-    '- A view that stays tangled is feedback on the design.',
+    '- Ask the model before you draw: the lines into a box show what needs it (*Model views*).',
+    '- A box lives once in the model: change its name once, and every view follows.',
+    '- A perspective adds one fact, such as where personal data is kept, to the views you have.',
+    '- A view for one question leaves the rest off, and its note names what it left off.',
+    '- What no view can show, what was tried and dropped, goes into a decision record.',
   ].join('\n'),
 } satisfies Module

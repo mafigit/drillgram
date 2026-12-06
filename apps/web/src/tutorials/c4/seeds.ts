@@ -185,7 +185,7 @@ export const SCOOTER_FAULTS: readonly SeededFault[] = [
   { id: 'app-line-unlabelled', what: 'The line from User to Scooter App says nothing' },
   { id: 'uses-label', what: 'The line from Scooter App to Backend only says "uses"' },
   { id: 'store-line-no-technology', what: 'The line from Backend to Database has no technology' },
-  { id: 'minor-versions', what: 'Fleet Service gives minor versions (Java 17.0.9, Spring Boot 3.2.1), which go stale' },
+  { id: 'minor-versions', what: 'Fleet Service gives minor versions (Java 17.0.9, Spring Boot 3.2.1), which are soon wrong' },
   { id: 'red-line', what: 'The line from Fleet Service to Queue is red, and nothing says what red means' },
   { id: 'uneven-size', what: 'The card of Fleet Service is larger than the others, for no reason the key gives' },
 ]

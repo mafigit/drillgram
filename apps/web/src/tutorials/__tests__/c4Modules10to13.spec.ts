@@ -96,6 +96,10 @@ describe('modules 10 to 13 of the C4 course', () => {
     }
   })
 
+  it("reaches a card's More actions at the fit, in the bar over the selected card, without zooming in", () => {
+    for (const m of MINE) expect(textsOf(m).join(' '), `module ${m}`).not.toMatch(/zoom(ed)? in\b[^.]*buttons|buttons[^.]*zoom(ed)? in\b/i)
+  })
+
   it('says in words of its own what is drawn whole, without its insides', () => {
     for (const m of MINE) expect(textsOf(m).join(' '), `module ${m}`).not.toMatch(/opaque|circuit board/i)
   })

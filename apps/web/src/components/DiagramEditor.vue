@@ -3741,7 +3741,7 @@ function soleCardMenu() {
 }
 // The bar stands over the card, as the card is on the screen now (it follows a pan, a zoom, a
 // drag), else under it, else beside it (formPlace.ts): it never covers the card it is about, nor
-// another card, the key or another panel over the canvas. Only zoomed far out (below 0.9,
+// another card, a line's or a message's label, the key or another panel over the canvas. Only zoomed far out (below 0.9,
 // CanvasControls.vue `is-far`), where the card's own buttons shrink below 24 px; nearer they are
 // big enough, and the bar would stand on the cards around it.
 const selectionBar = useTemplateRef<HTMLElement>('selectionBar')
@@ -3768,13 +3768,17 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     selectionBarFor = asked
     const box = (r: DOMRect) => ({ x: r.left - room.left, y: r.top - room.top, width: r.width, height: r.height })
     const others = [...canvas.querySelectorAll('.vue-flow__node')].filter((node) => node !== card).map((node) => box(node.getBoundingClientRect()))
+    // What a finger presses or drags on the canvas besides the cards: a line's label and a
+    // message's (#57: under a lifeline's head the bar lay over the first message, and its drag
+    // started on the bar). A label that waits (zoomed far out) takes no room.
+    const labels = [...canvas.querySelectorAll('.vue-flow__edge-textwrapper, [data-testid="message-label"]')].map((label) => box(label.getBoundingClientRect()))
     const middle = placeForm({
       at: { x: at.left + at.width / 2 - room.left, y: at.top + at.height / 2 - room.top },
       across: true,
       above: true,
       size,
       ends: [box(at)],
-      cards: others.filter((other) => other.width > 0),
+      cards: [...others, ...labels].filter((other) => other.width > 0),
       room,
       panels,
     })

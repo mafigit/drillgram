@@ -74,10 +74,15 @@ written.
 A solution that adds parts to a box ends with `clearOfFrames`: the cards a view put around the
 frame of a box stay where they were when its parts grow the frame over them. The frame they keep
 clear of is the one the editor draws (`labelledFrame`): around the parts and around the labels of
-the lines between them, which the layout engine puts beside their line. Every checkpoint is
-drawn with no card on another: `layoutProblems` (`__tests__/arranged.ts`) says where one is, view
-by view, and the course's tests call it. Look at the views of a new checkpoint as pictures too
-before handing it over.
+the lines between them, which the layout engine puts beside their line; then the cards that are
+no other part of the box around out of its boundary (J96), which goes around that frame. Every
+checkpoint is drawn with no card on another: `layoutProblems` (`__tests__/arranged.ts`) says
+where one is, view by view, the boundary around included, and the course's tests call it. A
+learner adds boxes where the editor puts them and tidies nothing: `c4Layout.spec.ts` plays every
+module so (no place for a new card, no move) and holds it to what the editor keeps by itself
+(`layoutProblems(ws, { byHand: true })`, `keptClearOfFrames` in the model). Look at the views of a
+new checkpoint as pictures too before handing it over: the viewer (J80) shows any workspace written
+with `writeDiagramFile`, a view by its address.
 
 Modules 0 to 4 carry Bike Share's first sketch (`sketchSeed`) through to the model the later
 modules start from, without drawing it again: its boxes keep their ids. Module 1 mends it in the

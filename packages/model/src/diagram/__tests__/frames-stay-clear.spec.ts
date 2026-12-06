@@ -1,0 +1,202 @@
+import { describe, it, expect } from 'vitest'
+import fc from 'fast-check'
+import { applyEvent } from '../events'
+import type { WorkspaceEvent } from '../events'
+import { CARD, CARD_GAP, ROOT_VIEW_ID, emptyWorkspace, enclosingOf, frameBoxes, frameOfView, holdsCard, openView } from '../workspace'
+import type { Point, Size, Workspace } from '../workspace'
+
+// The frame of an opened box, and the boundary of the box around it (J96), hold only what belongs
+// in them (C4 draws a system's people and neighbours around its frame, never in it). The editor
+// keeps a drag from bringing a card into them; a change of the model that makes a frame larger (a
+// part added, placed or moved in) moves each card it comes over out of it, above or below.
+
+type Box = Point & Size
+const PLATFORM = 'inside-RidePlatform'
+
+const apart = (a: Box, b: Box) => a.x >= b.x + b.width + CARD_GAP || a.x + a.width + CARD_GAP <= b.x || a.y >= b.y + b.height + CARD_GAP || a.y + a.height + CARD_GAP <= b.y
+
+/** The cards of a view that its frame, or the boundary around it, runs over though they do not belong in it. */
+function inFrames(ws: Workspace, viewId: string): string[] {
+  const opened = openView(ws, viewId)
+  const view = opened.views.find((v) => v.id === viewId)!
+  const frame = frameOfView(opened, viewId)!
+  const card = (id: string): Box => ({ ...view.positions[id]!, ...(view.sizes?.[id] ?? CARD) })
+  const outside = Object.keys(view.positions).filter((id) => !holdsCard(opened, viewId, id))
+  const wrong = outside.filter((id) => !apart(card(id), frame))
+  const around = enclosingOf(opened, viewId)
+  if (around) {
+    const boxes = [frame, ...around.members.map(card)]
+    const x = Math.min(...boxes.map((b) => b.x)) - 24
+    const y = Math.min(...boxes.map((b) => b.y)) - 52
+    const boundary = { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) + 24 - x, height: Math.max(...boxes.map((b) => b.y + b.height)) + 24 - y }
+    wrong.push(...outside.filter((id) => !around.members.includes(id) && !apart(card(id), boundary)))
+  }
+  return [...new Set(wrong)].sort()
+}
+
+const played = (events: readonly unknown[], ws = emptyWorkspace()) => events.reduce<Workspace>((made, event) => applyEvent(made, event as WorkspaceEvent), ws)
+
+/** A Rider who uses "Ride Platform", which charges through an outside "Payment Provider"; the platform opened, the two around its empty frame. */
+function platform(): Workspace {
+  const ws = played([
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Rider' },
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Ride Platform' },
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Payment Provider', details: { external: true } },
+    { type: 'connected', view: ROOT_VIEW_ID, from: 'Rider', to: 'RidePlatform', label: 'Rents bikes with' },
+    { type: 'connected', view: ROOT_VIEW_ID, from: 'RidePlatform', to: 'PaymentProvider', label: 'Charges riders through' },
+  ])
+  return openView(ws, PLATFORM)
+}
+
+describe('the frame of an opened box', () => {
+  it('stands clear of the people and systems around it however many parts are added, each where the model puts it', () => {
+    let ws = platform()
+    expect(inFrames(ws, PLATFORM)).toEqual([])
+    for (const name of ['Rider App', 'Ops Console', 'Ride API', 'Ride Store', 'Lock Gateway', 'Smart Lock']) {
+      ws = applyEvent(ws, { type: 'objectAdded', view: PLATFORM, kind: 'container', name })
+      expect(inFrames(ws, PLATFORM), `after ${name}`).toEqual([])
+    }
+    // Who uses it still stands above the frame, what it uses below.
+    const view = ws.views.find((v) => v.id === PLATFORM)!
+    const frame = frameOfView(ws, PLATFORM)!
+    expect(view.positions.Rider!.y + CARD.height).toBeLessThan(frame.y)
+    expect(view.positions.PaymentProvider!.y).toBeGreaterThan(frame.y + frame.height)
+  })
+
+  it('stands clear of them when boxes of the Overview are moved into it one by one (J121)', () => {
+    let ws = played(
+      [
+        ...['Rider App', 'Ops Console', 'Ride API', 'Ride Store', 'Smart Lock'].map((name) => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'container', name })),
+        { type: 'connected', view: ROOT_VIEW_ID, from: 'Rider', to: 'RiderApp', label: 'Rents bikes with' },
+        { type: 'connected', view: ROOT_VIEW_ID, from: 'RideAPI', to: 'PaymentProvider', label: 'Charges riders through' },
+        { type: 'connected', view: ROOT_VIEW_ID, from: 'RiderApp', to: 'RideAPI', label: 'Calls' },
+        { type: 'connected', view: ROOT_VIEW_ID, from: 'SmartLock', to: 'RideAPI', label: 'Reports to' },
+      ],
+      platform(),
+    )
+    for (const id of ['RiderApp', 'OpsConsole', 'RideAPI', 'RideStore', 'SmartLock']) {
+      ws = applyEvent(ws, { type: 'objectMovedInto', object: id, into: 'RidePlatform' })
+      expect(inFrames(ws, PLATFORM), `after ${id}`).toEqual([])
+    }
+  })
+
+  it('stands clear of them when a part is wanted where one of them stands, or placed from elsewhere', () => {
+    let ws = platform()
+    const rider = ws.views.find((v) => v.id === PLATFORM)!.positions.Rider!
+    ws = applyEvent(ws, { type: 'objectAdded', view: PLATFORM, kind: 'container', name: 'Rider App', at: { x: rider.x + 300, y: rider.y } })
+    expect(inFrames(ws, PLATFORM)).toEqual([])
+    ws = played([{ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Clerk' }], ws)
+    ws = applyEvent(ws, { type: 'objectsMoved', view: PLATFORM, moves: [{ object: 'RiderApp', to: { x: rider.x, y: rider.y + 400 } }] })
+    expect(inFrames(ws, PLATFORM)).toEqual([])
+  })
+
+  it('leaves every card where it is when no frame comes over it', () => {
+    let ws = platform()
+    ws = applyEvent(ws, { type: 'objectAdded', view: PLATFORM, kind: 'container', name: 'Rider App' })
+    const before = ws.views.find((v) => v.id === PLATFORM)!.positions
+    ws = applyEvent(ws, { type: 'objectEdited', object: 'RiderApp', name: 'Rider App', details: { description: 'Rents bikes.' } })
+    ws = applyEvent(ws, { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Clerk' })
+    expect(ws.views.find((v) => v.id === PLATFORM)!.positions).toEqual(before)
+  })
+
+  it('keeps every card around it clear, whatever parts come in where (property)', () => {
+    fc.assert(
+      fc.property(fc.array(fc.option(fc.record({ x: fc.integer({ min: -400, max: 1600 }), y: fc.integer({ min: -400, max: 1600 }) }), { nil: undefined }), { minLength: 1, maxLength: 8 }), (places) => {
+        let ws = platform()
+        places.forEach((at, i) => (ws = applyEvent(ws, { type: 'objectAdded', view: PLATFORM, kind: 'container', name: `Part ${i}`, ...(at && { at }) })))
+        expect(inFrames(ws, PLATFORM)).toEqual([])
+      }),
+      { numRuns: 60 },
+    )
+  })
+})
+
+describe('the boundary of the box around the opened one (J96)', () => {
+  it('stands clear of the outside systems when components are added, its sibling containers inside it', () => {
+    let ws = played(
+      [
+        { type: 'objectAdded', view: PLATFORM, kind: 'container', name: 'Ride API' },
+        { type: 'objectAdded', view: PLATFORM, kind: 'container', name: 'Ride Store' },
+        { type: 'objectAdded', view: PLATFORM, kind: 'container', name: 'Trip Archive' },
+        { type: 'connected', view: PLATFORM, from: 'RideAPI', to: 'RideStore', label: 'Reads and writes' },
+        { type: 'connected', view: PLATFORM, from: 'RideAPI', to: 'TripArchive', label: 'Writes trips to' },
+        { type: 'connected', view: PLATFORM, from: 'RideAPI', to: 'PaymentProvider', label: 'Charges riders through' },
+        { type: 'connected', view: PLATFORM, from: 'Rider', to: 'RideAPI', label: 'Rents bikes with' },
+      ],
+      platform(),
+    )
+    ws = openView(ws, 'inside-RideAPI')
+    expect(enclosingOf(ws, 'inside-RideAPI')?.box.id).toBe('RidePlatform')
+    for (const name of ['Handlers', 'Accounts', 'Pricing', 'Payments', 'Notifier', 'Audit Log']) {
+      ws = applyEvent(ws, { type: 'objectAdded', view: 'inside-RideAPI', kind: 'component', name })
+      expect(inFrames(ws, 'inside-RideAPI'), `after ${name}`).toEqual([])
+    }
+  })
+})
+
+describe('the frame of a group', () => {
+  /** Who is in which frame, at any depth: the cards a group's frame runs over that are in none of it. */
+  function strangers(ws: Workspace, viewId: string): string[] {
+    const view = ws.views.find((v) => v.id === viewId)!
+    const groups = view.groups ?? []
+    const within = (groupId: string): Set<string> => new Set([...groups.filter((g) => g.id === groupId || g.parent === groupId).flatMap((g) => (g.id === groupId ? g.members : [...within(g.id)]))])
+    const wrong: string[] = []
+    for (const [id, frame] of frameBoxes(view)) {
+      for (const card of Object.keys(view.positions)) if (!within(id).has(card) && !apart({ ...view.positions[card]!, ...CARD }, frame)) wrong.push(`${card} in ${groups.find((g) => g.id === id)!.name}`)
+    }
+    return wrong.sort()
+  }
+  /** Shop, Stock and Mail in a row on the Overview, a card apart; Files under Stock. */
+  const row = () =>
+    played(
+      [['Shop', 40], ['Stock', 340], ['Mail', 640]].map(([name, x]) => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name, at: { x, y: 300 } })),
+    )
+
+  it('made around cards with one between them that it does not hold: that one goes out of it, above or under it (M11)', () => {
+    const ws = applyEvent(row(), { type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: ['Shop', 'Mail'], name: 'Bike Share', what: 'Organisation' })
+    expect(strangers(ws, ROOT_VIEW_ID)).toEqual([])
+    const view = ws.views.find((v) => v.id === ROOT_VIEW_ID)!
+    expect(view.groups![0]!.members).toEqual(['Shop', 'Mail'])
+    expect(view.positions.Shop).toEqual({ x: 40, y: 300 })
+    expect(view.positions.Mail).toEqual({ x: 640, y: 300 })
+  })
+
+  it('sends a card it moves out into no other frame, nor onto a card', () => {
+    let ws = played([{ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Rider', at: { x: 340, y: 40 } }, { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Clerk', at: { x: 340, y: 560 } }], row())
+    ws = applyEvent(ws, { type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: ['Rider'], name: 'City' })
+    ws = applyEvent(ws, { type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: ['Clerk'], name: 'Vendors' })
+    ws = applyEvent(ws, { type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: ['Shop', 'Mail'], name: 'Bike Share' })
+    expect(strangers(ws, ROOT_VIEW_ID)).toEqual([])
+    const view = ws.views.find((v) => v.id === ROOT_VIEW_ID)!
+    const cards = Object.keys(view.positions)
+    for (const [i, a] of cards.entries()) for (const b of cards.slice(i + 1)) expect(apart({ ...view.positions[a]!, ...CARD }, { ...view.positions[b]!, ...CARD }), `${a} and ${b}`).toBe(true)
+  })
+
+  it('leaves a card where it is when it joins the frame; taken out of it, the card goes out of it', () => {
+    let ws = applyEvent(row(), { type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: ['Shop', 'Stock', 'Mail'], name: 'Bike Share' })
+    expect(ws.views.find((v) => v.id === ROOT_VIEW_ID)!.positions.Stock).toEqual({ x: 340, y: 300 })
+    ws = applyEvent(ws, { type: 'cardsUngrouped', view: ROOT_VIEW_ID, objects: ['Stock'] })
+    expect(strangers(ws, ROOT_VIEW_ID)).toEqual([])
+  })
+
+  it('leaves a card a frame ran over before the change where it is (a workspace saved so)', () => {
+    const saved = row()
+    const view = saved.views.find((v) => v.id === ROOT_VIEW_ID)!
+    const ws = { ...saved, views: saved.views.map((v) => (v === view ? { ...v, groups: [{ id: 'g1', name: 'Bike Share', members: ['Shop', 'Mail'] }] } : v)) }
+    const after = applyEvent(ws, { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Clerk', at: { x: 40, y: 900 } })
+    expect(after.views.find((v) => v.id === ROOT_VIEW_ID)!.positions.Stock).toEqual({ x: 340, y: 300 })
+  })
+})
+
+describe('a card the model puts somewhere by itself', () => {
+  it('lands in no frame of a group it is not in (J79), as a dragged one does not', () => {
+    let ws = played([
+      ...['Fleet Technician', 'Support Agent', 'Finance Clerk'].map((name, i) => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name, at: { x: 40 + i * 640, y: 40 } })),
+      { type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: ['FleetTechnician', 'SupportAgent', 'FinanceClerk'], name: 'Bike Share', what: 'Organisation' },
+    ])
+    for (const name of ['Weather Service', 'Map Service', 'Journey Planner']) ws = applyEvent(ws, { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name })
+    const view = ws.views.find((v) => v.id === ROOT_VIEW_ID)!
+    const frame = frameBoxes(view).get(view.groups![0]!.id)!
+    for (const id of ['WeatherService', 'MapService', 'JourneyPlanner']) expect(apart({ ...view.positions[id]!, ...CARD }, frame), id).toBe(true)
+  })
+})

@@ -136,6 +136,11 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
   // The module built both environments and recorded why the locks are simulated in development.
   await expect(editor.views.filter({ hasText: 'Development' })).toHaveCount(1)
   await expect(editor.views.filter({ hasText: 'Live' })).toHaveCount(1)
+  // An environment draws its nodes nested: a node's card shows the nodes inside it, as the
+  // lesson has them, also at the zoom that shows the whole view.
+  await editor.views.filter({ hasText: 'Development' }).click()
+  await expect(editor.inside('Dev Workstation')).toHaveText(['Docker'])
+  await expect(editor.inside('Dev Workstation').first()).toBeVisible()
   // A new module begins with no panel open beside the canvas, as the course is written.
   await expect(editor.lessonWhere).toHaveText('Module 12 · The landscape · Step 1 of 8')
   await expect(editor.decisionsPanel).toHaveCount(0)
@@ -219,5 +224,62 @@ test('J120 The Compose file a step shows is copied with one press', async ({ pag
   const copied = await page.evaluate(() => (window as unknown as { copied: string[] }).copied)
   expect(copied).toEqual([(await code.textContent())!.replace(/\n$/, '')])
   expect(copied[0]).toContain('services:')
+  expect(consoleErrors).toEqual([])
+})
+
+test('J120 What stands around a frame stays outside it, done by hand, and the key lies over no card', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  const jump = async (module: string) => {
+    await editor.lessonWhere.click()
+    await editor.lesson.getByRole('button', { name: `Jump to ${module}` }).click()
+    await editor.lessonPress('Jump')
+    await expect(editor.lessonWhere).toContainText(` · ${module} · Step 1 of `)
+  }
+  // On to a step by its title: "Do it for me" on each before it that has one, then Next.
+  const goTo = async (title: string) => {
+    while ((await editor.lessonStep.textContent()) !== title) {
+      const doIt = editor.lesson.getByRole('button', { name: 'Do it for me' })
+      if (await doIt.isVisible()) {
+        await doIt.click()
+        await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+      }
+      await editor.lessonPress('Next')
+    }
+  }
+
+  // The five containers of the sketch moved into Ride Platform one by one, as the lesson asks:
+  // inside it, the people and the systems around them stand around its frame, none in it.
+  await jump('One vocabulary')
+  await goTo('Build the nesting')
+  for (const name of ['Rider App', 'Ops Console', 'Ride API', 'Ride Store', 'Smart Lock']) await editor.moveInto(name, 'Ride Platform')
+  await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+  await editor.drillDown('Ride Platform')
+  await expect(editor.boundary).toBeVisible()
+  for (const name of ['Rider', 'Fleet Technician', 'Payment Provider', 'Push & SMS Service']) {
+    expect(await editor.apart(editor.element(name), editor.boundary), `${name} stands outside the frame`).toBe(true)
+  }
+
+  // "Show me" on the key lights the whole of it, the mark of a box with parts too.
+  await jump('System context')
+  await goTo('Its title and its key')
+  await expect(editor.keyPanel.getByText('Has parts')).toBeVisible()
+  await editor.lessonPress('Show me')
+  await editor.expectShownMe(editor.keyPanel)
+  await page.keyboard.press('Escape')
+
+  // The key grows as each entry says what it means: then the diagram, shown whole, is shown again
+  // beside it.
+  await jump('Boxes and arrows that explain themselves')
+  await goTo('What the key means')
+  const everyCard = ['Support Agent', 'Rider', 'Fleet Technician', 'Journey Planner', 'Ride Platform', 'Map Service', 'Payment Provider', 'Push & SMS Service']
+  const keyClear = async () => {
+    for (const name of everyCard) expect(await editor.apart(editor.element(name), editor.keyPanel), `the key lies over ${name}`).toBe(true)
+  }
+  await editor.fitToScreen()
+  await expect(keyClear).toPass()
+  await editor.lessonPress('Do it for me')
+  await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+  await expect(keyClear).toPass()
   expect(consoleErrors).toEqual([])
 })

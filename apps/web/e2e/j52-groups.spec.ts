@@ -175,7 +175,8 @@ test('J52 Arrange keeps the cards of a frame together and the frames apart from 
   await editor.connect('BE', 'Events', 'Publishes')
   await editor.connect('BE', 'Files', 'Stores')
   await editor.connect('Cache', 'DB', 'Fills from')
-  // Frames whose cards do not stand side by side: each is around a card of another frame.
+  // Frames whose cards do not stand side by side: each would be around a card of another frame,
+  // which goes out of it as the frame is made (keptClearOfFrames, #57).
   await editor.groupCards(['BE', 'Events'], 'app', 'Deployment Node')
   await editor.groupCards(['DB', 'Cache'], 'data', 'Deployment Node')
   await editor.groupCards(['Files'], 'blob')
@@ -194,7 +195,7 @@ test('J52 Arrange keeps the cards of a frame together and the frames apart from 
     }
     return wrong
   }
-  expect(await check()).not.toEqual([])
+  await expect.poll(check).toEqual([])
 
   await editor.arrange()
   await expect.poll(check, { timeout: 10_000 }).toEqual([])

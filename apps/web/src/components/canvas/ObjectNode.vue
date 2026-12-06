@@ -27,6 +27,9 @@ import type { ObjectNode } from './types'
 
 const props = defineProps<NodeProps<ObjectNode>>()
 
+/** How many of what runs inside a deployment node its card names (J83); the rest it counts. */
+const INSIDE_SHOWN = 4
+
 const actions = inject(CANVAS_ACTIONS)
 const locked = computed(() => actions?.locked.value === true)
 const faded = inject(CANVAS_FADED)
@@ -488,6 +491,12 @@ function commitText() {
       </div>
       <!-- Gathered from other workspaces (J99), with their names: the key explains it. -->
       <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>
+      <!-- What runs inside a deployment node (J83): a small box each, as C4 draws a node nested;
+           one level, the first few and how many more. Its diagram, opened, has them all. -->
+      <ul v-if="data.inside" aria-label="Inside" data-testid="card-inside" class="card-inside">
+        <li v-for="(name, at) in data.inside.slice(0, INSIDE_SHOWN)" :key="at" class="card-inside-box" :title="name">{{ name }}</li>
+        <li v-if="data.inside.length > INSIDE_SHOWN" class="card-inside-more">+{{ data.inside.length - INSIDE_SHOWN }} more</li>
+      </ul>
       <!-- A UML classifier's compartments (J89): a list each, a feature a row, as UML writes it. -->
       <template v-if="uml">
         <ul v-if="uml.metaclass === 'Enumeration' || uml.literals?.length" aria-label="Literals" class="card-compartment" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">

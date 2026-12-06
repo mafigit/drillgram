@@ -1594,7 +1594,9 @@ lies on no other frame (sixth test). A frame never comes to run over a card that
 is not in it: a card of the frame dragged out lands where its frame stays clear, a card dragged
 into a frame lands outside it, a card is not made so large that its frame reaches another, and
 cards dragged together that would take a frame over another card stay where they were (an error
-card says why). A card that stood in a frame before may stay there. The SVG and the PNG draw each
+card says why). A frame that is made, joined or left never stays over a card it does not hold: that
+card goes out of it, above or below, where no other frame is (`keptClearOfFrames`, 2026-12-05). A
+card that stood in a frame before may stay there. The SVG and the PNG draw each
 frame as the canvas does: dashed, around its cards, with its name and what it is. Not yet: the
 Mermaid and D2 files know nothing of frames.
 
@@ -2429,8 +2431,10 @@ Test: `apps/web/e2e/j83-deployment-nodes.spec.ts`
 Expected: C4's deployment node (c4model.com: a server, a virtual machine, a Docker container, an
 execution environment) is in the "C4" tab beside the Infrastructure Node. Its card says
 "Deployment node: Hetzner" and has an "Open" button like any box; the key lists "Deployment
-Node" on a diagram that has one. Opened, it is the frame around what stands in it, one level
-deeper each time: inside "Data centre" the cards "web-01" and "db-01"; inside "web-01" the
+Node" on a diagram that has one. Its card shows what runs inside it, a small box each, as C4
+draws a node nested: "Data centre" holds "web-01" and "db-01", "web-01" "API" and "Mail", "db-01"
+"Database" (the first four, then how many more; also zoomed far out). Opened, it is the frame
+around what stands in it, one level deeper each time: inside "Data centre" the cards "web-01" and "db-01"; inside "web-01" the
 container "API" itself, in the frame: deployed there, not copied. Around the frame stands what
 is connected to what stands in it, as any box's diagram has it, each as where it runs: inside
 "web-01" the card "db-01" outside the frame, "API to db-01: Reads from and writes to [SQL]"; on a
@@ -2459,7 +2463,8 @@ Test: `apps/web/e2e/j84-deployment-node-instances.spec.ts`
 
 Expected: the form of a deployment node has a field "Instances" beside its technology; no other
 kind has one. Its card says "x1..10" in its bottom right corner (C4: an instance count, as Fig 8-9
-of the book draws "x1..10"), then "x3"; without a count nothing. The opened node says it on its
+of the book draws "x1..10"), then "x3"; without a count nothing. The key's "Number of instances"
+has the count as its sign, as wide as the count, beside its words, not over them. The opened node says it on its
 frame's name too. D2 writes it after the bracket of the kind ("[Deployment Node: Docker] x3") and
 reads it back; the SVG shows it. It is kept over a reload; clearing it is one change, undone by
 one undo.
@@ -3978,10 +3983,16 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
    connect "Ride Platform" to the first ("Gets maps and routes from") and the second to "Ride
    Platform" ("Reads where bikes are free from"). Press "Next" to the module's end and once more.
 7. A second test: start the course and jump to "Where it runs". On each of its steps press "Do
-   it for me" where it is offered, then "Next". Open the decisions; Escape.
+   it for me" where it is offered, then "Next". Open the view "Development". Open the decisions;
+   Escape.
 8. Jump to "Your turn". Press "Next", add the software system "Allotment Booking" with a
    description, press "Next"; then "Do it for me" and "Next" on each step to the last; press
    "Finish", then "Close". Open the course's workspace.
+9. A fourth test: start the course and jump to "One vocabulary"; on to "Build the nesting" ("Do it
+   for me" where offered). Move the Rider App, the Ops Console, the Ride API, the Ride Store and
+   the Smart Lock into "Ride Platform" one by one with "Move into…", and open "Ride Platform".
+   Jump to "System context", on to "Its title and its key", press "Show me". Jump to "Boxes and
+   arrows that explain themselves", on to "What the key means", press "Do it for me".
 
 Expected: "Learn" offers the course, "About 3 hours, over several sittings", with Start, no
 longer "Being written"; its content loads only when it starts. It opens at "Module 1 · How this
@@ -4007,6 +4018,14 @@ A third test: in the module "Working at scale", the step "Compare with what runs
 Compose file as a block of code with a button "Copy" in its corner (`lib/copyCode.ts`, on any block
 of code in a lesson's text): pressed, the file is on the clipboard, as written, and the button says
 "Copied" for a moment; where the browser refuses, a card says to select it and copy it by hand.
+
+A fourth test, done by hand, where the editor puts the boxes: the course's views still say what its
+lessons say (#57): inside Ride Platform the Rider, the Fleet Technician, the Payment Provider and
+the Push & SMS Service stand around its frame, none in it, however the parts came in
+(`keptClearOfFrames`). "Show me" on the key lights the whole key, its name and "Has parts" too, not
+only its list. On "Development" the card of "Dev Workstation" shows "Docker" inside it, at the zoom
+that shows the whole view (J83). When the entries say what they mean and the key grows over a card,
+the diagram is shown again clear of it, beside the key or above it. No console errors.
 
 ## J121 Move a box into another, or out to the top
 

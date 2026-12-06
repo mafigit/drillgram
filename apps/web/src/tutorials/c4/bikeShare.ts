@@ -1,4 +1,4 @@
-import { CARD, CARD_GAP, FRAME, ROOT_VIEW_ID, findObjects, frameOfView, holdsCard, isVagueLabel, openView } from '@drillgram/model'
+import { CARD, CARD_GAP, ENCLOSING_FRAME, FRAME, ROOT_VIEW_ID, enclosingOf, findObjects, frameOfView, holdsCard, isVagueLabel, openView } from '@drillgram/model'
 import type { BoxShape, ElementKind, LineStyle, ObjectMatch, Plan, Point, Size, UmlConnection, UmlElement, View, Workspace } from '@drillgram/model'
 
 // The example of the C4 course (Tutorial 6/11): Bike Share, a made-up city bike-sharing company
@@ -508,20 +508,32 @@ export function clearOfFrames(plan: Plan): void {
 
 /**
  * Moves the cards of a view that its box does not hold out of the way of its frame, and of a
- * place a part is wanted at (`also`), when they stand closer to them than `FRAME.gap`.
+ * place a part is wanted at (`also`), when they stand closer to them than `FRAME.gap`; then
+ * those that are no other part of the box around either out of the way of its boundary (J96),
+ * which goes around the frame and those parts.
  */
 function clearAround(plan: Plan, id: string, also?: Box): void {
+  clearOf(plan, id, false, also)
+  clearOf(plan, id, true)
+}
+
+/** Moves cards out of the way of the frame of a view's box (`clearAround`), or of the boundary around it. */
+function clearOf(plan: Plan, id: string, boundary: boolean, also?: Box): void {
   const ws = openView(plan.state, id)
   const view = ws.views.find((v) => v.id === id)
   const own = labelledFrame(ws, id)
   if (!view || !own) return
-  const frame = also === undefined ? own : around(own, also)
+  const enclosing = boundary ? enclosingOf(ws, id) : undefined
+  if (boundary && !enclosing) return
+  const members = new Set(enclosing?.members ?? [])
+  const zone = enclosing ? boundaryAround(own, enclosing.members.map((card) => ({ ...view.positions[card]!, width: view.sizes?.[card]?.width ?? CARD.width, height: view.sizes?.[card]?.height ?? CARD.height }))) : own
+  const frame = also === undefined ? zone : around(zone, also)
   const box = (card: string): Box => ({ ...view.positions[card]!, width: view.sizes?.[card]?.width ?? CARD.width, height: view.sizes?.[card]?.height ?? CARD.height })
   const middle = frame.y + frame.height / 2
   const side = (card: string) => box(card).y + box(card).height / 2 - middle
   // The outermost first, so that each goes to a place the others have left.
   const inTheWay = Object.keys(view.positions)
-    .filter((card) => !holdsCard(ws, id, card) && overlaps(box(card), frame, FRAME.gap))
+    .filter((card) => !holdsCard(ws, id, card) && !members.has(card) && view.attached?.[card] === undefined && overlaps(box(card), frame, FRAME.gap))
     .sort((a, b) => Math.abs(side(b)) - Math.abs(side(a)))
   if (inTheWay.length === 0) return
   const taken = Object.keys(view.positions).filter((card) => !inTheWay.includes(card)).map(box)
@@ -534,6 +546,14 @@ function clearAround(plan: Plan, id: string, also?: Box): void {
     return { object: card, to: { x: spot.x, y: spot.y } }
   })
   plan.do({ type: 'objectsMoved', view: id, moves })
+}
+
+/** The boundary of the box around an opened one (J96): around its frame and the cards of its other parts, with `ENCLOSING_FRAME`. */
+function boundaryAround(frame: Box, members: readonly Box[]): Box {
+  const all = [frame, ...members]
+  const x = Math.min(...all.map((box) => box.x)) - ENCLOSING_FRAME.side
+  const y = Math.min(...all.map((box) => box.y)) - ENCLOSING_FRAME.top
+  return { x, y, width: Math.max(...all.map((box) => box.x + box.width)) + ENCLOSING_FRAME.side - x, height: Math.max(...all.map((box) => box.y + box.height)) + ENCLOSING_FRAME.bottom - y }
 }
 
 /** The smallest box around two. */

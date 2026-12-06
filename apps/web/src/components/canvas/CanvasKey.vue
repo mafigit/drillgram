@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 import { Panel } from '@xyflow/vue'
 import { useNarrow } from '../../composables/useTouch'
 import { ChevronUpIcon, LightbulbIcon, PencilIcon, ScrollTextIcon, TagsIcon, ZoomInIcon } from '@lucide/vue'
@@ -42,6 +43,8 @@ const emit = defineEmits<{
   mean: [entry: KeyEntry, meaning: string]
   /** Show a card the view leaves off again (J94). */
   showAgain: [id: string]
+  /** The box of the key took another size: a meaning written (J92), an entry more or less. */
+  resize: []
 }>()
 
 /** How the key draws each kind of UML relationship: dashed or not, and what stands at its ends. */
@@ -73,6 +76,11 @@ const outline = (sign: KeySign & { type: 'shape' }) => boxShape(sign.shape, 20, 
 
 // On a phone the key would cover a good part of the diagram: it folds into its name.
 const narrow = useNarrow()
+
+// The key grows as its entries say what they mean: the canvas may then show the diagram again,
+// clear of it (CanvasControls.vue).
+const box = ref<HTMLElement>()
+useResizeObserver(box, () => emit('resize'))
 const unfolded = ref(false)
 
 // The entry whose meaning is being typed, and what is typed.
@@ -125,7 +133,15 @@ function cancel() {
         ><template v-if="i < props.leftOff.length - 1">, </template>
       </template>
     </div>
-    <div v-if="entries.length > 0" class="bg-popover/90 max-h-[60vh] max-w-56 overflow-y-auto rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur">
+    <!-- One group named Key, its name, the mark of a box with parts and its list: what a lesson's
+         "Show me" lights (tutorials/anchors.ts), every row of it. -->
+    <div
+      v-if="entries.length > 0"
+      ref="box"
+      role="group"
+      aria-label="Key"
+      class="bg-popover/90 max-h-[60vh] max-w-56 overflow-y-auto rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur"
+    >
       <button
         v-if="narrow"
         type="button"
@@ -159,13 +175,15 @@ function cancel() {
       </p>
       <ul v-if="!narrow || unfolded" aria-label="Key" class="flex flex-col gap-1.5">
         <li v-for="entry in entries" :key="entry.id" class="flex items-start gap-2">
-          <!-- The sign, drawn as the diagram draws the thing: a kind as the card's chip, its glyph on a tint of its colour. -->
+          <!-- The sign, drawn as the diagram draws the thing: a kind as the card's chip, its glyph on a tint of its colour.
+               A square, but an instance count, which is as wide as it is ("x2..6", J84). -->
           <span
             data-testid="key-sign"
-            class="grid h-5 w-5 shrink-0 place-items-center"
+            class="grid h-5 min-w-5 shrink-0 place-items-center"
             :data-colour="entry.sign.type === 'line' && entry.sign.colour !== 'destructive' ? entry.sign.colour : undefined"
             :data-shape="entry.sign.type === 'shape' ? entry.sign.shape : undefined"
             :class="{
+              'w-5': entry.sign.type !== 'instances',
               'kind-chip rounded-md': entry.sign.type === 'kind',
               'bg-muted rounded-md border': entry.sign.type === 'external',
               'enclosing rounded-md border-2 border-dashed': entry.sign.type === 'enclosing',

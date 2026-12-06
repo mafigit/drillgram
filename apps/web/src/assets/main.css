@@ -1786,6 +1786,46 @@
   padding-left: 2.25rem;
 }
 
+/* What runs inside a deployment node (J83): one level of its nesting on its card, a small box
+   each on the card's paper, as C4 draws a node inside a node. Neutral: a region's hue is the map's,
+   and these are things, so solid lines. Zoomed far out the boxes stay, their names as large as the
+   card has room for, so a view of a whole environment still shows what sits in what. */
+.card-inside {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  max-height: 2.6rem;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.card-inside-box {
+  max-width: 100%;
+  padding: 1px 5px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-inside-more {
+  padding: 1px 2px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.is-far .vue-flow__node .object-card .card-inside {
+  max-height: none;
+  font-size: max(10px, calc(var(--far-name, 22px) * 0.5));
+}
+
 .inline-messages {
   position: absolute;
   inset: 2.4rem 0.6rem 0.4rem;

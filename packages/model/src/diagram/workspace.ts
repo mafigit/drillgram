@@ -2418,6 +2418,126 @@ export function enclosingStaysClear(ws: Workspace, viewId: string, changed: Read
   return [...inTheEnclosingsWay(ws, view, changed)].every((id) => before.has(id))
 }
 
+/**
+ * A workspace after a change (`after`, of `before`) that made a frame come over cards that do not
+ * belong in it: the frame of an opened box when a part is added, placed, moved in or made larger,
+ * which the editor's drag never does (`frameStaysClear` there), and the frame of a group made,
+ * joined or left (J52, J79). Every card that a frame, or the boundary of the box around an opened
+ * one (J96), now runs over and did not before goes out of it: to the row above it or under it, the
+ * side it stood on, at the first free place from where it was, as far from it as the view puts
+ * what stands around it (`withNeighbours`), and in no other frame. C4 draws a box's people and
+ * neighbours around its frame, never in it, and an organisation's frame holds its own only. A card
+ * the change moved itself stays where it was taken, a card that stood in the way before stays
+ * too, and so does a sticky note. Nothing changes where no frame came over a card. Not for a
+ * change that brings views as they were saved (`LOADS` in events.ts).
+ */
+export function keptClearOfFrames(before: Workspace, after: Workspace): Workspace {
+  let ws = after
+  for (const view of after.views) {
+    if (view.flow || view.interaction || (view.scope === undefined && !view.groups?.length)) continue
+    const was = findView(before, view.id)
+    if (was === view && (before.model === after.model || !view.scope)) continue
+    ws = clearedFrames(before, ws, view, was)
+  }
+  return ws
+}
+
+/** A view (`view`, `was` before the change) with what its frames came over moved out (`keptClearOfFrames`). */
+function clearedFrames(before: Workspace, ws: Workspace, view: View, was: View | undefined): Workspace {
+  const there = (onView: View) => ({ ...ws, views: replaceView(ws, onView) })
+  const notes = stickyNotes(ws)
+  const opened = view.scope !== undefined
+  const stood = was && opened ? new Set([...inTheFramesWay(before, was), ...inTheEnclosingsWay(before, was, {})]) : new Set<string>()
+  const stoodInGroups = was ? framesInTheWay(was, {}, notes) : new Set<string>()
+  const taken = (id: string) => was !== undefined && isPlaced(was, id) && (was.positions[id]!.x !== view.positions[id]!.x || was.positions[id]!.y !== view.positions[id]!.y)
+  let next = view
+  // The frame of the opened box first, then the boundary around it, which holds the frame.
+  for (const boundary of opened ? [false, true] : []) {
+    const now = there(next)
+    const enclosing = boundary ? enclosingOf(now, view.id) : undefined
+    if (boundary && !enclosing) continue
+    const out = [...(boundary ? inTheEnclosingsWay(now, next, {}) : inTheFramesWay(now, next))].filter((id) => !stood.has(id) && !taken(id) && !notes.has(id))
+    if (out.length === 0) continue
+    next = movedOut(next, out, enclosing ? enclosingFrame(now, next, enclosing.members, {}) : frameOf(now, next), framesBut(now, notes))
+  }
+  // Then each frame of a group: what none of its cards and frames is goes out of it.
+  for (const group of view.groups ?? []) {
+    const frame = frameBoxes(next, {}, notes).get(group.id)
+    if (!frame) continue
+    const within = new Set(cardsWithin(next.groups ?? [], group.id))
+    const out = Object.keys(next.positions).filter(
+      (id) =>
+        !within.has(id) &&
+        !notes.has(id) &&
+        next.attached?.[id] === undefined &&
+        !stoodInGroups.has(`${group.id} ${id}`) &&
+        !taken(id) &&
+        !apart(next.positions[id]!, cardSize(next, id), frame, frame),
+    )
+    if (out.length > 0) next = movedOut(next, out, frame, framesBut(there(next), notes))
+  }
+  return next === view ? ws : there(next)
+}
+
+/** The cards a view's frame runs over though its box does not hold them: no sticky note, nor a card stuck on another; none while the box holds no card. */
+function inTheFramesWay(ws: Workspace, view: View): Set<string> {
+  const notes = stickyNotes(ws)
+  const ids = Object.keys(view.positions).filter((id) => !notes.has(id) && view.attached?.[id] === undefined)
+  if (!ids.some((id) => holds(ws, view, id))) return new Set()
+  const frame = frameOf(ws, view)
+  return new Set(
+    ids.filter((id) => {
+      if (holds(ws, view, id)) return false
+      const card = cardBox(view, id, {})
+      return !apart(card, card, frame, frame)
+    }),
+  )
+}
+
+/**
+ * The frames of a view a card must keep out of, as a test of a place for it: the frame of the
+ * opened box and the boundary around it unless they hold it, each frame of a group it is not in.
+ */
+function framesBut(ws: Workspace, notes: ReadonlySet<string>): (view: View, id: string, at: Point & Size) => boolean {
+  return (view, id, at) => {
+    const onView = { ...ws, views: replaceView(ws, view) }
+    const blocked: (Point & Size)[] = []
+    if (view.scope !== undefined && !holds(onView, view, id) && Object.keys(view.positions).some((card) => holds(onView, view, card))) blocked.push(frameOf(onView, view))
+    const enclosing = view.scope !== undefined ? enclosingOf(onView, view.id) : undefined
+    if (enclosing && !enclosing.members.includes(id) && !holds(onView, view, id)) blocked.push(enclosingFrame(onView, view, enclosing.members, {}))
+    for (const [group, frame] of frameBoxes(view, {}, notes)) if (!cardsWithin(view.groups ?? [], group).includes(id)) blocked.push(frame)
+    return blocked.every((frame) => apart(at, at, frame, frame))
+  }
+}
+
+/**
+ * Cards of a view moved out of a frame, the outermost first: above it or under it, the side each
+ * stood on, at the first free place from where it was that is in no frame `clear` refuses.
+ */
+function movedOut(view: View, ids: readonly string[], frame: Point & Size, clear: (view: View, id: string, at: Point & Size) => boolean): View {
+  const middle = frame.y + frame.height / 2
+  const box = (id: string) => cardBox(view, id, {})
+  const side = (id: string) => box(id).y + box(id).height / 2 - middle
+  const leaving = new Set(ids)
+  let next = view
+  for (const id of [...ids].sort((a, b) => Math.abs(side(b)) - Math.abs(side(a)))) {
+    const was = box(id)
+    const above = side(id) < 0
+    const spot = { x: was.x, y: above ? frame.y - FRAME.gap - was.height : frame.y + frame.height + FRAME.gap }
+    // Along the row first; where every place of it is taken, a row further out.
+    for (let tries = 0; tries < 400 && !(isFreeOf(next, spot, was, leaving) && clear(next, id, { ...spot, width: was.width, height: was.height })); tries++) {
+      spot.x += 320
+      if (tries % 20 === 19) {
+        spot.x = was.x
+        spot.y += above ? -(was.height + FRAME.gap) : was.height + FRAME.gap
+      }
+    }
+    next = { ...next, positions: { ...next.positions, [id]: spot } }
+    leaving.delete(id)
+  }
+  return next
+}
+
 // Flows (J13): C4's dynamic diagram (c4model.com/diagrams/dynamic), how elements of the static
 // model work together at run time for one feature or use case, as numbered interactions. A flow
 // is a view that was added, with cards and a layout of its own; each step goes along a
@@ -4183,11 +4303,17 @@ function isSize(value: unknown): value is Size {
   )
 }
 
-/** The first of the wanted places, counting up from `start`, that is free on the view. */
+/**
+ * The first of the wanted places, counting up from `start`, that is free on the view: clear of its
+ * cards, and of the frames of its groups (J79), which a card the model puts somewhere by itself
+ * joins no more than a dragged one does (`groupFramesStayClear`).
+ */
 function firstFree(view: View, wanted: (index: number) => Point, start = 0, size?: Size): Point {
+  const frames = view.groups?.length ? [...frameBoxes(view).values()] : []
+  const card = size ?? CARD
   for (let index = start; ; index++) {
     const position = wanted(index)
-    if (isFree(view, position, undefined, size)) return position
+    if (isFree(view, position, undefined, size) && frames.every((frame) => apart(position, card, frame, frame))) return position
   }
 }
 

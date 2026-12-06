@@ -23,6 +23,11 @@ test('J84 A deployment node says how many instances it runs, on its card and its
     return end <= count.getBoundingClientRect().left
   })
   expect(clear).toBe(true)
+  // The key says what the count means, its sign as wide as the count, beside its words, not over them.
+  const instances = editor.keyPanel.getByRole('listitem').filter({ hasText: 'Number of instances' })
+  await expect(instances.getByTestId('key-sign')).toHaveText('x1..10')
+  expect(await editor.apart(instances.getByTestId('key-sign'), instances.getByText('Number of instances'))).toBe(true)
+  expect(await instances.getByTestId('key-sign').evaluate((sign) => sign.scrollWidth <= sign.clientWidth), 'the count fits its sign').toBe(true)
 
   // No other kind has instances.
   await editor.pickShape('Container')

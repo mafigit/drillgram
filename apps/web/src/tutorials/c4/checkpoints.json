@@ -12415,14 +12415,6 @@
           "tags": [
             "t3"
           ]
-        },
-        {
-          "id": "OpsConsole",
-          "kind": "container",
-          "name": "Ops Console",
-          "parent": "RidePlatform",
-          "description": "Single-page app for staff: bikes, stations, trips and refunds.",
-          "technology": "Vue"
         }
       ],
       "connections": [
@@ -12833,13 +12825,6 @@
           "to": "TelemetryAPI",
           "label": "Reads battery and position of each bike from",
           "technology": "HTTPS/JSON"
-        },
-        {
-          "id": "c64",
-          "from": "OpsConsole",
-          "to": "RideHandlers",
-          "label": "Reads and changes bikes and trips through",
-          "technology": "HTTPS/JSON"
         }
       ]
     },
@@ -13027,10 +13012,6 @@
           "BikeTelemetry": {
             "x": 1320,
             "y": 1160
-          },
-          "OpsConsole": {
-            "x": 40,
-            "y": 400
           }
         },
         "connections": [
@@ -13231,10 +13212,6 @@
           "BikeTelemetry": {
             "x": 2280,
             "y": 884
-          },
-          "OpsConsole": {
-            "x": 680,
-            "y": -212
           }
         },
         "connections": [
@@ -13255,8 +13232,7 @@
           "c42",
           "c43",
           "c44",
-          "c45",
-          "c64"
+          "c45"
         ],
         "around": [
           "App",
@@ -13857,10 +13833,6 @@
           "BikeTelemetry": {
             "x": 2280,
             "y": 884
-          },
-          "OpsConsole": {
-            "x": 680,
-            "y": -212
           }
         },
         "connections": [
@@ -13877,8 +13849,7 @@
           "c42",
           "c43",
           "c44",
-          "c45",
-          "c64"
+          "c45"
         ],
         "leftOff": [
           "UnlockService",
@@ -13886,6 +13857,7 @@
         ]
       }
     ],
+    "lastDecision": 2,
     "key": {
       "meanings": {
         "kind:person": "Somebody who uses Ride Platform: a role, such as every rider, not one named person",
@@ -13901,7 +13873,33 @@
         "shape:container:queue": "A topic or a queue that carries messages"
       }
     },
-    "lastDecision": 2,
+    "decisions": [
+      {
+        "number": 1,
+        "title": "Use a lock simulator in development",
+        "status": "accepted",
+        "date": "2026-03-02",
+        "context": "Tests must see locks fail: one that stays silent, one that answers twice, one with a flat battery. A real lock cannot be told to fail, and every test run should begin with all locks shut and charged.",
+        "decision": "A small program in the compose file plays a hundred locks, and a test can tell any of them how to misbehave.",
+        "consequences": "Each developer's workstation has locks of its own. What only real hardware shows is caught on the workshop's test bikes before a release.",
+        "boxes": [
+          "LockSimulator"
+        ]
+      },
+      {
+        "number": 2,
+        "title": "Push open commands to the locks",
+        "status": "accepted",
+        "date": "2026-04-14",
+        "context": "Each lock asked the Ride API over HTTPS every two seconds whether to open: 750 requests a second from 1500 bikes, day and night, batteries flat within days, and riders still waiting up to two seconds.",
+        "decision": "Each lock keeps one MQTT connection open to the Lock Gateway. The Ride API publishes unlock requests to lock-events, and the gateway sends them down that connection at once.",
+        "consequences": "Unlocks arrive at once, and an idle lock costs a heartbeat every few minutes. The gateway holds 1500 open connections, so it runs and scales apart from the Ride API.",
+        "boxes": [
+          "LockGateway",
+          "Locks"
+        ]
+      }
+    ],
     "tags": [
       {
         "id": "g1",
@@ -13929,33 +13927,6 @@
             "id": "t4",
             "name": "Kept here"
           }
-        ]
-      }
-    ],
-    "decisions": [
-      {
-        "number": 1,
-        "title": "Use a lock simulator in development",
-        "status": "accepted",
-        "date": "2026-03-02",
-        "context": "Tests must see locks fail: one that stays silent, one that answers twice, one with a flat battery. A real lock cannot be told to fail, and every test run should begin with all locks shut and charged.",
-        "decision": "A small program in the compose file plays a hundred locks, and a test can tell any of them how to misbehave.",
-        "consequences": "Each developer's workstation has locks of its own. What only real hardware shows is caught on the workshop's test bikes before a release.",
-        "boxes": [
-          "LockSimulator"
-        ]
-      },
-      {
-        "number": 2,
-        "title": "Push open commands to the locks",
-        "status": "accepted",
-        "date": "2026-04-14",
-        "context": "Each lock asked the Ride API over HTTPS every two seconds whether to open: 750 requests a second from 1500 bikes, day and night, batteries flat within days, and riders still waiting up to two seconds.",
-        "decision": "Each lock keeps one MQTT connection open to the Lock Gateway. The Ride API publishes unlock requests to lock-events, and the gateway sends them down that connection at once.",
-        "consequences": "Unlocks arrive at once, and an idle lock costs a heartbeat every few minutes. The gateway holds 1500 open connections, so it runs and scales apart from the Ride API.",
-        "boxes": [
-          "LockGateway",
-          "Locks"
         ]
       }
     ]

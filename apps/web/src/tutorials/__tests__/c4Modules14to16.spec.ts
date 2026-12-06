@@ -35,17 +35,25 @@ const named = (ws: Workspace, name: string, kind?: string) => ws.model.objects.f
 const shape = (m: number) => c4Tutorial.modules[m]!.steps.map((step) => [step.id, step.kind === 'quiz' ? step.quiz.type : step.kind])
 
 describe('module 14, working at scale', () => {
-  it('answers the questions of newcomers: the most used box, a rename, a perspective, a view for one question, the why, the drift, which answer fits, what a coach reads', () => {
+  it('answers the questions of newcomers in the order they come: the most used box, a view for one question, the why, the drift, a perspective, what a coach reads, a rename, which answer fits', () => {
     expect(shape(14)).toEqual([
       ['scale-hub', 'pick'],
-      ['scale-rename', 'do'],
-      ['scale-perspective', 'do'],
       ['scale-feature-view', 'do'],
       ['scale-adr', 'do'],
       ['scale-compose', 'choose'],
-      ['scale-asks', 'sort'],
+      ['scale-perspective', 'do'],
       ['scale-coach', 'choose'],
+      ['scale-rename', 'do'],
+      ['scale-asks', 'sort'],
     ])
+  })
+
+  it('says what the coach does in Drillgram, reading the tags whatever is on screen, and no more', () => {
+    const { step } = stepOf('scale-coach')
+    if (step.kind !== 'quiz' || step.quiz.type !== 'choose') throw new Error('No choice')
+    const said = [step.text, step.quiz.question, ...step.quiz.options.flatMap((o) => [o.text, o.why])].join(' ')
+    expect(said).not.toMatch(/screenshot|picture|pixel/i)
+    expect(step.quiz.options.find((o) => o.right)?.text).toMatch(/tags/)
   })
 
   it('takes the console renamed once, and not one drawn anew in its place', () => {
@@ -250,6 +258,10 @@ describe('module 16, your turn', () => {
       ['own-containers', 'do'],
       ['own-end', 'read'],
     ])
+  })
+
+  it('leaves the links to c4model.com to the About card at its end', () => {
+    expect(stepOf('own-end').step.text).not.toMatch(/c4model\.com/)
   })
 
   it('looks at the structure only: any system drawn in that shape passes, whatever it is about', () => {

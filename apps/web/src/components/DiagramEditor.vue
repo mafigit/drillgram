@@ -280,8 +280,9 @@ import type { Shape } from './canvas/kinds'
 import { MOD } from './canvas/shortcuts'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
+import { farLabels } from './canvas/farLabels'
 import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
-import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
+import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
@@ -3470,15 +3471,21 @@ const links = computed(() => {
 // in the workspace, and finds the place for every label. While one card is dragged it counts at
 // the place it would land on: all connectors, its own too, already run as they will after the
 // drop.
-const routes = computed(() => {
+/** What a line's label keeps off: the cards and the names of frames, and per line the frames' lines it may not lie across. */
+interface LabelObstacles {
+  obstacles: readonly Box[]
+  keepOff: ReadonlyMap<string, readonly Box[]>
+}
+const routing = computed(() => {
   const found = new Map<string, { route: readonly Point[]; labelAt?: Point }>()
-  if (!engine.value || links.value.length === 0) return found
+  let around: LabelObstacles = { obstacles: [], keepOff: new Map() }
+  if (!engine.value || links.value.length === 0) return { found, around }
   // A sticky note on a card is no card to route around (J69): it may lie over anything.
   const places = Object.fromEntries(Object.entries(view.value.positions).filter(([id]) => !isAttached(id)))
   if (drag.value && Object.hasOwn(places, drag.value.id)) places[drag.value.id] = drag.value.place
   // A connector of such a note runs straight, from card to card.
   const routed = links.value.filter((link) => Object.hasOwn(places, link.from) && Object.hasOwn(places, link.to))
-  if (routed.length === 0) return found
+  if (routed.length === 0) return { found, around }
   const cards = Object.entries(places).map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) }))
   const connections = routed.map((link) => ({ from: link.from, to: link.to, label: link.label ? labelSize(link.label) : undefined }))
   // The names of the frames are in the way of the lines as cards are, and of the labels (J42,
@@ -3495,11 +3502,9 @@ const routes = computed(() => {
       ...groups.flatMap((group) => (holds((id) => group.cards.has(id), routed[i]!) ? [] : frameLines(group.frame))),
       ...(frame && framed.value && !holds(framed.value.isInside, routed[i]!) ? frameLines(frame) : []),
     ]
-    const answer = routeWithClearLabels(
-      engine.value!,
-      { cards: [...cards, ...names.map((box, i) => ({ id: `\u0000name ${i}`, ...box }))], connections },
-      keepOff,
-    )
+    const obstacles = [...cards, ...names.map((box, i) => ({ id: `\u0000name ${i}`, ...box }))]
+    const answer = routeWithClearLabels(engine.value!, { cards: obstacles, connections }, keepOff)
+    around = { obstacles, keepOff: new Map(routed.map((link, i) => [link.id, keepOff(i)])) }
     return new Map(routed.map((link, i) => [link.id, { route: answer.routes[i] ?? [], labelAt: answer.labels[i] ?? undefined }]))
   }
   try {
@@ -3519,8 +3524,9 @@ const routes = computed(() => {
     // The connectors then run from card to card with one bend at most, not around other cards.
     console.warn('The layout engine could not route the connectors:', error)
   }
-  return found
+  return { found, around }
 })
+const routes = computed(() => routing.value.found)
 
 // The ports of the opened box (J109): on the border of its frame, as UML draws a composite
 // structure, stuck on no card. The model keeps them on its own frame, around the cards
@@ -3604,6 +3610,39 @@ const labelBoxes = computed<Box[]>(() => [
     return [{ x: link.labelX - size.width / 2, y: link.labelY - size.height / 2, ...size }]
   }),
 ])
+
+// Zoomed out, the lines' labels drawn larger, at 10 px of the screen or more, where the view has
+// room for all of them (farLabels.ts); none where it has not, and their labels wait as ever. The
+// size comes in steps from the zoom (CanvasControls.vue), so this is worked out again only at a step.
+const labelFont = ref(12)
+const farPlaces = computed(() => {
+  const font = labelFont.value
+  const labelled = links.value.filter((link) => link.label)
+  if (font <= 12 || labelled.length === 0) return undefined
+  const { found, around } = routing.value
+  const labels = []
+  for (const link of labelled) {
+    const drawn = found.get(link.id)
+    if (!drawn || drawn.route.length < 2) return undefined
+    const size = labelSize(link.label!)
+    const middle = routePath(drawn.route)
+    const at = drawn.labelAt ? { x: drawn.labelAt.x + size.width / 2, y: drawn.labelAt.y + size.height / 2 } : { x: middle.labelX, y: middle.labelY }
+    labels.push({ id: link.id, text: link.label!, route: drawn.route, at, keepOff: around.keepOff.get(link.id) })
+  }
+  // What a fit shows: every card, every frame and every label at its own size.
+  const shown = [
+    ...Object.entries(view.value.positions).map(([id, at]) => ({ ...at, ...cardSize(view.value, id) })),
+    ...(enclosure.value ? [...groupFrames.value, enclosure.value] : groupFrames.value),
+    ...(boundary.value ? [boundary.value] : []),
+    ...labelBoxes.value,
+  ]
+  const left = Math.min(...shown.map((box) => box.x))
+  const top = Math.min(...shown.map((box) => box.y))
+  const room = { x: left, y: top, width: Math.max(...shown.map((box) => box.x + box.width)) - left, height: Math.max(...shown.map((box) => box.y + box.height)) - top }
+  const places = farLabels({ labels, obstacles: around.obstacles, room, font })
+  return places && { font, places }
+})
+provide(CANVAS_FAR_LABELS, farPlaces)
 
 // Focus: clicking a card keeps it, its connectors and the cards at their other ends clear, and
 // fades the rest; a card with no connector fades nothing. Clicking the empty canvas takes the selection, and with it the focus, away.
@@ -5023,7 +5062,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView">
+          <CanvasControls :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence

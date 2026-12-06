@@ -10,6 +10,7 @@ import { CARD } from './geometry'
 import { fitPadding, toolbarRoom } from './fit'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
+import { FAR_NAME_MOST, farLabelFont } from './farLabels'
 
 const props = defineProps<{
   /**
@@ -65,6 +66,8 @@ type Room = { width: number; height: number }
 const emit = defineEmits<{
   /** Whether every card and every frame is in sight, the minimap aside: it shows only while not (J45). */
   fits: [boolean]
+  /** The size a line's label is drawn at where the view has room for it, px of the diagram (farLabels.ts): it changes only in steps. */
+  labelFont: [number]
 }>()
 
 const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
@@ -201,6 +204,10 @@ watch(
   ([root, far]) => root?.classList.toggle('is-far-labels', far),
   { immediate: true },
 )
+// Where the view has room for them, its lines' labels are drawn larger instead, at 10 px of the
+// screen or more (farLabels.ts, DiagramEditor.vue): the size for this zoom, in steps.
+const labelFont = computed(() => farLabelFont(transform.value[2]))
+watch(labelFont, (font) => emit('labelFont', font), { immediate: true })
 // Further out a line's label is a few pixels high, unread even where nothing hovers to show it
 // (main.css `.is-farther`).
 const FARTHER = 0.4
@@ -211,7 +218,7 @@ watch(
 )
 // Its name is 12 px of the screen at the least, up to 34 px of the diagram (three lines in a
 // card), in steps of 2: a style that changes only in steps leaves the cards alone while the zoom glides.
-const farName = computed(() => Math.min(34, Math.max(22, Math.ceil(12 / transform.value[2] / 2) * 2)))
+const farName = computed(() => Math.min(FAR_NAME_MOST, Math.max(22, Math.ceil(12 / transform.value[2] / 2) * 2)))
 watch(
   () => [vueFlowRef.value, farName.value] as const,
   ([root, size]) => root?.style.setProperty('--far-name', `${size}px`),

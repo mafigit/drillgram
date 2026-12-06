@@ -7,14 +7,21 @@ const CLEARANCE = 4
 const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
+/** A place for a label beside its line: the corner of its box, and how far its box lies from the line. */
+export interface LabelPlace {
+  corner: Point
+  gap: number
+}
+
 /**
- * Put a covered label beside one piece of its line, on the side with the closest space: over the
- * middle of the piece or, where the piece is longer than the label, at either end of it (beside a
- * card, between it and a frame's line). The middle wins a tie.
+ * The places for a label beside one piece of its line after another, the closest first, each
+ * on the side with the closest space: over the middle of the piece or, where the piece is longer
+ * than the label, at either end of it (beside a card, between it and a frame's line). The middle
+ * wins a tie. `over`: the label may lie on its own line (its own line is then no obstacle).
+ * `clearance`: the room kept round the label, px of the diagram.
  */
-function clearCorner(route: Route, size: Pick<Box, 'width' | 'height'>, obstacles: Box[]): Point | null {
-  let best: Point | null = null
-  let bestDistance = Infinity
+export function clearPlaces(route: readonly Point[], size: Pick<Box, 'width' | 'height'>, obstacles: readonly Box[], over = false, clearance = CLEARANCE): LabelPlace[] {
+  const places: LabelPlace[] = []
   for (let i = 1; i < route.length; i++) {
     const from = route[i - 1]!
     const to = route[i]!
@@ -26,13 +33,13 @@ function clearCorner(route: Route, size: Pick<Box, 'width' | 'height'>, obstacle
     const [low, high] = [Math.min(from[along], to[along]), Math.max(from[along], to[along])]
     const middle = (low + high - size[length]) / 2
     // Off the ends far enough that a card the piece starts or ends at is not in the way.
-    const room = high - low - size[length] - 4 * CLEARANCE
-    const starts = room > 0 ? [middle, low + 2 * CLEARANCE, high - 2 * CLEARANCE - size[length]] : [middle]
+    const room = high - low - size[length] - 4 * clearance
+    const starts = room > 0 ? [middle, low + 2 * clearance, high - 2 * clearance - size[length]] : [middle]
     const line = from[across]
     const half = size[depth] / 2
     for (const start of starts) {
       const blocking = obstacles.filter((box) =>
-        box[along] - CLEARANCE < start + size[length] && box[along] + box[length] + CLEARANCE > start,
+        box[along] - clearance < start + size[length] && box[along] + box[length] + clearance > start,
       )
       for (const direction of [-1, 1]) {
         // Each interval is a range of distances from the line where the label would hit a box.
@@ -40,24 +47,26 @@ function clearCorner(route: Route, size: Pick<Box, 'width' | 'height'>, obstacle
           .map((box) => {
             const near = direction * (box[across] - line)
             const far = direction * (box[across] + box[depth] - line)
-            return [Math.min(near, far) - half - CLEARANCE, Math.max(near, far) + half + CLEARANCE] as const
+            return [Math.min(near, far) - half - clearance, Math.max(near, far) + half + clearance] as const
           })
           .sort((a, b) => a[0] - b[0])
-        let distance = half + CLEARANCE
+        let distance = over ? 0 : half + clearance
         for (const [near, far] of blocked) {
           if (distance <= near) break
           distance = Math.max(distance, far)
         }
-        const gap = distance - half
-        if (gap < bestDistance) {
-          bestDistance = gap
-          const side = line + direction * distance - half
-          best = upright ? { x: side, y: start } : { x: start, y: side }
-        }
+        const side = line + direction * distance - half
+        places.push({ corner: upright ? { x: side, y: start } : { x: start, y: side }, gap: Math.max(0, distance - half) })
       }
     }
   }
-  return best
+  // Closest first; of two as close, the one found first (`sort` keeps their order).
+  return places.sort((a, b) => a.gap - b.gap)
+}
+
+/** Put a covered label beside one piece of its line, at the closest of its places. */
+function clearCorner(route: Route, size: Pick<Box, 'width' | 'height'>, obstacles: Box[]): Point | null {
+  return clearPlaces(route, size, obstacles)[0]?.corner ?? null
 }
 
 /**

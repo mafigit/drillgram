@@ -602,6 +602,9 @@ Test: `apps/web/e2e/j9-pan-and-zoom.spec.ts`
 8. In a fresh app: load the example, add a software system "Customer Relationship Management
    Integration Platform", "Fit to screen", point at its name; then select "Web Shop".
 9. On a 1440×900 screen: load the example and "Fit to screen".
+10. In a fresh app: add the software systems "Online Shop" and "Warehouse", move "Warehouse" well
+    away (to the right; on a tablet, down), connect them ("Sends orders to") and zoom out six
+    steps, below 0.4.
 
 Expected: zooming makes the element larger, panning moves it, and after "Fit to screen" the whole
 element is inside the canvas. Zoomed out below 0.9 a card says its name alone, larger (its
@@ -617,7 +620,14 @@ system's in grey. The chip stands where the card opens: the magnifier does not p
 under it, and the dot of "Has parts" sits on its corner. Further out, below 0.7, a line's label waits, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
 on a touch screen it stays while it can be read (zoomed out below 0.4 it waits there too, for a
 card at one end selected or a tap on the line), and on a flow's steps or a communication's
-messages it stays; a sticky note
+messages it stays. That is a busy view's (step 6: the example, shown whole). A view with room
+for all of its labels drawn larger (step 10) shows them however it is pointed at: each at 10 px
+of the screen or more, never larger than a card's name (34 px of the diagram, so down to about
+0.3; further out they wait again), where the engine put it or beside its own line, never on it,
+on no card, no other label and no frame's line, inside what a fit shows (or the air it leaves),
+with the ends of its line in sight, crossing no other line where it can; where the words and the
+technology have no room, the words alone ("Reads rides from" of "Reads rides from [SQL]"). One
+label without room keeps the view's labels waiting, as before (`canvas/farLabels.ts`); a sticky note
 keeps its words. The selected card keeps its far look too (its full text would be a few pixels
 high): the bar over it (J98) says its kind and description in a line, cut short with "…" and
 whole in its title. In step 6 no
@@ -4054,6 +4064,10 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
 11. A sixth test: start the course, jump to "The landscape", on to "A frame for each
    organisation", "Do it for me", "Fit to screen". Jump to "One vocabulary", on to "Build the
    nesting", "Fit to screen". Jump to "Code", on to "What the tool drew", "Fit to screen".
+12. A seventh test, on a 1280×720 laptop with the lesson open beside the canvas: start the
+   course; jump to "System context", on to "Its title and its key"; to "The landscape", on to
+   "Who uses what"; to "Where it runs", on to "What goes on it?" ("Do it for me" where offered);
+   "Fit to screen" on each.
 
 Expected: "Learn" offers the course, "About 3 hours, over several sittings", with Start, no
 longer "Being written"; its content loads only when it starts. It opens at "Module 1 · How this
@@ -4099,6 +4113,12 @@ In the sixth test (#62), shown whole: on the landscape no card lies under "Model
 zoom; the sketch, wider than the canvas is high, stands in the middle of the room the title above
 and the key and the controls below leave, not low with the room above it empty; and of the twenty
 class cards of the code a tool drew, no name breaks in the middle of a word.
+
+In the seventh test (#60), each view, shown whole beside the lesson and the key (a zoom of
+about 0.35 to 0.7), shows every line's label, at 10 px of the screen or more (J9). Busier views of
+the course keep their labels waiting there: the container views of Ride Platform, whose people
+stand close above its frame, and the views shown whole below about 0.3, where a label that large
+would be larger than the cards' names. No console errors.
 
 ## J121 Move a box into another, or out to the top
 

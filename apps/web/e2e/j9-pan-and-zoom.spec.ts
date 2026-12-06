@@ -164,3 +164,28 @@ test('J9 Far out on a laptop a long word stays whole on its line, and the kind i
   await expect(editor.element('Web Shop').getByRole('button', { name: /^Open Web Shop/ }).locator('svg')).toBeHidden()
   await expect(editor.element('Web Shop').getByTestId('has-parts')).toBeVisible()
 })
+
+test('J9 Far out, a view with room for its line labels draws them, at 10 px of the screen or more', async ({ editor, page, hasTouch }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.addElement('Software System', 'Warehouse')
+  // Far apart: a label two or three times its size has room between them. On a tablet, where
+  // the cards come in at the top and the minimap stands to the right, below.
+  if (hasTouch) await editor.fingerDrag('Warehouse', { x: 0, y: 400 })
+  else await editor.move('Warehouse', { x: 360, y: 0 })
+  await editor.connect('Online Shop', 'Warehouse', 'Sends orders to')
+  const label = editor.relationship('Sends orders to').locator('.vue-flow__edge-text')
+  await expect(label).toBeVisible()
+  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  // Out below 0.4, where today's label waits on a touch screen too.
+  await editor.clickCanvas()
+  for (let out = 0; out < 6; out++) await page.getByRole('button', { name: 'Zoom out' }).click()
+  await expect.poll(zoom).toBeLessThan(0.4)
+  await expect(label).toBeVisible()
+  // Its letters on the screen: the size of its font, as large as the diagram is drawn there.
+  const onScreen = () => label.evaluate((text) => parseFloat(getComputedStyle(text).fontSize) * (text as SVGGraphicsElement).getScreenCTM()!.a)
+  await expect.poll(onScreen).toBeGreaterThanOrEqual(10 - 0.01)
+  // It lies on neither card.
+  const [shop, warehouse, box] = [await editor.element('Online Shop').boundingBox(), await editor.element('Warehouse').boundingBox(), await label.boundingBox()]
+  for (const card of [shop!, warehouse!]) expect(box!.x + box!.width <= card.x || card.x + card.width <= box!.x || box!.y + box!.height <= card.y || card.y + card.height <= box!.y).toBe(true)
+})

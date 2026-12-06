@@ -2,6 +2,7 @@ import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { Edge, Node } from '@xyflow/vue'
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, TableColumn, UmlConnection, UmlElement, UmlStereotype } from '@drillgram/model'
 import type { EndsForm, RelationshipKind } from './umlForm'
+import type { FarLabel } from './farLabels'
 
 /** How many of what runs inside a deployment node its card names (J83); the rest it counts. The SVG export draws it so too (#63). */
 export const INSIDE_SHOWN = 4
@@ -161,6 +162,8 @@ export const CANVAS_NOTE_TARGET: InjectionKey<Ref<string | undefined>> = Symbol(
 
 /** Ids of the cards that are faded because another card has the focus. */
 export const CANVAS_FADED: InjectionKey<ComputedRef<ReadonlySet<string>>> = Symbol('canvas faded')
+/** Zoomed out, the lines' labels drawn larger where the view has room for all of them (farLabels.ts): their size, px of the diagram, and where each goes. */
+export const CANVAS_FAR_LABELS: InjectionKey<ComputedRef<{ font: number; places: ReadonlyMap<string, FarLabel> } | undefined>> = Symbol('canvas far labels')
 
 /** What the hints say about each card of the open view (J87), by object id; none: no marker. */
 export const CANVAS_HINTS: InjectionKey<ComputedRef<ReadonlyMap<string, readonly string[]>>> = Symbol('canvas hints')

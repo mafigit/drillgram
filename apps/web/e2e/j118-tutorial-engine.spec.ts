@@ -318,3 +318,37 @@ test("J118 A module of the learner's own opens in a new, empty workspace, and th
   await expect(editor.lesson.getByRole('list', { name: 'Modules' })).toBeVisible()
   expect(consoleErrors).toEqual([])
 })
+
+test('J118 A fix step opens with its faults in place, the diagram whole and no perspective on (#65)', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  const next = editor.lesson.getByRole('button', { name: 'Next', exact: true })
+  await editor.lessonPress('Do it for me')
+  await expect(next).toHaveAttribute('data-variant', 'default')
+  await next.click()
+  await editor.lesson.getByRole('radio', { name: 'It delivers something to its users, and one team owns it' }).check()
+  await editor.lessonPress('Check answer')
+  await expect(next).toHaveAttribute('data-variant', 'default')
+
+  // The learner looks through a perspective and zooms in, so the diagram is no longer whole.
+  await editor.tag('Rider', 'Audience', 'Public')
+  await editor.perspective('Audience')
+  await expect(editor.perspectiveBadge('Rider')).toBeVisible()
+  /** Whether every card lies wholly on the canvas. */
+  const whole = async () => {
+    const room = (await editor.canvas.boundingBox())!
+    const cards = await editor.cards.evaluateAll((all) => all.map((card) => card.getBoundingClientRect().toJSON() as DOMRect))
+    return cards.length > 0 && cards.every((card) => card.x >= room.x - 1 && card.y >= room.y - 1 && card.x + card.width <= room.x + room.width + 1 && card.y + card.height <= room.y + room.height + 1)
+  }
+  const zoomIn = page.getByRole('button', { name: 'Zoom in' })
+  for (let press = 0; press < 8 && (await whole()); press++) await zoomIn.click()
+  await expect.poll(whole).toBe(false)
+
+  // Next into the fix step: its faults are put in place and shown whole, without the perspective.
+  await next.click()
+  await expect(editor.lessonStep).toHaveText('Mend the line')
+  await expect(editor.relationship('uses')).toHaveCount(1)
+  await expect.poll(whole).toBe(true)
+  await expect(editor.perspectiveBadge('Rider')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})

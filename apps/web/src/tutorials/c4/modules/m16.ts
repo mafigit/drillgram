@@ -66,8 +66,10 @@ const EXAMPLE = {
   outside: { name: 'Mail Service', description: 'Sends e-mails for the city, as a service it rents.', at: { x: 720, y: 640 }, label: 'Sends reminders of books due through' },
   containers: [
     { name: 'Library Website', technology: 'TypeScript, Vue', description: 'Shows members their loans, and the counter staff everything lent.', at: { x: 40, y: 40 } },
-    { name: 'Loans API', technology: 'Kotlin, Spring Boot', description: 'Keeps the rules of lending: how long, how many, what it costs late.', at: { x: 380, y: 40 } },
-    { name: 'Loans Store', technology: 'PostgreSQL schema', description: 'Members, books and loans.', at: { x: 380, y: 340 } },
+    // Two columns apart: the label of the line between the website and the API lies on its line, in
+    // the gap, not where the layout engine finds room above the people, which would take the frame there.
+    { name: 'Loans API', technology: 'Kotlin, Spring Boot', description: 'Keeps the rules of lending: how long, how many, what it costs late.', at: { x: 720, y: 40 } },
+    { name: 'Loans Store', technology: 'PostgreSQL schema', description: 'Members, books and loans.', at: { x: 720, y: 340 } },
   ],
   /** Where each line of the context goes on inside: the container it reaches, and how. */
   reaches: [

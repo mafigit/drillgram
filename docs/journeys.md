@@ -4036,7 +4036,10 @@ the Push & SMS Service stand around its frame, none in it, however the parts cam
 (`keptClearOfFrames`). "Show me" on the key lights the whole key, its name and "Has parts" too, not
 only its list. On "Development" the card of "Dev Workstation" shows "Docker" inside it, at the zoom
 that shows the whole view (J83). When the entries say what they mean and the key grows over a card,
-the diagram is shown again clear of it, beside the key or above it. No console errors.
+the diagram is shown again clear of it, beside the key or above it. In "Your turn" the learner's
+own system's people and neighbour stand around its frame after "Its containers". On a tablet the
+key, unfolded in its corner beside the lesson, lies over no card of the teams module's container
+view, and every card is on the canvas (the learner's replay). No console errors.
 
 ## J121 Move a box into another, or out to the top
 

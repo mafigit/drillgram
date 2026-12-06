@@ -7,8 +7,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { SHORTCUTS } from './shortcuts'
 import { FRAME } from '@drillgram/model'
 import { CARD } from './geometry'
-import { NARROW, fitPadding, toolbarRoom } from './fit'
-import { useKeyboard } from '../../composables/useTouch'
+import { fitPadding, toolbarRoom } from './fit'
+import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
 
 const props = defineProps<{
@@ -73,7 +73,12 @@ const keyboard = useKeyboard()
 const { transform, dimensions, vueFlowRef, minZoom } = storeToRefs(useVueFlowStore())
 
 /** The room the key takes bottom left (CanvasKey.vue), as it stands now: from the left edge and from the bottom. */
+/** A phone's window: the key folds into the row above the toolbar there (CanvasKey.vue). */
+const narrow = useNarrow()
+
 function keyRoom(): { width: number; height: number } | undefined {
+  // On a phone the key folds into the row above the toolbar (CanvasKey.vue), in the toolbar's room.
+  if (narrow.value) return undefined
   const canvas = vueFlowRef.value?.getBoundingClientRect()
   const key = vueFlowRef.value?.querySelector('[data-canvas-key]')?.getBoundingClientRect()
   if (!canvas || !key || key.width === 0) return undefined
@@ -314,7 +319,7 @@ watch(
   () => {
     const [before, now] = [keyBefore, keyRoom()]
     keyBefore = now
-    if (!before || !now || dimensions.value.width < NARROW || (now.width <= before.width && now.height <= before.height)) return
+    if (!before || !now || (now.width <= before.width && now.height <= before.height)) return
     void then(async () => {
       await nextTick()
       if (getNodes.value.some((node) => inSight(node) && !underKey(node, before) && underKey(node, now))) await fit()

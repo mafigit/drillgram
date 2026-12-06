@@ -172,6 +172,14 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
     await expect(editor.lessonStep).toHaveText(title)
     await editor.lessonPress('Do it for me')
     await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+    // Its containers drawn, inside the system: its people and its neighbour stand around the
+    // frame, none in it, as the course teaches for Bike Share.
+    if (title === 'Its containers') {
+      await expect(editor.boundary).toBeVisible()
+      for (const name of ['Member', 'Librarian', 'Mail Service']) {
+        await expect.poll(() => editor.apart(editor.element(name), editor.boundary), `${name} stands outside the frame`).toBe(true)
+      }
+    }
     await next.click()
   }
   await expect(editor.lessonWhere).toHaveText('Module 17 · Your turn · Step 6 of 6')
@@ -314,5 +322,40 @@ test('J120 "Do it for me" shows the view in greyscale, and the next step is in f
   await editor.lessonPress('Back')
   await expect(editor.lessonStep).toHaveText('Without colour')
   await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J120 The key lies over no card of a container view shown whole, on a tablet too', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  await editor.lessonWhere.click()
+  await editor.lesson.getByRole('button', { name: 'Jump to From the lock to its readers' }).click()
+  await editor.lessonPress('Jump')
+  // On to the step that moves the telemetry out of Ride Platform: its container view, shown whole.
+  while ((await editor.lessonStep.textContent()) !== 'A system of its own') {
+    const doIt = editor.lesson.getByRole('button', { name: 'Do it for me' })
+    if (await doIt.isVisible()) {
+      await doIt.click()
+      await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+    }
+    await editor.lessonPress('Next')
+  }
+  await expect(editor.element('Ride API')).toBeVisible()
+  // As the step opens it, shown whole: the key, unfolded in its corner beside the lesson, lies over
+  // no card, and every card is on the canvas.
+  await expect(async () => {
+    const [key, canvas] = [await editor.keyPanel.boundingBox(), await editor.canvas.boundingBox()]
+    if (!key || !canvas) throw new Error('The key or the canvas is not there')
+    const [covered, off]: string[][] = [[], []]
+    for (const card of await editor.cards.all()) {
+      const box = await card.boundingBox()
+      const name = (await card.getAttribute('aria-label')) ?? '?'
+      if (!box) continue
+      if (!(box.x + box.width <= key.x || key.x + key.width <= box.x || box.y + box.height <= key.y || key.y + key.height <= box.y)) covered.push(name)
+      if (box.x < canvas.x || box.y < canvas.y || box.x + box.width > canvas.x + canvas.width || box.y + box.height > canvas.y + canvas.height) off.push(name)
+    }
+    expect(covered, 'cards under the key').toEqual([])
+    expect(off, 'cards off the canvas').toEqual([])
+  }).toPass()
   expect(consoleErrors).toEqual([])
 })

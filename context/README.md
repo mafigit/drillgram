@@ -780,7 +780,9 @@ Project started 2026-11-03.
   MIT; the buttons show while the field has the cursor, J127), at the same size on screen at any
   zoom; the form's description is the same field. A box's form asks in C4's order: title,
   description, technology, "External", each named over its field; the shape and the UML kind
-  wait under "Style" (J127). The
+  wait under "Style" (J127). The new box's form grows the toolbar upwards; where it would lie over
+  cards, the view moves up until they are clear and back when it closes with nothing added
+  (`CanvasControls.vue` `cover`, `canvas/clearOfForm.ts`). The
   picture export draws the text as plain lines; D2 keeps the Markdown, Mermaid writes it on one
   line.
 - Minimap (J45): the whole diagram small, in the top right corner of the canvas, with the part

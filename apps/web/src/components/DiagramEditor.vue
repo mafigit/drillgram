@@ -3716,7 +3716,7 @@ const selectedGrouped = computed(() => selected.value.some((id) => view.value.gr
 
 // One card selected: its main actions in a bar of their own, at full size however far out the
 // diagram is (its buttons on the card shrink with the zoom; WCAG 2.5.8), a finger's (40 px) where
-// the pointer is one.
+// the pointer is one. While a line's form is open the bar waits: it lay over the form (#57).
 const soleCard = computed(() => {
   if (locked.value || selected.value.length !== 1) return undefined
   const node = nodes.value.find((n) => n.id === selected.value[0])
@@ -4809,7 +4809,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
     <!-- The lesson of a tutorial (Tutorial 2/11) is a column beside the canvas, a sheet under it on
          a phone: the canvas gives it room, and the key, the bar, the zoom and "Fit" keep to its edge. -->
     <div class="flex min-h-0 flex-1 max-sm:flex-col">
-    <LessonPanel v-if="lessonShown" class="max-sm:order-last" :lesson="lesson" :narrow="narrow" :touch="touch" :name-of="objectName" />
+    <LessonPanel v-if="lessonShown" class="max-sm:order-last" :lesson="lesson" :narrow="narrow" :touch="touch" :name-of="objectName" :panel-open="!!cornerTaken" />
     <div class="@container relative min-h-0 min-w-0 flex-1">
       <div
         class="absolute inset-0"
@@ -5516,6 +5516,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         @edit="editHint"
         @ignore="(hint: Hint) => dispatch({ type: 'hintIgnored', hint: hintKey(hint) })"
         @switch="(ruleSet: string, on: boolean) => dispatch({ type: 'hintsSwitched', ruleSet, on })"
+        @close="showHints = false"
       />
       <DecisionsPanel
         v-if="showDecisions"
@@ -5674,7 +5675,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" :learn="guest ? undefined : () => (learning = true)" />
 
       <div
-        v-if="soleCard"
+        v-if="soleCard && !labelling"
         ref="selectionBar"
         role="toolbar"
         aria-label="Selected card"

@@ -40,6 +40,7 @@ import {
   importDiagram,
   removeConnections,
   removeFlowStep,
+  stepOnlyEnds,
   removeGroup,
   removeView,
   renameObject,
@@ -646,7 +647,9 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     }
     case 'flowStepRemoved': {
       const { number, text, flow } = stepOf(event.view, event.step)
-      return `Deleted step ${number} "${text}" of the flow ${flow}`
+      const alone = stepOnlyEnds(before, event.view, event.step).map((id) => name(id))
+      const cards = alone.length === 0 ? '' : alone.length === 1 ? `, and its card ${alone[0]}` : `, and its cards ${alone.slice(0, -1).join(', ')} and ${alone.at(-1)}`
+      return `Deleted step ${number} "${text}" of the flow ${flow}${cards}`
     }
     case 'cardsGrouped':
       return `Grouped ${some(event.objects)} as "${event.name.trim()}"`

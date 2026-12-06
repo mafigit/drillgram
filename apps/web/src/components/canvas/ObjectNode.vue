@@ -2,8 +2,7 @@
 import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { BracesIcon, ContainerIcon, CopyIcon, CornerDownRightIcon, EllipsisIcon, EyeOffIcon, ImagePlusIcon, LightbulbIcon, LocateFixedIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, ShapesIcon, SplineIcon, SquarePlusIcon, TagIcon, UserIcon, WaypointsIcon, ZoomInIcon } from '@lucide/vue'
+import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
@@ -22,6 +21,8 @@ import { frameTag } from './interactionNodes'
 import { COMPONENT_ICON, interfaceSigns } from './componentNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
 import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, hintsLabel } from './types'
+import CardMenu from './CardMenu.vue'
+import { cardMenu } from './cardMenu'
 import type { ObjectNode } from './types'
 
 const props = defineProps<NodeProps<ObjectNode>>()
@@ -215,31 +216,13 @@ const openLabel = computed(() => {
 // Context) are in "More actions": as buttons they took a second row over the card's name.
 const more = useTemplateRef<{ $el: HTMLElement }>('more')
 /** The tags of the card open at "More actions", as they did at their own button. */
-function openTags() {
+function tagsCorner() {
   const corner = more.value?.$el.getBoundingClientRect()
-  actions?.tags(props.id, corner ? { x: corner.right, y: corner.bottom } : { x: 0, y: 0 })
+  return corner ? { x: corner.right, y: corner.bottom } : { x: 0, y: 0 }
 }
-/** UML is in use here (J117): the view is drawn in a UML notation, or the card is UML. */
-const umlHere = computed(() => actions?.umlView.value === true || props.data.uml !== undefined)
-/** What "More actions" offers this card. */
-const moreActions = computed(() => [
-  ...(!locked.value && !isNote.value ? [{ id: 'tags', label: 'Tags', icon: TagIcon, run: openTags }] : []),
-  ...(!locked.value && props.data.leavable ? [{ id: 'leave', label: 'Leave off this view', icon: EyeOffIcon, run: () => actions?.leaveOff(props.id) }] : []),
-  // A line without a drag (WCAG 2.1.1): its other end picked from a list.
-  ...(!locked.value && !isNote.value ? [{ id: 'connect', label: 'Connect to…', icon: SplineIcon, run: () => actions?.connectFrom(props.id) }] : []),
-  // Into another box, or out to the top (J121): the place picked from a list. Not a sticky note nor a port.
-  ...(!locked.value && !isNote.value && !isPortCard.value ? [{ id: 'move', label: 'Move into…', icon: CornerDownRightIcon, run: () => actions?.moveInto(props.id) }] : []),
-  // Another kind, keeping its id, name, parts and lines (#58, J122): picked from a list. Not a sticky note nor a port.
-  ...(!locked.value && !isNote.value && !isPortCard.value ? [{ id: 'kind', label: 'Change kind…', icon: ShapesIcon, run: () => actions?.changeKind(props.id) }] : []),
-  // Where its box stands, what it is connected to, the flows through it (J88): also locked.
-  { id: 'used', label: 'Where used', icon: WaypointsIcon, run: () => actions?.whereUsed(props.id) },
-  ...(props.data.kind === 'softwareSystem' ? [{ id: 'compose', label: 'Compare with Docker Compose', icon: ContainerIcon, run: () => actions?.compareCompose(props.id) }] : []),
-  ...(props.data.context ? [{ id: 'context', label: 'System Context', icon: LocateFixedIcon, run: () => actions?.contextView(props.id) }] : []),
-  // A box's ports (J109): any box but a sticky note and a port; UML's, so where UML is in use (J117).
-  ...(!locked.value && !isNote.value && !isPortCard.value && umlHere.value ? [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => actions?.addPort(props.id) }] : []),
-  // An OCL constraint on any box but a sticky note (UML 10/15): a note stuck on it; where UML is in use.
-  ...(!locked.value && !isNote.value && umlHere.value ? [{ id: 'constraint', label: 'Add constraint', icon: BracesIcon, run: () => actions?.addConstraint(props.id) }] : []),
-])
+/** What "More actions" offers this card (cardMenu.ts), read only while the menu is open. */
+const moreActions = () =>
+  actions ? cardMenu({ id: props.id, data: props.data, umlHere: actions.umlView.value === true || props.data.uml !== undefined, tagsAt: tagsCorner }, actions) : []
 
 // Renaming: double-click the card and type. Enter or leaving the field saves, Escape does not.
 const newName = ref<string>()
@@ -675,30 +658,11 @@ function commitText() {
       </Button>
       </template>
       <!-- Tags (J12), leaving a card off (J94), where used (J88), Compare with Docker Compose (J100), System Context (J95). -->
-      <DropdownMenuRoot :modal="false">
-        <DropdownMenuTrigger as-child>
-          <Button ref="more" variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="More actions" title="More actions" @click.stop>
-            <EllipsisIcon aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuPortal>
-          <DropdownMenuContent
-            align="end"
-            :side-offset="4"
-            class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-48 rounded-lg p-1 text-sm shadow-md ring-1"
-          >
-            <DropdownMenuItem
-              v-for="action in moreActions"
-              :key="action.id"
-              class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
-              @select="action.run()"
-            >
-              <component :is="action.icon" class="text-muted-foreground size-4" aria-hidden="true" />
-              {{ action.label }}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
-      </DropdownMenuRoot>
+      <CardMenu :items="moreActions">
+        <Button ref="more" variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="More actions" title="More actions" @click.stop>
+          <EllipsisIcon aria-hidden="true" />
+        </Button>
+      </CardMenu>
     </div>
 
     <div

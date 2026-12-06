@@ -482,6 +482,17 @@ test('J7 An agent tells a flow as numbered steps along the model', async ({ edit
     const overview = await call('read_diagram')
     expect(overview).toMatchObject({ view: { kind: 'view' }, relationships: [expect.objectContaining({ label: 'Places orders in' })] })
     expect(JSON.stringify(overview)).not.toContain('Submits')
+
+    // A step deleted takes the box it alone brought off the flow; the box stays in the model.
+    const payments = await call('add_box', { name: 'Payments', kind: 'softwareSystem' })
+    const charges = await call('add_relationship', { from: shop.id, to: payments.id, label: 'Charges through' })
+    await call('open_view', { view_id: flow.id })
+    const charge = await call('add_flow_step', { relationship_id: charges.id, text: 'Charges the card' })
+    expect(JSON.stringify(await call('read_diagram'))).toContain(payments.id)
+    await call('delete_flow_step', { step_id: charge.id })
+    expect(JSON.stringify(await call('read_diagram'))).not.toContain(payments.id)
+    await call('open_view', { view_id: 'landscape' })
+    expect(JSON.stringify(await call('read_diagram'))).toContain(payments.id)
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

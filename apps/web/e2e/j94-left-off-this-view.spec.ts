@@ -130,3 +130,37 @@ test('J94 On an added view inside a box a part is left off too, and stays on the
   await expect(editor.leftOffNote).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
+
+test('J94 Several selected cards are left off a view at once, as one change', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  for (const name of ['Online Shop', 'Logging', 'Auditing']) await editor.addElement('Software System', name)
+  await editor.connect('Online Shop', 'Logging', 'Logs to')
+
+  // "More actions" on one card of a selection of several leaves them all off, and says how many.
+  await editor.element('Logging').click()
+  await editor.selectAlso('Auditing')
+  await editor.element('Auditing').getByRole('button', { name: 'More actions' }).click()
+  const leave = page.getByRole('menuitem', { name: /^Leave off this view/ })
+  await expect(leave).toContainText('2 cards')
+  await leave.click()
+  await expect(editor.element('Logging')).toHaveCount(0)
+  await expect(editor.element('Auditing')).toHaveCount(0)
+  await expect(editor.element('Online Shop')).toBeVisible()
+  await expect(editor.leftOffNote).toHaveText(/Left off this view:\s*(Logging,\s*Auditing|Auditing,\s*Logging)/)
+  await editor.openHistory()
+  await expect(editor.changes.last()).toContainText('Left 2 objects off')
+  await editor.openHistory()
+  // One undo brings both back.
+  await editor.undo()
+  await expect(editor.element('Logging')).toBeVisible()
+  await expect(editor.element('Auditing')).toBeVisible()
+  await expect(editor.leftOffNote).toHaveCount(0)
+
+  // A card alone leaves alone: the menu names no count.
+  await editor.element('Online Shop').click()
+  await editor.element('Auditing').click()
+  await editor.element('Auditing').getByRole('button', { name: 'More actions' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Leave off this view', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(consoleErrors).toEqual([])
+})

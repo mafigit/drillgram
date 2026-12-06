@@ -575,6 +575,13 @@ card's, not that of a button that came there (it opened the box, or the card's f
 actions are its buttons and, below zoom 0.7, the bar over it ("Selected card"), whose "Edit"
 opens the form. A double tap writes on the card, as a double-click does.
 
+A third test: in the bar over the card ("Selected card"), zoomed far out, "More actions" is a
+finger's size (40 px at least), as the bar's other buttons are, and has what the card's own "More
+actions" has, the same list (`cardMenu.ts`): "Move into…" and "Change kind…" are a finger away,
+each entry 40 px high at least, and each opens its dialog ("Move "Web Shop" into", "Change the
+kind of "Web Shop""). A learner on a tablet found the card's own button a few px wide far out
+(#57).
+
 ## J9 Pan and zoom
 
 Test: `apps/web/e2e/j9-pan-and-zoom.spec.ts`
@@ -719,6 +726,13 @@ said nowhere else: the connection keeps its label on the Overview, and the diagr
 says so ("…, and 3 steps of the flow "Place an order""); undo brings them back. After Arrange,
 "Fit to screen" shows every card and every label of the steps whole, beside the list of steps and
 not under it (second test: four cards, long step texts).
+
+A deleted step takes off the flow the cards it alone brought: its ends that no other step goes
+through (fourth test: "Payments", reached only by step 2, goes with it; "Online Shop" stays for
+step 1). A flow shows only what takes part. Cards that were no end of the step stay, the box stays
+in the model and on its other views, the history names it ("Deleted step 2 "Charges the card" of
+the flow "Place an order", and its card "Payments""), and one undo brings step and card back. An
+agent's `delete_flow_step` does the same (J7).
 
 ## J14 Free-form flowchart
 
@@ -1130,6 +1144,8 @@ group moves aside as one when a card that stays is in its way. In step 5 the cha
 "Arranged 2 objects", and undo puts both cards back. After step 6 the two cards in the frame
 are selected; after step 7 they are gone and the other two are still there. With fewer than two
 cards selected, "Arrange" lays out the whole diagram (J32).
+A click with Shift held adds a card too, as Ctrl or Cmd does (a learner tried Shift first, #57); a
+frame drawn with Shift held still selects only the cards inside it.
 
 ## J34 Quick menu on the canvas
 
@@ -2847,6 +2863,11 @@ whoever shares it. "Add existing object" puts a card that was left off back by h
 PNG carry the note. An agent leaves cards off a view and shows them again (J7); `read_diagram`
 lists what the view leaves off.
 
+A fourth test: "Leave off this view" in "More actions" on one card of a selection of several leaves
+every selected card off that can be, as one change ("Left 2 objects off "Overview""), and says how
+many beside its name ("2 cards"); one undo brings them all back. On a card alone, or a card that is
+not among the selected, it acts on that card only and names no count.
+
 ## J95 A System Context diagram of one software system
 
 Test: `apps/web/e2e/j95-system-context.spec.ts`
@@ -3833,6 +3854,10 @@ while it is locked. "New sequence diagram…" in "Notation" opens the form of a 
 its title focused, and leaves the view's notation as it was; added, the sequence diagram opens as
 a view of its own.
 
+A third test: on a view in a UML notation the form of a new line opens with "Style" open, its "UML
+relationship" at hand (a learner looked for Realization under the shut "Style", #57); that is not
+remembered, and on a C4 view the form of a line opens with "Style" shut, as before.
+
 ## J118 Tutorial engine
 
 Test: `apps/web/e2e/j118-tutorial-engine.spec.ts` (also in `browser-only`)
@@ -3977,6 +4002,11 @@ system" ("Module 17 · Your turn · Step 1 of 6"), where the tour does not start
 at the shape of the diagram only: one software system in focus, whatever it is called, passes.
 "Do it for me" draws the rest of a made-up example beside it; the last step has "Finish", which
 shows "Course done" (#57); "Close" closes the lesson. The course's workspace keeps Bike Share. No console errors.
+
+A third test: in the module "Working at scale", the step "Compare with what runs" shows the course's
+Compose file as a block of code with a button "Copy" in its corner (`lib/copyCode.ts`, on any block
+of code in a lesson's text): pressed, the file is on the clipboard, as written, and the button says
+"Copied" for a moment; where the browser refuses, a card says to select it and copy it by hand.
 
 ## J121 Move a box into another, or out to the top
 

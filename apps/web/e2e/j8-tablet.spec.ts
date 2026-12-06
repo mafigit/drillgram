@@ -45,3 +45,35 @@ test('J8 A tap selects a card and offers what can be done with it; a double tap 
   await expect(editor.element('Analytics').getByRole('textbox')).toBeFocused()
   expect(consoleErrors).toEqual([])
 })
+
+test('J8 Zoomed far out, the bar over a card holds its More actions: Move into… and Change kind… are a finger away', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Load an example' }).tap()
+  await expect(editor.element('Web Shop')).toBeVisible()
+  await editor.element('Web Shop').tap()
+  const bar = page.getByRole('toolbar', { name: 'Selected card' })
+  const more = bar.getByRole('button', { name: 'More actions' })
+  await expect(more).toBeVisible()
+  // A finger's size (40 px), as the bar's other buttons are, not a few px of the card's own far out.
+  for (const button of await bar.getByRole('button').all()) {
+    const size = await button.boundingBox()
+    expect(Math.min(size?.width ?? 0, size?.height ?? 0)).toBeGreaterThanOrEqual(40)
+  }
+  await more.tap()
+  const menu = page.getByRole('menu')
+  for (const action of ['Move into…', 'Change kind…', 'Where used']) {
+    const item = menu.getByRole('menuitem', { name: action, exact: true })
+    await expect(item).toBeVisible()
+    expect((await item.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40)
+  }
+  await menu.getByRole('menuitem', { name: 'Move into…', exact: true }).tap()
+  await expect(page.getByRole('dialog', { name: 'Move "Web Shop" into' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await more.tap()
+  await menu.getByRole('menuitem', { name: 'Change kind…', exact: true }).tap()
+  await expect(page.getByRole('dialog', { name: 'Change the kind of "Web Shop"' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(consoleErrors).toEqual([])
+})

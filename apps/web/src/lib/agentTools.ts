@@ -316,7 +316,8 @@ export const agentTools = {
     z.object({ step_id: id, text: stepText.optional(), technology: short.optional(), reverse: z.boolean().optional() })),
   move_flow_step: tool('Give a step of the visible flow another number in its order, 1 first.',
     z.object({ step_id: id, position: stepNumber })),
-  delete_flow_step: tool('Delete a step of the visible flow. Its boxes stay on the flow. The change can be undone.',
+  delete_flow_step: tool('Delete a step of the visible flow. A box of the step that no other step goes through leaves the flow with it '
+    + '(it stays in the workspace and on its other views); the other boxes stay. The change can be undone.',
     z.object({ step_id: id })),
   set_key_meaning: tool('Say what an entry of the key means, for the whole workspace and every view (C4: every colour, shape, '
     + 'icon and line style needs one, e.g. "Changes in this release" for fill:blue, "Async via Kafka" for line:dashed). entry_id is '

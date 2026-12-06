@@ -317,3 +317,23 @@ test('J98 The bar of a selected card keeps clear of the key and the other panels
     expect(await editor.outOfSight([editor.element(name)], { bar: toolbar }), name).toEqual([])
   }
 })
+
+test('J98 The bar of a selected card keeps clear of a panel open beside the canvas, the decisions', async ({ page, editor, hasTouch }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Load an example' }).click()
+  await expect(editor.element('Web Shop')).toBeVisible()
+  await editor.openDecisions()
+  const toolbar = page.getByRole('toolbar', { name: 'Selected card' })
+  // Every card the panel leaves free: its bar lies over none of the panel, whose words it hid (#62).
+  let tried = 0
+  for (const card of await editor.cards.all()) {
+    const name = (await card.getAttribute('aria-label')) ?? '?'
+    if (!(await editor.apart(card, editor.decisionsPanel))) continue
+    await (hasTouch ? card.tap() : card.click())
+    await expect(toolbar, name).toBeVisible()
+    await expect(editor.decisionsPanel).toBeVisible()
+    await expect.poll(() => editor.outOfSight([toolbar], { decisions: editor.decisionsPanel }), name).toEqual([])
+    tried++
+  }
+  expect(tried).toBeGreaterThan(3)
+})

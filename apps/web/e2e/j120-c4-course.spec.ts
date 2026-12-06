@@ -138,9 +138,13 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
   await expect(editor.views.filter({ hasText: 'Live' })).toHaveCount(1)
   // An environment draws its nodes nested: a node's card shows the nodes inside it, as the
   // lesson has them, also at the zoom that shows the whole view.
-  await editor.views.filter({ hasText: 'Development' }).click()
+  await editor.goToView('Development')
   await expect(editor.inside('Dev Workstation')).toHaveText(['Docker'])
   await expect(editor.inside('Dev Workstation').first()).toBeVisible()
+  // Live too, the last tab, on a tablet past the edge of the strip's room: reached by its buttons (#59).
+  await editor.goToView('Live')
+  await expect(editor.element('Cloud Region')).toBeVisible()
+  await expect(editor.inside('Cloud Region').first()).toBeVisible()
   // A new module begins with no panel open beside the canvas, as the course is written.
   await expect(editor.lessonWhere).toHaveText('Module 12 · The landscape · Step 1 of 8')
   await expect(editor.decisionsPanel).toHaveCount(0)
@@ -357,5 +361,56 @@ test('J120 The key lies over no card of a container view shown whole, on a table
     expect(covered, 'cards under the key').toEqual([])
     expect(off, 'cards off the canvas').toEqual([])
   }).toPass()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J120 Shown whole, the course\'s views keep their cards clear of the floating controls, centred in the room left, and names whole', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  const jump = async (module: string, title: string) => {
+    await editor.lessonWhere.click()
+    await editor.lesson.getByRole('button', { name: `Jump to ${module}` }).click()
+    await editor.lessonPress('Jump')
+    await expect(editor.lessonWhere).toContainText(` · ${module} · Step 1 of `)
+    while ((await editor.lessonStep.textContent()) !== title) {
+      const doIt = editor.lesson.getByRole('button', { name: 'Do it for me' })
+      if (await doIt.isVisible()) {
+        await doIt.click()
+        await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+      }
+      await editor.lessonPress('Next')
+    }
+  }
+  const controls = { 'Model views': editor.modelViewsButton, zoom: page.getByRole('button', { name: 'Zoom out' }), fit: page.getByRole('button', { name: 'Fit to screen' }) }
+
+  // The landscape with its frames, shown whole: no card under the buttons bottom right (#62).
+  await jump('The landscape', 'A frame for each organisation')
+  await editor.lessonPress('Do it for me')
+  await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+  await editor.fitToScreen()
+  await expect(async () => expect(await editor.outOfSight(await editor.cards.all(), controls)).toEqual([])).toPass()
+
+  // The sketch, wider than the canvas is high: shown whole, it stands in the middle of the room
+  // the title above and the key and the controls below leave, not low with the room above it empty.
+  await jump('One vocabulary', 'Build the nesting')
+  await editor.fitToScreen()
+  await expect(async () => {
+    const [canvas, title] = [(await editor.canvas.boundingBox())!, (await page.locator('.view-title-panel').boundingBox())!]
+    const below = [(await editor.keyPanel.boundingBox())!, (await editor.modelViewsButton.boundingBox())!, (await page.getByRole('toolbar', { name: 'Diagram tools' }).boundingBox())!]
+    const cards = await Promise.all((await editor.cards.all()).map(async (card) => (await card.boundingBox())!))
+    const [top, bottom] = [Math.min(...cards.map((c) => c.y)), Math.max(...cards.map((c) => c.y + c.height))]
+    const [left, right] = [Math.min(...cards.map((c) => c.x)), Math.max(...cards.map((c) => c.x + c.width))]
+    // What stands under the diagram, not beside it.
+    const free = Math.min(canvas.y + canvas.height, ...below.filter((box) => box.x < right && left < box.x + box.width).map((box) => box.y))
+    const [above, under] = [top - (title.y + title.height), free - bottom]
+    expect(under, 'room between the diagram and what stands below it').toBeGreaterThanOrEqual(0)
+    expect(above - under, 'the room above the diagram less the room under it').toBeLessThanOrEqual(48)
+  }).toPass()
+
+  // The code a tool drew: twenty class cards, shown whole; no name broken in the middle of a word.
+  await jump('Code', 'What the tool drew')
+  await editor.fitToScreen()
+  await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+  await expect.poll(() => editor.namesBrokenMidWord()).toEqual([])
   expect(consoleErrors).toEqual([])
 })

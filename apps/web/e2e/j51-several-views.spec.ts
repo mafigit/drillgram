@@ -198,3 +198,28 @@ test('J51 The tabs stay where they are from one view to the next', async ({ edit
   expect((await editor.views.nth(0).boundingBox())!.height).toBeGreaterThanOrEqual(28)
   expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(28)
 })
+
+test('J51 More tabs than fit: the strip says so, and every tab is reached by its buttons', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.drillDown('Online Shop')
+  const names = ['Deployment north', 'Deployment south', 'Release train', 'Checkout flow', 'Customer support', 'Load testing', 'Data residency', 'Disaster recovery']
+  for (const name of names) await editor.addView(name, { empty: true })
+  const strip = page.getByRole('tablist', { name: 'Views' })
+  const [more, earlier] = [page.getByRole('button', { name: 'More views' }), page.getByRole('button', { name: 'Earlier views' })]
+  // The strip keeps to the canvas: the tab just added is in sight, and the strip says there are more before it (#59).
+  const canvas = (await editor.canvas.boundingBox())!
+  const box = (await strip.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(canvas.x + canvas.width)
+  await expect(editor.views.last()).toHaveAttribute('aria-selected', 'true')
+  await expect(earlier).toBeVisible()
+  await expect(more).toBeHidden()
+  // The first tab and back to the last, by the strip's own buttons, as a finger does it.
+  await editor.goToView('Structure')
+  await expect(editor.title).toHaveText('Online Shop')
+  await expect(more).toBeVisible()
+  await expect(earlier).toBeHidden()
+  await editor.goToView('Disaster recovery')
+  await expect(editor.title).toHaveText('Online Shop: Disaster recovery')
+  expect(consoleErrors).toEqual([])
+})

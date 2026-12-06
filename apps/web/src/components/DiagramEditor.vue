@@ -3825,11 +3825,13 @@ const labelBoxes = computed<Box[]>(() => [
 // Zoomed out, the lines' labels drawn larger, at 10 px of the screen or more, where the view has
 // room for all of them (farLabels.ts); none where it has not, and their labels wait as ever. The
 // size comes in steps from the zoom (CanvasControls.vue), so this is worked out again only at a step.
+// Not on a flow or a communication: their labels are the diagram and always show, at their own
+// size, which Arrange leaves room for beside the steps and the frame (J13, J42).
 const labelFont = ref(12)
 const farPlaces = computed(() => {
   const font = labelFont.value
   const labelled = links.value.filter((link) => link.label)
-  if (font <= 12 || labelled.length === 0) return undefined
+  if (font <= 12 || labelled.length === 0 || flowView.value || communicationView.value) return undefined
   const { found, around } = routing.value
   const labels = []
   for (const link of labelled) {

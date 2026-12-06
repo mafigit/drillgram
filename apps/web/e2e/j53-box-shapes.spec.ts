@@ -47,6 +47,7 @@ test('J53 A box takes a shape that says what it is: a database is a cylinder', a
   await editor.addElement('Container', 'Events')
   await editor.openEditForm('Events')
   const edit = page.getByRole('form', { name: 'Edit container' })
+  await editor.openBoxStyle(edit)
   await edit.getByRole('combobox', { name: 'Shape' }).selectOption({ label: 'Queue' })
   await edit.getByRole('button', { name: 'Save' }).click()
   const events = editor.element('Events')

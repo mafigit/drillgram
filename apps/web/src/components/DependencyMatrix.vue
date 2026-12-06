@@ -48,7 +48,7 @@ const pickedCell = computed(() => (picked.value === undefined ? undefined : byKe
         </DialogDescription>
       </DialogHeader>
       <label class="text-muted-foreground flex items-center gap-2 text-xs">
-        <input v-model="hideEmpty" type="checkbox" class="size-3.5" />
+        <input v-model="hideEmpty" type="checkbox" class="accent-primary size-3.5" />
         Hide empty rows and columns
       </label>
       <p v-if="boxes.length === 0" class="text-muted-foreground">No boxes here yet.</p>

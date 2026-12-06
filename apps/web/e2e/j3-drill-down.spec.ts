@@ -103,7 +103,7 @@ test('J3 Each card is one stop of Tab', async ({ editor }) => {
 
 test('J3 A box with nothing inside opens fitted, its frame out of the corner and clear of the title', async ({ editor, page }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Recommendations')).toBeVisible()
   await editor.drillDown('Recommendations')
   await expect(editor.title).toHaveText('Recommendations')
@@ -116,4 +116,35 @@ test('J3 A box with nothing inside opens fitted, its frame out of the corner and
     })
     .toBe(true)
   expect(await editor.outOfSight(await editor.cards.all(), { title: page.getByRole('heading', { level: 2 }) })).toEqual([])
+})
+
+test('J3 An empty box with boxes around it says so in its frame, and Enter on a box goes to its first part', async ({ editor, page }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+  await expect(editor.element('Recommendations')).toBeVisible()
+  await editor.drillDown('Recommendations')
+  await expect(editor.title).toHaveText('Recommendations')
+  // Its neighbours stand around it, its frame is empty: the frame says so, inside it.
+  const said = page.getByText('Nothing inside "Recommendations" yet. "Add shape" below gives it parts.')
+  await expect(said).toBeVisible()
+  const [text, frame] = [(await said.boundingBox())!, (await editor.boundary.boundingBox())!]
+  expect(text.x).toBeGreaterThanOrEqual(frame.x)
+  expect(text.y).toBeGreaterThanOrEqual(frame.y)
+  expect(text.x + text.width).toBeLessThanOrEqual(frame.x + frame.width)
+  expect(text.y + text.height).toBeLessThanOrEqual(frame.y + frame.height)
+  await expect(editor.boundary).toBeFocused()
+
+  // "Web Shop" has a neighbour from outside ("Customer") first on its diagram: Enter goes to a part.
+  await editor.backTo('Overview')
+  await editor.element('Web Shop').focus()
+  await page.keyboard.press('Enter')
+  await expect(editor.title).toHaveText('Web Shop')
+  const focused = page.locator('.vue-flow__node:focus')
+  await expect(focused).toHaveCount(1)
+  await expect(focused).not.toHaveAccessibleName('Customer')
+  const [part, around] = [(await focused.boundingBox())!, (await editor.boundary.boundingBox())!]
+  expect(part.x).toBeGreaterThanOrEqual(around.x)
+  expect(part.y).toBeGreaterThanOrEqual(around.y)
+  expect(part.x + part.width).toBeLessThanOrEqual(around.x + around.width)
+  expect(part.y + part.height).toBeLessThanOrEqual(around.y + around.height)
 })

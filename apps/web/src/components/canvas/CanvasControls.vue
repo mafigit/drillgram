@@ -11,6 +11,7 @@ import { fitPadding, toolbarRoom } from './fit'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
 import { FAR_NAME_MOST, farLabelFont } from './farLabels'
+import { liftClearOf } from './clearOfForm'
 
 const props = defineProps<{
   /**
@@ -59,6 +60,14 @@ const props = defineProps<{
    * the top of the canvas, not in the middle, and what comes next has the room under it.
    */
   top?: boolean
+  /** The people (C4's persons): on a phone "Fit to screen" shows them in the middle where the whole diagram would be too small to read. */
+  people?: readonly string[]
+  /**
+   * Where a form lies over the canvas (a new box's, in the toolbar, J127), in px of the canvas:
+   * the view moves up until the cards under it are clear of it, and back when it is gone, unless
+   * the view was moved since.
+   */
+  cover?: { x: number; y: number; width: number; height: number }
 }>()
 
 type Room = { width: number; height: number }
@@ -119,14 +128,47 @@ function fit() {
   return setViewport(props.top ? { ...view, y: padding.top - bounds.y * view.zoom } : view)
 }
 
+/**
+ * The smallest zoom "Fit to screen" takes on a phone: from here a card's name is 12 px of the
+ * screen (main.css `.is-far`, `farName` below: 34 px of the diagram at the most). Further out the
+ * whole example is a picture of 4 px letters.
+ */
+const READABLE = 0.36
+const phone = useNarrow()
+
+/** On a phone, at the zoom that can be read: the people in the middle, at the top, else the middle of the diagram. */
+function readableFit() {
+  const nodes = getNodes.value
+  const people = nodes.filter((node) => props.people?.includes(node.id))
+  const boxes = (people.length > 0 ? people : nodes).map((node) => ({
+    x: node.position.x,
+    y: node.position.y,
+    width: typeof node.width === 'number' ? node.width : CARD.width,
+    height: typeof node.height === 'number' ? node.height : CARD.height,
+  }))
+  const left = Math.min(...boxes.map((box) => box.x))
+  const top = Math.min(...boxes.map((box) => box.y))
+  const middle = { x: (left + Math.max(...boxes.map((box) => box.x + box.width))) / 2, y: (top + Math.max(...boxes.map((box) => box.y + box.height))) / 2 }
+  const { width, height } = dimensions.value
+  // The people at the top, under the title (the fit's own room there), what they use below them.
+  const padding = fitPadding(boxes, dimensions.value, { framed: props.framed, key: keyRoom(), minZoom: READABLE })
+  const y = people.length > 0 ? padding.top - top * READABLE : height / 2 - middle.y * READABLE
+  return setViewport({ x: width / 2 - middle.x * READABLE, y, zoom: READABLE })
+}
+
 // "Fit to screen" where even the smallest zoom cannot show it all (a phone, a large diagram): it
 // says so, until the view is zoomed or panned.
 const notAll = ref(false)
 async function fitAndSay() {
   await fit()
   await nextTick()
+  const small = phone.value && getNodes.value.length > 0 && transform.value[2] < READABLE
+  if (small) {
+    await readableFit()
+    await nextTick()
+  }
   // Only where the smallest zoom was reached: a card at the edge of the minimap is no diagram too big.
-  notAll.value = getNodes.value.length > 0 && transform.value[2] <= minZoom.value + 0.001 && !allInSight()
+  notAll.value = getNodes.value.length > 0 && (small || transform.value[2] <= minZoom.value + 0.001) && !allInSight()
   const fitted = [...transform.value]
   const stop = watch(transform, (now) => {
     if (now.some((value, i) => Math.abs(value - fitted[i]!) > 0.5)) {
@@ -223,6 +265,61 @@ watch(
   () => [vueFlowRef.value, farName.value] as const,
   ([root, size]) => root?.style.setProperty('--far-name', `${size}px`),
   { immediate: true },
+)
+
+// The view as it was before a form moved it (`cover`), and as the form left it: the view goes
+// back only if nobody moved it in between. At once, not gliding: what is measured or pressed
+// right after finds the cards where they stay.
+let beforeCover: { x: number; y: number; zoom: number } | undefined
+let coveredAt: { x: number; y: number; zoom: number } | undefined
+const viewNow = () => ({ x: transform.value[0], y: transform.value[1], zoom: transform.value[2] })
+const sameView = (a: { x: number; y: number; zoom: number }, b: { x: number; y: number; zoom: number }) =>
+  Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.zoom - b.zoom) < 1e-3
+/**
+ * Puts the view back where it was before a form moved it, if nobody moved it since; at once. The
+ * editor asks before it places the card the form adds (DiagramEditor `commitAdding`): placed in
+ * the view as it stays, it lands in sight and nothing moves after. Whether the view moved.
+ */
+async function uncover(): Promise<boolean> {
+  const [back, left] = [beforeCover, coveredAt]
+  beforeCover = coveredAt = undefined
+  if (!back || !left || !sameView(left, viewNow())) return false
+  await setViewport(back)
+  return true
+}
+defineExpose({ uncover })
+
+watch(
+  () => JSON.stringify(props.cover ?? null),
+  () => {
+    const cover = props.cover
+    const canvas = vueFlowRef.value
+    if (!cover || !canvas) {
+      void uncover()
+      return
+    }
+    void then(async () => {
+      await nextTick()
+      const [x, y, zoom] = transform.value
+      const cards = getNodes.value
+        .filter((node) => !node.hidden)
+        .map((node) => ({
+          x: node.position.x * zoom + x,
+          y: node.position.y * zoom + y,
+          width: (typeof node.width === 'number' ? node.width : CARD.width) * zoom,
+          height: (typeof node.height === 'number' ? node.height : CARD.height) * zoom,
+        }))
+      const room = canvas.getBoundingClientRect()
+      const title = canvas.querySelector('.view-title-panel')?.getBoundingClientRect()
+      const top = (title && title.height > 0 ? title.bottom - room.top : 0) + 8
+      const lift = liftClearOf({ cards, cover, top, gap: 8 })
+      if (lift === 0) return
+      beforeCover ??= viewNow()
+      const moved = { x, y: y + lift, zoom }
+      coveredAt = moved
+      await setViewport(moved)
+    })
+  },
 )
 
 /** Brings a card to the middle of the canvas, at the zoom there is. */

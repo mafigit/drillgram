@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { BracesIcon, ContainerIcon, CornerDownRightIcon, EyeOffIcon, LocateFixedIcon, ShapesIcon, SplineIcon, SquarePlusIcon, TagIcon, WaypointsIcon } from '@lucide/vue'
+import { BracesIcon, ContainerIcon, CornerDownRightIcon, EyeOffIcon, LocateFixedIcon, ShapesIcon, SplineIcon, ScrollTextIcon, SquarePlusIcon, TagIcon, WaypointsIcon } from '@lucide/vue'
 import { isPort } from '@drillgram/model'
 import type { CanvasActions, ObjectNode } from './types'
 
@@ -49,6 +49,8 @@ export function cardMenu(card: CardMenuOf, actions: CanvasActions): CardMenuItem
     ...(!locked && !isNote && !isPortCard ? [{ id: 'kind', label: 'Change kind…', icon: ShapesIcon, run: () => actions.changeKind(id) }] : []),
     // Where its box stands, what it is connected to, the flows through it (J88): also locked.
     { id: 'used', label: 'Where used', icon: WaypointsIcon, run: () => actions.whereUsed(id) },
+    // Why the box is as it is (J101): a decision about it.
+    ...(!locked && !isNote ? [{ id: 'decision', label: 'Record decision', icon: ScrollTextIcon, run: () => actions.recordDecision(id) }] : []),
     ...(data.kind === 'softwareSystem' ? [{ id: 'compose', label: 'Compare with Docker Compose', icon: ContainerIcon, run: () => actions.compareCompose(id) }] : []),
     ...(data.context ? [{ id: 'context', label: 'System Context', icon: LocateFixedIcon, run: () => actions.contextView(id) }] : []),
     // A box's ports (J109): any box but a sticky note and a port; UML's, so where UML is in use (J117).

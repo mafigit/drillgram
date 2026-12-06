@@ -489,10 +489,10 @@ describe('module 13, notation in depth', () => {
     const check = checkOf('notation-key', 'notation-key-meant')
     const ws = after(13)
     const nav: Nav = { view: inside(boxId(ws, 'ridePlatform')!) }
-    const key = [...tutorialKey(ws, nav), { id: 'to-frame', words: 'Not yet to a part' }, { id: 'lifted', words: 'Relationship of their parts, one level down' }]
+    const key = [...tutorialKey(ws, nav), { id: 'to-frame', words: 'Relationship of the box, not yet of a part' }, { id: 'lifted', words: 'Relationship of their parts, one level down' }]
     const meanings = Object.fromEntries(Object.entries(ws.key?.meanings ?? {}).filter(([id]) => id !== 'to-frame' && id !== 'lifted'))
     expect(check.test({ ...ws, key: { ...ws.key, meanings } }, nav, key)).toBeUndefined()
-    expect(findStep('notation-key').text).not.toMatch(/Not yet to a part/)
+    expect(findStep('notation-key').text).not.toMatch(/Relationship of the box, not yet of a part/)
   })
 
   it('evens sizes by hand, with no promise that Arrange does it', () => {

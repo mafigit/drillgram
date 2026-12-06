@@ -38,7 +38,12 @@ Project started 2026-11-03.
   offers the last six shapes picked there or in "Add shape" (kept in the browser), the plain
   Box before any. Dragged onto the canvas, "Add shape" and "Sticky note" put a plain Box or a
   note where they are let go, the form floating there (`useToolDrag`, `CanvasToolDrop`); a note
-  let go on a card sticks on it. Mermaid has no plain box: its export writes one as a software system;
+  let go on a card sticks on it. Added from "Add shape" (or by an agent without a place), a card
+  lands in sight and under no panel (J124, `placeSeen` in `DiagramEditor.vue`, `canvas/cardPlace.ts`):
+  the first in the middle of the canvas, the next 100 px right of the selected or last added
+  card, a row kept even past the canvas's edge (the view goes there); a box's first part where its
+  empty frame stands. A right-click on a card opens the quick menu's ring with Open, Edit, Icons,
+  Connect to… and Delete (J34). Mermaid has no plain box: its export writes one as a software system;
   D2 writes it as is.
 - Several views of one box (J51): a box, and the Overview, has a first view ("Structure") and
   any number of added ones with a name ("Deployment", a flow), on tabs beside the diagram's
@@ -47,7 +52,8 @@ Project started 2026-11-03.
   width and bring the tab cut there whole; the side with more fades out, and the open tab is
   always all in sight (`ViewTabs.vue`, #59). Each view has its own cards, places and sizes; an added view starts with the cards of
   the view it is made from or empty, gets nothing by itself afterwards, and is renamed and
-  deleted in its tab. Opening a box from an added view opens the box's view of the same name
+  deleted in its tab (at once, with a note that undo brings it back: no question). The
+  breadcrumb's last level stays in ink whichever of its views is open (J51). Opening a box from an added view opens the box's view of the same name
   when it has one (J74), so a layer is followed down; else, and from a first view, its first view.
   Delete takes a card off an added view only (`removeCards`, the event
   `cardsRemoved`): the object is deleted on the first view of its box, or with its last card on
@@ -82,7 +88,7 @@ Project started 2026-11-03.
 - A device shape (2026-12-05, #51): hardware with software of its own (a smart lock), drawn by us
   (`shapes.ts`: a casing with a chip on its top band), in the Basic library as a box and in C4 as
   a container; the key lists it as any shape ("Container, Device shape").
-- Colour vision (J54, 2026-12-05, #51): the theme menu previews the canvas in greyscale or as a
+- Colour vision (J54, 2026-12-05, #51): the menu "More" previews the canvas in greyscale or as a
   reader with protanopia, deuteranopia or tritanopia sees it (`useColourPreview.ts`,
   `data-colour-preview` on `<html>`, a CSS filter of `.vue-flow`, the SVG colour matrices of
   `ColourVisionFilters.vue`). A setting of this browser (`drillgram.colourPreview`), never a change
@@ -285,17 +291,20 @@ Project started 2026-11-03.
   from, said and never enforced: no refused edit, no error card. A rule set belongs to a shape
   library (C4 today, `C4_RULES`; UML and OCL later register into the same engine, `hints.ts`),
   checks only its own boxes and the lines between two of them, and is on while the workspace
-  uses its shapes, so plain boxes never get a hint. C4's seven rules: a relationship without a
+  uses its shapes, so plain boxes never get a hint. C4's own only where they stand on a view drawn
+  in C4 (its notation or one taken on; J128, 2026-12-05). C4's seven rules: a relationship without a
   label; between containers without a technology; a container or component without a
   technology; an element without a description; an infrastructure or deployment node on a view
   that is no deployment view (a first view or a flow; added views and views inside a node are
   deployment views); a container in no software system, a component in no container; a person
   or software system on a Container or Component diagram connected to nothing there. A marker
-  on the card or line, a count in the header ("3 hints", "No hints", "Hints off"), the panel
+  on the card or line, a count in the header ("3 hints", "Hints off"; at none its icon alone, named
+  "No hints"), the panel
   "Hints" with one line each (a press opens the view and selects the card, or opens the line's
   label), "Ignore here" per element (and view), a switch per rule set. Both are events
   (`hintIgnored`, `hintsSwitched`) kept in `Workspace.hints`: undone, kept, shared. Worked out in
-  a worker a moment after an edit. An agent asks `check_diagram`. UML's rules (`UML_RULES`) and
+  a worker a moment after an edit. A new hint waits until its card's or line's form has closed
+  and 2 s have passed (`lib/holdHints.ts`, J128); one shown stays. An agent asks `check_diagram`. UML's rules (`UML_RULES`) and
   OCL's register into the same engine; the hints of each UML diagram are in `docs/agents/uml.md`.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
@@ -522,8 +531,9 @@ Project started 2026-11-03.
   on, `effectiveNotation`) is UML's, or on a box or line that has `uml` data (a line also when
   an end has it); "New sequence
   diagram" in "Model views" and "XMI" in Export where the workspace uses UML (`lib/umlInUse.ts`).
-  "Notation" offers "Any shapes", "C4 diagram", then UML's in a group, with "New sequence
-  diagram…" last, which reaches the first one; "Add shape" lists UML's libraries after the
+  "Notation" offers "Any shapes" and "C4 diagram", then
+  "UML…", folded while the workspace uses no UML, with "New sequence diagram…" last, which
+  reaches the first one; a box's "UML" field waits under its form's "Style" with the shape (J127); "Add shape" lists UML's libraries after the
   clouds; Import has XMI last; the tour has no UML step. Agents' tools are unchanged.
 - UML in XMI, both ways (J108, J114, 2026-12-02; UML 11/15 and 12/15, issues #36 and #37): each
   diagram's boxes and lines are written as UML has them (an actor, a use case with its subject, a
@@ -677,9 +687,10 @@ Project started 2026-11-03.
   button and, on a tablet, the count of hints stand in a bar of their own above the zoom
   (`CanvasControls.vue`): in one bar with the zoom the toolbar of the canvas, which grows while a
   card is selected, ran over them (J98 checks it on a desktop and a tablet, J65 on a phone).
-- Red at the frame (J40): a connector that runs only to the frame of the opened box (the box is
-  connected, none of its parts yet) is red, line and label, on the canvas, in the key ("Not yet
-  to a part") and in the SVG and PNG export.
+- At the frame (J40): a connector that runs only to the frame of the opened box (the box is
+  connected, none of its parts yet) is dashed ink with an open arrowhead, not red (red is for
+  errors), on the canvas, in the key ("Relationship of the box, not yet of a part") and in the SVG
+  and PNG export.
 - Look: Tailwind CSS with shadcn-vue components, six themes (Light, Dark, Solarized Light and Dark, Catppuccin Latte and Mocha), a floating toolbar, cards
   with one colour per C4 kind, the font shipped with the app.
 - Canvas on Vue Flow (J9): pan, zoom, fit to screen, drag a card to move it (saved). A fit
@@ -705,7 +716,8 @@ Project started 2026-11-03.
   a technology (containers, components) and an external mark; relationships a label and a
   technology; the title of a diagram is the name of the box it is inside. Open gaps are listed in
   `docs/agents/c4.md`.
-- Example (J21): an empty workspace offers "Load an example", a made-up bookshop with 22 people
+- Example (J21): an empty workspace offers "Add your first box" (the main action: "Add shape"
+  with its search), then "Open the bookshop example", a made-up bookshop with 22 people
   and software systems, 10 containers, 4 components, an infrastructure node and 38 relationships
   (`packages/model/src/diagram/examples.ts`, built with the model's own editing functions). Inside
   "Shop API" a flow, "Checkout" (J13: five steps, one a reply); on the Overview a view
@@ -715,8 +727,7 @@ Project started 2026-11-03.
   `exampleLoaded` says which one it loaded, and one without, as logged before, replays the
   first. The changes after it name views and connections by the ids the example gave out
   (`view-1`, `c38`), so an edition only adds, at the end, and an old log keeps its own.
-- Catalogue of examples (J90): "Browse examples" on an empty workspace, and "Examples" in the
-  Import menu at any time, open `ExampleCatalogue.vue`: the examples of
+- Catalogue of examples (J90): "Examples" in the Import menu, at any time, opens `ExampleCatalogue.vue`: the examples of
   `packages/model/src/diagram/catalogue.ts` (`EXAMPLES`) by group, C4 (the bookshop), AWS
   (three-tier web app, serverless API, data lake) and Google Cloud (Cloud Run, GKE, analytics
   pipeline). The cloud ones (`cloudExamples.ts`) are boxes with the shape Icon and the cloud's
@@ -777,7 +788,12 @@ Project started 2026-11-03.
   it would otherwise reach into another card. Longer text scrolls inside the selected card. A
   double-click on a card (not on its name, which renames) opens the text in place, in a field
   with buttons for the usual marks (`MarkdownField.vue`, GitHub's markdown-toolbar-element,
-  MIT), at the same size on screen at any zoom; the form's description is the same field. The
+  MIT; the buttons show while the field has the cursor, J127), at the same size on screen at any
+  zoom; the form's description is the same field. A box's form asks in C4's order: title,
+  description, technology, "External", each named over its field; the shape and the UML kind
+  wait under "Style" (J127). The new box's form grows the toolbar upwards; where it would lie over
+  cards, the view moves up at once until they are clear, and back when it closes
+  (`CanvasControls.vue` `cover`, `canvas/clearOfForm.ts`). The
   picture export draws the text as plain lines; D2 keeps the Markdown, Mermaid writes it on one
   line.
 - Minimap (J45): the whole diagram small, in the top right corner of the canvas, with the part
@@ -794,15 +810,19 @@ Project started 2026-11-03.
 - Clear the workspace (J43): "Clear workspace", apart at the end of the File menu, asks first, then deletes
   everything in the workspace and its change log, on the server. It cannot be undone. The
   workspace stays, with its name; a new one is begun in the workspace menu (J58).
-- Rename and delete (J4): double-click a card to rename it; Delete, Backspace or the Delete
+- Rename and delete (J4): double-click a card to rename it (a box with parts opens instead, J123:
+  its form renames it); far out such a box has a badge of 24 px of the screen that opens it.
+  A card's tools float on a chip over its top edge, 24 px each at any zoom. Delete, Backspace or the Delete
   button removes the selected cards from the model, with what is inside them and their
   connections; on a view that is not the object's first one, only from that view (J51). When
   that takes it off other views or deletes flow steps, it asks first (J88).
 - Edit what is there (J37): "Edit" on a selected card opens its form (name, description,
   technology, external) as one change; a double-click on a connector opens its label to change
   it or to delete the connector. Tab reaches a connector of the diagram (a `button` named by its
-  ends and label; Vue Flow's `tabIndex` does not work on SVG, so `tabindex` is set too): Enter
-  opens its form, Delete deletes it.
+  ends and label; Vue Flow's `tabIndex` does not work on SVG, so `tabindex` is set too) after the
+  cards: Vue Flow draws the lines first, so a line is `tabindex="-1"`, a stop after the cards
+  hands Tab on to them and Tab goes from line to line (`canvas/lineFocus.ts`). Enter opens its
+  form, Delete deletes it.
 - The File menu (`FileMenu.vue`) holds Import, Export, Share and Clear; each part keeps its
   dialogs (`ImportMenu`, `ExportMenu`, `ShareMenu`, `ClearWorkspace`) and gives the menu its
   entries (`MenuEntry`), as a menu's entries are gone once it closes.
@@ -937,7 +957,7 @@ Project started 2026-11-03.
   log, else the log: `loadedIn`), or from the module Back went to before it. So a reload keeps a
   jump, the learner's or an agent's, and Back and the outline still reach the modules before it.
   Leaving the course's workspace leaves the lesson behind; "Learn" offers Resume. The checks get `nav` (the view, the breadcrumb, the panel open
-  beside the canvas, the perspective, the colour-vision preview of the theme menu) and the key's entries of the canvas; "Do it for me" may open a view or a panel, or set the preview.
+  beside the canvas, the perspective, the colour-vision preview of the menu "More") and the key's entries of the canvas; "Do it for me" may open a view or a panel, or set the preview.
   A module can be done in a workspace of its own (`fresh`; the C4 course's last, the learner's
   own system; Tutorial 10/11): "Next" into it or a jump to it makes a new workspace with the
   module's start and moves the lesson there, and the course's workspace keeps its diagram. The
@@ -1028,12 +1048,15 @@ Project started 2026-11-03.
   ids of their own; nothing stays when the server does not take all). With and without a
   server alike, through the same API, so a workspace also goes from the one to the other.
 - On a phone (J65, 2026-11-26; project `phone` in Playwright): the top bar takes two rows
-  ("Connect agent" in the first, beside the theme: `AppHeader.vue`'s slot `status`); below a
+  ("Connect agent" in the first, beside "More": `AppHeader.vue`'s slot `status`); below a
   wide screen (a tablet) the name "Drillgram" gives its room to the breadcrumb, and the page's
   buttons stand close together as one group, so every way back in the breadcrumb stays free to
-  press (J3); the zoom buttons and the key stand above the canvas toolbar and the key folds away; the view
+  press (J3); the zoom buttons and the key stand above the canvas toolbar and the key folds away
+  (below 1024 px it starts folded, `drillgram.key` keeps how it was left; J8); the view
   fits itself when it opens with no card in sight and centres a new card that a fit cannot
-  show; the label form of a connection keeps its size and stays on the screen at any zoom;
+  show; "Fit to screen" goes no further out than 0.36, where a card's name is 12 px of the screen,
+  with the people in the middle at the top (else the diagram's middle) and says the rest is a
+  drag away; the label form of a connection keeps its size and stays on the screen at any zoom;
   "Select several" (touch screens only) holds the multi-select key down. Zoomed far out the bar
   over a selected card ("Selected card") has "More actions" too, the card's own list
   (`canvas/cardMenu.ts`, `CardMenu.vue`); under a finger the bar's buttons and the menu's entries
@@ -1060,8 +1083,10 @@ Project started 2026-11-03.
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
   export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`). It records architecture decisions (J101: `list_decisions`, `read_decision`, `add_decision`, `edit_decision`, `link_decision`, `unlink_decision`, `supersede_decision`, `delete_decision`; `read_diagram` and `read_workspace` give a box's `decisions`). It gathers a landscape from other workspaces and updates it (J99: `gather_workspaces`, `update_from_sources`; `read_workspace` lists the sources), imports Docker Compose (`import_diagram` with `compose`) and compares a box with a Compose file (J100: `compare_with_compose`). It tags boxes (J12: `tag_box`, `untag_box`, `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`; `read_workspace` gives `tag_groups`) and leaves cards off a view (J94: `leave_off_view`, `show_on_view_again`; `read_diagram` gives `left_off`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the workspace's change log. See [operations](operations.md#connect-an-mcp-client).
-  While a client is connected the window glows at its edge, stronger while a tool call runs
-  (`AgentPresence.vue` in `App.vue`), and the router asks before the workspace is left, which
+  While a client is connected a neutral chip over the canvas says "Agent connected" ("· working"
+  while a tool call runs; `AgentPresence.vue` in `App.vue`); what a tool call changed is ringed
+  a moment (`lib/agentTouched.ts`) and logged with `by: 'agent'` ("Agent: …" in the history,
+  `changeEntry` in the model). The router asks before the workspace is left, which
   ends the connection (`lib/agentSharing.ts`: a guard for every way out but a deleted
   workspace).
 - Comments (J17, 2026-11-27): "Comment" in the toolbar (or C), then a click on the canvas or
@@ -1096,7 +1121,12 @@ Project started 2026-11-03.
   "Export as Markdown" in the panel saves `decisions.md` (`decisionsMarkdown`): one document, no
   zip, so no new dependency. Locked and in the viewer it only reads. Not yet: a decision's
   connections cannot be opened from it, a badge on a connection.
-- Lock (J66, 2026-11-26): "Lock" in the top bar makes the editor look-only for that workspace,
+- The top bar (J129, 2026-12-05): "More" holds the lock, the six themes and, without a server,
+  "About this site" (`AppHeader.vue`, the page's entries in its slot `more`); "Arrange" says its
+  name from 1280 px, the workspace's name stays (shortened) at any width, and "Decisions" stands
+  beside History and Comments, in "More" below 1024 px. N or / opens "Add shape" (J41); the
+  empty workspace's main action is "Add your first box" (J21).
+- Lock (J66, 2026-11-26): "Lock" in the top bar's "More" makes the editor look-only for that workspace,
   kept in the browser (`drillgram.locked.<workspace or room>`, `useLock`). The controls that
   change anything are disabled or gone, and the editor's own `dispatch` does nothing while
   locked; agents write to the store directly and are not held back.
@@ -1109,7 +1139,7 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
-- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102 and J104 to J116 are real tests. J6,
+- Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102, J104 to J117, J125 and J126 are real tests. J6,
   J8, J10, J14 and J16 are still `test.fixme`; J103 is unused (no catalogue entry, no test).
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace
@@ -1122,7 +1152,11 @@ Project started 2026-11-03.
   The cards move there in one change (`viewArranged`, one undo step); the arrangement keeps
   its top-left corner where the cards' was. A card with many connections may come back taller
   (from five on one side also wider): only that card grows, and the view stores its size
-  (`View.sizes`). If no seed keeps the cards apart, nothing moves and the editor says so. The
+  (`View.sizes`). If no seed keeps the cards apart, nothing moves and the editor says so. C4's
+  people are laid out apart and put in a row above the rest, each over what it uses
+  (`canvas/peopleOnTop.ts`, J126). Shift+A arranges too; A alone does not (WCAG 2.1.4). Undo,
+  redo and Arrange say what they changed in a note under Undo and Redo, in the history's
+  sentence (`role="status"`, 5 s; Arrange's with its own "Undo", J125). The
   With two or more cards selected (Ctrl, Cmd or Shift with a click, or a frame drawn with Shift
   held; J33) only those are arranged, by the connections among them; they move aside as one
   group when a card that stays is in the way (`canvas/blockPlace.ts`). The

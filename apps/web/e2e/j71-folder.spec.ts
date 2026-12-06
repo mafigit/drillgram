@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
+import { DiagramEditor } from './pages/editor.ts'
 
 // J71 Keep the workspaces in a folder: docs/journeys.md#j71-keep-the-workspaces-in-a-folder
 //
@@ -74,10 +75,11 @@ const aboutThisSite = (page: Page) => page.getByRole('dialog', { name: 'About th
 
 /** Chooses the folder; the app opens the workspace that was open, now the folder's. */
 async function keepInFolder(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'About this site' }).click()
+  const editor = new DiagramEditor(page)
+  await editor.aboutSite()
   await aboutThisSite(page).getByRole('button', { name: 'Keep in a folder' }).click()
   await expect(page).toHaveURL(/\/w\/my-workspace$/)
-  await page.getByRole('button', { name: 'About this site' }).click()
+  await editor.aboutSite()
   await expect(aboutThisSite(page)).toContainText(`Kept in the folder ${FOLDER}`)
   await page.keyboard.press('Escape')
 }
@@ -157,11 +159,11 @@ test('J71 Back to the browser: what it kept is there as it was, and the files st
   await editor.addElement('Software System', 'Online Shop')
   await expect.poll(async () => (await readFile(page, 'my-workspace.drillgram.json')).entries.length).toBe(2)
 
-  await page.getByRole('button', { name: 'About this site' }).click()
+  await editor.aboutSite()
   await aboutThisSite(page).getByRole('button', { name: 'Keep in this browser instead' }).click()
   await expect(editor.element('Customer')).toBeVisible()
   await expect(editor.element('Online Shop')).toHaveCount(0)
-  await page.getByRole('button', { name: 'About this site' }).click()
+  await editor.aboutSite()
   await expect(aboutThisSite(page)).toContainText('Kept in this browser')
   expect(await fileNames(page)).toEqual(['my-workspace.drillgram.json'])
 })
@@ -169,7 +171,7 @@ test('J71 Back to the browser: what it kept is there as it was, and the files st
 test('J71 A browser that cannot open folders does not offer one', async ({ page, editor }) => {
   await page.addInitScript(() => delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker)
   await editor.open()
-  await page.getByRole('button', { name: 'About this site' }).click()
+  await editor.aboutSite()
   await expect(aboutThisSite(page)).toContainText('Kept in this browser')
   await expect(aboutThisSite(page).getByRole('button', { name: 'Keep in a folder' })).toHaveCount(0)
 })

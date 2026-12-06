@@ -45,6 +45,10 @@ export type TourStep = {
   target?: string[]
   /** The side of the target the card goes to when it has room there. */
   side?: Side
+  /** A card of the example the step selects when it begins, by its name. */
+  select?: string
+  /** What the step points at while nothing of `target` is on the page. */
+  orElse?: string[]
   /**
    * Cards of the example the step asks to work on. On a phone, where the whole diagram is shown
    * small, the tour brings them near enough to do it.
@@ -73,6 +77,8 @@ export type TourStep = {
 const card = (name: string) => `.vue-flow__node[aria-label="${name}"]`
 const button = (name: string) => `button[aria-label="${name}"]`
 const TOOLBAR = '[role="toolbar"][aria-label="Diagram tools"]'
+/** "Open" in the bar over the selected card, zoomed far out. */
+const OPEN_SELECTED = '[role="toolbar"][aria-label="Selected card"] button[aria-label="Open"]'
 
 /** A change of this kind was logged since the step began. */
 const logged = (kind: string) => (now: TourScene, before: TourScene) => now.changes > before.changes && now.lastChange === kind
@@ -92,8 +98,11 @@ export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[
     {
       id: 'open',
       title: 'Boxes that open',
-      text: `Every box holds a diagram of its own. Press the magnifier in the corner of "${TOUR_BOX}" to look inside.`,
-      target: [card(TOUR_BOX)],
+      text: `Every box holds a diagram of its own. "${TOUR_BOX}" is selected: press "Open" over it, or double-click it, to look inside.`,
+      touch: `Every box holds a diagram of its own. "${TOUR_BOX}" is selected: press "Open" over it, or tap it twice, to look inside.`,
+      target: [OPEN_SELECTED],
+      orElse: [card(TOUR_BOX)],
+      select: TOUR_BOX,
       side: 'right',
       near: [TOUR_BOX],
       at: 'overview',
@@ -229,8 +238,8 @@ export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[
     {
       id: 'canvas',
       title: 'The canvas',
-      text: 'Scroll to move, pinch or scroll with Ctrl to zoom. A right-click on the canvas opens a quick menu. These buttons zoom, fit the diagram to the screen and list the keyboard shortcuts. To look without changing anything, press the lock in the top bar.',
-      touch: 'Drag the empty canvas to move it, pinch to zoom. These buttons zoom and fit the diagram to the screen; with a keyboard at hand, one more lists its shortcuts. To look without changing anything, press the lock in the top bar.',
+      text: 'Scroll to move, pinch or scroll with Ctrl to zoom. A right-click on the canvas opens a quick menu. These buttons zoom, fit the diagram to the screen and list the keyboard shortcuts. To look without changing anything, lock it in "More" in the top bar.',
+      touch: 'Drag the empty canvas to move it, pinch to zoom. These buttons zoom and fit the diagram to the screen; with a keyboard at hand, one more lists its shortcuts. To look without changing anything, lock it in "More" in the top bar.',
       target: [button('Zoom out'), button('Zoom in'), button('Fit to screen'), button('Keyboard shortcuts')],
       side: 'top',
       at: 'overview',
@@ -244,8 +253,8 @@ export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[
     {
       id: 'theme',
       title: 'Themes',
-      text: 'Light, Dark, two Solarized and two Catppuccin themes. The one you choose is kept in this browser.',
-      target: [button('Theme')],
+      text: '"More" holds the themes: Light, Dark, two Solarized and two Catppuccin. The one you choose is kept in this browser.',
+      target: [button('More')],
     },
     {
       id: 'share',

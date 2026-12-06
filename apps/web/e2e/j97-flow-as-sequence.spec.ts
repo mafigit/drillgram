@@ -113,7 +113,7 @@ test('J97 A flow is drawn as a sequence diagram: participants, lifelines, number
   await expect(messages).toHaveCount(0)
   await editor.undo()
   await expect(messages).toHaveCount(4)
-  await editor.lockButton.click()
+  await editor.toggleLock()
   await expect(page.getByRole('radio', { name: 'Collaboration' })).toBeDisabled()
   expect(consoleErrors).toEqual([])
 })

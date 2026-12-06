@@ -3,7 +3,7 @@ import fc from 'fast-check'
 import { diagramSvg, escapeXml, truncate, wrap } from '../svg'
 import type { Scene, SceneGroup } from '../svg'
 import { COLOURS } from '../palette'
-import { LIFTED_DASHES } from '../../components/canvas/lineStyles'
+import { LIFTED_DASHES, LINE_DASHES } from '../../components/canvas/lineStyles'
 
 /** Every character is 7 px wide, whatever the font. */
 const measure = (text: string) => text.length * 7
@@ -186,21 +186,26 @@ describe('a connector to the frame', () => {
     key: { ...SCENE.key, toFrame: true },
   }
 
-  it('is red, line, arrow and label, and the key says what red means', () => {
+  // Red is for what is wrong: this line is only not done yet. Dashed ink, an open arrowhead.
+  it('is dashed ink with an open arrowhead, its label ink, and the key says what it means', () => {
     const doc = parse(diagramSvg(scene, { measure }))
     const line = doc.querySelector('path[d="M 150 40 L 150 0"]')!
-    expect(line.getAttribute('stroke')).toBe(COLOURS.destructive)
+    expect(line.getAttribute('stroke')).toBe(COLOURS.foreground)
+    expect(line.getAttribute('stroke-dasharray')).toBe(LINE_DASHES.dashed)
     expect(line.getAttribute('marker-end')).toBe('url(#arrow-to-frame)')
-    expect(doc.querySelector('#arrow-to-frame polyline')?.getAttribute('fill')).toBe(COLOURS.destructive)
+    const head = doc.querySelector('#arrow-to-frame polyline')!
+    expect(head.getAttribute('fill')).toBe('none')
+    expect(head.getAttribute('stroke')).toBe(COLOURS.foreground)
     const label = [...doc.querySelectorAll('text')].find((el) => el.textContent === 'Buys from')!
-    expect(label.getAttribute('fill')).toBe(COLOURS.destructive)
-    expect(texts(doc)).toContain('Not yet to a part')
+    expect(label.getAttribute('fill')).toBe(COLOURS.foreground)
+    expect(texts(doc)).toContain('Relationship of the box, not yet of a part')
+    expect(doc.documentElement.outerHTML).not.toContain(COLOURS.destructive)
   })
 
   it('leaves the other connectors and a diagram without one as they were', () => {
     const doc = parse(diagramSvg(SCENE, { measure }))
     expect(doc.querySelector('#arrow-to-frame')).toBeNull()
-    expect(texts(doc)).not.toContain('Not yet to a part')
+    expect(texts(doc)).not.toContain('Relationship of the box, not yet of a part')
     expect(doc.querySelector('path[d="M 260 100 L 400 100"]')?.getAttribute('stroke')).toBe(COLOURS['muted-foreground'])
   })
 })

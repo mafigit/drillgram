@@ -22,6 +22,14 @@ describe('changeEntry', () => {
     expect(entry).toEqual({ id: 'e1', type: 'change', at: AT, event: add('Shop') })
   })
 
+  it('keeps that an agent made the change (J7), in the entry and in the history it replays to', () => {
+    const { history, entry } = changeEntry(startHistory(emptyWorkspace()), add('Shop'), AT, 'e1', 'agent')
+    expect(entry).toEqual({ id: 'e1', type: 'change', at: AT, event: add('Shop'), by: 'agent' })
+    expect(history.log[0]!.by).toBe('agent')
+    const replayed = replay([entry, { id: 'e2', type: 'change', at: AT, event: add('Bank') }])
+    expect(replayed.log.map((logged) => logged.by)).toEqual(['agent', undefined])
+  })
+
   it('gives no entry for a change that changes nothing', () => {
     const start = startHistory(emptyWorkspace())
     const { history, entry } = changeEntry(start, add(' '), AT, 'e1')

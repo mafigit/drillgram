@@ -96,6 +96,8 @@ diagram types.
 5. Give "Online Shop" the keyboard's focus, press Enter, then Alt+↑.
 6. In a fresh app add the described software systems "Online Shop" and "Billing", give "Online
    Shop" the focus and press Tab.
+7. In a fresh app load the example and open "Recommendations"; go back, give "Web Shop" the
+   focus and press Enter.
 
 Expected: opening a box leads straight to the diagram inside it, titled with the box's name; the
 box is the frame there, not a card. Any kind goes inside any kind, as deep as wanted. A person
@@ -105,12 +107,13 @@ before, still opens to them). The breadcrumb lists the boxes on the way down ("O
 each of them free to be pressed: no button of the top bar lies on it, on a tablet neither.
 "Web App" is on the diagram inside "Online Shop" only; "Online Shop" is a card on the Overview.
 Opened while empty, a box says "Nothing inside "Online Shop" yet. "Add shape" below gives it
-parts." Every box opens fitted, an empty one with the boxes around it too (the example's
+parts.", inside its frame, also where boxes from outside stand around it (step 7). Every box opens fitted, an empty one with the boxes around it too (the example's
 "Recommendations"), not in the corner the diagram before left the view in. A box's magnifier is grey while nothing is inside it and green once something is, with a dot
 at its foot, so not by colour alone: the key has "Has parts" then. It is named "Open Online
 Shop", "Open Online Shop, 1 part" once something is inside. The card with the keyboard's focus
 has a ring in the page's ink, 2 px of the screen at any zoom; Enter opens it, Alt+↑ goes up a level.
-Opened, the keyboard's focus is on the box's first part, or on its frame while it is empty; back
+Opened, the keyboard's focus is on the box's first part, or on its frame while it is empty, never
+on a box from outside that stands around it ("Customer" around "Web Shop"); back
 up, on the box it came out of, whether by Alt+↑ or the breadcrumb (WCAG 2.4.3). A screen reader
 hears where it is: "Opened Online Shop, 1 part", "Opened Online Shop, nothing inside yet", "Back
 on Overview". A card is one stop of Tab: its magnifier is none (Enter opens the card), so Tab
@@ -177,7 +180,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
    "Shop", load the example "Serverless API" beside it and undo. Attach an
    icon, copy a box, place an existing box on a new view, and export SVG and PNG. Remove the
    view, a group, a relationship and a box.
-9. Start sharing, add a box and open it. Make a workspace "Other" and press "Stay". Press
+9. Start sharing, add a box; through MCP add the box "Billing"; open the history. Open the box.
+   Make a workspace "Other" and press "Stay". Press
    "Other" in the workspace menu and press "Leave and stop sharing". Go back to the first
    workspace. Start sharing and stop it.
 10. Through MCP, add the boxes "Web" and "API"; group "Web" as "Front" with the style
@@ -328,7 +332,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
     add "Book Club" and try to load module 0; load it with `overwrite`.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
-reload. In step 16 the tab shares as soon as the box is ticked and again by itself after the
+reload. A box added without a place lands as one a person adds (J124): "Payment Service", the
+first, in the middle of the canvas, under no title. In step 16 the tab shares as soon as the box is ticked and again by itself after the
 reload; the agent reaches it through the proxy alone. Unticked, the next visit shares nothing. An overlapping move leaves all cards in place. The PNG is returned as an MCP image.
 After you stop sharing, the relay refuses the token. An agent's frames are drawn as a cloud draws
 them (J77) and stand in frames (J79) as a person's do: a frame without a name takes its style's,
@@ -512,11 +517,13 @@ diagram is a timing diagram of its own, which opens and which the answer names: 
 "Idle" and "Closed" at 0, "Waiting" and "Open" at 3, its constraints `{t..t+3}` and `{t <= 5}`;
 exported, four state invariants.
 
-While an agent is connected, the whole window has a glow around its edge, which takes no
-click, and says so to who cannot see it. On the way out of that workspace (another workspace
+While an agent is connected, a neutral chip over the canvas says "Agent connected" (with
+"working" while a tool call runs; no glow, no gradient), takes no click, and is a status for who
+cannot see it. A card or line the agent changes is ringed in ink for a moment, and its change is
+"Agent: …" in the history, also after a reload. On the way out of that workspace (another workspace
 from the menu, a new one) a dialog asks first: leaving ends the agent's connection. "Stay"
-changes nothing: the workspace, the glow and the token are as before. "Leave and stop
-sharing" opens the other workspace, the glow is gone and the relay refuses the token.
+changes nothing: the workspace, the chip and the token are as before. "Leave and stop
+sharing" opens the other workspace, the chip is gone and the relay refuses the token.
 Another diagram of the same workspace is no leaving, and without an agent nobody is asked.
 The MCP URL is `/mcp` of the app's own address, and the sharing dialog says what the agent
 goes through: this server, or Cloudflare.
@@ -567,13 +574,16 @@ Test: `apps/web/e2e/j8-tablet.spec.ts`. Tablet project only (touch).
 5. Reload the page.
 6. In a fresh app, load the example and tap "Web Shop"; press "Edit" in the bar over it, then
    Escape. Tap "Analytics" twice, one tap right after the other.
+7. In a fresh browser load the example, tap "Key" and reload.
 
 Expected: the pinch zooms the canvas in; after the reload both elements and the labelled
 relationship are still there. A tap on a card selects it, and nothing else: the card shows its
 buttons and, zoomed far out, its text under the finger once selected, and the tap is still the
 card's, not that of a button that came there (it opened the box, or the card's form). Its
 actions are its buttons and, below zoom 0.7, the bar over it ("Selected card"), whose "Edit"
-opens the form. A double tap writes on the card, as a double-click does.
+opens the form. A double tap writes on the card, as a double-click does. Below 1024 px (a tablet
+in portrait) the key starts folded into its name, "Key", and covers no diagram; tapped, it opens,
+and stays open after the reload (the browser keeps how it was left).
 
 A third test: in the bar over the card ("Selected card"), zoomed far out, "More actions" is a
 finger's size (40 px at least), as the bar's other buttons are, and has what the card's own "More
@@ -616,8 +626,13 @@ longer than the card has room for makes the name smaller, whole on its line: a l
 words only, never in one, nor is cut off (#62); a name longer than three lines ends in "…" and says itself whole where it
 is pointed at (its title). The kind stays: its chip at 12 px of the screen or more, in the kind's
 colour (a person's is not a system's), and the card's top edge in that colour, an external
-system's in grey. The chip stands where the card opens: the magnifier does not peek out from
-under it, and the dot of "Has parts" sits on its corner. Further out, below 0.7, a line's label waits, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
+system's in grey. The chip stands where a box without parts opens: the magnifier does not peek out
+from under it; a box with parts has its badge instead (J123). A long word is not broken where
+it would leave fewer than 3 letters on a line ("Managemen/t"): it is broken only where it does
+not fit at its smallest, and then at a letter 3 or more from either end; on 1280×720, 1024×768
+and 1440×900 no name of the example has a line of 1 or 2 letters. Further out, below 0.7, a line's label waits, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
+shown so, it is at least 11 px of the screen, as a far card's name grows (a selected box's
+relationships read at the fit);
 on a touch screen it stays while it can be read (zoomed out below 0.4 it waits there too, for a
 card at one end selected or a tap on the line), and on a flow's steps or a communication's
 messages it stays. That is a busy view's (step 6: the example, shown whole). A view with room
@@ -930,7 +945,7 @@ and the key names every kind of object on the diagram.
 Test: `apps/web/e2e/j21-start-from-an-example.spec.ts`
 
 1. Open the app.
-2. Choose "Load an example".
+2. Choose "Open the bookshop example".
 3. Open "Web Shop", then "Shop API", and its view "Checkout".
 4. Go back to the Overview and open its view "Deployment", then "Structure" again.
 
@@ -949,6 +964,11 @@ balancer: it stands on "Deployment" only.
 A change log written on the example before it had the flow and the deployment view keeps the
 example as it was then (its first edition), so the changes after it name the same views and
 connections.
+
+Also: open the app and press "Add your first box". The empty workspace offers one main action,
+"Add your first box" (the ink button), then "Open the bookshop example", then "Take the tour";
+the catalogue of examples (J90) is in File, Import. "Add your first box" opens "Add shape"
+with its search taking what is typed.
 
 ## J22 Focus on one object
 
@@ -1175,6 +1195,9 @@ Test: `apps/web/e2e/j34-quick-menu.spec.ts`
 5. In a fresh app: pick Person, Software System, Container, Component, Database, Queue and Cloud
    in "Add shape", pressing Escape after each, and right-click the canvas. Pick "Add Database"
    there, add "Orders DB", then right-click again, and once more after a reload.
+6. In a fresh app: add "Online Shop" and "Billing"; right-click "Online Shop", press Escape; pick
+   "Edit", then "Connect to…" from its ring; "Delete" from the ring of "Billing", "Open" from the
+   ring of "Online Shop".
 
 Expected: the form of step 3 floats where the ring was, not in the toolbar. In step 1 a round
 menu opens around the pointer with "Add Box" and "Add existing object" (not available while the
@@ -1184,6 +1207,9 @@ the nearest free place if a card is in the way). In step 4 Delete removes "Billi
 that was just added is the selected one. In step 5 the ring offers the last six shapes picked,
 the latest first: Cloud, Queue, Database, Component, Container, Software System. "Add Database"
 starts a box as a cylinder and moves Database to the front, and the reload keeps the order.
+A right-click on a card selects it and opens the same ring with what the bar over a selected
+card offers: "Open" (on a box that opens), "Edit", "Icons" (not on a sticky note), "Connect to…"
+and "Delete", each doing what its button does. Locked, the ring of a card has "Open" alone.
 
 ## J35 Keyboard shortcuts
 
@@ -1191,16 +1217,18 @@ Test: `apps/web/e2e/j35-keyboard-shortcuts.spec.ts`
 
 1. Open the app, add the software systems "Online Shop" and "Billing" and connect them.
 2. Press "Keyboard shortcuts" in the panel at the bottom right, then Escape.
-3. Click the empty canvas and press A.
+3. Click the empty canvas and press A, then Shift+A.
 4. Add a software system and type "aa" as its name.
 
 Expected: in step 2 a legend lists what the keys do (on a touch screen the button is there once
-a key was pressed outside a field, a keyboard at hand; without one it would list nothing of use): Arrange (A), Undo, Redo, Delete the
+a key was pressed outside a field, a keyboard at hand; without one it would list nothing of use): Arrange (Shift A), Undo, Redo, Delete the
 selection, Add to the selection, Select with a frame, Quick menu, Open the card with the focus
 (Enter), Up a level (Alt ↑), Edit the line with the focus (Enter), Delete the line with the focus
 (Delete). Escape closes it. In step 3
-the diagram is arranged, as by the Arrange button (busy, then at rest). In step 4 the letters
-go into the name and nothing is arranged.
+A alone does nothing: a single letter that changes the whole diagram is pressed by mistake, or
+by speech input (WCAG 2.1.4). Shift+A arranges the diagram, as the Arrange button does (busy,
+then at rest), and says so (J125). In step 4 the letters go into the name and nothing is
+arranged.
 
 ## J36 An icon on a card
 
@@ -1237,13 +1265,16 @@ Test: `apps/web/e2e/j37-edit-what-is-there.spec.ts`
 4. Double-click the connector's label "Pays", type "Charges" and the technology "HTTPS", press
    Enter.
 5. Double-click the label again and press "Delete relationship". Undo.
-6. From the keyboard: Shift+Tab from "Web Shop" to the line, Enter, Escape, Delete. Undo.
+6. From the keyboard: Shift+Tab from "Web Shop"; Tab from "Billing" to the line, Shift+Tab, Tab,
+   Enter, Escape, Delete. Undo.
 
 Expected: the form of step 2 opens at the card with what the card says now, and saving is one
 change: the card shows the new name, the description and "External"; undo brings the old card
 back whole. After step 4 the connector says "Charges [HTTPS]". Step 5 deletes the connector and
-leaves both cards; undo brings it back. In step 6 the keyboard reaches every line, just before
-the cards, named by its ends and its label ("Web Shop to Billing: Charges [HTTPS]") and ringed
+leaves both cards; undo brings it back. In step 6 the keyboard reaches the cards first and
+then every line, just after the last card (Shift+Tab from the first card leaves the canvas;
+Shift+Tab from the first line goes back to the last card; Tab from the last line leaves the
+canvas), each named by its ends and its label ("Web Shop to Billing: Charges [HTTPS]") and ringed
 while it has the focus (WCAG 2.1.1); Enter opens its form as the double-click does, Escape gives
 the focus back to the line, and Delete deletes it, as "Delete relationship" does. A connector that stands for connections inside its
 cards (a thick one) is changed on the diagram those are on.
@@ -1299,10 +1330,11 @@ Test: `apps/web/e2e/j40-neighbours-at-the-frame.spec.ts`
 Expected: the diagram inside "Online Shop" also shows "Customer" and "Payments", as cards outside the
 frame: who points at the system above its cards, what it points at below. Their connections,
 made a level up, are the system's own: each runs between the card and the frame, with its
-label, in red, and the key says "Not yet to a part", its line drawn red there too. After step 3 the whole diagram is on screen, the cards above the frame too. After step 4
+label, dashed in ink with an open arrowhead: not done yet, nothing wrong (red is for errors). The
+key says "Relationship of the box, not yet of a part", its line drawn so there too. After step 3 the whole diagram is on screen, the cards above the frame too. After step 4
 the connection of "Customer" is said for a card inside, so the connector from "Customer" to
-the frame is gone; the one to "Payments" stays until step 5, after which nothing is red and the
-key drops the line. A neighbour that is a part of another
+the frame is gone; the one to "Payments" stays until step 5, after which no line runs to the
+frame and the key drops the line. A neighbour that is a part of another
 box stands there as the box that holds it beside the opened one (J81). "Arrange" on such a diagram lays out the cards
 inside the frame and leaves the neighbours around it.
 
@@ -1336,16 +1368,17 @@ drawn. "Notes" belongs to "Online Shop": it stands inside the frame, and not on 
 The picker has a search over every library: a part of a shape's name, of what it is for or of
 its library finds it, names first ("contain" finds "Container"); a language is found by what it
 has, as that ("trait" finds "Rust trait", and the form opens for a Rust trait). Enter takes the
-first shape found; "No shape found." says so; the search emptied, the tabs are back.
+first shape found; "No shape found." says so; the search emptied, the tabs are back. N or /
+on the canvas opens "Add shape" with the search taking what is typed; the legend of the keys
+(J35) lists it.
 
 Dragged onto the canvas, "Add shape" opens no library: an outline of a card follows the pointer,
 and let go, the title of a plain Box is asked right there; the box lands with its middle where
 it was let go (the free place nearest). Let go back on the toolbar, nothing is added.
 
-Added from "Add shape" on a full diagram, a card lands where it is seen: in step 8 each of the
-three is wholly on the screen and under none of what floats over the canvas (the key, the
-toolbar, the zoom's buttons, the minimap, the title), at the free place in sight nearest to
-where the diagram would put it. Where no place in sight is free, the view goes to the card, and
+Added from "Add shape" on a full diagram, a card lands where it is seen (J124): in step 8 each of
+the three is wholly on the screen and under none of what floats over the canvas (the key, the
+toolbar, the zoom's buttons, the minimap, the title), beside the one added before it. Where no place in sight is free, the view goes to the card, and
 it is marked for a moment.
 
 ## J42 Around its frame, the opened object is a card of its own
@@ -1396,7 +1429,7 @@ Expected: "Clear workspace" stands apart at the end of the File menu, after Impo
 Share. With nothing in the workspace it is not available. In step 2 the app asks
 first and says that every diagram, object and connection of the workspace goes, the change
 log too, and that this cannot be undone; "Export workspace" there saves it as a file first (J64); "Cancel" changes nothing. After step 3 the workspace is
-as on the first day: on its first diagram, empty, with "Load an example" offered and nothing to
+as on the first day: on its first diagram, empty, with "Open the bookshop example" offered and nothing to
 undo. It stays empty after a reload, and works on: a new card can be added. The workspace
 itself stays, with its name; a new one is begun in the workspace menu (J58).
 
@@ -1548,8 +1581,7 @@ Test: `apps/web/e2e/j51-several-views.spec.ts`
 2. Press "New view" beside the title, name it "Deployment" and add it.
 3. On "Deployment" add the container "Queue" and move "Web App". Go to "Structure" and back.
 4. Add a view "Flow" without the cards of this view. Rename it to "Checkout flow" with a
-   double-click on its tab. Press the button in its tab, "Keep" where it asks, then again and
-   "Delete"; undo.
+   double-click on its tab. Press the button in its tab; undo.
 7. Add two views to a box and go from tab to tab.
 5. Go to the Overview, open "Online Shop", reload the page.
 6. On the Overview add a view "Team map" without cards, add the existing "Online Shop" to it;
@@ -1569,9 +1601,11 @@ connections and the frame. Each view keeps its own cards and places: "Queue" is 
 "Online Shop" but stands on "Deployment" only (the other views are offered it as an existing
 object), and "Web App" moved there stays where it was on "Structure". Nothing comes onto an added
 view by itself, on the Overview either. An added view is renamed and deleted; the first view is
-neither. The button in the tab asks first ("Delete the view "Checkout flow"? Undo brings it
-back.", "Keep" or "Delete"). A deleted view leaves for the first view and one undo brings it
-back, opened and fitted. Opening a box
+neither. The button in the tab deletes the view without asking, and a note beside the tabs
+says so ("Deleted the view "Checkout flow". Undo brings it back."). A deleted view leaves for
+the first view and one undo brings it back, opened and fitted. The breadcrumb's last level
+("Online Shop") is in ink on "Deployment" as on "Structure": there the page itself, here the way
+to the first view. Opening a box
 from a first view leads to its first view (from an added view: J74). The views are kept over a reload. Going from tab to tab moves no tab
 and no button: the title beside them names the box only, and every added tab has its own delete
 button: a bin, not a × that reads as "close", 24 px at least and not faded. It shows on the
@@ -1665,7 +1699,7 @@ import (`[(orders DB)]` is a cylinder).
 
 Test: `apps/web/e2e/j54-themes.spec.ts`
 
-1. Open the app, add a box and press "Theme" in the top bar.
+1. Open the app, add a box and press "More" in the top bar.
 2. Choose "Solarized Dark", reload the page.
 3. Choose "Solarized Light", "Catppuccin Mocha", "Catppuccin Latte", then "Dark", then "Light".
 4. In each of the six themes, measure the muted text against the grounds it stands on.
@@ -1679,8 +1713,9 @@ bar, the canvas and the cards (Solarized Dark: base03 under the app, cards on ba
 Light: base3; Catppuccin Mocha: base under the app, cards on surface0; Catppuccin Latte: base),
 and is kept over a reload. Solarized Dark and Catppuccin Mocha are dark themes for everything
 that follows the dark theme. In every theme the muted text (descriptions, kinds, hints, the
-search's key) keeps 4.5:1 on the page, a card, the muted ground of an external card, a popover
-and the canvas (WCAG 2.2 AA).
+search's key) keeps 4.5:1 on the page, a card, the muted ground, the ground of an external card,
+a popover and the canvas (WCAG 2.2 AA). In Dark an external card's grey stands apart from a card
+of ours (1.35:1 or more), not near-black on near-black.
 
 The same menu previews the canvas as a reader without full colour vision sees it (#51, the C4
 course's check that colour is not the only signal): under "Colour vision" "Full colour", "Greyscale"
@@ -1867,7 +1902,7 @@ The app can be built to run without a server (`pnpm --filter @drillgram/web buil
 browser keeps the workspaces and their change logs itself, and the app is files alone.
 
 1. Open the app in a browser that never ran it.
-2. Press "About this site" in the top bar.
+2. Press "About this site" in the top bar's menu "More".
 3. Add "Customer" and "Online Shop", connect them, and undo the connection. Reload, then redo.
 4. Open the addresses `/login` and `/users`.
 
@@ -1895,22 +1930,25 @@ Test: `apps/web/e2e/j63-tour.spec.ts`. Also on the project `browser-only`.
 
 1. Open the app in a browser the tour was never shown to, on a workspace nothing was done in.
 2. Press "Start the tour".
-3. Do what the steps ask for: open "Web Shop", go back with the breadcrumb, add a shape,
+3. Do what the steps ask for: open "Web Shop" ("Open" over it), go back with the breadcrumb, add a shape,
    connect "Customer" to "Web Shop", press "Arrange", press "History". In the history, press
    the first change. Go through the others with "Next".
 4. Press "Done", then reload.
 
 Also: reload in the middle of the tour, then press "End the tour" and reload.
-Also: reload at the welcome, then press "Skip the tour", add a card and reload; delete the
+Also: reload at the welcome, then press Escape, add a card and reload; delete the
 card and press "Take the tour". Also: go through steps with "Next" and "Back" without doing
 what they ask for, then press "End the tour". Also: open a workspace that has a card in a
 browser the tour was never shown to.
 
 Expected: a card in the middle of the screen welcomes and says how long the tour takes (about
-four minutes); the page behind it waits. "Start the tour" loads the example, and each of the 22
+four minutes); the page behind it waits. The welcome is a modal dialog: "Start the tour" has the
+keyboard, Tab and Shift+Tab stay in the card, and Escape skips the tour as "Skip the tour" does. "Start the tour" loads the example, and each of the 22
 steps that follow ("Step 1 of 21"; one more where the app shares a workspace with an agent,
 "Connect agent") says what a part of the app is
-for, with a frame of light around that part and the card beside it, never on it. After the
+for, with a frame of light around that part and the card beside it, never on it. The first
+step selects "Web Shop" and lights "Open" in the bar of the selected card (the magnifier on the
+card is too small to see with the whole diagram on the screen). After the
 views of "Web Shop" the tour opens the example's flow "Checkout" inside "Shop API" (J13), with
 its list of steps in the light, then goes back inside "Web Shop" for the way back; no step is
 about UML (J117); after the selection of several cards, the Overview's view
@@ -1965,10 +2003,10 @@ file under Import and Export too ("Workspace file"), and does with it what the w
 
 Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, touch).
 
-1. Open the app and press "Load an example". Open "Web Shop" and go back with the breadcrumb.
+1. Open the app and press "Open the bookshop example". Open "Web Shop" and go back with the breadcrumb.
 2. Unfold the key.
 3. Add a person "Customer" and drag it down with a finger. Reload.
-4. Reload with the example, then add a software system "Gift Cards".
+4. Reload with the example, press "Fit to screen", then add a software system "Gift Cards".
 5. Connect "Support Agent" to "Web Shop" and type the label.
 6. Press "Add shape" and pick a person.
 7. Add two cards, press "Select several" and tap both, then one of them again.
@@ -1976,8 +2014,8 @@ Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, t
 9. With the example, tap "Web Shop", press "Edit" in the bar over it; double tap "Analytics".
 10. With the example, tap "Web Shop", then the empty canvas, then the line "Places orders in".
 
-Expected: every button of the top bar is on the screen and takes a press, in two rows, "File"
-and "Connect agent" too, where the app has it (with a server it has both); the page is no
+Expected: every button of the top bar is on the screen and takes a press, in two rows, "File",
+"More" and "Connect agent" too, the workspace's name readable (J129), where the app has it (with a server it has both); the page is no
 wider than the screen. The row of the views wraps rather than run off the screen: "New view",
 "New flow" and the notation's button are all on it. The breadcrumb's "Overview" is there to be pressed. The zoom
 buttons, "Model views" beside them (each entry of its menu on the screen), and the key stand above the
@@ -1988,10 +2026,10 @@ its name. The card follows the finger and lands where it was let go, on the grid
 reload the diagram is in sight, whole, not the empty corner of it: the example all of it, as
 wide as it is (a phone zooms out to 0.1, elsewhere 0.2). The title of the view and its tabs take
 one row over the canvas: the title says the box, which the breadcrumb says there too. "Fit to
-screen" shows it whole as well, and says "The whole
-diagram does not fit this screen: drag to see the rest." where the smallest zoom cannot show it
-all (a card taken far beyond the others), until the view is zoomed or panned (only at the smallest zoom: a card at the edge of the
-minimap is no diagram too big); a card that is added comes
+screen" shows the diagram no smaller than can be read (a card's name 12 px of the screen),
+there the people (C4's persons) in the middle, else the middle of the diagram, and says "The whole
+diagram does not fit this screen: drag to see the rest." where that cannot show it
+all (the example; a card taken far beyond the others), until the view is zoomed or panned; a card that is added comes
 into sight even where the whole diagram cannot be shown. The form for the label of a
 connection is as big as any form and on the screen, however small the diagram is shown. The
 list of shapes stays clear of the edges of the screen, its search waits for a tap (the
@@ -2007,19 +2045,20 @@ speaks of taps and fingers, not of clicks, keys or scrolling; at the history the
 sight beside the tour. A tap on a card selects it and offers its actions (the bar "Selected card"
 far out, with "Edit"), as on the tablet (J8); a double tap writes on it. Far out, where a line's
 label would be a few pixels high, it waits: shown for a selected card at one end of the line and
-for a tap on the line, hidden again with a tap on the empty canvas.
+for a tap on the line, at least 11 px of the screen, hidden again with a tap on the empty canvas.
 
 ## J66 Lock a workspace to look at it
 
 Test: `apps/web/e2e/j66-lock.spec.ts`. Also in the project `browser-only`.
 
-1. Add "Online Shop" and "Billing", connect them with "Pays", and press "Lock".
+1. Add "Online Shop" and "Billing", connect them with "Pays", and press "Lock" in the top bar's
+   menu "More".
 2. Try to change the diagram: drag "Billing", double-click its name, its text and the label
    "Pays", select it and press Delete, Ctrl or Cmd with Z and with D, right-click the canvas.
 3. Open "Online Shop", go back with the breadcrumb, and open the File menu.
 4. Reload. Press "Unlock" and add a person "Customer".
 
-Expected: "Lock" stays pressed and the toolbar of the canvas says the workspace is locked, with
+Expected: "Lock" stays ticked and the toolbar of the canvas says the workspace is locked, with
 a button to unlock it instead of the shapes. Undo, Redo, Arrange and History are disabled, and
 in the File menu Import and "Clear workspace"; a card has no buttons to edit, add icons or copy, and no handle to
 connect; there is no button for a new view. Nothing of step 2 changes the diagram, opens a field
@@ -2406,7 +2445,7 @@ that holds it beside the opened box (any box: a sibling container of the same sy
 itself, another system as that system). The line from "Web App" to "Payments" says "2
 connections". Inside "Web App" the line from "Checkout" to "Payments" stands for one connection
 and says it: "Pays with [JSON/HTTPS]". The container's own connection to "Card API" is said by
-that line: no red line runs to the frame, and the key has no "Not yet to a part". The export
+that line: no line runs to the frame, and the key has no "Relationship of the box, not yet of a part". The export
 shows the same cards and the same labelled line, without "Card API", and so does the page after
 the reload.
 
@@ -2542,15 +2581,15 @@ of its plain or cloud entry, which stays only while a frame without a colour has
 
 Test: `apps/web/e2e/j87-notation-hints.spec.ts`
 
-1. Open the app, add the software system "Shop" (described). Open it and add the container
-   "API" (described, no technology).
+1. Open the app, pick "C4 diagram" under "Notation", add the software system "Shop" (described).
+   Open it and add the container "API" (described, no technology).
 2. Press the count of hints in the header. Go back to the Overview and press the hint.
 3. Press Escape, open the hints again and press the hint's pencil ("Open its form"). Give "API"
    the technology "Go" in the form.
-4. In another workspace: "Shop" with the containers "Web" and "API" (described, with their
+4. In another workspace in C4: "Shop" with the containers "Web" and "API" (described, with their
    technology), connected without a label. Open the hints, press the pencil of the hint about
    the label, then Escape; press the hint about the label and type "Calls". Press "Ignore here" on the hint about the technology, reload, then undo.
-5. In another: the plain boxes "Web" and "API", connected without a label; then the container
+5. In another in C4: the plain boxes "Web" and "API", connected without a label; then the container
    "Queue", with nothing said. Open the hints, switch "C4 rules" off, reload, and on again.
 6. In another: the UML classes "Party" and "Customer", "Customer" a generalization of "Party".
    Then "Party" a generalization of "Customer" too, labelled "loops back"; open the hints, then
@@ -2576,11 +2615,14 @@ Expected: soft, like MagicDraw's model validation but light. A rule set belongs 
 library (C4, UML; OCL constraints register into the same engine later), checks only the
 boxes of its own library and the lines between two of them, and is on only while the workspace
 uses its shapes: plain boxes and flowchart shapes never get a hint, and without a C4 shape or a
-box with UML data the header has no count. A hint never refuses an edit and never shows an error
+box with UML data the header has no count. C4's rules check only what stands on a view drawn in
+C4 (its own notation or one taken on from around it, J93): C4's shapes in a view of "Any shapes"
+or of a UML notation get none of C4's hints (J128). A hint never refuses an edit and never shows an error
 card: it is a small
 marker on the card (top left, beside "Open": a double-click anywhere on the card still reaches
-the card) or the line ("Hint: …", one marker for several, "2 hints: …"), listed in the key, and
-the count in the header ("1 hint", "3 hints", "0 hints", "Hints off": "No hints" read as a setting; on a tablet or a phone
+the card), which takes a press 24 px round its middle at full size (WCAG 2.5.8) or the line ("Hint: …", one marker for several, "2 hints: …"), listed in the key, and
+the count in the header ("1 hint", "3 hints", "Hints off"; at none its icon alone, as wide as
+"0 hints" so nothing beside it moves, named "No hints"; on a tablet or a phone
 the marker and the number, with the controls of the view: the header has no room there). The count opens
 the panel "Hints": one line per hint saying what is wrong and why ("Container 'API' has no
 technology: C4 asks for one on every container"); pressing it opens the view and selects the
@@ -2602,8 +2644,7 @@ same parameters, a composite end of more than 1. Deleting a line of the cycle cl
 UML's rules of the later diagrams (issue #42; each in `docs/agents/uml.md`) speak the same way,
 on the line or card they are about: an association of an actor with another actor ("Association
 'Clerk' to 'Manager' joins Actor 'Clerk' to Actor 'Manager': UML associates an actor with use
-cases, components and classes only"; the actors are C4's persons too, so the line's marker says
-C4's hint beside it), an include that starts at an actor (gone with the include); a port on an
+cases, components and classes only"), an include that starts at an actor (gone with the include); a port on an
 interface, an interface provided by the name of a component, an assembly of interfaces with no
 name in common, a delegation that crosses no border (gone with it), a connector to an actor; a
 slot's value that is no literal of its attribute's type ("Object 'order1' has 'total = 4.5',
@@ -2703,7 +2744,7 @@ diagram (PlantUML, D2, SVG, PNG) and the navigability of an end are J102's.
 
 Test: `apps/web/e2e/j90-example-catalogue.spec.ts`. Also on the project `browser-only`.
 
-1. Open the app and press "Browse examples".
+1. Open the app; in the File menu press "Import", then "Examples".
 2. Look at the catalogue; press "Add" on "Three-tier web app" (AWS).
 3. Look at the Overview, then its view "Page request". Go back to "Structure" and undo.
 4. Add a software system "Online Shop". In the File menu press "Import", then "Examples", and add "Web app on
@@ -2723,7 +2764,7 @@ icons (J76), in that cloud's frames inside each other (J77, J79): an AWS Cloud, 
 Availability Zones and subnets; a project, a region, a VPC network, a subnet and, for GKE, a
 cluster with namespaces. Each has a flow (J13) of what happens along its connections.
 Into an empty workspace the example comes as one change, all of it on the screen as in J21;
-undo takes it out and the catalogue is offered again. Into a workspace that has something, the
+undo takes it out and the empty workspace is offered again. Into a workspace that has something, the
 example comes onto the view that is open, in the same workspace, as one change: its cards to
 the right of what is there, which stays as it was, all of it on the screen; its other views
 come along (its flow, the diagrams inside its boxes; opened inside a box, its boxes are that
@@ -2884,7 +2925,7 @@ On a view added inside a box a part can be left off too, such as a cross-cutting
 "Leave off this view" in its "More actions"; Delete still deletes or takes off a part). On the
 first view inside a box a part keeps its delete (J51, J88): its "More actions" offers no "Leave
 off this view". The view remembers what it leaves off (`View.leftOff`): it never brings it back,
-draws none of its connections there (not to the frame either, so no "Not yet to a part"), and
+draws none of its connections there (not to the frame either, so no "Relationship of the box, not yet of a part"), and
 gives no hint about it (J87). The box itself stays in the model and on its other views (a part
 left off "Runtime" stays on "Structure" with its lines). A note on the canvas, beside the key,
 says "Left off this view: Logging, Auditing" (our words, not the book's); a name pressed there
@@ -3175,6 +3216,11 @@ deleted the next is ADR-004. After the reload all is as it was. "Export" saves
 date, the boxes it is about, then its sections). Locked, and in the viewer, the panel and the
 badges show and open everything, but nothing changes: no "New decision", no "Edit", no status,
 no linking, no "Delete".
+
+Also: "Record decision" in the card's "More actions" of "API", and in the bar over the selected
+card zoomed far out ("Web Shop" of the example), opens the form of a new decision about that box.
+"Decisions" in the header, beside History and Comments, opens all decisions (pressed) and closes
+them again; on a narrow screen it is in the header's "More" menu.
 
 ## J102 A UML class diagram exported
 
@@ -3868,7 +3914,7 @@ diagrams.
 
 Test: `apps/web/e2e/j117-uml-only-where-used.spec.ts`
 
-1. Open the app and press "Notation" beside the view tabs; look at its choices.
+1. Open the app and press "Notation" beside the view tabs; look at its choices, then press "UML…".
 2. Pick "C4 diagram", add the person "Customer" and the software system "Shop", connect them
    "Uses". Open the form of "Customer", the form of the line with "Style", "More actions" of
    "Shop", "Model views" and File ▸ Export. Start a container from "Add shape".
@@ -3880,9 +3926,10 @@ Test: `apps/web/e2e/j117-uml-only-where-used.spec.ts`
    diagram…" in "Notation" and add "Checkout".
 
 Expected: the app is for C4 and free drawing first; UML shows only where it is in use. "Notation"
-says "Notation: C4, UML or any shapes" and offers "Any shapes", "C4 diagram", then the UML
-diagrams in a group "UML", "UML class diagram" first and "New sequence diagram…" last. In a C4
-view and in a view of no notation, a box's form has no "UML" field, a line's "Style" has its
+says "Notation: C4, UML or any shapes" and offers "Any shapes" and "C4 diagram" as a choice of two, then "UML…", folded while the
+workspace uses no UML; pressed, it shows the UML diagrams, "UML class diagram" first and "New
+sequence diagram…" last. Its help is one line. Once the workspace uses UML the group is open. In a C4
+view and in a view of no notation, a box's form has no "UML" field under "Style", a line's "Style" has its
 colours and line styles but no "UML relationship" and no "Add constraint", the card's "More
 actions" has no "Add port" nor "Add constraint", "Model views" has no "New sequence diagram" and
 Export no "XMI". File ▸ Import still has "XMI", last. In a view in a UML notation all of them are
@@ -4059,7 +4106,7 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
    Jump to "System context", on to "Its title and its key", press "Show me". Jump to "Boxes and
    arrows that explain themselves", on to "What the key means", press "Do it for me".
 10. A fifth test: start the course and jump to "Notation in depth". Press "Next", "Do it for
-   me" and "Next"; on "Without colour" press "Do it for me" and look at the theme menu (Greyscale).
+   me" and "Next"; on "Without colour" press "Do it for me" and look at the menu "More" (Greyscale).
    Press "Next" and look again (Full colour); press "Back": the step is still done.
 11. A sixth test: start the course, jump to "The landscape", on to "A frame for each
    organisation", "Do it for me", "Fit to screen". Jump to "One vocabulary", on to "Build the
@@ -4188,3 +4235,134 @@ Refused only where the model forbids it, with the reason on a card (`kindChangeP
 gathered from another workspace, a sticky note or port that would hold parts, a port that stands
 in no box. C4's hints may warn about the result; they never refuse it. An agent changes kinds with
 `change_box_kind` (J7).
+
+## J123 Far out, a box with parts says so and opens
+
+Test: `apps/web/e2e/j123-far-boxes-open.spec.ts`
+
+1. On a laptop (1440×900) load the example and "Fit to screen".
+2. Point at "Analytics", then select it.
+3. Double-click the name of "Web Shop", go back; double-click the name of "Recommendations",
+   press Escape.
+4. "Fit to screen" and press the badge of "Web Shop".
+5. In a fresh app add the database "Orders DB", point at it and press "Edit" on it.
+6. In a fresh app add "Notes", move it to the top of the canvas, under the title, and point at
+   it.
+
+Expected: zoomed out below 0.9 a box that has parts carries a badge on its bottom edge, near
+its left corner: the magnifier in the green of "Has parts", with its dot, 24 px of the screen
+down to zoom 0.3 (further out a third of the card, so it never hides the name), clear of the kind's chip, the name and the card's tools ("Open Web Shop, 4
+parts"); pressed, it opens the box. A box without parts has none; it opens from its chip, the
+bar over it or Enter. A card's own tools (Edit, Colour, Icons, Copy, More actions) keep 24 px of
+the screen out there too, and the bar over the selected card stands clear of them where there is room (else of the cards around it: it holds the same). A double-click on a
+box with parts opens it, wherever on the card; its name and text are written in its form
+("Edit"). A double-click on a box without parts writes its name or text as ever. A card's
+tools float on a chip of paper over its top edge, with a shadow, so the lines of a shape (a
+cylinder's top) do not run through them: from right of its middle on, clear of a person's
+figure, a note's pin and the badge of decisions; under the card where the title lies over that
+place. Each is 24 px of the screen at the least, and they stay a moment after the pointer leaves
+the card, so that it reaches them.
+
+## J124 A new card lands in sight, beside the last one
+
+Test: `apps/web/e2e/j124-new-card-in-sight.spec.ts`
+
+1. On a screen of 1280×720 open the app and add the person "Customer" from "Add shape".
+2. Add the software system "Online Shop".
+3. Click the empty canvas, select "Customer" and add "Payments".
+4. In a fresh app add "Online Shop", open it and add the container "API".
+
+Expected: a card asked for nowhere in particular (from "Add shape", or by an agent that gives no
+place, J7) lands wholly in sight and under none of what floats over the canvas: the title, the
+key, the toolbar, the zoom's buttons, the minimap. The first card of a diagram stands in the
+middle of the canvas; the next beside the card that is selected, else the one added last,
+in its row on the right (320 px from card to card, as the diagram's own places) where that is
+free, else at the free place in sight nearest to it. A row stays a row: where its next place is
+free but past the edge of the canvas, the view goes to it and the card is marked for a moment.
+Inside a box its first part lands in sight too, the frame around it, and the frame keeps clear
+of the boxes around it. Where no place in sight is free, the view goes to the card (J41).
+
+## J125 Undo, redo and Arrange say what they changed
+
+Test: `apps/web/e2e/j125-say-what-changed.spec.ts`
+
+1. Open the app, add the person "Customer" and the software system "Online Shop", and connect
+   "Customer" to "Online Shop" with "Shops in".
+2. Press "Undo", then "Redo".
+3. Press "Arrange", then "Undo" in the note that says so.
+4. Let 6 seconds pass.
+
+Expected: a change that undo, redo or Arrange makes is said in words, not only seen: a note floats
+over the canvas below Undo and Redo (`role="status"`, read out by a screen reader) in the
+history's own sentence (J31). Step 2 says 'Undid: Connected "Customer" to "Online Shop": Shops
+in', then 'Redid: Connected "Customer" to "Online Shop": Shops in'. Arrange says "Arranged 2 cards" and
+offers "Undo", which takes the arrangement back and says "Undid: Arranged the diagram". The note
+takes no focus: the keyboard stays on the button that was pressed. It is grey like any tool over
+the canvas, and goes by itself after 5 seconds.
+
+## J126 Arrange puts people on top
+
+Test: `apps/web/e2e/j126-people-on-top.spec.ts`
+
+1. Open the app and press "Load an example".
+2. Press "Arrange".
+3. Undo.
+
+Expected: C4 draws the people above the software systems they use, and Arrange keeps that: after
+step 2 every person stands above every card that is no person, in one row, each above the boxes
+it is connected to as near as the row allows. The other cards stand where the layout engine puts
+them (J32). Step 3 puts every card back where it was: Arrange is one change.
+
+## J127 The form of a new box asks in C4's order
+
+Test: `apps/web/e2e/j127-box-form-order.spec.ts`
+
+1. Open the app and pick a container from "Add shape". Type "API", press Tab, type "Serves the
+   shop", press Tab, type "Go" and press Enter.
+2. Pick a software system, type "Shop" and press Tab until the cursor has left the form; press
+   Escape.
+3. Pick a container again and type "Cache"; draw a line from "API" to "Shop".
+
+Expected: the fields come as C4 writes a box: its title, what it does, then its technology (and
+"External" where it applies), each with its name over it in small letters, not only in the
+field while it is empty. The shape, and what it is in UML where UML is in use, wait under
+"Style", as on a line's form, so a Tab from the title never lands in a list that takes the next
+letters: "API" is a rectangle that says "Serves the shop" and "Go". The description's
+formatting buttons show only while the cursor is in it. The title stays "Title": iOS Safari
+offers a contact for any field called "Name". Escape closes the form wherever the cursor is,
+unless a field that takes Escape itself has it. The form lies over no card: where it would, the
+view moves up until the cards are clear of it, and back when the form closes. Drawing a line
+closes the form of a new box (nothing was added): one form at a time. A line's form has its fields' names over them too,
+and its "UML relationship" says "UML kind: none" for none.
+
+## J128 Hints wait until a card is done, and C4's only in C4
+
+Test: `apps/web/e2e/j128-hints-wait.spec.ts`
+
+1. Open the app and add the software system "Shop" with no description.
+2. Pick "C4 diagram" under "Notation"; add the software system "Payments" with no description and
+   look at the count at once; wait a few seconds.
+3. Give "Shop" the description "Sells books" in its form; then take it out again.
+4. Connect "Shop" to "Payments" and look at the count while the line's form is open; press Escape.
+
+Expected: in "Any shapes" C4's shapes get no hints and the header has no count: C4's rules run
+only on views drawn in C4. Picking C4 brings Shop's hint, as it was there before. A new card's
+hint waits until its form has closed and a few quiet seconds have passed (2 s): right after
+"Add" the count still says one; then "2 hints". The description clears Shop's hint at once;
+taken out, the hint comes back after the same wait. A line's hint waits while its form is open,
+and the moment after. A hint already shown stays where it is.
+
+## J129 The top bar names its buttons
+
+Test: `apps/web/e2e/j129-top-bar.spec.ts`
+
+1. Open the app, add a box and press "More" in the top bar. Press "Lock" there, then again.
+2. On a screen 1440 px wide look at "Arrange"; then at 820 px wide (a tablet in portrait) look at
+   the workspace's name and press "More", then "Decisions".
+
+Expected: "More" holds what is used less: "Lock" (ticked while locked), the six themes and,
+without a server, "About this site"; the top bar has no buttons of their own for them. Locked
+from there, the toolbar says so; unlocked from there, it no longer does. 1440 px wide, "Arrange"
+says its name beside its sign. The workspace's name stays readable at any width, shortened
+when long, never only a sign. "Decisions" stands beside History and Comments on a wide screen;
+below 1024 px it is in "More", and opens the decisions from there.

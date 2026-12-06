@@ -144,6 +144,8 @@ export interface CanvasActions {
   showHints: () => void
   /** Open the decisions about a box (J101): the badge on its card was pressed. */
   showDecisions: (objectId: string) => void
+  /** Opens the form of a new decision about the box (J101). */
+  recordDecision: (objectId: string) => void
   /** What kind of UML relationship it is (J89), `''` none, and a way to make it another, at once. */
   labelKind: ComputedRef<RelationshipKind | ''>
   setKind: (kind: RelationshipKind | '') => void
@@ -159,6 +161,9 @@ export const CANVAS_DRAG: InjectionKey<Ref<{ id: string; place: { x: number; y: 
 
 /** The card a sticky note being dragged would be stuck on, were it let go now. */
 export const CANVAS_NOTE_TARGET: InjectionKey<Ref<string | undefined>> = Symbol('canvas note target')
+
+/** Ids of the cards an agent just changed (J7): ringed a moment. */
+export const CANVAS_AGENT_TOUCHED: InjectionKey<Readonly<Ref<ReadonlySet<string>>>> = Symbol('canvas agent touched')
 
 /** Ids of the cards that are faded because another card has the focus. */
 export const CANVAS_FADED: InjectionKey<ComputedRef<ReadonlySet<string>>> = Symbol('canvas faded')

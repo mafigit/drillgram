@@ -48,7 +48,7 @@ test('J9 Zoom, pan and fit the diagram to the screen', async ({ editor, hasTouch
 
 test('J9 Fit keeps the cards clear of the key and of the title', async ({ editor, page }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   const title = page.getByRole('heading', { level: 2 })
   await expect(editor.key).toBeVisible()
@@ -64,7 +64,7 @@ test('J9 Fit keeps the cards clear of the key and of the title', async ({ editor
 
 test('J9 After a reload the whole diagram is in sight, not the corner of it at full size', async ({ editor, page }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   await page.reload()
   await expect(editor.element('Web Shop')).toBeVisible()
@@ -75,7 +75,7 @@ test('J9 After a reload the whole diagram is in sight, not the corner of it at f
 
 test('J9 Fitted far out, names stay readable and lines keep their labels for the selected card', async ({ editor, page, hasTouch }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   // A name at least 12 px of the screen (a hair less for rounding), down to the zoom where 34 px of
   // the diagram, three lines in a card, is the most it takes.
@@ -93,11 +93,13 @@ test('J9 Fitted far out, names stay readable and lines keep their labels for the
   else await expect(label).toBeHidden()
   await editor.element('Web Shop').click()
   await expect(label).toBeVisible()
+  // Shown, it can be read: at least 11 px of the screen (its box a little higher than its letters).
+  await expect.poll(async () => (await label.boundingBox())!.height).toBeGreaterThanOrEqual(13)
 })
 
 test('J9 Far out a card says its whole name and its kind, and keeps saying it when selected', async ({ editor, page, hasTouch }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   const long = 'Customer Relationship Management Integration Platform'
   await editor.addElement('Software System', long)
@@ -151,7 +153,7 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
 test('J9 Far out on a laptop a long word stays whole on its line, and the kind is where the card opens', async ({ editor, page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   await editor.fitToScreen()
   await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
@@ -160,8 +162,9 @@ test('J9 Far out on a laptop a long word stays whole on its line, and the kind i
   await expect
     .poll(() => name.evaluate((element) => Math.round(element.getBoundingClientRect().height / element.getBoundingClientRect().width * 10)))
     .toBeLessThan(3)
-  // The magnifier does not peek out from under the kind's chip: the chip is where the card opens.
-  await expect(editor.element('Web Shop').getByRole('button', { name: /^Open Web Shop/ }).locator('svg')).toBeHidden()
+  // The magnifier does not peek out from under the kind's chip: the chip is where a box without
+  // parts opens; one with parts has its badge (J123), clear of the chip.
+  await expect(editor.element('Inventory').getByRole('button', { name: /^Open Inventory/ }).locator('svg')).toBeHidden()
   await expect(editor.element('Web Shop').getByTestId('has-parts')).toBeVisible()
 })
 
@@ -189,3 +192,38 @@ test('J9 Far out, a view with room for its line labels draws them, at 10 px of t
   const [shop, warehouse, box] = [await editor.element('Online Shop').boundingBox(), await editor.element('Warehouse').boundingBox(), await label.boundingBox()]
   for (const card of [shop!, warehouse!]) expect(box!.x + box!.width <= card.x || card.x + card.width <= box!.x || box!.y + box!.height <= card.y || card.y + card.height <= box!.y).toBe(true)
 })
+
+for (const screen of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }]) {
+  test(`J9 Far out at ${screen.width}x${screen.height} a name never leaves fewer than 3 letters on a line`, async ({ editor, page, hasTouch }) => {
+    test.skip(hasTouch, 'The screen sizes are a desktop\'s')
+    await page.setViewportSize(screen)
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+    await expect(editor.element('Web Shop')).toBeVisible()
+    await editor.fitToScreen()
+    await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+    // The letters of each line of each name, as the browser broke it.
+    const lines = await editor.canvas.locator('[data-card-name]').evaluateAll((names) =>
+      names.map((name) => {
+        const rows = new Map<number, string>()
+        const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT)
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const text = node.textContent ?? ''
+          for (let at = 0; at < text.length; at++) {
+            if (/\s/.test(text[at]!)) continue
+            const range = document.createRange()
+            range.setStart(node, at)
+            range.setEnd(node, at + 1)
+            const box = range.getBoundingClientRect()
+            if (box.height === 0) continue
+            const row = Math.round(box.top)
+            rows.set(row, (rows.get(row) ?? '') + text[at])
+          }
+        }
+        return [...rows.values()]
+      }),
+    )
+    const short = lines.filter((rows) => rows.length > 1 && rows.some((row) => row.length < 3))
+    expect(short).toEqual([])
+  })
+}

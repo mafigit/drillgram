@@ -7,7 +7,7 @@ import { MODEL_VIEWS } from './pages/editor.ts'
 test.skip(({ viewport, hasTouch }) => !hasTouch || (viewport?.width ?? Infinity) > 500, 'Phone journey runs on the phone project only')
 
 async function loadExample(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Load an example' }).tap()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
   await expect(page.locator('.vue-flow__node[aria-label="Web Shop"]')).toBeVisible()
 }
 
@@ -18,16 +18,21 @@ async function cardsInSight(page: Page, cards: Locator): Promise<number> {
   return boxes.filter((box) => box.x >= 0 && box.y >= 0 && box.right <= screen.width && box.bottom <= screen.height).length
 }
 
+// The key as a browser that never touched it shows it: folded on a phone.
+test.use({ keyOpened: false })
+
 test('J65 Every button of the top bar is on the screen, and the way back can be pressed', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   await loadExample(page)
   // Sharing with others and with an agent too, which the app with a server has now as well.
-  for (const name of ['Search', 'Arrange', 'Undo', 'Redo', 'History', 'File', 'Connect agent', 'Theme', 'Account']) {
+  for (const name of ['Search', 'Arrange', 'Undo', 'Redo', 'History', 'File', 'Connect agent', 'More', 'Account']) {
     const button = page.getByRole('button', { name, exact: true })
     expect(await editor.onScreen(button), name).toBe(true)
     // A button that cannot be pressed yet (Redo) lets a press through.
     if (await button.isEnabled()) expect(await editor.reachable(button), name).toBe(true)
   }
+  // The workspace's name is read on a phone too, shortened, not only a sign (J129).
+  expect((await editor.workspace.getByText('My workspace').boundingBox())?.width ?? 0).toBeGreaterThan(30)
   // Nothing of the page lies beyond its right edge.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
   // The row of the views wraps rather than run off the screen: its buttons can all be pressed.
@@ -67,7 +72,7 @@ test('J65 Nothing on the canvas lies under its toolbar', async ({ page, editor }
   }
   await page.keyboard.press('Escape')
   await expect(editor.modelViewsMenu).toBeHidden()
-  const hints = page.getByRole('button', { name: /^(\d+ hints?|Hints off)$/ })
+  const hints = editor.hintCount
   await hints.tap()
   await expect(page.getByRole('complementary', { name: 'Hints' }).getByRole('heading', { name: /^Hints/ })).toBeVisible()
   await hints.tap()
@@ -107,25 +112,20 @@ test('J65 The diagram is in sight when the app opens, and a card that is added c
   expect(Math.abs(notation!.y + notation!.height / 2 - (views!.y + views!.height / 2))).toBeLessThan(8)
   expect(views!.y + views!.height - canvas!.y).toBeLessThanOrEqual(56)
 
-  // Fit shows the whole diagram, and says so where even the smallest zoom cannot show it all.
+  // Fit shows the diagram no smaller than can be read, the people in the middle, and says that
+  // the rest is a drag away.
   await page.getByRole('button', { name: 'Fit to screen' }).tap()
   const notAll = page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen' })
-  await expect.poll(() => cardsInSight(page, editor.cards)).toBe(all)
-  await expect(notAll).toHaveCount(0)
-  // A card taken far beyond the others makes the diagram too wide for any zoom: to the right
-  // edge, the view moved on, and there again.
-  const toTheEdge = async () => {
-    const from = (await editor.element('Recommendations').boundingBox())!
-    await editor.fingerDrag('Recommendations', { x: canvas!.width - 20 - from.x - from.width, y: 0 })
-  }
-  await toTheEdge()
-  await editor.fingerPan({ x: -(canvas!.width - 80), y: 0 })
-  await toTheEdge()
-  await page.getByRole('button', { name: 'Fit to screen' }).tap()
+  const nameOnScreen = () =>
+    editor.element('Order Management').locator('[data-card-name]').evaluate((name) => {
+      const zoom = Number(getComputedStyle(name.closest('.vue-flow')!).getPropertyValue('--zoom'))
+      return parseFloat(getComputedStyle(name).fontSize) * zoom
+    })
+  await expect.poll(nameOnScreen).toBeGreaterThanOrEqual(11.5)
+  await expect.poll(() => editor.onScreen(editor.element('Finance Analyst'))).toBe(true)
   await expect(notAll).toBeVisible()
   await page.getByRole('button', { name: 'Zoom in' }).tap()
   await expect(notAll).toHaveCount(0)
-
   await editor.addElement('Software System', 'Gift Cards')
   await expect.poll(() => editor.onScreen(editor.element('Gift Cards'))).toBe(true)
 })
@@ -189,6 +189,8 @@ test('J65 Far out a line keeps its label for its selected card and for a tap on 
   await expect(label).toBeHidden()
   await editor.element('Web Shop').tap()
   await expect(label).toBeVisible()
+  // Shown, it can be read: at least 11 px of the screen.
+  await expect.poll(async () => (await label.boundingBox())!.height).toBeGreaterThanOrEqual(13)
   await editor.canvas.tap({ position: { x: 200, y: 300 } })
   await expect(label).toBeHidden()
   // The line, tapped where no card and no other line is.

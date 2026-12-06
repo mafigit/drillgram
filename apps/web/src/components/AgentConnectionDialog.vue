@@ -74,7 +74,7 @@ const commands = computed(() => {
   ]
 })
 
-/** A tool call of the agent, counted while it runs: the window shows that the agent is at work. */
+/** A tool call of the agent, counted while it runs: the chip says that the agent is at work. */
 const runTool: typeof props.runTool = async (tool, signal) => {
   agentCalls.value++
   try {
@@ -95,7 +95,7 @@ function start() {
         if (reason !== 'Sharing expired') showError('Agent sharing disconnected. Start sharing again to reconnect.')
         else if (always.value) start()
       }, attempt.signal)
-      // The rest of the app knows: the window glows, and leaving the workspace asks first.
+      // The rest of the app knows: a chip says so, and leaving the workspace asks first.
       agentActive.value = sharing === attempt
     } catch {
       if (sharing !== attempt) return

@@ -15,6 +15,7 @@ test('J92 The key lists every colour, shape, icon and line on the diagram, and s
   // A container drawn as a database, with the icon of PostgreSQL.
   await editor.pickShape('Container')
   const form = page.getByRole('form', { name: 'New container' })
+  await editor.openBoxStyle(form)
   await form.getByRole('combobox', { name: 'Shape' }).selectOption({ label: 'Database' })
   await form.getByRole('textbox', { name: 'Title' }).fill('Orders DB')
   await page.keyboard.press('Enter')
@@ -147,7 +148,7 @@ test('J92 A deployment node\'s count is in the key; a locked workspace shows the
   await expect(editor.keyEntry('Number of instances').getByTestId('key-sign')).toHaveText('x3')
   await editor.mean('Number of instances', 'Behind the load balancer')
 
-  await editor.lockButton.click()
+  await editor.toggleLock()
   await expect(editor.keyEntry('Number of instances')).toContainText('Behind the load balancer')
   await expect(editor.key.getByRole('button')).toHaveCount(0)
   expect(consoleErrors).toEqual([])

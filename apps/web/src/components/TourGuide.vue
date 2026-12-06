@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { XIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { browserOnly } from '../lib/api'
@@ -31,6 +31,8 @@ const props = defineProps<{
   whole?: () => unknown
   /** Opens the catalogue of tutorials: offered on the last card. */
   learn?: () => unknown
+  /** Selects a card of the example by its name. */
+  select?: (name: string) => unknown
 }>()
 
 const touch = useTouch()
@@ -60,6 +62,7 @@ async function show(to: number) {
     // The card of the tour stands out of the way under the cards brought near. Its height is
     // that of the step before, at least that of a long step.
     if (narrow.value && next.near) await props.near?.(next.near, roomBelow(Math.max(cardSize.value.height, 260)))
+    if (next.select) await props.select?.(next.select)
     // The editor says where it is, and what was just done in it, on its next turn.
     await nextTick()
   } finally {
@@ -144,16 +147,32 @@ onMounted(() => {
 
 // Where the light and the card are (useSpotlight): the light on what the step points at, the
 // card beside it.
-const { card, cardSize, light, place } = useSpotlight({ target: () => step.value?.target, side: () => step.value?.side, active: () => step.value !== undefined })
+const { card, cardSize, light, place } = useSpotlight({ target: () => step.value?.target, orElse: () => step.value?.orElse, side: () => step.value?.side, active: () => step.value !== undefined })
 const text = computed(() => (step.value && touch.value ? (step.value.touch ?? step.value.text) : step.value?.text))
 
-// The welcome and the goodbye stand over a page that waits: the keyboard is with their button.
+// The welcome and the goodbye stand over a page that waits: a modal dialog. The keyboard is with
+// their button and stays in the card, the app behind it is inert, and Escape ends the tour.
 const primary = ref<InstanceType<typeof Button>>()
-watch(step, async (now) => {
-  if (!now || now.target) return
-  await nextTick()
-  ;(primary.value?.$el as HTMLElement | undefined)?.focus()
-})
+const modal = computed(() => step.value !== undefined && !step.value.target)
+const app = () => document.getElementById('app')
+watch(modal, (now) => app()?.toggleAttribute('inert', now), { immediate: true })
+// The card is hidden until it was measured, and a hidden button takes no focus: it is given
+// once the card shows, and again for the goodbye.
+const shownModal = computed(() => (modal.value && cardSize.value.width > 0 ? step.value?.id : undefined))
+watch(shownModal, (shown) => shown && (primary.value?.$el as HTMLElement | undefined)?.focus(), { flush: 'post' })
+onBeforeUnmount(() => app()?.removeAttribute('inert'))
+
+function keepFocus(event: KeyboardEvent) {
+  if (!modal.value || !card.value) return
+  const controls = [...card.value.querySelectorAll<HTMLElement>('button:not([disabled])')]
+  const [first, last] = [controls[0], controls.at(-1)]
+  if (!first || !last) return
+  const at = controls.indexOf(document.activeElement as HTMLElement)
+  if (event.shiftKey ? at <= 0 : at === controls.length - 1 || at === -1) {
+    event.preventDefault()
+    ;(event.shiftKey ? last : first).focus()
+  }
+}
 </script>
 
 <template>
@@ -168,9 +187,11 @@ watch(step, async (now) => {
         ref="card"
         role="dialog"
         aria-label="Tour"
+        :aria-modal="modal ? 'true' : undefined"
         class="tour-card bg-popover text-popover-foreground fixed z-40 flex w-88 max-w-[calc(100vw-1.5rem)] flex-col gap-2.5 rounded-2xl border p-4 text-sm shadow-xl"
         :style="place"
         @keydown.esc.stop="end"
+        @keydown.tab="keepFocus"
       >
         <img v-if="index === 0" src="/logo.svg" alt="" class="size-9 rounded-lg" />
         <div class="flex items-start justify-between gap-3">

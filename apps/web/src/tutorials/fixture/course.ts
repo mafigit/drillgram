@@ -19,7 +19,8 @@ export const fixtureTutorial: Tutorial = {
   id: 'fixture',
   name: 'Try the tutorials',
   about: 'A few short steps about Bike Share, to see how a tutorial works.',
-  start: [rider],
+  // Drawn in C4 from the start, as the C4 course is: C4's hints speak only of views drawn in C4 (J128).
+  start: [{ type: 'viewNotationSet', view: ROOT_VIEW_ID, notation: 'c4' }, rider],
   checkpoints,
   modules: [
     {

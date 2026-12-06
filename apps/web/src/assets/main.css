@@ -31,6 +31,7 @@
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
     --color-muted: var(--muted);
+    --color-external: var(--external);
     --color-secondary-foreground: var(--secondary-foreground);
     --color-secondary: var(--secondary);
     --color-primary-foreground: var(--primary-foreground);
@@ -86,6 +87,8 @@
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
     --muted: oklch(0.97 0 0);
+    /* The ground of an external card (DESIGN.md: grey for what is not ours). */
+    --external: var(--muted);
     --muted-foreground: oklch(0.53 0 0);
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
@@ -140,6 +143,8 @@
     --secondary-foreground: oklch(0.985 0 0);
     --muted: oklch(0.269 0 0);
     --muted-foreground: oklch(0.708 0 0);
+    /* Lighter than the muted ground: on near-black that was hardly apart from a card (J54). */
+    --external: oklch(0.32 0 0);
     --accent: oklch(0.269 0 0);
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
@@ -232,6 +237,7 @@
     --secondary: #0f4a58;
     --secondary-foreground: #eee8d5;
     --muted: #0f4a58;
+    --external: var(--muted);
     --muted-foreground: #adb8b8;
     --accent: #0f4a58;
     --accent-foreground: #eee8d5;
@@ -333,6 +339,7 @@
     --secondary: #45475a;
     --secondary-foreground: #cdd6f4;
     --muted: #45475a;
+    --external: var(--muted);
     --muted-foreground: #bac2de;
     --accent: #45475a;
     --accent-foreground: #cdd6f4;
@@ -477,15 +484,18 @@
     container-type: inline-size;
   }
 
-  /* Its longest word (`--word` letters, ObjectNode.vue) fits the line: smaller where it must, so
-     that a line ends between words only, never in one ("Mon" / "ey" on a narrow class card, #62).
-     A name written as one word ("PerMinuteTariff") ends a line where one of its words begins. */
+  /* Its widest word (`--word`, in em, ObjectNode.vue) fits the line: smaller where it must, down
+     to 12 px of the screen; wider still, it breaks where ObjectNode.vue lets it (never leaving
+     fewer than 3 letters on a line), and anywhere only where that is not enough. A name written
+     as one word ("PerMinuteTariff") ends a line where one of its words begins (#62). */
   .card-name {
     display: -webkit-box;
-    font-size: min(var(--far-name, 22px), calc(100cqi / (var(--word, 1) * 0.64)));
+    font-size: max(
+      min(var(--far-name, 22px), calc(12px / var(--zoom, 1))),
+      min(var(--far-name, 22px), calc(100cqi / var(--word, 1)))
+    );
     -webkit-line-clamp: 3;
-    overflow-wrap: normal;
-    hyphens: manual;
+    overflow-wrap: anywhere;
   }
 
   /* A piece of code: its badge and its language's logo would take the name's room on a card a few
@@ -566,6 +576,41 @@
       box-shadow: 0 0 0 calc(1.5px / var(--zoom, 1)) var(--card);
     }
   }
+
+  /* A box with parts says so on a badge (J123): its magnifier, 24 px of the screen down to zoom
+     0.3, then a third of the card (80 px of the diagram), so that it never hides the name. On its
+     bottom edge near the left corner (the top left holds the chip, the top edge the card's tools,
+     the corner a selected card's handle). Out here it is where the card opens. */
+  .card-open.has-parts {
+    top: auto;
+    bottom: 0;
+    left: min(calc(14px / var(--zoom, 1)), 46px);
+    width: min(calc(24px / var(--zoom, 1)), 80px);
+    height: min(calc(24px / var(--zoom, 1)), 80px);
+    transform: translateY(50%);
+    z-index: 11;
+    border-radius: 9999px;
+    background: color-mix(in oklch, var(--line-green) 14%, var(--card));
+    box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--line-green);
+
+    svg {
+      display: block;
+      width: 58%;
+      height: 58%;
+    }
+
+    &::after {
+      inset: 0;
+    }
+
+    .card-open-parts {
+      right: 14%;
+      bottom: 14%;
+      width: 22%;
+      height: 22%;
+      box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--card);
+    }
+  }
 }
 
 /* Zoomed far out (below 0.7, CanvasControls.vue `is-far-labels`) a line's label would be a few
@@ -584,6 +629,21 @@
   .is-farther .vue-flow__edge:not(.selected) .edge-label:not(.is-near, .is-legible) {
     display: none;
   }
+}
+
+/* Shown far out for a moment, a label can be read: its 12 px grow to 11 px of the screen at the
+   least, as a far card's name does (`--far-name`). On the lines of a selected card
+   (ConnectionEdge.vue `is-lit`), a line pointed at or tapped. Not a label that always shows (a
+   flow's, a line's to an opened box's frame): Arrange leaves room for it at its size, and grown it
+   lay on the frame and on the steps (J13, J42). */
+.is-far-labels {
+  --far-label: max(1, calc(11 / 12 / var(--zoom, 1)));
+}
+
+.is-far-labels :is(.edge-label.is-lit, .vue-flow__edge:hover .edge-label, .vue-flow__edge.selected .edge-label) {
+  transform-box: fill-box;
+  transform-origin: center;
+  scale: var(--far-label);
 }
 
 /* The card with the keyboard's focus says so: 2 px of the page's ink on the screen however the
@@ -634,6 +694,27 @@
 @media (prefers-reduced-motion: no-preference) {
   .connection-flow {
     animation: connection-flow 700ms linear infinite;
+  }
+}
+
+/* What an agent just changed (J7): a ring in ink around the card, a line drawn in ink, fading
+   out. Without motion the ring stays its moment and goes at once. */
+.agent-ring {
+  box-shadow: 0 0 0 2px var(--foreground);
+}
+.vue-flow__edge.agent-touched .vue-flow__edge-path {
+  stroke: var(--foreground);
+}
+
+@keyframes agent-ring {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-ring {
+    animation: agent-ring 1600ms ease-in forwards;
   }
 }
 
@@ -882,15 +963,30 @@
   border-radius: 10px;
 }
 
-/* The buttons of a card (edit, icons): only with the card selected or under the pointer. They
-   keep clear of "Open" and the marker of hints at the top left (3.5rem); what more there is to do
-   with a card is in its menu "More actions" (ObjectNode.vue), so they fit one row. On a card made
-   too narrow for them they wrap into a second row from the right. */
+/* The buttons of a card (edit, icons): only with the card selected or under the pointer, in one
+   row on a chip of paper over its top edge (ObjectNode.vue), off the lines of its shape, from
+   right of its middle on: clear of a person's figure, a note's pin and the badge of decisions on
+   that edge. Where a panel floats over that place (the title), under the card (`is-below`). They
+   stay a moment after the pointer leaves the card, so that it reaches them across the gap. What
+   more there is to do with a card is in its menu "More actions". Each is 24 px of the screen at
+   the least (WCAG 2.5.8), however far the diagram is zoomed out. */
 .card-tools {
-  display: none;
-  max-width: calc(100% - 3.5rem);
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  display: flex;
+  left: calc(50% + 16px);
+  bottom: calc(100% + 6px);
+  flex-wrap: nowrap;
+  visibility: hidden;
+  transition: visibility 0s linear 300ms;
+
+  &.is-below {
+    top: calc(100% + 6px);
+    bottom: auto;
+  }
+
+  > button {
+    width: max(24px, calc(24px / var(--zoom, 1)));
+    height: max(24px, calc(24px / var(--zoom, 1)));
+  }
 }
 
 /* An open "More actions" keeps them: its menu stands outside the card, and without its button
@@ -899,7 +995,14 @@
 .object-card:hover .card-tools,
 .card-tools:focus-within,
 .card-tools:has([data-state='open']) {
-  display: flex;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+/* The chip reaches over the card above: the card under the pointer stands over its neighbours. */
+.vue-flow__node:has(.object-card:hover),
+.vue-flow__node:has(.card-tools:focus-within) {
+  z-index: 1000 !important;
 }
 
 /* A pseudostate's card (J105) is its sign, too small to hold its tools: they stand beside it,
@@ -907,6 +1010,7 @@
 .object-card.is-sign .card-tools {
   top: -2px;
   right: auto;
+  bottom: auto;
   left: calc(100% + 12px);
   max-width: none;
   flex-wrap: nowrap;
@@ -1187,6 +1291,40 @@
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 30%, transparent);
 }
 
+/* The name of a field of a form, over it (DESIGN.md's label): it stays while the field is typed in (J127). */
+.field-label {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.33;
+}
+
+/* The buttons wait for the cursor: a description is mostly one line (J127). */
+.markdown-field:not(:focus-within) markdown-toolbar {
+  display: none;
+}
+
+/* A choice of "Notation" (DiagramEditor.vue), a row of a menu; the one picked is ticked by its weight. */
+.notation-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.75rem;
+  border-radius: var(--radius-sm);
+  padding: 0 0.5rem;
+  text-align: left;
+}
+
+.notation-choice:is(:hover, :focus-visible) {
+  background: var(--accent);
+  outline: none;
+}
+
+.notation-choice[aria-checked='true'] {
+  background: var(--accent);
+  font-weight: 500;
+}
+
 /* A select of a form (components/AddObjectForm.vue), as high as the fields beside it. */
 .form-select {
   height: 2.25rem;
@@ -1219,7 +1357,7 @@
 }
 
 .object-card.is-external .card-shape-outline {
-  fill: var(--muted);
+  fill: var(--external);
 }
 
 /* A shape whose outline is not a line around a ground (canvas/shapes.ts): the ground alone, or

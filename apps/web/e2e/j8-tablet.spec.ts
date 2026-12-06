@@ -27,7 +27,7 @@ test.fixme('J8 First System Context diagram with touch gestures', async ({ page,
 
 test('J8 A tap selects a card and offers what can be done with it; a double tap writes on it', async ({ page, editor, consoleErrors }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).tap()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
   await expect(editor.element('Web Shop')).toBeVisible()
   // The tap is the card's, not that of the buttons it shows once selected: the box stays shut, its form too.
   await editor.element('Web Shop').tap()
@@ -48,7 +48,7 @@ test('J8 A tap selects a card and offers what can be done with it; a double tap 
 
 test('J8 Zoomed far out, the bar over a card holds its More actions: Move into… and Change kind… are a finger away', async ({ page, editor, consoleErrors }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).tap()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
   await expect(editor.element('Web Shop')).toBeVisible()
   await editor.element('Web Shop').tap()
   const bar = page.getByRole('toolbar', { name: 'Selected card' })
@@ -80,7 +80,7 @@ test('J8 Zoomed far out, the bar over a card holds its More actions: Move into�
 
 test('J8 While a new line\'s form is open, the bar over the card it starts from waits: it covered the form', async ({ page, editor, consoleErrors }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).tap()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
   await editor.element('Web Shop').tap()
   const bar = page.getByRole('toolbar', { name: 'Selected card' })
   await bar.getByRole('button', { name: 'Connect to…' }).tap()
@@ -94,4 +94,21 @@ test('J8 While a new line\'s form is open, the bar over the card it starts from 
   await label.press('Enter')
   await expect(editor.relationship('Reports sales to')).toHaveCount(1)
   expect(consoleErrors).toEqual([])
+})
+
+test.describe('J8 The key on a tablet', () => {
+  test.use({ keyOpened: false })
+
+  test('J8 The key starts folded on a tablet in portrait, and stays as it was left', async ({ page, editor }) => {
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
+    await expect(editor.element('Web Shop')).toBeVisible()
+    const fold = page.getByRole('button', { name: 'Key', exact: true })
+    await expect(fold).toHaveAttribute('aria-expanded', 'false')
+    await expect(editor.key).toHaveCount(0)
+    await fold.tap()
+    await expect(editor.key).toBeVisible()
+    await page.reload()
+    await expect(editor.key).toBeVisible()
+  })
 })

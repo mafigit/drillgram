@@ -72,12 +72,14 @@ const consequences = ref('')
 /** What a new decision is about: the selected cards, or the box of the badge. */
 const newAbout = ref<string[]>([])
 
-function startNew() {
+/** The form of a new decision; `given`: about these boxes (a card's "Record decision"). */
+function startNew(given?: readonly string[]) {
   ;[title.value, date.value, context.value, said.value, consequences.value] = ['', props.today(), '', '', '']
-  const boxes = props.selected.filter((id) => props.workspace.model.objects.some((o) => o.id === id))
+  const boxes = (given ?? props.selected).filter((id) => props.workspace.model.objects.some((o) => o.id === id))
   newAbout.value = boxes.length > 0 ? [...boxes] : about.value === undefined ? [] : [about.value]
   editing.value = 'new'
 }
+defineExpose({ startNew })
 function startEdit(d: Decision) {
   ;[title.value, date.value, context.value, said.value, consequences.value] = [d.title, d.date, d.context ?? '', d.decision ?? '', d.consequences ?? '']
   editing.value = 'open'
@@ -324,7 +326,7 @@ const entry = 'hover:bg-accent flex w-full items-start gap-2 rounded-lg px-1.5 p
           <FileDownIcon aria-hidden="true" />
           Export as Markdown
         </Button>
-        <Button v-if="!locked" variant="outline" size="sm" @click="startNew">
+        <Button v-if="!locked" variant="outline" size="sm" @click="startNew()">
           <PlusIcon aria-hidden="true" />
           New decision
         </Button>

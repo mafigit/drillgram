@@ -28,7 +28,7 @@ export const SHOW_ME: Readonly<Record<string, ShowMeAnchor>> = {
   notation: { label: 'Notation', target: ['button[aria-label^="Notation"]'] },
   'new-flow': { label: 'New flow', target: ['button[aria-label="New flow"]'] },
   'add-existing': { label: 'Add existing object', target: ['button[aria-label="Add existing object"]'] },
-  theme: { label: 'The theme menu', target: ['button[aria-label="Theme"]'] },
+  theme: { label: 'The menu "More"', target: ['button[aria-label="More"]'] },
   // Of the selected card: its magnifier, and zoomed out the bar over it. Shown only with a card that opens selected (J118).
   open: { label: 'Open', target: ['.vue-flow__node.selected button[aria-label^="Open "]', '[role="toolbar"][aria-label="Selected card"] button[aria-label="Open"]'] },
 }

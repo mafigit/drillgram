@@ -50,7 +50,7 @@ test('J31 The timeline shows every change and leads back and forth', async ({ pa
     /Added software system "Online Shop"/,
     /Added software system "Warehouse"/,
   ])
-  await expect(page.getByRole('button', { name: 'Redo' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeDisabled()
   await expect(editor.history.getByText(/A change now drops/)).toHaveCount(0)
 })
 

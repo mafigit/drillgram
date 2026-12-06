@@ -88,7 +88,7 @@ test('J93 A view drawn in C4 is titled with its type and its scope; any other wi
 
 test('J93 A view whose deployment nodes are frames around its cards is titled a Deployment View', async ({ editor, page }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(page.getByTestId('view-type')).toHaveText(/^System Landscape View/)
   await editor.views.filter({ hasText: 'Deployment' }).click()
   await expect(page.getByTestId('view-type')).toHaveText(/^Deployment View/)

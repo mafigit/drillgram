@@ -44,8 +44,8 @@ export interface RuleSet {
   id: string
   /** As the editor says it: "C4". */
   name: string
-  /** Whether a box is one of the library's shapes. The set is on while the workspace has one. */
-  owns: (object: ModelObject) => boolean
+  /** Whether a box is one of the library's shapes, where its rules apply. The set is on while the workspace has one. */
+  owns: (object: ModelObject, ws: Workspace) => boolean
   /** Whether the workspace uses the set, when that is more than having a box it owns (OCL: a constraint). */
   inUse?: (ws: Workspace) => boolean
   rules: readonly HintRule[]
@@ -68,7 +68,7 @@ registerRuleSet(UML_RULES)
 registerRuleSet(OCL_RULES)
 export { C4_RULES, UML_RULES, OCL_RULES }
 
-const uses = (ws: Workspace, set: RuleSet) => (set.inUse ? set.inUse(ws) : ws.model.objects.some((object) => set.owns(object)))
+const uses = (ws: Workspace, set: RuleSet) => (set.inUse ? set.inUse(ws) : ws.model.objects.some((object) => set.owns(object, ws)))
 
 /** The rule sets the workspace uses, and whether each is on there. */
 export function ruleSetsOf(ws: Workspace, sets: readonly RuleSet[] = ruleSets()): { id: string; name: string; on: boolean }[] {
@@ -101,7 +101,7 @@ export function checkWorkspace(ws: Workspace, sets: readonly RuleSet[] = ruleSet
     if (off.has(set.id) || !uses(ws, set)) return []
     const owned = (id: string) => {
       const object = objects.get(id)
-      return object !== undefined && set.owns(object)
+      return object !== undefined && set.owns(object, ws)
     }
     const own = ({ kind, id }: HintElement) => {
       if (kind === 'object') return owned(id)

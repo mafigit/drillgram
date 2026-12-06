@@ -1,5 +1,15 @@
+<script lang="ts">
+import { ref } from 'vue'
+
+/** The widths of the words of names, in em, for every card (emWidth). */
+const widths = new Map<string, number>()
+let measure: OffscreenCanvasRenderingContext2D | null | undefined
+const fontsLoaded = ref(typeof document === 'undefined' || document.fonts?.status !== 'loading')
+if (!fontsLoaded.value) void document.fonts.ready.then(() => (fontsLoaded.value = true))
+</script>
+
 <script setup lang="ts">
-import { computed, inject, ref, useTemplateRef, watch } from 'vue'
+import { computed, inject, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
@@ -13,6 +23,7 @@ import { iconUrl, useTechIcons } from '../../composables/useTechIcons'
 import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
+import { floatingPanels } from './formPlace'
 import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
 import { ARTIFACT_SIGN } from './structureShapes'
@@ -20,7 +31,7 @@ import { RAKE, activitySign } from './activityNodes'
 import { frameTag } from './interactionNodes'
 import { COMPONENT_ICON, interfaceSigns } from './componentNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
-import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, INSIDE_SHOWN, hintsLabel } from './types'
+import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, INSIDE_SHOWN, hintsLabel } from './types'
 import CardMenu from './CardMenu.vue'
 import { cardMenu } from './cardMenu'
 import type { ObjectNode } from './types'
@@ -30,6 +41,8 @@ const props = defineProps<NodeProps<ObjectNode>>()
 const actions = inject(CANVAS_ACTIONS)
 const locked = computed(() => actions?.locked.value === true)
 const faded = inject(CANVAS_FADED)
+/** An agent just changed it (J7). */
+const agentTouched = inject(CANVAS_AGENT_TOUCHED, undefined)
 /** What the hints about this card say (J87): a marker beside "Open", pressed it opens them. */
 const hintsOf = inject(CANVAS_HINTS, undefined)
 const hints = computed(() => hintsOf?.value.get(props.id) ?? [])
@@ -163,6 +176,19 @@ const tagged = computed(() => {
 // sockets (componentNodes.ts).
 const isComponent = computed(() => uml.value?.metaclass === 'Component')
 const isPortCard = computed(() => isPort(props.data))
+/** How wide a word of the name is, in em of its font (600 of the body's): measured where the browser can. */
+function emWidth(word: string): number {
+  // Measured again once the app's font is there: before, the browser's own stood in.
+  if (!fontsLoaded.value) widths.clear()
+  const known = widths.get(word)
+  if (known !== undefined) return known
+  measure ??= typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(1, 1).getContext('2d')
+  if (!measure) return word.length * 0.64
+  measure.font = `600 100px ${getComputedStyle(document.body).fontFamily}`
+  const width = measure.measureText(word).width / 100
+  widths.set(word, width)
+  return width
+}
 const shownName = computed(() => {
   if (instance.value) return instanceTitle(props.data)
   return props.data.uml?.metaclass === 'Property' || isPortCard.value ? typedName(props.data.name, props.data.uml) : props.data.name
@@ -188,15 +214,45 @@ const text = computed(() => {
   return said ? renderMarkdown(said) : ''
 })
 
-/** The letters of the name's longest word: zoomed far out the name is made to fit it (main.css). */
-/**
- * The name in the pieces a line may end after: where a word of a name written as one begins
- * ("PerMinute|Tariff", "SMS|Gateway") and after a hyphen, a dot, a slash or an underscore, besides
- * its spaces. A line never ends inside a piece ("Mon ey", #62): the name shrinks first (main.css).
- */
-const nameParts = computed(() => shownName.value.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[-_./])(?=\S)/))
-/** Its longest piece, in letters: far out the name is as large as that fits on a line. */
-const longestWord = computed(() => Math.max(1, ...nameParts.value.flatMap((part) => part.split(/\s+/)).map((word) => word.length)))
+// Zoomed far out (below 0.9) the name is made to fit its widest word, down to 12 px of the
+// screen (main.css `--word`, in em of the name's font). A word here is a piece a line may end
+// after: besides the spaces, where a word of a name written as one begins ("PerMinute|Tariff",
+// "SMS|Gateway") and after a hyphen, a dot, a slash or an underscore (#62). A piece wider than the
+// line even then is broken, but never so that a line keeps fewer than 3 letters ("Managemen/t"):
+// it may break only 3 letters or more from either end (`<wbr>`, which adds nothing to the text).
+const FAR = 0.9
+const PIECE = /(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[-_./])(?=\S)/
+const words = computed(() => shownName.value.split(/\s+/).filter(Boolean).flatMap((word) => word.split(PIECE)))
+const widestWord = computed(() => Math.max(1, ...words.value.map(emWidth)) * 1.04)
+/** The name in the pieces between which it may break, as one string (`NAME_BREAK` between them): a new one only when they change, not at every step of a zoom. */
+const NAME_BREAK = '\u0000'
+const nameBreaks = computed(() => {
+  const zoom = transform.value[2]
+  const name = shownName.value
+  // The least the name is (main.css): 12 px of the screen, at most 34 px of the diagram. Its line:
+  // the card's, less its padding there, its border and the room of its icons.
+  const least = Math.min(34, 12 / zoom)
+  const sides = shapeRoom.value ? parseFloat(shapeRoom.value.paddingLeft) + parseFloat(shapeRoom.value.paddingRight) : 8
+  const width = (typeof props.width === 'number' ? props.width : CARD.width) - sides - 2 - 2 * parseFloat(iconsRoom.value)
+  const parts: string[] = []
+  let rest = ''
+  for (const word of name.split(/(\s+)/)) {
+    for (const [i, piece] of word.split(PIECE).entries()) {
+      if (i > 0) {
+        parts.push(rest)
+        rest = ''
+      }
+      if (zoom >= FAR || piece.length < 6 || emWidth(piece) * 1.01 * least <= width) {
+        rest += piece
+        continue
+      }
+      parts.push(rest + piece.slice(0, 3))
+      for (let at = 3; at < piece.length - 3; at++) parts.push(piece[at]!)
+      rest = piece.slice(-3)
+    }
+  }
+  return [...parts, rest].join(NAME_BREAK)
+})
 /** A name cut short (far out, three lines at most) says itself whole where it is pointed at. */
 function sayWholeName(event: PointerEvent) {
   const name = event.currentTarget as HTMLElement
@@ -227,6 +283,27 @@ function tagsCorner() {
   const corner = more.value?.$el.getBoundingClientRect()
   return corner ? { x: corner.right, y: corner.bottom } : { x: 0, y: 0 }
 }
+/**
+ * The card's tools float over its top edge (main.css `.card-tools`), or under it where a panel
+ * floats over that place (the title of a card at the top of the canvas): asked as the pointer
+ * comes onto the card and as it is selected.
+ */
+const card = useTemplateRef<HTMLElement>('card')
+const toolsBelow = ref(false)
+const TOOLS_ROOM = 40
+function placeTools() {
+  const at = card.value?.getBoundingClientRect()
+  const canvas = card.value?.closest('.vue-flow')
+  if (!at || !canvas) return
+  const room = canvas.getBoundingClientRect()
+  const above = { x: at.left - room.left, y: at.top - room.top - TOOLS_ROOM, width: at.width, height: TOOLS_ROOM }
+  toolsBelow.value = above.y < 0 || floatingPanels(canvas, room).some((p) => above.x < p.x + p.width && p.x < above.x + above.width && above.y < p.y + p.height && p.y < above.y + above.height)
+}
+watch(
+  () => props.selected,
+  (now) => now && placeTools(),
+)
+
 /** What "More actions" offers this card (cardMenu.ts), read only while the menu is open. */
 const moreActions = () =>
   actions ? cardMenu({ id: props.id, data: props.data, umlHere: actions.umlView.value === true || props.data.uml !== undefined, tagsAt: tagsCorner }, actions) : []
@@ -256,11 +333,13 @@ const textFieldStyle = computed(() => ({
 }))
 
 function onDoubleClick(event: MouseEvent) {
-  if (locked.value) return
   if (newName.value !== undefined || newText.value !== undefined) return
   const target = event.target as Element
   // Not on a button of the card, and not on a link in its text: those have their own click.
   if (target.closest('button, a, input, textarea, .vue-flow__handle')) return
+  // A box with parts opens (J123); its name and text are written in its form ("Edit").
+  if (props.data.opens && props.data.parts > 0 && !isVertexSign.value) return actions?.open(props.id)
+  if (locked.value) return
   // Gathered from another workspace (J99): its name and text are written there; the form says so.
   if (props.data.linkedFrom !== undefined) edit(event)
   else if (target.closest('[data-card-name]')) newName.value = props.data.name
@@ -334,11 +413,12 @@ function commitText() {
 
 <template>
   <div
+    ref="card"
     class="object-card group bg-card text-card-foreground relative flex size-full flex-col items-center rounded-xl border px-3 pt-4 pb-2 text-center shadow-xs transition-shadow duration-100 select-none hover:shadow-md"
     :class="{
       'ring-ring/60 ring-2': selected,
       'is-faded': faded?.has(id),
-      'bg-muted': data.external,
+      'bg-external': data.external,
       'is-external': data.external,
       'is-code': isCode,
       'is-table': isTable,
@@ -365,6 +445,7 @@ function commitText() {
       ...(data.fill && { '--note': FILL_COLOUR_HEX[data.fill], '--fill': FILL_COLOUR_HEX[data.fill] }),
     }"
     @dblclick="onDoubleClick"
+    @pointerenter="placeTools"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
     @click="onClick"
@@ -445,7 +526,7 @@ function commitText() {
       v-if="data.kind === 'person'"
       data-testid="card-figure"
       class="bg-card absolute -top-4 left-1/2 grid size-7 -translate-x-1/2 place-items-center rounded-lg border shadow-xs"
-      :class="{ 'bg-muted': data.external }"
+      :class="{ 'bg-external': data.external }"
     >
       <UserIcon class="size-4" aria-hidden="true" />
     </span>
@@ -491,7 +572,7 @@ function commitText() {
           @keydown.esc="newName = undefined"
           @blur="commitName"
         />
-        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign || isPortCard }" :style="{ '--word': longestWord }" @pointerenter="sayWholeName"><template v-for="(part, at) in nameParts" :key="at"><wbr v-if="at > 0" />{{ part }}</template></strong>
+        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign || isPortCard }" :style="{ '--word': widestWord }" @pointerenter="sayWholeName"><template v-for="(part, at) in nameBreaks.split(NAME_BREAK)" :key="at"><wbr v-if="at > 0" />{{ part }}</template></strong>
       </div>
       <!-- Gathered from other workspaces (J99), with their names: the key explains it. -->
       <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>
@@ -603,7 +684,7 @@ function commitText() {
       size="icon-xs"
       tabindex="-1"
       class="card-open nodrag nopan absolute top-1 left-1"
-      :class="data.parts > 0 ? 'text-(--line-green) hover:text-(--line-green)' : 'text-muted-foreground'"
+      :class="data.parts > 0 ? 'has-parts text-(--line-green) hover:text-(--line-green)' : 'text-muted-foreground'"
       :aria-label="openLabel"
       :title="openLabel"
       @click="actions?.open(id)"
@@ -645,8 +726,11 @@ function commitText() {
       <LightbulbIcon class="size-2.5" aria-hidden="true" />
     </button>
 
-    <!-- Shown with the card selected or under the pointer (main.css). Locked, only what reads. -->
-    <div class="card-tools nodrag nopan absolute top-1 right-1 gap-0.5">
+    <!-- An agent just changed it (J7): an ink ring that fades (main.css). -->
+    <span v-if="agentTouched?.has(id)" data-testid="agent-touched" class="agent-ring pointer-events-none absolute -inset-1 rounded-[inherit]" aria-hidden="true" />
+    <!-- Shown with the card selected or under the pointer (main.css), on a chip of paper over the
+         card's top edge (J123). Locked, only what reads. -->
+    <div class="card-tools nodrag nopan bg-popover/90 absolute z-20 gap-0.5 rounded-lg border p-0.5 shadow-lg backdrop-blur" :class="{ 'is-below': toolsBelow }">
       <template v-if="!locked">
       <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Edit" title="Edit" @click.stop="edit">
         <PencilIcon aria-hidden="true" />
@@ -781,6 +865,14 @@ function commitText() {
 .connect-handle.is-passive,
 .connect-handle.is-passive::after {
   pointer-events: none !important;
+}
+
+/* The marker of hints is small, its press is not: 24 px round its middle (WCAG 2.5.8). */
+.hint-mark::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
 }
 
 /* Something is inside: a dot at the magnifier's foot, besides its green. */

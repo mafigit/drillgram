@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, inject, ref, shallowRef, watch } from 'vue'
+import { computed, inject, ref, shallowRef, useId, watch } from 'vue'
 import { BOX_SHAPES, PSEUDOSTATE_KINDS, canHaveShape, elementHas, extendsMetaclass, isClassifier, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
 import type { BoxShape, ElementKind, UmlStereotype } from '@drillgram/model'
+import { ChevronDownIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
@@ -165,6 +166,13 @@ function setTagValue(stereotype: string, tag: string, value: string) {
 
 const title = computed(() => `${props.edit ? 'Edit' : 'New'} ${isNote.value ? 'sticky note' : KIND_LABEL[props.kind].toLowerCase()}`)
 
+// How it looks waits under "Style", as on a line's form (J127): a Tab from the title goes on to
+// what it does, never into a list that takes the next letters. Open where a look was picked.
+const shapeShown = computed(() => hasShape.value && !isNote.value && !uml.value.metaclass)
+const umlRowShown = computed(() => !isNote.value && umlShown.value)
+const styleOpen = ref(details.value.shape !== '' || uml.value.metaclass !== '')
+const id = useId()
+
 // An OCL constraint (UML 10/15) is a note whose text is its OCL: typed here, and where it does not
 // parse said under the field as it is typed (design.md: what is wrong with a field stands at it).
 // It is kept as typed all the same: a constraint that does not parse is a hint, not a refusal.
@@ -208,20 +216,21 @@ function add() {
       {{ title }}
     </p>
     <!-- "Title", not "Name": iOS Safari offers a contact for any field called "Name", whatever its
-         autocomplete says, and the name of a box is no person's. -->
-    <Input
-      v-if="!isNote"
-      ref="titleField"
-      v-model="name"
-      v-focus.select
-      aria-label="Title"
-      placeholder="Title"
-      autocomplete="off"
-      class="h-9"
-      :readonly="linked !== undefined"
-      :aria-invalid="nameMissing ? 'true' : undefined"
-      :aria-describedby="nameMissing ? 'title-missing' : undefined"
-    />
+         autocomplete says, and the name of a box is no person's. Each field says its name over it (J127). -->
+    <div v-if="!isNote" class="flex flex-col gap-1">
+      <label :for="`${id}-title`" class="field-label">Title</label>
+      <Input
+        :id="`${id}-title`"
+        ref="titleField"
+        v-model="name"
+        v-focus.select
+        autocomplete="off"
+        class="h-9"
+        :readonly="linked !== undefined"
+        :aria-invalid="nameMissing ? 'true' : undefined"
+        :aria-describedby="nameMissing ? 'title-missing' : undefined"
+      />
+    </div>
     <p v-if="nameMissing" id="title-missing" class="text-destructive text-xs">Give it a name.</p>
     <template v-if="isConstraint">
       <!-- Enter makes a new line in OCL too; Ctrl or Cmd with Enter saves. -->
@@ -243,63 +252,6 @@ function add() {
       <p v-if="oclProblem" id="constraint-problem" data-testid="constraint-problem" class="text-destructive text-xs">{{ oclProblem }}</p>
     </template>
     <p v-if="linked" class="text-muted-foreground text-xs">From {{ linked }}: change its name and description there. "Update from sources" on the Overview brings them here.</p>
-    <div v-if="isCode" class="flex gap-2">
-      <select v-model="code.language" aria-label="Language" class="form-select w-28 shrink-0">
-        <option v-for="language in CODE_LANGUAGES" :key="language.name">{{ language.name }}</option>
-        <option>{{ OTHER_LANGUAGE }}</option>
-      </select>
-      <select v-if="constructs.length > 0" v-model="code.construct" aria-label="What it is" class="form-select min-w-0 flex-1">
-        <option v-for="construct in constructs" :key="construct">{{ construct }}</option>
-      </select>
-      <Input v-else v-model="code.construct" aria-label="What it is" placeholder="What it is, e.g. Zig struct" class="h-9 min-w-0 flex-1" />
-    </div>
-    <select v-if="hasShape && !isNote && !uml.metaclass" v-model="details.shape" aria-label="Shape" class="form-select">
-      <option value="">Rectangle</option>
-      <optgroup label="Basic">
-        <option v-for="shape in BASIC_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
-      </optgroup>
-      <optgroup label="Flowchart">
-        <option v-for="shape in BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape) && !NETWORK_SHAPES.includes(shape))" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
-      </optgroup>
-      <optgroup label="Network">
-        <option v-for="shape in NETWORK_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
-      </optgroup>
-    </select>
-    <ColumnsField v-if="isTable" v-model="details.columns" @save="add()" />
-    <div v-if="hasTechnology" class="flex gap-1.5">
-      <Input
-        v-model="details.technology"
-        aria-label="Technology"
-        placeholder="Technology, e.g. Vue 3 or PostgreSQL"
-        class="h-9 grow"
-      />
-      <!-- C4's instance count of a deployment node: "1..10" is drawn "x1..10" (J84). -->
-      <Input
-        v-if="kind === 'deploymentNode'"
-        v-model="details.instances"
-        aria-label="Instances"
-        title="How many instances it runs, e.g. 1..10"
-        placeholder="x1..10"
-        maxlength="20"
-        class="h-9 w-24"
-      />
-    </div>
-    <!-- What it is in UML: under the technology, as most boxes are no UML element; only where UML is in use (J117). -->
-    <div v-if="!isNote && umlShown" class="flex items-center gap-2">
-      <select v-model="uml.metaclass" aria-label="UML" title="What it is in UML" class="form-select min-w-0 flex-1">
-        <option value="">Not UML</option>
-        <optgroup v-for="group in UML_METACLASS_GROUPS" :key="group.library" :label="group.library">
-          <option v-for="one in group.metaclasses" :key="one.metaclass" :value="one.metaclass">{{ one.label }}</option>
-        </optgroup>
-      </select>
-      <select v-if="uml.metaclass === 'Pseudostate'" v-model="uml.kind" aria-label="Pseudostate kind" class="form-select min-w-0 flex-1">
-        <option v-for="kind in PSEUDOSTATE_KINDS" :key="kind" :value="kind">{{ PSEUDOSTATE_LABEL[kind] }}</option>
-      </select>
-      <label v-if="isClassifier(uml.metaclass)" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
-        <input v-model="uml.isAbstract" type="checkbox" class="accent-primary size-4" />
-        Abstract
-      </label>
-    </div>
     <!-- Any UML element can have stereotypes; only a classifier has compartments. -->
     <template v-if="uml.metaclass">
       <input
@@ -380,20 +332,95 @@ function add() {
     </template>
     <!-- Markdown; Enter makes a new line here, so Ctrl or Cmd with Enter saves. -->
     <p v-if="linked && details.description" data-testid="linked-description" class="text-muted-foreground max-h-32 overflow-y-auto rounded-md border px-2 py-1.5 text-sm whitespace-pre-wrap">{{ details.description }}</p>
-    <MarkdownField
-      v-else-if="!linked && !isConstraint"
-      v-model="details.description"
-      :label="isNote ? 'Note' : 'Description'"
-      :autofocus="isNote"
-      :placeholder="isNote ? 'What to remember. Markdown works; Ctrl or Cmd with Enter adds it.' : isCode ? 'Fields, then --- on a line of its own, then methods. Markdown works.' : 'What it does. Markdown works.'"
-      :class="isTable || uml.metaclass ? 'h-20 text-sm' : 'h-32 text-sm'"
-      @save="add()"
-      @cancel="emit('cancel')"
-    />
+    <div v-else-if="!linked && !isConstraint" class="flex flex-col gap-1">
+      <label :for="`${id}-description`" class="field-label">{{ isNote ? 'Note' : 'Description' }}</label>
+      <MarkdownField
+        :field-id="`${id}-description`"
+        v-model="details.description"
+        :label="isNote ? 'Note' : 'Description'"
+        :autofocus="isNote"
+        :placeholder="isNote ? 'What to remember. Markdown works; Ctrl or Cmd with Enter adds it.' : isCode ? 'Fields, then --- on a line of its own, then methods. Markdown works.' : 'What it does. Markdown works.'"
+        :class="isTable || uml.metaclass ? 'h-20 text-sm' : 'h-32 text-sm'"
+        @save="add()"
+        @cancel="emit('cancel')"
+      />
+    </div>
+    <ColumnsField v-if="isTable" v-model="details.columns" @save="add()" />
+    <div v-if="isCode" class="flex gap-2">
+      <div class="flex w-28 shrink-0 flex-col gap-1">
+        <label :for="`${id}-language`" class="field-label">Language</label>
+        <select :id="`${id}-language`" v-model="code.language" class="form-select">
+          <option v-for="language in CODE_LANGUAGES" :key="language.name">{{ language.name }}</option>
+          <option>{{ OTHER_LANGUAGE }}</option>
+        </select>
+      </div>
+      <div class="flex min-w-0 flex-1 flex-col gap-1">
+        <label :for="`${id}-construct`" class="field-label">What it is</label>
+        <select v-if="constructs.length > 0" :id="`${id}-construct`" v-model="code.construct" class="form-select">
+          <option v-for="construct in constructs" :key="construct">{{ construct }}</option>
+        </select>
+        <Input v-else :id="`${id}-construct`" v-model="code.construct" placeholder="e.g. Zig struct" class="h-9" />
+      </div>
+    </div>
+    <div v-if="hasTechnology" class="flex gap-1.5">
+      <div class="flex grow flex-col gap-1">
+        <label :for="`${id}-technology`" class="field-label">Technology</label>
+        <Input :id="`${id}-technology`" v-model="details.technology" placeholder="e.g. Vue 3 or PostgreSQL" class="h-9" />
+      </div>
+      <!-- C4's instance count of a deployment node: "1..10" is drawn "x1..10" (J84). -->
+      <div v-if="kind === 'deploymentNode'" class="flex w-24 flex-col gap-1">
+        <label :for="`${id}-instances`" class="field-label">Instances</label>
+        <Input :id="`${id}-instances`" v-model="details.instances" title="How many instances it runs, e.g. 1..10" placeholder="x1..10" maxlength="20" class="h-9" />
+      </div>
+    </div>
     <label v-if="canBeExternal" class="text-muted-foreground flex items-center gap-2 text-sm">
       <input v-model="details.external" type="checkbox" class="accent-primary size-4" :disabled="linked !== undefined" />
       External: not ours
     </label>
+    <template v-if="shapeShown || umlRowShown">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        class="text-muted-foreground self-start"
+        :aria-expanded="styleOpen"
+        :aria-controls="`${id}-style`"
+        @click="styleOpen = !styleOpen"
+      >
+        Style
+        <ChevronDownIcon data-icon="inline-end" class="transition-transform" :class="{ 'rotate-180': styleOpen }" aria-hidden="true" />
+      </Button>
+      <div v-if="styleOpen" :id="`${id}-style`" class="flex flex-col gap-2">
+        <select v-if="shapeShown" v-model="details.shape" aria-label="Shape" class="form-select">
+          <option value="">Rectangle</option>
+          <optgroup label="Basic">
+            <option v-for="shape in BASIC_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
+          </optgroup>
+          <optgroup label="Flowchart">
+            <option v-for="shape in BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape) && !NETWORK_SHAPES.includes(shape))" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
+          </optgroup>
+          <optgroup label="Network">
+            <option v-for="shape in NETWORK_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
+          </optgroup>
+        </select>
+        <!-- What it is in UML: most boxes are no UML element; only where UML is in use (J117). -->
+        <div v-if="umlRowShown" class="flex items-center gap-2">
+          <select v-model="uml.metaclass" aria-label="UML" title="What it is in UML" class="form-select min-w-0 flex-1">
+            <option value="">UML kind: none</option>
+            <optgroup v-for="group in UML_METACLASS_GROUPS" :key="group.library" :label="group.library">
+              <option v-for="one in group.metaclasses" :key="one.metaclass" :value="one.metaclass">{{ one.label }}</option>
+            </optgroup>
+          </select>
+          <select v-if="uml.metaclass === 'Pseudostate'" v-model="uml.kind" aria-label="Pseudostate kind" class="form-select min-w-0 flex-1">
+            <option v-for="kind in PSEUDOSTATE_KINDS" :key="kind" :value="kind">{{ PSEUDOSTATE_LABEL[kind] }}</option>
+          </select>
+          <label v-if="isClassifier(uml.metaclass)" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
+            <input v-model="uml.isAbstract" type="checkbox" class="accent-primary size-4" />
+            Abstract
+          </label>
+        </div>
+      </div>
+    </template>
     <div class="flex justify-end gap-1">
       <Button type="button" variant="ghost" @click="emit('cancel')">Cancel</Button>
       <Button type="submit">{{ edit ? 'Save' : 'Add' }}</Button>

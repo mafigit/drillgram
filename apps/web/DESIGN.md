@@ -176,7 +176,7 @@ diagram holds. Values above are the Light theme; every theme redefines the same 
   chrome. A card or a line with the keyboard's focus is ringed in Chart Ink instead, 2px of the
   screen at any zoom: half-strength grey had 1.5:1 on the canvas, WCAG 1.4.11 wants 3:1.
 - **Survey Red**: destructive actions, error cards, and the line of a relationship that is not
-  yet a part ("Not yet to a part").
+  yet a part ("Relationship of the box, not yet of a part").
 
 ### Tertiary: the kind key
 - **Kind Person** (sky blue), **Kind Software System** (indigo-violet), **Kind Container**
@@ -266,6 +266,9 @@ backdrop blur, a 1px Rule Line border.
 - **Guide** (`shadow-xl`): the tour card, the one thing above the floating tools.
 - **Working glow**: while Arrange thinks, a card gets a 2px ring and a soft drop in its kind
   colour (45% and 55% mixes). It is a working signal and goes when the work is done.
+- **Agent's touch**: a card an agent just changed (J7) gets a 2px ring in Chart Ink that fades
+  in 1.6s; a line it changed is drawn in ink as long. While an agent is connected a floating
+  chip over the canvas says "Agent connected" ("· working" during a tool call), no hue.
 
 ### Named Rules
 **The Flat Table Rule.** Shadows say "this floats over the map". A card never gets more than
@@ -301,7 +304,8 @@ Quiet and precise: small, grey, exact.
 - **Background:** Survey Paper, 1px Rule Line border.
 - **Content:** centred: the kind glyph above, the name (Title), the description (Card Text), the
   kind tag in mono at the foot.
-- **Tools:** edit and icon buttons appear only when the card is selected or under the pointer.
+- **Tools:** edit and icon buttons appear only when the card is selected or under the pointer,
+  on a chip of paper (90%, `shadow-lg`) over the card's top edge, 24px of the screen each.
 - **Badges:** decisions and perspectives sit on the card's edge as small round badges.
 
 ### Floating Panels

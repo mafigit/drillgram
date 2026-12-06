@@ -3,7 +3,7 @@ import { test, expect } from './fixtures.ts'
 // J21 Start from an example: docs/journeys.md#j21-start-from-an-example
 test('J21 The example fills the landscape and can be drilled into', async ({ page, editor, consoleErrors }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
 
   await expect(editor.title).toHaveText('Overview')
   for (const name of ['Customer', 'Web Shop', 'Order Management', 'Card Processor']) {
@@ -24,7 +24,7 @@ test('J21 The example fills the landscape and can be drilled into', async ({ pag
   expect(canvas.x + canvas.width - (right.x + right.width)).toBeGreaterThanOrEqual(16)
   await expect(editor.element('Card Processor')).toContainText('External')
   expect(await editor.relationships.count()).toBeGreaterThan(20)
-  await expect(page.getByRole('button', { name: 'Load an example' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Open the bookshop example' })).toHaveCount(0)
 
   await editor.drillDown('Web Shop')
   await expect(editor.element('Shop API')).toBeVisible()
@@ -54,5 +54,23 @@ test('J21 The example fills the landscape and can be drilled into', async ({ pag
   await editor.views.filter({ hasText: 'Structure' }).click()
   await expect(editor.cards).toHaveCount(22)
   await expect(editor.element('Load Balancer')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J21 An empty workspace offers one main action: the first box', async ({ page, editor, consoleErrors, hasTouch }) => {
+  await editor.open()
+  const empty = page.getByRole('group', { name: 'Start' })
+  // One main action, then the example, then the tour and the tutorials; the catalogue is in File, Import.
+  await expect(empty.getByRole('button')).toHaveText(['Add your first box', 'Open the bookshop example', 'Take the tour', 'Learn'])
+  await expect(page.getByRole('button', { name: 'Browse examples' })).toHaveCount(0)
+  // The main action looks it: filled with ink, the others not.
+  const fill = (name: string) => empty.getByRole('button', { name }).evaluate((button) => getComputedStyle(button).backgroundColor)
+  expect(await fill('Add your first box')).not.toBe(await fill('Open the bookshop example'))
+  // It opens "Add shape" with its search ready for typing; with a finger the search waits for a
+  // tap, as "Add shape" does (J41): a keyboard that came by itself would cover the shapes.
+  await empty.getByRole('button', { name: 'Add your first box' }).click()
+  const search = page.getByRole('searchbox', { name: 'Search shapes' })
+  await expect(search).toBeVisible()
+  if (!hasTouch) await expect(search).toBeFocused()
   expect(consoleErrors).toEqual([])
 })

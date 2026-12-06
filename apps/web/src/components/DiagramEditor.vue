@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, markRaw, nextTick, provide, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, markRaw, nextTick, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { until, useElementSize, useEventListener, useRafFn } from '@vueuse/core'
 import {
@@ -18,6 +18,7 @@ import {
   MessagesSquareIcon,
   LayoutDashboardIcon,
   PencilRulerIcon,
+  ChevronDownIcon,
   ListChecksIcon,
   LoaderCircleIcon,
   LockIcon,
@@ -31,10 +32,13 @@ import {
   XIcon,
   UngroupIcon,
   Undo2Icon,
+  ScrollTextIcon,
+  CheckIcon,
+  ShapesIcon,
 } from '@lucide/vue'
 import { Background, EdgeLabelRenderer, MarkerType, MiniMap, Panel, VueFlow } from '@xyflow/vue'
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import type { Connection, NodeDragEvent } from '@xyflow/vue'
+import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
+import type { Connection, NodeDragEvent, NodeMouseEvent } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import {
   CARD_GAP,
@@ -207,6 +211,7 @@ import type { ShownTagGroup } from './TagsPanel.vue'
 import TagForm from './TagForm.vue'
 import { hiddenByLens, knownTags, tagColour, useTagLens } from '../composables/useTagLens'
 import { useHints } from '../composables/useHints'
+import { elementKey, holdHints } from '../lib/holdHints'
 import IconPicker from './IconPicker.vue'
 import ObjectSearch from './ObjectSearch.vue'
 import ShapePicker from './ShapePicker.vue'
@@ -265,6 +270,9 @@ import { joins, routePath } from './canvas/routePath'
 import { toOutlines } from './canvas/outlineEnds'
 import { routeWithClearLabels } from './canvas/routeLabels'
 import { nearestPlace, placeBlock } from './canvas/blockPlace'
+import { peopleOnTop } from './canvas/peopleOnTop'
+import { LINES_STOP, enterLines, tabFromLine } from './canvas/lineFocus'
+import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import type { CardText } from './canvas/cardRoom'
 import { languageIcon } from './canvas/codeLanguages'
@@ -282,7 +290,7 @@ import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
 import { farLabels } from './canvas/farLabels'
 import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
-import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
+import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
@@ -294,6 +302,10 @@ import type { DiagramKey, KeyEntry, UmlKeyRelationship } from '../export/key'
 import { useTechIcons } from '../composables/useTechIcons'
 import { save } from '../export/download'
 import { useWorkspaceStore } from '../composables/useWorkspaceStore'
+import type { WorkspaceStore } from '../composables/useWorkspaceStore'
+import { touchedBy } from '../lib/agentTouched'
+// Types alone: the agent's tools load when an agent connects.
+import type { AgentEditor } from '../lib/agentEditor'
 import { failureText } from '../lib/api'
 import { agentSharingAvailable } from '../lib/agentSharing'
 import type { AgentTool } from '../lib/agentProtocol'
@@ -335,8 +347,10 @@ const readOnly = store.readOnly === true
 const locked = readOnly ? ref(true) : useLock(workspaceKey)
 /** Where a view of this workspace is, by the address of the one that is open. */
 const viewPath = (viewId: string, rootViewId: string) => viewPathOf(route, viewId, rootViewId)
+/** Tool calls of an agent at work through the editor (an import, "Arrange"): their changes are the agent's (J7). */
+let agentWork = 0
 const dispatch = (event: WorkspaceEvent) => {
-  if (!locked.value) store.dispatch(event)
+  if (!locked.value) store.dispatch(event, agentWork > 0 ? 'agent' : undefined)
 }
 /** Working on this workspace with others; a guest is in somebody else's (collab/, J19). */
 const sharing = store.sharing
@@ -954,10 +968,10 @@ watch(viewId, (_now, before) => {
   if (arrival.opened) {
     const { name, parts } = arrival.opened
     say(parts === 0 ? `Opened ${name}, nothing inside yet` : `Opened ${name}, ${parts} ${parts === 1 ? 'part' : 'parts'}`)
-    const empty = Object.keys(view.value.positions).length === 0
-    void focusWhenDrawn(() =>
-      empty ? openedFrame.value : [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].find((el) => Object.hasOwn(view.value.positions, el.dataset.id ?? '')),
-    )
+    // Its own parts: the boxes from outside that stand around it are not where the keyboard goes on.
+    const isPart = (id: string) => Object.hasOwn(view.value.positions, id) && (framed.value?.isInside(id) ?? true)
+    const empty = !Object.keys(view.value.positions).some(isPart)
+    void focusWhenDrawn(() => (empty ? openedFrame.value : [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].find((el) => isPart(el.dataset.id ?? ''))))
     return
   }
   say(`Back on ${title.value}`)
@@ -970,26 +984,73 @@ const AgentConnectionDialog = agentSharingAvailable && !readOnly
   ? defineAsyncComponent(() => import('./AgentConnectionDialog.vue'))
   : undefined
 
+/** The agent's changes, logged as its own (J7). */
+const agentStore: WorkspaceStore = {
+  ...store,
+  dispatch: (event) => store.dispatch(event, 'agent'),
+  dispatchSaved: (event) => store.dispatchSaved(event, 'agent'),
+}
+/** Work of the editor done for an agent: what it dispatches meanwhile is the agent's. */
+function asAgent<F extends (...args: never[]) => unknown>(work: F): F {
+  return ((...args: Parameters<F>) => {
+    agentWork++
+    const done = () => agentWork--
+    try {
+      const result = work(...args)
+      if (result instanceof Promise) result.then(done, done)
+      else done()
+      return result
+    } catch (error) {
+      done()
+      throw error
+    }
+  }) as F
+}
+// What an agent changed is ringed a moment on the canvas (J7).
+const agentTouched = shallowRef<ReadonlySet<string>>(new Set())
+provide(CANVAS_AGENT_TOUCHED, agentTouched)
+let ringGoes: ReturnType<typeof setTimeout> | undefined
+function ringTouched(ids: ReadonlySet<string>) {
+  if (ids.size === 0) return
+  agentTouched.value = ids
+  clearTimeout(ringGoes)
+  ringGoes = setTimeout(() => (agentTouched.value = new Set()), 1600)
+}
+onBeforeUnmount(() => clearTimeout(ringGoes))
+
 async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
   const { runAgentTool } = await import('../lib/agentEditor')
-  return runAgentTool(tool, {
-    store,
+  const before = store.workspace.value
+  try {
+    return await runAgentTool(tool, agentEditorOf(), signal)
+  } finally {
+    ringTouched(touchedBy(before, store.workspace.value, viewId.value))
+  }
+}
+
+function agentEditorOf(): AgentEditor {
+  return {
+    store: agentStore,
     workspace: () => workspace.value,
     view: () => view.value,
     async navigate(id) {
       await router.push(viewPath(id, ROOT_VIEW_ID))
     },
-    addBox: addBoxEvent,
+    addBox: (kind, name, details, at) => {
+      const event = addBoxEvent(kind, name, details, at)
+      const seen = at === undefined && event.type === 'objectAdded' ? placeSeen(event).at : undefined
+      return seen && event.type === 'objectAdded' ? { ...event, at: seen } : event
+    },
     editBox: editBoxEvent,
     showAdded,
     copies: copyPlacements,
-    arrange,
+    arrange: asAgent(arrange),
     fits: (id, size) => {
       const at = view.value.positions[id]
       return at !== undefined && frameStaysClear(id, at, size) && groupFramesStayClear(view.value, { [id]: { ...at, ...size } }, noteIds.value)
     },
-    importDiagram: bringDiagram,
-    importXmi: bringXmi,
+    importDiagram: asAgent(bringDiagram),
+    importXmi: asAgent(bringXmi),
     exportScene,
     drawnView,
     diagramKey: () => diagramKey.value,
@@ -997,7 +1058,7 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
     otherWorkspaces: async () => (await loadWorkspaces()).filter((known) => known.id !== workspaceKey).map(({ id, name }) => ({ id, name })),
     readLandscapes,
     ...(!guest && !readOnly && { tutorials: { lesson, workspace: workspaceKey } }),
-  }, signal)
+  }
 }
 
 /** Place copies beside their originals, with room for the other copies in the same change. */
@@ -1167,6 +1228,18 @@ function openDecisions(about?: string) {
   showTags.value = false
   driftOf.value = undefined
 }
+/** "Record decision" on a card (J101): the form of a new decision about its box. */
+const decisionsPanel = useTemplateRef<{ startNew: (about?: readonly string[]) => void }>('decisionsPanel')
+async function recordDecision(objectId: string) {
+  openDecisions()
+  await nextTick()
+  decisionsPanel.value?.startNew([objectId])
+}
+/** "Decisions" in the header, beside History and Comments: all of them, or closed. */
+function toggleDecisions() {
+  if (showDecisions.value) showDecisions.value = false
+  else openDecisions()
+}
 const decisionsCounted = computed(() => decisionCounts(workspace.value))
 provide(CANVAS_DECISIONS, decisionsCounted)
 // The stereotypes of the workspace's profiles (UML 15/15) for the form of the box being edited, or
@@ -1244,8 +1317,47 @@ function showOnItsDiagram(id: string) {
 }
 
 // The quick menu: a right-click on the empty canvas offers the shapes picked last (the plain box
-// before any), around the pointer, and the new card lands there, its middle on the point.
+// before any), around the pointer, and the new card lands there, its middle on the point. On a
+// card it offers what the bar over a selected card does, and Delete (J34).
 const quickMenuAt = ref<Point>()
+/** The card the quick menu was opened on. */
+const quickMenuCard = ref<string>()
+function closeQuickMenu() {
+  quickMenuAt.value = undefined
+  quickMenuCard.value = undefined
+}
+function onNodeContextMenu({ event, node }: NodeMouseEvent) {
+  event.preventDefault()
+  if (node.type !== 'object' || !('clientX' in event)) return
+  selectNext = [node.id]
+  rebuildNodes()
+  quickMenuCard.value = node.id
+  quickMenuAt.value = { x: event.clientX, y: event.clientY }
+}
+const cardMenuItems = computed<QuickMenuItem[]>(() => {
+  const card = nodes.value.find((node) => node.id === quickMenuCard.value)
+  if (!card) return []
+  const data = card.data as { opens?: boolean; shape?: BoxShape }
+  return [
+    ...(data.opens ? [{ key: 'open', label: 'Open', icon: ZoomInIcon }] : []),
+    ...(locked.value
+      ? []
+      : [
+          { key: 'edit', label: 'Edit', icon: PencilIcon },
+          ...(data.shape === 'stickyNote' ? [] : [{ key: 'icons', label: 'Icons', icon: ImagePlusIcon }]),
+          { key: 'connect', label: 'Connect to…', icon: SplineIcon },
+          { key: 'delete', label: 'Delete', icon: Trash2Icon, tint: 'var(--destructive)' },
+        ]),
+  ]
+})
+async function runCardAction(id: string, key: string) {
+  if (key === 'open') return open(id)
+  if (key === 'connect') return void (connectingFrom.value = id)
+  if (key === 'delete') return removeSelected([id])
+  const at = await cardCornerOnScreen(id)
+  if (key === 'edit') startEditing(id, at)
+  else if (key === 'icons') iconsOf.value = { id, at }
+}
 const quickMenuShapes = computed(() => (recentShapes.value.length > 0 ? recentShapes.value : [{ ...SHAPE_LIBRARIES[0]!.shapes[0]!, library: SHAPE_LIBRARIES[0]!.name }]))
 const quickMenuItems = computed<QuickMenuItem[]>(() => [
   ...quickMenuShapes.value.map((shape, i) => ({
@@ -1296,6 +1408,11 @@ function stopAdding() {
 }
 
 function onQuickMenuPick(key: string, at: Point) {
+  const card = quickMenuCard.value
+  if (card !== undefined) {
+    closeQuickMenu()
+    return runCardAction(card, key)
+  }
   floatAt.value = quickMenuAt.value
   quickMenuAt.value = undefined
   const corner = freePlaceNear({ x: at.x - CARD.width / 2, y: at.y - CARD.height / 2 })
@@ -1397,6 +1514,14 @@ function onToolDropped(tool: DragTool, screen: Point, at: Point) {
   droppedAt.value = at
 }
 
+/** The canvas's controls: they move the view clear of a new box's form, and back (`uncover`). */
+const controls = useTemplateRef<{ uncover: () => Promise<boolean> }>('controls')
+/** The form's "Add": the view back where it was first, so the new card is placed in sight of it, as without the form. */
+async function addFromForm() {
+  if (await controls.value?.uncover()) await nextTick()
+  commitAdding()
+}
+
 function commitAdding() {
   const kind = addingKind.value
   // A port (J109): on the border of the box it was asked for on, whatever the form says it is.
@@ -1423,7 +1548,7 @@ function commitAdding() {
     // What it is in UML (J89), from the rows of its form.
     const uml = umlOfForm(newDetails.value.uml) ?? undefined
     let event = addBoxEvent(kind, newName.value, { ...newDetails.value, uml, ...(icons && { icons }) }, addingAt.value, droppedAt.value)
-    // Asked for nowhere in particular ("Add shape"): where it is seen (F1).
+    // Asked for nowhere in particular ("Add shape"): in sight, beside the last card (J124).
     const seen = addingAt.value === undefined && droppedAt.value === undefined ? placeSeen(event) : {}
     if (seen.at && event.type === 'objectAdded') event = { ...event, at: seen.at }
     const id = addToView(event)
@@ -1444,13 +1569,16 @@ function commitAdding() {
 }
 
 /**
- * Where a card asked for nowhere in particular is seen (F1). Where the diagram puts it, if that is
- * wholly on the canvas and under no panel but the title (its edge under the title is still seen,
- * and an empty diagram's first card stands there). On the canvas but under the key, the toolbar or
- * another panel: the free place in sight nearest to it (cardPlace.ts), clear of the frames of
- * groups too. `unseen` where it is off the canvas, there is no such place, or in an opened box
- * (whose frame decides what stands where): the canvas then goes to it (CanvasControls.vue
- * `reveal`) and it is marked. Not on a flow or an interaction, which place their cards themselves.
+ * Where a card asked for nowhere in particular goes (J124): beside the card that is selected, else
+ * the one added last, else the last there is (on its right where that is free); the first of a
+ * diagram in the middle of the canvas, the first part of a box where its empty frame stands.
+ * Always wholly in sight and under none of the panels that float over the canvas (the title too),
+ * at the free place nearest to that (cardPlace.ts), clear of
+ * the frames of groups; beside a card, a free place past the edge of the canvas is kept, so a row
+ * stays a row. Inside a box the cards beside are its parts, and its frame must be in sight and stay
+ * clear of the boxes around it. `unseen` where it is not on the canvas: the canvas then goes to it
+ * (CanvasControls.vue `reveal`) and it is marked. Not on a flow or an interaction,
+ * which place their cards themselves. An agent's box without a place comes this way too (J7).
  */
 function placeSeen(event: WorkspaceEvent): { at?: Point; unseen?: boolean } {
   const canvas = document.querySelector<HTMLElement>('.vue-flow')
@@ -1461,16 +1589,22 @@ function placeSeen(event: WorkspaceEvent): { at?: Point; unseen?: boolean } {
   const trial = applyEvent(workspace.value, event).views.find((v) => v.id === viewId.value)
   const id = trial && Object.keys(trial.positions).find((key) => !before.has(key))
   if (!trial || id === undefined) return {}
-  const usual = trial.positions[id]!
   const size = cardSize(trial, id)
   const matrix = new DOMMatrixReadOnly(getComputedStyle(pane).transform)
   const camera = { x: matrix.e, y: matrix.f, zoom: matrix.a }
   const room = canvas.getBoundingClientRect()
-  const seen = { x: usual.x * camera.zoom + camera.x, y: usual.y * camera.zoom + camera.y, width: size.width * camera.zoom, height: size.height * camera.zoom }
-  const covers = (panel: Box) => seen.x < panel.x + panel.width && panel.x < seen.x + seen.width && seen.y < panel.y + panel.height && panel.y < seen.y + seen.height
-  if (seen.x < 0 || seen.y < 0 || seen.x + seen.width > room.width || seen.y + seen.height > room.height) return { unseen: true }
-  if (!floatingPanels(canvas, room, { title: false }).some(covers)) return {}
-  if (boundary.value !== undefined) return { unseen: true }
+  const inside = framed.value?.isInside
+  const own = (card: string) => Object.hasOwn(view.value.positions, card) && !isAttached(card) && (inside?.(card) ?? true)
+  const beside = [selected.value.length === 1 ? selected.value[0] : undefined, added.value?.id, Object.keys(view.value.positions).filter(own).at(-1)].find(
+    (card): card is string => card !== undefined && own(card),
+  )
+  // As far right of it as the diagram's own places are apart (320 from card to card): room for a line's label.
+  // The first part of an opened box goes where its empty frame stands, which opened in sight.
+  if (inside && beside === undefined) return {}
+  const wanted = beside
+    ? { x: view.value.positions[beside]!.x + cardSize(view.value, beside).width + 5 * SNAP_GRID, y: view.value.positions[beside]!.y }
+    : { x: (room.width / 2 - camera.x) / camera.zoom - size.width / 2, y: (room.height / 2 - camera.y) / camera.zoom - size.height / 2 }
+  const usual = onTheGrid(wanted)
   const at = placeInSight({
     usual,
     size,
@@ -1485,8 +1619,14 @@ function placeSeen(event: WorkspaceEvent): { at?: Point; unseen?: boolean } {
     room,
     panels: floatingPanels(canvas, room),
     grid: SNAP_GRID,
+    // Beside a card a row stays a row: past the edge of the canvas the view goes to it.
+    beyond: beside !== undefined,
+    ...(inside && { around: BOUNDARY_ROOM, allowed: (p: Point) => frameStaysClear(id, p, size) }),
   })
-  return at ? { at } : { unseen: true }
+  if (!at) return { at: usual, unseen: true }
+  const [x, y] = [at.x * camera.zoom + camera.x, at.y * camera.zoom + camera.y]
+  const onCanvas = x >= 0 && y >= 0 && x + size.width * camera.zoom <= room.width && y + size.height * camera.zoom <= room.height
+  return onCanvas ? { at } : { at, unseen: true }
 }
 
 /** A card the view had to go to: a ring round it for a moment, so the eye finds it. */
@@ -1690,6 +1830,11 @@ function editLine(connection: { id: string; label?: string; technology?: string;
   labelling.value = connection.id
 }
 
+// One form at a time (J127): a line drawn closes the form of a new box, which added nothing yet.
+watch(labelling, (now) => {
+  if (now !== null && addingKind.value) stopAdding()
+})
+
 // A line's form opened from the keyboard gives the focus back to the line when it closes.
 let lineToRefocus: string | undefined
 watch(labelling, (now) => {
@@ -1872,9 +2017,14 @@ const NEW_SEQUENCE = 'new-sequence'
 /** "New sequence diagram…" picked in "Notation" (J117): its form, over the notation's button. */
 const sequenceFromNotation = ref(false)
 const notationButton = useTemplateRef<{ $el: HTMLElement }>('notationButton')
-function setNotation(value: string, select: HTMLSelectElement) {
+/** UML's notations unfolded in "Notation": by a press, or while the workspace uses UML (J117). */
+const umlUnfolded = ref(false)
+const umlChoicesShown = computed(() => umlUnfolded.value || umlUsed.value)
+watch(notationOpen, (open) => {
+  if (!open) umlUnfolded.value = false
+})
+function setNotation(value: string) {
   if (value === NEW_SEQUENCE) {
-    select.value = notation.value ?? ''
     notationOpen.value = false
     void nextTick(() => (sequenceFromNotation.value = true))
     return
@@ -1937,6 +2087,7 @@ const canvasActions: CanvasActions = {
   },
   showHints: () => openHints(true),
   showDecisions: (objectId) => openDecisions(objectId),
+  recordDecision,
   labelKind: computed(() => relationshipKindOf(labelledUml.value)),
   setKind: setRelationshipKind,
   newEnds,
@@ -1962,6 +2113,8 @@ const ALSO_SELECT = ['Meta', 'Control', 'Shift']
 const touch = useTouch()
 /** A phone zooms out further (fit.ts). */
 const narrow = useNarrow()
+/** The people on the diagram: a phone's fit shows them first (CanvasControls). */
+const peopleShown = computed(() => nodes.value.filter((n) => n.data.kind === 'person' && !n.data.uml).map((n) => n.id))
 const selectSeveral = ref(false)
 
 function rebuildNodes() {
@@ -2086,6 +2239,12 @@ function linesInside(
   }
   return found
 }
+
+/** The opened box has no part here yet, whatever stands around it: its frame says so (J3). */
+const frameEmpty = computed(() => {
+  const inside = framed.value?.isInside
+  return inside !== undefined && !sequence.value && !flowView.value && !Object.keys(view.value.positions).some(inside)
+})
 
 /** The ports of the opened box, which stand on its frame (J109; placed there below, `framePortPlaces`). */
 const onFrame = computed(() => new Set(framePorts(workspace.value, viewId.value)))
@@ -2556,8 +2715,10 @@ function frameStaysClear(objectId: string, place: Point, size?: Size): boolean {
     ...(id === objectId ? place : p),
     ...(id === objectId && size ? size : cardSize(view.value, id)),
   }))
+  // A card not here yet is a new part (`placeSeen`).
+  const fresh = Object.hasOwn(view.value.positions, objectId) ? [] : [{ id: objectId, ...place, ...(size ?? CARD) }]
   // The ports on the frame stand on it, not in it (J109).
-  const own = all.filter((card) => sizes(card.id) && !onFrame.value.has(card.id))
+  const own = [...all.filter((card) => sizes(card.id) && !onFrame.value.has(card.id)), ...fresh]
   if (own.length === 0) return true
   const left = Math.min(...own.map((card) => card.x)) - FRAME.side
   const top = Math.min(...own.map((card) => card.y)) - FRAME.top
@@ -3084,6 +3245,9 @@ async function arrangeWithGroups(
   return (await lay(loose, outermost)).cards
 }
 
+/** The row of people above the rest (J126): room for the labels of their lines, and apart as connected cards are. */
+const PEOPLE_GAP = { row: 100, between: 60 }
+
 async function arrange(signal?: AbortSignal, boxIds?: string[]) {
   if (locked.value && !signal) return
   if (boxIds && boxIds.length < 2) throw new Error('Choose at least two boxes to arrange a selection.')
@@ -3111,12 +3275,22 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
   arranging.value = 'thinking'
   clearErrors()
   const staying = all.filter((card) => !chosen.has(card.id))
+  // C4's people stand above what they use (J126): laid out apart, in a row on top. Not a person
+  // in a frame, which is laid out with it, nor one that is UML.
+  const laying = all.filter((card) => chosen.has(card.id))
+  const isPerson = (id: string) => {
+    const object = workspace.value.model.objects.find((o) => o.id === id)
+    return object?.kind === 'person' && !object.uml && !view.value.groups?.some((group) => group.members.includes(id))
+  }
+  const people = laying.filter((card) => isPerson(card.id))
+  const apart = people.length > 0 && people.length < laying.length
+  const among = (link: { from: string; to: string }) => chosen.has(end(link.from)) && chosen.has(end(link.to)) && end(link.from) !== end(link.to)
   try {
-    const [arranged] = await Promise.all([
+    const [laid] = await Promise.all([
       arrangeWithGroups(
-        all.filter((card) => chosen.has(card.id)),
+        apart ? laying.filter((card) => !isPerson(card.id)) : laying,
         links.value
-          .filter((link) => chosen.has(end(link.from)) && chosen.has(end(link.to)) && end(link.from) !== end(link.to))
+          .filter((link) => among(link) && !(apart && (isPerson(end(link.from)) || isPerson(end(link.to)))))
           .map((link) => ({
             from: end(link.from),
             to: end(link.to),
@@ -3125,6 +3299,8 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
       ),
       wait(THINKING_AT_LEAST),
     ])
+    const used = links.value.filter(among).map((link) => ({ from: end(link.from), to: end(link.to) }))
+    const arranged = apart ? [...laid, ...peopleOnTop(laid, people, used, PEOPLE_GAP)] : laid
     const answer = { cards: arranged }
     // With a frame, the whole diagram: then the frame, a card of its own, among its neighbours.
     const whole = framed.value && !selection && staying.length > 0
@@ -3172,7 +3348,9 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
       const saved = store.dispatchSaved(event)
       if (store.workspace.value !== before && !(await saved)) throw new Error('Drillgram could not save the arrangement.')
     } else {
+      const was = store.workspace.value
       dispatch(event)
+      if (store.workspace.value !== was) sayChange(`Arranged ${chosen.size === 1 ? '1 card' : `${chosen.size} cards`}`, history.value.cursor)
     }
     await wait(GLIDE)
   } catch (error) {
@@ -3358,13 +3536,46 @@ const notationHints = computed(() => {
   const ignored = new Set(workspace.value.hints?.ignored ?? [])
   return hintsFound.value.filter((hint) => on.has(hint.ruleSet) && !ignored.has(hintKey(hint)))
 })
+// A new hint waits until its card's or line's form has closed and a moment has passed (J128): a
+// card is said in steps, and flagged at its first one the count climbed while it was typed in.
+// One shown stays.
+/** When each element was last made or its form closed. */
+const hintTouched = new Map<string, number>()
+const touchHints = (element: string) => hintTouched.set(element, Date.now())
+watch(editing, (now, before) => before && before.id !== now?.id && touchHints(`object:${before.id}`), { flush: 'sync' })
+watch(labelling, (now, before) => before !== null && before !== now && touchHints(`connection:${before}`), { flush: 'sync' })
+watch(
+  () => [workspace.value.model.objects, workspace.value.model.connections] as const,
+  ([objects, connections], [objectsBefore, connectionsBefore]) => {
+    const old = new Set([...objectsBefore.map((o) => `object:${o.id}`), ...connectionsBefore.map((c) => `connection:${c.id}`)])
+    for (const element of [...objects.map((o) => `object:${o.id}`), ...connections.map((c) => `connection:${c.id}`)]) if (!old.has(element)) touchHints(element)
+  },
+  { flush: 'sync' },
+)
+const hintsShown = shallowRef<readonly Hint[]>([])
+const hintsDue = ref(0)
+let hintsShownKeys = new Set<string>()
+let hintsTimer: ReturnType<typeof setTimeout> | undefined
+watchEffect(() => {
+  void hintsDue.value
+  const busy = new Set<string>()
+  if (editing.value) busy.add(elementKey({ kind: 'object', id: editing.value.id }))
+  if (labelling.value !== null) busy.add(elementKey({ kind: 'connection', id: labelling.value }))
+  const now = Date.now()
+  const held = holdHints(notationHints.value, { shown: hintsShownKeys, busy, touched: hintTouched }, now)
+  hintsShownKeys = held.shown
+  hintsShown.value = held.hints
+  clearTimeout(hintsTimer)
+  if (held.wakeAt !== undefined) hintsTimer = setTimeout(() => hintsDue.value++, held.wakeAt - now)
+})
+onScopeDispose(() => clearTimeout(hintsTimer))
 /** The words the count says before any hint: its button is never narrower than these (its digits all as wide). */
 const HINT_COUNT_WIDEST = ['Hints off', '0 hints']
 const hintCount = computed(() => {
   if (hintRuleSets.value.every((set) => !set.on)) return 'Hints off'
-  const n = notationHints.value.length
-  // "0 hints", not "No hints": that read as a setting, as "Hints off" is one.
-  return n === 1 ? '1 hint' : `${n} hints`
+  const n = hintsShown.value.length
+  // None: the icon alone, named so (J87).
+  return n === 0 ? 'No hints' : n === 1 ? '1 hint' : `${n} hints`
 })
 const showHints = ref(false)
 /** Open the hints, in the corner the history and the comments take; `open` false closes them. */
@@ -3378,7 +3589,7 @@ function openHints(open = !showHints.value) {
 const hintsHere = computed(() => {
   const cards = new Map<string, string[]>()
   const lines = new Map<string, string[]>()
-  for (const hint of hintsOnView(workspace.value, notationHints.value, viewId.value)) {
+  for (const hint of hintsOnView(workspace.value, hintsShown.value, viewId.value)) {
     const into = hint.element.kind === 'object' ? cards : lines
     into.set(hint.element.id, [...(into.get(hint.element.id) ?? []), hint.message])
   }
@@ -3703,7 +3914,7 @@ const edges = computed<ConnectionEdge[]>(() => {
     target: to,
     type: 'connection',
     label,
-    class: faded.value.edges.has(id) ? 'faded' : '',
+    class: [faded.value.edges.has(id) && 'faded', agentTouched.value.has(id) && 'agent-touched'].filter(Boolean).join(' '),
     // The line and its arrowhead in the connection's colour, the usual grey without one. A UML
     // relationship draws its own ends (J89): a triangle, a diamond, an open arrow or none.
     ...(!uml && {
@@ -3721,7 +3932,8 @@ const edges = computed<ConnectionEdge[]>(() => {
     ariaLabel: `${name.get(from)} to ${name.get(to)}${label ? `: ${label}` : ''}`,
     domAttributes: {
       // `tabindex` in lower case: Vue Flow writes `tabIndex`, which an SVG element does not know.
-      ...(!lifted && { tabindex: '0', role: 'button', 'aria-roledescription': undefined, 'aria-describedby': 'line-keys' }),
+      // -1: the lines come after the cards, through the stop after them (canvas/lineFocus.ts).
+      ...(!lifted && { tabindex: '-1', role: 'button', 'aria-roledescription': undefined, 'aria-describedby': 'line-keys' }),
       'data-testid': 'relationship',
       ...(colour && { 'data-colour': colour }),
       ...(line && { 'data-line': line }),
@@ -3828,16 +4040,23 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     const inTheWay = [...canvas.querySelectorAll(FINGER_TARGETS)]
       .filter((target) => target !== card && !card.contains(target) && !bar.contains(target))
       .map((target) => box(target.getBoundingClientRect()))
-    const middle = placeForm({
-      at: { x: at.left + at.width / 2 - room.left, y: at.top + at.height / 2 - room.top },
-      across: true,
-      above: true,
-      size,
-      ends: [box(at)],
-      cards: inTheWay.filter((other) => other.width > 0 && other.height > 0),
-      room,
-      panels,
-    })
+    // The card's own tools float over its top edge (J123): the bar stands clear of them too.
+    const chip = card.querySelector('.card-tools')
+    const tools = chip && getComputedStyle(chip).visibility === 'visible' ? chip.getBoundingClientRect() : undefined
+    const cards = inTheWay.filter((other) => other.width > 0 && other.height > 0)
+    const place = (ends: ReturnType<typeof box>[]) =>
+      placeForm({ at: { x: at.left + at.width / 2 - room.left, y: at.top + at.height / 2 - room.top }, across: true, above: true, size, ends, cards, room, panels })
+    const covers = (middle: { x: number; y: number }) => {
+      const b = { x: middle.x - size.width / 2, y: middle.y - size.height / 2, ...size }
+      return cards.some((c) => b.x < c.x + c.width && c.x < b.x + b.width && b.y < c.y + c.height && c.y < b.y + b.height)
+    }
+    // Clear of the card's own tools where there is room; where there is none (a low screen) it
+    // may lie over them rather than over the next card: it holds what they do (J98).
+    let middle = place([box(at), ...(tools ? [box(tools)] : [])])
+    if (tools && covers(middle)) {
+      const without = place([box(at)])
+      if (!covers(without)) middle = without
+    }
     const style = { left: `${Math.round(middle.x - size.width / 2)}px`, top: `${Math.round(middle.y - size.height / 2)}px` }
     if (style.left !== selectionBarStyle.value.left || style.top !== selectionBarStyle.value.top) selectionBarStyle.value = style
   },
@@ -3884,8 +4103,8 @@ const deleting = ref<{ cards: string[]; title: string; text: string }>()
 // view it is left off with "Leave off this view" in its "More actions".
 const leaving = ref<{ cards: string[]; rest: string[]; title: string }>()
 
-function removeSelected() {
-  const cards = selected.value
+function removeSelected(given?: string[] | Event) {
+  const cards = Array.isArray(given) ? given : selected.value
   if (cards.length === 0 || locked.value) return
   const off = view.value.scope === undefined && view.value.context === undefined ? [] : cards.filter((id) => canLeaveOff(workspace.value, viewId.value, id) && !holdsCard(workspace.value, viewId.value, id))
   if (off.length > 0) {
@@ -3935,7 +4154,7 @@ async function removeCardsNow(cards: string[]) {
 const showHistory = ref(false)
 const changes = computed(() =>
   history.value.log.map((entry, i) => ({
-    text: describeEvent(history.value.states[i]!, entry.event),
+    text: (entry.by === 'agent' ? 'Agent: ' : '') + describeEvent(history.value.states[i]!, entry.event),
     at: entry.at,
   })),
 )
@@ -4092,8 +4311,45 @@ function travel(to: number, confirm = false) {
   }
   return saved
 }
-const undo = () => travel(history.value.cursor - 1)
-const redo = () => travel(history.value.cursor + 1)
+/** A step back or on along the history, said in words (J125). */
+function step(by: -1 | 1) {
+  const from = history.value.cursor
+  const entry = changes.value[by < 0 ? from - 1 : from]
+  const done = travel(from + by)
+  if (entry && history.value.cursor !== from) sayChange(`${by < 0 ? 'Undid' : 'Redid'}: ${entry.text}`)
+  return done
+}
+const undo = () => step(-1)
+const redo = () => step(1)
+
+// What undo, redo and Arrange changed, said for a moment over the canvas (J125): a change seen
+// only as cards that glide, or a line that is gone, is easily missed. It takes no focus.
+const changeNote = shallowRef<{ text: string; undoes?: number }>()
+const CHANGE_NOTE_FOR = 5000
+let changeNoteEnd: ReturnType<typeof setTimeout> | undefined
+/** `undoes`: the cursor of the change its "Undo" takes back. */
+function sayChange(text: string, undoes?: number) {
+  changeNote.value = { text, undoes }
+  holdChangeNote(false)
+}
+/** Held while the pointer or the keyboard is on it, so its "Undo" does not go away under it. */
+function holdChangeNote(held: boolean) {
+  clearTimeout(changeNoteEnd)
+  if (!held) changeNoteEnd = setTimeout(() => (changeNote.value = undefined), CHANGE_NOTE_FOR)
+}
+const changeNoteUndo = useTemplateRef<{ $el: HTMLElement }>('changeNoteUndo')
+const redoButton = useTemplateRef<{ $el: HTMLElement }>('redoButton')
+function undoFromNote() {
+  const was = changeNote.value
+  const keyboard = changeNoteUndo.value?.$el === document.activeElement
+  if (was?.undoes === undefined || history.value.cursor !== was.undoes) {
+    changeNote.value = undefined
+    return
+  }
+  undo()
+  // Its button is gone: the keyboard goes on from Redo, what comes next.
+  if (keyboard) void nextTick(() => redoButton.value?.$el.focus())
+}
 
 // Locking leaves what was open to change something, and the history: going along it is a change too.
 watch(locked, (now) => {
@@ -4104,7 +4360,7 @@ watch(locked, (now) => {
   groupEditing.value = undefined
   grouping.value = false
   labelling.value = null
-  quickMenuAt.value = undefined
+  closeQuickMenu()
   showHistory.value = false
 })
 
@@ -4146,7 +4402,18 @@ function tourHistory(open: boolean) {
 // The toolbar stands in the middle by what it always has: what a selection adds (Group, Delete)
 // comes on its right, and the other buttons stay where they were. It keeps to the screen.
 const toolbar = useTemplateRef<HTMLElement>('toolbar')
-const toolbarWidth = useElementSize(toolbar, undefined, { box: 'border-box' }).width
+/** "Add shape" asked to open from elsewhere: N or / (J41), the empty workspace (J21). */
+const shapesAsked = shallowRef<{ byKey: boolean }>()
+const { width: toolbarWidth, height: toolbarHeight } = useElementSize(toolbar, undefined, { box: 'border-box' })
+// A new box's form grows the toolbar upwards over the canvas (J127): where it lies, in px of the
+// canvas, so that the view moves the cards under it clear of it (CanvasControls `cover`).
+const formCover = computed(() => {
+  const bar = toolbar.value
+  const canvas = bar && addingKind.value && !floatAt.value && toolbarHeight.value > 0 ? document.querySelector<HTMLElement>('.vue-flow') : null
+  if (!bar || !canvas) return undefined
+  const [at, room] = [bar.getBoundingClientRect(), canvas.getBoundingClientRect()]
+  return { x: at.left - room.left, y: at.top - room.top, width: at.width, height: at.height }
+})
 const toolbarSelection = useTemplateRef<HTMLElement>('toolbarSelection')
 const toolbarAdded = useElementSize(toolbarSelection, undefined, { box: 'border-box' }).width
 const toolbarRoom = useElementSize(() => toolbar.value?.parentElement ?? undefined).width
@@ -4180,6 +4447,16 @@ async function tourBringNear(names: string[], room: number) {
   await nextTick()
 }
 
+/** Selects a card of the example for a step of the tour, by its name. */
+async function tourSelect(name: string) {
+  await nextTick()
+  const id = workspace.value.model.objects.find((object) => object.name === name && nodes.value.some((node) => node.id === object.id))?.id
+  if (id === undefined) return
+  selectNext = [id]
+  rebuildNodes()
+  await nextTick()
+}
+
 /** Opens the diagram a step of the tour is about; stays where it is when that is not there. */
 async function tourGo(where: TourPlace) {
   const to = tourViews.value[where]
@@ -4201,6 +4478,10 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     lesson.picking.value = false
     return
   }
+
+  // Tab from line to line, after the cards (J37).
+  const canvas = event.target instanceof Element ? event.target.closest('.vue-flow') : null
+  if (canvas && tabFromLine(canvas, event)) return
   // Typed while the form of a line drawn by "Connect to…" is on its way: its label.
   const nowhere = event.target === document.body || (event.target instanceof Element && event.target.closest('[role=dialog][data-state=closed]'))
   if (typedAhead && nowhere && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -4225,6 +4506,8 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     searching.value = true
     return
   }
+  // A modal dialog (the tour's welcome) has the keys while the page waits behind it.
+  if (event.target instanceof Element && event.target.closest('[aria-modal=true]')) return
   // A field being typed in keeps its own undo and its own Delete.
   const field = 'input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]'
   if (event.target instanceof Element && event.target.matches(field)) return
@@ -4238,6 +4521,13 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       play(event.key === 'Escape' ? undefined : to)
       return
     }
+  }
+  // Escape closes the form that is open, wherever the cursor went (J127); a dialog or menu keeps its own.
+  if (event.key === 'Escape' && (labelling.value !== null || editing.value || addingKind.value) && !(event.target instanceof Element && event.target.closest('[role=dialog], [role=menu]'))) {
+    if (labelling.value !== null) labelling.value = null
+    else if (editing.value) editing.value = undefined
+    else stopAdding()
+    return
   }
   // Escape closes the panel in the top right corner, as its button does; a dialog or menu keeps its own.
   if (event.key === 'Escape' && cornerTaken.value && !(event.target instanceof Element && event.target.closest('[role=dialog], [role=menu]'))) {
@@ -4300,9 +4590,13 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     if (interactionSelected.value) removeInteractionItem()
     else if (timingSelected.value) removeTimingItem()
     else removeSelected()
-  } else if (key === 'a') {
-    // The same as the button: canvas/shortcuts.ts lists the keys for the legend.
+  } else if (key === 'a' && event.shiftKey) {
+    // The same as the button: canvas/shortcuts.ts lists the keys for the legend. Not A alone: a
+    // letter that changes the whole diagram is too easily pressed by mistake (WCAG 2.1.4).
     void arrange()
+  } else if (key === 'n' || key === '/') {
+    event.preventDefault()
+    shapesAsked.value = { byKey: true }
   }
 })
 
@@ -4713,12 +5007,14 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <BreadcrumbList class="flex flex-nowrap items-center gap-1.5 text-sm">
           <template v-for="(entry, i) in trail" :key="entry.viewId">
             <BreadcrumbSeparator v-if="i > 0" class="text-muted-foreground" />
-            <BreadcrumbItem :class="entry.viewId === viewId ? 'min-w-0' : 'min-w-12 shrink-[0.2]'">
+            <!-- The last level is where the editor is, in ink whichever of its views is open; on an
+                 added view it still leads to the first one. -->
+            <BreadcrumbItem :class="i === trail.length - 1 ? 'min-w-0' : 'min-w-12 shrink-[0.2]'">
               <BreadcrumbPage v-if="entry.viewId === viewId" class="truncate font-medium">
                 {{ entry.label }}
               </BreadcrumbPage>
-              <BreadcrumbLink v-else as-child class="text-muted-foreground truncate">
-                <RouterLink :to="viewPath(entry.viewId, ROOT_VIEW_ID)" @click="goUp">{{ entry.label }}</RouterLink>
+              <BreadcrumbLink v-else as-child class="truncate" :class="i === trail.length - 1 ? 'text-foreground font-medium' : 'text-muted-foreground'">
+                <RouterLink :to="viewPath(entry.viewId, ROOT_VIEW_ID)" :aria-current="i === trail.length - 1 ? 'location' : undefined" @click="goUp">{{ entry.label }}</RouterLink>
               </BreadcrumbLink>
             </BreadcrumbItem>
           </template>
@@ -4740,37 +5036,46 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :class="{ 'bg-accent': showHints }"
           @click="openHints()"
         >
-          <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
+          <LightbulbIcon :class="{ 'hint-icon': hintsShown.length > 0 }" aria-hidden="true" />
           <!-- Never narrower than "0 hints", what it says before the hints come in: the buttons
                beside it stay where they are when they come, a moment after a change (a press
                meant for History landed on Redo; #45). A count of many hints may be wider. -->
           <span class="grid text-left tabular-nums">
             <span v-for="widest in HINT_COUNT_WIDEST" :key="widest" class="invisible col-start-1 row-start-1">{{ widest }}</span>
-            <span class="col-start-1 row-start-1">{{ hintCount }}</span>
+            <span v-if="hintsShown.length > 0 || hintCount === 'Hints off'" class="col-start-1 row-start-1">{{ hintCount }}</span>
           </span>
         </Button>
         <AgentConnectionDialog v-if="AgentConnectionDialog" :run-tool="onAgentTool" />
       </template>
+      <template #more>
+        <!-- The lock (J66) is of this browser: the viewer has none. -->
+        <DropdownMenuCheckboxItem
+          v-if="!readOnly"
+          :model-value="locked"
+          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+          title="Look at the workspace without changing it"
+          @update:model-value="(on: boolean | 'indeterminate') => (locked = on === true)"
+        >
+          <LockIcon class="text-muted-foreground size-4" aria-hidden="true" />
+          Lock
+          <DropdownMenuItemIndicator class="ml-auto"><CheckIcon class="size-4" aria-hidden="true" /></DropdownMenuItemIndicator>
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuItem class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none lg:hidden" @select="toggleDecisions">
+          <ScrollTextIcon class="text-muted-foreground size-4" aria-hidden="true" />
+          Decisions
+        </DropdownMenuItem>
+        <DropdownMenuSeparator class="bg-border -mx-1 my-1 h-px" />
+      </template>
       <template #actions>
         <ObjectSearch v-model:open="searching" :objects="searchable" @pick="goTo" />
         <template v-if="!readOnly">
+        <!-- Its name beside its sign where the bar has room (J129). -->
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Lock"
-          :title="locked ? 'Unlock: change the workspace again' : 'Lock: look at the workspace without changing it'"
-          :aria-pressed="locked"
-          :class="{ 'bg-accent': locked }"
-          @click="locked = !locked"
-        >
-          <LockIcon v-if="locked" aria-hidden="true" />
-          <LockOpenIcon v-else aria-hidden="true" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
+          class="xl:w-auto xl:px-2.5"
           aria-label="Arrange"
-          :title="sequenceStyle ? 'A sequence lays itself out' : arrangeSome ? `Arrange the ${selected.length} selected cards (A)` : 'Arrange the diagram (A)'"
+          :title="sequenceStyle ? 'A sequence lays itself out' : arrangeSome ? `Arrange the ${selected.length} selected cards (Shift+A)` : 'Arrange the diagram (Shift+A)'"
           :disabled="locked || !canArrange || arranging !== undefined"
           :class="{ 'disabled:opacity-100': arranging }"
           :aria-busy="arranging !== undefined"
@@ -4778,6 +5083,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         >
           <LoaderCircleIcon v-if="arranging" class="animate-spin" aria-hidden="true" />
           <LayoutDashboardIcon v-else aria-hidden="true" />
+          <span class="max-xl:hidden">Arrange</span>
         </Button>
         <Button
           variant="ghost"
@@ -4790,6 +5096,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <Undo2Icon aria-hidden="true" />
         </Button>
         <Button
+          ref="redoButton"
           variant="ghost"
           size="icon"
           aria-label="Redo"
@@ -4828,6 +5135,19 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             aria-hidden="true"
             >{{ comments.pins.value.length }}</span
           >
+        </Button>
+        <!-- Decisions (J101) beside History and Comments; on a narrow screen in "More". -->
+        <Button
+          variant="ghost"
+          size="icon"
+          class="max-lg:hidden"
+          aria-label="Decisions"
+          title="Decisions: why the boxes are as they are"
+          :aria-pressed="showDecisions"
+          :class="{ 'bg-accent': showDecisions }"
+          @click="toggleDecisions"
+        >
+          <ScrollTextIcon aria-hidden="true" />
         </Button>
         <ImportMenu
           ref="importMenu"
@@ -4905,10 +5225,13 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :nodes-connectable="!locked"
           :pro-options="{ hideAttribution: true }"
           @connect="onConnect"
-          @pane-context-menu="(event: MouseEvent) => (event.preventDefault(), locked || (quickMenuAt = { x: event.clientX, y: event.clientY }))"
+          @pane-context-menu="(event: MouseEvent) => (event.preventDefault(), quickMenuCard = undefined, locked || (quickMenuAt = { x: event.clientX, y: event.clientY }))"
+          @node-context-menu="onNodeContextMenu"
           @node-drag="onNodeDrag"
           @node-drag-stop="onNodeDragStop"
         >
+          <!-- After the cards: the way on to the lines (J37). It never keeps the focus. -->
+          <span v-if="edges.some((edge) => edge.focusable)" :[LINES_STOP]="''" tabindex="0" class="sr-only" aria-label="Lines" @focus="enterLines" />
           <Background variant="dots" :gap="24" :size="1.5" />
           <!-- The minimap: the whole diagram small, with the part on screen marked. Dragging in it
                moves the view, the wheel over it zooms. Not on an empty diagram, not on a phone
@@ -4993,29 +5316,51 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   <span v-if="drawnIn" :class="{ 'text-foreground': notation }">{{ drawnIn === 'c4' ? 'C4' : 'UML' }}</span>
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="start" class="flex w-64 flex-col gap-2">
-                <select
-                  :value="notation ?? ''"
-                  aria-label="Notation"
-                  class="form-select"
-                  @change="setNotation(($event.target as HTMLSelectElement).value, $event.target as HTMLSelectElement)"
-                >
-                  <option value="">{{ aroundIt ? `As around it: ${NOTATION_LABEL[aroundIt]}` : 'Any shapes' }}</option>
-                  <option value="c4">{{ NOTATION_LABEL.c4 }}</option>
-                  <optgroup label="UML">
-                    <option v-for="one in UML_NOTATIONS" :key="one" :value="one">{{ NOTATION_LABEL[one] }}</option>
-                    <option v-if="!readOnly" :value="NEW_SEQUENCE">New sequence diagram…</option>
-                  </optgroup>
-                </select>
-                <p class="text-muted-foreground text-xs">
-                  A hint: it picks the shapes "Add shape" offers first and how the export writes the view. Any shape still goes anywhere.
-                  C4 also titles the view with its C4 type, and the views inside its boxes that have no notation of their own.
-                </p>
+              <PopoverContent align="start" class="flex w-64 flex-col gap-2 p-2">
+                <!-- Any shapes or C4; UML's under "UML…", folded while the workspace uses none (J117). -->
+                <div role="radiogroup" aria-label="Notation" class="flex flex-col gap-px text-sm">
+                  <button
+                    v-for="one in ['', 'c4']"
+                    :key="one"
+                    type="button"
+                    role="radio"
+                    :aria-checked="(notation ?? '') === one"
+                    class="notation-choice"
+                    @click="setNotation(one)"
+                  >
+                    {{ one === 'c4' ? NOTATION_LABEL.c4 : aroundIt ? `As around it: ${NOTATION_LABEL[aroundIt]}` : 'Any shapes' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="notation-choice text-muted-foreground"
+                    :aria-expanded="umlChoicesShown"
+                    aria-controls="notation-uml"
+                    @click="umlUnfolded = !umlChoicesShown"
+                  >
+                    UML…
+                    <ChevronDownIcon class="ml-auto size-3.5 transition-transform" :class="{ 'rotate-180': umlChoicesShown }" aria-hidden="true" />
+                  </button>
+                  <div v-if="umlChoicesShown" id="notation-uml" role="group" aria-label="UML" class="flex max-h-64 flex-col gap-px overflow-y-auto pl-2">
+                    <button
+                      v-for="one in UML_NOTATIONS"
+                      :key="one"
+                      type="button"
+                      role="radio"
+                      :aria-checked="notation === one"
+                      class="notation-choice"
+                      @click="setNotation(one)"
+                    >
+                      {{ NOTATION_LABEL[one] }}
+                    </button>
+                    <button v-if="!readOnly" type="button" class="notation-choice" @click="setNotation(NEW_SEQUENCE)">New sequence diagram…</button>
+                  </div>
+                </div>
+                <p class="text-muted-foreground text-xs">Picks the shapes offered first and how exports write the view.</p>
                 <!-- Inside a box that stands in another (J96): that box as a boundary around this one. -->
                 <label v-if="enclosingShown" class="flex items-center gap-2 border-t pt-2 text-xs">
                   <input
                     type="checkbox"
-                    class="size-3.5"
+                    class="accent-primary size-3.5"
                     :checked="enclosingShown.shown"
                     @change="showEnclosing(($event.target as HTMLInputElement).checked)"
                   />
@@ -5062,7 +5407,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence
@@ -5091,14 +5436,14 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               :class="{ 'bg-accent': showHints }"
               @click="openHints()"
             >
-              <LightbulbIcon :class="{ 'hint-icon': notationHints.length > 0 }" aria-hidden="true" />
+              <LightbulbIcon :class="{ 'hint-icon': hintsShown.length > 0 }" aria-hidden="true" />
               <!-- The number on the marker, taking no room of its own: the controls beside it stay
                    where they are when it comes and goes (#45). -->
               <span
-                v-if="notationHints.length > 0"
+                v-if="hintsShown.length > 0"
                 aria-hidden="true"
                 class="bg-background absolute -top-1 -right-1 min-w-4 rounded-full px-0.5 text-center text-[10px] leading-4 font-semibold tabular-nums"
-                >{{ notationHints.length }}</span
+                >{{ hintsShown.length }}</span
               >
             </Button>
           </CanvasControls>
@@ -5107,10 +5452,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />
           <CanvasComments :comments="comments" />
           <CanvasQuickMenu
-            :items="quickMenuItems"
+            :items="quickMenuCard === undefined ? quickMenuItems : cardMenuItems"
             :open-at="quickMenuAt"
             @pick="onQuickMenuPick"
-            @close="quickMenuAt = undefined"
+            @close="closeQuickMenu"
           />
           <!-- The fills of frames (J86), under the connectors and the cards: the frames themselves
                are in the label layer, over the cards, where a strong fill would hide them. -->
@@ -5238,6 +5583,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   <span class="text-muted-foreground text-xs">[{{ KIND_LABEL[boundary.kind] }}]</span>
                   <span v-if="boundary.instances" class="text-muted-foreground font-mono text-xs font-semibold">x{{ boundary.instances }}</span>
                 </p>
+                <!-- Empty: where the first part will stand. -->
+                <p v-if="frameEmpty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: `${BOUNDARY_ROOM.top}px`, left: `${BOUNDARY_ROOM.side}px`, right: `${BOUNDARY_ROOM.side}px` }">Nothing inside "{{ boundary.name }}" yet.{{ locked ? '' : ' "Add shape" below gives it parts.' }}</p>
                 <!-- What the box's card offers on its frame (J109: "Add port"), in a menu as on the card. -->
                 <DropdownMenuRoot v-if="frameActions.length > 0" :modal="false">
                   <DropdownMenuTrigger as-child>
@@ -5336,12 +5683,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 </div>
               </template>
               <!-- The framed object's own connections: lines of our own between a card and the
-                   frame, as the frame is no card for Vue Flow to connect. Red: no part of the
-                   object has them yet. -->
+                   frame, as the frame is no card for Vue Flow to connect. No part of the object
+                   has them yet: not done, nothing wrong, so dashed ink with an open head, not red. -->
               <svg v-if="boundaryLinks.length > 0" class="pointer-events-none absolute top-0 left-0 size-px overflow-visible">
                 <defs>
                   <marker id="boundary-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
-                    <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--destructive)" />
+                    <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="var(--foreground)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
                   </marker>
                 </defs>
                 <path
@@ -5350,8 +5697,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   data-testid="boundary-connector"
                   :d="link.path"
                   fill="none"
-                  stroke="var(--destructive)"
+                  stroke="var(--foreground)"
                   stroke-width="1.5"
+                  :stroke-dasharray="LINE_DASHES.dashed"
                   marker-end="url(#boundary-arrow)"
                 />
               </svg>
@@ -5361,7 +5709,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 data-testid="boundary-relationship"
                 role="img"
                 :aria-label="link.says"
-                class="boundary-label text-destructive pointer-events-none absolute top-0 left-0 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
+                class="boundary-label text-foreground pointer-events-none absolute top-0 left-0 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
                 :style="{ transform: `translate(-50%, -50%) translate(${link.labelX}px, ${link.labelY}px)` }"
               >
                 {{ link.label }}
@@ -5570,7 +5918,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <HintsPanel
         v-if="showHints"
         class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
-        :hints="notationHints"
+        :hints="hintsShown"
         :rule-sets="hintRuleSets"
         :locked="locked"
         @go="showHint"
@@ -5581,6 +5929,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       />
       <DecisionsPanel
         v-if="showDecisions"
+        ref="decisionsPanel"
         v-model:about="decisionsAboutBox"
         class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[55vh] max-sm:w-[calc(100%-1.5rem)]"
         :workspace="workspace"
@@ -5601,6 +5950,26 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         :cursor="history.cursor"
         @go="travel"
       />
+      <!-- What undo, redo or Arrange just changed (J125), below Undo and Redo: a live region that
+           is always there, so that what comes into it is read out. -->
+      <div role="status" class="pointer-events-none absolute top-3 right-3 z-30 flex max-w-[calc(100%-1.5rem)] justify-end">
+        <div
+          v-if="changeNote"
+          data-change-note
+          class="bg-popover/90 text-popover-foreground flex min-w-0 items-center gap-1 rounded-xl border py-1 pl-3 text-sm shadow-lg backdrop-blur"
+          :class="changeNote.undoes === undefined ? 'pr-3' : 'pointer-events-auto pr-1'"
+          @pointerenter="holdChangeNote(true)"
+          @pointerleave="holdChangeNote(false)"
+          @focusin="holdChangeNote(true)"
+          @focusout="holdChangeNote(false)"
+        >
+          <span data-testid="change-note" class="truncate">{{ changeNote.text }}</span>
+          <template v-if="changeNote.undoes !== undefined">
+            <span class="text-muted-foreground" aria-hidden="true">·</span>
+            <Button ref="changeNoteUndo" variant="ghost" size="sm" aria-label="Undo arranging" @click="undoFromNote">Undo</Button>
+          </template>
+        </div>
+      </div>
 
       <!-- A quiz's pick mode (Tutorial 2/11): what a press on a card does now. -->
       <p
@@ -5611,29 +5980,23 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         Pick a box on the canvas. Escape stops picking.
       </p>
 
+      <!-- Inside a box its frame says what is missing (`frameEmpty`). -->
       <div
-        v-if="nodes.length === 0"
+        v-if="nodes.length === 0 && !frameEmpty"
         class="text-muted-foreground pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-3 text-sm"
       >
         <p v-if="flowView">No steps yet. Add the first in the list of steps: its cards come with it.</p>
-        <!-- Inside a box: what is missing is its parts. -->
-        <p v-else-if="framed && !locked">Nothing inside "{{ framed.about.name }}" yet. "Add shape" below gives it parts.</p>
         <p v-else>Nothing here yet. Add something from the bar below.</p>
-        <Button
-          v-if="workspace.model.objects.length === 0 && !locked"
-          variant="outline"
-          class="pointer-events-auto"
-          @click="loadExample()"
-        >
-          Load an example
-        </Button>
-        <Button v-if="workspace.model.objects.length === 0 && !locked" variant="outline" class="pointer-events-auto" @click="showCatalogue = true">
-          Browse examples
-        </Button>
-        <Button v-if="workspace.model.objects.length === 0 && !locked" variant="outline" class="pointer-events-auto" @click="tour?.start()">
-          Take the tour
-        </Button>
-        <Button v-if="workspace.model.objects.length === 0 && !locked && !guest" variant="outline" class="pointer-events-auto" @click="learning = true">Learn</Button>
+        <!-- One main action, then the example, then the tour and the tutorials; the catalogue is in File, Import. -->
+        <div v-if="workspace.model.objects.length === 0 && !locked" role="group" aria-label="Start" class="flex flex-col items-center gap-2 *:pointer-events-auto">
+          <Button @click="shapesAsked = { byKey: false }">
+            <ShapesIcon aria-hidden="true" />
+            Add your first box
+          </Button>
+          <Button variant="outline" @click="loadExample()">Open the bookshop example</Button>
+          <Button variant="link" class="text-muted-foreground" @click="tour?.start()">Take the tour</Button>
+          <Button v-if="!guest" variant="link" class="text-muted-foreground" @click="learning = true">Learn</Button>
+        </div>
         <Button
           v-if="kept && !locked && workspace.model.objects.length === 0 && history.log.length === 0"
           variant="outline"
@@ -5662,7 +6025,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               :classes="umlClasses"
               :interactions="interactionChoices"
               :uml-in-use="umlView"
-              @add="commitAdding"
+              @add="addFromForm"
               @cancel="stopAdding"
             />
             <ExistingObjectPicker v-else class="w-72" :objects="existing" @pick="placeExisting" />
@@ -5733,8 +6096,11 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <ChangeKindDialog :box="kindBox" :libraries="kindChoices" @pick="changeKindTo" @close="kindOfBox = undefined" />
       <ExampleCatalogue v-model:open="showCatalogue" :here="catalogueHere" :adding="addingExample" @add="addExample" />
       <TutorialCatalogue v-if="!guest && !readOnly" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />
-      <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" :learn="guest ? undefined : () => (learning = true)" />
+      <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" :learn="guest ? undefined : () => (learning = true)" :select="tourSelect" />
 
+      <!-- The bar over the selected card zoomed far out (J98). Its buttons say their names on a wide
+           and high screen; below 1024 px wide or 700 px high, their signs alone: a dense diagram on
+           a low screen left it no room clear of the cards around. -->
       <div
         v-if="soleCard && !labelling"
         ref="selectionBar"
@@ -5746,20 +6112,20 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       >
         <p v-if="soleCard.about" class="text-muted-foreground order-last w-0 min-w-full truncate px-2 pb-0.5 text-xs" :title="soleCard.about">{{ soleCard.about }}</p>
         <Button v-if="soleCard.opens" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Open" title="Open it: the diagram inside (Enter)" @click="open(soleCard.id)">
-          <ZoomInIcon aria-hidden="true" /><span class="max-lg:sr-only">Open</span>
+          <ZoomInIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Open</span>
         </Button>
         <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Edit" title="Edit its name, description and more" @click="editSoleCard">
-          <PencilIcon aria-hidden="true" /><span class="max-lg:sr-only">Edit</span>
+          <PencilIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Edit</span>
         </Button>
         <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Icons" title="Give it icons" @click="iconsOfSoleCard">
-          <ImagePlusIcon aria-hidden="true" /><span class="max-lg:sr-only">Icons</span>
+          <ImagePlusIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Icons</span>
         </Button>
         <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
-          <SplineIcon aria-hidden="true" /><span class="max-lg:sr-only">Connect to…</span>
+          <SplineIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Connect to…</span>
         </Button>
         <CardMenu :items="soleCardMenu">
           <Button ref="soleCardMore" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="More actions" title="More actions: tags, leave it off, move it into another box, change its kind and more">
-            <EllipsisIcon aria-hidden="true" /><span class="max-lg:sr-only">More</span>
+            <EllipsisIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">More</span>
           </Button>
         </CardMenu>
       </div>
@@ -5816,12 +6182,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :classes="umlClasses"
           :interactions="interactionChoices"
           :uml-in-use="umlView"
-          @add="commitAdding"
+          @add="addFromForm"
           @cancel="stopAdding"
         />
 
         <template v-else>
-          <ShapePicker :kinds="kinds" :notation="drawnIn" :compact="selectedGroupable.length > 0 || !!selectedGrouped || selected.length > 0" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
+          <ShapePicker :ask="shapesAsked" :kinds="kinds" :notation="drawnIn" :compact="selectedGroupable.length > 0 || !!selectedGrouped || selected.length > 0" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
           <Button
             variant="ghost"

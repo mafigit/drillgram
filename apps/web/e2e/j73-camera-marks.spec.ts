@@ -58,7 +58,7 @@ test('J73 Hold M and a number to mark the view, M then the number to jump back',
   await editor.openHistory()
   await expect(editor.changes).toHaveCount(2)
   await editor.openHistory()
-  await editor.lockButton.click()
+  await editor.toggleLock()
   await editor.jumpToMark(2)
   await expect.poll(async () => near(await at(), two)).toBe(true)
 

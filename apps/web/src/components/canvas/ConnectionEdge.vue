@@ -184,7 +184,7 @@ const across = computed(() => {
 /**
  * What the form keeps clear of, in px of the canvas, read when it is placed: what floats over the
  * canvas (its panels: the title, the minimap, the key, the zoom buttons; and the toolbar under
- * it), and the cards, which lie over the form and take its presses.
+ * it), and the cards and a selected card's toolbar, which lie over the form and take its presses.
  */
 function inTheWay(): { panels: Box[]; cards: Box[] } {
   const canvas = vueFlowRef.value
@@ -195,7 +195,9 @@ function inTheWay(): { panels: Box[]; cards: Box[] } {
       .map((element) => element.getBoundingClientRect())
       .filter((box) => box.width > 0 && box.height > 0)
       .map((box) => ({ x: box.left - origin.left, y: box.top - origin.top, width: box.width, height: box.height }))
-  return { panels: floatingPanels(canvas, origin), cards: boxes([...canvas.querySelectorAll('.vue-flow__node')]) }
+  // A selected card's toolbar lies over the form as the card does.
+  const cardBars = [...canvas.ownerDocument.querySelectorAll('[role="toolbar"][aria-label="Selected card"]')]
+  return { panels: floatingPanels(canvas, origin), cards: boxes([...canvas.querySelectorAll('.vue-flow__node'), ...cardBars]) }
 }
 const formStyle = computed(() => {
   // Only the line being labelled has a form: no other reads the page.
@@ -247,7 +249,7 @@ const formStyle = computed(() => {
     />
     <!-- Zoomed far out the label waits (main.css `.is-far-labels`): shown on the selected card's lines;
          where the view has room for its labels, drawn larger instead (`is-legible`, farLabels.ts). -->
-    <g class="edge-label" :class="{ 'is-near': data?.flowing || data?.keepLabel, 'is-legible': far }" :transform="farTransform">
+    <g class="edge-label" :class="{ 'is-near': data?.flowing || data?.keepLabel, 'is-lit': data?.flowing, 'is-legible': far }" :transform="farTransform">
       <EdgeText
         v-if="label"
         :x="far?.at.x ?? line.labelX"
@@ -278,29 +280,33 @@ const formStyle = computed(() => {
         @submit.prevent="actions.commitLabel()"
         @keydown.esc="actions.cancelLabel()"
       >
-        <!-- On a narrow screen the technology goes to a line of its own. -->
-        <div class="flex flex-wrap gap-1">
+        <!-- On a narrow screen the technology goes to a line of its own. Each field says its name over it (J127). -->
+        <div class="flex flex-wrap items-end gap-1">
         <!-- A transition of a state machine (J105) says its trigger, guard and effect, each in a
              field of its own: its line says them as UML writes them. -->
         <template v-if="actions.labelKind.value === 'Transition'">
-          <Input v-model="actions.newEnds.value.trigger" v-focus.select aria-label="Trigger" placeholder="Trigger, e.g. tick" title="The event that fires it" class="h-8 w-28 grow" />
-          <Input v-model="actions.newEnds.value.guard" aria-label="Guard" placeholder="[Guard]" title="What must hold for it to fire" class="h-8 w-28 grow" />
-          <Input v-model="actions.newEnds.value.effect" aria-label="Effect" placeholder="/ Effect" title="What it does when it fires" class="h-8 w-28 grow" />
+          <label class="flex w-28 grow flex-col gap-0.5">
+            <span class="field-label px-1">Trigger</span>
+            <Input v-model="actions.newEnds.value.trigger" v-focus.select aria-label="Trigger" placeholder="e.g. tick" title="The event that fires it" class="h-8" />
+          </label>
+          <label class="flex w-28 grow flex-col gap-0.5">
+            <span class="field-label px-1">Guard</span>
+            <Input v-model="actions.newEnds.value.guard" aria-label="Guard" placeholder="[Guard]" title="What must hold for it to fire" class="h-8" />
+          </label>
+          <label class="flex w-28 grow flex-col gap-0.5">
+            <span class="field-label px-1">Effect</span>
+            <Input v-model="actions.newEnds.value.effect" aria-label="Effect" placeholder="/ Effect" title="What it does when it fires" class="h-8" />
+          </label>
         </template>
         <template v-else>
-        <Input
-          v-model="actions.newLabel.value"
-          v-focus.select
-          aria-label="Relationship label"
-          placeholder="What for? e.g. Sends orders to"
-          class="h-8 w-56 grow"
-        />
-        <Input
-          v-model="actions.newTechnology.value"
-          aria-label="Relationship technology"
-          placeholder="How? e.g. HTTPS"
-          class="h-8 w-32 grow"
-        />
+        <label class="flex w-56 grow flex-col gap-0.5">
+          <span class="field-label px-1">Label</span>
+          <Input v-model="actions.newLabel.value" v-focus.select aria-label="Relationship label" placeholder="What for? e.g. Sends orders to" class="h-8" />
+        </label>
+        <label class="flex w-32 grow flex-col gap-0.5">
+          <span class="field-label px-1">Technology</span>
+          <Input v-model="actions.newTechnology.value" aria-label="Relationship technology" placeholder="How? e.g. HTTPS" class="h-8" />
+        </label>
         </template>
         <Button
           type="button"
@@ -352,7 +358,7 @@ const formStyle = computed(() => {
             class="form-select h-7 w-auto py-0 text-xs"
             @change="actions.setKind(($event.target as HTMLSelectElement).value as never)"
           >
-            <option value="">Not UML</option>
+            <option value="">UML kind: none</option>
             <option v-for="kind in RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ RELATIONSHIP_LABEL[kind] }}</option>
           </select>
           <!-- An OCL constraint on the line (#42): a note beside it, tied to it by a dashed line. Next to

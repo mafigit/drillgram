@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, shallowRef } from 'vue'
-import { ROOT_VIEW_ID, addObject, emptyWorkspace } from '@drillgram/model'
+import { ROOT_VIEW_ID, addObject, emptyWorkspace, setViewNotation } from '@drillgram/model'
 import type { Hint, Workspace } from '@drillgram/model'
 import { hintsThrough, useHints } from '../useHints'
 
@@ -40,7 +40,7 @@ describe('useHints', () => {
   })
 
   it('works the hints out on the page when the worker fails', async () => {
-    const workspace = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'person', 'Ann')
+    const workspace = addObject(setViewNotation(emptyWorkspace(), ROOT_VIEW_ID, 'c4'), ROOT_VIEW_ID, 'person', 'Ann')
     const scope = effectScope()
     const hints = scope.run(() => useHints(() => workspace, () => Promise.reject(new Error('gone'))))!
     await vi.waitFor(() => expect(hints.value.map((h) => h.rule)).toEqual(['c4.description']))

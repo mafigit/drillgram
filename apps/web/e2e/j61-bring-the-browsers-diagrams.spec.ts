@@ -17,7 +17,7 @@ for (const prefix of ['drillgram.', 'ped.', 'drillplan.']) {
     await editor.open()
     const bring = page.getByRole('button', { name: 'Bring the diagrams of this browser' })
     // A browser that kept nothing is not offered anything.
-    await expect(page.getByRole('button', { name: 'Load an example' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open the bookshop example' })).toBeVisible()
     await expect(bring).toHaveCount(0)
 
     await page.evaluate(
@@ -48,7 +48,7 @@ for (const prefix of ['drillgram.', 'ped.', 'drillplan.']) {
     // still there, under the app's name of today.
     await editor.delete('Online Shop')
     await page.reload()
-    await expect(page.getByRole('button', { name: 'Load an example' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open the bookshop example' })).toBeVisible()
     await expect(bring).toHaveCount(0)
     const keys = await page.evaluate(() => Object.keys(localStorage))
     expect(keys).toEqual(expect.arrayContaining(['drillgram.workspace.v1', 'drillgram.history.v1']))

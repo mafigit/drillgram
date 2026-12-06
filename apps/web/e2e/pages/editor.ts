@@ -740,8 +740,28 @@ export class DiagramEditor {
   /** Pick the notation of the open view (J89): "UML class diagram", or "Any shapes" for none. */
   async setNotation(label: string): Promise<void> {
     await this.notation.click()
-    await this.page.getByRole('combobox', { name: 'Notation' }).selectOption({ label })
+    await this.pickNotation(label)
     await this.page.keyboard.press('Escape')
+  }
+
+  /**
+   * In the open notation picker, press a choice: "Any shapes", "C4 diagram", or one of UML's,
+   * which wait under "UML…" while the workspace uses no UML (J117).
+   */
+  async pickNotation(label: string): Promise<void> {
+    const choices = this.page.getByRole('radiogroup', { name: 'Notation' })
+    await expect(choices).toBeVisible()
+    const choice = choices.getByRole(label.endsWith('…') ? 'button' : 'radio', { name: label, exact: true })
+    const uml = choices.getByRole('button', { name: 'UML…' })
+    if ((await choice.count()) === 0 && (await uml.getAttribute('aria-expanded')) !== 'true') await uml.click()
+    await choice.click()
+  }
+
+  /** Open "Style" of a box's form (J127): its shape, and what it is in UML where UML is in use. */
+  async openBoxStyle(form: Locator): Promise<void> {
+    const style = form.getByRole('button', { name: 'Style', exact: true })
+    if ((await style.getAttribute('aria-expanded')) !== 'true') await style.click()
+    await expect(style).toHaveAttribute('aria-expanded', 'true')
   }
 
   /**
@@ -959,9 +979,36 @@ export class DiagramEditor {
     await expect(field).toHaveCount(0)
   }
 
-  /** The button that locks the workspace in this browser (J66): pressed while it is locked. */
-  get lockButton(): Locator {
-    return this.page.getByRole('button', { name: 'Lock', exact: true })
+  /** The header's menu "More" (J129): the lock, the themes and, without a server, the site. */
+  get moreButton(): Locator {
+    return this.page.getByRole('button', { name: 'More', exact: true })
+  }
+
+  /** Lock or unlock the workspace in this browser (J66): "Lock" in the menu "More". */
+  async toggleLock(): Promise<void> {
+    await this.moreButton.click()
+    await this.page.getByRole('menuitemcheckbox', { name: 'Lock', exact: true }).click()
+  }
+
+  /** Whether "Lock" in the menu "More" is ticked (J66). */
+  async expectLocked(locked: boolean): Promise<void> {
+    await this.moreButton.click()
+    await expect(this.page.getByRole('menuitemcheckbox', { name: 'Lock', exact: true })).toHaveAttribute('aria-checked', String(locked))
+    await this.page.keyboard.press('Escape')
+  }
+
+  /** "Decisions" in the header (J101); below 1024 px it is in the menu "More" (J129). */
+  async toggleDecisions(): Promise<void> {
+    const button = this.page.getByRole('button', { name: 'Decisions', exact: true })
+    if (await button.isVisible()) return button.click()
+    await this.moreButton.click()
+    await this.page.getByRole('menuitem', { name: 'Decisions' }).click()
+  }
+
+  /** "About this site" in the menu "More" (J62, J71): the app without a server. */
+  async aboutSite(): Promise<void> {
+    await this.moreButton.click()
+    await this.page.getByRole('menuitem', { name: 'About this site' }).click()
   }
 
   /** The error cards in the top right corner, the oldest first. */
@@ -1156,12 +1203,28 @@ export class DiagramEditor {
     return () => seen.jsonValue()
   }
 
+  // Exact: the note of an arrangement (J125) has an "Undo" of its own.
   async undo(): Promise<void> {
-    await this.page.getByRole('button', { name: 'Undo' }).click()
+    await this.page.getByRole('button', { name: 'Undo', exact: true }).click()
   }
 
   async redo(): Promise<void> {
-    await this.page.getByRole('button', { name: 'Redo' }).click()
+    await this.page.getByRole('button', { name: 'Redo', exact: true }).click()
+  }
+
+  /** What undo, redo or Arrange just changed, in words (J125). */
+  get changeNote(): Locator {
+    return this.page.getByTestId('change-note')
+  }
+
+  /** The note's chip, with its words and its "Undo" (J125). */
+  get changeNoteChip(): Locator {
+    return this.page.locator('[data-change-note]')
+  }
+
+  /** "Undo" in the note of an arrangement (J125). */
+  get changeNoteUndo(): Locator {
+    return this.changeNoteChip.getByRole('button', { name: 'Undo' })
   }
 
   /** Show the history: the timeline and the change log. */
@@ -1183,7 +1246,7 @@ export class DiagramEditor {
     return this.page.getByRole('slider', { name: 'Timeline' })
   }
 
-  /** The count of hints in the header (J87): "3 hints", "1 hint", "0 hints" or "Hints off". */
+  /** The count of hints in the header (J87): "3 hints", "1 hint", "No hints" (its icon alone) or "Hints off". */
   get hintCount(): Locator {
     return this.page.getByRole('button', { name: /^(\d+ hints?|No hints|Hints off)$/ })
   }
@@ -1264,6 +1327,11 @@ export class DiagramEditor {
     await this.openButton(name).click()
   }
 
+  /** A button of the bar over the selected card, zoomed far out: "Open", "Edit", "More actions". */
+  selectedCardButton(name: string): Locator {
+    return this.page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name, exact: true })
+  }
+
   /** The magnifier on an element's card that opens it. */
   openButton(name: string): Locator {
     return this.element(name).getByRole('button', { name: new RegExp(`^Open ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(,|$)`) })
@@ -1321,7 +1389,13 @@ export class DiagramEditor {
   async pan(by: Point): Promise<void> {
     const box = await this.canvas.boundingBox()
     if (!box) throw new Error('Canvas is not visible')
-    const start = { x: box.x + box.width - 20, y: box.y + box.height / 2 }
+    // From the empty canvas near its right edge: a card there would be dragged instead.
+    const heights = [0.5, 0.35, 0.65, 0.2, 0.8].map((at) => ({ x: box.x + box.width - 20, y: box.y + box.height * at }))
+    const empty = await this.page.evaluate(
+      (points) => points.findIndex((p) => document.elementFromPoint(p.x, p.y)?.classList.contains('vue-flow__pane') === true),
+      heights,
+    )
+    const start = heights[Math.max(0, empty)]!
     await this.page.mouse.move(start.x, start.y)
     await this.page.mouse.down()
     await this.page.mouse.move(start.x + by.x, start.y + by.y, { steps: 5 })
@@ -1553,7 +1627,7 @@ export class DiagramEditor {
     await expect(this.notation.or(sequence).first()).toBeVisible()
     if (await this.notation.isVisible()) {
       await this.notation.click()
-      await this.page.getByRole('combobox', { name: 'Notation' }).selectOption({ label: 'New sequence diagram…' })
+      await this.pickNotation('New sequence diagram…')
     } else await this.modelView('New sequence diagram')
     const form = this.page.getByRole('form', { name: 'New sequence diagram' })
     await form.getByRole('textbox', { name: 'Title' }).fill(name)
@@ -2061,7 +2135,14 @@ export class DiagramEditor {
 
   /** Pinch on the canvas; a scale above 1 zooms in, below 1 zooms out. */
   async pinch(scale: number): Promise<void> {
-    const mid = await centre(this.canvas)
+    // Over the empty canvas, the middle where it can: a pinch that starts on a card does not zoom.
+    const box = (await this.canvas.boundingBox())!
+    const spots = [0.5, 0.3, 0.7, 0.2, 0.8].map((at) => ({ x: box.x + box.width / 2, y: box.y + box.height * at }))
+    const empty = await this.page.evaluate(
+      (points) => points.findIndex((p) => [-50, 0, 50].every((dx) => document.elementFromPoint(p.x + dx, p.y)?.classList.contains('vue-flow__pane') === true)),
+      spots,
+    )
+    const mid = spots[Math.max(0, empty)]!
     const spread = (distance: number) => [
       { x: mid.x - distance, y: mid.y },
       { x: mid.x + distance, y: mid.y },

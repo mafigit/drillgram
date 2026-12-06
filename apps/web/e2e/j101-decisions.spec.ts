@@ -93,7 +93,9 @@ test('J101 A decision is accepted, then superseded by a second one, listed with 
   await expect(editor.decisionBadge('Database')).toHaveText('2 decisions')
   await expect(editor.decisionBadge('API')).toHaveText('1 decision')
   // The badge, the marker of hints (J87, "API" has no technology) and "Open" share the top left
-  // of a card, selected with its buttons too: none lies over another, each takes a press.
+  // of a card, selected with its buttons too: none lies over another, each takes a press. C4's
+  // hints are said on a view drawn in C4 (J128).
+  await editor.setNotation('C4 diagram')
   await editor.element('API').click()
   const marks = {
     badge: editor.decisionBadge('API'),
@@ -217,7 +219,7 @@ test('J101 The decisions export as one Markdown document, and locked they show a
   expect(text).toContain('## ADR-002: Use a managed database')
 
   // Locked: everything shows and opens, nothing changes.
-  await editor.lockButton.click()
+  await editor.toggleLock()
   await expect(panel.getByRole('button', { name: 'New decision' })).toHaveCount(0)
   await editor.openDecision('ADR-001')
   await expect(editor.decision).toContainText('Superseded by ADR-002')
@@ -252,5 +254,39 @@ test('J101 The viewer shows the decisions and their badges, read-only', async ({
   await expect(viewer.decision).toContainText('We use PostgreSQL.')
   for (const name of ['Edit', 'Delete']) await expect(viewer.decision.getByRole('button', { name })).toHaveCount(0)
   await expect(viewer.decision.getByRole('combobox')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J101 A decision is recorded from its card, and "Decisions" stands beside History and Comments', async ({ page, editor, consoleErrors }) => {
+  await shop(editor)
+  const panel = editor.decisionsPanel
+  const form = panel.getByRole('form', { name: 'Decision' })
+  // From the card's "More actions": the form opens, about that box.
+  await editor.cardAction('API', 'Record decision')
+  await expect(form).toContainText('About: API')
+  await form.getByRole('textbox', { name: 'Title' }).fill('Use REST')
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(editor.decision.getByRole('heading', { name: 'ADR-001: Use REST' })).toBeVisible()
+  await expect(editor.decisionBadge('API')).toHaveText('1 decision')
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(panel).toHaveCount(0)
+
+  // In the header, with History and Comments (narrow, in "More"): all decisions; again, it closes them.
+  await editor.toggleDecisions()
+  await expect(editor.decisions).toHaveText([/ADR-001.*Use REST/])
+  const header = page.getByRole('button', { name: 'Decisions', exact: true })
+  if (await header.isVisible()) await expect(header).toHaveAttribute('aria-pressed', 'true')
+  await editor.toggleDecisions()
+  await expect(panel).toHaveCount(0)
+
+  // Zoomed far out, from the bar over the selected card.
+  await editor.backTo('Overview')
+  await editor.delete('Online Shop')
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+  await editor.element('Web Shop').click()
+  // Its "More actions" holds it, as the card's own does.
+  await editor.selectedCardButton('More actions').click()
+  await page.getByRole('menuitem', { name: 'Record decision', exact: true }).click()
+  await expect(form).toContainText('About: Web Shop')
   expect(consoleErrors).toEqual([])
 })

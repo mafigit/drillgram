@@ -40,21 +40,33 @@ test('J40 Inside an object, its own connections run to its frame', async ({ edit
   await expect(editor.boundaryRelationships.first()).toHaveAccessibleName('Customer to Online Shop: Buys from')
   await expect(editor.boundaryRelationships.last()).toHaveAccessibleName('Online Shop to Payments: Charges through')
 
-  // They are red, line and label, and the key says why: no part of the system has them yet.
-  const colours = await editor.page.evaluate(() => {
+  // Not done yet, nothing wrong: dashed ink with an open arrowhead, the label in ink; red is for
+  // errors. The key draws it so, as the canvas does.
+  const looks = await editor.page.evaluate(() => {
     const probe = document.body.appendChild(document.createElement('span'))
-    probe.style.color = 'var(--destructive)'
-    const red = getComputedStyle(probe).color
+    const colour = (value: string) => ((probe.style.color = value), getComputedStyle(probe).color)
+    const [ink, red] = [colour('var(--foreground)'), colour('var(--destructive)')]
     probe.remove()
-    const of = (testId: string, property: 'stroke' | 'color') =>
-      [...document.querySelectorAll(`[data-testid="${testId}"]`)].map((el) => getComputedStyle(el)[property])
-    return { red, lines: of('boundary-connector', 'stroke'), labels: of('boundary-relationship', 'color') }
+    const all = (testId: string) => [...document.querySelectorAll(`[data-testid="${testId}"]`)]
+    const head = document.querySelector('#boundary-arrow path')
+    return {
+      ink,
+      red,
+      lines: all('boundary-connector').map((el) => ({ stroke: getComputedStyle(el).stroke, dashed: getComputedStyle(el).strokeDasharray !== 'none' })),
+      labels: all('boundary-relationship').map((el) => getComputedStyle(el).color),
+      head: head && { fill: getComputedStyle(head).fill, stroke: getComputedStyle(head).stroke },
+    }
   })
-  expect(colours.lines).toEqual([colours.red, colours.red])
-  expect(colours.labels).toEqual([colours.red, colours.red])
-  await expect(editor.key).toContainText('Not yet to a part')
-  // The key draws it red, as the canvas does.
-  await expect(editor.keyEntry('Not yet to a part').getByTestId('key-sign')).toHaveCSS('color', colours.red)
+  expect(looks.lines).toEqual([
+    { stroke: looks.ink, dashed: true },
+    { stroke: looks.ink, dashed: true },
+  ])
+  expect(looks.labels).toEqual([looks.ink, looks.ink])
+  expect(looks.head).toEqual({ fill: 'none', stroke: looks.ink })
+  const words = 'Relationship of the box, not yet of a part'
+  await expect(editor.key).toContainText(words)
+  await expect(editor.keyEntry(words).getByTestId('key-sign')).toHaveCSS('color', looks.ink)
+  expect(looks.ink).not.toBe(looks.red)
 
   // Said for a card inside, a connection no longer runs to the frame as well.
   // Opened again, the diagram shows all of it, the neighbours above the frame too.
@@ -67,9 +79,9 @@ test('J40 Inside an object, its own connections run to its frame', async ({ edit
   await expect(editor.relationship('Shops in')).toHaveCount(1)
   await expect(editor.boundaryRelationships).toHaveText(['Charges through'])
 
-  // With the last one said for a part, nothing is red and the key drops the line.
+  // With the last one said for a part, no line runs to the frame and the key drops it.
   await editor.connect('Web App', 'Payments', 'Pays with')
   await expect(editor.boundaryRelationships).toHaveCount(0)
-  await expect(editor.key).not.toContainText('Not yet to a part')
+  await expect(editor.key).not.toContainText(words)
   expect(consoleErrors).toEqual([])
 })

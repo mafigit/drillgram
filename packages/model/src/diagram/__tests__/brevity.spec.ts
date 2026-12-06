@@ -20,6 +20,7 @@ import {
   openView,
   parseWorkspace,
   placeObject,
+  setViewNotation,
   removeCards,
   removeObjects,
   serializeWorkspace,
@@ -37,7 +38,8 @@ const SHOP = 'inside-OnlineShop'
 
 /** The Overview with "Customer", "Online Shop", "Logging"; "Online Shop" has the containers "Web" and "API", both log. */
 function shop(): Workspace {
-  let ws = emptyWorkspace()
+  // In C4: its hints are C4's (J128).
+  let ws = setViewNotation(emptyWorkspace(), ROOT_VIEW_ID, 'c4')
   ws = addObject(ws, ROOT_VIEW_ID, 'person', 'Customer')
   ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Online Shop')
   ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Logging')

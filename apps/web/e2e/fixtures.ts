@@ -42,6 +42,12 @@ export type Options = {
    * workspace, and every other journey is about what comes after it.
    */
   tour: boolean
+  /**
+   * Whether the key (CanvasKey.vue) was opened in this browser before: it stays open. Below
+   * 1024 px it starts folded (J8, J65), and journeys about other things read it on the tablet.
+   * Off: the key as a browser that never touched it shows it.
+   */
+  keyOpened: boolean
 }
 
 type Fixtures = Options & {
@@ -69,13 +75,16 @@ type Fixtures = Options & {
 
 /** The browser's note that the tour was seen (src/tour/seen.ts). */
 const TOUR_SEEN = ['drillgram.tour', 'seen'] as const
+/** The browser's note that the key was left open (CanvasKey.vue). */
+const KEY_OPEN = ['drillgram.key', 'open'] as const
 
 /**
  * Known start time, no animations, no network outside localhost: for a browser of a test.
  * `tour`: whether the tour (J63) starts on its first visit.
  */
-async function makeDeterministic(context: BrowserContext, page: Page, tour = false): Promise<void> {
+async function makeDeterministic(context: BrowserContext, page: Page, tour = false, keyOpened = true): Promise<void> {
   if (!tour) await context.addInitScript(([key, value]) => window.localStorage.setItem(key, value), TOUR_SEEN)
+  if (keyOpened) await context.addInitScript(([key, value]) => window.localStorage.getItem(key) ?? window.localStorage.setItem(key, value), KEY_OPEN)
   await context.route('**/*', (route) => {
     const { hostname } = new URL(route.request().url())
     return LOCAL_HOSTS.has(hostname) ? route.fallback() : route.abort('blockedbyclient')
@@ -105,8 +114,8 @@ let made = 0
 
 export const test = base.extend<Fixtures>({
   deterministic: [
-    async ({ context, page, tour }, use) => {
-      await makeDeterministic(context, page, tour)
+    async ({ context, page, tour, keyOpened }, use) => {
+      await makeDeterministic(context, page, tour, keyOpened)
       await use()
     },
     { auto: true },
@@ -115,6 +124,7 @@ export const test = base.extend<Fixtures>({
   signedIn: [true, { option: true }],
   server: [true, { option: true }],
   tour: [false, { option: true }],
+  keyOpened: [true, { option: true }],
 
   newAccount: async ({ playwright, baseURL, server }, use, testInfo) => {
     if (!server) {

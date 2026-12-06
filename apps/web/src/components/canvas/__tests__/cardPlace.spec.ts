@@ -54,6 +54,32 @@ describe('placeInSight', () => {
     expect(box.y + box.height).toBeLessThanOrEqual(ROOM.height)
   })
 
+  it('keeps room round the card in sight too: the frame of an opened box (J124)', () => {
+    const around = { top: 72, side: 40, bottom: 40 }
+    // The card itself is clear of the title, its frame's name above it would not be.
+    const usual = { x: 200, y: 100 }
+    const at = placeInSight({ usual, size: SIZE, cards: [], gap: GAP, camera: { x: 0, y: 0, zoom: 1 }, room: ROOM, panels: PANELS, grid: 20, around })!
+    const framed = { x: at.x - around.side, y: at.y - around.top, width: SIZE.width + 2 * around.side, height: SIZE.height + around.top + around.bottom }
+    expect(PANELS.some((panel) => overlap(framed, panel))).toBe(false)
+    expect(framed.x).toBeGreaterThanOrEqual(0)
+    expect(framed.y).toBeGreaterThanOrEqual(0)
+  })
+
+  it('takes only a place the caller allows (a frame that keeps clear of its neighbours)', () => {
+    const usual = { x: 1000, y: 400 }
+    const allowed = (p: { x: number; y: number }) => p.x >= 1600
+    const at = placeInSight({ usual, size: SIZE, cards: [], gap: GAP, camera, room: ROOM, panels: PANELS, grid: 20, allowed })!
+    expect(at.x).toBeGreaterThanOrEqual(1600)
+  })
+
+  it('keeps a free place past the edge of the canvas where asked (`beyond`): the view goes there, the row stays', () => {
+    const usual = { x: 3000, y: 400 }
+    expect(placeInSight({ usual, size: SIZE, cards: [], gap: GAP, camera, room: ROOM, panels: PANELS, grid: 20, beyond: true })).toEqual(usual)
+    // On the canvas under a panel it still moves into sight.
+    const under = { x: 50, y: 1406 }
+    expect(placeInSight({ usual: under, size: SIZE, cards: [], gap: GAP, camera, room: ROOM, panels: PANELS, grid: 20, beyond: true })).not.toEqual(under)
+  })
+
   it('finds nothing where the cards in sight leave no room', () => {
     const wall: Box = { x: -100, y: -100, width: 4000, height: 2000 }
     expect(placeInSight({ usual: { x: 50, y: 1406 }, size: SIZE, cards: [wall], gap: GAP, camera, room: ROOM, panels: PANELS, grid: 20 })).toBeUndefined()

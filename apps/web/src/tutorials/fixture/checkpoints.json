@@ -19,7 +19,8 @@
             "y": 40
           }
         },
-        "connections": []
+        "connections": [],
+        "notation": "c4"
       }
     ]
   },
@@ -53,7 +54,8 @@
             "y": 40
           }
         },
-        "connections": []
+        "connections": [],
+        "notation": "c4"
       }
     ]
   },

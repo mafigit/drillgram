@@ -8,8 +8,8 @@ test('J66 A locked workspace is looked at, not changed', async ({ page, editor, 
   await editor.connect('Online Shop', 'Billing', 'Pays')
   await expect(editor.relationship('Pays')).toBeVisible()
 
-  await editor.lockButton.click()
-  await expect(editor.lockButton).toHaveAttribute('aria-pressed', 'true')
+  await editor.toggleLock()
+  await editor.expectLocked(true)
   const tools = page.getByRole('toolbar', { name: 'Diagram tools' })
   await expect(tools).toContainText('Locked')
   await expect(tools.getByRole('button', { name: 'Add shape' })).toHaveCount(0)
@@ -60,10 +60,10 @@ test('J66 A locked workspace is looked at, not changed', async ({ page, editor, 
   // The lock is kept for this workspace.
   await page.reload()
   await expect(editor.element('Billing')).toBeVisible()
-  await expect(editor.lockButton).toHaveAttribute('aria-pressed', 'true')
+  await editor.expectLocked(true)
 
   await tools.getByRole('button', { name: 'Unlock' }).click()
-  await expect(editor.lockButton).toHaveAttribute('aria-pressed', 'false')
+  await editor.expectLocked(false)
   await editor.openHistory()
   await expect(editor.changes).toHaveCount(3)
   await editor.openHistory()

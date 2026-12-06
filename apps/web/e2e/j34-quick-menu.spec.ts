@@ -100,3 +100,35 @@ test('J34 A card that was just added is the selected one', async ({ editor }) =>
   await expect(editor.element('Billing')).toHaveCount(0)
   await expect(editor.element('Online Shop')).toBeVisible()
 })
+
+test('J34 A right-click on a card opens its actions', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.addElement('Software System', 'Billing')
+  await editor.clickCanvas()
+  await editor.element('Online Shop').click({ button: 'right' })
+  await expect(editor.quickMenu.getByRole('menuitem')).toHaveText(['Open', 'Edit', 'Icons', 'Connect to…', 'Delete'])
+  // The card it is about is the selected one.
+  await expect(editor.element('Online Shop')).toHaveClass(/selected/)
+  await page.keyboard.press('Escape')
+  await expect(editor.quickMenu).toHaveCount(0)
+
+  await editor.element('Online Shop').click({ button: 'right' })
+  await editor.quickMenu.getByRole('menuitem', { name: 'Edit' }).click()
+  await expect(page.getByRole('form', { name: 'Edit software system' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await editor.element('Online Shop').click({ button: 'right' })
+  await editor.quickMenu.getByRole('menuitem', { name: 'Connect to…' }).click()
+  await expect(page.getByRole('combobox', { name: 'Find a card' }).or(page.getByRole('textbox', { name: 'Find a card' }))).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await editor.element('Billing').click({ button: 'right' })
+  await editor.quickMenu.getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(editor.element('Billing')).toHaveCount(0)
+
+  await editor.element('Online Shop').click({ button: 'right' })
+  await editor.quickMenu.getByRole('menuitem', { name: 'Open' }).click()
+  await expect(editor.title).toHaveText('Online Shop')
+  expect(consoleErrors).toEqual([])
+})

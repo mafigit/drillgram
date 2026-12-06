@@ -308,7 +308,7 @@ test('J120 "Do it for me" shows the view in greyscale, and the next step is in f
   await editor.lessonPress('Jump')
   const next = editor.lesson.getByRole('button', { name: 'Next', exact: true })
   const previewed = async (name: string) => {
-    await page.getByRole('button', { name: 'Theme' }).click()
+    await editor.moreButton.click()
     await expect(page.getByRole('group', { name: 'Colour vision' }).getByRole('menuitemradio', { name, exact: true })).toHaveAttribute('aria-checked', 'true')
     await page.keyboard.press('Escape')
   }

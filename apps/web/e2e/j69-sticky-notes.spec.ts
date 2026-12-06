@@ -35,7 +35,6 @@ test('J69 A sticky note dropped on a shape sticks there and goes where the shape
   await addNote(page, 'Ask legal')
   const note = editor.element('Ask legal')
   await expect(note).toBeVisible()
-  await editor.pan({ x: 120, y: 260 })
 
   // Loose, it is a card as any other: square, no pin, no line, and it moves by itself.
   const square = await boxOf(note)
@@ -105,7 +104,6 @@ test('J69 A sticky note on a shape changes no connector', async ({ editor, page 
   await editor.addElement('Box', 'Stock')
   await editor.addElement('Box', 'Payment')
   await editor.connect('Checkout', 'Payment', 'Pays with')
-  await editor.pan({ x: 120, y: 260 })
   // The points of the connector from the corner of "Checkout", in pixels of the diagram, whatever the zoom.
   const route = async () => {
     const card = await boxOf(editor.element('Checkout'))
@@ -124,8 +122,6 @@ test('J69 A sticky note stays stuck where it is moved; its pin takes it off; und
   const checkout = await editor.addElement('Box', 'Checkout')
   await addNote(page, 'Ask legal')
   const note = editor.element('Ask legal')
-  // Away from the title, which lies over the top left corner: the note may land above the shape.
-  await editor.pan({ x: 120, y: 260 })
   await editor.dropOnto('Ask legal', 'Checkout')
   await expect(editor.pinOf('Ask legal')).toBeVisible()
 
@@ -195,7 +191,6 @@ test('J69 Sticky notes can be hidden and shown again; hidden they stay hidden af
   await editor.open()
   await editor.addElement('Box', 'Checkout')
   await addNote(page, 'Ask legal')
-  await editor.pan({ x: 120, y: 260 })
   await editor.dropOnto('Ask legal', 'Checkout')
   await editor.move('Ask legal', { x: 0, y: 300 })
   await expect(editor.tethers).toHaveCount(1)
@@ -220,7 +215,6 @@ test('J69 Arrange lays the shapes out as if there were no notes, then only keeps
   const checkout = await editor.addElement('Box', 'Checkout')
   const payment = await editor.addElement('Box', 'Payment')
   await editor.connect('Checkout', 'Payment', 'Pays with')
-  await editor.pan({ x: 120, y: 260 })
   await editor.arrange()
   await expect(editor.arrangeButton).toBeEnabled()
   const arranged = await diagramOffset(payment, checkout)
@@ -267,7 +261,6 @@ test('J69 A sticky note takes no icons, and another colour of paper', async ({ e
 test('J69 A sticky note dragged from the toolbar lands where it is let go; on a shape it sticks there', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   const checkout = await editor.addElement('Box', 'Checkout')
-  await editor.pan({ x: 120, y: 260 })
   const canvas = (await editor.canvas.boundingBox())!
 
   // On the empty canvas: its middle on the point, loose.

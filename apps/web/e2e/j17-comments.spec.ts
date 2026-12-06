@@ -47,7 +47,7 @@ test('J17 A comment asks for a name once, goes along with its card, and is no ch
 
   // Undo takes back the move, not the comments; the history does not list them.
   const moved = (await shop.boundingBox())!
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect.poll(async () => (await shop.boundingBox())!.x).toBeLessThan(moved.x - 100)
   await expect(owns).toContainText('2')
   await expect.poll(() => pinOn(owns, shop)).toBe(true)
@@ -108,7 +108,7 @@ test('J17 With a server the author is the user who is signed in, also in a locke
   await expect(editor.commentPin('Who owns this?')).toHaveAccessibleName(`Comment by ${account.name}: Who owns this?`)
 
   // Locked, the diagram is looked at: and talked about.
-  await editor.lockButton.click()
+  await editor.toggleLock()
   await editor.reply('Who owns this?', 'The shop team.')
   await expect(editor.threadComments).toHaveCount(2)
   await expect(editor.threadComments.nth(1)).toContainText(account.name)

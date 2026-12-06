@@ -1,6 +1,6 @@
 import type { ElementKind } from './model'
 import type { RuleHint, RuleSet } from './hints'
-import { isDeploymentNode, isInfrastructureNode, viewTitle } from './workspace'
+import { effectiveNotation, isDeploymentNode, isInfrastructureNode, viewTitle } from './workspace'
 import type { ModelObject, View, Workspace } from './workspace'
 
 // C4's rules as hints (#24): what docs/agents/c4.md says every diagram needs, and its open gaps 3
@@ -167,10 +167,21 @@ function directlyConnected(ws: Workspace): RuleHint[] {
   })
 }
 
-/** C4's rule set: on while the workspace has one of C4's shapes. */
+const inC4 = new WeakMap<Workspace, ReadonlySet<string>>()
+/** The boxes on a view drawn in C4, its own notation or one taken on (J128): "Any shapes" is free drawing. */
+function shownInC4(ws: Workspace): ReadonlySet<string> {
+  let shown = inC4.get(ws)
+  if (!shown) {
+    shown = new Set(ws.views.filter((view) => effectiveNotation(ws, view.id) === 'c4').flatMap((view) => Object.keys(view.positions)))
+    inC4.set(ws, shown)
+  }
+  return shown
+}
+
+/** C4's rule set: on while a view drawn in C4 shows one of C4's shapes. */
 export const C4_RULES: RuleSet = {
   id: 'c4',
   name: 'C4',
-  owns: (object) => C4_KINDS.has(object.kind),
+  owns: (object, ws) => C4_KINDS.has(object.kind) && shownInC4(ws).has(object.id),
   rules: [relationshipLabel, relationshipTechnology, technology, description, deploymentOnly, outside, directlyConnected],
 }

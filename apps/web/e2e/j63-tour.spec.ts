@@ -18,6 +18,17 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await expect(editor.tourStep).toHaveText('Welcome to Drillgram')
   await expect(editor.tour).toContainText('about four minutes')
   await expect(editor.relationships).toHaveCount(0)
+  // The welcome holds the keyboard while the page waits: its button has it, and Tab stays in it.
+  // (Not pressed on a touch screen: a key pressed brings a keyboard, and the steps say more then.)
+  await expect(editor.tour).toHaveAttribute('aria-modal', 'true')
+  const startButton = editor.tour.getByRole('button', { name: 'Start the tour' })
+  await expect(startButton).toBeFocused()
+  if (!hasTouch) {
+    for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key)
+      expect(await editor.tour.evaluate((card) => card.contains(document.activeElement)), key).toBe(true)
+    }
+  }
 
   // The tour is about the example: starting it loads the bookshop.
   await editor.tourPress('Start the tour')
@@ -26,10 +37,13 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   // the themes tells (the button for an agent comes with the rest of the page, not before).
   const steps = Number(/Step 1 of (\d+)/.exec(await editor.tour.innerText())?.[1])
   await expect(editor.element('Web Shop')).toBeVisible()
-  await editor.expectTourPointsAt(editor.element('Web Shop'))
+  // The box is selected for the step, and the light is on "Open" in the bar of the selected card:
+  // the magnifier on the card is too small to see with the whole diagram on the screen.
+  await editor.expectTourPointsAt(editor.selectedCardButton('Open'))
+  await expect(editor.tour).toContainText('"Open"')
 
   // Doing what a step asks for leads to the next one.
-  await editor.drillDown('Web Shop')
+  await editor.selectedCardButton('Open').click()
   await expect(editor.tourStep).toHaveText('Inside the box')
   await expect(editor.element('Shop API')).toBeVisible()
   await editor.expectTourPointsAt(editor.boundary)
@@ -88,7 +102,7 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await editor.arrange()
 
   await expect(editor.tourStep).toHaveText('Undo and redo')
-  await editor.expectTourPointsAt(page.getByRole('button', { name: 'Undo' }), page.getByRole('button', { name: 'History' }))
+  await editor.expectTourPointsAt(page.getByRole('button', { name: 'Undo', exact: true }), page.getByRole('button', { name: 'History' }))
   await editor.openHistory()
 
   // The history itself: the tour stays while it is tried, and the diagram shows itself as it was.
@@ -130,7 +144,7 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await editor.expectTourPointsAt(editor.fileButton)
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('Themes')
-  await editor.expectTourPointsAt(page.getByRole('button', { name: 'Theme' }))
+  await editor.expectTourPointsAt(editor.moreButton)
   await editor.tourPress('Next')
   await expect(editor.tourStep).toHaveText('Work together')
   await editor.expectTourPointsAt(editor.fileButton)
@@ -173,10 +187,12 @@ test('J63 The tour can be skipped, stays away and is offered on an empty workspa
   await page.reload()
   await expect(editor.tourStep).toHaveText('Welcome to Drillgram')
 
-  await editor.tourPress('Skip the tour')
+  // Escape skips it, as "Skip the tour" does.
+  await expect(editor.tour.getByRole('button', { name: 'Start the tour' })).toBeFocused()
+  await page.keyboard.press('Escape')
   await expect(editor.tour).toHaveCount(0)
   // Nothing was loaded: the workspace is as empty as it was.
-  await expect(page.getByRole('button', { name: 'Load an example' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open the bookshop example' })).toBeVisible()
   await editor.addElement('Person', 'Customer')
   await expect(editor.element('Customer')).toBeVisible()
 
@@ -211,7 +227,7 @@ test('J63 "Next" does what a step asks for, "Back" goes back, and the tour ends 
   await editor.tourPress('Back')
   await expect(editor.tourStep).toHaveText('Boxes that open')
   await expect(editor.title).toHaveText('Overview')
-  await editor.expectTourPointsAt(editor.element('Web Shop'))
+  await editor.expectTourPointsAt(editor.selectedCardButton('Open'))
 
   await editor.tourPress('Next')
   await editor.tourPress('Next')

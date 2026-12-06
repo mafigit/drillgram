@@ -76,7 +76,7 @@ test('J68 A card cannot be made to reach into another one', async ({ editor, pag
 test('J68 A locked workspace offers no resizing', async ({ editor }) => {
   await editor.open()
   const notes = await editor.addElement('Box', 'Notes')
-  await editor.lockButton.click()
+  await editor.toggleLock()
   await notes.click()
   await expect(notes.getByTestId('resize-bottom-right')).toHaveCount(0)
 })

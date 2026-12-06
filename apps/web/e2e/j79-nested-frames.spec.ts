@@ -111,6 +111,8 @@ test('J79 A line from a card in a frame to a card in a frame inside it runs arou
   await editor.open()
   await editor.addElement('Box', 'DB')
   await editor.addElement('Box', 'Web')
+  // The first card stands in the middle (J124): up, so that "Web" below it is in sight too.
+  await editor.pan({ x: 0, y: -200 })
   // "DB" right above "Web", lower down, so that the frames' names stand clear of the tabs.
   const [db, web] = [await boxOf(editor.element('DB')), await boxOf(editor.element('Web'))]
   await editor.move('Web', { x: db.x - web.x, y: db.y + 340 - web.y })

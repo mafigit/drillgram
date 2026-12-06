@@ -37,6 +37,9 @@ test('J7 A paired MCP client reads and changes the open diagram', async ({ edito
     })
     expect(added).toMatchObject({ structuredContent: { name: 'Payment Service' } })
     await expect(editor.element('Payment Service')).toBeVisible()
+    // Asked for nowhere in particular, it lands as a person's does (J124): in sight, under no title.
+    const over = { title: page.getByRole('heading', { level: 2 }), toolbar: page.getByRole('toolbar', { name: 'Diagram tools' }) }
+    await expect.poll(() => editor.outOfSight([editor.element('Payment Service')], over)).toEqual([])
 
     const read = await client.callTool({ name: 'read_diagram' })
     expect(read).toMatchObject({
@@ -56,22 +59,35 @@ test('J7 A paired MCP client reads and changes the open diagram', async ({ edito
   expect(consoleErrors).toEqual([])
 })
 
-test('J7 The workspace glows while an agent is connected, and leaving it asks first', async ({ editor, page, request, consoleErrors }) => {
+test('J7 A chip says an agent is connected, its changes are marked, and leaving the workspace asks first', async ({ editor, page, request, consoleErrors }) => {
   await editor.open()
-  const glow = page.getByTestId('agent-glow')
-  const said = page.getByRole('status').filter({ hasText: 'An agent is connected' })
+  const glow = page.getByRole('status').filter({ hasText: 'Agent connected' })
   await expect(glow).toHaveCount(0)
-  await expect(said).toHaveCount(0)
 
-  // With an agent connected: a glow around the whole window, and the words for who does not see it.
+  // With an agent connected: a chip in the chrome says so, neutral as the rest of it: no glow
+  // around the window, no gradient.
   const { url, token } = await editor.connectAgent()
   await expect(glow).toBeVisible()
-  await expect(said).toHaveCount(1)
-  const [around, window] = [(await glow.boundingBox())!, page.viewportSize()!]
-  expect(around).toEqual({ x: 0, y: 0, width: window.width, height: window.height })
+  await expect(page.getByTestId('agent-glow')).toHaveCount(0)
+  expect(await glow.evaluate((chip) => getComputedStyle(chip).backgroundImage)).toBe('none')
   // It takes no click: the app under it is used as ever.
   await editor.addElement('Software System', 'Online Shop')
   await expect(editor.element('Online Shop')).toBeVisible()
+
+  // What the agent changes is ringed a moment on the canvas, and is the agent's in the history.
+  const client = new Client({ name: 'drillgram-presence', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+  try {
+    await client.callTool({ name: 'add_box', arguments: { kind: 'softwareSystem', name: 'Billing' } })
+  } finally {
+    await client.close()
+  }
+  await expect(editor.element('Billing').getByTestId('agent-touched')).toHaveCount(1)
+  await expect(editor.element('Online Shop').getByTestId('agent-touched')).toHaveCount(0)
+  await expect(editor.element('Billing').getByTestId('agent-touched')).toHaveCount(0)
+  await editor.openHistory()
+  await expect(editor.changes).toHaveText([/^Added software system "Online Shop"/, /^Agent: Added software system "Billing"/])
+  await editor.openHistory()
 
   const works = async () =>
     (await request.post(url, {
@@ -118,12 +134,16 @@ test('J7 The workspace glows while an agent is connected, and leaving it asks fi
   await expect(editor.element('Online Shop')).toBeVisible()
   await expect(asking).toHaveCount(0)
 
-  // The glow goes with the connection, also when sharing is stopped by hand.
+  // The chip goes with the connection, also when sharing is stopped by hand.
   await editor.connectAgent()
   await expect(glow).toBeVisible()
   await editor.disconnectAgent()
   await page.keyboard.press('Escape')
   await expect(glow).toHaveCount(0)
+  // The agent's change stays the agent's.
+  await page.reload()
+  await editor.openHistory()
+  await expect(editor.changes.filter({ hasText: 'Billing' })).toHaveText(/^Agent: /)
   expect(consoleErrors).toEqual([])
 })
 
@@ -737,7 +757,10 @@ test('J7 An agent checks the diagrams against the rules of their notation and fi
     await call('add_box', { name: 'Note' })
     expect(await call('check_diagram')).toEqual({ rule_sets: [], hints: [] })
 
+    // C4's shapes are checked on a view drawn in C4 (J128), here the Overview's notation taken on inside Shop.
     const shop = await call('add_box', { name: 'Shop', kind: 'softwareSystem', description: 'Sells books' })
+    expect(await call('check_diagram')).toEqual({ rule_sets: [], hints: [] })
+    await call('set_view_notation', { notation: 'c4' })
     await call('open_view', { inside_box_id: shop.id })
     const api = await call('add_box', { name: 'API', kind: 'container', description: 'Serves the shop' })
     const hint = {
@@ -757,7 +780,7 @@ test('J7 An agent checks the diagrams against the rules of their notation and fi
     await call('edit_box', { box_id: api.id, technology: 'Go' })
     expect(await call('check_diagram')).toMatchObject({ hints: [] })
     await expect(editor.hintMark('API')).toHaveCount(0)
-    await expect(editor.hintCount).toHaveAccessibleName('0 hints')
+    await expect(editor.hintCount).toHaveAccessibleName('No hints')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

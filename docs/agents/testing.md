@@ -39,7 +39,9 @@ Every change is test-driven. No production code without a failing test that dema
   Anything a test makes that other tests could see (a user's address) is one of a kind.
 - A first visit starts the tour (J63) over the empty workspace. The browser of a test has
   seen it (the fixtures note that in its storage before the app starts);
-  `test.use({ tour: true })` is a browser that has not.
+  `test.use({ tour: true })` is a browser that has not. Below 1024 px the key starts folded
+  (J8); the fixtures note in storage that it was left open, so journeys about other things read
+  it on the tablet; `test.use({ keyOpened: false })` is a browser that never touched it (J8, J65).
 - Working together (J19) is two browsers of one test that connect to each other (WebRTC):
   `browserOf(account)` opens the second one, which without a server is a browser that never
   ran the app; with one, the journey gives it a user of its own (`newAccount()`). The projects

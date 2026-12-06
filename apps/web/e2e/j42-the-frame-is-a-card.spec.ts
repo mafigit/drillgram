@@ -237,6 +237,9 @@ test('J42 A line from a card outside to a card inside runs around the frame\'s n
   const busy = await editor.recordAttribute(editor.canvas, 'aria-busy')
   await editor.arrange()
   await expect.poll(busy).toEqual(['true', 'false'])
+  // Where Arrange put them, at rest: the lines of a selected card grow their labels far out to be
+  // read (J9), past the room left for them, while it is selected.
+  await editor.clickCanvas()
   await expect.poll(() => editor.overFrameNames()).toEqual([])
   expect(await editor.labelsInTheWay(['Charges every paid order through'], [...parts, 'Payments'].map((name) => editor.element(name)))).toEqual([])
   expect(consoleErrors).toEqual([])
@@ -258,6 +261,9 @@ test('J42 Arrange leaves room for a long label between the frame and a card besi
   const busy = await editor.recordAttribute(editor.canvas, 'aria-busy')
   await editor.arrange()
   await expect.poll(busy).toEqual(['true', 'false'])
+  // Where Arrange put them, at rest: the lines of a selected card grow their labels far out to be
+  // read (J9), past the room left for them, while it is selected.
+  await editor.clickCanvas()
   // The label lies whole between the card and the frame: not across the frame's line, on no
   // card, no line and no name.
   const crossesTheFrame = async () => {

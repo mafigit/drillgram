@@ -3974,6 +3974,8 @@ const selectionBar = useTemplateRef<HTMLElement>('selectionBar')
 const selectionBarStyle = ref<Record<string, string>>({ visibility: 'hidden' })
 /** What the bar was last placed for: the card, the bar and the panels, where they were. */
 let selectionBarFor = ''
+// No card alone selected, no bar: the card's own tools are back (main.css `.has-card-bar`).
+watch(soleCard, (now) => now || document.querySelectorAll('.vue-flow.has-card-bar').forEach((canvas) => canvas.classList.remove('has-card-bar')))
 const { pause: stopFollowing, resume: followCard } = useRafFn(
   () => {
     const bar = selectionBar.value
@@ -3984,8 +3986,11 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     if (!canvas.classList.contains('is-far')) {
       if (selectionBarStyle.value.display !== 'none') selectionBarStyle.value = { display: 'none' }
       selectionBarFor = ''
+      canvas.classList.remove('has-card-bar')
       return
     }
+    // The bar holds what the card's own tools do: they give way to it (main.css `.has-card-bar`).
+    canvas.classList.add('has-card-bar')
     const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
     const panels = floatingPanels(canvas, room)
     const size = { width: bar.offsetWidth, height: bar.offsetHeight }

@@ -4183,7 +4183,7 @@ its left corner: the magnifier in the green of "Has parts", with its dot, 24 px 
 down to zoom 0.3 (further out a third of the card, so it never hides the name), clear of the kind's chip, the name and the card's tools ("Open Web Shop, 4
 parts"); pressed, it opens the box. A box without parts has none; it opens from its chip, the
 bar over it or Enter. A card's own tools (Edit, Colour, Icons, Copy, More actions) keep 24 px of
-the screen out there too, and the bar over the selected card stands clear of them. A double-click on a
+the screen out there too; selected, they give way to the bar over it, which holds the same. A double-click on a
 box with parts opens it, wherever on the card; its name and text are written in its form
 ("Edit"). A double-click on a box without parts writes its name or text as ever. A card's
 tools float on a chip of paper over its top edge, with a shadow, so the lines of a shape (a

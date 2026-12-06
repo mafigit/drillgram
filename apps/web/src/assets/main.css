@@ -981,6 +981,12 @@
   transition-delay: 0s;
 }
 
+/* Far out the bar over the selected card (DiagramEditor.vue `selectionBar`) holds the same and
+   larger: the card's own give way to it, and the bar has the room beside the card (J98, J123). */
+.has-card-bar .vue-flow__node.selected .card-tools {
+  visibility: hidden;
+}
+
 /* The chip reaches over the card above: the card under the pointer stands over its neighbours. */
 .vue-flow__node:has(.object-card:hover),
 .vue-flow__node:has(.card-tools:focus-within) {

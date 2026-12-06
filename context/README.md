@@ -107,7 +107,11 @@ Project started 2026-11-03.
   an agent: `set_enclosing_boundary`). Drag, resize, new cards, "Add existing object" and
   "Arrange" keep it whole and other cards out (`enclosingStaysClear`, `clearOfEnclosing`,
   `arrangeAroundEnclosure`); the key, the SVG, Mermaid and D2 (nested boundaries, read back too)
-  have it.
+  have it. A change that makes it or the frame of the opened box larger (a part added, placed or
+  moved in) moves each card it came over out, to the row above or under it, into no other frame
+  (`keptClearOfFrames`, run by `applyEvent` after every change but those that load saved views,
+  2026-12-05, #57); so does a frame of a group that is made, joined or left (J52, J79). A card
+  that stood in a frame before the change stays, and so does one the change moved itself.
 - Flows (J13, 2026-11-30): C4's dynamic diagram as a view of its own (`View.flow`), added with
   "New flow" beside the tabs of the Overview or of any box; its tab has a sign of its own. Each
   step goes along a connection of the model (`FlowStep`: connection, text, technology, reverse
@@ -580,7 +584,11 @@ Project started 2026-11-03.
   added one that does ("Overview: Deployment"). A node's first view is called "Deployment" and
   titled "Deployment: <node>". Delete takes a deployed container's card off
   the node. Mermaid's export writes a node as a container on a structure diagram, D2's as a
-  "Deployment Node"; an agent adds one with `add_box` (kind `deploymentNode`).
+  "Deployment Node"; an agent adds one with `add_box` (kind `deploymentNode`). Its card shows
+  what runs inside it, one level, a small box each as C4 draws a node nested (the first four and
+  how many more, also zoomed far out: `inside` of its card's data, `rebuildNodes` in
+  `DiagramEditor.vue`, drawn by `ObjectNode.vue`, `.card-inside`; 2026-12-05, #57). The SVG export
+  does not draw it.
 - Environments (J91, 2026-12-01; C4 chapter 8: one deployment diagram per environment): the same
   container or software system is put in nodes of several environments, or of one (two regions);
   each placement on a node's first view is an instance (`deploymentsOf`), and delete takes off only
@@ -599,7 +607,8 @@ Project started 2026-11-03.
   `remove_boxes_from_view` on the node's first view.
 - Instance counts (J84): a deployment node's `instances` ("1..10", at most 20 characters, one
   line, no bracket: `tidyInstances`), in its form beside the technology, drawn "x1..10" at the
-  bottom right of its card and after the kind on the frame of its diagram. D2 writes it after the
+  bottom right of its card and after the kind on the frame of its diagram; the key's sign is the
+  count, as wide as it is. D2 writes it after the
   bracket of the kind ("[Deployment Node: Docker] x1..10") and reads it back; Mermaid leaves it
   out. Agents set it with the detail `instances` of `add_box` and `edit_box`.
 - Line styles (J85): a connection's `line`, `dashed` or `dotted` (solid without), chosen in its

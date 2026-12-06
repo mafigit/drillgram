@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { applyEvent, deriveCheckpoints, emptyWorkspace, walkCourse } from '@drillgram/model'
+import { applyEvent, deriveCheckpoints, emptyWorkspace, runChecks, walkCourse } from '@drillgram/model'
 import type { Check, Module, Solution, StateCheck, Step, Tutorial, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { stepProblems } from '@drillgram/model/tutorial-integrity'
 import { SHOW_ME_ANCHORS } from '../anchors'
@@ -284,7 +284,7 @@ describe('modules 5 to 9 name other modules by their title', () => {
 
 describe('module 5, the learner\'s findings', () => {
   it('flags a second Rider App drawn beside the one the sketch made', () => {
-    const test = stateTest(checkOf('containers-apps', 'people-use-apps'))
+    const test = stateTest(checkOf('containers-open', 'people-use-apps'))
     const ws = after(5)
     expect(test(ws)).toBeUndefined()
     const copy = applyEvent(ws, { type: 'objectAdded', view: inside(boxId(ws, 'ridePlatform')!), kind: 'container', name: 'rider app', details: { technology: 'Kotlin', description: 'Again.' } })
@@ -300,6 +300,15 @@ describe('module 5, the learner\'s findings', () => {
     const notify = lineAt(second, 'apiNotifies')
     const bare = applyEvent(second, { type: 'connectionLabelled', connection: notify.id, label: notify.label ?? '', technology: '' })
     expect(test(bare)).toMatch(/Push & SMS/)
+  })
+
+  it('has no step done on arrival when the module before left Ride Platform open, as Next does', () => {
+    for (const walked of walkCourse(c4Tutorial).filter((one) => one.module === 5 && (one.step.kind === 'do' || one.step.kind === 'fix'))) {
+      const step = walked.step as Extract<Step, { kind: 'do' | 'fix' }>
+      const nav = { view: inside(boxId(walked.before, 'ridePlatform')!) }
+      const status = runChecks(step.checks, { ws: walked.before, nav, key: [], actions: [] })
+      expect(status.some((check) => !check.pass), step.id).toBe(true)
+    }
   })
 
   it('asks for every protocol its checks look for, in the fix of the polling locks', () => {

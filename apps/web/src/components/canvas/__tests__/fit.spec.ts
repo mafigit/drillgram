@@ -8,11 +8,11 @@ const MINIMAP = { width: 210, height: 150 }
 const card = (x: number, y: number): Box => ({ x, y, width: 220, height: 110 })
 
 /** Where the cards are on the screen after a fit with this padding. */
-function fitted(cards: Box[], padding: ReturnType<typeof fitPadding>): Box[] {
+function fitted(cards: Box[], padding: ReturnType<typeof fitPadding>, canvas = CANVAS): Box[] {
   const right = Math.max(...cards.map((c) => c.x + c.width))
   const bottom = Math.max(...cards.map((c) => c.y + c.height))
   const [x, y] = [Math.min(...cards.map((c) => c.x)), Math.min(...cards.map((c) => c.y))]
-  const view = getViewportForBounds({ x, y, width: right - x, height: bottom - y }, CANVAS.width, CANVAS.height, 0.2, 1, padding)
+  const view = getViewportForBounds({ x, y, width: right - x, height: bottom - y }, canvas.width, canvas.height, 0.2, 1, padding)
   return cards.map((c) => ({ x: c.x * view.zoom + view.x, y: c.y * view.zoom + view.y, width: c.width * view.zoom, height: c.height * view.zoom }))
 }
 
@@ -94,6 +94,25 @@ describe('fitPadding with the key', () => {
     for (const box of fitted(cards, padding)) {
       const underKey = box.x < KEY.width && box.y + box.height > CANVAS.height - KEY.height
       expect(underKey).toBe(false)
+    }
+  })
+
+  it('goes above it, not beside it, where both would need a zoom smaller than the smallest and above needs less', () => {
+    const narrow = { width: 470, height: 1000 }
+    const key = { width: 222, height: 500 }
+    const cards = [card(0, 0), card(4000, 0), card(0, 3000), card(4000, 3000)]
+    const padding = fitPadding(cards, narrow, { key })
+    expect(padding.bottom).toBeGreaterThanOrEqual(key.height)
+    expect(padding.left).toBeLessThan(key.width)
+  })
+
+  it('keeps them clear of it on a canvas as narrow as a tablet beside a lesson, where the key stands in its corner', () => {
+    const narrow = { width: 470, height: 900 }
+    const key = { width: 240, height: 500 }
+    const cards = [card(0, 0), card(700, 0), card(0, 600), card(700, 600)]
+    const padding = fitPadding(cards, narrow, { key })
+    for (const box of fitted(cards, padding, narrow)) {
+      expect(box.x < key.width && box.y + box.height > narrow.height - key.height).toBe(false)
     }
   })
 })

@@ -35,6 +35,7 @@ const PLATFORM = system(['Ride Platform', 'Rides'])
 const AGENT = person(['Support Agent', 'Agent'])
 const TECHNICIAN = person(['Fleet Technician', 'Technician'])
 const ADVISER = person(['Tax Adviser', 'Tax Advisor', 'Adviser', 'Advisor', 'Tax Accountant'])
+const CITY = system(['Journey Planner', 'Journey Planning', 'Trip Planner'])
 const VENDORS = [system(['Payment Provider', 'Payments']), system(['Map Service', 'Maps']), system(['Push & SMS Service', 'Push and SMS Service', 'Push & SMS', 'SMS Service'])]
 
 /** Both lines of a bullet of the step say what they are for. */
@@ -83,7 +84,17 @@ function unframed(ws: Workspace): Verdict {
   if (groups.length === 0) return 'The Overview has no frames yet'
   const framed = new Set(groups.flatMap((g) => g.members))
   const loose = ws.model.objects.find((o) => o.parent === undefined && Object.hasOwn(view.positions, o.id) && o.kind !== 'box' && !framed.has(o.id) && o.external !== true)
-  return loose ? `${loose.name} stands in no organisation's frame` : undefined
+  if (loose) return `${loose.name} stands in no organisation's frame`
+  // The City and the vendors are external, yet the text gives each a frame of its own, apart from Bike Share's.
+  const platform = findObject(ws, PLATFORM)
+  for (const match of [CITY, ...VENDORS]) {
+    const box = findObject(ws, match)
+    if (!box) continue
+    const own = groups.find((g) => g.members.includes(box.id))
+    if (!own) return `${box.name} stands in no organisation's frame: ${match === CITY ? 'the City' : 'the vendors'} get a frame of their own`
+    if (platform && own.members.includes(platform.id)) return `${box.name} is not Bike Share's: put it in a frame of its own organisation`
+  }
+  return undefined
 }
 
 /** Why the Tax Adviser is not yet with the vendors, external; nothing when they are. */

@@ -163,6 +163,8 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   let passedAt: StepMark | undefined
   /** The action checks of the open step that passed on this visit: they stay passed (#57). */
   let latched = new Set<string>()
+  /** A preview of colour vision that "Do it for me" turned on: the lesson turns it off when it goes to another step (#57). */
+  let solvedPreview: string | undefined
   const hintsShown = ref(0)
   /** Next was pressed with checks open: the lesson asks whether to go on. */
   const gate = ref(false)
@@ -225,6 +227,8 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
       void toPart(to.module)
       return
     }
+    if (solvedPreview !== undefined && nav.value.preview === solvedPreview) void go({ preview: 'none' })
+    solvedPreview = undefined
     place.value = to
     mark = markStep(store.history.value)
     passedAt = undefined
@@ -413,7 +417,11 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
       }
       const event = solveEvent(now, store.workspace.value)
       if (event) await (by ?? store.dispatch)(event)
-      if ((now.kind === 'do' || now.kind === 'fix') && now.nav) await go(now.nav(store.workspace.value))
+      if ((now.kind === 'do' || now.kind === 'fix') && now.nav) {
+        const to = now.nav(store.workspace.value)
+        await go(to)
+        if (to.preview !== undefined && to.preview !== 'none') solvedPreview = to.preview
+      }
       check()
       return event !== undefined
     } finally {

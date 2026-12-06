@@ -153,10 +153,10 @@ const oneArrow = step((plan) => {
 
 /** What the key of Ride Platform's view says each of its entries means, by the entry. */
 const MEANINGS: Readonly<Record<string, string>> = {
-  'kind:person': 'Somebody who uses Bike Share\'s software: a rider or a member of staff',
+  'kind:person': 'Somebody who uses the software on the view: a rider or a member of staff',
   'kind:softwareSystem': 'Software that one team builds and runs, or that another company runs for us',
-  'kind:container': 'A part of Ride Platform that runs on its own or keeps data',
-  external: 'Run by another company or organisation, not by Bike Share',
+  'kind:container': 'A part of a software system that runs on its own or keeps data',
+  external: 'Run by another company or organisation, and only used here',
   relationship: 'One box does something with the other, read along the arrow',
   'line-colour:orange': MOBILE.meaning,
   'shape:container:device': 'A piece of hardware with our firmware in it',
@@ -335,6 +335,7 @@ export default {
       }),
       nav: (ws) => ({ view: platformView(ws) }),
     },
+    { kind: 'read', id: 'notation-skip', title: 'When to skip it', text: t('notation-skip') },
   ],
   remember: [
     'Every colour, shape, size and line style says something: give each one meaning, and write it in the key.',

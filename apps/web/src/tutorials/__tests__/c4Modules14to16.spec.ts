@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, applyEvent, composeDrift, emptyWorkspace, gradeQuiz, openView, readCompose, runChecks, walkCourse } from '@drillgram/model'
 import type { CheckStatus, DoStep, FixStep, Tutorial, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { stepProblems } from '@drillgram/model/tutorial-integrity'
+import { tutorialKey } from '../../export/viewKey'
 import { SHOW_ME_ANCHORS } from '../anchors'
 import { OWNER, boxId, inside } from '../c4/bikeShare'
 import { DEVELOPMENT_COMPOSE } from '../c4/compose'
@@ -128,6 +129,16 @@ describe('module 14, working at scale', () => {
     expect(gradeQuiz(step.quiz, { type: 'pick', picked: [boxId(before, 'rideApi')!] }, before).right).toBe(false)
   })
 
+  it('answers a pick outside Ride Platform without sending the learner to a view that may be open already', () => {
+    const { step, before } = stepOf('scale-hub')
+    if (step.kind !== 'quiz' || step.quiz.type !== 'pick') throw new Error('No pick')
+    const rider = named(before, 'Rider', 'person')!
+    const said = step.quiz.why(before, rider.id)
+    expect(said).toMatch(/^Rider /)
+    expect(said).not.toMatch(/\bopen Ride Platform\b/i)
+    expect(step.quiz.question).not.toMatch(/^Open Ride Platform\b/)
+  })
+
   it('records why the locks get their commands pushed through the Lock Gateway, linked to it', () => {
     const ws = after('scale-adr')
     const gateway = boxId(ws, 'lockGateway')!
@@ -233,6 +244,22 @@ describe('module 15, review like a reader', () => {
       const step = steps.find((id) => doing(id).checks.some((check) => check.id === fault.id))!
       expect(checksOf(step, broken).find((check) => check.id === fault.id)?.pass, fault.what).toBe(false)
     }
+  })
+
+  it('finds Scooter Platform from wherever the step begins: the breadcrumb leads up to the Overview, Search finds it anywhere', () => {
+    const text = stepOf('review-boxes').step.text
+    expect(text).toMatch(/breadcrumb/)
+    expect(text).toMatch(/Search/)
+    expect(text).not.toMatch(/if it is off the screen/)
+  })
+
+  it("shows on Scooter's view a key whose meanings name no system of Bike Share's: they hold on every view of the workspace", () => {
+    const { mended } = mendedScooter()
+    const view = inside(named(mended, 'Scooter Platform')!.id)
+    const key = tutorialKey(openViews(mended), { view })
+    expect(key.map((entry) => entry.id)).toEqual(expect.arrayContaining(['kind:person', 'kind:container', 'external']))
+    const naming = key.map((entry) => [entry.words, mended.key?.meanings?.[entry.id] ?? '']).filter(([, meaning]) => /Ride Platform|Bike Share/.test(meaning!))
+    expect(naming).toEqual([])
   })
 
   it("takes Scooter's red line as explained only when it is drawn plain: the key's meanings are the workspace's, which Bike Share wrote", () => {

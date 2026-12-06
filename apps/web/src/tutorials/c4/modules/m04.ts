@@ -32,9 +32,9 @@ function contextLines(ws: Workspace) {
 
 /** The meanings Bike Share's key gives the entries of the System Context. */
 const MEANINGS: Readonly<Record<string, string>> = {
-  'kind:person': 'Somebody who uses Ride Platform: a role, such as every rider, not one named person',
+  'kind:person': 'Somebody who uses the software on the view: a role, such as every rider, not one named person',
   'kind:softwareSystem': 'Software that gives its users something on its own, built and owned by one team',
-  external: 'Built and run by another company or the city; Bike Share only uses it',
+  external: 'Built and run by another company or the city, and only used here',
   relationship: 'Read it from the box it starts at, through its label, to the box it points at',
   lifted: 'Stands for the lines of the parts inside, one level down',
 }

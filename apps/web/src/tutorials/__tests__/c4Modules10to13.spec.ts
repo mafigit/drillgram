@@ -89,6 +89,16 @@ describe('modules 10 to 13 of the C4 course', () => {
     }
   })
 
+  it('ends every module with when to skip it: a card to read, after its last quiz', () => {
+    for (const m of MINE) {
+      const steps = stepsOf(m)
+      const last = steps[steps.length - 1]!
+      expect([last.kind, last.title], `module ${m}`).toEqual(['read', 'When to skip it'])
+      expect(last.text, `module ${m}`).toMatch(/\bskip\b/i)
+      expect(steps.slice(0, -1).some((step) => step.kind === 'quiz'), `module ${m}`).toBe(true)
+    }
+  })
+
   it('opens a box with Open, never with a double-click, which names or describes it', () => {
     for (const m of MINE) {
       const said = textsOf(m).filter((text) => /double-click/i.test(text) && !/double-click (its|the line's) label/i.test(text))
@@ -351,7 +361,7 @@ describe('module 12, teams, services, queues and devices', () => {
   })
 
   it('follows one reading from the lock: the device, the topic, its owners, then the team that takes it away', () => {
-    expect(idsOf(12)).toEqual(['teams-question', 'teams-device', 'teams-topics', 'teams-owner', 'teams-frame', 'teams-move', 'teams-peek', 'teams-grouping'])
+    expect(idsOf(12)).toEqual(['teams-question', 'teams-device', 'teams-topics', 'teams-owner', 'teams-frame', 'teams-move', 'teams-peek', 'teams-grouping', 'teams-skip'])
     const topics = findStep('teams-topics')
     expect(topics.kind === 'fix' && topics.seed).toBe(messageBusSeed)
   })

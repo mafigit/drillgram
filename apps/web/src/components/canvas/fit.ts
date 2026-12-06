@@ -11,7 +11,7 @@ const TITLE_ROOM = 56
 /** The floating toolbar at the bottom of the canvas. */
 export const TOOLBAR_HEIGHT = 80
 /** Narrower than this (a phone), the zoom buttons and the key stand in a row above the toolbar. */
-const NARROW = 640
+export const NARROW = 640
 /**
  * The smallest zoom (Vue Flow's `min-zoom`). A phone goes further: at 0.2 a diagram as wide as the
  * example ran off both sides of its screen. Far out a card says its name alone (CanvasControls.vue).

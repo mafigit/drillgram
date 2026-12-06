@@ -49,6 +49,8 @@ import {
   STICKY_NOTE,
   isStickyNote,
   isPort,
+  isDeploymentNode,
+  deployedIn,
   portPlace,
   portSide,
   framePorts,
@@ -876,6 +878,8 @@ function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxS
 
 /** The card that was just put on the diagram, so the canvas can bring it into view. */
 const added = ref<{ id: string; whole?: boolean }>()
+/** Each new one says the key took another size: the canvas may show the diagram again, clear of it (CanvasControls.vue). */
+const keyResized = shallowRef<object>()
 /** The cards to select when the cards are next rebuilt: the ones just added. */
 let selectNext: string[] | undefined
 
@@ -1962,6 +1966,17 @@ function rebuildNodes() {
     if (on === undefined || !isPort(object) || !Object.hasOwn(view.value.positions, on)) return undefined
     return portSide({ ...view.value.positions[on]!, ...cardSize(view.value, on) }, { ...view.value.positions[object.id]!, ...cardSize(view.value, object.id) })
   }
+  // What runs inside a deployment node (J83), as its card draws it nested: its own nodes and what is
+  // deployed in it, in the order they stand on its diagram, row by row.
+  const inside = new Map<string, string[]>()
+  for (const node of workspace.value.model.objects) {
+    if (!isDeploymentNode(node) || !Object.hasOwn(view.value.positions, node.id)) continue
+    const ws = workspace.value
+    const inner = findViewInside(ws, node.id)
+    const held = ws.model.objects.filter((o) => (o.parent === node.id && !isStickyNote(o) && !isPort(o)) || deployedIn(ws, node.id, o.id))
+    const at = (id: string) => inner?.positions[id] ?? { x: Infinity, y: Infinity }
+    if (held.length > 0) inside.set(node.id, held.sort((a, b) => at(a.id).y - at(b.id).y || at(a.id).x - at(b.id).x).map((o) => o.name))
+  }
   nodes.value = workspace.value.model.objects
     .filter(
       (object) =>
@@ -1988,6 +2003,7 @@ function rebuildNodes() {
         description: object.description,
         technology: object.technology,
         ...(object.instances && { instances: object.instances }),
+        ...(inside.has(object.id) && { inside: inside.get(object.id) }),
         external: object.external === true,
         shape: object.shape,
         columns: object.columns,
@@ -4948,11 +4964,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
             :parts="nodes.some((node) => node.type === 'object' && (node.data as { opens?: boolean; parts?: number }).opens && ((node.data as { parts?: number }).parts ?? 0) > 0)"
             @mean="mean"
+            @resize="keyResized = {}"
             :left-off="leftOff"
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView">
+          <CanvasControls :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence

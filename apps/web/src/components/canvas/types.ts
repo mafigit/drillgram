@@ -33,6 +33,8 @@ export type ObjectNode = Node<
     fill?: FillColour
     /** A deployment node's instance count, without the "x" (J84). */
     instances?: string
+    /** What runs inside a deployment node (J83): the names of its nodes and of what is deployed in it, drawn nested on its card. */
+    inside?: string[]
     /** What it is in UML (J89): drawn as UML draws a classifier, with its compartments. */
     uml?: UmlElement
     /** Under a perspective (J12): its tag of the perspective's group, as a badge in that tag's colour. */

@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { SHORTCUTS } from './shortcuts'
 import { FRAME } from '@drillgram/model'
 import { CARD } from './geometry'
-import { fitPadding, toolbarRoom } from './fit'
+import { NARROW, fitPadding, toolbarRoom } from './fit'
 import { useKeyboard } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
 
@@ -30,6 +30,8 @@ const props = defineProps<{
   diagram?: string
   /** Room a panel takes in the top right corner, there whatever is in sight: a card under it is out of sight. */
   corner?: { width: number; height: number }
+  /** Each new one says the key took another size (CanvasKey.vue): a card it grew over is shown again. */
+  keyResized?: object
   /**
    * Room the minimap takes in the top right corner, which shows only while the diagram does not
    * fit (`fits`, J45): a card under it is out of sight then. A fit keeps it only where the
@@ -291,6 +293,31 @@ watch(
     void then(async () => {
       await nextTick()
       if (getNodes.value.some((node) => inSight(node, before) && !inSight(node, corner))) await fit()
+    })
+  },
+)
+
+// The key grows: its entries say what they mean (J92), one by one or all at once (a lesson's "Do it
+// for me"). A card in sight that it now covers is shown again: the whole diagram, beside the key
+// or above it, as a fit puts it. Not when it shrinks, nor on a phone, where it folds above the
+// toolbar.
+let keyBefore: Room | undefined
+/** Whether a card stands under the key as it takes this room (fit.ts): bottom left of the canvas. */
+function underKey(node: { position: { x: number; y: number }; width?: unknown; height?: unknown }, key: Room): boolean {
+  const [x, y, zoom] = transform.value
+  const left = node.position.x * zoom + x
+  const bottom = (node.position.y + (typeof node.height === 'number' ? node.height : CARD.height)) * zoom + y
+  return left < key.width && bottom > dimensions.value.height - key.height
+}
+watch(
+  () => props.keyResized,
+  () => {
+    const [before, now] = [keyBefore, keyRoom()]
+    keyBefore = now
+    if (!before || !now || dimensions.value.width < NARROW || (now.width <= before.width && now.height <= before.height)) return
+    void then(async () => {
+      await nextTick()
+      if (getNodes.value.some((node) => inSight(node) && !underKey(node, before) && underKey(node, now))) await fit()
     })
   },
 )

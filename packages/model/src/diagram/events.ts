@@ -7,6 +7,7 @@ import { addPort, keptPorts } from '../uml/ports'
 import {
   addContextView,
   enclosingSwitch,
+  keptClearOfFrames,
   setViewEnclosing,
   addFlow,
   addFlowStep,
@@ -349,9 +350,16 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
   // deleted, and a view forgets leaving off a card that is on it after all (J94).
   // The interactions too, and each view of one keeps to its lifelines (J107, J112); then, last,
   // ports stay on their boxes' borders (J109), wherever the change before put their cards. One
-  // chain, in this order: what moves a card comes before what sticks a port back on its box.
-  return after === ws ? ws : keptPorts(keptInteractionsAfter(ws, keptLeftOff(keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after)))))))
+  // chain, in this order: what moves a card comes before what sticks a port back on its box. A
+  // frame of an opened box that grew over a card outside it has it moved out first, but where
+  // the change brings views as they were saved.
+  if (after === ws) return ws
+  const kept = keptInteractionsAfter(ws, keptLeftOff(keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after))))))
+  return keptPorts(LOADS.has(event.type) ? kept : keptClearOfFrames(ws, kept))
 }
+
+/** The changes that bring views as they were saved, or as another workspace or a file has them: their cards are where those put them. */
+const LOADS: ReadonlySet<WorkspaceEvent['type']> = new Set(['exampleLoaded', 'exampleAdded', 'workspaceBrought', 'diagramImported', 'workspacesGathered'])
 
 /** The workspace with what an entry of the key means (J92); a blank meaning takes it off. */
 function meanKeyEntry(ws: Workspace, entry: string, meaning: string | undefined): Workspace {

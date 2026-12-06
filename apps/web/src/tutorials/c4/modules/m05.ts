@@ -121,6 +121,7 @@ const peopleUseApps = stateCheck('people-use-apps', 'Connect each person to the 
 
 const appsCallApi = stateCheck('apps-call-api', 'Both apps talk to the Ride API, with a protocol; all three say their technology and what they do', (ws) =>
   first(
+    () => copied(ws),
     () => lineOf(ws, RIDER_APP, RIDE_API, true),
     () => lineOf(ws, OPS_CONSOLE, RIDE_API, true),
     () => withWords(ws, RIDER_APP),
@@ -262,10 +263,13 @@ export default {
       id: 'containers-open',
       title: 'Open Ride Platform',
       text: say('containers-open'),
-      hints: ['On the Overview, select the card of Ride Platform: Open is the first button over it.', 'The breadcrumb over the canvas then says Overview, then Ride Platform.'],
       showMe: ['breadcrumb'],
-      checks: [opened],
-      solve: part((plan) => void ensureBox(plan, 'ridePlatform')),
+      hints: [
+        'On the Overview, select the card of Ride Platform: Open is the first button over it.',
+        'Drag from the edge of the Support Agent to the Ops Console to draw a line, and say what the agent does in it.',
+      ],
+      checks: [opened, peopleUseApps],
+      solve: withoutCopies(['riderUsesApp', 'technicianUsesConsole', 'agentUsesConsole']),
       nav: (ws) => ({ view: inside(boxId(ws, 'ridePlatform') ?? '') }),
     },
     {
@@ -274,12 +278,11 @@ export default {
       title: 'The apps and the API',
       text: say('containers-apps'),
       hints: [
-        'Nothing to add here: the three are inside Ride Platform. Only lines to draw and to mend.',
-        'Drag from the edge of the Support Agent to the Ops Console to draw a line. A double-click on the label of a line opens its form, which takes a technology.',
-        'A label reads as a sentence from one box to the other: Rider, finds and unlocks bikes with, Rider App.',
+        'Nothing to add here: the three are inside Ride Platform. Only two lines to mend.',
+        'A double-click on the label of a line opens its form, which takes a technology: HTTPS/JSON.',
       ],
-      checks: [peopleUseApps, appsCallApi],
-      solve: withoutCopies(['riderUsesApp', 'technicianUsesConsole', 'agentUsesConsole', 'appCallsApi', 'consoleCallsApi']),
+      checks: [appsCallApi],
+      solve: withoutCopies(['appCallsApi', 'consoleCallsApi']),
     },
     {
       kind: 'do',

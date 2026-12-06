@@ -43,7 +43,7 @@ test('J120 The C4 course is offered by Learn, and its System Context module is d
   await editor.lesson.getByRole('checkbox', { name: /^The Fleet Technician/ }).check()
   await editor.lessonPress('Check answer')
   const feedback = editor.lesson.getByRole('list', { name: 'Feedback' })
-  await expect(feedback).toContainText('built for staff like them')
+  await expect(feedback).toContainText('Their line writes itself')
   await expect(feedback).not.toContainText('Not right')
   await editor.lessonPress('Next')
 

@@ -29,7 +29,7 @@ export default {
       title: 'Show me, and the hints',
       text: say('course-hints'),
       showMe: ['hints'],
-      hints: ['The button sits at the top of the canvas and says how many hints there are, such as 1 hint.'],
+      hints: ['The button has a light bulb and the number of hints. On a wide screen it sits at the top right; on a narrow one, among the controls at the bottom right.'],
       checks: [hintsOpen],
       solve: () => [],
       nav: () => ({ panel: 'hints' }),

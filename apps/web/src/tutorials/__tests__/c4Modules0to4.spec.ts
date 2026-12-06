@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, applyEvent, contextViewOf, deriveCheckpoints, emptyWorkspace, isGenericName, sameName, walkCourse } from '@drillgram/model'
-import type { Check, Module, Nav, Solution, StateCheck, Step, Tutorial, TutorialKeyEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { BoxKind, Check, Module, Nav, Quiz, Solution, StateCheck, Step, Tutorial, TutorialKeyEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { SHOW_ME_ANCHORS } from '../anchors'
-import { boxId, inside, lineId } from '../c4/bikeShare'
+import { BOXES, boxId, inside, lineId } from '../c4/bikeShare'
 import type { BoxKey } from '../c4/bikeShare'
 import { c4Tutorial } from '../c4/course'
 import { nesting, systemContext } from '../c4/parts'
@@ -35,6 +35,8 @@ const checkpoints = deriveCheckpoints(c4Tutorial)
 /** The workspace after module `m`, as the course makes it. */
 const after = (m: number): Workspace => checkpoints[m + 1]!
 const objectOf = (ws: Workspace, key: BoxKey) => ws.model.objects.find((o) => o.id === boxId(ws, key))
+/** The id of the box of a name, wherever it stands. */
+const named = (ws: Workspace, name: string): string => ws.model.objects.find((o) => o.name === name)!.id
 const partsOf = (ws: Workspace, key: BoxKey) => ws.model.objects.filter((o) => o.parent === boxId(ws, key))
 const stepsOf = (m: number) => moduleOf(m).steps
 const findStep = (id: string): Step | undefined => MINE.flatMap(stepsOf).find((step) => step.id === id)
@@ -45,6 +47,11 @@ const checkOf = (stepId: string, checkId: string): Check | undefined => {
 const stateTest = (check: Check | undefined, nav: Nav = { view: ROOT_VIEW_ID }, key: readonly TutorialKeyEntry[] = []) => (ws: Workspace) =>
   (check as StateCheck).test(ws, nav, key)
 const played = (ws: Workspace, solve: Solution) => solve(ws).reduce(applyEvent, ws)
+/** Every text of a quiz: its question, its options or cards, and why each is right or wrong. */
+const quizTexts = (quiz: Quiz): string[] => [
+  quiz.question,
+  ...(quiz.type === 'choose' ? quiz.options : quiz.type === 'sort' ? quiz.cards : quiz.type === 'order' ? quiz.items : []).flatMap((o) => [o.text, o.why]),
+]
 const contextOf = (ws: Workspace) => contextViewOf(ws, boxId(ws, 'ridePlatform') ?? '')
 
 describe('modules 0 to 4 of the C4 course', () => {
@@ -64,6 +71,22 @@ describe('modules 0 to 4 of the C4 course', () => {
         const found = sections(markdown ?? '')
         expect(found.map(([id]) => id)).toEqual(stepsOf(m).map((step) => step.id))
         for (const [id, text] of found) expect(stepsOf(m).find((step) => step.id === id)?.text, id).toBe(text)
+      })
+
+      it('names no module by its number: the panel counts from 1, the course from 0', () => {
+        const module = moduleOf(m)
+        const texts = [
+          mdOf(m) ?? '',
+          module.remember ?? '',
+          ...module.steps.flatMap((step) => [
+            step.text,
+            step.touch ?? '',
+            ...(step.hints ?? []),
+            ...(step.kind === 'quiz' ? quizTexts(step.quiz) : []),
+            ...(step.kind === 'do' || step.kind === 'fix' ? step.checks.map((check) => check.says) : []),
+          ]),
+        ]
+        for (const text of texts) expect(text).not.toMatch(/\bmodules? \d+/i)
       })
 
       it('has steps to do or fix, and quizzes', () => {
@@ -115,10 +138,62 @@ describe('module 1, why diagrams confuse', () => {
     expect(test(applyEvent(ws, { type: 'objectRenamed', object: api, name: 'Rental Engine' }))).toBeUndefined()
   })
 
-  it('sorts six decisions into technology, elements and relationships', () => {
+  it('asks for the kinds first, then the lines, then the names, then the technology', () => {
+    const doing = stepsOf(1).filter((step) => step.kind === 'do' || step.kind === 'fix').map((step) => step.id)
+    expect(doing).toEqual(['why-kinds', 'why-lines', 'why-names', 'why-technology'])
+    const first = findStep('why-kinds')
+    expect(first?.kind === 'fix' && first.seed).toBe(sketchSeed)
+  })
+
+  it('sorts six decisions by what undoing them would cost, not into sorts of decision', () => {
     const quiz = stepsOf(1).find((step) => step.kind === 'quiz' && step.quiz.type === 'sort')
-    expect(quiz?.kind === 'quiz' && quiz.quiz.type === 'sort' && quiz.quiz.cards.length).toBe(6)
-    expect(quiz?.kind === 'quiz' && quiz.quiz.type === 'sort' && quiz.quiz.groups.length).toBe(3)
+    expect(quiz?.kind === 'quiz' && quiz.quiz.type === 'sort').toBe(true)
+    if (quiz?.kind !== 'quiz' || quiz.quiz.type !== 'sort') return
+    expect(quiz.quiz.cards).toHaveLength(6)
+    expect(quiz.quiz.groups.map((group) => group.id)).toEqual(['costly', 'cheap'])
+    for (const group of quiz.quiz.groups) expect(quiz.quiz.cards.filter((card) => card.group === group.id).length, group.id).toBeGreaterThanOrEqual(2)
+    // Nothing the course has not taught yet: no topic, no queue.
+    for (const text of quizTexts(quiz.quiz)) expect(text).not.toMatch(/topic|queue|publish|subscribe/i)
+  })
+
+  it('tests the mended sketch with the questions a newcomer asks, not by handing it over', () => {
+    expect(findStep('why-stand-alone')).toBeUndefined()
+    const quiz = findStep('why-answers')
+    expect(quiz?.kind === 'quiz' && quiz.quiz.type).toBe('choose')
+    if (quiz?.kind !== 'quiz' || quiz.quiz.type !== 'choose') return
+    expect(quiz.quiz.options.filter((o) => o.right).length).toBeGreaterThanOrEqual(2)
+    expect(quiz.quiz.options.some((o) => !o.right)).toBe(true)
+  })
+
+  it('treats Database, Server and App as words from the whiteboard, and says how many are left', () => {
+    const test = stateTest(checkOf('why-names', 'domain-names'))
+    const ws = after(1)
+    const store = named(ws, 'Ride Store')
+    for (const name of ['Database', 'Server', 'App', 'The database']) {
+      expect(test(applyEvent(ws, { type: 'objectRenamed', object: store, name })), name).toMatch(new RegExp(name, 'i'))
+    }
+    expect(test(played(START.reduce(applyEvent, emptyWorkspace()), sketchSeed))).toMatch(/\d+ more/)
+  })
+
+  it("checks each box's kind, not only that it is no longer plain", () => {
+    const test = stateTest(checkOf('why-kinds', 'right-kinds'))
+    const ws = after(1)
+    expect(test(ws)).toBeUndefined()
+    const changed = (key: BoxKey, to: BoxKind) => applyEvent(ws, { type: 'objectKindChanged', object: named(ws, BOXES[key].name), ...to })
+    expect(test(changed('paymentProvider', { kind: 'container' }))).toMatch(/Payment Provider/)
+    expect(test(changed('riderApp', { kind: 'softwareSystem' }))).toMatch(/Rider App/)
+    expect(test(changed('fleetTechnician', { kind: 'container' }))).toMatch(/Fleet Technician/)
+  })
+
+  it('asks for the Database shape of the Ride Store, set in its form', () => {
+    const check = checkOf('why-kinds', 'store-shape')
+    expect(check?.says).toMatch(/shape/i)
+    const test = stateTest(check)
+    const ws = after(1)
+    expect(test(ws)).toBeUndefined()
+    const flat = applyEvent(ws, { type: 'objectEdited', object: named(ws, 'Ride Store'), name: 'Ride Store', details: { shape: '' } })
+    expect(test(flat)).toMatch(/Shape/)
+    expect(findStep('why-kinds')?.text).toMatch(/\*\*Shape\*\*/)
   })
 })
 
@@ -140,6 +215,14 @@ describe('module 2, one vocabulary', () => {
     }
     expect(partsOf(ws, 'rideStore')).toEqual([])
   })
+
+  it('finds a table left inside the Ride Store whatever its kind, a container too', () => {
+    const test = stateTest(checkOf('vocab-store', 'no-store-parts'))
+    const ws = after(2)
+    const added: WorkspaceEvent = { type: 'objectAdded', view: inside(boxId(ws, 'rideStore')!), kind: 'container', name: 'Trips Table', details: { technology: 'PostgreSQL table' }, at: { x: 40, y: 40 } }
+    expect(test(ws)).toBeUndefined()
+    expect(test(applyEvent(ws, added))).toMatch(/Trips Table/)
+  })
 })
 
 describe('module 3, system context', () => {
@@ -147,6 +230,41 @@ describe('module 3, system context', () => {
     const ws = after(3)
     expect(contextOf(ws)).toBeDefined()
     expect(systemContext(ws)).toEqual([])
+  })
+
+  it('tells how to bring the Support Agent, who has no line yet, onto the view', () => {
+    expect(findStep('context-people')?.text).toMatch(/#show:add-existing/)
+  })
+
+  it('says that "Uses" tells nothing on the line of a person, and finds a line that points at the person', () => {
+    const test = stateTest(checkOf('context-people', 'people-lines'))
+    const ws = after(3)
+    expect(test(ws)).toBeUndefined()
+    const looks = lineId(ws, 'agentLooksUp')!
+    expect(test(applyEvent(ws, { type: 'connectionLabelled', connection: looks, label: 'Uses' }))).toMatch(/tells nothing/)
+    const turned: WorkspaceEvent[] = [
+      { type: 'connectionsRemoved', connections: [looks] },
+      { type: 'connected', view: ROOT_VIEW_ID, from: boxId(ws, 'ridePlatform')!, to: boxId(ws, 'supportAgent')!, label: 'Looks up trips and gives refunds in' },
+    ]
+    expect(test(turned.reduce(applyEvent, ws))).toMatch(/wrong way/)
+  })
+
+  it('finds a line between Ride Platform and the Map Service that points the wrong way', () => {
+    const test = stateTest(checkOf('context-systems', 'neighbours'))
+    const ws = after(3)
+    expect(test(ws)).toBeUndefined()
+    const turned: WorkspaceEvent[] = [
+      { type: 'connectionsRemoved', connections: [lineId(ws, 'platformMaps')!] },
+      { type: 'connected', view: ROOT_VIEW_ID, from: boxId(ws, 'mapService')!, to: boxId(ws, 'ridePlatform')!, label: 'Gets street maps and routes from' },
+    ]
+    expect(test(turned.reduce(applyEvent, ws))).toMatch(/Map Service.*wrong way/)
+  })
+
+  it('asks who belongs on the view with a counter-example of its own, not somebody who reads logs', () => {
+    const quiz = findStep('context-admin')
+    expect(quiz?.kind === 'quiz' && quiz.quiz.type === 'choose').toBe(true)
+    if (quiz?.kind !== 'quiz') return
+    for (const text of quizTexts(quiz.quiz)) expect(text).not.toMatch(/\blogs?\b|on call/i)
   })
 })
 
@@ -197,6 +315,24 @@ describe('module 4, boxes and arrows that explain themselves', () => {
     ]
     expect(directions(turned.reduce(applyEvent, ws))).toMatch(/Journey Planner/)
     expect(sentences(applyEvent(ws, { type: 'connectionLabelled', connection: reads, label: 'Bike availability' }))).toMatch(/Bike availability/)
+  })
+
+  it("finds any line of the System Context turned round, though it keeps its old label", () => {
+    const ws = after(4)
+    const directions = stateTest(checkOf('arrows-flip', 'directions'))
+    const turned: WorkspaceEvent[] = [
+      { type: 'connectionsRemoved', connections: [lineId(ws, 'riderRents')!] },
+      { type: 'connected', view: ROOT_VIEW_ID, from: boxId(ws, 'ridePlatform')!, to: boxId(ws, 'rider')!, label: 'Finds, unlocks and pays for bikes with' },
+    ]
+    expect(directions(turned.reduce(applyEvent, ws))).toMatch(/Rider.*wrong way/)
+  })
+
+  it('says how a label ends without listing with, to and from as the words', () => {
+    const sentences = stateTest(checkOf('arrows-flip', 'sentences'))
+    const ws = after(4)
+    const said = sentences(applyEvent(ws, { type: 'connectionLabelled', connection: lineId(ws, 'plannerReads')!, label: 'Reads where bikes are free' }))
+    expect(said).toMatch(/Reads where bikes are free/)
+    expect(said).not.toMatch(/with, to, from/)
   })
 
   it('asks for the meanings of the key only with the System Context open', () => {

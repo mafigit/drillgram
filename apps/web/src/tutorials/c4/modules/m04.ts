@@ -59,7 +59,7 @@ const sentences = stateCheck('sentences', 'Every line of the System Context read
     const label = (line.label ?? '').trim()
     if (label === '') return `The line from ${from} to ${to} says nothing yet`
     if (isVagueLabel(label)) return `"${label}" tells nothing: say what ${from} does with ${to}`
-    if (!endsInPreposition(label)) return `"${label}" on the line from ${from} to ${to} does not run on into ${to}: end it with a word such as with, to, from or through`
+    if (!endsInPreposition(label)) return `"${label}" on the line from ${from} to ${to} does not run on into ${to}: end it on the small word that leads into ${to}`
   }
   return undefined
 })
@@ -74,11 +74,18 @@ const directions = stateCheck('directions', 'Each arrow starts at the box that s
   for (const [start, end] of RIGHT_WAY) {
     const [from, to] = [idOf(ws, start), idOf(ws, end)]
     if (from === undefined || to === undefined) return `There is no ${BOXES[from === undefined ? start : end].name} on the Overview yet`
-    if (ws.model.connections.some((c) => c.from === to && c.to === from)) return `The arrow between ${nameOf(ws, from)} and ${nameOf(ws, to)} points the wrong way: ${nameOf(ws, from)} starts it`
-    if (!ws.model.connections.some((c) => c.from === from && c.to === to && said(c.label))) return `There is no line from ${nameOf(ws, from)} to ${nameOf(ws, to)} yet`
+    if (!ws.model.connections.some((c) => c.from === from && c.to === to && said(c.label)) && !turnedRound(ws, from, to)) return `There is no line from ${nameOf(ws, from)} to ${nameOf(ws, to)} yet`
+  }
+  // Any line of the view turned round, though its label still reads as the old sentence.
+  for (const key of CONTEXT_LINES) {
+    const [from, to] = [idOf(ws, LINES[key].from), idOf(ws, LINES[key].to)]
+    if (from !== undefined && to !== undefined && turnedRound(ws, from, to)) return `The arrow between ${nameOf(ws, from)} and ${nameOf(ws, to)} points the wrong way: ${nameOf(ws, from)} starts it`
   }
   return undefined
 })
+
+/** Whether a line runs from `to` back to `from`, where the action starts at `from`. */
+const turnedRound = (ws: Workspace, from: string, to: string) => ws.model.connections.some((c) => c.from === to && c.to === from)
 
 const oneLine = stateCheck('one-line', 'One line between Ride Platform and the Payment Provider, which says what happens', (ws) => {
   const [platform, payment] = [idOf(ws, 'ridePlatform'), idOf(ws, 'paymentProvider')]
@@ -145,11 +152,11 @@ export default {
   id: 'boxes-and-arrows',
   title: 'Boxes and arrows that explain themselves',
   steps: [
-    { kind: 'read', id: 'arrows-question', title: 'A diagram on its own', text: say('arrows-question') },
+    { kind: 'read', id: 'arrows-question', title: 'Read by more than eyes', text: say('arrows-question') },
     {
       kind: 'fix',
       id: 'arrows-flip',
-      title: 'Read each arrow aloud',
+      title: 'Who sends the first message?',
       text: say('arrows-flip'),
       showMe: ['views'],
       hints: [
@@ -227,7 +234,7 @@ export default {
         type: 'choose',
         question: 'Which label is best for the line from Ride Platform to the Push & SMS Service?',
         options: [
-          { id: 'sends', text: 'Sends receipts and alerts through', right: true, why: 'Right. It says what happens, and read aloud it runs on into the box at the end of the arrow.' },
+          { id: 'sends', text: 'Sends receipts and alerts through', right: true, why: 'Right. It says what happens, and from start to end it makes one sentence: Ride Platform sends receipts and alerts through the Push & SMS Service.' },
           { id: 'noun', text: 'Notifications', right: false, why: 'A noun names a topic, not what happens. Who sends them, to whom, and why?' },
           { id: 'uses', text: 'Uses', right: false, why: 'Every line means that one box uses another. The label is there to say how.' },
           { id: 'tech', text: 'HTTPS/JSON', right: false, why: 'That is how, not what: it belongs in the technology of the line, next to a label that says what it is for.' },
@@ -238,8 +245,8 @@ export default {
   ],
   remember: [
     '- A box says its name, its kind and technology, and its job in one line.',
-    '- Read each arrow aloud from where it starts; if the sentence is wrong, the arrow is.',
-    '- One line for a call and its answer; two only when they differ in what they do or how.',
+    '- An arrow starts where the first message comes from; with its label it reads as a true sentence.',
+    '- One arrow for asking and answering; a second only when the other side starts something by itself.',
     '- No label says only uses, data or API, and every entry of the key says what it means.',
     '- In Drillgram, press an entry of the key to give it a meaning for the whole workspace.',
   ].join('\n'),

@@ -8,10 +8,11 @@ import { OPS_CONSOLE, RIDER_APP, RIDE_API, RIDE_STORE, SMART_LOCK } from './m05'
 import text from './m01.md?raw'
 
 // Module 1 of the C4 course: why diagrams confuse. The learner mends the first sketch of Bike
-// Share (`sketchSeed`): names from the domain, a kind for every box, a label on every line and a
-// technology where it is a decision. Each step's text is in m01.md. The boxes of the sketch keep
-// their ids from here on: module 2 nests them in Ride Platform (`objectMovedInto`), so each is
-// known by its name, the sketch's or the example's, whatever kind it is by then.
+// Share (`sketchSeed`) in the order a newcomer asks about it: the kind of every box, a label on
+// every line, names from the domain, and a technology where it is a decision. Each step's text
+// is in m01.md. The boxes of the sketch keep their ids from here on: module 2 nests them in Ride
+// Platform (`objectMovedInto`), so each is known by its name, the sketch's or the example's,
+// whatever kind it is by then.
 
 const say = stepTexts(text)
 
@@ -83,16 +84,35 @@ const staff = (ws: Workspace) => ws.model.objects.filter((o) => o.kind === 'pers
 
 const SKETCH_NAMES = SKETCH.map((box) => box.name)
 
+/** How many more there are to do after the one a check names: nothing when it is the last. */
+const andMore = (left: number, what: string) => (left > 1 ? ` (and ${left - 1} more ${what})` : '')
+
 const domainNames = stateCheck('domain-names', "Call every box by what it is in Bike Share's world", (ws) => {
-  const vague = ws.model.objects.find((o) => sameName(o.name, SKETCH_NAMES) || isGenericName(o.name))
-  if (!vague) return undefined
-  if (sameName(vague.name, 'Staff')) return '"Staff" is a crowd, not a role: call it after the job, such as Fleet Technician'
-  return `"${vague.name}" is a word from the whiteboard: say what the box is for Bike Share`
+  const vague = ws.model.objects.filter((o) => sameName(o.name, SKETCH_NAMES) || isGenericName(o.name))
+  const first = vague[0]
+  if (!first) return undefined
+  const more = andMore(vague.length, 'to rename')
+  if (sameName(first.name, 'Staff')) return `"Staff" is a crowd, not a role: call it after the job, such as Fleet Technician${more}`
+  return `"${first.name}" is a word from the whiteboard: say what the box is for Bike Share${more}`
 })
 
-const noPlain = stateCheck('no-plain', 'Give every box its kind: person, software system or container', (ws) => {
-  const plain = ws.model.objects.find((o) => o.kind === 'box')
-  return plain && `${plain.name} is still a plain box: Change kind… in its More actions says what it is`
+const KIND_WORDS: Readonly<Partial<Record<BoxKind['kind'], string>>> = { box: 'a plain box', person: 'a person', softwareSystem: 'a software system', container: 'a container' }
+const kindWord = (kind: BoxKind['kind']) => KIND_WORDS[kind] ?? `a ${kind}`
+
+const rightKinds = stateCheck('right-kinds', 'Give every box its kind: person, software system or container', (ws) => {
+  const wrong = ws.model.objects.flatMap((o) => {
+    const key = sketchKey(o)
+    const to = key === undefined ? undefined : KINDS[key]
+    if (to) return o.kind === to.kind ? [] : [`${o.name} is ${kindWord(o.kind)}, but it is ${kindWord(to.kind)}: Change kind… in its More actions`]
+    return o.kind === 'box' ? [`${o.name} is still a plain box: Change kind… in its More actions says what it is`] : []
+  })
+  return wrong[0] && `${wrong[0]}${andMore(wrong.length, 'to change')}`
+})
+
+const storeShape = stateCheck('store-shape', 'Draw the store of the sketch with the Database shape', (ws) => {
+  const store = sketchBox(ws, 'rideStore')
+  if (!store) return 'The box that keeps the data is not on the diagram'
+  return store.shape === 'cylinder' ? undefined : `${store.name} keeps data, but its card is no cylinder: in its form, set Shape to Database`
 })
 
 const twoPeople = stateCheck('two-people', 'The staff do two jobs: draw them as two people', (ws) => {
@@ -102,12 +122,12 @@ const twoPeople = stateCheck('two-people', 'The staff do two jobs: draw them as 
 })
 
 const linesSay = stateCheck('lines-say', 'Every line says what one box does with the other', (ws) => {
-  for (const line of ws.model.connections) {
-    const [from, to] = [nameOf(ws, line.from), nameOf(ws, line.to)]
-    if (!said(line.label)) return `The line from ${from} to ${to} says nothing yet`
-    if (isVagueLabel(line.label!)) return `"${line.label!.trim()}" tells nothing: say what ${from} does with ${to}`
-  }
-  return undefined
+  const silent = ws.model.connections.filter((line) => !said(line.label) || isVagueLabel(line.label!))
+  const line = silent[0]
+  if (!line) return undefined
+  const [from, to] = [nameOf(ws, line.from), nameOf(ws, line.to)]
+  const more = andMore(silent.length, 'lines')
+  return said(line.label) ? `"${line.label!.trim()}" tells nothing: say what ${from} does with ${to}${more}` : `The line from ${from} to ${to} says nothing yet${more}`
 })
 
 const technology = stateCheck('technology', 'Every container says what it is built with', (ws) => {
@@ -171,9 +191,37 @@ export default {
   id: 'why-diagrams-confuse',
   title: 'Why diagrams confuse',
   steps: [
-    { kind: 'read', id: 'why-question', title: 'A picture nobody reads the same way', text: say('why-question') },
+    { kind: 'read', id: 'why-question', title: 'A question the photo cannot answer', text: say('why-question') },
     {
       kind: 'fix',
+      id: 'why-kinds',
+      title: 'What sort of thing',
+      text: say('why-kinds'),
+      showMe: ['add-shape'],
+      hints: [
+        'Select a card, open More actions and press Change kind…: its name, its lines and its place stay.',
+        'Staff is a Person. App, Admin, Backend, DB and Locks are Containers. Payments and Texts are Software Systems.',
+        'The shape is a field of the form: select DB, press Edit and pick Database under Shape.',
+        'Add the Support Agent as a Person with Add shape, in the C4 library.',
+      ],
+      seed: sketchSeed,
+      checks: [rightKinds, storeShape, twoPeople],
+      solve: kinded,
+    },
+    {
+      kind: 'do',
+      id: 'why-lines',
+      title: 'Lines that tell what happens',
+      text: say('why-lines'),
+      hints: [
+        "Double-click a line's label, or select the line, to open its form.",
+        'Say what the box at the start does with the box at the end: App, asks for bikes and starts rides through, Backend.',
+      ],
+      checks: [linesSay],
+      solve: labelled,
+    },
+    {
+      kind: 'do',
       id: 'why-names',
       title: 'Names from the domain',
       text: say('why-names'),
@@ -182,40 +230,13 @@ export default {
         'App is the Rider App, Backend the Ride API, Admin the Ops Console, DB the Ride Store, Locks the Smart Lock.',
         'Payments is the Payment Provider, Texts the Push & SMS Service, and Staff for now the Fleet Technician.',
       ],
-      seed: sketchSeed,
       checks: [domainNames],
       solve: renamed,
     },
     {
       kind: 'do',
-      id: 'why-kinds',
-      title: 'What kind of thing',
-      text: say('why-kinds'),
-      showMe: ['add-shape'],
-      hints: [
-        'Select a card, open More actions and press Change kind…: its name, its lines and its place stay.',
-        'Fleet Technician is a Person. Rider App, Ops Console, Ride API, Ride Store and Smart Lock are Containers. Payment Provider and Push & SMS Service are Software Systems.',
-        'Add the Support Agent as a Person with Add shape, in the C4 library.',
-      ],
-      checks: [noPlain, twoPeople],
-      solve: kinded,
-    },
-    {
-      kind: 'do',
-      id: 'why-lines',
-      title: 'Lines that say something',
-      text: say('why-lines'),
-      hints: [
-        "Double-click a line's label, or select the line, to open its form.",
-        'Write what the box at the start does with the box at the end: Rider App, asks for bikes and starts rides through, Ride API.',
-      ],
-      checks: [linesSay],
-      solve: labelled,
-    },
-    {
-      kind: 'do',
       id: 'why-technology',
-      title: 'Where technology is a decision',
+      title: 'What a change would cost',
       text: say('why-technology'),
       hints: [
         'The technology has a field of its own in the form of a container.',
@@ -227,48 +248,49 @@ export default {
     {
       kind: 'quiz',
       id: 'why-decisions',
-      title: 'Costly to change',
+      title: 'Costly to take back',
       text: say('why-decisions'),
       quiz: {
         type: 'sort',
-        question: 'Sort each decision of Bike Share by what it decides.',
+        question: 'Sort each decision of Bike Share by what it would cost to take back.',
         groups: [
-          { id: 'technology', name: 'Technology' },
-          { id: 'elements', name: 'How it is split into parts' },
-          { id: 'relationships', name: 'How the parts talk' },
+          { id: 'costly', name: 'Costly to take back: draw it' },
+          { id: 'cheap', name: 'Cheap to change: leave it to the code' },
         ],
         cards: [
-          { id: 'go', text: 'The Ride API is written in Go', group: 'technology', why: 'A language is a technology choice. Changing it means writing the program again.' },
-          { id: 'postgres', text: 'Rides are kept in PostgreSQL', group: 'technology', why: 'The kind of database is technology, and moving the data out of it later is slow and risky.' },
-          { id: 'archive', text: 'Finished trips go to an archive of their own, apart from the live data', group: 'elements', why: 'This decides which parts exist and what each one keeps: the split into elements.' },
-          { id: 'pricing', text: 'Pricing becomes a module of its own inside the Ride API', group: 'elements', why: 'Where a responsibility lives inside a program is a split into elements too, one level down.' },
-          { id: 'topic', text: 'Unlock requests go through a topic, not straight to the locks', group: 'relationships', why: 'This is about how two parts reach each other: one publishes, the other subscribes.' },
-          { id: 'json', text: 'The apps send JSON over HTTPS to the API', group: 'relationships', why: 'A protocol and a data format belong to the line between two parts, not to either part.' },
+          { id: 'firmware', text: "The Smart Lock's firmware is written in Embedded C", group: 'costly', why: 'Changing it means new firmware for every lock in the streets, tested on real bikes first.' },
+          { id: 'store', text: 'Riders, bikes and trips are kept in one PostgreSQL schema', group: 'costly', why: 'Moving years of rides to another store is slow and risky, and every program that reads them changes with it.' },
+          { id: 'provider', text: 'Card payments go through a rented Payment Provider', group: 'costly', why: 'Another provider means a new contract, new code, and every rider entering their card again.' },
+          { id: 'colour', text: 'The Ops Console shows broken bikes in orange', group: 'cheap', why: 'One line of styling, changed in minutes. Nobody needs a diagram to find it.' },
+          { id: 'timeout', text: 'The Ride API gives up on a payment after 5 seconds', group: 'cheap', why: 'A setting, changed in an afternoon. Worth a comment in the code, not a box or a line.' },
+          { id: 'folders', text: 'The Go code keeps one folder for each feature', group: 'cheap', why: "An editor moves files in a day, and nothing outside the program notices. That is the code's own business." },
         ],
       },
     },
     {
       kind: 'quiz',
-      id: 'why-stand-alone',
-      title: 'Without you in the room',
-      text: say('why-stand-alone'),
+      id: 'why-answers',
+      title: 'Questions it answers alone',
+      text: say('why-answers'),
       quiz: {
         type: 'choose',
-        question: 'Which of these help the diagram make sense to someone who finds it alone?',
+        question: 'Which of these questions can a newcomer now answer from the mended sketch alone?',
         options: [
-          { id: 'labels', text: 'A label on every line that says what happens', right: true, why: 'Right. An unlabelled line only says that two boxes know each other; the reader has to guess why.' },
-          { id: 'names', text: 'Boxes named after what they are for Bike Share', right: true, why: 'Right. App or DB could be anything; Ride Store says what is kept there.' },
-          { id: 'presenter', text: 'A colleague who walks readers through it', right: false, why: 'Talking it through adds to a diagram, but the diagram travels without them: into a wiki, a chat, a slide.' },
-          { id: 'uml', text: 'Shapes from a formal notation such as UML', right: false, why: 'Different shapes do not fix vague names and silent lines. The trouble is what is said, not how it is drawn.' },
+          { id: 'kept', text: 'Where are riders, bikes and trips kept?', right: true, why: "Right. The line from the Ride API says so, and the Ride Store's shape and technology say it is a PostgreSQL store." },
+          { id: 'paid', text: "Do riders' card payments leave Bike Share, and to whom?", right: true, why: "Right. The Payment Provider is a software system of another company, and the Ride API's line says it charges riders through it: the city's question, answered in a minute." },
+          { id: 'skills', text: "What must you know to change the lock's firmware?", right: true, why: 'Right. The Smart Lock says Embedded C, so you know whom to ask before you start.' },
+          { id: 'price', text: 'How much does a ride cost?', right: false, why: "A price is a business rule, not a part or a line. It belongs in the product's documents, not on an architecture diagram." },
+          { id: 'often', text: 'How often does each lock ask for its commands?', right: false, why: 'Not yet. The line says that the lock asks, not how often or over what. A later module writes that on the line.' },
         ],
       },
     },
     { kind: 'read', id: 'why-skip', title: 'When a sketch is enough', text: say('why-skip') },
   ],
   remember: [
-    '- A reader without you guesses: name boxes from the domain and say on every line what happens.',
-    '- Show the decisions that are costly to change: technology, the parts, and how they talk.',
-    '- A plain box says nothing about what it is: give each one a kind.',
+    '- Ask first what sort each box is: a person, a part you run, or a system of another company.',
+    '- Let the lines tell what happens, then name each box from the domain, not from what it is made of.',
+    '- Draw the decisions that are costly to take back (Booch); leave the cheap ones to the code.',
+    '- Test a diagram with the questions a newcomer will ask, answered from the page alone.',
     "- In Drillgram, Change kind… turns a sketch's plain box into a C4 element and keeps its lines.",
   ].join('\n'),
 } satisfies Module

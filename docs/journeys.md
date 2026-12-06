@@ -3355,6 +3355,10 @@ keeps its two messages. Each import is one change in the history ("Imported the 
 "Sign in""), kept over the reload. J15's Mermaid sequence diagram, pasted under "D2", comes in
 so too.
 
+On a tablet, with a lifeline's head selected, the bar over it ("Selected card") lies over none of
+the messages' labels, and a finger drags "placeOrder()" onto "new" while the head stays selected:
+under the head the bar lay over the first message, and the drag started on the bar (#57).
+
 ## J108 A UML class diagram as XMI
 
 Test: `apps/web/e2e/j108-uml-xmi-export.spec.ts`

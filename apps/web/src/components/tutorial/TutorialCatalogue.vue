@@ -27,10 +27,12 @@ const resumable = (course: CourseEntry) => {
   const kept = bookmarkOf(course.id)
   return workspaces.value.some((known) => (kept !== undefined && known.id === kept.workspace) || (known.name === course.name && known.role === 'owner'))
 }
-/** A course finished in this browser: it is offered to review (#57). */
+/** A course finished once in this browser: the card says so (#57, #64). */
 const finished = (course: CourseEntry) => resumable(course) && bookmarkOf(course.id)?.done === true
+/** Finished, and every step still done: it is offered to review. A jump back since forgot steps: to resume, and to review (#64). */
+const complete = (course: CourseEntry) => finished(course) && bookmarkOf(course.id)?.complete !== false
 /** What the course's button does. */
-const action = (course: CourseEntry) => (finished(course) ? 'Review' : resumable(course) ? 'Resume' : 'Start')
+const action = (course: CourseEntry) => (complete(course) ? 'Review' : resumable(course) ? 'Resume' : 'Start')
 const length = (minutes: number) => (minutes < 60 ? `About ${minutes} minutes` : `About ${Math.round(minutes / 60)} hours, over several sittings`)
 
 /** The About cards shown, by course, as HTML once loaded. */
@@ -63,10 +65,21 @@ watch(
                   {{ length(course.minutes) }}
                   <template v-if="finished(course)">
                     <span aria-hidden="true">·</span>
-                    <span class="text-foreground inline-flex items-center gap-1 font-medium"><CheckIcon class="size-3.5" stroke-width="2.5" aria-hidden="true" />Course done</span>
+                    <span class="text-foreground inline-flex items-center gap-1 font-medium"><CheckIcon class="size-3.5" stroke-width="2.5" aria-hidden="true" />{{ complete(course) ? 'Course done' : 'Finished' }}</span>
                   </template>
                 </p>
               </div>
+              <!-- Finished once, steps left since: Review stays beside Resume (#64). -->
+              <Button
+                v-if="course.load && finished(course) && !complete(course)"
+                variant="ghost"
+                size="sm"
+                :aria-label="`Review ${course.name}`"
+                :disabled="starting !== undefined"
+                @click="emit('resume', course, { review: true })"
+              >
+                Review
+              </Button>
               <Button
                 v-if="course.load"
                 :variant="action(course) === 'Resume' ? 'default' : 'outline'"
@@ -74,7 +87,7 @@ watch(
                 :aria-label="`${action(course)} ${course.name}`"
                 :aria-busy="starting === course.id"
                 :disabled="starting !== undefined"
-                @click="action(course) === 'Start' ? emit('start', course) : emit('resume', course, { review: finished(course) })"
+                @click="action(course) === 'Start' ? emit('start', course) : emit('resume', course, { review: complete(course) })"
               >
                 <LoaderCircleIcon v-if="starting === course.id" class="animate-spin" aria-hidden="true" />
                 {{ action(course) }}

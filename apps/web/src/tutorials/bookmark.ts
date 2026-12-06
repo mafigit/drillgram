@@ -30,8 +30,14 @@ export interface Bookmark extends TutorialProgress {
   parts?: Readonly<Record<string, string>>
   /** A jump asked in another workspace (#57): the module, and whether its checkpoint is loaded here when the lesson opens. */
   jump?: { module: number; load: boolean }
-  /** The course was finished: the catalogue offers to review it. */
+  /** The course was finished once: the catalogue says so (#64). */
   done?: boolean
+  /**
+   * Every step of the course is done, as the lesson saw it last; kept only once it was finished
+   * (`done`). Done and complete, the catalogue offers to review the course; done and not, a jump
+   * back forgot steps, to resume it at the first step not done (#64).
+   */
+  complete?: boolean
   /** "Review" was asked from the catalogue: the outline opens with the lesson, once. */
   outline?: boolean
 }

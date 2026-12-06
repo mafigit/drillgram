@@ -138,8 +138,20 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
 
   function keep(change: Partial<Bookmark>) {
     if (!bookmark.value) return
-    bookmark.value = { ...bookmark.value, ...change }
+    const kept = { ...bookmark.value, ...change }
+    bookmark.value = kept.done ? { ...kept, complete: everyStepDone(kept) } : kept
     keepBookmark(bookmark.value)
+  }
+
+  /**
+   * Whether every step of the course is done, from this workspace: a course finished once says so
+   * in the catalogue while it is (#64). As before when the course is not loaded yet.
+   */
+  function everyStepDone(kept: Bookmark): boolean | undefined {
+    const course = tutorial.value
+    if (!course) return kept.complete
+    const now = { ...context(), progress: kept, part: part.value }
+    return course.modules.every((one, at) => one.steps.every((each) => stepDoneIn(course, at, each, now)))
   }
 
   const place = ref<StepPlace>({ module: 0, index: 0 })
@@ -310,7 +322,8 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     if (other) {
       const load = !(fresh && to === start)
       keepBookmark({
-        ...(load ? { ...progress, ...forgetFrom(course, progress, to) } : progress),
+        // A jump forgets the module's steps: a course finished once is not done any more (#64).
+        ...(load ? { ...progress, ...forgetFrom(course, progress, to), ...(progress.done && { complete: false }) } : progress),
         workspace: other.id,
         parts: { ...map, [start]: other.id },
         loaded: load ? to : start,
@@ -329,7 +342,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     starting.value = course.id
     try {
       const made = await withLog(name, [{ id: crypto.randomUUID(), type: 'change', at: new Date().toISOString(), event }])
-      keepBookmark({ ...progress, ...forgetFrom(course, progress, to), workspace: made.id, parts: { ...map, [start]: made.id }, loaded: to, step: first, open: true, ...paired })
+      keepBookmark({ ...progress, ...forgetFrom(course, progress, to), ...(progress.done && { complete: false }), workspace: made.id, parts: { ...map, [start]: made.id }, loaded: to, step: first, open: true, ...paired })
       bookmark.value = undefined
       await router.push(`/w/${made.id}`)
     } catch (failure) {

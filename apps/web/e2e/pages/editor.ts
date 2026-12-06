@@ -696,18 +696,25 @@ export class DiagramEditor {
       names.flatMap((name) => {
         const text = name.textContent ?? ''
         const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT)
-        const letters: { char: string; top: number }[] = []
+        // Each letter drawn, with its place in the name: a space at the end of a line is drawn as nothing.
+        const letters: { at: number; top: number }[] = []
+        let offset = 0
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          for (let at = 0; at < (node.textContent ?? '').length; at++) {
+          const words = node.textContent ?? ''
+          for (let at = 0; at < words.length; at++) {
             const range = document.createRange()
             range.setStart(node, at)
             range.setEnd(node, at + 1)
             const box = [...range.getClientRects()].find((rect) => rect.width > 0)
-            if (box) letters.push({ char: node.textContent![at]!, top: box.top })
+            if (box) letters.push({ at: offset + at, top: box.top })
           }
+          offset += words.length
         }
-        const between = (before: string, after: string) => /[\s\-_./]/.test(before) || /\s/.test(after) || (/[a-z0-9]/.test(before) && /[A-Z]/.test(after))
-        const broken = letters.some((letter, at) => at > 0 && letter.top > letters[at - 1]!.top + 2 && !between(letters[at - 1]!.char, letter.char))
+        const between = (before: number, after: number) => {
+          const [last, first] = [text[after - 1] ?? '', text[after] ?? '']
+          return /\s/.test(text.slice(before + 1, after)) || /[\s\-_./]/.test(last) || (/[a-z0-9]/.test(last) && /[A-Z]/.test(first)) || (/[A-Z]/.test(last) && /[A-Z]/.test(first) && /[a-z]/.test(text[after + 1] ?? ''))
+        }
+        const broken = letters.some((letter, at) => at > 0 && letter.top > letters[at - 1]!.top + 2 && !between(letters[at - 1]!.at, letter.at))
         return broken ? [text] : []
       }),
     )

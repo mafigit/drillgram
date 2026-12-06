@@ -52,8 +52,9 @@ test('J119 A lesson speaks of taps; on a phone it is a sheet under the canvas, a
   await editor.lesson.getByRole('button', { name: 'Hint' }).tap()
   await expect(editor.lesson.getByRole('list', { name: 'Hints for this step' })).toContainText('double-tap its label')
   if (narrow) {
-    // The canvas's hints opened while the sheet is pulled up: the sheet rests, and the floating
-    // toolbar lies over none of them (#57).
+    // Pulled up, the sheet lies over the canvas's controls (#62): let to rest, it shows them. The
+    // canvas's hints opened: the sheet rests, and the floating toolbar lies over none of them (#57).
+    await handle.tap()
     await editor.hintCount.tap()
     await expect(editor.hintsPanel).toBeVisible()
     await expect(handle).toHaveAttribute('aria-expanded', 'false')

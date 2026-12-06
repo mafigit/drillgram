@@ -224,7 +224,10 @@ families keep their own steps outside the ramp: Markdown on a card and a sticky 
 the screen down to zoom 0.35, a long word wrapped at any letter, its description hidden on the
 selected card too (the "Selected card" bar says it); its kind then is the chip, as large as the
 name, on the card's top left corner and a top edge in the kind's colour (grey for an external
-one). Below 0.7 a line's label waits for a pointer or a selected card, except on touch screens. The shapes of a
+one). Below 0.7 a line's label waits for a pointer or a selected card, except on touch screens,
+unless the view has room for all of its labels drawn larger: then they stay, at 10px of the screen
+or more and never larger than a card's name (34px of the diagram), each beside its own line; the
+words alone where the technology has no room (`canvas/farLabels.ts`). The shapes of a
 notation keep that notation's corners (a UML classifier, port, fragment or timing band 2 to 4px,
 a table's key 8.5px): they are drawn as UML and C4 draw them, not as the app's chrome.
 

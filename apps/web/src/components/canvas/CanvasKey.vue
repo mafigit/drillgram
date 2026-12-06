@@ -133,12 +133,13 @@ function cancel() {
         ><template v-if="i < props.leftOff.length - 1">, </template>
       </template>
     </div>
-    <!-- One group named Key, its name, the mark of a box with parts and its list: what a lesson's
-         "Show me" lights (tutorials/anchors.ts), every row of it. -->
+    <!-- One region named Key, its name, the mark of a box with parts and its list: what a lesson's
+         "Show me" lights (tutorials/anchors.ts), every row of it. A region, not a group: inside the
+         canvas a group is a card or a frame, which the journeys count. -->
     <div
       v-if="entries.length > 0"
       ref="box"
-      role="group"
+      role="region"
       aria-label="Key"
       class="bg-popover/90 max-h-[60vh] max-w-56 overflow-y-auto rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur"
     >

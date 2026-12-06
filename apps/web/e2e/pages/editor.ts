@@ -579,7 +579,7 @@ export class DiagramEditor {
 
   /** The whole of the key, bottom left of the canvas: its name, the mark of a box with parts and its list (`key`). */
   get keyPanel(): Locator {
-    return this.canvas.getByRole('group', { name: 'Key', exact: true })
+    return this.canvas.getByRole('region', { name: 'Key', exact: true })
   }
 
   /** What a deployment node's card says runs inside it (J83): an item each, its nodes and what is deployed in it. */

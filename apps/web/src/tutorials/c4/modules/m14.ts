@@ -7,11 +7,12 @@ import { components, hangingOn, paying, payingView, personalData, personalDataGr
 import { stepTexts } from '../lesson'
 import markdown from './m14.md?raw'
 
-// The C4 course's "Working at scale" (Tutorial 10/11), told as the questions of newcomers when Bike
-// Share grows: the container most others need, worked out from the model; a misleading name
-// changed once; where riders' personal data is kept, as a perspective; a view for the payments
-// squad with what it does not need left off and named in its note; a decision record; Compare with
-// Docker Compose; which answer fits which ask; what a coach reads. Its text is in m14.md, one `##`
+// The C4 course's "Working at scale" (Tutorial 10/11), told as the questions of newcomers in the order
+// they come when Bike Share opens in a second city: the container most others need, worked out from
+// the model; a view for the payments squad with what it does not need left off and named in its
+// note; a decision record; Compare with Docker Compose; where riders' personal data is kept, as a
+// perspective; what a coach reads; a misleading name changed once; which answer fits which ask.
+// Its text is in m14.md, one `##`
 // section per step.
 
 const text = stepTexts(markdown)
@@ -91,68 +92,6 @@ export default {
           const top = [...counts].filter(([, count]) => count === most).map(([at]) => ws.model.objects.find((o) => o.id === at)?.name)
           return `${lines}; ${top.join(' and ')} has ${most}. The matrix counts them for you, one row a box.`
         },
-      },
-    },
-    {
-      kind: 'do',
-      id: 'scale-rename',
-      title: 'One box, every view',
-      text: text('scale-rename'),
-      hints: [
-        "Double-click the console's name to type the new one, or change it in its form (Edit on its card).",
-        'There is nothing to change on the other views: they show the same box.',
-      ],
-      checks: [
-        stateCheck('renamed', 'Rename the Ops Console to Staff Console', (ws) => {
-          const old = opsConsole(ws)
-          if (!renamedConsole(ws)) return old ? 'The console is still called Ops Console' : 'There is no container Staff Console in Ride Platform yet'
-          return old ? 'Ops Console is still there beside Staff Console: one console, one box' : undefined
-        }),
-        actionCheck('renamed-once', 'Rename the console you have; draw no new one', (actions, ws) => {
-          if (actions.some((a) => a.type === 'objectAdded' && a.kind === 'container' && sameName(a.name, STAFF_CONSOLE))) {
-            return 'A new container was drawn with the new name: undo it and rename the one there is, so that every view follows'
-          }
-          const renamed = renamedConsole(ws)
-          const done = renamed && actions.some((a) => (a.type === 'objectRenamed' || a.type === 'objectEdited') && a.object === renamed.id && sameName(a.name, STAFF_CONSOLE))
-          return done ? undefined : 'Not renamed yet'
-        }),
-      ],
-      solve: solution((plan) => {
-        if (renamedConsole(plan.state)) return
-        const staff = opsConsole(plan.state)?.id ?? ensureBox(plan, 'opsConsole')
-        if (staff !== undefined) plan.do({ type: 'objectRenamed', object: staff, name: STAFF_CONSOLE[0]! })
-      }),
-      nav: (ws) => {
-        const platform = boxId(ws, 'ridePlatform')
-        return platform === undefined ? {} : { view: inside(platform) }
-      },
-    },
-    {
-      kind: 'do',
-      id: 'scale-perspective',
-      title: 'One more fact on every card',
-      text: text('scale-perspective'),
-      showMe: ['model-views'],
-      hints: [
-        'Select Ride Store and open *Tags* in its More actions: type the group Personal data and the tag Kept here. Then Trip Archive.',
-        'A perspective changes what you see, not the diagram: nobody else sees it, and it stays on until you turn it off.',
-      ],
-      checks: [
-        stateCheck('personal-data', 'Tag Ride Store and Trip Archive in a group Personal data', (ws) => {
-          const group = personalDataGroup(ws)
-          if (!group) return 'There is no tag group Personal data yet'
-          for (const key of PERSONAL_DATA.boxes) {
-            const id = boxId(ws, key)
-            if (id === undefined) return `There is no ${nameOf(key)} in Ride Platform any more`
-            if (!taggedIn(ws, id, group)) return `${nameOf(key)} keeps riders' data, but has no tag of ${group.name} yet`
-          }
-          return undefined
-        }),
-      ],
-      solve: personalData,
-      nav: (ws) => {
-        const platform = boxId(ws, 'ridePlatform')
-        return platform === undefined ? { panel: 'tags' } : { view: inside(platform), panel: 'tags' }
       },
     },
     {
@@ -251,6 +190,83 @@ export default {
       },
     },
     {
+      kind: 'do',
+      id: 'scale-perspective',
+      title: 'One more fact on every card',
+      text: text('scale-perspective'),
+      showMe: ['model-views'],
+      hints: [
+        'Select Ride Store and open *Tags* in its More actions: type the group Personal data and the tag Kept here. Then Trip Archive.',
+        'A perspective changes what you see, not the diagram: nobody else sees it, and it stays on until you turn it off.',
+      ],
+      checks: [
+        stateCheck('personal-data', 'Tag Ride Store and Trip Archive in a group Personal data', (ws) => {
+          const group = personalDataGroup(ws)
+          if (!group) return 'There is no tag group Personal data yet'
+          for (const key of PERSONAL_DATA.boxes) {
+            const id = boxId(ws, key)
+            if (id === undefined) return `There is no ${nameOf(key)} in Ride Platform any more`
+            if (!taggedIn(ws, id, group)) return `${nameOf(key)} keeps riders' data, but has no tag of ${group.name} yet`
+          }
+          return undefined
+        }),
+      ],
+      solve: personalData,
+      nav: (ws) => {
+        const platform = boxId(ws, 'ridePlatform')
+        return platform === undefined ? { panel: 'tags' } : { view: inside(platform), panel: 'tags' }
+      },
+    },
+    {
+      kind: 'quiz',
+      id: 'scale-coach',
+      title: 'What a coach reads',
+      text: text('scale-coach'),
+      quiz: {
+        type: 'choose',
+        question: 'How does a coach agent know where riders’ personal data is kept?',
+        options: [
+          { id: 'tags', text: 'From the tags of the boxes, which it reads from the workspace', right: true, why: 'Right: a tag belongs to the box, so the coach finds it whatever view is open and whether the perspective is on or off.' },
+          { id: 'perspective', text: 'Only while you look through the perspective Personal data', right: false, why: 'The perspective is a setting of your browser, for your eyes. The coach reads the tags themselves, with the perspective on or off.' },
+          { id: 'names', text: 'From the names: a store keeps data', right: false, why: 'Trip Archive says nothing of riders in its name, and a store may keep no personal data at all. Only the tag says it.' },
+        ],
+      },
+    },
+    {
+      kind: 'do',
+      id: 'scale-rename',
+      title: 'One box, every view',
+      text: text('scale-rename'),
+      hints: [
+        "Double-click the console's name to type the new one, or change it in its form (Edit on its card).",
+        'There is nothing to change on the other views: they show the same box.',
+      ],
+      checks: [
+        stateCheck('renamed', 'Rename the Ops Console to Staff Console', (ws) => {
+          const old = opsConsole(ws)
+          if (!renamedConsole(ws)) return old ? 'The console is still called Ops Console' : 'There is no container Staff Console in Ride Platform yet'
+          return old ? 'Ops Console is still there beside Staff Console: one console, one box' : undefined
+        }),
+        actionCheck('renamed-once', 'Rename the console you have; draw no new one', (actions, ws) => {
+          if (actions.some((a) => a.type === 'objectAdded' && a.kind === 'container' && sameName(a.name, STAFF_CONSOLE))) {
+            return 'A new container was drawn with the new name: undo it and rename the one there is, so that every view follows'
+          }
+          const renamed = renamedConsole(ws)
+          const done = renamed && actions.some((a) => (a.type === 'objectRenamed' || a.type === 'objectEdited') && a.object === renamed.id && sameName(a.name, STAFF_CONSOLE))
+          return done ? undefined : 'Not renamed yet'
+        }),
+      ],
+      solve: solution((plan) => {
+        if (renamedConsole(plan.state)) return
+        const staff = opsConsole(plan.state)?.id ?? ensureBox(plan, 'opsConsole')
+        if (staff !== undefined) plan.do({ type: 'objectRenamed', object: staff, name: STAFF_CONSOLE[0]! })
+      }),
+      nav: (ws) => {
+        const platform = boxId(ws, 'ridePlatform')
+        return platform === undefined ? {} : { view: inside(platform) }
+      },
+    },
+    {
       kind: 'quiz',
       id: 'scale-asks',
       title: 'Which answer fits?',
@@ -275,27 +291,12 @@ export default {
         ],
       },
     },
-    {
-      kind: 'quiz',
-      id: 'scale-coach',
-      title: 'What a coach reads',
-      text: text('scale-coach'),
-      quiz: {
-        type: 'choose',
-        question: 'How does a coach agent know where riders’ personal data is kept?',
-        options: [
-          { id: 'tags', text: 'From the tags in the model, which it reads as text', right: true, why: 'Right: a tag belongs to the box, once, whatever a view shows or a screen holds.' },
-          { id: 'screenshot', text: 'From a screenshot taken with the perspective on', right: false, why: 'A picture shows the badges of the cards on that one screen only; the boxes on other views and off the screen are missing.' },
-          { id: 'names', text: 'From the names: a store keeps data', right: false, why: 'Trip Archive says nothing of riders in its name, and a store may keep no personal data at all. Only the tag says it.' },
-        ],
-      },
-    },
   ],
   remember: [
     '- Ask the model before you draw: the lines into a box show what needs it (*Model views*).',
-    '- A box lives once in the model: change its name once, and every view follows.',
-    '- A perspective adds one fact, such as where personal data is kept, to the views you have.',
     '- A view for one question leaves the rest off, and its note names what it left off.',
     '- What no view can show, what was tried and dropped, goes into a decision record.',
+    '- A perspective adds one fact, such as where personal data is kept, to the views you have.',
+    '- A box lives once in the model: change its name once, and every view follows.',
   ].join('\n'),
 } satisfies Module

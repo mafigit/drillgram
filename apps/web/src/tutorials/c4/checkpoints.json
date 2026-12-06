@@ -3212,29 +3212,7 @@
           "description": "Charges a start fee and then each minute.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "startFee",
-                "type": "Money"
-              },
-              {
-                "name": "perMinute",
-                "type": "Money"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         },
         {
@@ -3245,25 +3223,7 @@
           "description": "Rides are free all day after one payment.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "validUntil",
-                "type": "Time"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         }
       ],
@@ -3900,8 +3860,8 @@
             "y": 40
           },
           "PerMinuteTariff": {
-            "x": 40,
-            "y": 340
+            "x": 680,
+            "y": 40
           },
           "DayPassTariff": {
             "x": 720,
@@ -4175,29 +4135,7 @@
           "description": "Charges a start fee and then each minute.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "startFee",
-                "type": "Money"
-              },
-              {
-                "name": "perMinute",
-                "type": "Money"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         },
         {
@@ -4208,25 +4146,7 @@
           "description": "Rides are free all day after one payment.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "validUntil",
-                "type": "Time"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         }
       ],
@@ -4863,8 +4783,8 @@
             "y": 40
           },
           "PerMinuteTariff": {
-            "x": 40,
-            "y": 340
+            "x": 680,
+            "y": 40
           },
           "DayPassTariff": {
             "x": 720,
@@ -5216,29 +5136,7 @@
           "description": "Charges a start fee and then each minute.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "startFee",
-                "type": "Money"
-              },
-              {
-                "name": "perMinute",
-                "type": "Money"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         },
         {
@@ -5249,25 +5147,7 @@
           "description": "Rides are free all day after one payment.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "validUntil",
-                "type": "Time"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         },
         {
@@ -6081,8 +5961,8 @@
             "y": 40
           },
           "PerMinuteTariff": {
-            "x": 40,
-            "y": 340
+            "x": 680,
+            "y": 40
           },
           "DayPassTariff": {
             "x": 720,
@@ -6806,29 +6686,7 @@
           "description": "Charges a start fee and then each minute.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "startFee",
-                "type": "Money"
-              },
-              {
-                "name": "perMinute",
-                "type": "Money"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         },
         {
@@ -6839,25 +6697,7 @@
           "description": "Rides are free all day after one payment.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "validUntil",
-                "type": "Time"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         },
         {
@@ -7815,8 +7655,8 @@
             "y": 40
           },
           "PerMinuteTariff": {
-            "x": 40,
-            "y": 340
+            "x": 680,
+            "y": 40
           },
           "DayPassTariff": {
             "x": 720,
@@ -8571,29 +8411,7 @@
           "description": "Charges a start fee and then each minute.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "startFee",
-                "type": "Money"
-              },
-              {
-                "name": "perMinute",
-                "type": "Money"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         },
         {
@@ -8604,25 +8422,7 @@
           "description": "Rides are free all day after one payment.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "validUntil",
-                "type": "Time"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         },
         {
@@ -9670,8 +9470,8 @@
             "y": 40
           },
           "PerMinuteTariff": {
-            "x": 40,
-            "y": 340
+            "x": 680,
+            "y": 40
           },
           "DayPassTariff": {
             "x": 720,
@@ -10480,29 +10280,7 @@
           "description": "Charges a start fee and then each minute.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "startFee",
-                "type": "Money"
-              },
-              {
-                "name": "perMinute",
-                "type": "Money"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         },
         {
@@ -10513,25 +10291,7 @@
           "description": "Rides are free all day after one payment.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "validUntil",
-                "type": "Time"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         },
         {
@@ -11596,8 +11356,8 @@
             "y": 40
           },
           "PerMinuteTariff": {
-            "x": 40,
-            "y": 340
+            "x": 680,
+            "y": 40
           },
           "DayPassTariff": {
             "x": 720,
@@ -12418,29 +12178,7 @@
           "description": "Charges a start fee and then each minute.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "startFee",
-                "type": "Money"
-              },
-              {
-                "name": "perMinute",
-                "type": "Money"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         },
         {
@@ -12451,25 +12189,7 @@
           "description": "Rides are free all day after one payment.",
           "technology": "Go struct",
           "uml": {
-            "metaclass": "Class",
-            "attributes": [
-              {
-                "name": "validUntil",
-                "type": "Time"
-              }
-            ],
-            "operations": [
-              {
-                "name": "Price",
-                "parameters": [
-                  {
-                    "name": "ride",
-                    "type": "Ride"
-                  }
-                ],
-                "returnType": "Money"
-              }
-            ]
+            "metaclass": "Class"
           }
         },
         {
@@ -13558,8 +13278,8 @@
             "y": 40
           },
           "PerMinuteTariff": {
-            "x": 40,
-            "y": 340
+            "x": 680,
+            "y": 40
           },
           "DayPassTariff": {
             "x": 720,

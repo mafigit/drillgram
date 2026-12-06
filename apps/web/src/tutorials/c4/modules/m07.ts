@@ -2,11 +2,11 @@ import { findObject, isVagueLabel, stateCheck } from '@drillgram/model'
 import type { Module, ObjectMatch, Verdict, Workspace } from '@drillgram/model'
 import { boxId, ensureBox, ensureLine, inside } from '../bikeShare'
 import type { BoxKey, LineKey } from '../bikeShare'
-import { nameOf, part, partsOf, role, said, stepTexts, wordsLacking } from '../lesson'
+import { inTurn, nameOf, part, partsOf, role, said, stepTexts, wordsLacking } from '../lesson'
 import { RIDE_API } from './m05'
 import text from './m07.md?raw'
 
-// Module 7 of the C4 course: the components of the Ride API, in ports and adapters. Each step's
+// Module 7 of the C4 course: the components of the Ride API, each named as its Go package. Each step's
 // text is in m07.md; the boxes and lines come from bikeShare.ts.
 
 const say = stepTexts(text)
@@ -63,10 +63,14 @@ const coreParts = stateCheck('core', 'Add Ride Handlers, Unlock Service, Account
 
 const adapters = stateCheck('adapters', 'Add the Payment Adapter, the Notifier and the Audit Log', (ws) => components(ws, [PAYMENT, NOTIFIER, AUDIT]))
 
-const handsOn = stateCheck('in-process', 'Ride Handlers hands requests on to the other parts; three of them record in the Audit Log', (ws) =>
+const handsOn = stateCheck('in-process', 'Ride Handlers hands requests on to the other parts; three of them record in the Audit Log; none of these calls says a technology', (ws) =>
   first([
     ...[UNLOCK, ACCOUNTS, PRICING, PAYMENT, NOTIFIER].map((to) => () => calls(ws, HANDLERS, to)),
     ...[UNLOCK, ACCOUNTS, PAYMENT].map((from) => () => calls(ws, from, AUDIT)),
+    () => {
+      const line = protocolsInside(ws)[0]
+      return line && `The line from ${nameOf(ws, line.from)} to ${nameOf(ws, line.to)} says ${line.technology}: a call inside one program takes no technology, so empty it`
+    },
   ]),
 )
 
@@ -108,6 +112,11 @@ export const protocolsSeed = part((plan) => {
 const boxes = (keys: readonly BoxKey[]) => part((plan) => keys.forEach((key) => void ensureBox(plan, key)))
 const lines = (keys: readonly LineKey[]) => part((plan) => keys.forEach((key) => void ensureLine(plan, key)))
 
+/** The calls inside one program with their technology taken off. */
+const plainCalls = part((plan) => {
+  for (const line of protocolsInside(plan.state)) plan.do({ type: 'connectionLabelled', connection: line.id, label: line.label ?? '', technology: '' })
+})
+
 export default {
   id: 'components',
   title: 'Components',
@@ -127,7 +136,7 @@ export default {
     {
       kind: 'do',
       id: 'components-adapters',
-      title: 'Adapters, and calls inside',
+      title: 'The parts at the edge, and calls inside',
       text: say('components-adapters'),
       showMe: ['add-shape'],
       hints: [
@@ -136,7 +145,7 @@ export default {
         'Leave the technology of these lines empty: they are function calls.',
       ],
       checks: [adapters, handsOn],
-      solve: lines(['handlersUnlock', 'handlersAccounts', 'handlersPrice', 'handlersPay', 'handlersNotify', 'unlockAudits', 'accountsAudit', 'paymentsAudit']),
+      solve: inTurn(lines(['handlersUnlock', 'handlersAccounts', 'handlersPrice', 'handlersPay', 'handlersNotify', 'unlockAudits', 'accountsAudit', 'paymentsAudit']), plainCalls),
     },
     {
       kind: 'do',
@@ -162,9 +171,7 @@ export default {
       hints: ['Open the form of each of the two lines and empty its technology; keep its label.'],
       seed: protocolsSeed,
       checks: [noProtocolInside],
-      solve: part((plan) => {
-        for (const line of protocolsInside(plan.state)) plan.do({ type: 'connectionLabelled', connection: line.id, label: line.label ?? '', technology: '' })
-      }),
+      solve: plainCalls,
     },
     {
       kind: 'quiz',
@@ -173,22 +180,41 @@ export default {
       text: say('components-skip'),
       quiz: {
         type: 'choose',
-        question: 'Which containers of Ride Platform are worth a component view?',
+        question: 'Which container of Ride Platform is worth a component view?',
         options: [
-          { id: 'api', text: 'Ride API', right: true, why: 'Right. Many parts, changed every week by several people: a map of them pays off.' },
-          { id: 'store', text: 'Ride Store', right: false, why: 'A data store has tables, not components. If its structure matters, an entity diagram shows it better.' },
-          { id: 'gateway', text: 'Lock Gateway', right: false, why: 'It does one thing: it passes messages between the topic and the locks. Its box on the container view already says all of that.' },
-          { id: 'archive', text: 'Trip Archive', right: false, why: 'A bucket of files has no code to divide into parts.' },
-          { id: 'topic', text: 'lock-events', right: false, why: 'A topic carries messages; it holds no code. What goes through it shows on the lines.' },
+          {
+            id: 'api',
+            text: 'Ride API',
+            right: true,
+            why: 'Right. Both questions come up here: newcomers ask where to start, and the card-payment audit asks which parts handle card numbers. Its code falls into groups with names, so the view has something true to show.',
+          },
+          {
+            id: 'console',
+            text: 'Ops Console',
+            right: false,
+            why: 'Its folders follow its screens one to one. A newcomer finds their way by opening a screen in the app; a component view would repeat its menu.',
+          },
+          {
+            id: 'gateway',
+            text: 'Lock Gateway',
+            right: false,
+            why: 'Nobody has a question about its inside: the one developer who works on it knows it, and everyone else only needs its lines on the container view.',
+          },
+          {
+            id: 'rider-app',
+            text: 'Rider App',
+            right: false,
+            why: 'Its code has no groups yet: one folder of screens that call each other directly. A view would draw an order the code does not have; tidy the code first.',
+          },
         ],
       },
     },
   ],
   remember: [
-    '- A component is a group of code with one job, inside one container, in the same process.',
-    '- One component view per container, laid out as the code is (here: ports and adapters).',
-    '- Lines inside a container carry no protocol; lines that leave it keep theirs.',
-    '- Skip data stores and small containers whose box says it all.',
+    '- A component is a group of code with one job inside one container; its parts call each other within one process.',
+    '- Open one container per view, and name each component as the code does, so a card leads to its folder.',
+    '- Lines between components carry no protocol; lines that leave the container keep theirs.',
+    '- Draw a component view where someone asks about a container\'s inside and its code has groups worth naming.',
     '- In Drillgram, open a container to draw its components; the lines around it come along.',
   ].join('\n'),
 } satisfies Module

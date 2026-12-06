@@ -1,6 +1,6 @@
 import { findObject, sameName, stateCheck } from '@drillgram/model'
 import type { Module, ModelObject, Workspace } from '@drillgram/model'
-import { BOXES, LINES, ensureBox, ensureLine, inside, lineId, matchOf } from '../bikeShare'
+import { BOXES, LINES, boxId, ensureBox, ensureLine, inside, lineId, matchOf } from '../bikeShare'
 import { nameOf, part, partsOf, said, stepTexts, wordsLacking } from '../lesson'
 import { FLEET_FEATURES, REPAIRS_LINE, fleetFeaturesSeed } from '../seeds'
 import { STORE_TECHNOLOGY, TOPIC_TECHNOLOGY } from './m05'
@@ -42,6 +42,8 @@ const fleetSplit = stateCheck('fleet-split', 'Fleet Management holds a program a
   const missing = wordsLacking(program) ?? wordsLacking(store)
   if (missing) return missing
   const there = ws.model.connections.find((c) => c.from === program.id && c.to === store.id)
+  const back = ws.model.connections.find((c) => c.from === store.id && c.to === program.id)
+  if (!there && back) return `The line between ${program.name} and ${store.name} points the wrong way: ${program.name} is the one that keeps its data in ${store.name}, so delete it and draw it from the other end`
   if (!there || !said(there.label)) return `There is no labelled line from ${program.name} to ${store.name} yet`
   return said(there.technology) ? undefined : `The line from ${program.name} to ${nameOf(ws, store.id)} says no protocol yet`
 })
@@ -57,6 +59,7 @@ export default {
       title: 'Three boxes, one program',
       text: say('one-container-split'),
       hints: [
+        'Fleet Management stands on the Overview. If the key hides its card, scroll the canvas until the card is clear, select it and press Open.',
         'Edit Repairs: call it Fleet API, keep Go as its technology, and say that it plans repair jobs and moves.',
         'Select Moves and Parts and delete them: their lines go with them.',
         'Add a container Fleet Store, technology PostgreSQL schema, and draw a line from the Fleet API to it with SQL as its protocol.',
@@ -77,7 +80,11 @@ export default {
           const others = programs.filter((o) => o.id !== api.id).map((o) => o.id)
           if (others.length > 0) plan.do({ type: 'objectsRemoved', objects: others })
         }
-        ensureBox(plan, 'fleetStore')
+        const store = ensureBox(plan, 'fleetStore')
+        // A line drawn from the store to the program points the wrong way: it goes, and the right one comes.
+        const program = boxId(plan.state, 'fleetApi')
+        const back = plan.state.model.connections.filter((c) => c.from === store && c.to === program).map((c) => c.id)
+        if (back.length > 0) plan.do({ type: 'connectionsRemoved', connections: back })
         // The merged program plans moves too, which the line from the fault's Repairs left out.
         const plans = plan.state.model.connections.find((c) => c.id === lineId(plan.state, 'technicianPlans'))
         if (plans?.label === REPAIRS_LINE) plan.do({ type: 'connectionLabelled', connection: plans.id, label: LINES.technicianPlans.label })
@@ -88,64 +95,79 @@ export default {
     },
     {
       kind: 'quiz',
-      id: 'one-container-server',
-      title: 'Server or schema?',
-      text: say('one-container-server'),
-      quiz: {
-        type: 'sort',
-        question: 'Sort each thing by where it belongs in the model.',
-        groups: [
-          { id: 'container', name: 'A container' },
-          { id: 'deployment', name: 'Where containers run' },
-          { id: 'smaller', name: 'Too small for a box' },
-        ],
-        cards: [
-          { id: 'ride-store', text: 'The ride schema: riders, bikes, stations, trips', group: 'container', why: 'A schema is data one program owns and reaches over the network: a container.' },
-          { id: 'fleet-store', text: 'The fleet schema: repair jobs and moves', group: 'container', why: 'It belongs to the Fleet API alone, so it is a container of Fleet Management.' },
-          { id: 'server', text: 'The PostgreSQL server both schemas live on', group: 'deployment', why: 'The server is the place the schemas run in: a deployment node, drawn on a deployment view.' },
-          { id: 'managed', text: "The cloud company's managed database service", group: 'deployment', why: 'A managed service is where you put your schemas: deployment again, not a part of your design.' },
-          { id: 'table', text: 'The table of trips', group: 'smaller', why: 'A table is a detail inside a schema. An entity diagram can show tables; the container view does not.' },
-        ],
-      },
-    },
-    {
-      kind: 'quiz',
-      id: 'one-container-shared',
-      title: 'One server, two schemas',
-      text: say('one-container-shared'),
+      id: 'one-container-data',
+      title: 'Where the data stays',
+      text: say('one-container-data'),
       quiz: {
         type: 'choose',
-        question: 'The Ride Store and the Fleet Store end up on one PostgreSQL server. How many containers is that?',
+        question: 'The Fleet API keeps things in these places. Which of them get a container of their own on the view of Fleet Management?',
         options: [
-          { id: 'two', text: 'Two: one schema for each team', right: true, why: 'Right. Each schema has its own owner and its own program. That they share a server is a fact about deployment.' },
-          { id: 'one', text: 'One: it is a single database server', right: false, why: 'The server is where they run, which the deployment view shows. Drawn as one box, nobody could see which team owns which data.' },
-          { id: 'three', text: 'Three: the server and both schemas', right: false, why: 'The server is not a container. It is a node on the deployment view that the two schemas are placed in.' },
+          {
+            id: 'store',
+            text: 'The Fleet Store, a PostgreSQL schema of repair jobs, moves and parts',
+            right: true,
+            why: 'Right. Its data lives outside the program, the Fleet API reaches it over the network, and it is still there after every restart and every release.',
+          },
+          {
+            id: 'photos',
+            text: 'A bucket for the photos technicians take of damaged bikes, if the team adds one',
+            right: true,
+            why: 'Right. The photos outlast the program and live apart from it; the Ops Console could even show them without asking the Fleet API.',
+          },
+          {
+            id: 'memory',
+            text: "The list of today's moves that the Fleet API keeps in memory between requests",
+            right: false,
+            why: 'It lives inside the program and is gone when it restarts. That is how the Fleet API works inside, not a part of its own.',
+          },
+          {
+            id: 'settings',
+            text: 'The file of settings that ships inside the Fleet API\'s release',
+            right: false,
+            why: 'It is built and shipped with the program, so by the first question it is a piece of the Fleet API, not a part of its own.',
+          },
+          {
+            id: 'catalogue',
+            text: "The bike maker's parts catalogue, which the Fleet API looks up over HTTPS",
+            right: false,
+            why: 'It is data, and it outlasts every restart, but the bike maker keeps it and decides its shape. It is a system of its own, drawn outside Fleet Management with a line to it.',
+          },
         ],
       },
     },
     {
       kind: 'quiz',
       id: 'one-container-which',
-      title: 'Which are one?',
+      title: 'One or two?',
       text: say('one-container-which'),
       quiz: {
-        type: 'choose',
-        question: 'Which of these are one container each, by the two questions?',
-        options: [
-          { id: 'spa', text: 'The Ops Console with the styles and images it ships with', right: true, why: 'Right. They are built and released with the app and load into its browser tab: one container.' },
-          { id: 'library', text: 'The Ride API with the pricing library it imports', right: true, why: 'Right. The library ships inside the program that imports it; at most it is a component.' },
-          { id: 'two-releases', text: 'The Rider App and the Ride API, which one team builds', right: false, why: 'One team, two releases: the app goes out through the app stores, the API to the servers. Two containers.' },
-          { id: 'broker', text: 'The Lock Gateway with the MQTT broker it connects to', right: false, why: 'The broker runs on its own, and the topics on it are containers of their own, such as lock-events.' },
+        type: 'sort',
+        question: 'Is each pair one container, or two?',
+        groups: [
+          { id: 'one', name: 'One container' },
+          { id: 'two', name: 'Two containers' },
+        ],
+        cards: [
+          { id: 'spa', text: 'The Ops Console and the styles and images it ships with', group: 'one', why: 'Built and released with the app, and loaded into its browser tab: one container.' },
+          { id: 'library', text: 'The Ride API and the pricing library it imports', group: 'one', why: 'The library goes out inside the program that imports it. At most it is a component of the Ride API.' },
+          { id: 'two-releases', text: 'The Rider App and the Ride API, which one team builds', group: 'two', why: 'One team, two releases: the app reaches phones through the app stores, the API reaches the servers. Who builds them does not merge them.' },
+          {
+            id: 'night-job',
+            text: 'The Ride API and a nightly job, built from the same code, that closes rides left open',
+            group: 'two',
+            why: 'Shared code, yet the job is started by a timer and runs apart from the API, on a schedule of its own. Two containers, and the job says in its description when it runs.',
+          },
+          { id: 'fleet', text: 'The Fleet API and the Fleet Store it keeps its data in', group: 'two', why: 'One is a program, the other data that outlives it. Released together or not, they run apart.' },
         ],
       },
     },
     { kind: 'read', id: 'one-container-skip', title: 'When the questions do not help', text: say('one-container-skip') },
   ],
   remember: [
-    '- A container runs or keeps data for the system and is released on its own: c4model.com defines it so.',
-    '- Features shipped in one release are one container, however many folders the code has.',
-    '- A database server is where schemas run; each schema with its own owner is a container.',
-    '- Two schemas on one server are two containers; the shared server shows on the deployment view.',
+    '- A container is a part released on its own that runs or keeps data for the system; the definition is c4model.com\'s.',
+    '- Folders of one program shipped in one release are one container, whatever their names.',
+    '- Data that lives apart from the program and outlasts a restart is a container; a list in memory or a file shipped inside is part of the program.',
+    '- Data another company keeps for you, like the bike maker\'s parts catalogue, is a system of its own, even when you read it every day.',
     '- In Drillgram, edit a box to rename it: its lines stay, so merging boxes keeps the story.',
   ].join('\n'),
 } satisfies Module

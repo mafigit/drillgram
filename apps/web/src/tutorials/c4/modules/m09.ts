@@ -2,7 +2,7 @@ import { actionCheck, findObject, flowStyle, openView, sameName, stateCheck } fr
 import type { Module, Plan, View, Workspace } from '@drillgram/model'
 import { UNLOCK_FLOW, ensureBox, ensureLine, inside, show } from '../bikeShare'
 import { nameOf, part, stepTexts } from '../lesson'
-import { LOCK_GATEWAY, PLATFORM, RIDER_APP, RIDE_API, SMART_LOCK, TOPIC_TECHNOLOGY } from './m05'
+import { LOCK_GATEWAY, PLATFORM, RIDER_APP, RIDE_API, RIDE_STORE, SMART_LOCK, TOPIC_TECHNOLOGY } from './m05'
 import text from './m09.md?raw'
 
 // Module 9 of the C4 course: one feature at runtime. The flow "Unlock a bike" inside Ride Platform,
@@ -33,24 +33,33 @@ function stepsOf(ws: Workspace, flow: View) {
 
 const idOf = (ws: Workspace, match: Parameters<typeof findObject>[1]) => findObject(ws, match)?.id
 
-const told = stateCheck('story', 'Tell the unlock in five steps, from the Rider App to the Smart Lock', (ws) => {
+const told = stateCheck('story', 'Tell the unlock in five steps, in the order the text gives, from the Rider App to the Smart Lock', (ws) => {
   const flow = unlockFlow(ws)
   if (!flow) return noFlow
   const steps = stepsOf(ws, flow)
-  const [app, api, gateway, lock] = [idOf(ws, RIDER_APP), idOf(ws, RIDE_API), idOf(ws, LOCK_GATEWAY), idOf(ws, SMART_LOCK)]
-  const first = steps[0]
-  if (!first || first.from !== app || first.to !== api) return 'Step 1 is the Rider App asking the Ride API to unlock the bike'
-  const topic = steps.findIndex((s) => s.from === api && TOPIC_TECHNOLOGY.test(ws.model.objects.find((o) => o.id === s.to)?.technology ?? ''))
-  if (topic < 0) return 'The unlock request does not go from the Ride API to lock-events yet'
-  const opens = steps.findIndex((s) => s.from === gateway && s.to === lock && !s.step.reverse)
-  if (opens < topic) return 'The flow does not reach the Smart Lock through the Lock Gateway yet'
+  const [app, api, store, gateway, lock] = [idOf(ws, RIDER_APP), idOf(ws, RIDE_API), idOf(ws, RIDE_STORE), idOf(ws, LOCK_GATEWAY), idOf(ws, SMART_LOCK)]
+  const isTopic = (id: string) => TOPIC_TECHNOLOGY.test(ws.model.objects.find((o) => o.id === id)?.technology ?? '')
+  // Each step as the text asks for it: between which boxes, read from where to where.
+  const wanted: readonly [(s: (typeof steps)[number]) => boolean, string][] = [
+    [(s) => s.from === app && s.to === api, 'the Rider App asking the Ride API to unlock the bike'],
+    [(s) => s.from === api && s.to === store, 'the Ride API recording the start of the ride in the Ride Store'],
+    [(s) => s.from === api && isTopic(s.to), 'the Ride API publishing the unlock request to lock-events'],
+    [(s) => s.from === gateway && isTopic(s.to), 'the Lock Gateway taking the request from lock-events, along its line to the topic'],
+    [(s) => s.from === gateway && s.to === lock, 'the Lock Gateway telling the Smart Lock to open'],
+  ]
+  for (const [at, [fits, says]] of wanted.entries()) {
+    const step = steps[at]
+    if (!step || step.step.reverse || !fits(step)) return `Step ${at + 1} is ${says}`
+  }
   return undefined
 })
 
 const oneScope = stateCheck('one-scope', 'Only what takes part stands on the flow, all at the level of containers', (ws) => {
   const flow = unlockFlow(ws)
   if (!flow) return noFlow
-  const ends = new Set(stepsOf(ws, flow).flatMap((s) => [s.from, s.to]))
+  const steps = stepsOf(ws, flow)
+  if (steps.length === 0) return 'The flow has no steps yet, so nothing on it takes part'
+  const ends = new Set(steps.flatMap((s) => [s.from, s.to]))
   const cards = Object.keys(openView(ws, flow.id).views.find((v) => v.id === flow.id)?.positions ?? {})
   const idle = cards.find((id) => !ends.has(id))
   if (idle) return `${nameOf(ws, idle)} stands on the flow but takes part in no step: take it off`
@@ -63,7 +72,10 @@ const replied = stateCheck('replies', 'The lock answers, and the answer reaches 
   if (!flow) return noFlow
   const steps = stepsOf(ws, flow)
   const [app, gateway, lock] = [idOf(ws, RIDER_APP), idOf(ws, LOCK_GATEWAY), idOf(ws, SMART_LOCK)]
-  if (!steps.some((s) => s.step.reverse && s.from === lock && s.to === gateway)) return 'The Smart Lock does not answer the Lock Gateway yet: add a reply along their line'
+  const answers = steps.filter((s) => s.from === lock && s.to === gateway)
+  const reply = answers.find((s) => s.step.reverse) ?? answers[0]
+  if (reply && !reply.step.reverse) return "The lock's answer goes along its own line, which reports that it is shut: the answer belongs on the line of the command, Sends open commands to, marked as a reply"
+  if (!reply) return 'The Smart Lock does not answer the Lock Gateway yet: add a reply back along the line Sends open commands to'
   const last = steps.at(-1)
   return last?.step.reverse && last.to === app ? undefined : 'The flow does not end with a reply that reaches the Rider App yet'
 })
@@ -156,7 +168,7 @@ export default {
       id: 'runtime-reply',
       title: 'The answer comes back',
       text: say('runtime-reply'),
-      hints: ['Pick the line between the Lock Gateway and the Smart Lock again, and mark the step as a reply.', 'The last step goes back along the line from the Rider App to the Ride API.'],
+      hints: ['Pick the line Sends open commands to again, from the Lock Gateway to the Smart Lock, and mark the step as a reply.', 'The last step goes back along the line Asks for bikes and starts rides through, from the Rider App to the Ride API.'],
       checks: [replied],
       solve: part((plan) => tell(plan, UNLOCK_FLOW.steps.length)),
       nav: toFlow,
@@ -166,7 +178,7 @@ export default {
       id: 'runtime-sequence',
       title: 'Same story, other picture',
       text: say('runtime-sequence'),
-      hints: ['Flow style sits beside the tabs while the flow is open: press Sequence.'],
+      hints: ['Flow style sits beside the tabs while the flow is open: press Sequence.', 'If the list of steps covers the word Sequence, press its sign, just left of it.'],
       checks: [asSequence],
       solve: style('sequence'),
       nav: toFlow,
@@ -190,16 +202,21 @@ export default {
         type: 'choose',
         question: 'Pick the two features of Bike Share that deserve a flow of their own.',
         options: [
-          { id: 'end-ride', text: 'End a ride and charge for it', right: true, why: 'Right. The lock reports, Pricing works out the cost, the Payment Provider charges, a receipt goes out and the trip is archived: many parts, and money at stake.' },
-          { id: 'no-answer', text: 'A lock that does not answer', right: true, why: 'Right. A timeout, a retry and a refund across several containers: the kind of path people get wrong and argue about.' },
-          { id: 'email', text: "Change a rider's e-mail address", right: false, why: 'One request and one write. The container view already tells it.' },
-          { id: 'map', text: 'Show free bikes on the map', right: false, why: 'The app asks once and the API reads the store once: nothing a flow would add.' },
-          { id: 'trips', text: 'List past trips', right: false, why: 'A single read. A flow would only repeat two lines of the container view.' },
-          { id: 'station', text: 'Add a station in the Ops Console', right: false, why: 'One form and one write.' },
-          { id: 'planner', text: 'Let the Journey Planner read free bikes', right: false, why: 'One call from outside, and its line on the container view says what it is for.' },
-          { id: 'broken', text: 'Mark a bike as broken', right: false, why: 'One write from the Ops Console, nothing that runs in an order worth telling.' },
-          { id: 'price', text: 'Show the price before a ride', right: false, why: 'The Ride API asks Pricing and answers: two parts, one step.' },
-          { id: 'wording', text: 'Change the wording of the receipt', right: false, why: 'No runtime story at all: the text changes, the steps do not.' },
+          {
+            id: 'end-ride',
+            text: 'End a ride and charge for it',
+            right: true,
+            why: 'Right. It waits on the lock and then on the Payment Provider, and a charge that fails leaves a finished ride unpaid, which somebody has to follow up.',
+          },
+          { id: 'no-answer', text: 'A lock that does not answer', right: true, why: 'Right. Both reasons at once: the lock may never answer, and the ride already recorded and the bike already booked must be let go again.' },
+          { id: 'email', text: "Change a rider's e-mail address", right: false, why: 'One request and one write, both Bike Share\'s own. Nothing waits on others, nothing needs undoing.' },
+          { id: 'map', text: 'Show free bikes on the map', right: false, why: 'The tiles may come late from the Map Service, but nothing goes wrong that must be put right: the app just draws them later.' },
+          { id: 'trips', text: 'List past trips', right: false, why: 'A single read of the Ride Store. If it fails, the rider asks again.' },
+          { id: 'station', text: 'Add a station in the Ops Console', right: false, why: 'One form and one write, inside the platform.' },
+          { id: 'planner', text: 'Let the Journey Planner read free bikes', right: false, why: 'Here the city waits on Bike Share, not the other way round, and a read leaves nothing to undo.' },
+          { id: 'broken', text: 'Mark a bike as broken', right: false, why: 'One write from the Ops Console; if it fails, the technician presses again.' },
+          { id: 'price', text: 'Show the price before a ride', right: false, why: 'The Ride API asks Pricing inside one program and answers. No one outside to wait for.' },
+          { id: 'wording', text: 'Change the wording of the receipt', right: false, why: 'Nothing runs differently at all: the text changes, the steps do not.' },
         ],
       },
     },
@@ -210,20 +227,35 @@ export default {
       text: say('runtime-scope'),
       quiz: {
         type: 'choose',
-        question: 'A teammate wants Unlock a bike to show the parts inside the Ride API and inside the Lock Gateway too. What do you suggest?',
+        question: 'Support wants Unlock a bike to show that the Lock Gateway tries a command three times when the lock does not answer. What do you suggest?',
         options: [
-          { id: 'second', text: 'Keep this flow at the containers, and draw a second flow inside the Ride API if its parts matter', right: true, why: 'Right. Each flow stays at one level and can be read on its own.' },
-          { id: 'mix', text: 'Put the components of both containers on this flow', right: false, why: 'Then one flow reaches into two programs at once and goes stale whenever either team moves its code around.' },
-          { id: 'context', text: 'Put every container of the platform on it, for context', right: false, why: 'A flow shows only what takes part. The container view is already there for the rest.' },
+          {
+            id: 'say-it',
+            text: 'Keep the boxes as they are, and say it in the text of step 5: the gateway tries up to three times',
+            right: true,
+            why: 'Right. The retry happens inside one step of this flow. Its words can say so, and the flow stays at the level of containers.',
+          },
+          {
+            id: 'function',
+            text: "Add the gateway's Go function that retries as a box between the Lock Gateway and the Smart Lock",
+            right: false,
+            why: 'A function is code, several levels further down. Beside containers, a reader can no longer tell which boxes are programs and which are lines of one.',
+          },
+          {
+            id: 'store',
+            text: 'Add a step from the Smart Lock to the Ride Store, since each try ends up recorded there',
+            right: false,
+            why: 'There is no such line: the lock talks to the Lock Gateway alone, and steps go only along lines of the model. Its tries reach the store through the gateway.',
+          },
         ],
       },
     },
   ],
   remember: [
-    '- A flow tells one feature as numbered steps along lines that are already in the model.',
-    '- Only what takes part stands on it, and it keeps to one scope.',
-    '- Sequence and collaboration say the same; pick the one your readers follow.',
-    '- Draw flows for the few features that are tricky or copied, not one per story.',
+    '- A flow tells one feature as numbered steps along lines that are already in the model; an answer goes back along its line as a reply.',
+    '- Only the boxes that take part stand on it, all at one level of zoom.',
+    '- Sequence and collaboration hold the same steps; pick the one your readers follow.',
+    '- Draw a flow where a feature waits on something outside your control, or must undo work when a step fails.',
     '- In Drillgram, New flow beside the tabs starts one; a step back along a line is a reply.',
   ].join('\n'),
 } satisfies Module

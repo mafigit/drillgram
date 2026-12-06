@@ -251,3 +251,180 @@ describe('module 5 as the course plays it', () => {
     expect((step as Extract<Step, { kind: 'do' }>).checks.map((check) => check.says).join(' ')).not.toMatch(/add the ride store/i)
   })
 })
+
+// Phase B of the course's review (#57): the learner's findings in these modules' checks, and
+// examples and an order of their own.
+
+/** Every text a learner reads in a module: steps, hints, quizzes, what to remember. */
+function textsOf(m: number): string[] {
+  return [
+    ...stepsOf(m).flatMap((step) => {
+      const quiz = step.kind === 'quiz' ? step.quiz : undefined
+      return [
+        step.text,
+        ...((step as { hints?: readonly string[] }).hints ?? []),
+        ...(quiz ? [quiz.question] : []),
+        ...(quiz?.type === 'choose' ? quiz.options.flatMap((o) => [o.text, o.why]) : []),
+        ...(quiz?.type === 'sort' ? quiz.cards.flatMap((o) => [o.text, o.why]) : []),
+      ]
+    }),
+    moduleOf(m).remember ?? '',
+  ]
+}
+
+const lineAt = (ws: Workspace, key: Parameters<typeof lineId>[1]) => ws.model.connections.find((c) => c.id === lineId(ws, key))!
+
+describe('modules 5 to 9 name other modules by their title', () => {
+  for (const m of MINE) {
+    it(`module ${m} names no module by its number`, () => {
+      for (const text of textsOf(m)) expect(text).not.toMatch(/\bmodules? \d/i)
+    })
+  }
+})
+
+describe('module 5, the learner\'s findings', () => {
+  it('flags a second Rider App drawn beside the one the sketch made', () => {
+    const test = stateTest(checkOf('containers-apps', 'people-use-apps'))
+    const ws = after(5)
+    expect(test(ws)).toBeUndefined()
+    const copy = applyEvent(ws, { type: 'objectAdded', view: inside(boxId(ws, 'ridePlatform')!), kind: 'container', name: 'rider app', details: { technology: 'Kotlin', description: 'Again.' } })
+    expect(test(copy)).toMatch(/Rider App/i)
+    expect(test(copy)).toMatch(/two|twice|copy/i)
+  })
+
+  it('asks for the protocol of every line to another system, not of one of them', () => {
+    const test = stateTest(checkOf('containers-neighbours', 'continues'))
+    const ws = after(5)
+    expect(test(ws)).toBeUndefined()
+    const second = applyEvent(ws, { type: 'connected', view: inside(boxId(ws, 'ridePlatform')!), from: boxId(ws, 'lockGateway')!, to: boxId(ws, 'pushSms')!, label: 'Sends battery alerts through', technology: 'HTTPS' })
+    const notify = lineAt(second, 'apiNotifies')
+    const bare = applyEvent(second, { type: 'connectionLabelled', connection: notify.id, label: notify.label ?? '', technology: '' })
+    expect(test(bare)).toMatch(/Push & SMS/)
+  })
+
+  it('asks for every protocol its checks look for, in the fix of the polling locks', () => {
+    expect(findStep('containers-polling')?.text).toMatch(/protocol/i)
+  })
+
+  it('sorts inside from outside on a pair of its own: lock-events, after the step that adds it, against Push & SMS', () => {
+    const ids = stepsOf(5).map((step) => step.id)
+    expect(ids.indexOf('containers-yours')).toBeGreaterThan(ids.indexOf('containers-polling'))
+    const quiz = findStep('containers-yours')
+    expect(quiz?.kind).toBe('quiz')
+    const all = [quiz?.text ?? '', ...(quiz?.kind === 'quiz' && quiz.quiz.type === 'choose' ? [quiz.quiz.question, ...quiz.quiz.options.flatMap((o) => [o.text, o.why])] : [])].join(' ')
+    expect(all).toMatch(/lock-events/)
+    expect(all).toMatch(/Push & SMS/)
+    expect(all).not.toMatch(/Trip Archive|Payment Provider/)
+  })
+})
+
+describe('module 6, the learner\'s findings', () => {
+  it('says that a line from the store to the program points the wrong way', () => {
+    const test = stateTest(checkOf('one-container-split', 'fleet-split'))
+    const ws = after(6)
+    expect(test(ws)).toBeUndefined()
+    const stores = lineAt(ws, 'fleetStores')
+    const gone = applyEvent(ws, { type: 'connectionsRemoved', connections: [stores.id] })
+    const back = applyEvent(gone, { type: 'connected', view: inside(boxId(ws, 'fleetManagement')!), from: stores.to, to: stores.from, label: stores.label, technology: 'SQL' })
+    expect(test(back)).toMatch(/wrong way|turn it round|reverse/i)
+  })
+
+  it('asks about data of its own, not a server, a schema and a table, and sorts one container from two', () => {
+    const ids = stepsOf(6).map((step) => step.id)
+    expect(ids).not.toContain('one-container-server')
+    expect(ids).not.toContain('one-container-shared')
+    const all = textsOf(6).join(' ')
+    expect(all).toMatch(/memory/i)
+    expect(all).not.toMatch(/save money|one PostgreSQL server|database server/i)
+    const which = findStep('one-container-which')
+    expect(which?.kind === 'quiz' && which.quiz.type).toBe('sort')
+  })
+})
+
+describe('module 7, the learner\'s findings', () => {
+  it('flags a technology on a call between two parts while they are drawn', () => {
+    const test = stateTest(checkOf('components-adapters', 'in-process'))
+    const ws = after(7)
+    expect(test(ws)).toBeUndefined()
+    const line = lineAt(ws, 'handlersUnlock')
+    const called = applyEvent(ws, { type: 'connectionLabelled', connection: line.id, label: line.label ?? '', technology: 'Go function call' })
+    expect(test(called)).toMatch(/Go function call/)
+  })
+
+  it('names the lines into the Audit Log, and asks about one container when one answer is right', () => {
+    expect(findStep('components-adapters')?.text).toMatch(/Unlock Service, Accounts and the Payment Adapter/)
+    const skip = findStep('components-skip')
+    expect(skip?.kind === 'quiz' && skip.quiz.type === 'choose' && skip.quiz.options.filter((o) => o.right).length).toBe(1)
+    expect(skip?.kind === 'quiz' && skip.quiz.question).toMatch(/^Which container of/)
+  })
+
+  it('keeps to a reason of its own for its layout: no ports and adapters', () => {
+    expect(textsOf(7).join(' ')).not.toMatch(/ports and adapters/i)
+  })
+
+  it('weighs a component view by the questions people ask and the groups the code has, not by its upkeep or the size of a container', () => {
+    const skip = textsOf(7).join(' ')
+    expect(skip).toMatch(/card-payment audit/i)
+    expect(skip).not.toMatch(/generate it|no code runs|few hundred lines|costs more to keep/i)
+  })
+})
+
+describe('module 8, in an order of its own', () => {
+  it('starts from what a tool drew, then the lines Go never writes down, then the promise, then when and how to keep it', () => {
+    expect(stepsOf(8).map((step) => `${step.kind}:${step.id}`)).toEqual([
+      'read:code-question', 'fix:code-dump', 'do:code-realise', 'do:code-promise', 'quiz:code-when', 'quiz:code-upkeep',
+    ])
+  })
+
+  it("seeds the tool's dump as a class diagram with one Tariff and one of each tariff, no line saying which keeps its promise", () => {
+    const walked = walkCourse(c4Tutorial).find((one) => one.step.id === 'code-dump')!
+    const ws = walked.before
+    const pricing = boxId(ws, 'pricing')!
+    expect(ws.views.find((v) => v.id === inside(pricing))?.notation).toBe('umlClass')
+    for (const name of ['Tariff', 'PerMinuteTariff', 'DayPassTariff']) expect(partsOf(ws, 'pricing').filter((o) => o.name === name), name).toHaveLength(1)
+    expect(ws.model.connections.filter((c) => c.uml?.metaclass === 'Realization')).toEqual([])
+    expect(objectOf(ws, 'tariff')?.uml?.operations ?? []).toEqual([])
+  })
+
+  it('keeps Tariff and both tariffs through the trim, by name', () => {
+    const test = stateTest(checkOf('code-dump', 'trimmed'))
+    const ws = after(8)
+    expect(test(ws)).toBeUndefined()
+    for (const key of ['tariff', 'perMinuteTariff', 'dayPassTariff'] as const) {
+      const gone = applyEvent(ws, { type: 'objectsRemoved', objects: [boxId(ws, key)!] })
+      expect(test(gone), key).toMatch(new RegExp(objectOf(ws, key)!.name))
+    }
+  })
+
+  it('offers no option that lists every field and method', () => {
+    expect(textsOf(8).join(' ')).not.toMatch(/every field and method/i)
+  })
+})
+
+describe('module 9, the learner\'s findings', () => {
+  const flowIn = (ws: Workspace) => flowOf(ws, boxId(ws, 'ridePlatform')!, UNLOCK_FLOW.name)!
+
+  it('wants the steps of the unlock in the order its text gives', () => {
+    const test = stateTest(checkOf('runtime-flow', 'story'))
+    const ws = after(9)
+    expect(test(ws)).toBeUndefined()
+    const flow = flowIn(ws)
+    const swapped = applyEvent(ws, { type: 'flowStepMoved', view: flow.id, step: flow.flow!.steps[1]!.id, position: 2 })
+    expect(test(swapped)).toMatch(/Step 2/)
+  })
+
+  it('does not pass a flow with no steps as one where only what takes part stands', () => {
+    const test = stateTest(checkOf('runtime-flow', 'one-scope'))
+    const ws = after(8)
+    const flowed = applyEvent(ws, { type: 'flowAdded', view: inside(boxId(ws, 'ridePlatform')!), name: UNLOCK_FLOW.name })
+    expect(test(flowed)).toMatch(/no steps/i)
+  })
+
+  it('names the line each reply goes back along', () => {
+    expect(findStep('runtime-reply')?.text).toMatch(/Sends open commands to/)
+  })
+
+  it('asks for a flow by criteria of its own', () => {
+    expect(textsOf(9).join(' ')).not.toMatch(/tricky|copied/i)
+  })
+})

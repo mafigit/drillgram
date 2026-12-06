@@ -88,6 +88,6 @@ test('J33 Arrange moves only the selected cards', async ({ editor, consoleErrors
   await editor.element('Billing').click({ modifiers: ['Shift'] })
   await expect(editor.element('Online Shop')).toHaveClass(/selected/)
   await expect(editor.element('Billing')).toHaveClass(/selected/)
-  await expect(editor.arrangeButton).toHaveAttribute('title', 'Arrange the 2 selected cards (A)')
+  await expect(editor.arrangeButton).toHaveAttribute('title', 'Arrange the 2 selected cards (Shift+A)')
   expect(consoleErrors).toEqual([])
 })

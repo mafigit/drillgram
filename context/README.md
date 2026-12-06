@@ -85,7 +85,7 @@ Project started 2026-11-03.
 - A device shape (2026-12-05, #51): hardware with software of its own (a smart lock), drawn by us
   (`shapes.ts`: a casing with a chip on its top band), in the Basic library as a box and in C4 as
   a container; the key lists it as any shape ("Container, Device shape").
-- Colour vision (J54, 2026-12-05, #51): the theme menu previews the canvas in greyscale or as a
+- Colour vision (J54, 2026-12-05, #51): the menu "More" previews the canvas in greyscale or as a
   reader with protanopia, deuteranopia or tritanopia sees it (`useColourPreview.ts`,
   `data-colour-preview` on `<html>`, a CSS filter of `.vue-flow`, the SVG colour matrices of
   `ColourVisionFilters.vue`). A setting of this browser (`drillgram.colourPreview`), never a change
@@ -781,7 +781,7 @@ Project started 2026-11-03.
   zoom; the form's description is the same field. A box's form asks in C4's order: title,
   description, technology, "External", each named over its field; the shape and the UML kind
   wait under "Style" (J127). The new box's form grows the toolbar upwards; where it would lie over
-  cards, the view moves up until they are clear and back when it closes with nothing added
+  cards, the view moves up at once until they are clear, and back when it closes
   (`CanvasControls.vue` `cover`, `canvas/clearOfForm.ts`). The
   picture export draws the text as plain lines; D2 keeps the Markdown, Mermaid writes it on one
   line.
@@ -944,7 +944,7 @@ Project started 2026-11-03.
   log, else the log: `loadedIn`), or from the module Back went to before it. So a reload keeps a
   jump, the learner's or an agent's, and Back and the outline still reach the modules before it.
   Leaving the course's workspace leaves the lesson behind; "Learn" offers Resume. The checks get `nav` (the view, the breadcrumb, the panel open
-  beside the canvas, the perspective, the colour-vision preview of the theme menu) and the key's entries of the canvas; "Do it for me" may open a view or a panel, or set the preview.
+  beside the canvas, the perspective, the colour-vision preview of the menu "More") and the key's entries of the canvas; "Do it for me" may open a view or a panel, or set the preview.
   A module can be done in a workspace of its own (`fresh`; the C4 course's last, the learner's
   own system; Tutorial 10/11): "Next" into it or a jump to it makes a new workspace with the
   module's start and moves the lesson there, and the course's workspace keeps its diagram. The

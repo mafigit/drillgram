@@ -4056,7 +4056,7 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
    Jump to "System context", on to "Its title and its key", press "Show me". Jump to "Boxes and
    arrows that explain themselves", on to "What the key means", press "Do it for me".
 10. A fifth test: start the course and jump to "Notation in depth". Press "Next", "Do it for
-   me" and "Next"; on "Without colour" press "Do it for me" and look at the theme menu (Greyscale).
+   me" and "Next"; on "Without colour" press "Do it for me" and look at the menu "More" (Greyscale).
    Press "Next" and look again (Full colour); press "Back": the step is still done.
 
 Expected: "Learn" offers the course, "About 3 hours, over several sittings", with Start, no

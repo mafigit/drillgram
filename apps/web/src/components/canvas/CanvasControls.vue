@@ -251,25 +251,34 @@ watch(
 )
 
 // The view as it was before a form moved it (`cover`), and as the form left it: the view goes
-// back only if nobody moved it in between.
-// Nor after a card came (`reveal`): it was put where it is seen in the view as the form left it.
+// back only if nobody moved it in between. At once, not gliding: what is measured or pressed
+// right after finds the cards where they stay.
 let beforeCover: { x: number; y: number; zoom: number } | undefined
 let coveredAt: { x: number; y: number; zoom: number } | undefined
-let revealedAt: typeof props.reveal
 const viewNow = () => ({ x: transform.value[0], y: transform.value[1], zoom: transform.value[2] })
 const sameView = (a: { x: number; y: number; zoom: number }, b: { x: number; y: number; zoom: number }) =>
   Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.zoom - b.zoom) < 1e-3
+/**
+ * Puts the view back where it was before a form moved it, if nobody moved it since; at once. The
+ * editor asks before it places the card the form adds (DiagramEditor `commitAdding`): placed in
+ * the view as it stays, it lands in sight and nothing moves after. Whether the view moved.
+ */
+async function uncover(): Promise<boolean> {
+  const [back, left] = [beforeCover, coveredAt]
+  beforeCover = coveredAt = undefined
+  if (!back || !left || !sameView(left, viewNow())) return false
+  await setViewport(back)
+  return true
+}
+defineExpose({ uncover })
+
 watch(
   () => JSON.stringify(props.cover ?? null),
   () => {
     const cover = props.cover
     const canvas = vueFlowRef.value
     if (!cover || !canvas) {
-      const back = beforeCover
-      beforeCover = undefined
-      const left = coveredAt
-      if (back && left && props.reveal === revealedAt && sameView(left, viewNow())) void then(() => setViewport(back, { duration: 200 }))
-      coveredAt = undefined
+      void uncover()
       return
     }
     void then(async () => {
@@ -288,10 +297,10 @@ watch(
       const top = (title && title.height > 0 ? title.bottom - room.top : 0) + 8
       const lift = liftClearOf({ cards, cover, top, gap: 8 })
       if (lift === 0) return
-      if (!beforeCover) [beforeCover, revealedAt] = [viewNow(), props.reveal]
+      beforeCover ??= viewNow()
       const moved = { x, y: y + lift, zoom }
       coveredAt = moved
-      await setViewport(moved, { duration: 200 })
+      await setViewport(moved)
     })
   },
 )

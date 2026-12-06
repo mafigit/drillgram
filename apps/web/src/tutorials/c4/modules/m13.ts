@@ -219,7 +219,7 @@ export default {
       title: 'Without colour',
       text: t('notation-preview'),
       showMe: ['theme'],
-      touch: 'About one man in twelve does not see red and green apart, and many diagrams end up printed in grey. Check that orange still reads.\n\nTap [the theme menu](#show:theme) and choose *Greyscale* under Colour vision, then one of the colour-blind previews. The orange lines may fade into the rest: that is fine here, because their technology says *mobile network* too. Colour helps; the words carry it. WCAG 1.4.1 asks the same of the web.\n\nChoose *Full colour* again when you have looked.',
+      touch: 'About one man in twelve does not see red and green apart, and many diagrams end up printed in grey. Check that orange still reads.\n\nTap [the menu "More"](#show:theme) and choose *Greyscale* under Colour vision, then one of the colour-blind previews. The orange lines may fade into the rest: that is fine here, because their technology says *mobile network* too. Colour helps; the words carry it. WCAG 1.4.1 asks the same of the web.\n\nChoose *Full colour* again when you have looked.',
       checks: [
         stateCheck('notation-previewed', 'Look at the view in greyscale or as a colour-blind reader sees it', (_ws, nav) =>
           nav.preview !== undefined && nav.preview !== 'none' ? undefined : 'The canvas is still in full colour: choose a preview under Colour vision'),
@@ -340,6 +340,6 @@ export default {
     'Every colour, shape, size and line style says something: give each one meaning, and write it in the key.',
     'Colour points at things but never carries a meaning alone; check the view in greyscale.',
     'Keep cards even, explain code names, keep major versions, and draw the way back only when it happens unasked.',
-    "In Drillgram the key lists what is on the view and takes a meaning for each entry; the theme menu previews colour vision.",
+    "In Drillgram the key lists what is on the view and takes a meaning for each entry; the menu \"More\" previews colour vision.",
   ].join('\n'),
 } satisfies Module

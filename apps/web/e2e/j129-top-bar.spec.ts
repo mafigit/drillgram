@@ -5,11 +5,11 @@ test('J129 The top bar names what it can, and keeps what is used less in "More"'
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
 
-  // One menu for the lock, the themes and, without a server, the site.
+  // One menu for the lock, the themes, the colour preview and, without a server, the site.
   await editor.moreButton.click()
   const menu = page.getByRole('menu')
   await expect(menu.getByRole('menuitemcheckbox', { name: 'Lock' })).toHaveAttribute('aria-checked', 'false')
-  await expect(menu.getByRole('menuitemradio')).toHaveCount(6)
+  await expect(menu.getByRole('group', { name: 'Theme' }).getByRole('menuitemradio')).toHaveCount(6)
   await expect(menu.getByRole('menuitem', { name: 'About this site' })).toHaveCount(server ? 0 : 1)
   await page.keyboard.press('Escape')
   for (const name of ['Lock', 'Theme', 'About this site']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)

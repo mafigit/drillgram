@@ -127,12 +127,12 @@ test('J54 The canvas is previewed in greyscale or as a colour-blind reader sees 
   await editor.addElement('Person', 'Customer')
   const filter = (selector: string) => page.evaluate((s) => getComputedStyle(document.querySelector(s)!).filter, selector)
   const preview = async (name: string) => {
-    await page.getByRole('button', { name: 'Theme' }).click()
+    await editor.moreButton.click()
     await page.getByRole('group', { name: 'Colour vision' }).getByRole('menuitemradio', { name, exact: true }).click()
   }
 
   // Full colour by default; the choices are greyscale and the three common deficiencies.
-  await page.getByRole('button', { name: 'Theme' }).click()
+  await editor.moreButton.click()
   await expect(page.getByRole('group', { name: 'Colour vision' }).getByRole('menuitemradio')).toHaveText([
     /^Full colour/,
     /^Greyscale/,
@@ -148,8 +148,8 @@ test('J54 The canvas is previewed in greyscale or as a colour-blind reader sees 
   await preview('Greyscale')
   await expect.poll(() => filter('.vue-flow')).toBe('grayscale(1)')
   expect(await filter('header')).toBe('none')
-  // The Theme button says that a preview is on.
-  await expect(page.getByRole('button', { name: 'Theme' })).toHaveAttribute('title', 'Theme: the canvas in greyscale')
+  // The button of "More" says that a preview is on.
+  await expect(editor.moreButton).toHaveAttribute('title', 'More: the canvas in greyscale')
 
   // A simulation of each deficiency, through a filter of its own.
   await preview('Red-blind (protanopia)')
@@ -169,6 +169,6 @@ test('J54 The canvas is previewed in greyscale or as a colour-blind reader sees 
 
   await preview('Full colour')
   await expect.poll(() => filter('.vue-flow')).toBe('none')
-  await expect(page.getByRole('button', { name: 'Theme' })).toHaveAttribute('title', 'Theme')
+  await expect(editor.moreButton).toHaveAttribute('title', 'More: lock, theme, colour vision, about')
   expect(consoleErrors).toEqual([])
 })

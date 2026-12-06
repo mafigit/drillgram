@@ -1513,6 +1513,14 @@ function onToolDropped(tool: DragTool, screen: Point, at: Point) {
   droppedAt.value = at
 }
 
+/** The canvas's controls: they move the view clear of a new box's form, and back (`uncover`). */
+const controls = useTemplateRef<{ uncover: () => Promise<boolean> }>('controls')
+/** The form's "Add": the view back where it was first, so the new card is placed in sight of it, as without the form. */
+async function addFromForm() {
+  if (await controls.value?.uncover()) await nextTick()
+  commitAdding()
+}
+
 function commitAdding() {
   const kind = addingKind.value
   // A port (J109): on the border of the box it was asked for on, whatever the form says it is.
@@ -5355,7 +5363,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence
@@ -5973,7 +5981,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               :classes="umlClasses"
               :interactions="interactionChoices"
               :uml-in-use="umlView"
-              @add="commitAdding"
+              @add="addFromForm"
               @cancel="stopAdding"
             />
             <ExistingObjectPicker v-else class="w-72" :objects="existing" @pick="placeExisting" />
@@ -6130,7 +6138,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :classes="umlClasses"
           :interactions="interactionChoices"
           :uml-in-use="umlView"
-          @add="commitAdding"
+          @add="addFromForm"
           @cancel="stopAdding"
         />
 

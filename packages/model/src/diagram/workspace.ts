@@ -2460,8 +2460,11 @@ function clearedFrames(before: Workspace, ws: Workspace, view: View, was: View |
     if (out.length === 0) continue
     next = movedOut(next, out, enclosing ? enclosingFrame(now, next, enclosing.members, {}) : frameOf(now, next), framesBut(now, notes))
   }
-  // Then each frame of a group: what none of its cards and frames is goes out of it.
+  // Then each frame of a group: what none of its cards and frames is goes out of it. A card of
+  // another frame would take that frame along: a card of this one that stands apart goes to the
+  // others first.
   for (const group of view.groups ?? []) {
+    next = gathered(next, group.id, notes, stoodInGroups, taken)
     const frame = frameBoxes(next, {}, notes).get(group.id)
     if (!frame) continue
     const within = new Set(cardsWithin(next.groups ?? [], group.id))
@@ -2477,6 +2480,59 @@ function clearedFrames(before: Workspace, ws: Workspace, view: View, was: View |
     if (out.length > 0) next = movedOut(next, out, frame, framesBut(there(next), notes))
   }
   return next === view ? ws : there(next)
+}
+
+/**
+ * A view where the frame of a group runs over no card of another frame for a card of its own that
+ * stands apart from the others: each such card, the one whose leaving frees most of them first,
+ * goes beside the nearest of the others (right, left, under, above), where the frame then comes
+ * over no card it did not hold. A card that stood in its way before, or that the change moved,
+ * stays, and so does a card for which no such place is near.
+ */
+function gathered(view: View, groupId: string, notes: ReadonlySet<string>, stood: ReadonlySet<string>, taken: (id: string) => boolean): View {
+  let next = view
+  for (let round = 0; round < 8; round++) {
+    const groups = next.groups ?? []
+    const group = groups.find((g) => g.id === groupId)
+    if (!group) return next
+    const within = new Set(cardsWithin(groups, groupId))
+    const framed = new Set(groups.flatMap((g) => g.members))
+    const over = (onView: View) => {
+      const frame = frameBoxes(onView, {}, notes).get(groupId)
+      if (!frame) return []
+      return Object.keys(onView.positions).filter(
+        (id) => !within.has(id) && !notes.has(id) && onView.attached?.[id] === undefined && !stood.has(`${groupId} ${id}`) && !apart(onView.positions[id]!, cardSize(onView, id), frame, frame),
+      )
+    }
+    const covered = over(next).filter((id) => framed.has(id))
+    if (covered.length === 0) return next
+    const without = (member: string): View => withGroups(next, groups.map((g) => (g.id === groupId ? { ...g, members: g.members.filter((id) => id !== member) } : g)))
+    const own = group.members.filter((id) => isPlaced(next, id) && !notes.has(id) && !taken(id) && group.members.length > 1)
+    const freed = (member: string) => covered.length - over(without(member)).filter((id) => framed.has(id)).length
+    const member = own.filter((id) => freed(id) > 0).sort((a, b) => freed(b) - freed(a))[0]
+    if (member === undefined) return next
+    const size = cardSize(next, member)
+    const at = next.positions[member]!
+    const others = group.members.filter((id) => id !== member && isPlaced(next, id)).sort((a, b) => Math.hypot(next.positions[a]!.x - at.x, next.positions[a]!.y - at.y) - Math.hypot(next.positions[b]!.x - at.x, next.positions[b]!.y - at.y))
+    const spots = others.flatMap((id) => {
+      const o = { ...next.positions[id]!, ...cardSize(next, id) }
+      return [
+        { x: o.x + o.width + 120, y: o.y },
+        { x: o.x - size.width - 120, y: o.y },
+        { x: o.x, y: o.y + o.height + FRAME.gap },
+        { x: o.x, y: o.y - size.height - FRAME.gap },
+      ]
+    })
+    const before = new Set(over(next))
+    const spot = spots.find((place) => {
+      if (!isFreeOf(next, place, size, new Set([member]))) return false
+      const trial = { ...next, positions: { ...next.positions, [member]: place } }
+      return over(trial).every((id) => before.has(id) && !framed.has(id))
+    })
+    if (spot === undefined) return next
+    next = { ...next, positions: { ...next.positions, [member]: spot } }
+  }
+  return next
 }
 
 /** The cards a view's frame runs over though its box does not hold them: no sticky note, nor a card stuck on another; none while the box holds no card. */

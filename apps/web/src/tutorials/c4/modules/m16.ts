@@ -4,7 +4,7 @@ import { clearOfFrames, inside, shownOn } from '../bikeShare'
 import { stepTexts } from '../lesson'
 import markdown from './m16.md?raw'
 
-// Module 16 of the C4 course, your turn (Tutorial 10/11): the learner's own system, in a new
+// The C4 course's "Your turn" (Tutorial 10/11): the learner's own system, in a new
 // workspace of its own (`fresh`): the course's workspace keeps Bike Share. Its checks look at the
 // shape of the diagram only (one system in focus, people, lines that say something, outside
 // systems, containers), never at what it is about. "Do it for me" draws a made-up example to
@@ -26,6 +26,26 @@ function noFocus(ws: Workspace): Verdict {
   if (own.length === 0) return 'There is no software system yet: add the one this diagram is about'
   if (own.length > 1) return `${own.length} software systems are not marked external: one is in focus, mark the others external`
   return undefined
+}
+
+/** The containers of the system in focus. */
+const containersOf = (ws: Workspace, focus: ModelObject): ModelObject[] => ws.model.objects.filter((o) => o.kind === 'container' && o.parent === focus.id)
+
+/** Whether a line that says something runs between a box and one of the given containers. */
+const reachesOne = (ws: Workspace, id: string, parts: ReadonlySet<string>) =>
+  ws.model.connections.some((c) => saysSomething(c) && ((c.from === id && parts.has(c.to)) || (c.to === id && parts.has(c.from))))
+
+/** The line between a box and the system in focus itself, which stops at its frame on the view inside it; none when there is none. */
+const toTheFrame = (ws: Workspace, id: string, focus: ModelObject): Connection | undefined =>
+  ws.model.connections.find((c) => (c.from === id && c.to === focus.id) || (c.to === id && c.from === focus.id))
+
+/**
+ * The people and outside systems whose line to the system in focus stops at its frame: the
+ * editor draws such a line red there until one of them goes on to a container.
+ */
+function stoppingAtTheFrame(ws: Workspace, focus: ModelObject): ModelObject[] {
+  const parts = new Set(containersOf(ws, focus).map((o) => o.id))
+  return [...people(ws), ...externals(ws)].filter((o) => toTheFrame(ws, o.id, focus) && !reachesOne(ws, o.id, parts))
 }
 
 /** The lines between a box and the system in focus or anything inside it. */
@@ -204,13 +224,15 @@ export default {
           const bare = parts.find((o) => (o.technology ?? '').trim() === '' || !described(o))
           return bare ? `${bare.name} needs ${(bare.technology ?? '').trim() === '' ? 'a technology' : 'a description'}` : undefined
         }),
-        stateCheck('containers-lines', 'Let a line from a person or a neighbour go on to a container', (ws) => {
+        stateCheck('containers-lines', 'Let each line from a person or a neighbour go on to a container', (ws) => {
           const focus = focusOf(ws)
           if (!focus) return noFocus(ws)
-          const parts = new Set(ws.model.objects.filter((o) => o.kind === 'container' && o.parent === focus.id).map((o) => o.id))
-          const around = new Set([...people(ws), ...externals(ws)].map((o) => o.id))
-          const reaches = ws.model.connections.some((c) => saysSomething(c) && ((parts.has(c.to) && around.has(c.from)) || (parts.has(c.from) && around.has(c.to))))
-          return reaches ? undefined : 'No line from a person or an outside system reaches a container yet'
+          const parts = new Set(containersOf(ws, focus).map((o) => o.id))
+          if (parts.size === 0) return `${focus.name} has no containers yet`
+          const stops = stoppingAtTheFrame(ws, focus)[0]
+          if (stops) return `The line between ${stops.name} and ${focus.name} stops at the frame, drawn red there: draw it on to the container it really reaches`
+          const around = [...people(ws), ...externals(ws)]
+          return around.some((o) => reachesOne(ws, o.id, parts)) ? undefined : 'No line from a person or an outside system reaches a container yet'
         }),
       ],
       solve: solution((plan) => {
@@ -234,12 +256,23 @@ export default {
         // The example's lines of the context go on to the container each reaches.
         const idOf = (name: string) => plan.state.model.objects.find((o) => o.name === name)?.id
         for (const line of EXAMPLE.reaches) exampleLine(plan, view, idOf(line.from), idOf(line.to), line.label, line.technology)
-        // A learner's own: a line from somebody around the system to its first container, when none goes on yet.
+        // A learner's own: each line of the context that still stops at the frame goes on to the first container, the way it runs.
+        const focusBox = plan.state.model.objects.find((o) => o.id === focus)!
         const ids = new Set(parts().map((o) => o.id))
+        for (const box of stoppingAtTheFrame(plan.state, focusBox)) {
+          const line = toTheFrame(plan.state, box.id, focusBox)!
+          const label = saysSomething(line) ? line.label! : 'Does their work with'
+          // A line to a container that says nothing yet gets the words; else a new one goes to the first container.
+          const silent = plan.state.model.connections.find((c) => (c.from === box.id && ids.has(c.to)) || (c.to === box.id && ids.has(c.from)))
+          const first = parts()[0]
+          if (silent) plan.do({ type: 'connectionLabelled', connection: silent.id, label })
+          else if (first && line.from === box.id) exampleLine(plan, view, box.id, first.id, label, 'HTTPS')
+          else if (first) exampleLine(plan, view, first.id, box.id, label, 'HTTPS')
+        }
+        // And one line at least, when no person or outside system has a line to the system yet.
         const around = [...people(plan.state), ...externals(plan.state)]
-        const reaches = plan.state.model.connections.some((c) => saysSomething(c) && ((ids.has(c.to) && around.some((o) => o.id === c.from)) || (ids.has(c.from) && around.some((o) => o.id === c.to))))
         const someone = around.find((o) => o.kind === 'person') ?? around[0]
-        if (!reaches && someone && parts()[0]) exampleLine(plan, view, someone.id, parts()[0]!.id, 'Does their work with', 'HTTPS')
+        if (!around.some((o) => reachesOne(plan.state, o.id, ids)) && someone && parts()[0]) exampleLine(plan, view, someone.id, parts()[0]!.id, 'Does their work with', 'HTTPS')
         clearOfFrames(plan)
       }),
       nav: (ws) => {
@@ -252,6 +285,6 @@ export default {
   remember: [
     '- Context first, containers next; deeper only where it pays for itself.',
     '- The hints are a checklist that never tires; keep them open as you draw.',
-    '- What the diagram says is yours to judge: show it to somebody who does not know the system.',
+    '- What the diagram says is yours to judge: answer the next question about your system with it open, and add what it lacked.',
   ].join('\n'),
 } satisfies Module

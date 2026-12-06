@@ -35,62 +35,82 @@ const named = (ws: Workspace, name: string, kind?: string) => ws.model.objects.f
 const shape = (m: number) => c4Tutorial.modules[m]!.steps.map((step) => [step.id, step.kind === 'quiz' ? step.quiz.type : step.kind])
 
 describe('module 14, working at scale', () => {
-  it('renames, splits, leaves off, adds owners, finds the hub, records why, compares with Compose, climbs the ladder and meets the coach', () => {
+  it('answers the questions of newcomers: the most used box, a rename, a perspective, a view for one question, the why, the drift, which answer fits, what a coach reads', () => {
     expect(shape(14)).toEqual([
-      ['scale-rename', 'do'],
-      ['scale-split-unlock', 'do'],
-      ['scale-audit-off', 'do'],
-      ['scale-split-pay', 'do'],
-      ['scale-owners', 'do'],
       ['scale-hub', 'pick'],
+      ['scale-rename', 'do'],
+      ['scale-perspective', 'do'],
+      ['scale-feature-view', 'do'],
       ['scale-adr', 'do'],
       ['scale-compose', 'choose'],
-      ['scale-ladder', 'choose'],
+      ['scale-asks', 'sort'],
       ['scale-coach', 'choose'],
     ])
   })
 
-  it('takes a person renamed once, and not one drawn anew in its place', () => {
-    // The whole model as the modules before build it, with the Support Agent on several views.
+  it('takes the console renamed once, and not one drawn anew in its place', () => {
+    // The whole model as the modules before build it, with the Ops Console on several views.
     const before = modelBefore(14)
-    const agent = named(before, 'Support Agent', 'person')!
-    const rename: WorkspaceEvent = { type: 'objectRenamed', object: agent.id, name: 'Rider Care Agent' }
+    const staff = boxId(before, 'opsConsole')!
+    const rename: WorkspaceEvent = { type: 'objectRenamed', object: staff, name: 'Staff Console' }
     const renamed = applyEvent(before, rename)
     expect(checksOf('scale-rename', renamed, [rename]).filter((check) => !check.pass)).toEqual([])
-    // The same box on every view it stood on: the System Context view and the view inside Ride Platform show the new name.
-    const platform = boxId(renamed, 'ridePlatform')!
-    for (const view of [renamed.views.find((v) => v.context === platform)!.id, inside(platform)]) {
-      expect(Object.hasOwn(openView(renamed, view).views.find((v) => v.id === view)!.positions, agent.id), view).toBe(true)
+    // The same box on every view it stood on: inside Ride Platform, beside the Ride API's components, where it runs.
+    for (const key of ['ridePlatform', 'rideApi', 'cdn'] as const) {
+      const view = inside(boxId(renamed, key)!)
+      expect(Object.hasOwn(openView(renamed, view).views.find((v) => v.id === view)!.positions, staff), key).toBe(true)
     }
-    expect(renamed.model.objects.find((o) => o.id === agent.id)?.name).toBe('Rider Care Agent')
+    expect(renamed.model.objects.find((o) => o.id === staff)?.name).toBe('Staff Console')
 
+    const platform = boxId(before, 'ridePlatform')!
     const drawn: WorkspaceEvent[] = [
-      { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Rider Care Agent', details: { description: agent.description } },
-      { type: 'objectsRemoved', objects: [agent.id] },
+      { type: 'objectAdded', view: inside(platform), kind: 'container', name: 'Staff Console', details: { technology: 'Vue', description: 'For staff.' } },
+      { type: 'objectsRemoved', objects: [staff] },
     ]
     const redrawn = drawn.reduce(applyEvent, before)
     expect(checksOf('scale-rename', redrawn, drawn).find((check) => check.id === 'renamed-once')?.pass).toBe(false)
   })
 
-  it('splits the Ride API by feature, every component on a feature view but Audit Log, which Unlocking leaves off with its note', () => {
-    const ws = openViews(after('scale-split-pay'))
-    const api = boxId(ws, 'rideApi')!
-    const views = ws.views.filter((v) => v.scope === api && v.name !== undefined && !v.flow)
-    expect(views.map((v) => v.name)).toEqual(['Unlocking', 'Paying'])
-    const audit = boxId(ws, 'auditLog')!
-    expect(views[0]!.leftOff).toContain(audit)
-    for (const part of ws.model.objects.filter((o) => o.parent === api && o.id !== audit)) {
-      expect(views.some((v) => Object.hasOwn(v.positions, part.id)), part.name).toBe(true)
+  it('tags where riders’ personal data is kept: a fact of its own for the perspective, not the owners again', () => {
+    const ws = after('scale-perspective')
+    const group = ws.tags?.find((g) => g.name === 'Personal data')
+    expect(group).toBeDefined()
+    for (const key of ['rideStore', 'tripArchive'] as const) {
+      const box = ws.model.objects.find((o) => o.id === boxId(ws, key))!
+      expect(group!.tags.some((tag) => box.tags?.includes(tag.id)), box.name).toBe(true)
     }
-    for (const view of views) expect(Object.hasOwn(view.positions, audit)).toBe(false)
+    const before = stepOf('scale-perspective').before
+    expect(ws.tags!.find((g) => g.name === OWNER)).toEqual(before.tags!.find((g) => g.name === OWNER))
   })
 
-  it('gives every software system Bike Share runs an owner, for the perspective', () => {
-    const ws = after('scale-owners')
-    const group = ws.tags!.find((g) => g.name === OWNER)!
-    for (const system of ws.model.objects.filter((o) => o.kind === 'softwareSystem' && !o.external)) {
-      expect(group.tags.some((tag) => system.tags?.includes(tag.id)), system.name).toBe(true)
-    }
+  it('gives the payments squad a view of their own: Unlock Service left off with its note, and nothing left hanging', () => {
+    const ws = openViews(after('scale-feature-view'))
+    const api = boxId(ws, 'rideApi')!
+    const views = ws.views.filter((v) => v.scope === api && v.name !== undefined && !v.flow)
+    expect(views.map((v) => v.name)).toEqual(['Paying'])
+    const paying = views[0]!
+    // Unlock Service, and lock-events, which only it reached on this view.
+    const left = ['unlockService', 'lockEvents'] as const
+    expect([...(paying.leftOff ?? [])].sort()).toEqual(left.map((key) => boxId(ws, key)!).sort())
+    for (const key of ['rideHandlers', 'pricing', 'paymentAdapter', 'auditLog', 'notifier'] as const) expect(Object.hasOwn(paying.positions, boxId(ws, key)!), key).toBe(true)
+    // The first view of the Ride API keeps every part.
+    const first = ws.views.find((v) => v.id === inside(api))!
+    for (const part of ws.model.objects.filter((o) => o.parent === api)) expect(Object.hasOwn(first.positions, part.id), part.name).toBe(true)
+  })
+
+  it('takes the cards left off one at a time, and names a neighbour that only the part left off reached', () => {
+    const { before } = stepOf('scale-feature-view')
+    const api = boxId(before, 'rideApi')!
+    const added = applyEvent(before, { type: 'viewAdded', view: inside(api), name: 'Paying', copy: true })
+    const paying = added.views.find((v) => v.name === 'Paying')!.id
+    const leave = (ws: Workspace, key: 'unlockService' | 'lockEvents') => applyEvent(ws, { type: 'cardsLeftOff', view: paying, objects: [boxId(ws, key)!] })
+    const unlockOff = openViews(leave(added, 'unlockService'))
+    expect(checksOf('scale-feature-view', unlockOff).find((check) => !check.pass)?.why).toMatch(/^lock-events reaches only the frame/)
+    const all = openViews(leave(unlockOff, 'lockEvents'))
+    expect(checksOf('scale-feature-view', all).filter((check) => !check.pass)).toEqual([])
+    // Deleted instead of left off: the model has lost it.
+    const deleted = openViews(applyEvent(added, { type: 'objectsRemoved', objects: [boxId(added, 'unlockService')!] }))
+    expect(checksOf('scale-feature-view', deleted).some((check) => !check.pass && /gone from the model/.test(check.why ?? ''))).toBe(true)
   })
 
   it('works out the most used container from the model: the Ride Store', () => {
@@ -125,6 +145,19 @@ describe('module 14, working at scale', () => {
     expect(step.quiz.options.filter((o) => o.right).map((o) => o.id)).toEqual(['none'])
     // Every line of it fits the lesson's column.
     for (const line of pasted.split('\n')) expect(line.length, line).toBeLessThanOrEqual(44)
+  })
+
+  it('sorts asks to the answer that fits each, with a group for asks not worth an answer yet', () => {
+    const { step } = stepOf('scale-asks')
+    if (step.kind !== 'quiz' || step.quiz.type !== 'sort') throw new Error('No sort')
+    const groups = step.quiz.groups.map((group) => group.id)
+    expect(groups).toContain('not-yet')
+    for (const group of groups) expect(step.quiz.cards.some((card) => card.group === group), group).toBe(true)
+  })
+
+  it('ends with what parts.ts says module 14 adds: played again, it adds nothing', () => {
+    const end = stepOf('review-checklist').before
+    for (const solve of MODEL_BY_MODULE[14]!) expect(solve(end)).toEqual([])
   })
 })
 
@@ -193,6 +226,13 @@ describe('module 15, review like a reader', () => {
       expect(checksOf(step, broken).find((check) => check.id === fault.id)?.pass, fault.what).toBe(false)
     }
   })
+
+  it("takes Scooter's red line as explained only when it is drawn plain: the key's meanings are the workspace's, which Bike Share wrote", () => {
+    const { mended, BREAKS } = mendedScooter()
+    const meant: WorkspaceEvent = { type: 'keyMeaningSet', entry: 'line-colour:red', label: 'Relationship, red', meaning: 'Bike Share: what a lock sends over the mobile network' }
+    const red = [...BREAKS['red-line']!, meant].reduce(applyEvent, mended)
+    expect(checksOf('review-notation', openViews(red)).find((check) => check.id === 'red-line')?.pass).toBe(false)
+  })
 })
 
 describe('module 16, your turn', () => {
@@ -226,11 +266,18 @@ describe('module 16, your turn', () => {
       { type: 'objectAdded', view: 'inside-AllotmentPlanner', kind: 'container', name: 'Turns Store', details: { technology: 'SQLite', description: 'Plots, gardeners and turns.' } },
       { type: 'connected', view: 'inside-AllotmentPlanner', from: 'Gardener', to: 'PlotBoard', label: 'Books turns with', technology: 'HTTPS' },
       { type: 'connected', view: 'inside-AllotmentPlanner', from: 'PlotBoard', to: 'TurnsStore', label: 'Keeps turns in', technology: 'SQL' },
+      { type: 'connected', view: 'inside-AllotmentPlanner', from: 'PlotBoard', to: 'WeatherOffice', label: 'Asks for the rain forecast at', technology: 'HTTPS' },
     ]
     const ws = events.reduce(applyEvent, emptyWorkspace())
     expect(ws.model.objects).toHaveLength(5)
-    expect(ws.model.connections).toHaveLength(4)
+    expect(ws.model.connections).toHaveLength(5)
     for (const id of ['own-focus', 'own-people', 'own-outside', 'own-containers']) expect(checksOf(id, ws).filter((check) => !check.pass), id).toEqual([])
+
+    // Each line of the context goes on to a container: one that still ends at the frame is drawn red there, and named.
+    const stops = events.slice(0, -1).reduce(applyEvent, emptyWorkspace())
+    const goOn = checksOf('own-containers', stops).find((check) => check.id === 'containers-lines')
+    expect(goOn?.pass).toBe(false)
+    expect(goOn?.why).toMatch(/Weather Office/)
   })
 })
 

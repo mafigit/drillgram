@@ -11,7 +11,7 @@ const TITLE_ROOM = 56
 /** The floating toolbar at the bottom of the canvas. */
 export const TOOLBAR_HEIGHT = 80
 /** Narrower than this (a phone), the zoom buttons and the key stand in a row above the toolbar. */
-export const NARROW = 640
+const NARROW = 640
 /**
  * The smallest zoom (Vue Flow's `min-zoom`). A phone goes further: at 0.2 a diagram as wide as the
  * example ran off both sides of its screen. Far out a card says its name alone (CanvasControls.vue).
@@ -104,16 +104,21 @@ function padded(cards: readonly Box[], canvas: Corner, room: FitRoom): FitPaddin
     return corner.height <= corner.width ? { ...around, top: corner.height } : { ...around, right: corner.width + around.right - AIR }
   }
   const fitted = clearOfCorner(padding)
+  // The key in its corner. Where it folds into the row above the toolbar (a phone's window) the
+  // caller gives none: that row is in the toolbar's room already. A canvas narrow beside a lesson
+  // (a tablet) still has the key in its corner.
   const key = room.key
-  // On a phone the key stands in the row above the toolbar, in its room already.
-  if (!key || canvas.width < NARROW) return fitted
+  if (!key) return fitted
   const underKey = (around: FitPadding) => {
     const view = viewWith(around)
     return cards.some((card) => onScreen(card, view).left < key.width && onScreen(card, view).bottom > canvas.height - key.height)
   }
   if (!underKey(fitted)) return fitted
-  // Beside the key or above it: whichever shows the diagram larger.
+  // Beside the key or above it: whichever shows the diagram larger. Compared as the zoom each would
+  // need, not held to the smallest: on a canvas as narrow as a tablet's beside a lesson both can
+  // need less, and beside would then run the diagram off the canvas where above shows it.
   const beside = clearOfCorner({ ...padding, left: Math.max(padding.left, key.width + AIR) })
   const above = clearOfCorner({ ...padding, bottom: Math.max(padding.bottom, key.height + AIR) })
-  return viewWith(beside).zoom >= viewWith(above).zoom ? beside : above
+  const needs = (around: FitPadding) => getViewportForBounds(bounds, canvas.width, canvas.height, 0, room.maxZoom ?? 1, around).zoom
+  return needs(beside) >= needs(above) ? beside : above
 }

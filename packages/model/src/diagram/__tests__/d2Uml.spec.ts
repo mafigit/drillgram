@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { d2Format } from '../d2'
-import type { Diagram, DiagramElement } from '../model'
-import { CONNECTOR_KINDS, ELEMENT_PARTS, PSEUDOSTATE_KINDS, UML_CONNECTION_METACLASSES, UML_METACLASSES, tidyUmlConnection, tidyUmlElement, transitionLabel } from '../../uml'
+import type { Diagram, DiagramElement, Relationship } from '../model'
+import { CONNECTOR_KINDS, ELEMENT_PARTS, PSEUDOSTATE_KINDS, UML_CONNECTION_METACLASSES, UML_METACLASSES, tidyUmlConnection, tidyUmlElement, transitionLabel, type UmlConnection } from '../../uml'
 import { ACCOUNTS, CHECKOUT, MACHINE, ORDERS, OVERVIEW, PLATFORM, RULES, SALES, SHIPPING } from '../../uml/testing/xmiDiagrams'
 
 // What D2 keeps of the UML data (issue #42, "D2 loses some UML data"): it draws what it can (a
@@ -128,6 +128,66 @@ describe('what D2 draws of UML', () => {
     expect(text).toContain('"Orders"."engine-assembly-1" -- "Orders"."store": "stores" {\n  # UML drawn only\n}\n')
     expect(text).toContain('"Orders"."engine" -- "Orders"."store": "stores" {\n  # UML Connector\n  # UML {"kind":"assembly"}\n  style.opacity: 0\n}\n')
     expect(roundTrip(ORDERS)).toEqual(ORDERS)
+  })
+
+  // A picture cannot turn with its line (#45). D2's layouts (dagre, ELK) run every line from its
+  // first box to its second, left to right, and turn a line round only where it closes a cycle:
+  // the ball and socket faced the wrong way where two boxes require each other, or where a line
+  // runs back. Here every assembly is written as no cycle passes through it, and its picture faces
+  // its ends as they are written.
+  const component = (id: string, required?: string[]): DiagramElement => ({ id, kind: 'box', name: id, uml: { metaclass: 'Component', ...(required && { required }) } })
+  const assembly = (from: string, to: string, label?: string, ends: Partial<Pick<UmlConnection, 'source' | 'target'>> = {}): Relationship => ({ from, to, ...(label !== undefined && { label }), uml: { metaclass: 'Connector', kind: 'assembly', ...ends } })
+  const dependency = (from: string, to: string): Relationship => ({ from, to, uml: { metaclass: 'Dependency' } })
+  const cycles: [string, Diagram][] = [
+    ['two boxes that require each other', { level: 'container', notation: 'umlComponent', elements: [component('Shop'), component('Stock')], relationships: [assembly('Shop', 'Stock', 'reserve'), assembly('Stock', 'Shop', 'notify')] }],
+    ['an assembly and a line back', { level: 'container', notation: 'umlComponent', elements: [component('Stock'), component('Shop')], relationships: [assembly('Shop', 'Stock', 'reserve'), dependency('Stock', 'Shop')] }],
+  ]
+
+  it.each(cycles)('draws the ball and socket of %s on no cycle, facing its line (#45)', (_what, diagram) => {
+    const text = d2Format.serialize(diagram)
+    expect(jointsOnACycle(text)).toEqual([])
+    expect(jointsFacingAway(text)).toEqual([])
+    expect(roundTrip(diagram)).toEqual(diagram)
+    expect(d2Format.serialize(roundTrip(diagram))).toBe(text)
+  })
+
+  it('draws a socket on no cycle, left of its box, whatever its box is joined to (#45)', () => {
+    const text = d2Format.serialize({ level: 'container', notation: 'umlComponent', elements: [component('Shop', ['IStock']), component('Stock', ['IShop'])], relationships: [dependency('Shop', 'Stock'), dependency('Stock', 'Shop')] })
+    const graph = layoutGraph(text)
+    for (const socket of ['"Shop-requires-1"', '"Stock-requires-1"']) {
+      expect(graph.get(socket)).toHaveLength(1)
+      expect([...graph.values()].some((to) => to.includes(socket))).toBe(false)
+    }
+  })
+
+  it('draws any assembly on no cycle and facing its line where the other lines make none, and reads it back (#45)', () => {
+    const ids = ['A', 'B', 'C', 'D']
+    const end = fc.constantFrom(undefined, { multiplicity: '1' }, { multiplicity: '*' })
+    fc.assert(
+      fc.property(
+        fc.shuffledSubarray(ids, { minLength: 2 }),
+        fc.array(fc.tuple(fc.nat(3), fc.nat(3), end, end, fc.boolean()), { maxLength: 5 }),
+        fc.array(fc.tuple(fc.nat(3), fc.nat(3)), { maxLength: 3 }),
+        (order, assemblies, lines) => {
+          const at = (i: number) => order[i % order.length]!
+          // The other lines run one way only, down the elements' order: they make no cycle of their own.
+          const back = lines.map(([a, b]) => [a % order.length, b % order.length]).map(([a, b]) => [Math.min(a!, b!), Math.max(a!, b!)] as const).filter(([a, b]) => a !== b)
+          const diagram: Diagram = {
+            level: 'container',
+            notation: 'umlComponent',
+            elements: order.map((id) => component(id)),
+            relationships: [
+              ...assemblies.filter(([a, b]) => at(a) !== at(b)).map(([a, b, source, target, named]) => assembly(at(a), at(b), named ? 'uses' : undefined, { ...(source && { source }), ...(target && { target }) })),
+              ...back.map(([a, b]) => dependency(order[b]!, order[a]!)),
+            ],
+          }
+          const text = d2Format.serialize(diagram)
+          expect(jointsOnACycle(text)).toEqual([])
+          expect(jointsFacingAway(text)).toEqual([])
+          expect(roundTrip(diagram)).toEqual(diagram)
+        },
+      ),
+    )
   })
 
   it("draws an activity's partitions and interruptible regions as containers around their nodes, and reads them back (#44)", () => {
@@ -349,3 +409,74 @@ describe('any UML data in D2', () => {
     expect([...parts].sort()).toEqual(['applied', 'classifier', 'connection', 'interaction', 'kind', 'multiplicity', 'provided', 'required', 'slots', 'specification', 'type'])
   })
 })
+
+/**
+ * The lines of a D2 text as its layouts take them (#45): from the box written first to the one
+ * written second, a line with an arrowhead at its first box both ways (dagre runs `a <- b` from b,
+ * ELK from a). Only the lines at the top of the text, where this writer puts every one.
+ */
+function layoutGraph(text: string): Map<string, string[]> {
+  const graph = new Map<string, string[]>()
+  const add = (from: string, to: string) => graph.set(from, [...(graph.get(from) ?? []), to])
+  for (const line of text.split('\n')) {
+    const edge = /^(\S.*?) (--|->|<-|<->) (\S.*?)(?::.*)?$/.exec(line)
+    if (!edge || line.startsWith('#') || line.startsWith(' ')) continue
+    const [, a, way, b] = edge as unknown as [string, string, string, string]
+    add(a, b)
+    if (way === '<-') add(b, a)
+  }
+  return graph
+}
+
+/** Whether a line of the layout leads from `from` to `to`, through any others. */
+function leads(graph: Map<string, string[]>, from: string, to: string): boolean {
+  const seen = new Set<string>()
+  const next = [from]
+  while (next.length > 0) {
+    const at = next.pop()!
+    if (at === to) return true
+    if (seen.has(at)) continue
+    seen.add(at)
+    next.push(...(graph.get(at) ?? []))
+  }
+  return false
+}
+
+/** The keys of the balls and sockets of assemblies, by the lines drawn to them: written `<first> -- <joint>` and `<joint> -- <second>`. */
+function joints(text: string): { key: string; first: string; second: string }[] {
+  const graph = layoutGraph(text)
+  return [...new Set([...graph.values()].flat().filter((key) => /-assembly-\d+"$/.test(key)))].map((key) => ({
+    key,
+    first: [...graph].find(([, to]) => to.includes(key))![0],
+    second: graph.get(key)![0]!,
+  }))
+}
+
+/** The balls and sockets that stand on a cycle of the layout, which a layout may turn round. */
+function jointsOnACycle(text: string): string[] {
+  const graph = layoutGraph(text)
+  return joints(text)
+    .filter(({ first, second }) => leads(graph, second, first))
+    .map(({ key }) => key)
+}
+
+/**
+ * The balls and sockets whose picture faces away from its line: its socket's back must be on the
+ * side of the box that requires, the assembly's source, named in its key (`<source>-assembly-<n>`);
+ * the box written first stands left of it.
+ */
+function jointsFacingAway(text: string): string[] {
+  return joints(text)
+    .filter(({ key, first }) => {
+      // Its block stands in its source's container, named by its own key alone.
+      const name = /"([\w-]+)"$/.exec(key)![1]!
+      const block = new RegExp(`"${name}": "" \\{\\n\\s*shape: image\\n\\s*icon: "data:image/svg\\+xml;base64,([A-Za-z0-9+/=]+)"`).exec(text)
+      if (!block) return true
+      const picture = atob(block[1]!)
+      const source = name.replace(/-assembly-\d+$/, '')
+      const socketLeft = picture.includes('A6 6 0 0 0 10 14') && picture.includes('cx="14"')
+      const socketRight = picture.includes('A6 6 0 0 1 10 14') && picture.includes('cx="6"')
+      return first.endsWith(`"${source}"`) ? !socketLeft : !socketRight
+    })
+    .map(({ key }) => key)
+}

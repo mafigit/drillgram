@@ -109,3 +109,69 @@ test('J112 The interaction of a sequence diagram drawn as a communication diagra
   await expect(page.getByRole('tab', { name: 'Checkout links' })).toHaveCount(3)
   expect(consoleErrors).toEqual([])
 })
+
+test('J112 A reload onto a communication diagram not all in sight moves the camera once, when the list beside it is measured', async ({ page, editor, consoleErrors }) => {
+  // The list in the corner measured late (#45), as on a slow machine: the size of a panel at the
+  // side is held back until the test lets it go. And every camera the canvas takes, in turn.
+  await page.addInitScript(() => {
+    const held: (() => void)[] = []
+    let late = true
+    const Native = window.ResizeObserver
+    window.ResizeObserver = class extends Native {
+      constructor(callback: ResizeObserverCallback) {
+        super((entries, observer) => {
+          if (late && entries.some((entry) => entry.target instanceof HTMLElement && entry.target.classList.contains('side-panel'))) held.push(() => callback(entries, observer))
+          else callback(entries, observer)
+        })
+      }
+    }
+    const cameras: string[] = []
+    new MutationObserver(() => {
+      const camera = document.querySelector<HTMLElement>('.vue-flow__viewport')?.style.transform
+      if (camera && camera !== cameras.at(-1)) cameras.push(camera)
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['style'], childList: true })
+    Object.assign(window, {
+      cameras,
+      measure: () => {
+        late = false
+        for (const deliver of held.splice(0)) deliver()
+      },
+    })
+  })
+  const measure = () => page.evaluate(() => (window as unknown as { measure: () => void }).measure())
+  const cameras = () => page.evaluate(() => [...(window as unknown as { cameras: string[] }).cameras])
+  const twoFrames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  await editor.open()
+  await editor.newSequenceDiagram('Checkout')
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Shop')
+  await editor.addElement('Container', 'Order')
+  await editor.addMessage('Customer', 'Shop', 'Synchronous call', 'placeOrder()')
+  await editor.addMessage('Shop', 'Order', 'Create', 'new')
+  await editor.newCommunicationDiagram('Checkout links')
+  await measure()
+  // "Order" far up and to the right: out of sight where the page starts, at full size top left.
+  const zoomOut = page.getByRole('button', { name: 'Zoom out' })
+  for (let press = 0; press < 3; press++) await zoomOut.click()
+  await editor.move('Order', { x: 300, y: -150 })
+
+  // Reloaded, the cards come before the list is measured. The canvas waits for it: shown whole
+  // at once, the diagram was shown whole again a moment later, beside the list, which it had
+  // covered; two cameras one after the other.
+  await page.reload()
+  await expect(editor.cards).toHaveCount(3)
+  await expect(editor.element('Order')).toBeAttached()
+  await twoFrames()
+  expect(await cameras()).toHaveLength(1)
+  await measure()
+  await expect.poll(async () => (await cameras()).length).toBeGreaterThan(1)
+  await twoFrames()
+  expect(await cameras()).toHaveLength(2)
+  // Where it then stands, every card is clear of the list.
+  const list = (await page.getByRole('complementary', { name: 'Communication' }).boundingBox())!
+  for (const name of ['Customer', 'Shop', 'Order']) {
+    const card = (await editor.element(name).boundingBox())!
+    expect(card.x + card.width <= list.x || card.y >= list.y + list.height).toBe(true)
+  }
+  expect(consoleErrors).toEqual([])
+})

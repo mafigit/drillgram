@@ -718,7 +718,8 @@ Project started 2026-11-03.
   broken 3 letters or more from either end (`nameBreaks`), never leaving 1 or 2 on a line. A list in the top right corner (a flow's steps,
   an interaction's messages) is measured before an opened diagram is checked for a card out of
   sight (`cameraView` in `DiagramEditor.vue`, unset on a reload onto such a diagram until then, so
-  that a reload gives the camera opening it from another diagram gives, #44), and when it grows over a card that was in sight the
+  that a reload gives the camera opening it from another diagram gives, #44; the canvas does not
+  fit such a diagram as the app opens, only once it is named, so the camera moves once, #45), and when it grows over a card that was in sight the
   diagram is fitted beside it. A UML sequence diagram, which grows downwards, is fitted at the top
   of the canvas, not in the middle (J107 on a tablet, issue #43).
 - C4 as on c4model.com (J20): every diagram has a title and a key; elements carry a description,

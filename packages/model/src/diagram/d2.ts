@@ -233,7 +233,11 @@ function lollipops(element: DiagramElement, indent: string): string[] {
 // box and of the connector keep them). Which way a socket opens is fixed in its picture: it opens
 // away from its line, which D2's layout runs from left to right (`direction: right`): a socket
 // stands left of its box (`<socket> -- <box>`, as the canvas draws one), the ball and socket of
-// an assembly between its source, which requires, and its target, which provides.
+// an assembly between its source, which requires, and its target, which provides. D2's layouts
+// (dagre, ELK) run a line from the box written first to the one written second, and turn it round
+// only where it closes a cycle (#45): a socket's line is the only one of the socket, on no cycle;
+// an assembly is written the other way round, its picture turned, where its target already leads
+// to its source (`drawnBack`), so that no cycle passes through it either.
 
 /** A picture in an SVG of its own, as D2 takes it for the icon of an image. */
 const svgIcon = (width: number, height: number, inner: string) =>
@@ -243,6 +247,8 @@ const UML_STROKE = 'fill="none" stroke="#666666" stroke-width="1.5"'
 const SOCKET_ICON = svgIcon(16, 16, `<path d="M10 2A6 6 0 0 1 10 14" ${UML_STROKE}/>`)
 /** An assembly's socket, open to the right, with the ball in it, hollow. */
 const JOINT_ICON = svgIcon(20, 16, `<path d="M10 2A6 6 0 0 0 10 14" ${UML_STROKE}/><circle cx="14" cy="8" r="4.5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>`)
+/** The same, turned: open to the left, for an assembly written from its target (#45). */
+const JOINT_ICON_BACK = svgIcon(20, 16, `<path d="M10 2A6 6 0 0 1 10 14" ${UML_STROKE}/><circle cx="6" cy="8" r="4.5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>`)
 
 /** The sockets of the interfaces a box requires (#44), beside it in its block's container, the interface's name under each. */
 function sockets(element: DiagramElement, indent: string): string[] {
@@ -258,9 +264,57 @@ function sockets(element: DiagramElement, indent: string): string[] {
   ])
 }
 
-/** The ball and socket of an assembly (#44), beside its source in that one's block's container. */
-function joint(key: string, indent: string): string[] {
-  return [`${indent}${quote(key)}: "" {`, `${indent}  shape: image`, `${indent}  icon: "${JOINT_ICON}"`, `${indent}  width: 20`, `${indent}  height: 16`, `${indent}  ${DRAWN_ONLY}`, `${indent}}`]
+/** The ball and socket of an assembly (#44), beside its source in that one's block's container; turned when it is written from its target (#45). */
+function joint(key: string, indent: string, back: boolean): string[] {
+  return [`${indent}${quote(key)}: "" {`, `${indent}  shape: image`, `${indent}  icon: "${back ? JOINT_ICON_BACK : JOINT_ICON}"`, `${indent}  width: 20`, `${indent}  height: 16`, `${indent}  ${DRAWN_ONLY}`, `${indent}}`]
+}
+
+/** The comment of an assembly written from its target to its source (#45): read, its ends are turned back. */
+const DRAWN_BACK = '# UML drawn back'
+
+/**
+ * The assemblies to write from their target to their source (#45): those whose target already
+ * leads to their source along the lines as D2's layouts take them, each from the box written first
+ * (a line with an arrowhead at that box both ways: dagre runs `a <- b` from b, ELK from a). Written
+ * so, no cycle passes through an assembly, and no layout turns its ball and socket round. Where the
+ * other lines lead both ways between its boxes, a cycle is there whichever way it is written: as
+ * it is.
+ */
+function drawnBack(diagram: Diagram): Set<Relationship> {
+  const next = new Map<string, Set<string>>()
+  const join = (from: string, to: string) => next.set(from, new Set([...(next.get(from) ?? []), to]))
+  const leads = (from: string, to: string) => {
+    const seen = new Set<string>()
+    const ahead = [from]
+    while (ahead.length > 0) {
+      const at = ahead.pop()!
+      if (at === to) return true
+      if (seen.has(at)) continue
+      seen.add(at)
+      ahead.push(...(next.get(at) ?? []))
+    }
+    return false
+  }
+  for (const relationship of diagram.relationships) {
+    if (isAssembly(relationship)) continue
+    const { from, to, uml, messages } = relationship
+    // A link of a communication diagram is a line each way it carries messages; a line with an
+    // arrowhead at its source alone is written `<-`, which the layouts take either way.
+    const ahead = messages === undefined || messages.some((m) => !m.back)
+    const behind = messages !== undefined ? messages.some((m) => m.back) : uml !== undefined && arrowhead(uml, 'source') !== undefined && arrowhead(uml, 'target') === undefined
+    if (ahead) join(from, to)
+    if (behind) join(to, from)
+  }
+  for (const note of diagram.elements) if (note.shape === 'stickyNote' && note.attachedTo !== undefined) join(note.id, note.attachedTo)
+  const turned = new Set<Relationship>()
+  for (const relationship of diagram.relationships) {
+    if (!isAssembly(relationship)) continue
+    const { from, to } = relationship
+    const round = leads(to, from) && !leads(from, to)
+    if (round) turned.add(relationship)
+    join(round ? to : from, round ? from : to)
+  }
+  return turned
 }
 
 /** Whether a line is an assembly connector, drawn through its ball and socket. */
@@ -485,8 +539,16 @@ const constrainedBy = (relationship: Relationship) => (relationship.constraints 
  * A UML relationship as a block: its line with its arrowheads, what it is in UML, its labels and
  * style. An assembly (#44) is drawn `through` its ball and socket, two lines drawn only, its label
  * on the second; its own line is kept, for what it says, but not drawn (`style.opacity: 0`).
+ * `back`: written from its target, its ends turned, and says so (#45); `from` and `to` are its
+ * source's and its target's all the same.
  */
-function umlRelationshipBlock(relationship: Relationship & { uml: UmlConnection }, from: string, to: string, through?: string): string[] {
+function umlRelationshipBlock(relationship: Relationship & { uml: UmlConnection }, from: string, to: string, through?: string, back = false): string[] {
+  if (back) {
+    const { source, target, ...rest } = relationship.uml
+    const turned = { ...relationship, uml: { ...rest, ...(target && { source: target }), ...(source && { target: source }) } }
+    const block = umlRelationshipBlock(turned, to, from, through)
+    return [...block.slice(0, -1), `  ${DRAWN_BACK}`, '}']
+  }
   const uml = tidyUmlConnection(relationship.uml) ?? relationship.uml
   const heads = { source: arrowhead(uml, 'source'), target: arrowhead(uml, 'target') }
   const own = relationshipLabel(relationship)
@@ -604,8 +666,11 @@ function serialize(diagram: Diagram): string {
     joints.set(relationship.from, [...keys, key])
     jointOf.set(relationship, key)
   }
+  // Each written so that no cycle of D2's layout passes through it (#45).
+  const turnedRound = drawnBack(diagram)
+  const turnedJoints = new Set([...turnedRound].map((relationship) => jointOf.get(relationship)!))
   /** A box's block, what stands beside it, and the balls and sockets of the assemblies it is the source of. */
-  const boxAndJoints = (element: DiagramElement, indent: string) => [...elementBlock(element, indent), ...(joints.get(element.id) ?? []).flatMap((key) => joint(key, indent))]
+  const boxAndJoints = (element: DiagramElement, indent: string) => [...elementBlock(element, indent), ...(joints.get(element.id) ?? []).flatMap((key) => joint(key, indent, turnedJoints.has(key)))]
   const lines = [
     `# ${diagram.notation && diagram.notation !== 'c4' ? NOTATION_LABEL[diagram.notation] : `C4 ${diagram.level} diagram`}`,
     'vars: {',
@@ -686,7 +751,7 @@ function serialize(diagram: Diagram): string {
   for (const relationship of diagram.relationships) {
     if (relationship.uml) {
       const through = jointOf.get(relationship)
-      lines.push(...umlRelationshipBlock(relationship as Relationship & { uml: UmlConnection }, path(relationship.from), path(relationship.to), through && beside(relationship.from, through)))
+      lines.push(...umlRelationshipBlock(relationship as Relationship & { uml: UmlConnection }, path(relationship.from), path(relationship.to), through && beside(relationship.from, through), turnedRound.has(relationship)))
       continue
     }
     // A link of a communication diagram (J112, #43): a line each way it carries messages, its
@@ -847,7 +912,7 @@ function parse(text: string): Diagram {
     if (within === 'edge') {
       if (content === '}') {
         open.pop()
-        relationships.push(relationshipOfEdge(edge!))
+        relationships.push(relationshipOfEdge(edge!.back ? turnedEdge(edge!) : edge!))
         edge = undefined
       } else readEdgeLine(edge!, content, line)
       return
@@ -1201,6 +1266,8 @@ interface EdgeRead {
   dash?: number
   /** The constraints its block names (#43). */
   constraints?: string[]
+  /** Written from its target to its source, its ends turned (#45). */
+  back?: boolean
 }
 
 // Every metaclass a connection can have, so that what `serialize` writes is read back.
@@ -1209,6 +1276,10 @@ const UML_RELATIONSHIP = new RegExp(`^# UML (${UML_CONNECTION_METACLASSES.join('
 /** A line of a UML relationship's block. */
 function readEdgeLine(edge: EdgeRead, content: string, line: number): void {
   if (content === '') return
+  if (content === DRAWN_BACK) {
+    edge.back = true
+    return
+  }
   const constrained = /^#\s*UML\s+constrained by\s+(.+)$/.exec(content)?.[1]
   if (constrained !== undefined) {
     edge.constraints = constrained.split(',').map((id) => parseId(id.trim(), line))
@@ -1267,6 +1338,20 @@ function withoutDrawn(label: string, drawn: readonly string[]): string | undefin
   const lines = label.split('\n')
   for (const said of drawn) if (lines[0] === said) lines.shift()
   return lines.length > 0 ? lines.join('\n') : undefined
+}
+
+/** A block written from its target (#45), as if written from its source: its boxes, arrowheads and the ends its JSON comment says, turned. */
+function turnedEdge(edge: EdgeRead): EdgeRead {
+  const { source, target, ...parts } = edge.parts ?? {}
+  return {
+    ...edge,
+    from: edge.to,
+    to: edge.from,
+    deaf: edge.deaf.map((side) => (side === 'source' ? 'target' : 'source')),
+    heads: { ...(edge.heads.target && { source: edge.heads.target }), ...(edge.heads.source && { target: edge.heads.source }) },
+    ...(edge.parts && { parts: { ...parts, ...(target !== undefined && { source: target }), ...(source !== undefined && { target: source }) } }),
+    back: false,
+  }
 }
 
 /** The relationship a block said: its ends from the labels and arrowheads, its style. */

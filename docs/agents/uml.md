@@ -612,6 +612,8 @@ which D2 does not draw:
   (`<source>-assembly-<n>`) with their lines (#44, below).
 - `# UML frame <style>`: the first line of the block of a frame of the view, `frame-<id>` (#44,
   below).
+- `# UML drawn back`: in the block of an assembly, that it is written from its target to its
+  source, its ends turned too, so that no layout turns its ball and socket round (#45, below).
 - `# UML interaction {…}`: at the top, a communication diagram's interaction beyond its lines
   (#44, the communication diagram below).
 
@@ -630,8 +632,23 @@ drawn only, its label on the second; the connector's own block stays, for what i
 drawn (`style.opacity: 0`, which the reading takes). A picture cannot turn with its line: it opens
 away from where its line comes from in D2's own layout, which runs from left to right
 (`direction: right`) with dagre and ELK, so a socket's line comes from the right and an assembly's
-from its source, which requires. A layout that turns a line round (a cycle) can show one the other
-way. What a box requires and what kind a connector is the comments keep, as before.
+from its source, which requires. What a box requires and what kind a connector is the comments
+keep, as before.
+
+**Cycles** (#45): dagre and ELK run every line from the box written first to the one written
+second, and turn a line round only where it closes a cycle; they take `a <- b` differently (dagre
+from b, ELK from a). D2 lets nothing else pin a line: no weight, no rank, no place of a box outside
+TALA. A socket's line is the socket's only one, so no cycle passes through it. An assembly whose
+target already leads to its source, along the other lines as the layouts take them (`drawnBack` in
+`d2.ts`), is written from its target: its two lines drawn only and its own line run the other way,
+its picture is turned (the ball on the left), and its own line says `# UML drawn back`, which the
+reading takes to turn its ends back. So no cycle passes through any assembly, and the socket's
+back faces the box that requires. Only where the other lines already join its two boxes both ways
+is there a cycle whichever way it is written; there it is written as before, and a layout may still
+turn it. `d2Uml.spec.ts` reads the lines of the written D2 as the layouts take them: two components
+that require each other, an assembly with a dependency back, and any assemblies over lines without
+a cycle of their own; laid out by D2 v0.7.1 with dagre and ELK, both cases stood wrong before and
+stand between their boxes, facing them, now (2026-12-07).
 
 **Frames** (#44): the frames of a view in a UML notation (`Diagram.frames`: an activity's
 partitions and interruptible regions, any group) are D2 containers: a block `frame-<id>` with the

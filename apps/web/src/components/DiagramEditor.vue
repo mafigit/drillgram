@@ -30,7 +30,6 @@ import {
   WaypointsIcon,
   SquarePlusIcon,
   XIcon,
-  UngroupIcon,
   Undo2Icon,
   ScrollTextIcon,
   CheckIcon,
@@ -2437,6 +2436,20 @@ const grouping = ref(false)
 /** The selected cards that can stand in a frame here: inside a box, only its own (not what is outside its frame). */
 const selectedGroupable = computed(() => groupable(workspace.value, viewId.value, selected.value))
 
+/**
+ * What "Group" does, or why it cannot: nothing selected, or only what stands in no frame here
+ * (sticky notes, cards from outside the opened box). Its title, and Ctrl+G's card.
+ */
+const groupTitle = computed(() =>
+  selectedGroupable.value.length > 0
+    ? 'Put the selected cards in a frame with a name (Ctrl or Cmd with G)'
+    : selected.value.length === 0
+      ? 'Select the cards to put in a frame first (Ctrl or Cmd with G)'
+      : selected.value.every((id) => noteIds.value.has(id))
+        ? 'A sticky note stands in no frame.'
+        : 'Cards outside the frame are grouped on a diagram they are on, not here.',
+)
+
 function groupSelected(name: string, what: string, style: GroupStyle | '', _parent: string | undefined, look: FrameLook) {
   dispatch({
     type: 'cardsGrouped',
@@ -2457,6 +2470,7 @@ function deleteGroupFrame(groupId: string) {
 
 function ungroupSelected() {
   dispatch({ type: 'cardsUngrouped', view: viewId.value, objects: selected.value })
+  grouping.value = false
 }
 
 /** A frame's name pressed: every card in it is selected, at any depth (J79); with Shift (or Ctrl, Cmd) besides what is. */
@@ -4421,8 +4435,8 @@ function tourHistory(open: boolean) {
   showHistory.value = open
   if (!open && history.value.cursor < history.value.log.length) travel(history.value.log.length)
 }
-// The toolbar stands in the middle by what it always has: what a selection adds (Group, Delete)
-// comes on its right, and the other buttons stay where they were. It keeps to the screen.
+// The toolbar stands in the middle, and keeps to the screen. Its width is the same with a card
+// selected or none (Group and Delete are always there, #71), so no button moves under the pointer.
 const toolbar = useTemplateRef<HTMLElement>('toolbar')
 /** "Add shape" asked to open from elsewhere: N or / (J41), the empty workspace (J21). */
 const shapesAsked = shallowRef<{ byKey: boolean }>()
@@ -4436,26 +4450,19 @@ const formCover = computed(() => {
   const [at, room] = [bar.getBoundingClientRect(), canvas.getBoundingClientRect()]
   return { x: at.left - room.left, y: at.top - room.top, width: at.width, height: at.height }
 })
-const toolbarSelection = useTemplateRef<HTMLElement>('toolbarSelection')
-const toolbarAdded = useElementSize(toolbarSelection, undefined, { box: 'border-box' }).width
 const toolbarRoom = useElementSize(() => toolbar.value?.parentElement ?? undefined).width
 const toolbarStyle = computed(() => {
-  const [width, added, room] = [toolbarWidth.value, toolbarAdded.value, toolbarRoom.value]
+  const [width, room] = [toolbarWidth.value, toolbarRoom.value]
   const bar = toolbar.value
-  if (added === 0 || room === 0 || !bar || !toolbarSelection.value) return undefined
-  // Up to the last button shown before the added ones, with the toolbar's padding and border.
-  let before = toolbarSelection.value.previousElementSibling as HTMLElement | null
-  while (before && before.offsetWidth === 0) before = before.previousElementSibling as HTMLElement | null
-  const style = getComputedStyle(bar)
-  const base = before
-    ? parseFloat(style.borderLeftWidth) + before.offsetLeft + before.offsetWidth + parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth)
-    : width - added
-  // On a wider screen the zoom buttons stand bottom right (CanvasControls.vue): it keeps clear of them.
+  // Only the tools: a new box's form and the locked toolbar stand in the middle as they are.
+  if (room === 0 || !bar || locked.value || (addingKind.value && !floatAt.value)) return undefined
+  // On a wider screen the zoom buttons stand bottom right (CanvasControls.vue): it keeps clear of
+  // them, left of the middle where it needs to (a desktop at 1024 px with its words beside the signs).
   const EDGE = 16
   const canvas = bar.parentElement!.getBoundingClientRect()
   const zoom = room >= 640 ? bar.parentElement!.querySelector('[aria-label="Zoom out"]')?.parentElement?.getBoundingClientRect() : undefined
   const right = zoom ? zoom.left - canvas.left - 8 : room - EDGE
-  return { left: `${Math.max(EDGE, Math.min(room / 2 - base / 2, right - width))}px`, translate: 'none' }
+  return { left: `${Math.max(EDGE, Math.min(room / 2 - width / 2, right - width))}px`, translate: 'none' }
 })
 
 /** The cards a step of the tour asks to work on, brought near on a phone (CanvasControls). */
@@ -4600,7 +4607,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
         ? undefined
         : selectedGroupable.value.length > 0
           ? () => (grouping.value = true)
-          : () => showError('Cards outside the frame are grouped on a diagram they are on, not here.')
+          : () => showError(groupTitle.value)
     const step = key === 'z' ? (event.shiftKey ? redo : undo) : key === 'y' ? redo : (copy ?? group)
     if (!step) return
     event.preventDefault()
@@ -6209,7 +6216,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         />
 
         <template v-else>
-          <ShapePicker :ask="shapesAsked" :kinds="kinds" :notation="drawnIn" :compact="selectedGroupable.length > 0 || !!selectedGrouped || selected.length > 0" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
+          <ShapePicker :ask="shapesAsked" :kinds="kinds" :notation="drawnIn" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
           <Button
             variant="ghost"
@@ -6277,37 +6284,33 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             <ListChecksIcon aria-hidden="true" />
           </Button>
 
-          <div v-if="selectedGroupable.length > 0 || selectedGrouped || selected.length > 0" ref="toolbarSelection" class="flex items-center gap-1">
+          <!-- What a selection does: always there, disabled while it has nothing to do, so that the
+               toolbar keeps its width and no button moves under the pointer when a card is
+               selected or let go (#71). On a narrow screen the two show their signs only. -->
           <span class="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />
-          <Popover v-if="selectedGroupable.length > 0" v-model:open="grouping">
+          <Popover v-model:open="grouping">
             <PopoverTrigger as-child>
-              <Button variant="ghost" size="lg" title="Put the selected cards in a frame with a name (Ctrl or Cmd with G)">
+              <Button variant="ghost" size="lg" :disabled="selectedGroupable.length === 0" :title="groupTitle">
                 <GroupIcon aria-hidden="true" />
-                <!-- On a narrow screen the toolbar keeps its width: the two buttons show their signs only. -->
                 <span class="max-lg:sr-only">Group</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent side="top" align="center" class="w-auto">
-              <GroupForm :existing="view.groups ?? []" @submit="groupSelected" />
+              <GroupForm :existing="view.groups ?? []" :ungroup="selectedGrouped" @submit="groupSelected" @ungroup="ungroupSelected" />
             </PopoverContent>
           </Popover>
-          <Button v-if="selectedGrouped" variant="ghost" size="lg" title="Take the selected cards out of their frames" @click="ungroupSelected">
-            <UngroupIcon aria-hidden="true" />
-            <span class="max-lg:sr-only">Ungroup</span>
-          </Button>
           <Button
-            v-if="selected.length > 0"
             variant="ghost"
             size="lg"
             class="text-destructive hover:bg-destructive/10 hover:text-destructive"
             aria-label="Delete"
-            title="Delete the selected cards"
+            :title="selected.length > 0 ? 'Delete the selected cards' : 'Select the cards to delete first'"
+            :disabled="selected.length === 0"
             @click="removeSelected"
           >
             <Trash2Icon aria-hidden="true" />
             <span class="max-sm:sr-only">Delete</span>
           </Button>
-          </div>
         </template>
       </div>
     </div>

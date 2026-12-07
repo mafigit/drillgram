@@ -6257,28 +6257,28 @@
             "y": 40
           },
           "LoadBalancer": {
-            "x": 720,
+            "x": 380,
             "y": 40
           },
           "CDN": {
-            "x": 1400,
-            "y": 640
+            "x": 720,
+            "y": 40
           },
           "KubernetesCluster": {
-            "x": 720,
-            "y": 640
+            "x": 380,
+            "y": 340
           },
           "ManagedPostgreSQL": {
             "x": 40,
-            "y": 1240
+            "y": 340
           },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 1240
+            "y": 340
           },
           "ObjectStorage": {
-            "x": 1400,
-            "y": 1240
+            "x": 1060,
+            "y": 340
           }
         },
         "connections": [
@@ -7951,28 +7951,28 @@
             "y": 40
           },
           "LoadBalancer": {
-            "x": 720,
+            "x": 380,
             "y": 40
           },
           "CDN": {
-            "x": 1400,
-            "y": 640
+            "x": 720,
+            "y": 40
           },
           "KubernetesCluster": {
-            "x": 720,
-            "y": 640
+            "x": 380,
+            "y": 340
           },
           "ManagedPostgreSQL": {
             "x": 40,
-            "y": 1240
+            "y": 340
           },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 1240
+            "y": 340
           },
           "ObjectStorage": {
-            "x": 1400,
-            "y": 1240
+            "x": 1060,
+            "y": 340
           }
         },
         "connections": [
@@ -9766,28 +9766,28 @@
             "y": 40
           },
           "LoadBalancer": {
-            "x": 720,
+            "x": 380,
             "y": 40
           },
           "CDN": {
-            "x": 1400,
-            "y": 640
+            "x": 720,
+            "y": 40
           },
           "KubernetesCluster": {
-            "x": 720,
-            "y": 640
+            "x": 380,
+            "y": 340
           },
           "ManagedPostgreSQL": {
             "x": 40,
-            "y": 1240
+            "y": 340
           },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 1240
+            "y": 340
           },
           "ObjectStorage": {
-            "x": 1400,
-            "y": 1240
+            "x": 1060,
+            "y": 340
           }
         },
         "connections": [
@@ -11652,28 +11652,28 @@
             "y": 40
           },
           "LoadBalancer": {
-            "x": 720,
+            "x": 380,
             "y": 40
           },
           "CDN": {
-            "x": 1400,
-            "y": 640
+            "x": 720,
+            "y": 40
           },
           "KubernetesCluster": {
-            "x": 720,
-            "y": 640
+            "x": 380,
+            "y": 340
           },
           "ManagedPostgreSQL": {
             "x": 40,
-            "y": 1240
+            "y": 340
           },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 1240
+            "y": 340
           },
           "ObjectStorage": {
-            "x": 1400,
-            "y": 1240
+            "x": 1060,
+            "y": 340
           }
         },
         "connections": [
@@ -13561,28 +13561,28 @@
             "y": 40
           },
           "LoadBalancer": {
-            "x": 720,
+            "x": 380,
             "y": 40
           },
           "CDN": {
-            "x": 1400,
-            "y": 640
+            "x": 720,
+            "y": 40
           },
           "KubernetesCluster": {
-            "x": 720,
-            "y": 640
+            "x": 380,
+            "y": 340
           },
           "ManagedPostgreSQL": {
             "x": 40,
-            "y": 1240
+            "y": 340
           },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 1240
+            "y": 340
           },
           "ObjectStorage": {
-            "x": 1400,
-            "y": 1240
+            "x": 1060,
+            "y": 340
           }
         },
         "connections": [

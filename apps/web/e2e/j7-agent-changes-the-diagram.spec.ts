@@ -238,7 +238,12 @@ test('J7 An agent reuses boxes, exports images and removes diagram content', asy
     })
     await call('set_box_icons', { box_id: bank.id, icons: ['postgresql'] })
     const edge = await call('add_relationship', { from: shop.id, to: bank.id, label: 'Pays' })
+    // The camera is still as far out as the example needed. There, on a tablet, the label of
+    // the selected Bank's short line has no room clear of the two names and waits in the bar
+    // over the card (#69, J123); shown whole, the two cards are near, and the label is on its line.
+    await editor.fitToScreen()
     await expect(editor.relationship('Pays')).toBeVisible()
+    await expect(editor.relationship('Pays').getByText('Pays')).toBeVisible()
 
     const overview = await call('read_diagram')
     expect((await client.callTool({ name: 'move_boxes', arguments: {

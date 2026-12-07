@@ -58,6 +58,42 @@ test('J64 A workspace is saved as a file and opens in another browser as it was 
   expect(consoleErrors).toEqual([])
 })
 
+test('J64 A change still on its way to the server is in the file as the editor shows it', async ({ page, editor, server, consoleErrors }, testInfo) => {
+  test.skip(!server, 'Without a server the log is written in the browser: no request to hold')
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  await editor.waitUntilSaved()
+
+  // The server is slow to take the next changes: they are on their way when the file is asked for.
+  const log = '**/api/workspaces/*/log'
+  const held: (() => Promise<void>)[] = []
+  let holding = true
+  await page.route(log, (route) => {
+    if (!holding || route.request().method() !== 'POST') return route.continue()
+    held.push(() => route.continue())
+  })
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.undo()
+  await expect(editor.element('Online Shop')).toHaveCount(0)
+  await expect.poll(() => held.length).toBeGreaterThan(0)
+
+  await editor.workspace.click()
+  const saving = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: 'Export workspace' }).click()
+  const file = testInfo.outputPath('my-workspace.drillgram.json')
+  await (await saving).saveAs(file)
+  const saved = JSON.parse(await readFile(file, 'utf8')) as { entries: { type: string; event?: { name?: string } }[] }
+  // The card made and the step back from it, as the editor shows the workspace.
+  expect(saved.entries.map((entry) => entry.event?.name ?? entry.type)).toEqual(['Customer', 'Online Shop', 'wentTo'])
+
+  // Then the server takes them: written once, after what it had.
+  holding = false
+  for (const send of held.splice(0)) await send()
+  await editor.waitUntilSaved()
+  await page.unroute(log)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J64 A file that is no workspace is refused in words, and nothing is made of it', async ({ page, editor, consoleErrors }, testInfo) => {
   await editor.open()
   await editor.addElement('Person', 'Customer')

@@ -16,7 +16,7 @@ import { labelSize } from './labelSize'
 import { LIFTED_DASHES, LINE_DASHES } from './lineStyles'
 import { toOutlines } from './outlineEnds'
 import { joins, routePath } from './routePath'
-import { CANVAS_ACTIONS, CANVAS_DRAG, CANVAS_FAR_LABELS, hintsLabel } from './types'
+import { CANVAS_ACTIONS, CANVAS_DRAG, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, hintsLabel } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
 import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, hasEnds, isFlowKind } from './umlForm'
 import { umlDashed, umlEnds } from './umlEnds'
@@ -33,6 +33,7 @@ const props = defineProps<EdgeProps<ConnectionEdge>>()
 const actions = inject(CANVAS_ACTIONS)
 const drag = inject(CANVAS_DRAG, undefined)
 const farLabels = inject(CANVAS_FAR_LABELS, undefined)
+const litLabels = inject(CANVAS_LIT_LABELS, undefined)
 const source = useInternalNode(() => props.source)
 const target = useInternalNode(() => props.target)
 
@@ -107,11 +108,24 @@ const dashes = computed(() =>
  * Zoomed out, where the view has room for its labels drawn larger (farLabels.ts): what its label
  * says, where it goes and how much larger it is. It is on the screen whatever points at it.
  */
-const far = computed(() => {
+const legible = computed(() => {
   const asked = farLabels?.value
   const place = asked?.places.get(props.id)
   return place && { ...place, scale: asked!.font / 12 }
 })
+/**
+ * Else, far out, on a line of the selected card (#69): where its label goes at 11 px of the
+ * screen or more, clear of the names and of the other labels shown (farLabels.ts `litLabels`),
+ * or that it waits, said in the bar over the card.
+ */
+const lit = computed(() => {
+  const asked = props.data?.flowing ? litLabels?.value : undefined
+  const place = asked?.places.get(props.id)
+  return place ? { ...place, scale: asked!.font / 12 } : undefined
+})
+const waits = computed(() => props.data?.flowing === true && litLabels?.value?.waiting.has(props.id) === true)
+/** Where the label is drawn larger, by either. */
+const far = computed(() => legible.value ?? lit.value)
 /** How a label drawn larger is grown about its middle. */
 const farTransform = computed(() => far.value && `translate(${far.value.at.x} ${far.value.at.y}) scale(${far.value.scale}) translate(${-far.value.at.x} ${-far.value.at.y})`)
 
@@ -247,11 +261,19 @@ const formStyle = computed(() => {
       :d="line.path"
       :style="data?.colour ? { stroke: `var(--line-${data.colour})` } : undefined"
     />
-    <!-- Zoomed far out the label waits (main.css `.is-far-labels`): shown on the selected card's lines;
+    <!-- Zoomed far out the label waits (main.css `.is-far-labels`): shown on the selected card's lines,
+         each where it has room (`is-placed`) or waiting for the bar to say it (`is-waiting`, #69);
          where the view has room for its labels, drawn larger instead (`is-legible`, farLabels.ts). -->
-    <g class="edge-label" :class="{ 'is-near': data?.flowing || data?.keepLabel, 'is-lit': data?.flowing, 'is-legible': far }" :transform="farTransform">
+    <g
+      class="edge-label"
+      :class="{ 'is-near': data?.flowing || data?.keepLabel, 'is-lit': data?.flowing, 'is-legible': legible, 'is-placed': lit, 'is-waiting': waits }"
+      :transform="farTransform"
+    >
+      <!-- Keyed by what it says: Vue Flow measures its text when the words change but before they are
+           drawn, and a label that came in short stood where the whole one would have, off its place (#69). -->
       <EdgeText
         v-if="label"
+        :key="far?.text ?? String(label)"
         :x="far?.at.x ?? line.labelX"
         :y="far?.at.y ?? line.labelY"
         :label="far?.text ?? label"

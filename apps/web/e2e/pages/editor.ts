@@ -2428,6 +2428,48 @@ export class DiagramEditor {
         .map(({ label }) => label)
     }, { card, bar })
   }
+
+  /**
+   * The cards on the screen whose "Has parts" badge lies on letters of their name, in words
+   * ("Order Management": 3 of 15 letters), and far out those whose badge is smaller than 24 px of
+   * the screen (80 px of the diagram below zoom 0.3); empty when all is well (#74). A letter is a
+   * Range over it, its rects as the browser draws it.
+   */
+  async badgesOnNames(): Promise<string[]> {
+    return this.canvas.evaluate((canvas) => {
+      type Rect = { left: number; top: number; right: number; bottom: number }
+      const meet = (a: Rect, b: Rect) => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)
+      const found: string[] = []
+      const flow = canvas.querySelector<HTMLElement>('.vue-flow')
+      const far = flow?.classList.contains('is-far') ?? false
+      const least = Math.min(24, 80 * (Number(flow?.style.getPropertyValue('--zoom')) || 1))
+      for (const dot of canvas.querySelectorAll('[data-testid="has-parts"]')) {
+        const badge = dot.closest('button')?.getBoundingClientRect()
+        const name = dot.closest('.vue-flow__node')?.querySelector('[data-card-name]')
+        if (!badge || !name || badge.width === 0) continue
+        const said = name.textContent?.trim() ?? ''
+        // A hair less for rounding at a fractional zoom.
+        if (far && Math.min(badge.width, badge.height) < least - 0.1) found.push(`"${said}": its badge is ${Math.round(Math.min(badge.width, badge.height))} px`)
+        let letters = 0
+        let covered = 0
+        const walk = document.createTreeWalker(name, NodeFilter.SHOW_TEXT)
+        for (let text = walk.nextNode(); text; text = walk.nextNode()) {
+          for (let at = 0; at < (text.textContent ?? '').length; at++) {
+            if (/\s/.test(text.textContent![at]!)) continue
+            const range = document.createRange()
+            range.setStart(text, at)
+            range.setEnd(text, at + 1)
+            const rects = [...range.getClientRects()].filter((rect) => rect.width > 0)
+            if (rects.length === 0) continue
+            letters++
+            if (rects.some((rect) => meet(rect, badge))) covered++
+          }
+        }
+        if (covered > 0) found.push(`"${said}": ${covered} of ${letters} letters`)
+      }
+      return found
+    })
+  }
 }
 
 type Point = { x: number; y: number }

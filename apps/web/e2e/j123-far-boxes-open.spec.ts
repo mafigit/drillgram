@@ -160,3 +160,32 @@ test.describe('J123 line labels', () => {
     })
   }
 })
+
+// Far out the badge of a box with parts lies on no letter of its name, on any screen: in the
+// overview, where "Order Management" takes two lines, and inside the Web Shop (#74).
+test.describe('J123 badges', () => {
+  test.use({ keyOpened: false })
+  for (const screen of [...screens.slice(0, 2), undefined]) {
+    const at = screen ? `at ${screen.width}x${screen.height}` : 'on a touch screen'
+    test(`J123 Far out ${at}, the badge of a box with parts lies on no letter of its name`, async ({ editor, page, hasTouch, consoleErrors }) => {
+      test.skip(screen ? hasTouch : !hasTouch, screen ? 'The screen sizes are a desktop\'s' : 'A touch screen\'s own size')
+      if (screen) await page.setViewportSize(screen)
+      await editor.open()
+      const example = page.getByRole('button', { name: 'Open the bookshop example' })
+      await (hasTouch ? example.tap() : example.click())
+      await expect(editor.element('Web Shop')).toBeVisible()
+      // On a phone the example comes in whole; "Fit to screen" there shows the people at a zoom that reads.
+      if (test.info().project.name !== 'phone') await editor.fitToScreen()
+      await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+      await expect(editor.openButton('Order Management').getByTestId('has-parts')).toBeVisible()
+      await expect.poll(() => editor.badgesOnNames()).toEqual([])
+
+      const open = editor.openButton('Web Shop')
+      await (hasTouch ? open.tap() : open.click())
+      await expect(editor.title).toHaveText('Web Shop')
+      await expect(editor.openButton('Shop API').getByTestId('has-parts')).toBeVisible()
+      await expect.poll(() => editor.badgesOnNames()).toEqual([])
+      expect(consoleErrors).toEqual([])
+    })
+  }
+})

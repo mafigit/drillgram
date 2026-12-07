@@ -4339,6 +4339,9 @@ Test: `apps/web/e2e/j123-far-boxes-open.spec.ts`
    screen" (on a phone the example comes in whole) and select "Web Shop"; open "1 line label" or
    "N line labels" in the bar over it, if it has the row.
 8. Open "Web Shop" from the bar, fit, and select "Shop API".
+9. Steps 7 and 8 on a low laptop (1280×650) too, and look where the bar over the selected card
+   stands.
+10. On that low laptop, with a mouse, select "Web Shop" far out and read the bar's buttons.
 
 Expected: zoomed out below 0.9 a box that has parts carries a badge on its bottom edge, near
 its left corner: the magnifier in the green of "Has parts", with its dot, 24 px of the screen
@@ -4360,6 +4363,14 @@ no room there waits, and the bar over the card says it under a folded row ("6 li
 card at the line's other end first ("To Order Management: Places orders in [HTTPS/JSON]"). No
 label shown is cut by the canvas's edge. On a phone with the whole example in sight all six of
 Web Shop's wait (#69).
+The bar over the selected card stands beside it, at most 24 px off: above it, else below, right or
+left, as near the middle of that side as it can. It lies over no other card's name and no control
+a finger presses; over a line it may lie, and over a line's label where no place clear of the
+labels is that near. Where nothing is that near, it stands further off and its first line names
+the card ("Shop API") (#73). With a mouse its buttons say their words ("Open", "Edit", "Icons",
+"Connect to…", "More") however low the screen, and their signs alone only where the bar with
+words has no place beside the card but the bar without them has; on a touch screen below 1024 px
+wide or 700 px high, their signs alone (#75).
 
 ## J124 A new card lands in sight, beside the last one
 

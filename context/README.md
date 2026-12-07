@@ -1104,10 +1104,19 @@ Project started 2026-11-03.
   (`canvas/cardMenu.ts`, `CardMenu.vue`); under a finger the bar's buttons and the menu's entries
   are 40 px, so Move into… and Change kind… are a finger away (J8, #57); the bar waits while a
   line's form is open, and keeps clear of every card and every control a finger presses or drags
-  on the canvas (`FINGER_TARGETS`: buttons and the like, a frame's name, a message, a line's
-  label; J77, J107), not of one kind at a time, and of the panels open in the canvas's corner
+  on the canvas (`FINGER_TARGETS`: buttons and the like, a frame's name, a message; J77, J107),
+  not of one kind at a time, and of the panels open in the canvas's corner
   (`side-panel`: the decisions, the hints; `floatingPanels` in `canvas/formPlace.ts`, which the
-  forms of lines use too; #62). The journeys' `cardAction` takes a finger's path: the card's own button
+  forms of lines use too; #62). It stands beside the card, at most 24 px off (`placeBeside` in
+  `canvas/barPlace.ts`): over a line where need be (a line is no control), over a line's label
+  only where no place clear of the labels is that near, never over the card's own tools; a control that is hidden (the tools of the other cards until
+  the pointer is on them, `checkVisibility`) takes no room. Where
+  nothing is that near it stands further off, clear of the labels too (`placeForm`), and its
+  first line names the card (#73, 2026-12-07; before it stood up to 210 px off). With a mouse its
+  buttons keep their words however low the screen and say their signs alone only where that
+  narrower bar has a place beside the card and the bar with words has none (#75: the bar measures
+  both widths, a hidden word by its `scrollWidth`); on a touch screen the screen's size decides
+  as before (below 1024 px wide or 700 px high, signs). The journeys' `cardAction` takes a finger's path: the card's own button
   while it is large enough, else the bar's. The tour speaks of
   taps on touch screens (`touch` of a step), brings the cards a step asks to work on near on a
   phone (`near`), and a reload in the middle of it goes on at the same step (the tab's

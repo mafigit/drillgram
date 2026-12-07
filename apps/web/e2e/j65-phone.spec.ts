@@ -228,11 +228,10 @@ test('J65 Far out a line keeps its label for its selected card, in the bar over 
   await expect(label).toBeHidden()
 })
 
-// A tap on the line itself, clear of the cards, selects nothing on a phone far out, and its label
-// stays hidden; on main too. Until #69 this journey tapped the line's first point, at the edge of
-// Web Shop: the tap selected Web Shop, whose selection showed the label. Left to the round on
-// labels on touch screens (#72).
-test.fixme('J65 Far out a tap on a line shows its label', async ({ page, editor }) => {
+// A tap on the line itself, clear of the cards, selects it, and its label shows, as a pointer over
+// it shows it on a desktop (#72). Until #69 this journey tapped the line's first point, at the
+// edge of Web Shop, and the tap selected Web Shop, whose selection showed the label.
+test('J65 Far out a tap on a line shows its label', async ({ page, editor }) => {
   await editor.open()
   await loadExample(page)
   const label = editor.relationship('Places orders in').locator('.vue-flow__edge-text')

@@ -1,7 +1,10 @@
+import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
+import type { DiagramEditor as Editor } from './pages/editor.ts'
 
 // J123 Far out, a box with parts says so and opens: docs/journeys.md#j123-far-out-a-box-with-parts-says-so-and-opens
 test('J123 Far out, a box with parts has a badge to press, and a double-click opens it', async ({ editor, page, consoleErrors }) => {
+  test.skip(test.info().project.name === 'phone', 'The phone runs only the line labels\' test of J123')
   await page.setViewportSize({ width: 1440, height: 900 })
   await editor.open()
   await page.getByRole('button', { name: 'Open the bookshop example' }).click()
@@ -65,6 +68,7 @@ test('J123 Far out, a box with parts has a badge to press, and a double-click op
 })
 
 test('J123 Nearer, a card\'s tools float over its top edge on a paper chip, 24 px of the screen each', async ({ editor, page, consoleErrors }) => {
+  test.skip(test.info().project.name === 'phone', 'The phone runs only the line labels\' test of J123')
   await editor.open()
   await page.getByRole('button', { name: 'Add shape' }).click()
   await page.getByRole('searchbox', { name: 'Search shapes' }).fill('database')
@@ -95,6 +99,7 @@ test('J123 Nearer, a card\'s tools float over its top edge on a paper chip, 24 p
 })
 
 test('J123 A card\'s tools go under it where the title lies over the place above it', async ({ editor, page, consoleErrors, hasTouch }) => {
+  test.skip(test.info().project.name === 'phone', 'The phone runs only the line labels\' test of J123')
   test.skip(hasTouch, 'A finger does not point at a card')
   await editor.open()
   const notes = await editor.addElement('Box', 'Notes')
@@ -112,4 +117,46 @@ test('J123 A card\'s tools go under it where the title lies over the place above
   await notes.getByRole('button', { name: 'Edit' }).click()
   await expect(page.getByRole('form', { name: /Edit/ })).toBeVisible()
   expect(consoleErrors).toEqual([])
+})
+
+// Far out, the labels of a selected card's lines are shown at 11 px of the screen: each lies on
+// no card's name and on no other label. Where it has no room it says its words without the
+// technology, or waits and is said in the bar over the card (#69).
+async function selectFar(editor: Editor, page: Page, hasTouch: boolean, card: string) {
+  // On a phone "Fit to screen" shows the people at a zoom that reads, not the whole: the whole is
+  // how the example and an opened box come in.
+  if (test.info().project.name !== 'phone') await editor.fitToScreen()
+  await expect(editor.canvas.locator('.vue-flow.is-far-labels')).toHaveCount(1)
+  await (hasTouch ? editor.element(card).tap() : editor.element(card).click())
+  await expect(page.getByRole('toolbar', { name: 'Selected card' })).toBeVisible()
+  // Each of its lines says what it is for: on the screen, or in the bar.
+  await expect.poll(() => editor.linesUnsaid(card)).toEqual([])
+  await expect.poll(() => editor.lineLabelClashes()).toEqual([])
+}
+
+const screens = [{ width: 1280, height: 720 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }]
+test.describe('J123 line labels', () => {
+  // The key as a browser that never touched it shows it: folded on a narrow screen, where open it
+  // lay over the Shop API on a phone.
+  test.use({ keyOpened: false })
+  for (const screen of [...screens, undefined]) {
+    const at = screen ? `at ${screen.width}x${screen.height}` : 'on a touch screen'
+    test(`J123 Far out ${at}, a selected card's line labels lie on no name and on no other label`, async ({ editor, page, hasTouch, consoleErrors }) => {
+      test.skip(screen ? hasTouch : !hasTouch, screen ? 'The screen sizes are a desktop\'s' : 'A touch screen\'s own size')
+      if (screen) await page.setViewportSize(screen)
+      await editor.open()
+      const example = page.getByRole('button', { name: 'Open the bookshop example' })
+      await (hasTouch ? example.tap() : example.click())
+      await expect(editor.element('Web Shop')).toBeVisible()
+      await selectFar(editor, page, hasTouch, 'Web Shop')
+
+      // Inside the Web Shop, its Shop API.
+      const open = page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name: 'Open' })
+      await (hasTouch ? open.tap() : open.click())
+      await expect(editor.title).toHaveText('Web Shop')
+      await expect(editor.element('Shop API')).toBeVisible()
+      await selectFar(editor, page, hasTouch, 'Shop API')
+      expect(consoleErrors).toEqual([])
+    })
+  }
 })

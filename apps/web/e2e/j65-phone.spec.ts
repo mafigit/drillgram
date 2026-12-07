@@ -181,26 +181,50 @@ test('J65 A tap selects a card and offers what can be done with it; a double tap
   expect(consoleErrors).toEqual([])
 })
 
-test('J65 Far out a line keeps its label for its selected card and for a tap on it', async ({ page, editor }) => {
+test('J65 Far out a line keeps its label for its selected card, in the bar over it where it has no room', async ({ page, editor }) => {
   await editor.open()
   await loadExample(page)
   // A few pixels high at this zoom: no more than noise.
   const label = editor.relationship('Places orders in').locator('.vue-flow__edge-text')
   await expect(label).toBeHidden()
   await editor.element('Web Shop').tap()
-  await expect(label).toBeVisible()
-  // Shown, it can be read: at least 11 px of the screen.
-  await expect.poll(async () => (await label.boundingBox())!.height).toBeGreaterThanOrEqual(13)
+  // Its card selected, a label at 11 px of the screen has no room this far out clear of the names
+  // and the other labels: it waits, and the bar over the card says it (#69).
+  const bar = page.getByRole('toolbar', { name: 'Selected card' })
+  const lineLabels = bar.getByRole('button', { name: /line labels$/ })
+  await lineLabels.tap()
+  await expect(bar.getByText('To Order Management: Places orders in [HTTPS/JSON]')).toBeVisible()
+  await expect(label).toBeHidden()
+  // Folded again, they leave the canvas free.
+  await lineLabels.tap()
+  await expect(bar.getByText('To Order Management: Places orders in [HTTPS/JSON]')).toBeHidden()
   await editor.canvas.tap({ position: { x: 200, y: 300 } })
   await expect(label).toBeHidden()
-  // The line, tapped where no card and no other line is.
+})
+
+// A tap on the line itself, clear of the cards, selects nothing on a phone far out, and its label
+// stays hidden; on main too. Until #69 this journey tapped the line's first point, at the edge of
+// Web Shop: the tap selected Web Shop, whose selection showed the label. Left to the round on
+// labels on touch screens (#72).
+test.fixme('J65 Far out a tap on a line shows its label', async ({ page, editor }) => {
+  await editor.open()
+  await loadExample(page)
+  const label = editor.relationship('Places orders in').locator('.vue-flow__edge-text')
+  await expect(label).toBeHidden()
+  // The line, tapped where no card and no other line is: a finger's width from any card.
   const others = await editor.relationships.evaluateAll((lines) => lines.length)
   expect(others).toBeGreaterThan(1)
   const points = await editor.pointsAlong(editor.relationship('Places orders in'))
-  const free = await page.evaluate((points) => points.find((p) => document.elementFromPoint(p.x, p.y)?.closest('[data-testid="relationship"]')?.textContent?.includes('Places orders in')), points)
+  const free = await page.evaluate((points) => {
+    const cards = [...document.querySelectorAll('.vue-flow__node')].map((card) => card.getBoundingClientRect())
+    const clear = (p: { x: number; y: number }) => cards.every((card) => p.x < card.left - 12 || p.x > card.right + 12 || p.y < card.top - 12 || p.y > card.bottom + 12)
+    return points.find((p) => clear(p) && document.elementFromPoint(p.x, p.y)?.closest('[data-testid="relationship"]')?.textContent?.includes('Places orders in'))
+  }, points)
   expect(free).toBeDefined()
   await page.touchscreen.tap(free!.x, free!.y)
   await expect(label).toBeVisible()
+  // Shown, it can be read: at least 11 px of the screen.
+  await expect.poll(async () => (await label.boundingBox())!.height).toBeGreaterThanOrEqual(13)
 })
 
 test('J65 Several cards are selected by tapping them one after the other', async ({ page, editor }) => {

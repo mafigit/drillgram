@@ -4367,7 +4367,9 @@ The bar over the selected card stands beside it, at most 24 px off: above it, el
 left, as near the middle of that side as it can. It lies over no other card's name and no control
 a finger presses; over a line it may lie, and over a line's label where no place clear of the
 labels is that near. Where nothing is that near, it stands further off and its first line names
-the card ("Shop API") (#73). With a mouse its buttons say their words ("Open", "Edit", "Icons",
+the card, then says what it is ("Shop API · Container: Node.js · …"), on a phone too; where it
+has no free place on the canvas (the whole Web Shop on a phone), it stands over a panel (the
+toolbar, the key, the zoom buttons) rather than over a card (#73). With a mouse its buttons say their words ("Open", "Edit", "Icons",
 "Connect to…", "More") however low the screen, and their signs alone only where the bar with
 words has no place beside the card but the bar without them has; on a touch screen below 1024 px
 wide or 700 px high, their signs alone (#75).

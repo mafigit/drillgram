@@ -1112,7 +1112,10 @@ Project started 2026-11-03.
   only where no place clear of the labels is that near, never over the card's own tools; a control that is hidden (the tools of the other cards until
   the pointer is on them, `checkVisibility`) takes no room. Where
   nothing is that near it stands further off, clear of the labels too (`placeForm`), and its
-  first line names the card (#73, 2026-12-07; before it stood up to 210 px off). With a mouse its
+  first line names the card, the line that says what it is behind the name (one line for both,
+  `data-bar-line`); where even then it has no free place (the whole of a box on a phone), it
+  stands over a panel rather than over a card, never over another card's name, above the
+  toolbar (`z-[25]`) (#73, 2026-12-07; before it stood up to 210 px off). With a mouse its
   buttons keep their words however low the screen and say their signs alone only where that
   narrower bar has a place beside the card and the bar with words has none (#75: the bar measures
   both widths, a hidden word by its `scrollWidth`); on a touch screen the screen's size decides

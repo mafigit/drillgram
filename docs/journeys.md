@@ -119,6 +119,14 @@ hears where it is: "Opened Online Shop, 1 part", "Opened Online Shop, nothing in
 on Overview". A card is one stop of Tab: its magnifier is none (Enter opens the card), so Tab
 goes from "Online Shop" to "Billing".
 
+On a screen 1024 wide (a test of its own, #70): opened from the bookshop example, "Web Shop" and
+then "Shop API" stand whole in the breadcrumb, marked as the page that is open
+(`aria-current="page"`). Short of room, the levels above shorten first ("Ov…"), down to a way back
+that can still be pressed (32 px, 48 for a finger), then the workspace's name; below 1280 wide the
+name "Drillgram" beside the logo and the search field give room too. Where even that is too
+little (three levels of long names, "Customer Notification Platform" and on), the open level is cut
+and the title over the canvas says its name whole; nothing of the bar runs off the screen.
+
 ## J4 Edit safely
 
 Test: `apps/web/e2e/j4-edit-safely.spec.ts`
@@ -2030,7 +2038,11 @@ Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, t
 Expected: every button of the top bar is on the screen and takes a press, in two rows, "File",
 "More" and "Connect agent" too, the workspace's name readable (J129), where the app has it (with a server it has both); the page is no
 wider than the screen. The row of the views wraps rather than run off the screen: "New view",
-"New flow" and the notation's button are all on it. The breadcrumb's "Overview" is there to be pressed. The zoom
+"New flow" and the notation's button are all on it. The breadcrumb's "Overview" is there to be pressed, and in
+"Web Shop" the open level says "Web Shop" whole (#70), the workspace's name shortening for it. Where
+the first row has no room for the open level ("Order Management"; "Shop API" two levels down), the
+breadcrumb ends in a separator after the levels above, and the title of the view says the box in a
+row of its own over the tabs, which keep their room. The zoom
 buttons, "Model views" beside them (each entry of its menu on the screen), and the key stand above the
 toolbar of the canvas, not under it. Without a keyboard there is no "Keyboard shortcuts". A
 button there with an icon alone opens what says its name at once: the menu "Model views", the

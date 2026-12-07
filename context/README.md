@@ -1077,7 +1077,13 @@ Project started 2026-11-03.
   ("Connect agent" in the first, beside "More": `AppHeader.vue`'s slot `status`); below a
   wide screen (a tablet) the name "Drillgram" gives its room to the breadcrumb, and the page's
   buttons stand close together as one group, so every way back in the breadcrumb stays free to
-  press (J3); the zoom buttons and the key stand above the canvas toolbar and the key folds away
+  press (J3). The breadcrumb names the open box whole (#70, 2026-12-07): `useBreadcrumbRoom`
+  measures what it needs (the open level whole, the levels above at their least) and
+  `AppHeader`'s `room` keeps that much, the workspace's name shortening for it, down to its least;
+  below 1280 wide, beside a breadcrumb, "Drillgram" is for screen readers only and the search field
+  is narrower. Where even that is too little (`tight`), the open level is cut (on a phone it gives
+  its room back to the levels above) and the view's title over the canvas, on a phone otherwise
+  for screen readers only, says the box in a row of its own over the tabs; the zoom buttons and the key stand above the canvas toolbar and the key folds away
   (below 1024 px it starts folded, `drillgram.key` keeps how it was left; J8); the view
   fits itself when it opens with no card in sight and centres a new card that a fit cannot
   show; "Fit to screen" goes no further out than 0.36, where a card's name is 12 px of the screen,

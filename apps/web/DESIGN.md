@@ -324,7 +324,9 @@ Quiet and precise: small, grey, exact.
 
 ### Navigation
 - **Breadcrumb:** the levels of the map from the Overview to the open box, in the header; the
-  current level in Chart Ink, the ones above in Pencil Grey.
+  current level in Chart Ink, the ones above in Pencil Grey. The open box's name stays whole:
+  the levels above shorten first, then the workspace's name; where even that leaves too little,
+  the view's title over the canvas names the box (on a phone in a row of its own).
 - **View tabs:** next to the view's title, a segmented control: a Fold Grey track (10px
   corners), the selected tab a Survey Paper chip with `shadow-xs`, the others in Pencil Grey.
 

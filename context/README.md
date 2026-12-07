@@ -481,6 +481,14 @@ Project started 2026-11-03.
   arguments left aside), when exactly one other than its own has it, and OCL walks into it; else
   it names none, and the list of fragments, `read_diagram` (`no_interaction`) and OCL's hint say
   why. XMI's refs the file links to none are named so too.
+- A ref's gates, #45 (2026-12-07): a message of XMI on a gate (UML's actual gate of an interaction
+  use, formal gate of the interaction it is in) keeps it (`Message.gate`), its end there the
+  lifeline it reaches through the gate on the other side, so it draws as any message; one whose gate
+  binds to nothing is skipped and said in the report. The export writes the gates back. The list
+  of fragments says a ref's gates ("Gates: pay (in from Shop)"), the list of messages a message's;
+  `read_diagram` gives `gate` and `gates`. OCL runs a call into a ref through a bound gate once,
+  inside, with the outside message's arguments (`call.gate` in `check_constraints`). No editor UI
+  makes a gate.
 - UML communication diagram (J112, 2026-12-02; UML 7/15, issue #32): an interaction is the
   workspace's (`Workspace.interactions`), and a view names it; "New communication diagram" beside
   a sequence diagram draws the same interaction again: its lifelines are cards, placed as any,

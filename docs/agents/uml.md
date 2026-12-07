@@ -246,7 +246,10 @@ How the file is made, so that it reads back (#37):
   diagram's `uml:Interaction` with lifelines representing its properties, messages of their sort
   between occurrences, combined fragments, `ref` a `uml:InteractionUse` (that refers to the
   interaction it names, J116; one that names none to an interaction of its own of its name,
-  `<id>-refers`, which Drillgram's extension says is none of the workspace's, #43), a timing
+  `<id>-refers`, which Drillgram's extension says is none of the workspace's, #43), a message on a
+  gate (#45, below) with that end a `uml:Gate`, an `actualGate` of its interaction use or a
+  `formalGate` of its interaction, named as the gate, the lifeline it reaches in Drillgram's
+  extension (`gateLifeline`), a timing
   diagram's state invariants and time and duration constraints
   (J115, #42, below), and each interaction a node or a ref names written whole (#42); a `uml:Component`, ports
   and parts owned by their box (a part's port by the part's type), a connector with its ends (its kind, derived in
@@ -477,7 +480,11 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   read whole (`Diagram.referred`) and come in as sequence diagrams of their own beside the view,
   as an overview's do (`importNamedInteractions`, from `importInteractionAnywhere`); the refs
   brought in name them by their ids in the workspace, one the file links to none the interaction of
-  its name (#45, The sequence diagram). An open sequence diagram that takes the
+  its name (#45, The sequence diagram). A message on a gate keeps it (#45, The sequence diagram),
+  its end there the lifeline at the other end of the message on the gate of its name across the
+  border (as this interaction's lifeline of that name, else one added); one whose gate binds to
+  nothing (no such gate, or a gate of a combined fragment) is skipped and said ("1 message skipped:
+  on a gate that binds to no message"). An open sequence diagram that takes the
   interaction stays open.
 - **A timing diagram** (#42, `xmiReadInteraction.ts`): an interaction whose lifelines have state
   invariants, or that a UMLDI diagram of the kind `timing` shows, read from a file of it alone, is
@@ -749,6 +756,25 @@ with a new interaction by `interactionAdded` (`create_interaction`, which answer
   - The importers that read a ref's text: Mermaid's sequence diagram, D2's and Mermaid's
     communication diagram (#44), XMI (a `uml:InteractionUse` whose `refersTo` the file does not
     carry). PlantUML and D2's `sequence_diagram` are written only.
+- **A message may cross a ref's border through a gate** (#45; UML 2.5.1, 17.4.3.3). A ref's
+  lifelines are the boxes of the interaction it refers to, the same boxes: UML matches them by the
+  part they represent, which a box is here. A gate is what UML binds across the border, message to
+  message: `Message.gate` says which end is on one (`end`), its name, and the ref whose actual gate
+  it is (`ref`, the fragment's id; none: a formal gate of the interaction the message is in). An
+  actual gate of a ref and a formal gate of its interaction are the same gate when their names
+  are (a gate of no name is called as its message). The lifeline at that end is the one the message
+  reaches through the gate, the one at the other end of the bound message, so a message on a gate
+  is drawn, listed, exported and checked as any message; nothing in the editor makes a gate (they
+  come from XMI) and Mermaid, D2 and PlantUML write the message without it.
+  - **Kept**: `interactionProblem` refuses a gate of what is no ref of the interaction; a ref
+    deleted takes its gates off their messages; an edit of the message keeps its gate; an import
+    gives the gate the ref's new id.
+  - **Shown**: under a ref the list of fragments says "Gates: pay (in from Shop), paid (out to
+    Shop)", the list of messages "Shop to Bank, through the gate pay"; `read_diagram` gives the
+    message its `gate` (`end`, `name`, `ref_id`) and the ref its `gates` (`name`, `direction` in or
+    out, `message_id`).
+  - **OCL** (below): a message into a ref on a gate bound to a message inside is no call of its own;
+    the call is that message inside, with the arguments of the one outside.
 
 For the slices that build on it, an interaction is addressed by its id: a timing diagram (UML
 13/15) is one more view of an interaction that puts its bands where `interactionLayout` puts the
@@ -1289,8 +1315,12 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   not walked into again, and after it nothing is known of an object that interaction changes ("it
   refers back to an interaction it is in, which is not walked into again"); after one that names no
   interaction of the workspace nothing is known of the objects of its lifelines, and the hint says
-  why when the workspace does (#45: "…, and 2 interactions are called "Fee""). The interaction it
-  refers to runs on its own too, from the object diagram. **Invariants between calls** (#44; OCL
+  why when the workspace does (#45: "…, and 2 interactions are called "Fee""). A message into the
+  ref on an actual gate bound to a message of its interaction from the formal gate of that name
+  (#45) is no call of its own: the call is that message inside, run with the outside message's
+  arguments (`withdraw(60)` for `withdraw(amount)`; `call.gate` names the gate and that message). The
+  interaction it refers to runs on its own too, from the object diagram, a call from a formal gate
+  with its own words. **Invariants between calls** (#44; OCL
   2.4, 7.3.3: an invariant holds whenever no operation runs): after each call every invariant of
   the objects' classes is checked again on the state the call left, on each object of its context
   whose invariant reads a property the call changed (the receiver's, or another's that reads it by
@@ -1382,7 +1412,8 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
 - **MCP**: `add_constraint` (`box_id` or `relationship_id`), `edit_constraint`,
   `delete_constraint` and `check_constraints` (per constraint its context and level, what each
   element says, at a call its `clause_kind`, `operation` and `call` (with `via`, the refs it was
-  reached through, #44) and what a postcondition `determines` (an end's objects by their names,
+  reached through, #44, and `gate`, the gate a call came in through and the message whose arguments
+  it took, #45) and what a postcondition `determines` (an end's objects by their names,
   `{owner: 'bob'}`), an invariant after a call its `call`, at a create message `clause_kind: init`, `initial`, `said` and `initial_value`,
   what is `unchecked`, and its definitions' `conflicts`).
   `check_diagram` has the hints.
@@ -1413,5 +1444,7 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   as it was, another tool's OCL constraint of a box as a constraint stuck on it (Reading XMI,
   above).
 - **Not yet**: a constraint in another language than OCL (`{ordered}`) is kept as OCL that does
-  not parse. A ref's lifelines are taken as the ones of the interaction it refers to (the same
-  boxes): UML's binding of one to another through gates is not read.
+  not parse. A ref's gates (#45) bind a message into it to one inside, but a lifeline inside is
+  still the box of the same lifeline outside (UML matches them by the part they represent, a box
+  here); a gate of a combined fragment, and an interaction used through two refs whose gates bind
+  different lifelines (the first one's is kept), are not read.

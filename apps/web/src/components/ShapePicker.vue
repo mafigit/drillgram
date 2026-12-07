@@ -21,8 +21,6 @@ const props = defineProps<{
   kinds: ElementKind[]
   /** The notation of the open view (J89): it opens on that notation's library. */
   notation?: ViewNotation
-  /** A selection's buttons share the row: on a phone the button shows its sign alone. */
-  compact?: boolean
   /** Asked to open from elsewhere (N or /, the empty workspace); `byKey`: from the keyboard. A new object each time. */
   ask?: { byKey: boolean }
 }>()
@@ -134,10 +132,11 @@ function pickFirst() {
 <template>
   <Popover v-model:open="open">
     <PopoverTrigger as-child>
-      <!-- Dragged onto the canvas instead, it puts a plain box where it is let go. -->
+      <!-- Dragged onto the canvas instead, it puts a plain box where it is let go. On a phone its
+           sign alone: the toolbar keeps room for a selection's buttons there too (#71). -->
       <Button variant="ghost" size="lg" title="Add a shape, or drag a box where it goes" @pointerdown="(event: PointerEvent) => startToolDrag('box', event)">
         <ShapesIcon aria-hidden="true" />
-        <span :class="{ 'max-sm:sr-only': compact }">Add shape</span>
+        <span class="max-sm:sr-only">Add shape</span>
       </Button>
     </PopoverTrigger>
     <PopoverContent side="top" class="w-80 p-0" aria-label="Shapes" @open-auto-focus="(event: Event) => touch && !keyed && event.preventDefault()">

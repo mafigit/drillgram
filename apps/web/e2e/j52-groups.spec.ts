@@ -20,9 +20,9 @@ test('J52 Cards of a view stand in frames with a name, as the nodes of a deploym
   await editor.connect('Netbank BE', 'Netbank DB', 'Reads')
   await editor.addView('Deployment')
 
-  // Nothing to group with nothing selected.
+  // Nothing to group with nothing selected: the button keeps its place, but cannot be pressed.
   await editor.canvas.click({ position: { x: 5, y: 300 } })
-  await expect(page.getByRole('button', { name: 'Group', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Group', exact: true })).toBeDisabled()
 
   // One card in a frame: its name and what it is stand on the frame, which is around the card only.
   await editor.groupCards(['Netbank BE'], 'prod-appsvc-netbankbe', 'Deployment Node: Azure App Service')
@@ -58,11 +58,13 @@ test('J52 Cards of a view stand in frames with a name, as the nodes of a deploym
   await expect(editor.groups).toHaveCount(1)
   expect(holds(await boxOf(data), await boxOf(editor.element('Netbank BE')))).toBe(true)
 
-  // A press on the name of a frame selects its cards; "Ungroup" takes the selected ones out.
+  // A press on the name of a frame selects its cards; "Ungroup" in the form of "Group" takes the
+  // selected ones out: a button of its own in the toolbar would move the others (#71).
   await editor.canvas.click({ position: { x: 5, y: 300 } })
   await expect(page.getByRole('button', { name: 'Ungroup' })).toHaveCount(0)
   await editor.element('Netbank BE').click()
-  await page.getByRole('button', { name: 'Ungroup' }).click()
+  await page.getByRole('button', { name: 'Group', exact: true }).click()
+  await page.getByRole('form', { name: 'Group the selection' }).getByRole('button', { name: 'Ungroup' }).click()
   await expect(editor.groups).toHaveCount(1)
   expect(holds(await boxOf(data), await boxOf(editor.element('Netbank BE')))).toBe(false)
   await page.getByRole('button', { name: 'Group prod-data', exact: true }).click()
@@ -109,9 +111,10 @@ test('J52 Only the cards inside the opened box are grouped, not what stands outs
   await editor.addElement('Container', 'Netbank BE')
   await editor.addExisting('IDP')
 
-  // A card from outside alone: nothing to group, and the key for it says why.
+  // A card from outside alone: nothing to group, and the button and the key for it say why.
   await editor.element('IDP').click()
-  await expect(page.getByRole('button', { name: 'Group', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Group', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Group', exact: true })).toHaveAttribute('title', 'Cards outside the frame are grouped on a diagram they are on, not here.')
   await page.keyboard.press('ControlOrMeta+g')
   await expect(editor.errors).toHaveText(['Cards outside the frame are grouped on a diagram they are on, not here.'])
 

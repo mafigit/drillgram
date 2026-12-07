@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Trash2Icon } from '@lucide/vue'
+import { Trash2Icon, UngroupIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
@@ -20,11 +20,17 @@ const props = defineProps<{
   edit?: { name: string; type?: string; style?: GroupStyle; parent?: string; colour?: LineColour; opacity?: number }
   /** The frames a frame that is changed can stand in (J79): not itself, nor one inside it. */
   frames?: { id: string; name: string }[]
+  /**
+   * A selected card stands in a frame: the form offers to take the selection out of there. Here
+   * and not as a button of the toolbar, whose buttons would move when it came and went (#71).
+   */
+  ungroup?: boolean
 }>()
 const emit = defineEmits<{
   /** `parent` only when a frame is changed: the frame it stands in, `''` none. `look.opacity` only once it was set. */
   submit: [name: string, what: string, style: GroupStyle | '', parent: string | undefined, look: FrameLook]
   remove: []
+  ungroup: []
 }>()
 
 const NEW = ''
@@ -113,6 +119,10 @@ function submit() {
       <Button v-if="edit" type="button" variant="ghost" size="sm" class="text-muted-foreground" aria-label="Delete the group" title="Delete the group: its cards stay" @click="emit('remove')">
         <Trash2Icon aria-hidden="true" />
         Delete
+      </Button>
+      <Button v-else-if="ungroup" type="button" variant="ghost" size="sm" class="text-muted-foreground" title="Take the selected cards out of their frames" @click="emit('ungroup')">
+        <UngroupIcon aria-hidden="true" />
+        Ungroup
       </Button>
       <Button type="submit" size="sm" class="ml-auto" :disabled="!ready">{{ edit ? 'Save' : 'Group' }}</Button>
     </div>

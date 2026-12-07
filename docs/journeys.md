@@ -32,7 +32,8 @@ privacy notice of its own (`/imprint.html`, `/privacy.html`): who runs a server 
 
 ## J2 First diagram
 
-Test: `apps/web/e2e/j2-first-diagram.spec.ts`
+Test: `apps/web/e2e/j2-first-diagram.spec.ts`, and `apps/web/e2e/j2-steady-toolbar.spec.ts` for
+step 8 (on every project, the phone's too)
 
 The app opens on the Overview: the boxes that stand inside no other box.
 
@@ -44,7 +45,9 @@ The app opens on the Overview: the boxes that stand inside no other box.
 6. In a fresh app: pick a container, type "Node.js" as its technology, leave the title empty and
    press Add. Then type "Shop API" and press Enter.
 7. In a fresh app: add "Customer" and "Online Shop" and draw a line from one to the other.
-8. In a fresh app: add "Online Shop", click the empty canvas, then click "Online Shop".
+8. In a fresh app: add "Online Shop", click the empty canvas, then click "Online Shop"; click the
+   canvas again, put "Online Shop" in a frame and select it once more. On a desktop at 1024x768,
+   1280x720 and 1440x900, on a tablet held upright and sideways, and on a phone.
 9. In a fresh app: add "Customer" and "Online Shop"; in "Customer"'s actions press "Connect to…",
    type "Online", press Enter, type "Places orders in" and press Enter.
 10. In a fresh app: add "Customer" and "Online Shop"; point at "Customer", select "Online Shop",
@@ -63,9 +66,12 @@ cursor is in it; it asks nothing of UML: what a box is in UML is asked only wher
 (J117); with the title typed the mark goes, and Enter adds "Shop API", which then has
 the keyboard's focus. In step 7 the form for the new line's label stands beside the line, under
 it or right of it, and past the cards at its ends: it covers neither the line nor a card. In step
-8, on a desktop, the toolbar's buttons stay where they were; "Group" and "Delete" come on its
-right, after a divider, "Delete" in the destructive red. Where that would reach the zoom buttons (a tablet) the toolbar moves left to keep clear of
-them. In step 9 the line is drawn without a drag: "Connect to…" lists the other cards of the
+8 the toolbar's buttons stay where they were (within half a pixel) on every screen, when the card
+is selected, let go and selected in its frame: "Group" and "Delete" are always on its right, after
+a divider, "Delete" in the destructive red; with nothing to do they cannot be pressed and their
+titles say why ("Select the cards to delete first"). "Ungroup" is in the form of "Group". The
+toolbar stands in the middle, or left of it to keep clear of the zoom buttons (a desktop at
+1024 px); on a phone "Add shape" shows its sign alone (#71). In step 9 the line is drawn without a drag: "Connect to…" lists the other cards of the
 view, found by typing, the cursor in its field; the one picked is connected as a drawn line is,
 and the label is asked for at once: what is typed right after Enter goes into it, not back to
 the button the picker came from. In step 10 a card's handle to connect is not shown at rest:
@@ -1651,7 +1657,8 @@ Test: `apps/web/e2e/j52-groups.spec.ts`
 1. Open the app, add "Netbank", open it, add three containers and a view "Deployment".
 2. Select "Netbank BE", press "Group", name the frame and say what it is.
 3. Group two other cards as "prod-data"; move one of them.
-4. Select "Netbank BE", press "Group" and choose "prod-data"; then "Ungroup" it.
+4. Select "Netbank BE", press "Group" and choose "prod-data"; then press "Group" and in its form
+   "Ungroup".
 5. Press the name of a frame; double-click it, rename it, reload, delete the group, undo.
 6. Group "Shop" and "Stock", with "Mail" beside them. Drag "Stock" under "Mail"; drag "Mail"
    into the room the frame has under "Shop"; make "Stock" larger towards "Mail".
@@ -1663,7 +1670,8 @@ card that is moved. Frames belong to the view: the other views of the box have n
 stands in one frame at most, a sticky note in none (J69); a frame goes with its last card. A press on a frame's name selects
 its cards; a double-click changes the name, what it is, or deletes the frame (the cards stay),
 and the × on the frame deletes it at once. Inside a box only its own cards are grouped: a card
-from outside its frame is left out, and alone it cannot be grouped (Ctrl or Cmd with G says why).
+from outside its frame is left out, and alone it cannot be grouped (Ctrl or Cmd with G says why,
+and so does the title of "Group", which cannot be pressed then).
 The key lists "Group". "Arrange" keeps a frame whole: its cards are laid out among themselves,
 then the frame is one block among the other cards and frames, so that afterwards every frame
 holds its own cards only and no two frames overlap; a long label between two cards of a frame

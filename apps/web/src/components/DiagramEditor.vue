@@ -289,9 +289,10 @@ import type { Shape } from './canvas/kinds'
 import { MOD } from './canvas/shortcuts'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
-import { farLabels } from './canvas/farLabels'
+import { farLabels, litLabels } from './canvas/farLabels'
+import type { FarLabelInput } from './canvas/farLabels'
 import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
-import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
+import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
@@ -3837,12 +3838,10 @@ const labelBoxes = computed<Box[]>(() => [
 // size, which Arrange leaves room for beside the steps and the frame (J13, J42).
 const labelFont = ref(12)
 const farPlaces = computed(() => farPlacesAt(labelFont.value))
-/** Where the lines' labels go drawn at `font` px of the diagram, all of them; none where one finds no room. */
-function farPlacesAt(font: number) {
-  const labelled = links.value.filter((link) => link.label)
-  if (font <= 12 || labelled.length === 0 || flowView.value || communicationView.value) return undefined
+/** What farLabels.ts places for these lines: each one's words, its line and the engine's place for it; none where one has no route yet. */
+function farInputs(labelled: readonly (typeof links.value)[number][]): FarLabelInput[] | undefined {
   const { found, around } = routing.value
-  const labels = []
+  const labels: FarLabelInput[] = []
   for (const link of labelled) {
     const drawn = found.get(link.id)
     if (!drawn || drawn.route.length < 2) return undefined
@@ -3851,7 +3850,10 @@ function farPlacesAt(font: number) {
     const at = drawn.labelAt ? { x: drawn.labelAt.x + size.width / 2, y: drawn.labelAt.y + size.height / 2 } : { x: middle.labelX, y: middle.labelY }
     labels.push({ id: link.id, text: link.label!, route: drawn.route, at, keepOff: around.keepOff.get(link.id) })
   }
-  // What a fit shows: every card, every frame and every label at its own size.
+  return labels
+}
+/** What a fit shows: every card, every frame and every label at its own size. */
+const fitShows = computed<Box>(() => {
   const shown = [
     ...Object.entries(view.value.positions).map(([id, at]) => ({ ...at, ...cardSize(view.value, id) })),
     ...(enclosure.value ? [...groupFrames.value, enclosure.value] : groupFrames.value),
@@ -3860,10 +3862,32 @@ function farPlacesAt(font: number) {
   ]
   const left = Math.min(...shown.map((box) => box.x))
   const top = Math.min(...shown.map((box) => box.y))
-  const room = { x: left, y: top, width: Math.max(...shown.map((box) => box.x + box.width)) - left, height: Math.max(...shown.map((box) => box.y + box.height)) - top }
-  const places = farLabels({ labels, obstacles: around.obstacles, room, font })
+  return { x: left, y: top, width: Math.max(...shown.map((box) => box.x + box.width)) - left, height: Math.max(...shown.map((box) => box.y + box.height)) - top }
+})
+/** Where the lines' labels go drawn at `font` px of the diagram, all of them; none where one finds no room. */
+function farPlacesAt(font: number) {
+  const labelled = links.value.filter((link) => link.label)
+  if (font <= 12 || labelled.length === 0 || flowView.value || communicationView.value) return undefined
+  const labels = farInputs(labelled)
+  if (!labels) return undefined
+  const places = farLabels({ labels, obstacles: routing.value.around.obstacles, room: fitShows.value, font })
   return places && { font, places }
 }
+// Far out (below 0.7), where the view's labels wait, the labels of a selected card's lines show,
+// at 11 px of the screen or more: each where it lies on no card, no name and no other of them,
+// whole or without its technology; one with no room waits, and the bar over the card says it
+// (#69). Not where the view's labels are drawn larger already, nor on a flow or a communication,
+// whose labels always show at their own size.
+const litFont = ref(12)
+const litPlaces = computed(() => {
+  const font = litFont.value
+  if (font <= 12 || farPlaces.value || flowView.value || communicationView.value) return undefined
+  const lit = links.value.filter((link) => link.label && faded.value.flowing.has(link.id))
+  const labels = lit.length > 0 ? farInputs(lit) : undefined
+  if (!labels) return undefined
+  return { font, ...litLabels({ labels, obstacles: routing.value.around.obstacles, room: fitShows.value, font }) }
+})
+provide(CANVAS_LIT_LABELS, litPlaces)
 provide(CANVAS_FAR_LABELS, farPlaces)
 /**
  * Whether the lines' labels are drawn at a label size zoomed out (CanvasControls.vue): drawn
@@ -3998,8 +4022,20 @@ const soleCard = computed(() => {
   const kind = cardType({ kind: data.kind, external: data.external === true, technology: data.technology })
   const inside = data.inside?.length ? `Inside: ${data.inside.join(', ')}` : undefined
   const about = [kind, inside, data.description?.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ')
-  return { id: node.id, opens: data.opens === true, about, data: node.data as ObjectNode['data'] }
+  return { id: node.id, opens: data.opens === true, about, lines: linesWaiting(node.id), data: node.data as ObjectNode['data'] }
 })
+/**
+ * The labels of a card's lines that wait far out, with no room on the canvas (#69): what the bar
+ * over it says of each, the card at its other end first ("To Recommendations: Gets suggestions from [gRPC]").
+ */
+function linesWaiting(card: string): string[] {
+  const waiting = litPlaces.value?.waiting
+  if (!waiting?.size) return []
+  const name = (id: string) => workspace.value.model.objects.find((object) => object.id === id)?.name ?? ''
+  return links.value
+    .filter((link) => waiting.has(link.id) && (link.from === card || link.to === card))
+    .map((link) => (link.from === card ? `To ${name(link.to)}: ${link.label}` : `From ${name(link.from)}: ${link.label}`))
+}
 // Its "More actions" (cardMenu.ts), as the card's own button has them: Move into…, Change kind…
 // and the rest a finger's size away while the card's own buttons are a few px (#57).
 const soleCardMore = useTemplateRef<{ $el: HTMLElement }>('soleCardMore')
@@ -4087,12 +4123,15 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
 // The bar comes where the pointer may be: over a frame's name, whose first click of a double-click
 // selected the card (J79). It takes no press for as long as a double-click may take.
 const selectionBarReady = ref(false)
+/** Whether the bar shows the labels of the card's lines that wait (#69): folded for each card anew. */
+const linesOpen = ref(false)
 let selectionBarWaits: ReturnType<typeof setTimeout> | undefined
 watch(
   () => soleCard.value?.id,
   (id) => {
     selectionBarStyle.value = { visibility: 'hidden' }
     selectionBarReady.value = false
+    linesOpen.value = false
     clearTimeout(selectionBarWaits)
     selectionBarFor = ''
     if (id === undefined) stopFollowing()
@@ -5429,7 +5468,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @lit-font="(font: number) => (litFont = font)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence
@@ -6133,6 +6172,25 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         :style="selectionBarStyle"
       >
         <p v-if="soleCard.about" class="text-muted-foreground order-last w-0 min-w-full truncate px-2 pb-0.5 text-xs" :title="soleCard.about">{{ soleCard.about }}</p>
+        <!-- The labels of its lines that wait, with no room on the canvas far out (#69): folded under
+             a row that says how many, each on a line of its own when opened. Open at once they
+             made the bar as high as a phone's whole diagram, over the card it is about. -->
+        <Button
+          v-if="soleCard.lines.length > 0"
+          variant="ghost"
+          size="sm"
+          class="text-muted-foreground order-last h-7 w-0 min-w-full justify-start px-2 text-xs font-normal pointer-coarse:h-10"
+          :aria-expanded="linesOpen"
+          aria-controls="selected-card-lines"
+          title="The labels of its lines that have no room on the canvas this far out"
+          @click="linesOpen = !linesOpen"
+        >
+          {{ soleCard.lines.length === 1 ? '1 line label' : `${soleCard.lines.length} line labels` }}
+          <ChevronDownIcon data-icon="inline-end" class="transition-transform" :class="{ 'rotate-180': linesOpen }" aria-hidden="true" />
+        </Button>
+        <ul v-if="linesOpen && soleCard.lines.length > 0" id="selected-card-lines" class="text-muted-foreground order-last w-0 min-w-full px-2 pb-0.5 text-xs">
+          <li v-for="line in soleCard.lines" :key="line" class="truncate leading-5" :title="line">{{ line }}</li>
+        </ul>
         <Button v-if="soleCard.opens" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Open" title="Open it: the diagram inside (Enter)" @click="open(soleCard.id)">
           <ZoomInIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Open</span>
         </Button>

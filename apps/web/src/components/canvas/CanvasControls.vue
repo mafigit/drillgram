@@ -11,7 +11,7 @@ import type { Box } from './geometry'
 import { fitPadding, toolbarRoom } from './fit'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
-import { FAR_NAME_MOST, farLabelFont } from './farLabels'
+import { FAR_NAME_MOST, farLabelFont, litLabelFont } from './farLabels'
 import { liftClearOf } from './clearOfForm'
 
 const props = defineProps<{
@@ -92,6 +92,8 @@ const emit = defineEmits<{
   fits: [boolean]
   /** The size a line's label is drawn at where the view has room for it, px of the diagram (farLabels.ts): it changes only in steps. */
   labelFont: [number]
+  /** The size a selected card's line labels are drawn at far out, px of the diagram (farLabels.ts `litLabelFont`, #69); 12 nearer, where they are not grown. */
+  litFont: [number]
 }>()
 
 const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
@@ -296,6 +298,10 @@ watch(
 // screen or more (farLabels.ts, DiagramEditor.vue): the size for this zoom, in steps.
 const labelFont = computed(() => farLabelFont(transform.value[2]))
 watch(labelFont, (font) => emit('labelFont', font), { immediate: true })
+// Below FAR_LABELS the labels of a selected card's lines are drawn at 11 px of the screen or more,
+// each where it has room (farLabels.ts `litLabels`, DiagramEditor.vue): the size for this zoom, in steps.
+const litFont = computed(() => (transform.value[2] < FAR_LABELS ? litLabelFont(transform.value[2]) : 12))
+watch(litFont, (font) => emit('litFont', font), { immediate: true })
 // Further out a line's label is a few pixels high, unread even where nothing hovers to show it
 // (main.css `.is-farther`).
 const FARTHER = 0.4

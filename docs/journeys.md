@@ -2057,8 +2057,10 @@ to press its magnifier, its light is never beyond the screen in any of its steps
 speaks of taps and fingers, not of clicks, keys or scrolling; at the history the diagram stays in
 sight beside the tour. A tap on a card selects it and offers its actions (the bar "Selected card"
 far out, with "Edit"), as on the tablet (J8); a double tap writes on it. Far out, where a line's
-label would be a few pixels high, it waits: shown for a selected card at one end of the line and
-for a tap on the line, at least 11 px of the screen, hidden again with a tap on the empty canvas.
+label would be a few pixels high, it waits: shown for a selected card at one end of the line, at
+least 11 px of the screen, where it has room clear of the names and the other labels, else said
+in the bar over the card ("N line labels", J123, #69); hidden again with a tap on the empty canvas.
+A tap on the line itself, clear of the cards, does not show it yet (a `fixme` test, #72).
 
 ## J66 Lock a workspace to look at it
 
@@ -4313,6 +4315,10 @@ Test: `apps/web/e2e/j123-far-boxes-open.spec.ts`
 5. In a fresh app add the database "Orders DB", point at it and press "Edit" on it.
 6. In a fresh app add "Notes", move it to the top of the canvas, under the title, and point at
    it.
+7. On a laptop (1280×720, 1024×768, 1440×900), a tablet and a phone, load the example, "Fit to
+   screen" (on a phone the example comes in whole) and select "Web Shop"; open "1 line label" or
+   "N line labels" in the bar over it, if it has the row.
+8. Open "Web Shop" from the bar, fit, and select "Shop API".
 
 Expected: zoomed out below 0.9 a box that has parts carries a badge on its bottom edge, near
 its left corner: the magnifier in the green of "Has parts", with its dot, 24 px of the screen
@@ -4327,6 +4333,13 @@ cylinder's top) do not run through them: from right of its middle on, clear of a
 figure, a note's pin and the badge of decisions; under the card where the title lies over that
 place. Each is 24 px of the screen at the least, and they stay a moment after the pointer leaves
 the card, so that it reaches them.
+Far out (below 0.7) the labels of a selected card's lines show at 11 px of the screen or more, each
+where it lies on no card's name and on no other label shown: where the engine put it, else
+beside its own line, else its words without the technology ("Gets suggestions from"). One with
+no room there waits, and the bar over the card says it under a folded row ("6 line labels"), the
+card at the line's other end first ("To Order Management: Places orders in [HTTPS/JSON]"). No
+label shown is cut by the canvas's edge. On a phone with the whole example in sight all six of
+Web Shop's wait (#69).
 
 ## J124 A new card lands in sight, beside the last one
 

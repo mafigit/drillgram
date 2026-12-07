@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import type { Point } from '@drillgram/model'
-import { FAR_NAME_MOST, LEGIBLE_LABEL, airOf, farLabelFont, farLabels, shortLabel } from '../farLabels'
+import { FAR_NAME_MOST, LEGIBLE_LABEL, LIT_LABEL, airOf, farLabelFont, farLabels, litLabelFont, litLabels, shortLabel } from '../farLabels'
 import type { FarLabelInput } from '../farLabels'
 import { labelSize } from '../labelSize'
 import type { Box } from '../geometry'
@@ -237,5 +237,98 @@ describe('farLabels', () => {
 
   it('leaves labels as they are near in, where they are drawn at their own size', () => {
     expect(farLabels({ labels: [{ id: 'l', text: 'Sends orders to', route: LINE, at: { x: 610, y: 60 } }], obstacles: [A, B], room: ROOM, font: 12 })).toBeUndefined()
+  })
+})
+
+// Far out, the labels of a selected card's lines (#69): each at LIT_LABEL px of the screen or
+// more, where it finds room, whole or without its technology; one that finds none waits, and
+// the others stay where they are.
+describe('litLabelFont', () => {
+  it('is at least LIT_LABEL px of the screen, in steps of 2, never under a label\'s own 12', () => {
+    fc.assert(
+      fc.property(fc.double({ min: 0.05, max: 2, noNaN: true }), (zoom) => {
+        const font = litLabelFont(zoom)
+        expect(font).toBeGreaterThanOrEqual(12)
+        expect(font % 2).toBe(0)
+        if (font === 12) return
+        expect(font * zoom).toBeGreaterThanOrEqual(LIT_LABEL - 1e-9)
+        expect((font - 2) * zoom).toBeLessThan(LIT_LABEL)
+        // The air a label takes round what a fit shows: 16 px of the screen at the most.
+        expect(airOf(font, LIT_LABEL) * zoom).toBeLessThanOrEqual(16 + 1e-9)
+      }),
+    )
+    expect(litLabelFont(0.384)).toBe(30)
+  })
+})
+
+describe('litLabels', () => {
+  it('places a label with room as the labels of the whole view are placed', () => {
+    const { places, waiting } = litLabels({ labels: [{ id: 'l', text: 'Sends orders to', route: LINE, at: { x: 610, y: 28 } }], obstacles: [A, B], room: ROOM, font: 24 })
+    expect(places.get('l')).toEqual({ text: 'Sends orders to', at: { x: 610, y: 28 } })
+    expect(waiting.size).toBe(0)
+  })
+
+  it('lets a label without room wait, and leaves the others where they are', () => {
+    // As in a busy view: one label has room, the other none, whole or short.
+    const left = { x: 0, y: 0, width: 220, height: 120 }
+    const right = { x: 340, y: 0, width: 220, height: 120 }
+    const labels: FarLabelInput[] = [
+      { id: 'free', text: 'Sends orders to', route: [{ x: 560, y: 60 }, { x: 1000, y: 60 }], at: { x: 780, y: 60 } },
+      { id: 'tight', text: 'Reads and changes bikes through', route: [{ x: 220, y: 60 }, { x: 340, y: 60 }], at: { x: 280, y: 60 } },
+    ]
+    const { places, waiting } = litLabels({ labels, obstacles: [left, right, B], room: { x: 0, y: 0, width: 1220, height: 120 }, font: 24 })
+    expect([...waiting]).toEqual(['tight'])
+    expect(places.get('free')?.text).toBe('Sends orders to')
+    expect(places.has('tight')).toBe(false)
+  })
+
+  it('places each label clear of the cards and of the others, beside its line, or lets it wait', () => {
+    // Cards on a grid, lines between neighbours, one card's labels far out: some find room.
+    const view = fc
+      .record({
+        columns: fc.integer({ min: 2, max: 4 }),
+        rows: fc.integer({ min: 1, max: 3 }),
+        gap: fc.integer({ min: 40, max: 400 }),
+        font: fc.integer({ min: 8, max: 42 }).map((half) => half * 2),
+        words: fc.array(fc.integer({ min: 1, max: 6 }), { minLength: 12, maxLength: 12 }),
+      })
+      .map(({ columns, rows, gap, font, words }) => {
+        const cards = Array.from({ length: columns * rows }, (_, i) => ({ x: (i % columns) * (220 + gap), y: Math.floor(i / columns) * (120 + gap), width: 220, height: 120 }))
+        const labels: FarLabelInput[] = []
+        cards.forEach((card, i) => {
+          const right = cards[i + 1]
+          if (right && (i + 1) % columns !== 0) {
+            const route = [{ x: card.x + 220, y: card.y + 60 }, { x: right.x, y: right.y + 60 }]
+            const text = `${'Sends '.repeat(words[labels.length % 12]!).trim()} [HTTPS]`
+            labels.push({ id: `l${labels.length}`, text, route, at: { x: (route[0]!.x + route[1]!.x) / 2, y: card.y + 60 } })
+          }
+        })
+        const room = { x: -40, y: -60, width: columns * (220 + gap) - gap + 80, height: rows * (120 + gap) - gap + 120 }
+        return { cards, labels, room, font }
+      })
+    fc.assert(
+      fc.property(view, ({ cards, labels, room, font }) => {
+        const { places, waiting } = litLabels({ labels, obstacles: cards, room, font })
+        expect(places.size + waiting.size).toBe(labels.length)
+        const boxes = labels.flatMap((label) => {
+          const place = places.get(label.id)
+          if (!place) return []
+          expect(waiting.has(label.id)).toBe(false)
+          expect([label.text, shortLabel(label.text)]).toContain(place.text)
+          const box = boxOf(place.text, place.at, font)
+          expect(distanceTo(box, label.route)).toBeLessThanOrEqual(2 * box.height)
+          expect(distanceTo(box, label.route)).toBeGreaterThan(0)
+          const air = airOf(font, LIT_LABEL) + 1e-6
+          expect(box.x).toBeGreaterThanOrEqual(room.x - air)
+          expect(box.y).toBeGreaterThanOrEqual(room.y - air)
+          expect(box.x + box.width).toBeLessThanOrEqual(room.x + room.width + air)
+          expect(box.y + box.height).toBeLessThanOrEqual(room.y + room.height + air)
+          for (const card of cards) expect(overlap(box, card)).toBe(false)
+          return [box]
+        })
+        boxes.forEach((box, i) => boxes.slice(i + 1).forEach((other) => expect(overlap(box, other)).toBe(false)))
+      }),
+      { numRuns: 200 },
+    )
   })
 })

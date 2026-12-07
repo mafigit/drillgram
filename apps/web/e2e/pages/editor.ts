@@ -2337,6 +2337,62 @@ export class DiagramEditor {
     if (!one || !two) throw new Error('One of the two is not there')
     return one.x + one.width <= two.x || two.x + two.width <= one.x || one.y + one.height <= two.y || two.y + two.height <= one.y
   }
+
+  /**
+   * Where the line labels on the screen lie wrong, in words; empty when all is well (#69). A
+   * label shown lies on no other label shown and on no letter of a card's name (its text, a
+   * Range over each name, line by line), by more than 4 px², and is not cut by the canvas's edge.
+   */
+  async lineLabelClashes(): Promise<string[]> {
+    return this.canvas.evaluate((canvas) => {
+      type Rect = { left: number; top: number; right: number; bottom: number }
+      const area = (a: Rect, b: Rect) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+      const labels = [...canvas.querySelectorAll<SVGTextElement>('[data-testid="relationship"] .vue-flow__edge-text')]
+        .map((text) => ({ text: text.textContent?.trim() ?? '', box: text.getBoundingClientRect() }))
+        .filter((label) => label.box.width > 0 && label.box.height > 0)
+      const names = [...canvas.querySelectorAll('[data-card-name]')].flatMap((name) => {
+        const range = document.createRange()
+        range.selectNodeContents(name)
+        return [...range.getClientRects()].filter((rect) => rect.width > 0).map((box) => ({ text: name.textContent?.trim() ?? '', box }))
+      })
+      const edge = canvas.querySelector('.vue-flow')!.getBoundingClientRect()
+      const found: string[] = []
+      for (const [i, label] of labels.entries()) {
+        for (const other of labels.slice(i + 1)) if (area(label.box, other.box) > 4) found.push(`"${label.text}" lies on the label "${other.text}"`)
+        for (const name of names) if (area(label.box, name.box) > 4) found.push(`"${label.text}" lies on the name "${name.text}"`)
+        const inside = area(label.box, edge)
+        if (inside > 0 && inside < label.box.width * label.box.height - 4) found.push(`"${label.text}" runs off the canvas`)
+      }
+      return [...new Set(found)]
+    })
+  }
+
+  /**
+   * The labels of a card's lines that are neither on the screen (whole, or their words without
+   * the technology) nor said in the bar over the selected card, its folded line labels opened (#69).
+   */
+  async linesUnsaid(card: string): Promise<string[]> {
+    const toolbar = this.page.getByRole('toolbar', { name: 'Selected card' })
+    const folded = toolbar.getByRole('button', { name: /line labels?$/, expanded: false })
+    if (await folded.isVisible()) await folded.click()
+    const bar = await toolbar.innerText()
+    return this.canvas.evaluate((canvas, { card, bar }) => {
+      const lines = [...canvas.querySelectorAll<SVGElement>('[data-testid="relationship"]')].flatMap((line) => {
+        const name = line.getAttribute('aria-label') ?? ''
+        const said = /^([^:]*?) to ([^:]*): (.*)$/.exec(name)
+        return said && (said[1] === card || said[2] === card) ? [{ line, label: said[3]! }] : []
+      })
+      return lines
+        .filter(({ line, label }) => {
+          const text = line.querySelector('.vue-flow__edge-text')
+          const box = text?.getBoundingClientRect()
+          const shown = box && box.width > 0 && box.height > 0 ? (text!.textContent ?? '').trim() : undefined
+          const short = label.replace(/\s*\[[^\]]*\]$/, '').trim()
+          return !(shown === label || shown === short || bar.includes(label))
+        })
+        .map(({ label }) => label)
+    }, { card, bar })
+  }
 }
 
 type Point = { x: number; y: number }

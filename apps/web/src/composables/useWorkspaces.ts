@@ -58,13 +58,19 @@ export function batches(entries: readonly LogEntry[]): LogEntry[][] {
 }
 
 /**
- * A workspace as a file (J64): its name and its change log as the server has it, to keep or
- * to take elsewhere. Gives the file's text and the name to save it under.
+ * A workspace as a file (J64): its name and its change log, to keep or to take elsewhere. Gives
+ * the file's text and the name to save it under. The log is the server's and, after it,
+ * `unwritten`: the open workspace's changes the server does not have yet, which the editor
+ * shows already and a reload would send (workspaceLog.ts): asked for while a change is on its
+ * way, the file has it too. One that arrives while the server is read is in its log, and kept once.
  */
-async function fileOf(id: string): Promise<{ text: string; name: string }> {
-  const { entries } = await api.get<{ entries: { entry: unknown }[] }>(`/workspaces/${id}/log?after=0`)
+async function fileOf(id: string, unwritten: readonly LogEntry[] = []): Promise<{ text: string; name: string }> {
+  const waiting = [...unwritten]
+  const { entries } = await api.get<{ entries: { entry: LogEntry }[] }>(`/workspaces/${id}/log?after=0`)
+  const written = new Set(entries.map((kept) => kept.entry.id))
+  const log = [...entries.map((kept) => kept.entry), ...waiting.filter((entry) => entry.id === undefined || !written.has(entry.id))]
   const name = workspaces.value.find((known) => known.id === id)?.name ?? 'Workspace'
-  return { text: writeWorkspaceFile(name, entries.map((kept) => kept.entry), new Date().toISOString()), name: workspaceFileName(name) }
+  return { text: writeWorkspaceFile(name, log, new Date().toISOString()), name: workspaceFileName(name) }
 }
 
 /** A name for a workspace from a file that no workspace here has yet. */

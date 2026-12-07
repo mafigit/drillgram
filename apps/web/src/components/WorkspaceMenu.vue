@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
 import { useBusy } from '../composables/useBusy'
 import { showError } from '../composables/useErrors'
+import { useOpenWorkspaceStore } from '../composables/useWorkspaceStore'
 import { useWorkspaces } from '../composables/useWorkspaces'
 import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
 import { save } from '../export/download'
@@ -31,6 +32,7 @@ const route = useRoute()
 const router = useRouter()
 const { workspaces, load, create, rename, remove, fileOf, fromFile } = useWorkspaces()
 const { busy, run } = useBusy()
+const store = useOpenWorkspaceStore()
 
 const openId = computed(() => String(route.params.workspace ?? ''))
 const open = computed(() => workspaces.value.find((known) => known.id === openId.value))
@@ -90,11 +92,12 @@ const takeAway = () =>
   })
 
 // A workspace as a file (J64): to keep a copy, and to have it in another browser. The open
-// one is saved; a file becomes a workspace of its own, beside those that are there.
+// one is saved, with the changes still on their way to the server; a file becomes a workspace
+// of its own, beside those that are there.
 const exportFile = () =>
   run(async () => {
     try {
-      const file = await fileOf(openId.value)
+      const file = await fileOf(openId.value, store?.unwritten?.() ?? [])
       save(new Blob([file.text], { type: 'application/json' }), file.name)
     } catch (failure) {
       showError(failureText(failure))

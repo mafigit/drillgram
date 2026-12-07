@@ -62,8 +62,8 @@ export default defineConfig<Options>({
     { name: 'chromium', testIgnore: WITHOUT_A_SERVER, use: { ...devices['Desktop Chrome'], ...PEER_TO_PEER } },
     { name: 'webkit', testIgnore: WITHOUT_A_SERVER, timeout: WEBKIT_TIMEOUT, use: { ...devices['Desktop Safari'] } },
     { name: 'tablet', testIgnore: WITHOUT_A_SERVER, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPad Pro 11'], hasTouch: true } },
-    // A narrow screen and a finger (J65, and lessons on a phone, J119): their own journeys only, the others are for wider screens.
-    { name: 'phone', testMatch: /j(65-phone|119-lessons-on-a-tablet-and-a-phone)\.spec\.ts$/, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
+    // A narrow screen and a finger (J65, and lessons on a phone, J119, and J2's steady toolbar): their own journeys only, the others are for wider screens.
+    { name: 'phone', testMatch: /j(65-phone|119-lessons-on-a-tablet-and-a-phone|2-steady-toolbar)\.spec\.ts$/, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
     // The same app without a server: its own journey, and those of the others that are about
     // what a workspace keeps (the cards, the change log, clearing, several workspaces), and the
     // tour (J63): the site without a server is where most first visits are. And the two parts

@@ -1084,7 +1084,10 @@ Project started 2026-11-03.
   with the people in the middle at the top (else the diagram's middle) and says the rest is a
   drag away; the label form of a connection keeps its size and stays on the screen at any zoom;
   "Select several" (touch screens only) holds the multi-select key down. Zoomed far out the bar
-  over a selected card ("Selected card") has "More actions" too, the card's own list
+  over a selected card ("Selected card") lists, under a folded row ("6 line labels"), the labels
+  of the card's lines that have no room on the canvas: each one shown is placed at 11 px of the
+  screen clear of the names and of the others (`litLabels` in `canvas/farLabels.ts`; J123, #69).
+  It has "More actions" too, the card's own list
   (`canvas/cardMenu.ts`, `CardMenu.vue`); under a finger the bar's buttons and the menu's entries
   are 40 px, so Move into… and Change kind… are a finger away (J8, #57); the bar waits while a
   line's form is open, and keeps clear of every card and every control a finger presses or drags

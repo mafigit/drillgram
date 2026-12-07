@@ -227,7 +227,10 @@ name, on the card's top left corner and a top edge in the kind's colour (grey fo
 one). Below 0.7 a line's label waits for a pointer or a selected card, except on touch screens,
 unless the view has room for all of its labels drawn larger: then they stay, at 10px of the screen
 or more and never larger than a card's name (34px of the diagram), each beside its own line; the
-words alone where the technology has no room (`canvas/farLabels.ts`). What runs inside a
+words alone where the technology has no room (`canvas/farLabels.ts`). Otherwise a selected
+card's labels show, at 11px of the screen or more, each placed so, clear of every name and of the
+others; one without room waits, and the "Selected card" bar lists it under a folded row
+("6 line labels", `litLabels`). What runs inside a
 deployment node, its small boxes under the name, takes the same size there (10px of the screen or
 more, never larger than a name) and shows what the card has room for whole: the first names and
 "+N more", else "N inside", else nothing, and the "Selected card" bar names them (`canvas/insideList.ts`).

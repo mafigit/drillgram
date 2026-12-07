@@ -3,13 +3,15 @@ import { ref } from 'vue'
 
 /** The widths of the words of names, in em, for every card (emWidth). */
 const widths = new Map<string, number>()
+/** The widths of the names in Inside lists, in em of their font (400 of the body's), for every card (insideEm). */
+const insideWidths = new Map<string, number>()
 let measure: OffscreenCanvasRenderingContext2D | null | undefined
 const fontsLoaded = ref(typeof document === 'undefined' || document.fonts?.status !== 'loading')
 if (!fontsLoaded.value) void document.fonts.ready.then(() => (fontsLoaded.value = true))
 </script>
 
 <script setup lang="ts">
-import { computed, inject, useTemplateRef, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
@@ -32,6 +34,7 @@ import { frameTag } from './interactionNodes'
 import { COMPONENT_ICON, interfaceSigns } from './componentNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, INSIDE_SHOWN, hintsLabel } from './types'
+import { farInsideFont, insideCount, insideForm, insideMore } from './insideList'
 import CardMenu from './CardMenu.vue'
 import { cardMenu } from './cardMenu'
 import type { ObjectNode } from './types'
@@ -253,6 +256,86 @@ const nameBreaks = computed(() => {
   }
   return [...parts, rest].join(NAME_BREAK)
 })
+/** How wide a text of an Inside list is, in em of its font (400 of the body's): measured where the browser can. */
+function insideEm(text: string): number {
+  if (!fontsLoaded.value) insideWidths.clear()
+  const known = insideWidths.get(text)
+  if (known !== undefined) return known
+  measure ??= typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(1, 1).getContext('2d')
+  if (!measure) return text.length * 0.6
+  measure.font = `400 100px ${getComputedStyle(document.body).fontFamily}`
+  // A hair more than measured: the browser rounds the box's width up.
+  const width = (measure.measureText(text).width / 100) * 1.02
+  insideWidths.set(text, width)
+  return width
+}
+
+// What runs inside a deployment node (J83), zoomed far out: at 10 px of the screen or more, the
+// first names the card has room for under its name, then how many more; else how many there are;
+// else nothing, and the bar over the selected card names them (insideList.ts). The room is the
+// card's body less what else it shows there, measured as it changes (the name grows with the zoom).
+const body = useTemplateRef<HTMLElement>('body')
+const insideList = useTemplateRef<HTMLElement>('insideList')
+/** The room under the name, px of the diagram, and how far the body ends above the card's inner bottom edge. */
+const insideRoom = ref<{ width: number; height: number; below: number }>()
+function measureInsideRoom() {
+  const at = body.value
+  if (!at) return
+  const gap = parseFloat(getComputedStyle(at).rowGap) || 0
+  let height = at.clientHeight
+  for (const child of at.children) {
+    const part = child as HTMLElement
+    if (part === insideList.value || part.offsetHeight === 0) continue
+    height -= part.offsetHeight + gap
+  }
+  const below = (card.value?.clientHeight ?? 0) - at.offsetTop - at.offsetHeight
+  const now = insideRoom.value
+  if (now?.width !== at.clientWidth || now.height !== height || now.below !== below) insideRoom.value = { width: at.clientWidth, height, below }
+}
+/**
+ * Far out a box with parts has its badge on its bottom edge, 24 px of the screen, half of it on the
+ * card (main.css `.card-open.has-parts`, 80 px of the diagram at the most): the list keeps above
+ * it, with 2 px to spare.
+ */
+const badgeReach = computed(() => {
+  if (!far.value || !props.data.opens || props.data.parts === 0 || isVertexSign.value) return 0
+  return Math.max(0, Math.min(24 / transform.value[2], 80) / 2 + 2 - (insideRoom.value?.below ?? 0))
+})
+let roomWatch: ResizeObserver | undefined
+watch(
+  [() => (props.data.inside?.length ?? 0) > 0, body],
+  ([has, at]) => {
+    roomWatch?.disconnect()
+    roomWatch = undefined
+    if (!has || !at || typeof ResizeObserver === 'undefined') return
+    roomWatch = new ResizeObserver(measureInsideRoom)
+    roomWatch.observe(at)
+    for (const child of at.children) if (child !== insideList.value) roomWatch.observe(child)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => roomWatch?.disconnect())
+const far = computed(() => transform.value[2] < FAR)
+/** The list's size far out, px of the diagram, in steps: none where it would be larger than the name. */
+const insideFont = computed(() => (far.value ? farInsideFont(transform.value[2]) : undefined))
+/** How much of the list shows: near, the first INSIDE_SHOWN and how many more, as ever; far out, what the room holds. */
+const inside = computed(() => {
+  const all = props.data.inside ?? []
+  if (!far.value) return { names: Math.min(all.length, INSIDE_SHOWN), more: Math.max(0, all.length - INSIDE_SHOWN) }
+  if (insideFont.value === undefined || !insideRoom.value) return undefined
+  // Measured again once the app's font is there.
+  void fontsLoaded.value
+  const { width, height } = insideRoom.value
+  return insideForm(all, insideFont.value, { width, height: height - badgeReach.value }, insideEm)
+})
+/** What the list says after its names, seen only: "+2 more", or "3 inside" with no name. A screen reader hears the list as it is near. */
+const insideTail = computed(() => {
+  const form = inside.value
+  if (!form || !far.value) return undefined
+  return 'count' in form ? insideCount(form.count) : form.more > 0 && form.names < INSIDE_SHOWN ? insideMore(form.more) : undefined
+})
+const insideShown = computed(() => (inside.value && 'names' in inside.value ? inside.value.names : 0))
+
 /** A name cut short (far out, three lines at most) says itself whole where it is pointed at. */
 function sayWholeName(event: PointerEvent) {
   const name = event.currentTarget as HTMLElement
@@ -544,7 +627,7 @@ function commitText() {
       <span v-else data-testid="icon-placeholder" class="card-icon-placeholder block size-full" title="No icon yet: press Icons to give it one" />
     </div>
 
-    <div class="card-body flex min-h-0 w-full flex-1 flex-col items-center gap-1" :class="newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center'">
+    <div ref="body" class="card-body flex min-h-0 w-full flex-1 flex-col items-center gap-1" :class="newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center'">
       <p v-if="keywords" data-testid="uml-keywords" class="card-uml-keywords">{{ keywords }}</p>
       <!-- The name, with the icons left of it; as much room is kept free on its right. -->
       <div v-if="!isNote" class="card-name-row relative w-full shrink-0" :style="isCode ? undefined : { paddingInline: iconsRoom }">
@@ -578,9 +661,26 @@ function commitText() {
       <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>
       <!-- What runs inside a deployment node (J83): a small box each, as C4 draws a node nested;
            one level, the first few and how many more. Its diagram, opened, has them all. -->
-      <ul v-if="data.inside" aria-label="Inside" data-testid="card-inside" class="card-inside">
-        <li v-for="(name, at) in data.inside.slice(0, INSIDE_SHOWN)" :key="at" class="card-inside-box" :title="name">{{ name }}</li>
-        <li v-if="data.inside.length > INSIDE_SHOWN" class="card-inside-more">+{{ data.inside.length - INSIDE_SHOWN }} more</li>
+      <ul
+        v-if="data.inside"
+        ref="insideList"
+        aria-label="Inside"
+        data-testid="card-inside"
+        class="card-inside"
+        :class="{ 'sr-only': !inside }"
+        :style="insideFont ? { fontSize: `${insideFont}px` } : undefined"
+      >
+        <li v-for="(name, at) in data.inside.slice(0, INSIDE_SHOWN)" :key="at" class="card-inside-box" :class="{ 'sr-only': at >= insideShown }" :title="name">{{ name }}</li>
+        <li v-if="data.inside.length > INSIDE_SHOWN" class="card-inside-more" :class="{ 'sr-only': insideTail }">+{{ data.inside.length - INSIDE_SHOWN }} more</li>
+        <li
+          v-if="insideTail"
+          aria-hidden="true"
+          data-testid="card-inside-count"
+          :class="insideShown > 0 ? 'card-inside-more' : 'card-inside-box'"
+          :title="data.inside.join(', ')"
+        >
+          {{ insideTail }}
+        </li>
       </ul>
       <!-- A UML classifier's compartments (J89): a list each, a feature a row, as UML writes it. -->
       <template v-if="uml">

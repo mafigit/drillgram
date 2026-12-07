@@ -320,7 +320,7 @@ test('J98 The bar of a selected card keeps clear of the key and the other panels
 
 test('J98 The bar of a selected card keeps clear of a panel open beside the canvas, the decisions', async ({ page, editor, hasTouch }) => {
   await editor.open()
-  await page.getByRole('button', { name: 'Load an example' }).click()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   await editor.openDecisions()
   const toolbar = page.getByRole('toolbar', { name: 'Selected card' })
@@ -329,7 +329,18 @@ test('J98 The bar of a selected card keeps clear of a panel open beside the canv
   for (const card of await editor.cards.all()) {
     const name = (await card.getAttribute('aria-label')) ?? '?'
     if (!(await editor.apart(card, editor.decisionsPanel))) continue
-    await (hasTouch ? card.tap() : card.click())
+    // Where nothing lies over the card: the labels of the card selected before are shown, larger
+    // far out (J9), and may lie over a part of it.
+    const position = await card.evaluate((node) => {
+      const box = node.getBoundingClientRect()
+      for (const [x, y] of [[0.5, 0.5], [0.5, 0.85], [0.5, 0.15], [0.15, 0.5], [0.85, 0.5]] as const) {
+        const hit = document.elementFromPoint(box.left + box.width * x, box.top + box.height * y)
+        // Not on its badge or another button of it: they open the box or do their own thing.
+        if (hit && node.contains(hit) && !hit.closest('button, a, .vue-flow__handle')) return { x: box.width * x, y: box.height * y }
+      }
+      return undefined
+    })
+    await (hasTouch ? card.tap({ position }) : card.click({ position }))
     await expect(toolbar, name).toBeVisible()
     await expect(editor.decisionsPanel).toBeVisible()
     await expect.poll(() => editor.outOfSight([toolbar], { decisions: editor.decisionsPanel }), name).toEqual([])

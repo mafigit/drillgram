@@ -3419,7 +3419,9 @@ down from: built, it stands as "Fit to screen" shows it. Opened again it is show
 all of it is in sight, and fitted beside the list when it is not, which is the same camera: the
 canvas waits for the list to be measured before it decides. A reload onto it gives the camera
 that opening it from the Overview gives: on a tablet fitted beside the list too, as the canvas is
-told which diagram is open only once the list is measured (#44).
+told which diagram is open only once the list is measured (#44), and fitted then only: cards that
+come before the list is measured are not shown whole first as if it were not there (J112's second
+test, #45).
 
 Another tool's sequence diagram imported on a view that is no sequence diagram (#42) is a
 sequence diagram of its own beside it, which opens: "Sign in", named after its title, its
@@ -3651,6 +3653,16 @@ links" opens, with the one link "1: placeOrder() / 1.1: confirmed / 1.2: refused
 (each with its arrow) and in the list beside the canvas the same messages in the same `alt`
 (`alt [paid]`, `alt [else]`); exported again, it is the file it was read from. Three views are then
 called "Checkout links".
+
+Second test (#45): build "Checkout" with "Customer", "Shop" and "Order", "placeOrder()" and "new",
+and "Checkout links"; zoom out three times and drag "Order" up and to the right, out of sight
+where the page starts; reload, while the list beside the canvas is measured only when the test
+lets it (its size held back, as on a slow machine). The cards come first, and the camera stays
+where the page starts until the list is measured; then it moves once, the diagram shown whole
+beside the list, every card clear of it. Before, the canvas showed the diagram whole as the app
+opened, as if the list were not there, and again beside the list: two cameras one after the
+other. A flow and a timing diagram, whose lists stand in the same corner, are opened by the same
+code.
 
 ## J113 OCL constraints
 

@@ -407,7 +407,12 @@ export const METACLASSES: Record<string, Metaclass> = {
   ConnectableElement: { general: ['TypedElement'], abstract: true },
   Interaction: {
     general: ['Behavior', 'InteractionFragment'],
-    properties: { lifeline: { kind: 'part', type: 'Lifeline', many: true }, message: { kind: 'part', type: 'Message', many: true }, fragment: { kind: 'part', type: 'InteractionFragment', many: true } },
+    properties: {
+      lifeline: { kind: 'part', type: 'Lifeline', many: true },
+      message: { kind: 'part', type: 'Message', many: true },
+      fragment: { kind: 'part', type: 'InteractionFragment', many: true },
+      formalGate: { kind: 'part', type: 'Gate', many: true },
+    },
   },
   InteractionFragment: { general: ['NamedElement'], abstract: true, properties: { covered: { kind: 'ref', type: 'Lifeline', many: true } } },
   Lifeline: { general: ['NamedElement'], properties: { represents: { kind: 'ref', type: 'ConnectableElement' } } },
@@ -420,10 +425,12 @@ export const METACLASSES: Record<string, Metaclass> = {
       signature: { kind: 'ref', type: 'NamedElement' },
     },
   },
-  MessageEnd: { general: ['NamedElement'], abstract: true },
+  MessageEnd: { general: ['NamedElement'], abstract: true, properties: { message: { kind: 'ref', type: 'Message' } } },
+  // A message's end on the border of an interaction or an interaction use (17.4.3.3, #45).
+  Gate: { general: ['MessageEnd'] },
   // Concrete in UML 2.5.1 (17.12.23): a point in time on a lifeline that is no message's end, as a timing diagram has them (#42).
   OccurrenceSpecification: { general: ['InteractionFragment'] },
-  MessageOccurrenceSpecification: { general: ['OccurrenceSpecification', 'MessageEnd'], properties: { message: { kind: 'ref', type: 'Message' } } },
+  MessageOccurrenceSpecification: { general: ['OccurrenceSpecification', 'MessageEnd'] },
   DestructionOccurrenceSpecification: { general: ['MessageOccurrenceSpecification'] },
   CombinedFragment: {
     general: ['InteractionFragment'],
@@ -434,7 +441,7 @@ export const METACLASSES: Record<string, Metaclass> = {
   },
   InteractionOperand: { general: ['InteractionFragment', 'Namespace'], properties: { guard: { kind: 'part', type: 'InteractionConstraint' }, fragment: { kind: 'part', type: 'InteractionFragment', many: true } } },
   InteractionConstraint: { general: ['Constraint'] },
-  InteractionUse: { general: ['InteractionFragment'], properties: { refersTo: { kind: 'ref', type: 'Interaction', required: true } } },
+  InteractionUse: { general: ['InteractionFragment'], properties: { refersTo: { kind: 'ref', type: 'Interaction', required: true }, actualGate: { kind: 'part', type: 'Gate', many: true } } },
   // The timing diagram (UML 2.5.1, 17.12, #42): a state invariant on a lifeline; and what fixes when
   // things happen (8.4): time and duration constraints, their intervals, time expressions and durations,
   // the observations of a time or a duration.

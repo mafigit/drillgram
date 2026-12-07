@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
 import type { Locator } from '@playwright/test'
 import type { DiagramEditor } from './pages/editor.ts'
-import { CAMEO_PARTS_XMI, CAMEO_REF_XMI, EA_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
+import { CAMEO_GATE_XMI, CAMEO_PARTS_XMI, CAMEO_REF_XMI, EA_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
 
 /** A class diagram as in J108: an abstract class, an interface, an enumeration, an association, a composition. */
 const CLASSES = `classDiagram
@@ -151,5 +151,25 @@ test("J114 Another tool's sequence diagram whose ref refers to an interaction of
   await page.getByRole('button', { name: 'Open fragment ref Pay' }).click()
   await expect(tab('Pay')).toHaveAttribute('aria-selected', 'true')
   await expect(editor.interactionMessages).toHaveText(['charge()', 'charged'])
+  expect(consoleErrors).toEqual([])
+})
+
+test("J114 Another tool's ref with gates keeps them: the list of fragments names each gate with its message, which reaches the lifeline on the other side (#45)", async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true })
+  // MagicDraw's file (made up): Checkout's shop pays into ref Pay's gate "pay", and is paid out of its gate "paid".
+  const report = await editor.importXmi(CAMEO_GATE_XMI)
+  // Pay's log() goes out through a gate that binds to nothing: left out, and said.
+  await expect(report).toContainText('1 message skipped: on a gate that binds to no message.')
+  await report.getByRole('button', { name: 'Close' }).click()
+  await expect(tab('Checkout')).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.interactionMessages).toHaveText(['buy()', 'pay(30)', 'paid', 'done'])
+  await expect(page.getByText('Gates: pay (in from Shop), paid (out to Shop)')).toBeVisible()
+  await expect(page.getByText('Shop to Bank, through the gate pay')).toBeVisible()
+  // Inside Pay, the same messages come in and go out through its own gates.
+  await page.getByRole('button', { name: 'Open fragment ref Pay' }).click()
+  await expect(tab('Pay')).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.interactionMessages).toHaveText(['pay(amount)', 'paid'])
+  await expect(page.getByText('Bank to Shop, through the gate paid')).toBeVisible()
   expect(consoleErrors).toEqual([])
 })

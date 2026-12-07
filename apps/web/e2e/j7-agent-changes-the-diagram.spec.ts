@@ -2,7 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { test, expect } from './fixtures.ts'
 import { UMLDI_NS, readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
-import { CAMEO_OVERVIEW_XMI, EA_XMI, PAPYRUS_TIMING_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
+import { CAMEO_GATE_XMI, CAMEO_OVERVIEW_XMI, EA_XMI, PAPYRUS_TIMING_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
 
 // J7 Agent changes the diagram: docs/journeys.md#j7-agent-changes-the-diagram
 // The relay is the server, or without one the Cloudflare Worker (wrangler's local runtime).
@@ -2372,6 +2372,47 @@ test("J7 An agent changes a box's kind, keeping its ID, name and relationships, 
     const refused = await client.callTool({ name: 'change_box_kind', arguments: { box_id: staff.id, kind: 'box', uml: { metaclass: 'Port' } } })
     expect(refused.isError).toBe(true)
     expect(JSON.stringify(refused.content)).toContain('stands in none')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test("J7 An agent imports another tool's ref with gates and reads each gate, on its message and on the ref (#45)", async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // MagicDraw's "Checkout" pays through the gates of its ref Pay; Pay's log() goes out through a gate nothing binds.
+    const imported = await call('import_diagram', { format: 'xmi', text: CAMEO_GATE_XMI })
+    expect(imported.report).toContain('1 message skipped: on a gate that binds to no message.')
+    await expect(page.getByRole('tab', { name: 'Checkout', exact: true })).toHaveAttribute('aria-selected', 'true')
+    const read = await call('read_diagram')
+    const ref = (read.interaction as { fragments: { id: string }[] }).fragments[0]!.id
+    const [shop, bank] = ['Shop', 'Bank'].map((name) => (read.boxes as { id: string; name: string }[]).find((one) => one.name === name)!.id)
+    expect(read).toMatchObject({
+      interaction: {
+        messages: [
+          { text: 'buy()' },
+          { id: expect.any(String), text: 'pay(30)', from: shop, to: bank, gate: { end: 'to', name: 'pay', ref_id: ref } },
+          { text: 'paid', from: bank, to: shop, gate: { end: 'from', name: 'paid', ref_id: ref } },
+          { text: 'done' },
+        ],
+        fragments: [{ operator: 'ref', text: 'Pay', gates: [{ name: 'pay', direction: 'in' }, { name: 'paid', direction: 'out' }] }],
+      },
+    })
+    const messages = (read.interaction as { messages: { id: string }[] }).messages
+    expect((read.interaction as { fragments: { gates: { message_id: string }[] }[] }).fragments[0]!.gates.map((gate) => gate.message_id)).toEqual([messages[1]!.id, messages[2]!.id])
+    // Inside Pay, the formal gates: no ref of its own.
+    await page.getByRole('button', { name: 'Open fragment ref Pay' }).click()
+    expect(await call('read_diagram')).toMatchObject({
+      interaction: { messages: [{ text: 'pay(amount)', from: shop, to: bank, gate: { end: 'from', name: 'pay' } }, { text: 'paid', from: bank, to: shop, gate: { end: 'to', name: 'paid' } }] },
+    })
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

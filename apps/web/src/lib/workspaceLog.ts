@@ -209,6 +209,11 @@ export class WorkspaceLog {
     }
   }
 
+  /** The entries the server does not have yet, in order: shown already, on their way or waiting (J64). */
+  unwritten(): LogEntry[] {
+    return [...this.pending]
+  }
+
   /** Resolves when nothing waits to be written, or writing has stopped. */
   settled(): Promise<void> {
     if (!this.busy) return Promise.resolve()

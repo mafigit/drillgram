@@ -2016,6 +2016,8 @@ Test: `apps/web/e2e/j64-workspace-file.spec.ts`. Also on the project `browser-on
 Also: choose a file that is no workspace, twice; choose a workspace file of a later version.
 And: in the File menu press "Export", then "Workspace file"; then "Import", "Workspace file", and
 choose the file.
+And: while the server is slow to take a new card and its undo, press "Export workspace" (not on
+`browser-only`, which has no server to be slow).
 
 Expected: the browser saves a file named after the workspace (`my-workspace.drillgram.json`):
 JSON that says it is a workspace of Drillgram, with the name and the change log, an entry a
@@ -2027,6 +2029,7 @@ already. It stays over a reload. A file that is no workspace is refused on a car
 file is not a workspace of Drillgram"), the same file again too, and one of a later version
 with the advice to reload the app; nothing is made of them. The File menu lists the workspace
 file under Import and Export too ("Workspace file"), and does with it what the workspace menu does.
+A change still on its way to the server is in the file all the same, as the editor shows it.
 
 ## J65 On a phone
 

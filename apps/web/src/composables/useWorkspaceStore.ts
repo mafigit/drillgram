@@ -1,6 +1,6 @@
 import { computed, inject, provide, shallowRef } from 'vue'
 import type { ComputedRef, InjectionKey, ShallowRef } from 'vue'
-import type { ChangeAuthor, CommentEvent, CommentThread, History, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { ChangeAuthor, CommentEvent, CommentThread, History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { hostSharing, joinSharing } from '../collab/sharing'
 import type { HostSharing, Sharing } from '../collab/sharing'
 import { api, ApiError } from '../lib/api'
@@ -37,6 +37,8 @@ export interface WorkspaceStore {
   bring: (from: History) => void
   /** Takes what was written to the log elsewhere (a folder changed from outside, J71). */
   pull: () => Promise<void>
+  /** The entries of the log the server does not have yet, in order (J64): none in the viewer. */
+  unwritten?: () => readonly LogEntry[]
   /**
    * Working on the workspace with others (collab/): to share it, or the session this browser
    * is a guest of. None in the viewer.
@@ -163,6 +165,7 @@ function storeOf({ log, history: now }: Opened, sharing?: Sharing): WorkspaceSto
     clear: () => log.clear(),
     bring: (from) => log.bring(from),
     pull: () => log.pull(),
+    unwritten: () => log.unwritten(),
     sharing,
   }
 }
@@ -170,6 +173,11 @@ function storeOf({ log, history: now }: Opened, sharing?: Sharing): WorkspaceSto
 /** Gives the open workspace to the editor below (pages/WorkspacePage.vue). */
 export function provideWorkspaceStore(store: WorkspaceStore): void {
   provide(STORE, store)
+}
+
+/** The open workspace, where the component stands in one: the top bar stands on pages without one too. */
+export function useOpenWorkspaceStore(): WorkspaceStore | undefined {
+  return inject(STORE, undefined)
 }
 
 /** The open workspace and its change log. */

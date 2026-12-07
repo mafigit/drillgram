@@ -465,3 +465,40 @@ test('J120 Shown whole on a laptop beside the lesson, the views with room for th
   }
   expect(consoleErrors).toEqual([])
 })
+
+test('J120 Shown whole on a laptop beside the lesson, the opened Cloud Region says the names of its cards at 12 px or more', async ({ page, editor, consoleErrors }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  await editor.lessonWhere.click()
+  await editor.lesson.getByRole('button', { name: 'Jump to Where it runs' }).click()
+  await editor.lessonPress('Jump')
+  // On to the step after the live instances, each step done by "Do it for me".
+  while ((await editor.lessonStep.textContent()) !== 'What goes on it?') {
+    const doIt = editor.lesson.getByRole('button', { name: 'Do it for me' })
+    if (await doIt.isVisible()) {
+      await doIt.click()
+      await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+    }
+    await editor.lessonPress('Next')
+  }
+  // The Live environment, and the region opened as the lesson has the learner open it.
+  await editor.goToView('Live')
+  await editor.drillDown('Cloud Region')
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(/: Cloud Region$/)
+  await editor.fitToScreen()
+  const region = ['DNS', 'Load Balancer', 'CDN', 'Kubernetes Cluster', 'Managed PostgreSQL', 'Managed MQTT Broker', 'Object Storage']
+  for (const name of region) await expect(editor.element(name)).toBeVisible()
+  // Each name's letters on the screen: its font's size as large as the diagram is drawn there. Far
+  // out a name is 12 px of the screen (main.css `.is-far`) only where the card can hold it.
+  const small = () =>
+    editor.canvas.locator('[data-card-name]').evaluateAll((names) =>
+      names.flatMap((name) => {
+        const zoom = Number(getComputedStyle(name.closest('.vue-flow')!).getPropertyValue('--zoom'))
+        const size = Math.round(parseFloat(getComputedStyle(name).fontSize) * zoom * 10) / 10
+        return size < 12 - 0.05 ? [`${name.textContent} ${size} px`] : []
+      }),
+    )
+  await expect.poll(small).toEqual([])
+  expect(consoleErrors).toEqual([])
+})

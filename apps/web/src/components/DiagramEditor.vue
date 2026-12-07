@@ -3992,10 +3992,12 @@ const soleCard = computed(() => {
   if (locked.value || selected.value.length !== 1) return undefined
   const node = nodes.value.find((n) => n.id === selected.value[0])
   if (!node || node.type !== 'object' || isStickyNote(node.data)) return undefined
-  const data = node.data as { opens?: boolean; kind: ElementKind; external?: boolean; technology?: string; description?: string }
-  // What the card says under its name, which zoomed far out it does not: its kind and description.
+  const data = node.data as { opens?: boolean; kind: ElementKind; external?: boolean; technology?: string; description?: string; inside?: string[] }
+  // What the card says under its name, which zoomed far out it does not: its kind, what runs inside
+  // a node (its card shows what it has room for, insideList.ts) and its description.
   const kind = cardType({ kind: data.kind, external: data.external === true, technology: data.technology })
-  const about = [kind, data.description?.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ')
+  const inside = data.inside?.length ? `Inside: ${data.inside.join(', ')}` : undefined
+  const about = [kind, inside, data.description?.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ')
   return { id: node.id, opens: data.opens === true, about, data: node.data as ObjectNode['data'] }
 })
 // Its "More actions" (cardMenu.ts), as the card's own button has them: Move into…, Change kind…

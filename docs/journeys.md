@@ -2511,7 +2511,8 @@ execution environment) is in the "C4" tab beside the Infrastructure Node. Its ca
 "Deployment node: Hetzner" and has an "Open" button like any box; the key lists "Deployment
 Node" on a diagram that has one. Its card shows what runs inside it, a small box each, as C4
 draws a node nested: "Data centre" holds "web-01" and "db-01", "web-01" "API" and "Mail", "db-01"
-"Database" (the first four, then how many more; also zoomed far out). The SVG and PNG export draw
+"Database" (the first four, then how many more; zoomed far out, at 10 px of the screen or more, as
+many as the card has room for, then how many more, or only how many: J120). The SVG and PNG export draw
 the list so too (#63; `export/__tests__/svg.spec.ts`). Opened, it is the frame
 around what stands in it, one level deeper each time: inside "Data centre" the cards "web-01" and "db-01"; inside "web-01" the
 container "API" itself, in the frame: deployed there, not copied. Around the frame stands what
@@ -4155,6 +4156,10 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
    runs", on to "What goes on it?" ("Do it for me" where offered). Open the view "Live", open
    "Cloud Region" (on the tablet, fold the key, as it starts there, J8) and press "Fit to screen";
    unfold the key, open "Kubernetes Cluster" and press "Fit to screen".
+14. A ninth test, on a laptop and on a tablet with the lesson open beside the canvas: start the
+   course; jump to "Where it runs", on to "What goes on it?" ("Do it for me" where offered). Open
+   the view "Live" and press "Fit to screen"; open "Cloud Region" and press "Fit to screen". Select
+   "Kubernetes Cluster".
 
 Expected: "Learn" offers the course, "About 3 hours, over several sittings", with Start, no
 longer "Being written"; its content loads only when it starts. It opens at "Module 1 · How this
@@ -4218,6 +4223,14 @@ Kubernetes Cluster says them at 12 px or more too, with the key unfolded: on the
 0.5, on the tablet at about 0.4. Its ten neighbours stand three to a row, two rows above its
 frame, two under it; in one row under it the six were 1820 px wide, and it was shown whole at
 0.3 on the laptop (10.1 px), 0.2 on the tablet (6.8 px). No console errors.
+
+In the ninth test (#66), the Live environment and its opened Cloud Region, shown whole beside the
+lesson (about 0.7 and 0.42 on a laptop, 0.47 and 0.29 on a tablet), show what runs inside each node
+at 10 px of the screen or more, no name cut short and no box off its card: as many of the first
+names as the card has room for under its name ("DNS" "+6 more" on the region's card), else how many
+("7 inside"), else nothing. It was 7.6 px and 6.3 px on a laptop, 6.1 px and 4.9 px on a tablet,
+and one box lay off its card. Selected, the bar over "Kubernetes Cluster" says "Inside: Ride API
+Pod, Lock Gateway Pod". No console errors.
 
 ## J121 Move a box into another, or out to the top
 

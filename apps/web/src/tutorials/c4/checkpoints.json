@@ -6253,31 +6253,31 @@
         "scope": "CloudRegion",
         "positions": {
           "DNS": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "LoadBalancer": {
             "x": 380,
-            "y": 40
-          },
-          "CDN": {
-            "x": 720,
-            "y": 40
-          },
-          "KubernetesCluster": {
-            "x": 380,
             "y": 340
           },
-          "ManagedPostgreSQL": {
+          "CDN": {
             "x": 40,
             "y": 340
           },
+          "KubernetesCluster": {
+            "x": 380,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 640
+          },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 340
+            "y": 640
           },
           "ObjectStorage": {
-            "x": 1060,
+            "x": 720,
             "y": 340
           }
         },
@@ -7947,31 +7947,31 @@
         "scope": "CloudRegion",
         "positions": {
           "DNS": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "LoadBalancer": {
             "x": 380,
-            "y": 40
-          },
-          "CDN": {
-            "x": 720,
-            "y": 40
-          },
-          "KubernetesCluster": {
-            "x": 380,
             "y": 340
           },
-          "ManagedPostgreSQL": {
+          "CDN": {
             "x": 40,
             "y": 340
           },
+          "KubernetesCluster": {
+            "x": 380,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 640
+          },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 340
+            "y": 640
           },
           "ObjectStorage": {
-            "x": 1060,
+            "x": 720,
             "y": 340
           }
         },
@@ -9762,31 +9762,31 @@
         "scope": "CloudRegion",
         "positions": {
           "DNS": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "LoadBalancer": {
             "x": 380,
-            "y": 40
-          },
-          "CDN": {
-            "x": 720,
-            "y": 40
-          },
-          "KubernetesCluster": {
-            "x": 380,
             "y": 340
           },
-          "ManagedPostgreSQL": {
+          "CDN": {
             "x": 40,
             "y": 340
           },
+          "KubernetesCluster": {
+            "x": 380,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 640
+          },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 340
+            "y": 640
           },
           "ObjectStorage": {
-            "x": 1060,
+            "x": 720,
             "y": 340
           }
         },
@@ -11648,31 +11648,31 @@
         "scope": "CloudRegion",
         "positions": {
           "DNS": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "LoadBalancer": {
             "x": 380,
-            "y": 40
-          },
-          "CDN": {
-            "x": 720,
-            "y": 40
-          },
-          "KubernetesCluster": {
-            "x": 380,
             "y": 340
           },
-          "ManagedPostgreSQL": {
+          "CDN": {
             "x": 40,
             "y": 340
           },
+          "KubernetesCluster": {
+            "x": 380,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 640
+          },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 340
+            "y": 640
           },
           "ObjectStorage": {
-            "x": 1060,
+            "x": 720,
             "y": 340
           }
         },
@@ -13557,31 +13557,31 @@
         "scope": "CloudRegion",
         "positions": {
           "DNS": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "LoadBalancer": {
             "x": 380,
-            "y": 40
-          },
-          "CDN": {
-            "x": 720,
-            "y": 40
-          },
-          "KubernetesCluster": {
-            "x": 380,
             "y": 340
           },
-          "ManagedPostgreSQL": {
+          "CDN": {
             "x": 40,
             "y": 340
           },
+          "KubernetesCluster": {
+            "x": 380,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 640
+          },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 340
+            "y": 640
           },
           "ObjectStorage": {
-            "x": 1060,
+            "x": 720,
             "y": 340
           }
         },

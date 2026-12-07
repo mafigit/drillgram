@@ -28,7 +28,7 @@ import { COLOUR_PREVIEWS, useColourPreview } from '../composables/useColourPrevi
 import type { ColourPreview } from '../composables/useColourPreview'
 import ColourVisionFilters from './ColourVisionFilters.vue'
 
-defineProps<{
+const props = defineProps<{
   /**
    * The name alone, no menus: for a page that is about to give way to another one (a workspace
    * that is being opened). A menu opened there would close under the hand a moment later.
@@ -36,6 +36,12 @@ defineProps<{
   plain?: boolean
   /** The viewer's (J80): the theme alone, no workspaces, no account, nothing about the site. */
   bare?: boolean
+  /**
+   * How wide the page's part of the bar (the editor's breadcrumb) must be before what it says
+   * most is cut, in pixels (#70). The workspace's name shortens to give it that room, down to
+   * its least; beyond that the page's part is cut.
+   */
+  room?: number
 }>()
 
 const logo = `${import.meta.env.BASE_URL}logo.svg`
@@ -49,26 +55,36 @@ const sampleFilter = (id: ColourPreview) => (id === 'none' ? 'none' : id === 'gr
 // The workspaces and the account are for somebody who is signed in.
 const { user } = useSession()
 const route = useRoute()
+const workspaceShown = computed(() => !!user.value && !props.plain && !props.bare && !!route.params.workspace)
 /** "About this site", opened from "More". */
 const about = ref(false)
 </script>
 
 <template>
-  <!-- On a phone the buttons of the page take a second row: in one they would run off the screen. -->
-  <header class="bg-background flex h-12 shrink-0 items-center gap-3 border-b px-3 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1.5">
+  <!-- On a phone the buttons of the page take a second row: in one they would run off the screen.
+       Its first row has the tighter gap: the breadcrumb needs each pixel there (#70). -->
+  <header class="bg-background flex h-12 shrink-0 items-center gap-3 border-b px-3 max-sm:h-auto max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1 max-sm:py-1.5">
     <img :src="logo" alt="" class="size-6 rounded-md" />
-    <!-- On a phone and a tablet the name gives its room to the breadcrumb and the buttons. -->
-    <h1 class="text-sm font-semibold tracking-tight whitespace-nowrap max-lg:sr-only">
+    <!-- On a phone and a tablet the name gives its room to the breadcrumb and the buttons; beside a
+         breadcrumb, below 1280 wide too, where the editor's buttons take most of the bar (#70). -->
+    <h1 class="text-sm font-semibold tracking-tight whitespace-nowrap" :class="$slots.default ? 'max-xl:sr-only' : 'max-lg:sr-only'">
       Drillgram
     </h1>
-    <!-- Which workspace is open, where one is. -->
-    <template v-if="user && !plain && !bare && route.params.workspace">
-      <span class="text-border max-lg:hidden" aria-hidden="true">/</span>
-      <WorkspaceMenu />
-    </template>
-    <span v-if="$slots.default" class="text-border max-sm:hidden" aria-hidden="true">/</span>
-    <div class="min-w-0 flex-1 overflow-hidden">
-      <slot />
+    <!-- Which workspace is open, where one is, and the page's own part (the breadcrumb): one
+         stretch of the bar, in which the workspace's name gives way to the page's part, down to
+         its least (`room`). One piece on a phone too, so that the row never breaks between them. -->
+    <div
+      class="flex min-w-0 flex-1 items-center gap-3 max-sm:gap-2"
+      :class="workspaceShown ? '[--keep:6rem] max-sm:[--keep:4.5rem] xl:[--keep:7.25rem]' : '[--keep:0px]'"
+    >
+      <template v-if="workspaceShown">
+        <span class="text-border" :class="$slots.default ? 'max-xl:hidden' : 'max-lg:hidden'" aria-hidden="true">/</span>
+        <WorkspaceMenu />
+      </template>
+      <span v-if="$slots.default" class="text-border max-sm:hidden" aria-hidden="true">/</span>
+      <div class="min-w-0 flex-1 overflow-hidden" :style="room ? { minWidth: `min(${Math.ceil(room)}px, 100% - var(--keep))` } : undefined">
+        <slot />
+      </div>
     </div>
     <!-- The page's buttons close together, as one group: the header's gap between each of them
          took the breadcrumb's room on a tablet. -->

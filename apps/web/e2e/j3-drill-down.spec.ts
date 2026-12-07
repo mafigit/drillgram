@@ -148,3 +148,45 @@ test('J3 An empty box with boxes around it says so in its frame, and Enter on a 
   expect(part.x + part.width).toBeLessThanOrEqual(around.x + around.width)
   expect(part.y + part.height).toBeLessThanOrEqual(around.y + around.height)
 })
+
+test.describe('on a screen 1024 wide', () => {
+  test.use({ viewport: { width: 1024, height: 768 } })
+
+  test('J3 The breadcrumb names the open box whole, before the levels above it and the workspace', async ({ editor, page }) => {
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+    await expect(editor.element('Web Shop')).toBeVisible()
+    await editor.drillDown('Web Shop')
+    await expect(editor.title).toHaveText('Web Shop')
+    // Whole (#70): before, the buttons of the bar left it no room at all.
+    await expect(editor.openLevel).toHaveText('Web Shop')
+    await expect(editor.openLevel).toBeVisible()
+    await expect.poll(() => editor.whole(editor.openLevel)).toBe(true)
+    // The way back keeps room to be pressed.
+    expect(await editor.reachable(editor.breadcrumb.getByRole('link', { name: 'Overview' }))).toBe(true)
+
+    // Three levels: the levels above shorten first, the open one stays named.
+    await editor.drillDown('Shop API')
+    await editor.expectOpenBoxNamed('Shop API')
+    for (const level of ['Overview', 'Web Shop']) {
+      expect(await editor.reachable(editor.breadcrumb.getByRole('link', { name: level })), level).toBe(true)
+    }
+
+  })
+
+  test('J3 However deep the open box and however long the names, the screen names it', async ({ editor, page }) => {
+    await editor.open()
+    // Four levels of long names: where the bar has no room for the open one, the title over the canvas says it.
+    const names = ['Customer Notification Platform', 'Delivery Window Scheduling Service', 'Carrier Handover Rules Engine']
+    for (const name of names) {
+      await editor.addElement('Box', name)
+      await editor.drillDown(name)
+      await editor.expectOpenBoxNamed(name)
+    }
+    // The levels above stay a way back, and nothing of the bar runs off the screen.
+    for (const level of ['Overview', ...names.slice(0, -1)]) {
+      expect(await editor.reachable(editor.breadcrumb.getByRole('link', { name: level })), level).toBe(true)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024)
+  })
+})

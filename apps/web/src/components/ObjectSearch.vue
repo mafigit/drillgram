@@ -46,12 +46,13 @@ function pick(object: Found | undefined) {
 
 <template>
   <Popover v-model:open="open">
-    <!-- Below lg (tablets) only the icon: the header keeps room for the breadcrumb. -->
+    <!-- Below lg (tablets) only the icon, below xl a shorter field: the header keeps room for the
+         breadcrumb (#70). -->
     <PopoverTrigger as-child>
       <button
         type="button"
         aria-label="Search"
-        class="text-muted-foreground hover:bg-accent flex h-8 items-center gap-2 rounded-lg border px-2.5 text-sm transition-colors lg:w-52"
+        class="text-muted-foreground hover:bg-accent flex h-8 items-center gap-2 rounded-lg border px-2.5 text-sm transition-colors lg:w-36 xl:w-52"
       >
         <SearchIcon class="size-4 shrink-0" aria-hidden="true" />
         <span class="flex-1 text-left max-lg:hidden">Search</span>

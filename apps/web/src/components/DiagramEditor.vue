@@ -212,6 +212,7 @@ import type { ShownTagGroup } from './TagsPanel.vue'
 import TagForm from './TagForm.vue'
 import { hiddenByLens, knownTags, tagColour, useTagLens } from '../composables/useTagLens'
 import { useHints } from '../composables/useHints'
+import { useBreadcrumbRoom } from '../composables/useBreadcrumbRoom'
 import { elementKey, holdHints } from '../lib/holdHints'
 import IconPicker from './IconPicker.vue'
 import ObjectSearch from './ObjectSearch.vue'
@@ -440,6 +441,9 @@ const leftOff = computed(() => (view.value.leftOff ?? []).map((id) => ({ id, nam
 const kinds = computed(() => KINDS)
 const trail = computed(() => breadcrumb(workspace.value, viewId.value))
 const title = computed(() => viewTitle(workspace.value, viewId.value))
+// The room the breadcrumb needs for the open box's name, and whether the bar has it (#70).
+const crumbList = useTemplateRef<{ $el: HTMLElement }>('crumbList')
+const { room: crumbRoom, tight: crumbTight } = useBreadcrumbRoom(() => crumbList.value?.$el, () => trail.value.map((entry) => entry.label).join('\n'))
 /**
  * The title C4 gives the diagram, its type and its scope (J93): "Container View: Online Shop".
  * The heading, the export and the text formats say it; file names keep the short `title`.
@@ -5061,16 +5065,19 @@ function onPickPress(event: PointerEvent | MouseEvent) {
 
 <template>
   <div class="flex h-full flex-col">
-    <AppHeader :bare="readOnly">
+    <AppHeader :bare="readOnly" :room="crumbRoom">
       <Breadcrumb aria-label="Breadcrumb">
-        <!-- One line: a narrow screen shortens the names, the open one first; a way back keeps
-             room to be pressed. -->
-        <BreadcrumbList class="flex flex-nowrap items-center gap-1.5 text-sm">
+        <!-- One line (#70): the open box's name whole, the levels above it shorten first, down to
+             a way back that keeps room to be pressed (more for a finger), then the workspace's
+             name (`room`). Where even that is too little, the open name is cut and the title over
+             the canvas says it; on a phone, where it would be cut to nothing, it gives its room
+             back to the levels above, and the last separator says there is one more. -->
+        <BreadcrumbList ref="crumbList" class="flex flex-nowrap items-center gap-1.5 text-sm">
           <template v-for="(entry, i) in trail" :key="entry.viewId">
             <BreadcrumbSeparator v-if="i > 0" class="text-muted-foreground" />
             <!-- The last level is where the editor is, in ink whichever of its views is open; on an
                  added view it still leads to the first one. -->
-            <BreadcrumbItem :class="i === trail.length - 1 ? 'min-w-0' : 'min-w-12 shrink-[0.2]'">
+            <BreadcrumbItem :class="i < trail.length - 1 ? 'min-w-8 shrink-[100] pointer-coarse:min-w-12' : crumbTight ? 'min-w-0 max-sm:sr-only' : 'shrink-0'">
               <BreadcrumbPage v-if="entry.viewId === viewId" class="truncate font-medium">
                 {{ entry.label }}
               </BreadcrumbPage>
@@ -5341,10 +5348,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                every view, and the tabs stay in place. The type of the diagram (J93) stands small
                over the box's name, in the room above the row: the row grows no wider for it. -->
           <!-- A faint ground of the canvas behind it: a card panned under the title does not print through. -->
-          <Panel position="top-left" class="view-title-panel -m-1 flex max-w-[calc(100%-30px)] items-center gap-2.5 rounded-lg p-1">
+          <Panel position="top-left" class="view-title-panel -m-1 flex max-w-[calc(100%-30px)] items-center gap-2.5 rounded-lg p-1" :class="{ 'max-sm:flex-wrap': crumbTight }">
             <!-- On a phone in words to a screen reader only: the breadcrumb says the box there too,
-                 and the tabs keep to the title's row, over less of the canvas. -->
-            <h2 class="relative shrink-0 text-base font-semibold whitespace-nowrap max-sm:sr-only">
+                 and the tabs keep to the title's row, over less of the canvas. Where the
+                 breadcrumb has no room for the box's name, the title says it, in a row of its own
+                 over the tabs, which keep their room (#70). -->
+            <h2 class="relative shrink-0 text-base font-semibold whitespace-nowrap" :class="crumbTight ? 'max-sm:basis-full max-sm:whitespace-normal' : 'max-sm:sr-only'">
               <span
                 v-if="heading.type"
                 data-testid="view-type"

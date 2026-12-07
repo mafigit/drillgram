@@ -502,3 +502,58 @@ test('J120 Shown whole on a laptop beside the lesson, the opened Cloud Region sa
   await expect.poll(small).toEqual([])
   expect(consoleErrors).toEqual([])
 })
+
+test('J120 Shown whole beside the lesson, what runs inside the Live environment\'s nodes reads at 10 px or more, or says how many', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  await editor.lessonWhere.click()
+  await editor.lesson.getByRole('button', { name: 'Jump to Where it runs' }).click()
+  await editor.lessonPress('Jump')
+  while ((await editor.lessonStep.textContent()) !== 'What goes on it?') {
+    const doIt = editor.lesson.getByRole('button', { name: 'Do it for me' })
+    if (await doIt.isVisible()) {
+      await doIt.click()
+      await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
+    }
+    await editor.lessonPress('Next')
+  }
+  const lists = editor.canvas.getByRole('list', { name: 'Inside' })
+  /**
+   * What a node's card shows of what runs inside it, where it cannot be read: letters under 10 px
+   * of the screen (the font's size as large as the diagram is drawn there), a name cut short, or a
+   * box the card cuts off. What only a screen reader reads (clipped out of sight) is not shown.
+   */
+  const unreadable = () =>
+    lists.evaluateAll((all) =>
+      all.flatMap((list) => {
+        const card = list.closest('.vue-flow__node')!
+        const name = card.querySelector('[data-card-name]')?.textContent ?? '?'
+        const zoom = Number(getComputedStyle(list.closest('.vue-flow')!).getPropertyValue('--zoom'))
+        const edge = card.getBoundingClientRect()
+        return [...list.querySelectorAll('li')].flatMap((item) => {
+          const box = item.getBoundingClientRect()
+          if (box.width * box.height === 0 || [item, list].some((part) => getComputedStyle(part).clipPath !== 'none')) return []
+          const size = Math.round(parseFloat(getComputedStyle(item).fontSize) * zoom * 10) / 10
+          if (size < 10 - 0.05) return [`${name}: "${item.textContent}" ${size} px`]
+          if (item.scrollWidth > item.clientWidth + 1) return [`${name}: "${item.textContent}" cut short`]
+          if (box.top < edge.top || box.bottom > edge.bottom || box.left < edge.left || box.right > edge.right) return [`${name}: "${item.textContent}" off its card`]
+          return []
+        })
+      }),
+    )
+  // The Live environment shown whole (about 0.7 on a laptop), then the region opened as the
+  // lesson has the learner open it (about 0.4).
+  await editor.goToView('Live')
+  await editor.fitToScreen()
+  await expect(lists.first()).toBeAttached()
+  await expect.poll(unreadable, 'Live').toEqual([])
+  await editor.drillDown('Cloud Region')
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(/: Cloud Region$/)
+  await editor.fitToScreen()
+  await expect(lists.first()).toBeAttached()
+  await expect.poll(unreadable, 'Cloud Region').toEqual([])
+  // What a card has no room for, the bar over it names when it is selected.
+  await editor.element('Kubernetes Cluster').click()
+  await expect(page.getByRole('toolbar', { name: 'Selected card' })).toContainText('Inside: Ride API Pod, Lock Gateway Pod')
+  expect(consoleErrors).toEqual([])
+})

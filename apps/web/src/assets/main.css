@@ -578,16 +578,18 @@
   }
 
   /* A box with parts says so on a badge (J123): its magnifier, 24 px of the screen down to zoom
-     0.3, then a third of the card (80 px of the diagram), so that it never hides the name. On its
-     bottom edge near the left corner (the top left holds the chip, the top edge the card's tools,
-     the corner a selected card's handle). Out here it is where the card opens. */
+     0.3, then a third of the card (80 px of the diagram). On its bottom edge near the left corner
+     (the top left holds the chip, the top edge the card's tools, the corner a selected card's
+     handle), its middle on the edge; lower where the name reaches down there, 2 px of the screen
+     under its last line (`--name-foot`, ObjectNode.vue), so that it never hides a letter of it
+     (#74). Out here it is where the card opens. */
   .card-open.has-parts {
-    top: auto;
-    bottom: 0;
+    top: max(calc(100% - min(calc(12px / var(--zoom, 1)), 40px)), calc(var(--name-foot, 0px) + 2px / var(--zoom, 1)));
+    bottom: auto;
     left: min(calc(14px / var(--zoom, 1)), 46px);
     width: min(calc(24px / var(--zoom, 1)), 80px);
     height: min(calc(24px / var(--zoom, 1)), 80px);
-    transform: translateY(50%);
+    transform: none;
     z-index: 11;
     border-radius: 9999px;
     background: color-mix(in oklch, var(--line-green) 14%, var(--card));

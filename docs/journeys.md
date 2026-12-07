@@ -620,10 +620,10 @@ Expected: zooming makes the element larger, panning moves it, and after "Fit to 
 element is inside the canvas. Zoomed out below 0.9 a card says its name alone, larger (its
 description would be under 10 px of the screen; one step out from 1, at 0.83, it waits): at
 least 12 px of the screen, down to the zoom where 34 px of the diagram (three lines in a card) is
-the most it takes, where its words fit the card at that size. Its name is all it says, so it
-takes the card's width: on a laptop (1440×900) "Recommendations" stays on one line; a word
-longer than the card has room for makes the name smaller, whole on its line: a line ends between
-words only, never in one, nor is cut off (#62); a name longer than three lines ends in "…" and says itself whole where it
+the most it takes. Its name is all it says, so it takes the card's width: on a laptop
+(1440×900) "Recommendations" stays on one line; a word longer than that goes on in the next
+line, never cut off; a name written as one word ends a line where one of its words begins
+("PerMinute" / "Tariff", #62); a name longer than three lines ends in "…" and says itself whole where it
 is pointed at (its title). The kind stays: its chip at 12 px of the screen or more, in the kind's
 colour (a person's is not a system's), and the card's top edge in that colour, an external
 system's in grey. The chip stands where a box without parts opens: the magnifier does not peek out
@@ -641,8 +641,11 @@ of the screen or more, never larger than a card's name (34 px of the diagram, so
 0.3; further out they wait again), where the engine put it or beside its own line, never on it,
 on no card, no other label and no frame's line, inside what a fit shows (or the air it leaves),
 with the ends of its line in sight, crossing no other line where it can; where the words and the
-technology have no room, the words alone ("Reads rides from" of "Reads rides from [SQL]"). One
-label without room keeps the view's labels waiting, as before (`canvas/farLabels.ts`); a sticky note
+technology have no room, the words alone ("Reads rides from" of "Reads rides from [SQL]").
+Selected at one end, or pointed at, such a label keeps that size: it is not grown again to the
+11 px of a shown label. One label without room keeps the view's labels waiting, as before
+(`canvas/farLabels.ts`); a flow's steps and a communication's messages stay at their own size;
+a sticky note
 keeps its words. The selected card keeps its far look too (its full text would be a few pixels
 high): the bar over it (J98) says its kind and description in a line, cut short with "…" and
 whole in its title. In step 6 no
@@ -4159,7 +4162,8 @@ view, and every card is on the canvas (the learner's replay). No console errors.
 In the sixth test (#62), shown whole: on the landscape no card lies under "Model views" or the
 zoom; the sketch, wider than the canvas is high, stands in the middle of the room the title above
 and the key and the controls below leave, not low with the room above it empty; and of the twenty
-class cards of the code a tool drew, no name breaks in the middle of a word.
+class cards of the code a tool drew, no name is broken so that a line keeps fewer than 3 letters
+of a word ("Mon" / "ey").
 
 In the seventh test (#60), each view, shown whole beside the lesson and the key (a zoom of
 about 0.35 to 0.7), shows every line's label, at 10 px of the screen or more (J9). Busier views of

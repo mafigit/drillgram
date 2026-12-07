@@ -704,9 +704,10 @@ Project started 2026-11-03.
   the canvas. The canvas grown smaller under a diagram that was all in sight (a lesson's sheet
   or column coming, for a size it keeps two frames) shows it whole again. It shows the frames around cards and the labels of the lines whole
   too, which can reach past the cards (J13, J79). Zoomed out below 0.9 a card says its name
-  alone (`.is-far` in `main.css`), up to 12 px of the screen and as large as its longest word fits
-  the card: a line ends between words only, also where a word of a name written as one begins
-  (`nameParts` in `ObjectNode.vue`, a `<wbr>` there), never in a word (#62). A list in the top right corner (a flow's steps,
+  alone (`.is-far` in `main.css`), at least 12 px of the screen and as large as its widest word
+  fits the card. A word here is also a piece of a name written as one ("PerMinute" / "Tariff",
+  `PIECE` in `ObjectNode.vue`, a `<wbr>` there, #62); a word wider than the card at 12 px is
+  broken 3 letters or more from either end (`nameBreaks`), never leaving 1 or 2 on a line. A list in the top right corner (a flow's steps,
   an interaction's messages) is measured before an opened diagram is checked for a card out of
   sight (`cameraView` in `DiagramEditor.vue`, unset on a reload onto such a diagram until then, so
   that a reload gives the camera opening it from another diagram gives, #44), and when it grows over a card that was in sight the

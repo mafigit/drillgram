@@ -1340,7 +1340,8 @@ Test: `apps/web/e2e/j40-neighbours-at-the-frame.spec.ts`
 5. Connect "Web App" to "Payments" with "Pays with".
 
 Expected: the diagram inside "Online Shop" also shows "Customer" and "Payments", as cards outside the
-frame: who points at the system above its cards, what it points at below. Their connections,
+frame: who points at the system above its cards, what it points at below. A row of them wraps
+at the frame's width, three a row at the least, into rows further out (#66). Their connections,
 made a level up, are the system's own: each runs between the card and the frame, with its
 label, dashed in ink with an open arrowhead: not done yet, nothing wrong (red is for errors). The
 key says "Relationship of the box, not yet of a part", its line drawn so there too. After step 3 the whole diagram is on screen, the cards above the frame too. After step 4
@@ -4149,9 +4150,11 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
    course; jump to "System context", on to "Its title and its key"; to "The landscape", on to
    "Who uses what"; to "Where it runs", on to "What goes on it?" ("Do it for me" where offered);
    "Fit to screen" on each.
-13. An eighth test, on a 1280×720 laptop with the lesson open beside the canvas: start the
-   course; jump to "Where it runs", on to "What goes on it?" ("Do it for me" where offered). Open
-   the view "Live", open "Cloud Region" and press "Fit to screen".
+13. An eighth test, on a 1280×720 laptop with the lesson open beside the canvas, and on a tablet
+   upright (its canvas some 480 px wide beside the lesson): start the course; jump to "Where it
+   runs", on to "What goes on it?" ("Do it for me" where offered). Open the view "Live", open
+   "Cloud Region" (on the tablet, fold the key, as it starts there, J8) and press "Fit to screen";
+   unfold the key, open "Kubernetes Cluster" and press "Fit to screen".
 
 Expected: "Learn" offers the course, "About 3 hours, over several sittings", with Start, no
 longer "Being written"; its content loads only when it starts. It opens at "Module 1 · How this
@@ -4205,11 +4208,16 @@ the course keep their labels waiting there: the container views of Ride Platform
 stand close above its frame, and the views shown whole below about 0.3, where a label that large
 would be larger than the cards' names. No console errors.
 
-In the eighth test (#60), the opened Cloud Region, shown whole beside the lesson and the key,
-says the name of every card at 12 px of the screen or more (a zoom of about 0.42): its seven
-nodes stand in two rows, its neighbours around its frame. Spread over the grid's every other
-column and row, it was shown whole at 0.22, where a card is some 49 px wide on the screen and
-no name of 12 px fits in it. No console errors.
+In the eighth test (#60, #66), the opened Cloud Region, shown whole beside the lesson and the
+key, says the name of every card at 12 px of the screen or more: on the laptop at about 0.39, on
+the tablet at about 0.4. Its seven nodes stand in three columns, its neighbours around its frame,
+those above it in two rows, wrapped at its width. Spread over the grid's every other column and
+row, it was shown whole at 0.22, where a card is some 49 px wide on the screen and no name of
+12 px fits in it; in two rows of four it was too wide for the tablet (0.29, 9.7 px). The opened
+Kubernetes Cluster says them at 12 px or more too, with the key unfolded: on the laptop at about
+0.5, on the tablet at about 0.4. Its ten neighbours stand three to a row, two rows above its
+frame, two under it; in one row under it the six were 1820 px wide, and it was shown whole at
+0.3 on the laptop (10.1 px), 0.2 on the tablet (6.8 px). No console errors.
 
 ## J121 Move a box into another, or out to the top
 

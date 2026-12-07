@@ -91,10 +91,14 @@ fits at a zoom of about 0.35 or more: zoomed far out a card's name is 12 px of t
 to there (34 px of the diagram fill a card's three lines, `FAR_NAME_MOST`), and no rule of the app
 can make it larger in a card that small. Place the cards of a view close, in the grid's next
 columns and rows, not on every other one: the opened Cloud Region, spread so, fitted at 0.22 with
-names of 7.6 px; in two rows it fits at 0.42 (#60, J120). A view is tall by its rows plus what the
-editor puts around its frame (a row above, a row below), and wide by its widest row, those around
-the frame included (320 px a card): the opened Kubernetes Cluster, with six neighbours in the row
-under its frame, fits at about 0.3 however its pods stand.
+names of 7.6 px (#60, J120). A view is tall by its rows plus what the editor puts around its frame
+(rows above, rows below, wrapped at the frame's width, three cards a row at the least), and wide
+by its widest row (320 px a card). A tablet upright beside the lesson has a canvas some 480 px
+wide: 12 px names there need a view no wider than about 1200 px of the diagram, three columns of
+the grid with the frame. So the opened Cloud Region stands in three columns (in two rows of four,
+1320 px wide, the tablet showed it at 0.29); with the key unfolded on the tablet it is too tall
+for the room above the key (0.3, 10.3 px), folded it fits at 0.4 (#66). A label far beside its
+line no longer holds a fit back where labels wait at the zoom the fit gives (CanvasControls.vue).
 
 Modules 0 to 4 carry Bike Share's first sketch (`sketchSeed`) through to the model the later
 modules start from, without drawing it again: its boxes keep their ids. Module 1 mends it in the

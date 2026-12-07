@@ -4339,6 +4339,8 @@ Test: `apps/web/e2e/j123-far-boxes-open.spec.ts`
    screen" (on a phone the example comes in whole) and select "Web Shop"; open "1 line label" or
    "N line labels" in the bar over it, if it has the row.
 8. Open "Web Shop" from the bar, fit, and select "Shop API".
+9. On a laptop (1280×720, 1024×768), a tablet and a phone, load the example and "Fit to screen"
+   (on a phone it comes in whole); press the badge of "Web Shop".
 
 Expected: zoomed out below 0.9 a box that has parts carries a badge on its bottom edge, near
 its left corner: the magnifier in the green of "Has parts", with its dot, 24 px of the screen
@@ -4360,6 +4362,9 @@ no room there waits, and the bar over the card says it under a folded row ("6 li
 card at the line's other end first ("To Order Management: Places orders in [HTTPS/JSON]"). No
 label shown is cut by the canvas's edge. On a phone with the whole example in sight all six of
 Web Shop's wait (#69).
+No badge lies on a letter of its card's name, on any screen: where the name reaches down to the
+bottom edge (two lines on a short card, "Order Management"), the badge stands lower, 2 px of the
+screen under its last line, still 24 px (#74).
 
 ## J124 A new card lands in sight, beside the last one
 

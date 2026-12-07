@@ -288,15 +288,20 @@ export function importInteraction(ws: Workspace, viewId: string, diagram: Diagra
   let message = highest('m')
   let fragment = highest('f')
   const lifeline = (id: string) => ids.get(id) ?? id
+  // The fragments' fresh ids, for a message on a gate of a ref (#45), which may stand before it.
+  const refIds = new Map<string, string>()
+  let counted = fragment
+  for (const one of combinedFragments(diagram.interaction)) refIds.set(one.id, `f${++counted}`)
   const fresh = (items: readonly InteractionFragment[]): InteractionFragment[] =>
     items.map((item) => {
       if (isMessage(item)) {
-        const { connection: _no, ...rest } = item
-        return { ...rest, id: `m${++message}`, from: lifeline(item.from), to: lifeline(item.to) }
+        const { connection: _no, gate, ...rest } = item
+        const ref = gate?.ref === undefined ? undefined : refIds.get(gate.ref)
+        return { ...rest, id: `m${++message}`, from: lifeline(item.from), to: lifeline(item.to), ...(gate && { gate: ref === undefined ? gate : { ...gate, ref } }) }
       }
       return {
         ...item,
-        id: `f${++fragment}`,
+        id: refIds.get(item.id) ?? `f${++fragment}`,
         operands: item.operands.map((operand) => ({ ...operand, fragments: fresh(operand.fragments) })),
         ...(item.covers && { covers: item.covers.map(lifeline) }),
       }

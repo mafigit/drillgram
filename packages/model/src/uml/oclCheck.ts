@@ -53,6 +53,12 @@ export interface ConstraintCall {
   text: string
   /** The interaction uses (`ref`) the call was reached through, the outermost first (#44): where each stands, which fragment, what it says. */
   via?: { interaction: string; fragment: string; text: string }[]
+  /**
+   * A call that came into the interaction through a formal gate of it, reached through a ref that
+   * binds the gate (#45): the gate's name, and the message outside, in the interaction of the last
+   * ref, whose words it takes (`text`, its arguments).
+   */
+  gate?: { name: string; message: string }
 }
 
 /** What one element says of one clause. */

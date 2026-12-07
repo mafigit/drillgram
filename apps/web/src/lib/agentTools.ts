@@ -427,7 +427,9 @@ export const agentTools = {
     + 'Mermaid export writes it is its interaction again (messages with their kinds, operations and fragments): into an open communication diagram, '
     + 'else a communication diagram of its own the same way. A ref the file names no interaction of (D2 and Mermaid say its text only) '
     + 'names the interaction of the workspace whose name its text gives (its arguments left aside), when exactly one other than its own has it; '
-    + 'else none, and read_diagram says why (no_interaction). Answers with report (xmi): what was read and what was skipped.',
+    + 'else none, and read_diagram says why (no_interaction). A message of XMI on a gate (UML\'s, of a ref or of its interaction) keeps it: '
+    + 'read_diagram gives the message its gate (end, name, ref_id: the ref, none for the interaction\'s own) and the ref its gates (name, '
+    + 'direction in or out, message_id); its end there is the lifeline it reaches through the gate. Answers with report (xmi): what was read and what was skipped.',
     z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi']), text: z.string().min(1).max(2_000_000) }), 'add'),
   gather_workspaces: tool('Gather a landscape (C4 system landscape) from other workspaces the user can open, by name or ID: the people and '
     + 'software systems on each Overview and the relationships between them come onto this Overview as boxes linked to their source, as one '
@@ -544,7 +546,8 @@ export const agentTools = {
     + 'context (box_id or relationship_id, name, level: instances, model, stereotype or element) and what each element it is '
     + 'about (box_id or relationship_id) says of each invariant and derivation, and of each pre- and postcondition and body at '
     + 'each call (clause_kind, operation, call: interaction_id, message_id, text; via: the ref fragments it was reached through, '
-    + 'outermost first, each interaction_id, fragment_id, text), the calls of a sequence diagram in order, each on the state the '
+    + 'outermost first, each interaction_id, fragment_id, text; gate: a call that came in through a gate of its interaction, name, and '
+    + 'message_id the message into the ref whose arguments it takes), the calls of a sequence diagram in order, each on the state the '
     + 'earlier left, a ref walked into (determines: what a postcondition set of the receiver, attr = expr or end = object over the '
     + 'state before, the parameters and result), each invariant again after a call that changed what it reads (call), '
     + 'and of each initial value at a create message (clause_kind init, initial: the attribute, said and '

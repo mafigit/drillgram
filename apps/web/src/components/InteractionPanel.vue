@@ -45,6 +45,8 @@ export interface ShownFragment {
   interaction?: string
   /** A `ref` that names no interaction: why (#45), "Names no interaction: no interaction is called "Bonus"". */
   unnamed?: string
+  /** A ref's gates (#45): each with the message through it, "pay (in from Shop)". */
+  gates?: string
 }
 
 const props = defineProps<{
@@ -343,6 +345,8 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
                 <span class="text-muted-foreground"> {{ fragment.guards.map((g) => (g ? `[${g}]` : '[ ]')).join(' ') }}</span>
                 <!-- A ref that names no interaction (#45) says why: it opens nothing, and OCL does not walk into it. -->
                 <span v-if="fragment.unnamed" class="text-muted-foreground block text-xs">{{ fragment.unnamed }}</span>
+                <!-- A ref's gates (#45): the messages into and out of it, bound to those inside by name. -->
+                <span v-if="fragment.gates" class="text-muted-foreground block text-xs">{{ fragment.gates }}</span>
               </p>
               <!-- A ref that names an interaction (J116) opens onto its sequence diagram, locked too. -->
               <Button

@@ -60,7 +60,31 @@ export interface Message {
   connection?: string
   /** When it is sent, on a timing diagram's time axis (J115); absent, it stands at its row there. */
   at?: number
+  /**
+   * The gate one of its ends is on (UML 2.5.1, 17.4.3.3, #45), where it crosses the border of a ref
+   * or of the interaction it is in. Its lifeline at that end (`from` or `to`) is the one it reaches
+   * through the gate, on the other side, so that it is drawn and read as any message.
+   */
+  gate?: MessageGate
 }
+
+/**
+ * A message's end on a gate (#45). An actual gate is one of a ref of the interaction the message
+ * is in (`ref`): the message goes into the ref (`to`) or comes out of it (`from`). A formal gate
+ * is one of the interaction the message is in (no `ref`): the message comes in from where the
+ * interaction is used (`from`) or goes out to it (`to`). A ref's actual gate and its interaction's
+ * formal gate are the same gate when their names are the same: that binds the message outside
+ * the ref to the message inside.
+ */
+export interface MessageGate {
+  end: 'from' | 'to'
+  name: string
+  /** The ref whose actual gate it is, by the fragment's id; absent: a formal gate. */
+  ref?: string
+}
+
+/** The ends of a message a gate can be on: its sender's, its receiver's. */
+export const GATE_ENDS = ['from', 'to'] as const
 
 /** One operand of a combined fragment: its guard ("[paid]"), and what happens in it, in order. */
 export interface InteractionOperand {
@@ -281,8 +305,10 @@ export function editMessage(interaction: Interaction, id: string, changes: Messa
     at: changes.at ?? old.at,
   })
   if (!changed || !hasLifeline(interaction, changed.from) || !hasLifeline(interaction, changed.to)) return interaction
-  if (JSON.stringify(changed) === JSON.stringify(old)) return interaction
-  return { ...interaction, fragments: mapTree(interaction.fragments, (f) => (f.id === id ? changed : f)) }
+  // Its gate (#45) stays: the lifeline at that end is the one it reaches through it.
+  const kept: Message = old.gate ? { ...changed, gate: old.gate } : changed
+  if (JSON.stringify(kept) === JSON.stringify(old)) return interaction
+  return { ...interaction, fragments: mapTree(interaction.fragments, (f) => (f.id === id ? kept : f)) }
 }
 
 /**
@@ -411,10 +437,18 @@ export function editFragment(interaction: Interaction, id: string, changes: Frag
   return { ...interaction, fragments: mapTree(interaction.fragments, (f) => (f.id === id ? changed : f)) }
 }
 
-/** Delete a combined fragment: what happens in its operands stays, in its place. */
+/** Delete a combined fragment: what happens in its operands stays, in its place; a message on a gate of a ref deleted is on none. */
 export function removeFragment(interaction: Interaction, id: string): Interaction {
   if (!combinedFragments(interaction).some((fragment) => fragment.id === id)) return interaction
-  return { ...interaction, fragments: mapTree(interaction.fragments, (f) => (f.id === id && !isMessage(f) ? f.operands.flatMap((operand): InteractionFragment[] => operand.fragments) : f)) }
+  return {
+    ...interaction,
+    fragments: mapTree(interaction.fragments, (f) => {
+      if (!isMessage(f)) return f.id === id ? f.operands.flatMap((operand): InteractionFragment[] => operand.fragments) : f
+      if (f.gate?.ref !== id) return f
+      const { gate: _gone, ...rest } = f
+      return rest
+    }),
+  }
 }
 
 /**
@@ -471,6 +505,8 @@ export function interactionProblem(value: unknown, lifelines: ReadonlySet<string
     objects.add(lifeline.object)
   }
   const ids = new Set<string>()
+  const refs = new Set<string>()
+  const gated: { id: string; ref: string }[] = []
   const check = (fragments: unknown): string | undefined => {
     if (!Array.isArray(fragments)) return 'has invalid fragments'
     for (const f of fragments as unknown[]) {
@@ -484,8 +520,15 @@ export function interactionProblem(value: unknown, lifelines: ReadonlySet<string
         if (f.operation !== undefined && !isText(f.operation)) return `has a message with an invalid operation: ${f.id}`
         if (f.connection !== undefined && !isText(f.connection)) return `has a message with an invalid connection: ${f.id}`
         if (f.at !== undefined && !isTime(f.at)) return `has a message at an invalid time: ${f.id}`
+        if (f.gate !== undefined) {
+          const gate = f.gate
+          if (!isObject(gate) || !(GATE_ENDS as readonly unknown[]).includes(gate.end) || !isText(gate.name)) return `has a message on an invalid gate: ${f.id}`
+          if (gate.ref !== undefined && typeof gate.ref !== 'string') return `has a message on an invalid gate: ${f.id}`
+          if (typeof gate.ref === 'string') gated.push({ id: f.id, ref: gate.ref })
+        }
         continue
       }
+      if (f.operator === 'ref') refs.add(f.id)
       if (!(INTERACTION_OPERATORS as readonly unknown[]).includes(f.operator)) return `has a fragment with an unknown operator: ${String(f.operator)}`
       if (!Array.isArray(f.operands)) return `has a fragment without operands: ${f.id}`
       if (f.operator === 'ref' ? f.operands.length > 0 || !isText(f.text) : f.operands.length === 0) return `has an invalid ${String(f.operator)} fragment: ${f.id}`
@@ -504,7 +547,11 @@ export function interactionProblem(value: unknown, lifelines: ReadonlySet<string
     }
     return undefined
   }
-  return check(value.fragments) ?? timingProblem(value, objects)
+  const problem = check(value.fragments)
+  if (problem) return problem
+  const loose = gated.find((one) => !refs.has(one.ref))
+  if (loose) return `has a message on a gate of what is no ref of it: ${loose.id}`
+  return timingProblem(value, objects)
 }
 
 /** The interaction with its lifelines named otherwise (`idOf`): for a diagram, whose elements have their own ids. */

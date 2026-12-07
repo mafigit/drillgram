@@ -66,7 +66,7 @@ import {
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
 import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
-import type { Decision, Diagram, DiagramLayout, GatheredSource, ElementKind, ObjectDetails, Point, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, Interaction, DiagramLayout, GatheredSource, ElementKind, ObjectDetails, Point, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
 const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
@@ -325,6 +325,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         id: m.id, number, nested_number: nested.get(m.id), kind: m.kind, from: m.from, to: m.to, text: m.text,
         ...(m.operation && { operation: m.operation }), ...(m.connection && { relationship_id: m.connection }), ...(m.at !== undefined && { at: m.at }),
         ...(fragment !== undefined && { fragment_id: fragment, operand: operand! + 1 }),
+        // On a gate (#45): which end, its name, the ref whose actual gate it is (none: a formal gate).
+        ...(m.gate && { gate: { end: m.gate.end, name: m.gate.name, ...(m.gate.ref !== undefined && { ref_id: m.gate.ref }) } }),
       })),
       fragments: combinedFragments(interaction).map((f) => ({
         id: f.id, operator: f.operator,
@@ -332,6 +334,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         ...(f.text && { text: f.text }), ...(f.interaction && { interaction_id: f.interaction }), ...(f.covers && { covers: f.covers }),
         // A ref that names no interaction says why (#45).
         ...(f.operator === 'ref' && !f.interaction && { no_interaction: whyRefNamesNone(editor.workspace(), f.text, of.interaction) }),
+        // A ref's gates (#45): the messages into it (in) and out of it (out) on its actual gates.
+        ...(f.operator === 'ref' && gatesOfRef(interaction, f.id)),
         ...(fragmentAround(interaction, f.id) && { fragment_id: fragmentAround(interaction, f.id)!.id }),
       })),
       // A timing diagram (J115): how each band is drawn, the state changes in the order of time, the constraints.
@@ -339,6 +343,11 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       ...(interaction.stateChanges && { state_changes: interaction.stateChanges.map(stateChangeSaid) }),
       ...(interaction.timeConstraints && { time_constraints: interaction.timeConstraints.map(constraintSaid) }),
     }
+  }
+  /** A ref's actual gates (#45), each with its message and whether it goes in or out; nothing for a ref without. */
+  function gatesOfRef(interaction: Interaction, ref: string) {
+    const gates = interactionMessages(interaction).flatMap((m) => (m.gate?.ref === ref ? [{ name: m.gate.name, direction: m.gate.end === 'to' ? 'in' : 'out', message_id: m.id }] : []))
+    return gates.length > 0 ? { gates } : {}
   }
   /** A state change and a constraint of a timing diagram (J115) as an agent reads them. */
   const stateChangeSaid = (c: StateChange) => ({ id: c.id, lifeline_id: c.lifeline, at: c.at, state: c.state })
@@ -1231,6 +1240,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
                   message_id: result.call.message,
                   text: result.call.text,
                   ...(result.call.via && { via: result.call.via.map((use) => ({ interaction_id: use.interaction, fragment_id: use.fragment, text: use.text })) }),
+                  ...(result.call.gate && { gate: { name: result.call.gate.name, message_id: result.call.gate.message } }),
                 },
               }),
               outcome: result.outcome,

@@ -159,6 +159,7 @@ import {
   timelineStyle,
   messageNumbers,
   placedMessages,
+  interactionMessages,
   SELF_MESSAGE,
   profilesOf,
   callableOperations,
@@ -636,7 +637,7 @@ const shownMessages = computed<ShownMessage[]>(() => {
       to: message.to,
       text: message.text,
       ...(message.operation && { operation: message.operation }),
-      ends: `${objectName(message.from)} to ${objectName(message.to)}`,
+      ends: `${objectName(message.from)} to ${objectName(message.to)}${message.gate ? `, through the gate ${message.gate.name}` : ''}`,
       ...(around && { within: `${fragmentName(around)}${guard ? ` [${guard}]` : ''}` }),
       ...(nested && { label: nested.get(message.id) }),
       ...(message.at !== undefined && { at: message.at }),
@@ -652,8 +653,15 @@ const shownFragments = computed<ShownFragment[]>(() =>
     ...(f.interaction !== undefined && { interaction: f.interaction }),
     // A ref that names no interaction says why (#45).
     ...(f.operator === 'ref' && f.interaction === undefined && { unnamed: `Names no interaction: ${whyRefNamesNone(workspace.value, f.text, view.value.interaction)}` }),
+    ...(f.operator === 'ref' && refGates(f.id) && { gates: refGates(f.id) }),
   })),
 )
+/** A ref's gates (#45) as the list of fragments says them: "Gates: pay (in from Shop), paid (out to Shop)". */
+function refGates(ref: string): string | undefined {
+  const through = interactionMessages(viewInteraction.value ?? { lifelines: [], fragments: [] }).filter((message) => message.gate?.ref === ref)
+  if (through.length === 0) return undefined
+  return `Gates: ${through.map((m) => (m.gate!.end === 'to' ? `${m.gate!.name} (in from ${objectName(m.from)})` : `${m.gate!.name} (out to ${objectName(m.to)})`)).join(', ')}`
+}
 /** What a message to each lifeline can call: the operations of its box's class, an object's of its classifier, with those inherited. */
 const lifelineOperations = computed(() =>
   Object.fromEntries(shownLifelines.value.map((l) => [l.id, callableOperations(workspace.value.model, l.id)])),

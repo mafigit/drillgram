@@ -160,3 +160,63 @@ test.describe('J123 line labels', () => {
     })
   }
 })
+
+// Far out, the bar over a selected card stands beside it, at most 24 px off, where it may lie over
+// lines and their labels but on no other card's name; where nothing is that near, its first line
+// names the card (#73). With a pointer it keeps its words however low the screen (#75).
+async function barBeside(editor: Editor, card: string) {
+  await expect
+    .poll(async () => {
+      const bar = await editor.selectedCardBar(card)
+      if (!bar) return ['not placed']
+      return [...(bar.gap > 24 && bar.first !== card ? [`${bar.gap} px off, its first line "${bar.first}"`] : []), ...bar.onNames.map((name) => `on the name "${name}"`)]
+    })
+    .toEqual([])
+}
+
+test.describe('J123 the bar over a selected card', () => {
+  test.use({ keyOpened: false })
+  for (const screen of [...screens, { width: 1280, height: 650 }, undefined]) {
+    const at = screen ? `at ${screen.width}x${screen.height}` : 'on a touch screen'
+    test(`J123 Far out ${at}, the bar over a selected card stands beside it or names it`, async ({ editor, page, hasTouch, consoleErrors }) => {
+      test.skip(screen ? hasTouch : !hasTouch, screen ? 'The screen sizes are a desktop\'s' : 'A touch screen\'s own size')
+      if (screen) await page.setViewportSize(screen)
+      await editor.open()
+      const example = page.getByRole('button', { name: 'Open the bookshop example' })
+      await (hasTouch ? example.tap() : example.click())
+      await expect(editor.element('Web Shop')).toBeVisible()
+      if (test.info().project.name !== 'phone') await editor.fitToScreen()
+      await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+      await (hasTouch ? editor.element('Web Shop').tap() : editor.element('Web Shop').click())
+      await barBeside(editor, 'Web Shop')
+
+      const bar = page.getByRole('toolbar', { name: 'Selected card' })
+      await (hasTouch ? bar.getByRole('button', { name: 'Open' }).tap() : bar.getByRole('button', { name: 'Open' }).click())
+      await expect(editor.title).toHaveText('Web Shop')
+      await expect(editor.element('Shop API')).toBeVisible()
+      if (test.info().project.name !== 'phone') await editor.fitToScreen()
+      // On a phone the whole of the Web Shop leaves the bar no free place anywhere: it lies over
+      // names there, as it did before (#73 leaves that open).
+      if (test.info().project.name === 'phone') return
+      await (hasTouch ? editor.element('Shop API').tap() : editor.element('Shop API').click())
+      await barBeside(editor, 'Shop API')
+      expect(consoleErrors).toEqual([])
+    })
+  }
+
+  test('J123 Far out on a low laptop, the bar keeps the words of its buttons', async ({ editor, page, hasTouch, consoleErrors }) => {
+    test.skip(hasTouch, 'A screen with a pointer')
+    await page.setViewportSize({ width: 1280, height: 650 })
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+    await expect(editor.element('Web Shop')).toBeVisible()
+    await editor.fitToScreen()
+    await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+    await editor.element('Web Shop').click()
+    const open = page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name: 'Open' })
+    await expect(open).toBeVisible()
+    // The word itself on the screen, not only the button's name.
+    await expect.poll(async () => (await open.getByText('Open', { exact: true }).boundingBox())?.width ?? 0).toBeGreaterThan(16)
+    expect(consoleErrors).toEqual([])
+  })
+})

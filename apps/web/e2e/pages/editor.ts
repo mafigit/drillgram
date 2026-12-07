@@ -2428,6 +2428,34 @@ export class DiagramEditor {
         .map(({ label }) => label)
     }, { card, bar })
   }
+
+  /**
+   * How the bar over the selected card stands to it (#73): the gap between the two in px of the
+   * screen, the bar's first line, and the names of other cards it lies on (each letter of a name,
+   * line by line, by more than 4 px²). Undefined while the bar is not placed.
+   */
+  async selectedCardBar(card: string): Promise<{ gap: number; first: string; onNames: string[] } | undefined> {
+    const toolbar = this.page.getByRole('toolbar', { name: 'Selected card' })
+    if (!(await toolbar.isVisible())) return undefined
+    const first = (await toolbar.innerText()).split('\n')[0]!.trim()
+    const own = await this.element(card).elementHandle()
+    return toolbar.evaluate((bar, { own, first }) => {
+      if (getComputedStyle(bar).visibility !== 'visible' || !own) return undefined
+      const [a, b] = [bar.getBoundingClientRect(), own.getBoundingClientRect()]
+      const dx = Math.max(0, a.left - b.right, b.left - a.right)
+      const dy = Math.max(0, a.top - b.bottom, b.top - a.bottom)
+      const area = (r: DOMRect) => Math.max(0, Math.min(a.right, r.right) - Math.max(a.left, r.left)) * Math.max(0, Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top))
+      const onNames = [...document.querySelectorAll('[data-card-name]')]
+        .filter((name) => !own.contains(name))
+        .filter((name) => {
+          const range = document.createRange()
+          range.selectNodeContents(name)
+          return [...range.getClientRects()].some((rect) => area(rect) > 4)
+        })
+        .map((name) => name.textContent?.trim() ?? '')
+      return { gap: Math.round(Math.hypot(dx, dy)), first, onNames }
+    }, { own, first })
+  }
 }
 
 type Point = { x: number; y: number }

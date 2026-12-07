@@ -372,13 +372,17 @@ watch(
 
 // The app opens, or comes back after a reload, on a diagram not all of whose cards are in sight:
 // all of it is shown, not the top left corner of it at full size. A first card added to an empty
-// diagram is in sight: it stays where it was put.
+// diagram is in sight: it stays where it was put. A reload onto a diagram with a panel in its
+// corner is named only once that panel is measured, and shown whole then (the watch below): its
+// cards can come first, and shown whole now too, as if the panel were not there, it moved twice
+// (#45).
 let opened = false
 watch(
   () => getNodes.value.length > 0 && dimensions.value.width > 0,
   async (ready) => {
     if (!ready || opened) return
     opened = true
+    if (props.diagram === undefined) return
     await then(async () => {
       await nextTick()
       if (props.readOnly || !allInSight()) await fit()

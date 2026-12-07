@@ -86,6 +86,16 @@ module so (no place for a new card, no move) and holds it to what the editor kee
 new checkpoint as pictures too before handing it over: the viewer (J80) shows any workspace written
 with `writeDiagramFile`, a view by its address.
 
+Shown whole on a 1280×720 laptop beside the lesson and the key, a view's names read only where it
+fits at a zoom of about 0.35 or more: zoomed far out a card's name is 12 px of the screen only down
+to there (34 px of the diagram fill a card's three lines, `FAR_NAME_MOST`), and no rule of the app
+can make it larger in a card that small. Place the cards of a view close, in the grid's next
+columns and rows, not on every other one: the opened Cloud Region, spread so, fitted at 0.22 with
+names of 7.6 px; in two rows it fits at 0.42 (#60, J120). A view is tall by its rows plus what the
+editor puts around its frame (a row above, a row below), and wide by its widest row, those around
+the frame included (320 px a card): the opened Kubernetes Cluster, with six neighbours in the row
+under its frame, fits at about 0.3 however its pods stand.
+
 Modules 0 to 4 carry Bike Share's first sketch (`sketchSeed`) through to the model the later
 modules start from, without drawing it again: its boxes keep their ids. Module 1 mends it in the
 order the city's question in its opening leads through it: a label on every line, each box's kind

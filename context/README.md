@@ -1024,7 +1024,9 @@ Project started 2026-11-03.
   the learner's own system in a workspace of its own ("My system"). Modules 0 to 4 turn a
   plain sketch into C4 without drawing it again (Change kind, Move into). Every module ends at
   a stored checkpoint (`checkpoints.json`, written by the integrity test), so a jump and "Do it
-  for me" agree. The About card says the course adapts c4model.com (Simon Brown, CC BY 4.0),
+  for me" agree. The opened Cloud Region's nodes stand in two rows: shown whole on a 1280×720
+  laptop beside the lesson it fits at about 0.42, where its cards' names are 12 px (#60).
+  The About card says the course adapts c4model.com (Simon Brown, CC BY 4.0),
   with the changes made, and names every other source a lesson credits; the text, the faults
   and the examples are ours, checked with `bin/overlap-check` against reference texts kept off
   the repository.

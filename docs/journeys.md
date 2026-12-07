@@ -4149,6 +4149,9 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
    course; jump to "System context", on to "Its title and its key"; to "The landscape", on to
    "Who uses what"; to "Where it runs", on to "What goes on it?" ("Do it for me" where offered);
    "Fit to screen" on each.
+13. An eighth test, on a 1280×720 laptop with the lesson open beside the canvas: start the
+   course; jump to "Where it runs", on to "What goes on it?" ("Do it for me" where offered). Open
+   the view "Live", open "Cloud Region" and press "Fit to screen".
 
 Expected: "Learn" offers the course, "About 3 hours, over several sittings", with Start, no
 longer "Being written"; its content loads only when it starts. It opens at "Module 1 · How this
@@ -4201,6 +4204,12 @@ about 0.35 to 0.7), shows every line's label, at 10 px of the screen or more (J9
 the course keep their labels waiting there: the container views of Ride Platform, whose people
 stand close above its frame, and the views shown whole below about 0.3, where a label that large
 would be larger than the cards' names. No console errors.
+
+In the eighth test (#60), the opened Cloud Region, shown whole beside the lesson and the key,
+says the name of every card at 12 px of the screen or more (a zoom of about 0.42): its seven
+nodes stand in two rows, its neighbours around its frame. Spread over the grid's every other
+column and row, it was shown whole at 0.22, where a card is some 49 px wide on the screen and
+no name of 12 px fits in it. No console errors.
 
 ## J121 Move a box into another, or out to the top
 

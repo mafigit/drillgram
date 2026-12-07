@@ -4140,10 +4140,12 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     const shown = (elements: Element[]) => elements.map((target) => box(target.getBoundingClientRect())).filter((other) => other.width > 0 && other.height > 0)
     const isLabel = (target: Element) => target.matches('.vue-flow__edge-textwrapper')
     const [cards, labels] = [shown(targets.filter((target) => !isLabel(target))), shown(targets.filter(isLabel))]
-    // The bar without its line that names the card, and its width with the words of its buttons
-    // and with their signs alone: a word takes its own width and the gap before it.
-    const name = bar.querySelector<HTMLElement>('[data-bar-name]')
-    const plain = { width: size.width, height: size.height - (name ? name.offsetHeight + (parseFloat(getComputedStyle(bar).rowGap) || 0) : 0) }
+    // The bar as it stands beside the card, without the card's name (its line, where the card has
+    // nothing more to say), and its width with the words of its buttons and with their signs alone:
+    // a word takes its own width and the gap before it.
+    const line = bar.querySelector<HTMLElement>('[data-bar-line]')
+    const onlyName = selectionBarNames.value && !soleCard.value?.about && line
+    const plain = { width: size.width, height: size.height - (onlyName ? onlyName.offsetHeight + (parseFloat(getComputedStyle(bar).rowGap) || 0) : 0) }
     const words = [...bar.querySelectorAll<HTMLElement>('[data-bar-word]')].reduce(
       (sum, word) => sum + (selectionBarWords.value ? word.offsetWidth : word.scrollWidth) + (parseFloat(getComputedStyle(word.parentElement!).columnGap) || 0),
       0,
@@ -4157,14 +4159,16 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     let place = near
     if (!place) {
       // No place beside it: further off, clear of every label too, as near as there is room. Where
-      // that bar with words finds no free place at all (a low screen), the narrower one may.
-      const far = (width: number) => {
+      // that bar with words finds no free place at all (a low screen), the narrower one may. Where
+      // neither has one (the whole of a box on a phone), it may stand over a panel (the toolbar,
+      // the key, the zoom buttons) rather than over a card: never over another card's name (#73).
+      const far = (width: number, over: readonly ReturnType<typeof box>[]) => {
         const covers = (middle: { x: number; y: number }, others: readonly ReturnType<typeof box>[]) => {
           const b = { x: middle.x - width / 2, y: middle.y - size.height / 2, width, height: size.height }
           return others.some((c) => b.x < c.x + c.width && c.x < b.x + b.width && b.y < c.y + c.height && c.y < b.y + b.height)
         }
         const from = (ends: ReturnType<typeof box>[]) =>
-          placeForm({ at: { x: at.left + at.width / 2 - room.left, y: at.top + at.height / 2 - room.top }, across: true, above: true, size: { width, height: size.height }, ends, cards: [...cards, ...labels], room, panels })
+          placeForm({ at: { x: at.left + at.width / 2 - room.left, y: at.top + at.height / 2 - room.top }, across: true, above: true, size: { width, height: size.height }, ends, cards: [...cards, ...labels], room, panels: over })
         // Clear of the card's own tools where there is room; where there is none (a low screen) it
         // may lie over them rather than over the next card: it holds what they do (J98).
         let middle = from([box(at), ...(tools ? [box(tools)] : [])])
@@ -4172,11 +4176,20 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
           const without = from([box(at)])
           if (!covers(without, cards)) middle = without
         }
-        return { middle, width, height: size.height, free: !covers(middle, [...cards, ...panels]) }
+        return { middle, width, height: size.height, free: !covers(middle, [...cards, ...over]) }
       }
-      const wide = far(finePointer.value ? withWords : plain.width)
-      const narrow = finePointer.value && !wide.free && words > 0 ? far(withSigns) : undefined
-      place = narrow?.free ? narrow : wide
+      const widths = finePointer.value && words > 0 ? [withWords, withSigns] : [finePointer.value ? withWords : plain.width]
+      const tries = [...widths.map((width) => () => far(width, panels)), ...widths.map((width) => () => far(width, []))]
+      let found: ReturnType<typeof far> | undefined
+      for (const attempt of tries) {
+        const tried = attempt()
+        found ??= tried
+        if (tried.free) {
+          found = tried
+          break
+        }
+      }
+      place = found!
     }
     selectionBarNames.value = !near
     selectionBarWords.value = !finePointer.value || place.width === withWords
@@ -6226,18 +6239,26 @@ function onPickPress(event: PointerEvent | MouseEvent) {
            names however low the screen, and their signs alone only where the bar with words has no
            place beside the card (#75); on a touch screen below 1024 px wide or 700 px high, their
            signs alone: a dense diagram on a low screen left it no room clear of the cards around.
-           Where it stands further off than beside the card, its first line names the card (#73). -->
+           Where it stands further off than beside the card, its first line names the card (#73).
+           Over the toolbar beside it, where it may stand when it has no other place: z-25. -->
       <div
         v-if="soleCard && !labelling"
         ref="selectionBar"
         role="toolbar"
         aria-label="Selected card"
-        class="bg-popover/90 absolute z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur"
+        class="bg-popover/90 absolute z-[25] flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur"
         :class="{ 'pointer-events-none': !selectionBarReady }"
         :style="selectionBarStyle"
       >
-        <p v-if="selectionBarNames" data-bar-name class="order-first w-0 min-w-full truncate px-2 pt-0.5 text-xs font-medium" :title="soleCard.data.name">{{ soleCard.data.name }}</p>
-        <p v-if="soleCard.about" class="text-muted-foreground order-last w-0 min-w-full truncate px-2 pb-0.5 text-xs" :title="soleCard.about">{{ soleCard.about }}</p>
+        <!-- What the card is, under the buttons; where the bar stands further off, first, after the
+             card's name: one line for both, which on a phone left it room above the diagram (#73). -->
+        <p
+          v-if="soleCard.about || selectionBarNames"
+          data-bar-line
+          class="text-muted-foreground w-0 min-w-full truncate px-2 text-xs"
+          :class="selectionBarNames ? 'order-first pt-0.5' : 'order-last pb-0.5'"
+          :title="selectionBarNames ? [soleCard.data.name, soleCard.about].filter(Boolean).join(' · ') : soleCard.about"
+        ><template v-if="selectionBarNames"><span class="text-foreground font-medium">{{ soleCard.data.name }}</span><template v-if="soleCard.about"> · </template></template>{{ soleCard.about }}</p>
         <!-- The labels of its lines that wait, with no room on the canvas far out (#69): folded under
              a row that says how many, each on a line of its own when opened. Open at once they
              made the bar as high as a phone's whole diagram, over the card it is about. -->

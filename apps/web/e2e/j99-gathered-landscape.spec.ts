@@ -40,8 +40,13 @@ test('J99 A landscape gathered from the workspaces of its teams, and updated fro
   await expect(editor.element('Customer')).toContainText('from Payments team')
   await expect(editor.element('Fleet Registry')).toContainText('from Payments team and Core team')
   await expect(editor.element('Fleet Registry')).toContainText('Keeps the bikes')
-  await expect(editor.relationship('Uses')).toBeVisible()
-  await expect(editor.relationship('Investigates problems in')).toBeVisible()
+  // The gathered lines are drawn. Far out a line's label waits, on a touch screen too, and a
+  // horizontal line without it has no height to be seen by (#72): each line is pressed where it is
+  // on top, and then says what it is.
+  for (const label of ['Uses', 'Investigates problems in']) {
+    await editor.chooseLine(label)
+    await expect(editor.relationship(label).getByText(label)).toBeVisible()
+  }
   await expect(editor.key).toContainText('From another workspace')
 
   // Its name and description are the team's: the form says where to change them.

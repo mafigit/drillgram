@@ -1088,11 +1088,6 @@ export class DiagramEditor {
     await this.element(name).getByRole('button', { name: 'Edit' }).click()
   }
 
-  /**
-   * Double-click a connector's label. The text itself lets the pointer through to the box behind
-   * it, which belongs to the connector: so the click is aimed at the text without waiting for the
-   * text to take it.
-   */
   /** Open the form of a relationship: double-click its label. */
   async openRelationshipForm(label: string): Promise<void> {
     await this.dblclickLabel(label)
@@ -1108,8 +1103,46 @@ export class DiagramEditor {
     await expect(style).toHaveAttribute('aria-expanded', 'true')
   }
 
+  /**
+   * Double-click a connector's label. The text itself lets the pointer through to the box behind
+   * it, which belongs to the connector: so the click is aimed at the text without waiting for the
+   * text to take it. Where the label cannot be pressed, a user picks the line out first
+   * (`chooseLine`): far out it waits until its line is pointed at or chosen, on a touch screen
+   * too (#72), and the bar over a selected card may lie over it (#73). Chosen, the label shows,
+   * and nothing lies over it.
+   */
   private async dblclickLabel(label: string): Promise<void> {
-    await this.relationship(label).getByText(label).dblclick({ force: true })
+    const text = this.relationship(label).getByText(label)
+    if (!(await text.isVisible()) || (await this.coverOfLabel(label)) !== undefined) {
+      await this.chooseLine(label)
+      await expect(text).toBeVisible()
+      expect(await this.coverOfLabel(label), `What lies over the label "${label}" of the chosen line`).toBeUndefined()
+    }
+    await text.dblclick({ force: true })
+  }
+
+  /**
+   * Press a line, as a user picks it out (#72): at a point of it where the line itself is on top
+   * and no card is within a finger's width; with a finger on a touch screen. It is chosen: drawn
+   * in ink, and far out its label shows. Fails where no such point is: the line is not drawn
+   * where it can be pressed.
+   */
+  async chooseLine(label: string): Promise<void> {
+    const line = this.relationship(label)
+    const points = await this.pointsAlong(line)
+    const free = await this.page.evaluate(({ points, label }) => {
+      const cards = [...document.querySelectorAll('.vue-flow__node')].map((card) => card.getBoundingClientRect())
+      const clear = (p: { x: number; y: number }) => cards.every((card) => p.x < card.left - 12 || p.x > card.right + 12 || p.y < card.top - 12 || p.y > card.bottom + 12)
+      const own = (p: { x: number; y: number }) => document.elementFromPoint(p.x, p.y)?.closest('[data-testid="relationship"]')?.getAttribute('aria-label')?.endsWith(`: ${label}`)
+      // On whole pixels, and the line on top 3 px around too: at the very edge of what lies over
+      // the line (the bar of a selected card), WebKit gave the press to that (J95).
+      const around = (p: { x: number; y: number }) => [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dy]) => own({ x: p.x + dx!, y: p.y + dy! }))
+      return points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })).find((p) => clear(p) && around(p))
+    }, { points, label })
+    expect(free, `A point of the line "${label}" clear of the cards, where nothing lies over it`).toBeDefined()
+    const finger = await this.page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+    await (finger ? this.page.touchscreen.tap(free!.x, free!.y) : this.page.mouse.click(free!.x, free!.y))
+    await expect(line).toHaveClass(/\bselected\b/)
   }
 
   /**

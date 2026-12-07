@@ -272,7 +272,17 @@ test('J98 A selected card\'s main actions stand in a bar of their own, at full s
   const about = toolbar.getByText('Lets customers browse and buy books.')
   await expect(about).toBeVisible()
   await expect(about).toContainText('Software system')
-  await expect(about).toHaveAttribute('title', 'Software system · Lets customers browse and buy books.')
+  // Beside the card, at most 24 px off, the line says what the card is; further off (a tablet,
+  // where the cards around Web Shop leave the bar no room that near) it names the card first (#73).
+  const says = 'Software system · Lets customers browse and buy books.'
+  await expect
+    .poll(async () => {
+      const bar = await editor.selectedCardBar('Web Shop')
+      if (!bar) return 'not placed'
+      const title = await about.getAttribute('title')
+      return title === (bar.gap > 24 ? `Web Shop · ${says}` : says) ? 'says it as it stands' : `${bar.gap} px off, it says "${title}"`
+    })
+    .toBe('says it as it stands')
   for (const name of ['Open', 'Edit', 'Icons', 'Connect to…']) {
     const button = toolbar.getByRole('button', { name, exact: true })
     await expect(button, name).toBeVisible()

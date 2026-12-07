@@ -614,9 +614,16 @@ Project started 2026-11-03.
   the node. Mermaid's export writes a node as a container on a structure diagram, D2's as a
   "Deployment Node"; an agent adds one with `add_box` (kind `deploymentNode`). Its card shows
   what runs inside it, one level, a small box each as C4 draws a node nested (the first four and
-  how many more, also zoomed far out: `inside` of its card's data, `rebuildNodes` in
-  `DiagramEditor.vue`, drawn by `ObjectNode.vue`, `.card-inside`; 2026-12-05, #57). The SVG export
-  does not draw it.
+  how many more: `inside` of its card's data, `rebuildNodes` in
+  `DiagramEditor.vue`, drawn by `ObjectNode.vue`, `.card-inside`; 2026-12-05, #57). Zoomed far out
+  (below 0.9) the list is drawn at 10 px of the screen or more, the size of a line's label drawn
+  larger (`farInsideFont` in `canvas/insideList.ts`, never larger than a name), and shows what the
+  card has room for under its name and clear of its "Has parts" badge: the first names that fit
+  whole and how many more ("+6 more"), else how many there are ("7 inside"), else nothing
+  (`insideForm`; the room measured by a `ResizeObserver` in `ObjectNode.vue`, as the name grows with
+  the zoom). A screen reader hears the list as near; the bar over the selected card names them all
+  ("Inside: …"); 2026-12-07, #66. The SVG export draws the list as the card does at full size
+  (#63).
 - Environments (J91, 2026-12-01; C4 chapter 8: one deployment diagram per environment): the same
   container or software system is put in nodes of several environments, or of one (two regions);
   each placement on a node's first view is an instance (`deploymentsOf`), and delete takes off only

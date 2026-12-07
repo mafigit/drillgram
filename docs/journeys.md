@@ -1339,7 +1339,10 @@ frame goes with them when one is moved; the connector between them and its label
 lies beside the line and further out than the cards, are inside the frame too. The frame is
 quiet: a shade of the canvas with a grey dashed border. Inside "Web App" the frame is "Web App",
 "[Container]". A card of another object that was added to the diagram is not what the frame
-goes around.
+goes around. Far out (the bookshop example's "Web Shop" fitted to the screen), the frame's name is
+12 px of the screen or more and its kind 10 or more, grown about its chip; where the frame is too
+narrow for both, the name alone; where it has no room for that either (wider than the frame, or
+higher than the room above its cards), it waits and the view's title says it (#76).
 
 ## J40 What an object is connected to stands at its frame
 
@@ -1363,7 +1366,12 @@ the connection of "Customer" is said for a card inside, so the connector from "C
 the frame is gone; the one to "Payments" stays until step 5, after which no line runs to the
 frame and the key drops the line. A neighbour that is a part of another
 box stands there as the box that holds it beside the opened one (J81). "Arrange" on such a diagram lays out the cards
-inside the frame and leaves the neighbours around it.
+inside the frame and leaves the neighbours around it. Far out (the bookshop example's "Web Shop"
+fitted to the screen, at 1280x720, 1024x768 and 1440x900 and on a touch screen), the labels of
+the lines to the frame follow the rule of the others (J28, #60, #72): drawn at 10 px of the screen
+or more where the view has room for all labels, else they wait; a line pointed at, or tapped,
+shows its label at 11 px of the screen or more, and a selected card outside shows those of its
+lines clear of the names and the other labels, or lists them in its bar ("To Web Shop: …").
 
 ## J41 Add a shape from a library
 
@@ -2080,7 +2088,9 @@ far out, with "Edit"), as on the tablet (J8); a double tap writes on it. Far out
 label would be a few pixels high, it waits: shown for a selected card at one end of the line, at
 least 11 px of the screen, where it has room clear of the names and the other labels, else said
 in the bar over the card ("N line labels", J123, #69); hidden again with a tap on the empty canvas.
-A tap on the line itself, clear of the cards, does not show it yet (a `fixme` test, #72).
+A tap on the line itself, clear of the cards, chooses the line and shows its label at 11 px of the
+screen or more, as a pointer over it does on a desktop (#72); on a touch screen too a label never
+stays at its own few pixels far out.
 
 ## J66 Lock a workspace to look at it
 

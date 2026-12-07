@@ -574,7 +574,8 @@ Project started 2026-11-03.
   keyboard goes on from the first part (the frame while empty) or the box it came out of, and a
   polite live region says the level (`arriving` and `whereYouAre` in `DiagramEditor.vue`).
 - Connections show one level up (J18): a connection of a part of a box is drawn inside that box,
-  with its other end outside the frame, and also on every diagram above, between the cards that
+  with its other end outside the frame (who points in above it, what is pointed at below it, each
+  row wrapped at the frame's width, three a row at the least, `withNeighbours`, #66), and also on every diagram above, between the cards that
   hold its ends: one line per pair of cards and direction, made by the first such connection,
   saying that connection (label and technology) or "n connections" for several, and not to be
   changed there. Not where that diagram has a connection of its
@@ -707,7 +708,12 @@ Project started 2026-11-03.
   sides, the frame of an opened box, and the minimap when a card would lie under it and the
   diagram cannot be shown whole without that room (else the minimap hides; `canvas/fit.ts`, J21, J45),
   the key bottom left and the controls bottom right ("Model views", the zoom), beside or above
-  them, whichever shows it larger (#62). A diagram shown smaller than full size with room to spare
+  them, whichever shows it larger (#62). An opened box's frame is fitted where it is drawn, as a
+  group's, not as room on the screen around every card; the lines' labels only where they show at
+  the zoom a fit gives: where they wait there (below 0.7, 0.4 under a finger, unless all are drawn
+  larger), the fit shows the cards and frames as large as they fit while the labels still wait
+  (#66). A search that opens another diagram brings its card to the middle, and the fit of that
+  diagram does not move it off again. A diagram shown smaller than full size with room to spare
   above and under it stands in the middle of the room above the key and the controls, not low on
   the canvas. The canvas grown smaller under a diagram that was all in sight (a lesson's sheet
   or column coming, for a size it keeps two frames) shows it whole again. It shows the frames around cards and the labels of the lines whole
@@ -1024,8 +1030,9 @@ Project started 2026-11-03.
   the learner's own system in a workspace of its own ("My system"). Modules 0 to 4 turn a
   plain sketch into C4 without drawing it again (Change kind, Move into). Every module ends at
   a stored checkpoint (`checkpoints.json`, written by the integrity test), so a jump and "Do it
-  for me" agree. The opened Cloud Region's nodes stand in two rows: shown whole on a 1280×720
-  laptop beside the lesson it fits at about 0.42, where its cards' names are 12 px (#60).
+  for me" agree. The opened Cloud Region's nodes stand in three columns: shown whole beside the
+  lesson it fits at about 0.39 on a 1280×720 laptop and 0.4 on a tablet upright with the key
+  folded, where its cards' names are 12 px (#60, #66); with the key unfolded on the tablet 0.3.
   The About card says the course adapts c4model.com (Simon Brown, CC BY 4.0),
   with the changes made, and names every other source a lesson credits; the text, the faults
   and the examples are ours, checked with `bin/overlap-check` against reference texts kept off

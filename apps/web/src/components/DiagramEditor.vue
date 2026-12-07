@@ -3836,8 +3836,9 @@ const labelBoxes = computed<Box[]>(() => [
 // Not on a flow or a communication: their labels are the diagram and always show, at their own
 // size, which Arrange leaves room for beside the steps and the frame (J13, J42).
 const labelFont = ref(12)
-const farPlaces = computed(() => {
-  const font = labelFont.value
+const farPlaces = computed(() => farPlacesAt(labelFont.value))
+/** Where the lines' labels go drawn at `font` px of the diagram, all of them; none where one finds no room. */
+function farPlacesAt(font: number) {
   const labelled = links.value.filter((link) => link.label)
   if (font <= 12 || labelled.length === 0 || flowView.value || communicationView.value) return undefined
   const { found, around } = routing.value
@@ -3862,8 +3863,17 @@ const farPlaces = computed(() => {
   const room = { x: left, y: top, width: Math.max(...shown.map((box) => box.x + box.width)) - left, height: Math.max(...shown.map((box) => box.y + box.height)) - top }
   const places = farLabels({ labels, obstacles: around.obstacles, room, font })
   return places && { font, places }
-})
+}
 provide(CANVAS_FAR_LABELS, farPlaces)
+/**
+ * Whether the lines' labels are drawn at a label size zoomed out (CanvasControls.vue): drawn
+ * larger, each with room, or always, on the diagrams whose labels are the diagram (a flow, a
+ * communication, the lifelines' messages). Else they wait there, and a fit need not show them (#66).
+ */
+function labelsDrawnAt(font: number): boolean {
+  if (flowView.value || communicationView.value || interactionLaid.value || timingLaid.value || sequence.value) return true
+  return farPlacesAt(font) !== undefined
+}
 
 // Focus: clicking a card keeps it, its connectors and the cards at their other ends clear, and
 // fades the rest; a card with no connector fades nothing. Clicking the empty canvas takes the selection, and with it the focus, away.
@@ -5417,7 +5427,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" :framed="boundary !== undefined" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence

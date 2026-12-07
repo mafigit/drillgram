@@ -6142,8 +6142,8 @@
             "y": -212
           },
           "WorkshopTablet": {
-            "x": 1000,
-            "y": -212
+            "x": 40,
+            "y": -392
           },
           "LockSimulator": {
             "x": 720,
@@ -6253,31 +6253,31 @@
         "scope": "CloudRegion",
         "positions": {
           "DNS": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "LoadBalancer": {
             "x": 380,
-            "y": 40
-          },
-          "CDN": {
-            "x": 720,
-            "y": 40
-          },
-          "KubernetesCluster": {
-            "x": 380,
             "y": 340
           },
-          "ManagedPostgreSQL": {
+          "CDN": {
             "x": 40,
             "y": 340
           },
+          "KubernetesCluster": {
+            "x": 380,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 640
+          },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 340
+            "y": 640
           },
           "ObjectStorage": {
-            "x": 1060,
+            "x": 720,
             "y": 340
           }
         },
@@ -7431,8 +7431,8 @@
             "y": 640
           },
           "SupportDesk": {
-            "x": 1320,
-            "y": -212
+            "x": 40,
+            "y": -392
           },
           "Finance": {
             "x": 1000,
@@ -7836,8 +7836,8 @@
             "y": -212
           },
           "WorkshopTablet": {
-            "x": 1000,
-            "y": -212
+            "x": 40,
+            "y": -392
           },
           "LockSimulator": {
             "x": 720,
@@ -7947,31 +7947,31 @@
         "scope": "CloudRegion",
         "positions": {
           "DNS": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "LoadBalancer": {
             "x": 380,
-            "y": 40
-          },
-          "CDN": {
-            "x": 720,
-            "y": 40
-          },
-          "KubernetesCluster": {
-            "x": 380,
             "y": 340
           },
-          "ManagedPostgreSQL": {
+          "CDN": {
             "x": 40,
             "y": 340
           },
+          "KubernetesCluster": {
+            "x": 380,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 640
+          },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 340
+            "y": 640
           },
           "ObjectStorage": {
-            "x": 1060,
+            "x": 720,
             "y": 340
           }
         },
@@ -9226,8 +9226,8 @@
             "y": 640
           },
           "SupportDesk": {
-            "x": 1320,
-            "y": -212
+            "x": 40,
+            "y": -392
           },
           "Finance": {
             "x": 1000,
@@ -9651,8 +9651,8 @@
             "y": -212
           },
           "WorkshopTablet": {
-            "x": 1000,
-            "y": -212
+            "x": 40,
+            "y": -392
           },
           "LockSimulator": {
             "x": 720,
@@ -9762,31 +9762,31 @@
         "scope": "CloudRegion",
         "positions": {
           "DNS": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "LoadBalancer": {
             "x": 380,
-            "y": 40
-          },
-          "CDN": {
-            "x": 720,
-            "y": 40
-          },
-          "KubernetesCluster": {
-            "x": 380,
             "y": 340
           },
-          "ManagedPostgreSQL": {
+          "CDN": {
             "x": 40,
             "y": 340
           },
+          "KubernetesCluster": {
+            "x": 380,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 640
+          },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 340
+            "y": 640
           },
           "ObjectStorage": {
-            "x": 1060,
+            "x": 720,
             "y": 340
           }
         },
@@ -11108,8 +11108,8 @@
             "y": 640
           },
           "SupportDesk": {
-            "x": 1320,
-            "y": -212
+            "x": 40,
+            "y": -392
           },
           "Finance": {
             "x": 1000,
@@ -11537,8 +11537,8 @@
             "y": -212
           },
           "WorkshopTablet": {
-            "x": 1000,
-            "y": -212
+            "x": 40,
+            "y": -392
           },
           "LockSimulator": {
             "x": 720,
@@ -11648,31 +11648,31 @@
         "scope": "CloudRegion",
         "positions": {
           "DNS": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "LoadBalancer": {
             "x": 380,
-            "y": 40
-          },
-          "CDN": {
-            "x": 720,
-            "y": 40
-          },
-          "KubernetesCluster": {
-            "x": 380,
             "y": 340
           },
-          "ManagedPostgreSQL": {
+          "CDN": {
             "x": 40,
             "y": 340
           },
+          "KubernetesCluster": {
+            "x": 380,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 640
+          },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 340
+            "y": 640
           },
           "ObjectStorage": {
-            "x": 1060,
+            "x": 720,
             "y": 340
           }
         },
@@ -13002,8 +13002,8 @@
             "y": 640
           },
           "SupportDesk": {
-            "x": 1320,
-            "y": -212
+            "x": 40,
+            "y": -392
           },
           "Finance": {
             "x": 1000,
@@ -13202,16 +13202,16 @@
             "y": 640
           },
           "SupportDesk": {
-            "x": 1960,
-            "y": -264
+            "x": 360,
+            "y": -444
           },
           "Finance": {
-            "x": 1960,
-            "y": 884
+            "x": 680,
+            "y": 1064
           },
           "BikeTelemetry": {
-            "x": 2280,
-            "y": 884
+            "x": 1000,
+            "y": 1064
           }
         },
         "connections": [
@@ -13446,8 +13446,8 @@
             "y": -212
           },
           "WorkshopTablet": {
-            "x": 1000,
-            "y": -212
+            "x": 40,
+            "y": -392
           },
           "LockSimulator": {
             "x": 720,
@@ -13557,31 +13557,31 @@
         "scope": "CloudRegion",
         "positions": {
           "DNS": {
-            "x": 40,
+            "x": 380,
             "y": 40
           },
           "LoadBalancer": {
             "x": 380,
-            "y": 40
-          },
-          "CDN": {
-            "x": 720,
-            "y": 40
-          },
-          "KubernetesCluster": {
-            "x": 380,
             "y": 340
           },
-          "ManagedPostgreSQL": {
+          "CDN": {
             "x": 40,
             "y": 340
           },
+          "KubernetesCluster": {
+            "x": 380,
+            "y": 640
+          },
+          "ManagedPostgreSQL": {
+            "x": 40,
+            "y": 640
+          },
           "ManagedMQTTBroker": {
             "x": 720,
-            "y": 340
+            "y": 640
           },
           "ObjectStorage": {
-            "x": 1060,
+            "x": 720,
             "y": 340
           }
         },
@@ -13823,16 +13823,16 @@
             "y": 640
           },
           "SupportDesk": {
-            "x": 1960,
-            "y": -264
+            "x": 360,
+            "y": -444
           },
           "Finance": {
-            "x": 1960,
-            "y": 884
+            "x": 680,
+            "y": 1064
           },
           "BikeTelemetry": {
-            "x": 2280,
-            "y": 884
+            "x": 1000,
+            "y": 1064
           }
         },
         "connections": [

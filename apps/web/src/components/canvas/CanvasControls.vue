@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { SHORTCUTS } from './shortcuts'
 import { FRAME } from '@drillgram/model'
 import { CARD } from './geometry'
+import type { Box } from './geometry'
 import { fitPadding, toolbarRoom } from './fit'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
@@ -42,6 +43,20 @@ const props = defineProps<{
   minimap?: { width: number; height: number }
   /** The open diagram draws a frame around its cards (an opened box): a fit leaves room for it. */
   framed?: boolean
+  /**
+   * That frame where it is drawn, px of the diagram: a fit shows it whole as it shows a group's,
+   * not with the frame's full room on the screen around the outermost cards, which at a fit far
+   * out was room for a frame some three times its size, and none of it where the cards around the
+   * frame stand further out than it (#66).
+   */
+  boundary?: { x: number; y: number; width: number; height: number }
+  /**
+   * Whether the lines' labels are drawn at this size of a label zoomed out (`farLabelFont`): drawn
+   * larger with room for each, or always. Where they are not, they wait (main.css
+   * `.is-far-labels`), and a fit far out need not show where they would stand (#66). None: a fit
+   * always shows them.
+   */
+  labelsDrawnAt?: (font: number) => boolean
   /** The frames around cards (groups, J52 and J79), which reach out past their cards: a fit shows them whole. */
   frames?: readonly { x: number; y: number; width: number; height: number }[]
   /** The labels of the lines, which can reach out past the cards too (J13): a fit shows them whole. */
@@ -115,17 +130,41 @@ function fit() {
     width: typeof node.width === 'number' ? node.width : CARD.width,
     height: typeof node.height === 'number' ? node.height : CARD.height,
   }))
-  const beyond = [...(props.frames ?? []), ...(props.labels ?? [])]
-  const padding = fitPadding([...cards, ...beyond], dimensions.value, { framed: props.framed, corner: props.corner, minimap: props.minimap, key: keyRoom(), controls: controlsRoom(), minZoom: minZoom.value })
+  const frames = [...(props.frames ?? []), ...(props.boundary ? [props.boundary] : [])]
+  const labels = props.labels ?? []
+  const room = (beyond: readonly Box[], maxZoom: number) =>
+    fitPadding([...cards, ...beyond], dimensions.value, { framed: props.framed && !props.boundary, corner: props.corner, minimap: props.minimap, key: keyRoom(), controls: controlsRoom(), minZoom: minZoom.value, maxZoom })
   // Frames reach further than their cards (their names stand above them), and so can labels:
   // then their bounds.
-  if (beyond.length === 0 || cards.length === 0) return fitView({ padding, maxZoom: 1 })
-  const all = [...cards, ...beyond]
-  const x = Math.min(...all.map((box) => box.x))
-  const y = Math.min(...all.map((box) => box.y))
-  const bounds = { x, y, width: Math.max(...all.map((box) => box.x + box.width)) - x, height: Math.max(...all.map((box) => box.y + box.height)) - y }
-  const view = getViewportForBounds(bounds, dimensions.value.width, dimensions.value.height, minZoom.value, 1, padding)
-  return setViewport(props.top ? { ...view, y: padding.top - bounds.y * view.zoom } : view)
+  if (frames.length + labels.length === 0 || cards.length === 0) return fitView({ padding: room([], 1), maxZoom: 1 })
+  const shown = (beyond: readonly Box[], maxZoom = 1) => {
+    const padding = room(beyond, maxZoom)
+    const all = [...cards, ...beyond]
+    const x = Math.min(...all.map((box) => box.x))
+    const y = Math.min(...all.map((box) => box.y))
+    const bounds = { x, y, width: Math.max(...all.map((box) => box.x + box.width)) - x, height: Math.max(...all.map((box) => box.y + box.height)) - y }
+    const view = getViewportForBounds(bounds, dimensions.value.width, dimensions.value.height, minZoom.value, maxZoom, padding)
+    return props.top ? { ...view, y: padding.top - bounds.y * view.zoom } : view
+  }
+  const whole = shown([...frames, ...labels])
+  // Where the labels wait at that zoom, they are not drawn: what is, the cards and the frames, as
+  // large as it fits while they still wait (#66). A label the engine put far beside its line kept
+  // the opened Kubernetes Cluster on a tablet at 0.26, where its names are 9 px.
+  if (labels.length > 0 && labelsWaitAt(whole.zoom)) {
+    const bare = shown(frames, Math.min(1, labelsWaitBelow() - 0.005))
+    if (bare.zoom > whole.zoom && labelsWaitAt(bare.zoom)) return setViewport(bare)
+  }
+  return setViewport(whole)
+}
+
+/** Below which zoom a line's label waits (main.css): for a pointer below FAR_LABELS, for a finger, which has none, below FARTHER. */
+function labelsWaitBelow(): number {
+  return matchMedia('(hover: hover)').matches ? FAR_LABELS : FARTHER
+}
+
+/** Whether the lines' labels wait at this zoom: not drawn, unless pointed at. */
+function labelsWaitAt(zoom: number): boolean {
+  return props.labelsDrawnAt !== undefined && zoom < labelsWaitBelow() && !props.labelsDrawnAt(farLabelFont(zoom))
 }
 
 /**
@@ -190,7 +229,8 @@ function inSight(node: { position: { x: number; y: number }; width?: unknown; he
   const top = node.position.y * zoom + y
   const right = left + (typeof node.width === 'number' ? node.width : CARD.width) * zoom
   const bottom = top + (typeof node.height === 'number' ? node.height : CARD.height) * zoom
-  const room = props.framed ? { side: FRAME.side * zoom, top: FRAME.top * zoom, bottom: FRAME.bottom * zoom } : { side: 0, top: 0, bottom: 0 }
+  // The frame of the opened box is seen as itself where it is known (`allInSight`), else as its room around each card.
+  const room = props.framed && !props.boundary ? { side: FRAME.side * zoom, top: FRAME.top * zoom, bottom: FRAME.bottom * zoom } : { side: 0, top: 0, bottom: 0 }
   const { width: canvasWidth, height: canvasHeight } = canvas
   if (left - room.side < 0 || top - room.top < 0 || right + room.side > canvasWidth || bottom + room.bottom > canvasHeight - toolbarRoom(canvasWidth)) return false
   return !corner || right <= canvasWidth - corner.width || top >= corner.height
@@ -210,9 +250,15 @@ function clearOfPanels(node: { position: { x: number; y: number }; width?: unkno
   return floatingPanels(canvas, undefined, { title: false }).every((p) => card.x >= p.x + p.width || p.x >= card.x + card.width || card.y >= p.y + p.height || p.y >= card.y + card.height)
 }
 
+/** Whether the frame of the opened box, where it is known, is in sight. */
+function frameInSight(): boolean {
+  const frame = props.boundary
+  return !frame || inSight({ position: { x: frame.x, y: frame.y }, width: frame.width, height: frame.height })
+}
+
 /** Whether every card and every frame is in sight, clear of what stands in the corner (`corner`: that there is now). */
 function allInSight(corner: Room | null = cornerRoom.value ?? null, canvas: Room = dimensions.value): boolean {
-  const frames = (props.frames ?? []).map((frame) => ({ position: { x: frame.x, y: frame.y }, width: frame.width, height: frame.height }))
+  const frames = [...(props.frames ?? []), ...(props.boundary ? [props.boundary] : [])].map((frame) => ({ position: { x: frame.x, y: frame.y }, width: frame.width, height: frame.height }))
   return [...getNodes.value, ...frames].every((node) => inSight(node, corner, canvas))
 }
 
@@ -342,7 +388,8 @@ watch(
       await nextTick()
       const node = getNode(card.id)
       // One card is seen where no panel lies over it either: the key's corner is no place for it (F1).
-      const seen = (n: typeof node & object) => inSight(n) && clearOfPanels(n)
+      // In an opened box, with the frame around: a part is seen in it (J124).
+      const seen = (n: typeof node & object) => inSight(n) && clearOfPanels(n) && frameInSight()
       if (!node || (card.whole ? allInSight() : seen(node))) return
       await fit()
       // Too big to show whole at the smallest zoom (on a phone): the new card is what is shown.
@@ -391,19 +438,27 @@ watch(
   { immediate: true },
 )
 
+/** The next diagram to open is one a search opens to bring a card to its middle. */
+let centreOnOpening = false
+
 // Another diagram opens: the whole of it is shown, as it opened after a reload, whatever the
 // diagram before left the camera at (a box with nothing inside sat in its corner). Not when a
 // search is on its way to one card. A diagram named only once the panel in its corner is measured, after a reload onto
 // it, is opened so too: the camera is the one opening it from another diagram gives (#44).
 watch(
   () => props.diagram,
-  () =>
+  () => {
+    const centring = centreOnOpening
+    centreOnOpening = false
     void then(async () => {
       await nextTick()
       await nextTick()
-      if (toCentre !== undefined) return
+      // The card can be drawn, and brought to the middle, before or after this: a fit after it
+      // moved it off the middle again (a lone card by the room its frame's name takes, #66).
+      if (centring || toCentre !== undefined) return
       await fit()
-    }),
+    })
+  },
 )
 
 // The panel in the corner grows: the messages of a sequence diagram, the steps of a flow, one more
@@ -468,7 +523,12 @@ watch(
 let toCentre: string | undefined
 watch(
   () => props.centre,
-  (card) => (toCentre = card?.id),
+  (card) => {
+    toCentre = card?.id
+    // A card on another diagram: the search opens that one, and brings the card to the middle
+    // of it instead of showing it whole (`props.diagram`), whenever the card is drawn there.
+    if (card && !getNode(card.id)) centreOnOpening = true
+  },
 )
 watch(
   () => [props.centre, props.centre && getNode(props.centre.id)] as const,

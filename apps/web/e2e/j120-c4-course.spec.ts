@@ -466,8 +466,9 @@ test('J120 Shown whole on a laptop beside the lesson, the views with room for th
   expect(consoleErrors).toEqual([])
 })
 
-test('J120 Shown whole on a laptop beside the lesson, the opened Cloud Region says the names of its cards at 12 px or more', async ({ page, editor, consoleErrors }) => {
-  await page.setViewportSize({ width: 1280, height: 720 })
+test('J120 Shown whole beside the lesson, on a laptop and on a tablet, the opened Cloud Region and Kubernetes Cluster say the names of their cards at 12 px or more', async ({ page, editor, hasTouch, consoleErrors }) => {
+  // A laptop's 1280×720; the tablet as it is, upright (its canvas some 480 px wide beside the lesson).
+  if (!hasTouch) await page.setViewportSize({ width: 1280, height: 720 })
   await editor.open()
   await editor.startTutorial(COURSE)
   await editor.lessonWhere.click()
@@ -486,6 +487,10 @@ test('J120 Shown whole on a laptop beside the lesson, the opened Cloud Region sa
   await editor.goToView('Live')
   await editor.drillDown('Cloud Region')
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(/: Cloud Region$/)
+  // On a tablet with the key folded, as it starts there (J8): unfolded, the key takes the lower
+  // half of the canvas, and the region with the cards around it is too tall to read above it (#66).
+  const fold = editor.keyPanel.getByRole('button', { name: 'Key', exact: true })
+  if (hasTouch) await fold.click()
   await editor.fitToScreen()
   const region = ['DNS', 'Load Balancer', 'CDN', 'Kubernetes Cluster', 'Managed PostgreSQL', 'Managed MQTT Broker', 'Object Storage']
   for (const name of region) await expect(editor.element(name)).toBeVisible()
@@ -499,6 +504,13 @@ test('J120 Shown whole on a laptop beside the lesson, the opened Cloud Region sa
         return size < 12 - 0.05 ? [`${name.textContent} ${size} px`] : []
       }),
     )
-  await expect.poll(small).toEqual([])
+  await expect.poll(small, 'Cloud Region').toEqual([])
+  if (hasTouch) await fold.click()
+  // The cluster in it, opened too, with what its pods are connected to around its frame (#66).
+  await editor.drillDown('Kubernetes Cluster')
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(/: Kubernetes Cluster$/)
+  await editor.fitToScreen()
+  for (const name of ['Ride API Pod', 'Lock Gateway Pod']) await expect(editor.element(name)).toBeVisible()
+  await expect.poll(small, 'Kubernetes Cluster').toEqual([])
   expect(consoleErrors).toEqual([])
 })

@@ -2016,10 +2016,16 @@ export function removeGroup(ws: Workspace, viewId: string, groupId: string): Wor
 /** Room the frame of a diagram's object takes around its cards, and the gap to a card outside it. */
 export const FRAME = { side: 40, top: 72, bottom: 40, gap: 60 }
 
+/** From one card around an opened box to the next in its row (`withNeighbours`). */
+const NEIGHBOUR_STEP = 320
+/** The fewest cards a row around an opened box holds before it wraps, however narrow the frame. */
+const NEIGHBOURS_A_ROW = 3
+
 /**
  * The view inside an object also shows what that object itself and its parts, at any depth, are
  * connected to, outside the object's frame: who points at them in a row above its cards, what
- * they point at in a row below. Each as the card that stands for it there (`outsideCard`): a
+ * they point at in a row below, each row wrapped at the frame's width (three a row at the
+ * least) into rows further out. Each as the card that stands for it there (`outsideCard`): a
  * part of another box as that box. They are put there once; after that they stay where they are
  * moved. A neighbour the view may not show (what the object stands inside) is left out, and so
  * is one that a card on the view stands for already: itself, or a box between it and its card
@@ -2085,6 +2091,13 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
   const left = Math.min(...boxes.map((box) => box.x))
   const top = Math.min(...boxes.map((box) => box.y)) - FRAME.top - FRAME.gap - CARD.height
   const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + FRAME.bottom + FRAME.gap
+  // A row wraps at the frame's width (#66), but never holds fewer than three: one long row made
+  // the opened view too wide to read shown whole, a tower over a small frame too tall.
+  const right = Math.max(...boxes.map((box) => box.x + box.width)) + FRAME.side
+  const columns = Math.max(NEIGHBOURS_A_ROW, Math.floor((right - left - CARD.width) / NEIGHBOUR_STEP) + 1)
+  /** How many rows a row of these many takes, wrapped. */
+  const lines = (count: number) => Math.max(1, Math.ceil(count / columns))
+  const further = CARD.height + FRAME.gap
   let synced = cleaned
   // With the box around drawn as a boundary (J96) its other parts come first in a row, next to the
   // frame, and every other card where the boundary does not run over it.
@@ -2099,17 +2112,19 @@ function withNeighbours(ws: Workspace, view: View): Workspace {
   // The other parts in the rows next to the frame, inside the boundary; the rest in rows beyond it.
   const shown = enclosing?.shown === true
   const others = (ids: string[]) => ids.filter((id) => !sibling(id))
-  const rows: (readonly [string[], number])[] = shown
+  // Each row as the nearest line to the frame and the way its further lines go: up above it, down below it.
+  const [siblingsAbove, siblingsBelow] = [above.filter(sibling), below.filter(sibling)]
+  const rows: (readonly [string[], number, -1 | 1])[] = shown
     ? [
-        [above.filter(sibling), top],
-        [below.filter(sibling), bottom],
-        [others(above), (above.some(sibling) ? top : top + CARD.height + FRAME.gap) - ENCLOSING_FRAME.top - FRAME.gap - CARD.height],
-        [others(below), (below.some(sibling) ? bottom + CARD.height : bottom - FRAME.gap) + ENCLOSING_FRAME.bottom + FRAME.gap],
+        [siblingsAbove, top, -1],
+        [siblingsBelow, bottom, 1],
+        [others(above), (siblingsAbove.length > 0 ? top - (lines(siblingsAbove.length) - 1) * further : top + further) - ENCLOSING_FRAME.top - FRAME.gap - CARD.height, -1],
+        [others(below), (siblingsBelow.length > 0 ? bottom + (lines(siblingsBelow.length) - 1) * further + CARD.height : bottom - FRAME.gap) + ENCLOSING_FRAME.bottom + FRAME.gap, 1],
       ]
-    : [[above, top], [below, bottom]]
-  for (const [ids, y] of rows) {
+    : [[above, top, -1], [below, bottom, 1]]
+  for (const [ids, y, way] of rows) {
     for (const id of ids) {
-      const wanted = (index: number) => ({ x: left + index * 320, y })
+      const wanted = (index: number) => ({ x: left + (index % columns) * NEIGHBOUR_STEP, y: y + way * Math.floor(index / columns) * further })
       let at: Point | undefined
       for (let index = 0; index < 200 && at === undefined; index++) {
         if (isFree(synced, wanted(index)) && clear(synced, id, wanted(index))) at = wanted(index)

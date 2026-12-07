@@ -414,6 +414,44 @@ const textFieldStyle = computed(() => ({
   transform: `translateX(-50%) scale(${1 / transform.value[2]})`,
   transformOrigin: 'top center',
 }))
+/**
+ * Far out a box with parts has its badge on its bottom edge (main.css `.card-open.has-parts`). A
+ * name that reaches down there (two lines on a short card, far out) keeps it lower, under its last
+ * line (#74): where the name ends, px of the diagram from the card's top, as the card lays it out.
+ */
+const nameFoot = ref<number>()
+const hasBadge = computed(() => far.value && props.data.opens && props.data.parts > 0 && !isVertexSign.value)
+function measureNameFoot() {
+  const name = card.value?.querySelector<HTMLElement>('[data-card-name]')
+  let foot: number | undefined
+  if (name && name.offsetHeight > 0) {
+    foot = name.offsetHeight
+    let at: HTMLElement | null = name
+    while (at && at !== card.value) {
+      foot += at.offsetTop
+      at = at.offsetParent as HTMLElement | null
+    }
+    if (!at) foot = undefined
+  }
+  if (nameFoot.value !== foot) nameFoot.value = foot
+}
+let footWatch: ResizeObserver | undefined
+watch(
+  [hasBadge, card, body],
+  ([has, at, inner]) => {
+    footWatch?.disconnect()
+    footWatch = undefined
+    if (!has || !at || !inner || typeof ResizeObserver === 'undefined') {
+      nameFoot.value = undefined
+      return
+    }
+    // The name moves as the card, its body or what stands beside it in the body changes size.
+    footWatch = new ResizeObserver(measureNameFoot)
+    for (const part of [at, inner, ...inner.children]) footWatch.observe(part)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => footWatch?.disconnect())
 
 function onDoubleClick(event: MouseEvent) {
   if (newName.value !== undefined || newText.value !== undefined) return
@@ -785,6 +823,7 @@ function commitText() {
       tabindex="-1"
       class="card-open nodrag nopan absolute top-1 left-1"
       :class="data.parts > 0 ? 'has-parts text-(--line-green) hover:text-(--line-green)' : 'text-muted-foreground'"
+      :style="nameFoot === undefined ? undefined : { '--name-foot': `${nameFoot}px` }"
       :aria-label="openLabel"
       :title="openLabel"
       @click="actions?.open(id)"

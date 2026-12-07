@@ -841,7 +841,10 @@ Project started 2026-11-03.
   everything in the workspace and its change log, on the server. It cannot be undone. The
   workspace stays, with its name; a new one is begun in the workspace menu (J58).
 - Rename and delete (J4): double-click a card to rename it (a box with parts opens instead, J123:
-  its form renames it); far out such a box has a badge of 24 px of the screen that opens it.
+  its form renames it); far out such a box has a badge of 24 px of the screen that opens it, on
+  its bottom edge, lower where the name reaches down there: `ObjectNode.vue` measures where the
+  name ends (`--name-foot`, a `ResizeObserver`) and main.css keeps the badge under it, so it never
+  covers a letter of the name (#74).
   A card's tools float on a chip over its top edge, 24 px each at any zoom. Delete, Backspace or the Delete
   button removes the selected cards from the model, with what is inside them and their
   connections; on a view that is not the object's first one, only from that view (J51). When

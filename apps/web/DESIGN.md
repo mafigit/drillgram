@@ -317,7 +317,9 @@ Quiet and precise: small, grey, exact.
   kind tag in mono at the foot.
 - **Tools:** edit and icon buttons appear only when the card is selected or under the pointer,
   on a chip of paper (90%, `shadow-lg`) over the card's top edge, 24px of the screen each.
-- **Badges:** decisions and perspectives sit on the card's edge as small round badges.
+- **Badges:** decisions and perspectives sit on the card's edge as small round badges. Far out
+  a box with parts has a round badge of 24px of the screen on its bottom edge, lowered under the
+  name's last line where the name reaches down: a badge never covers a letter of a name.
 
 ### Floating Panels
 - **Style:** 18px corners, Survey Paper at 90%, backdrop blur, `shadow-lg`, 12px padding, 14px

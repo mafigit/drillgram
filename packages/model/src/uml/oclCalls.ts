@@ -1,7 +1,7 @@
 import type { Model, ModelObject, Workspace } from '../diagram/workspace'
 import { isClassifier } from './model'
 import type { UmlOperation } from './model'
-import { coveredLifelines, interactionMessages, isMessage } from './interaction'
+import { combinedFragments, coveredLifelines, interactionMessages, isMessage } from './interaction'
 import type { CombinedFragment, Interaction, InteractionFragment, InteractionOperator, Message } from './interaction'
 import type { OclClause, OclContext, OclExpression, OclVariable } from './ocl'
 import { OclCollection, OclInvalid, OclTuple, evaluateOcl, isOclObject, oclTruth, printOcl } from './oclEvaluate'
@@ -58,6 +58,9 @@ import type { DeclaredContext } from './oclDefinitions'
 //   walked into again, and one that names no interaction of the workspace cannot be: after it,
 //   nothing is known of an object the interaction changes (of the objects of its lifelines), and it
 //   says why it names none when the workspace says (no interaction or several of its name, #45).
+//   A message into the ref on an actual gate that binds to a message of its interaction from the
+//   formal gate of the same name (#45) is no call of its own: the call is that message inside,
+//   with the arguments of the message outside (`gate` of the call says which).
 // - After a call that changed an object, every invariant of the objects' classes is checked again on
 //   the state it left (#44), where it reads an object the call changed (another's invariant may read
 //   it by a link or allInstances): an invariant must hold whenever no operation runs (OCL 2.4,
@@ -338,14 +341,44 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
     return undefined
   }
 
-  const run = (interactionId: string, interaction: Interaction, start: OclState, stack: readonly string[], via: Via): OclState => {
+  /**
+   * The messages into a ref through its actual gates that bind to a message of the interaction it
+   * refers to through its formal gate of the same name (#45), by the gate's name: the call they make
+   * runs inside, at that message.
+   */
+  const gatesInto = (fragment: CombinedFragment, interaction: Interaction): Map<string, Message> => {
+    const referred = fragment.interaction === undefined ? undefined : ws.interactions?.[fragment.interaction]
+    const formal = new Set(referred ? interactionMessages(referred).flatMap((one) => (one.gate && one.gate.ref === undefined && one.gate.end === 'from' ? [one.gate.name] : [])) : [])
+    const bound = new Map<string, Message>()
+    for (const one of interactionMessages(interaction)) {
+      if (one.gate?.ref === fragment.id && one.gate.end === 'to' && formal.has(one.gate.name) && !bound.has(one.gate.name)) bound.set(one.gate.name, one)
+    }
+    return bound
+  }
+
+  const run = (interactionId: string, interaction: Interaction, start: OclState, stack: readonly string[], via: Via, gates: ReadonlyMap<string, Message> = new Map()): OclState => {
     const messages = interactionMessages(interaction)
+    // The messages into a ref that bind to one inside it (#45): no calls of their own here.
+    const passing = new Set(combinedFragments(interaction).flatMap((fragment) => (fragment.operator === 'ref' && !stack.includes(fragment.interaction ?? '') ? [...gatesInto(fragment, interaction).values()] : [])))
     const replyOf = (message: Message) => {
       if (message.kind !== 'sync') return undefined
       const at = messages.indexOf(message)
       return messages.slice(at + 1).find((later) => later.kind === 'reply' && later.from === message.to && later.to === message.from)
     }
-    const where = (message: Message) => ({ call: { interaction: interactionId, message: message.id, text: message.text, ...(via.length > 0 && { via }) } })
+    /** The message outside whose words a message in from a formal gate says (#45), when it was reached through a ref that binds it. */
+    const outside = (message: Message) => (message.gate && message.gate.ref === undefined && message.gate.end === 'from' ? gates.get(message.gate.name) : undefined)
+    const where = (message: Message) => {
+      const from = outside(message)
+      return {
+        call: {
+          interaction: interactionId,
+          message: message.id,
+          text: from?.text ?? message.text,
+          ...(via.length > 0 && { via }),
+          ...(from && { gate: { name: message.gate!.name, message: from.id } }),
+        },
+      }
+    }
 
     /** Every invariant again on the state a call left, where it reads a property of an object the call changed (#44). */
     const recheck = (message: Message, state: OclState, after: OclState) => {
@@ -397,7 +430,9 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
       const self = before.objects.get(message.to)!
       const reply = replyOf(message)
       const read = readIn(before)
-      const bound = specs.map((spec) => ({ spec, variables: argumentsOf(message, spec.parameters, read), result: replyValue(reply, spec.returnType, read) }))
+      // A call in from a formal gate takes its arguments from the message outside it binds to (#45).
+      const said = outside(message) ?? message
+      const bound = specs.map((spec) => ({ spec, variables: argumentsOf(said, spec.parameters, read), result: replyValue(reply, spec.returnType, read) }))
       let failed: string | undefined
       for (const { spec, variables } of bound) {
         for (const clause of spec.clauses.filter((one) => one.kind === 'pre')) {
@@ -524,16 +559,18 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
       let state = start
       for (const fragment of fragments) {
         if (isMessage(fragment)) {
+          if (passing.has(fragment)) continue
           if (fragment.kind === 'sync' || fragment.kind === 'async') state = call(fragment, state)
           else if (fragment.kind === 'create') state = create(fragment, state)
           continue
         }
         if (fragment.operator === 'ref') {
-          // Walked into in place, on this state (#44), unless it refers back to one it is in, or to none.
+          // Walked into in place, on this state (#44), unless it refers back to one it is in, or to
+          // none; the messages into it through its gates bound to those inside (#45).
           const text = fragment.text ?? ''
           const referred = fragment.interaction === undefined ? undefined : ws.interactions?.[fragment.interaction]
           if (referred && !stack.includes(fragment.interaction!)) {
-            state = run(fragment.interaction!, referred, state, [...stack, fragment.interaction!], [...via, { interaction: interactionId, fragment: fragment.id, text }])
+            state = run(fragment.interaction!, referred, state, [...stack, fragment.interaction!], [...via, { interaction: interactionId, fragment: fragment.id, text }], gatesInto(fragment, interaction))
             continue
           }
           const named = referred ? undefined : interactionOfRef(ws, text, interactionId)

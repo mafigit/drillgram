@@ -456,3 +456,54 @@ export const CAMEO_REF_XMI = `<?xml version="1.0" encoding="UTF-8"?>
   </uml:Model>
 </xmi:XMI>
 `
+
+/**
+ * MagicDraw / Cameo, XMI 2.5.1, a sequence diagram whose ref binds messages through gates (UML
+ * 2.5.1, 17.4.3.3, #45): "Checkout"'s shop sends pay(30) into the interaction use's actual gate
+ * "pay" and gets "paid" out of its actual gate "paid"; "Pay", which it refers to, has the formal
+ * gates of those names, through which its bank gets pay(amount) and answers. The formal gate
+ * "audit" of "Pay" binds to nothing: no use has an actual gate of that name. No layout.
+ */
+export const CAMEO_GATE_XMI = `<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20131001">
+  <xmi:Documentation>
+    <xmi:exporter>MagicDraw Clean XMI Exporter</xmi:exporter>
+    <xmi:exporterVersion>2021x</xmi:exporterVersion>
+  </xmi:Documentation>
+  <uml:Model xmi:type="uml:Model" xmi:id="_model" name="Shop">
+    <packagedElement xmi:type="uml:Interaction" xmi:id="_paying" name="Pay">
+      <ownedAttribute xmi:type="uml:Property" xmi:id="_bankPart" name="bank"/>
+      <formalGate xmi:type="uml:Gate" xmi:id="_payIn" name="pay" message="_payInside"/>
+      <formalGate xmi:type="uml:Gate" xmi:id="_paidOut" name="paid" message="_paidInside"/>
+      <formalGate xmi:type="uml:Gate" xmi:id="_auditOut" name="audit" message="_audit"/>
+      <lifeline xmi:type="uml:Lifeline" xmi:id="_bank" name="Bank" represents="_bankPart"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_payInsideReceive" covered="_bank" message="_payInside"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_auditSend" covered="_bank" message="_audit"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_paidInsideSend" covered="_bank" message="_paidInside"/>
+      <message xmi:type="uml:Message" xmi:id="_payInside" name="pay(amount)" messageSort="synchCall" sendEvent="_payIn" receiveEvent="_payInsideReceive"/>
+      <message xmi:type="uml:Message" xmi:id="_audit" name="log()" messageSort="asynchCall" sendEvent="_auditSend" receiveEvent="_auditOut"/>
+      <message xmi:type="uml:Message" xmi:id="_paidInside" name="paid" messageSort="reply" sendEvent="_paidInsideSend" receiveEvent="_paidOut"/>
+    </packagedElement>
+    <packagedElement xmi:type="uml:Interaction" xmi:id="_checkingOut" name="Checkout">
+      <ownedAttribute xmi:type="uml:Property" xmi:id="_customerPart" name="customer"/>
+      <ownedAttribute xmi:type="uml:Property" xmi:id="_shopPart" name="shop"/>
+      <lifeline xmi:type="uml:Lifeline" xmi:id="_customer" name="Customer" represents="_customerPart"/>
+      <lifeline xmi:type="uml:Lifeline" xmi:id="_shop" name="Shop" represents="_shopPart"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_buySend" covered="_customer" message="_buy"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_buyReceive" covered="_shop" message="_buy"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_paySend" covered="_shop" message="_pay"/>
+      <fragment xmi:type="uml:InteractionUse" xmi:id="_payUse" covered="_shop" refersTo="_paying">
+        <actualGate xmi:type="uml:Gate" xmi:id="_payUseIn" name="pay" message="_pay"/>
+        <actualGate xmi:type="uml:Gate" xmi:id="_payUseOut" name="paid" message="_paid"/>
+      </fragment>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_paidReceive" covered="_shop" message="_paid"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_doneSend" covered="_shop" message="_done"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="_doneReceive" covered="_customer" message="_done"/>
+      <message xmi:type="uml:Message" xmi:id="_buy" name="buy()" messageSort="synchCall" sendEvent="_buySend" receiveEvent="_buyReceive"/>
+      <message xmi:type="uml:Message" xmi:id="_pay" name="pay(30)" messageSort="synchCall" sendEvent="_paySend" receiveEvent="_payUseIn"/>
+      <message xmi:type="uml:Message" xmi:id="_paid" name="paid" messageSort="reply" sendEvent="_payUseOut" receiveEvent="_paidReceive"/>
+      <message xmi:type="uml:Message" xmi:id="_done" name="done" messageSort="reply" sendEvent="_doneSend" receiveEvent="_doneReceive"/>
+    </packagedElement>
+  </uml:Model>
+</xmi:XMI>
+`

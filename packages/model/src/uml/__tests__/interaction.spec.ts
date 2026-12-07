@@ -166,6 +166,22 @@ describe('an interaction (J107)', () => {
     // A reply nobody called for is UML's business, not the workspace's.
     expect(interactionProblem({ ...three(), fragments: [{ id: 'm1', kind: 'reply', from: 'Order', to: 'Customer', text: 'hi' }] }, cards)).toBeUndefined()
   })
+
+  it('keeps a message on a gate of a ref or of the interaction (#45), and refuses a gate of what is no ref', () => {
+    const cards = new Set(['Customer', 'Shop', 'Order'])
+    const ref = { id: 'f1', operator: 'ref' as const, operands: [], text: 'Pay' }
+    const into = { id: 'm1', kind: 'sync' as const, from: 'Shop', to: 'Order', text: 'pay(30)', gate: { end: 'to' as const, name: 'pay', ref: 'f1' } }
+    const gated: Interaction = { ...three(), fragments: [into, ref, { id: 'm2', kind: 'reply', from: 'Order', to: 'Customer', text: 'done', gate: { end: 'from', name: 'done' } }] }
+    expect(interactionProblem(gated, cards)).toBeUndefined()
+    expect(interactionProblem({ ...three(), fragments: [into] }, cards)).toBe('has a message on a gate of what is no ref of it: m1')
+    expect(interactionProblem({ ...three(), fragments: [{ ...into, gate: { end: 'side', name: 'pay' } }, ref] }, cards)).toBe('has a message on an invalid gate: m1')
+    expect(interactionProblem({ ...three(), fragments: [{ ...into, gate: { end: 'to', name: ' ' } }, ref] }, cards)).toBe('has a message on an invalid gate: m1')
+    // Edited, a message keeps its gate; the ref deleted, it is on none.
+    expect(interactionMessages(editMessage(gated, 'm1', { text: 'pay(40)' }))[0]).toEqual({ ...into, text: 'pay(40)' })
+    const { gate: _gone, ...plain } = into
+    expect(interactionMessages(removeFragment(gated, 'f1'))[0]).toEqual(plain)
+    expect(interactionMessages(removeFragment(gated, 'f1'))[1]).toHaveProperty('gate', { end: 'from', name: 'done' })
+  })
 })
 
 /** A workspace with the sequence diagram "Checkout" on the Overview, as J107 makes it. */
@@ -301,6 +317,30 @@ describe('another tool\'s sequence diagram imported (J107, #42)', () => {
     expect(Object.keys(after.views[0]!.positions)).toEqual([customer.id])
     expect(() => validateWorkspace(after)).not.toThrow()
     expect(describeEvent(ws, { type: 'diagramImported', view: ROOT_VIEW_ID, diagram: mermaidSequenceFormat.parse(SIGN_IN) })).toBe('Imported the sequence diagram "Sign in"')
+  })
+
+  it("keeps a message's gate, on the ref it names by the ref's new id (#45)", () => {
+    let ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'box', 'Shop')
+    ws = applyEvent(ws, { type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Checkout', lifelines: [ws.model.objects[0]!.id] })
+    const view = ws.views.at(-1)!.id
+    ws = applyEvent(ws, { type: 'fragmentAdded', view, operator: 'ref', operands: [], text: 'Audit' })
+    const diagram = {
+      level: 'context' as const,
+      elements: [{ id: 'shop', kind: 'box' as const, name: 'Shop' }, { id: 'bank', kind: 'box' as const, name: 'Bank' }],
+      relationships: [],
+      interaction: {
+        lifelines: [{ object: 'shop' }, { object: 'bank' }],
+        fragments: [
+          { id: 'm1', kind: 'sync' as const, from: 'shop', to: 'bank', text: 'pay(30)', gate: { end: 'to' as const, name: 'pay', ref: 'f1' } },
+          { id: 'f1', operator: 'ref' as const, operands: [], text: 'Pay' },
+        ],
+      },
+    }
+    const after = applyEvent(ws, { type: 'diagramImported', view, diagram })
+    const interaction = interactionOfView(after, view)!
+    expect(combinedFragments(interaction).map((f) => [f.id, f.text])).toEqual([['f1', 'Audit'], ['f2', 'Pay']])
+    expect(interactionMessages(interaction)[0]!.gate).toEqual({ end: 'to', name: 'pay', ref: 'f2' })
+    expect(() => validateWorkspace(after)).not.toThrow()
   })
 
   it('names one without a title "Sequence diagram", and one written as a frame by its name', () => {

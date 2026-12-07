@@ -234,6 +234,45 @@ describe('an interaction use', () => {
     expect(inside.call).toEqual({ interaction: fee, message: expect.any(String), text: 'withdraw(30)', via: [{ interaction: month, fragment: expect.any(String), text: 'Fee' }] })
   })
 
+  it("binds a call into it through a gate to the call inside from its formal gate of that name, which takes the arguments of the one outside (#45)", () => {
+    // Fee: withdraw(amount) comes in through its gate "charge". Month: withdraw(60) goes into ref Fee's gate "charge".
+    let ws = calls(bank([WITHDRAW]), [sync('withdraw(amount)')], 'Fee')
+    const fee = lastInteraction(ws)
+    ws = calls(ws, [sync('withdraw(60)')], 'Month')
+    ws = ref(ws, fee, 'Fee')
+    const month = lastInteraction(ws)
+    const gated = (gates: { fee?: string; month?: string }) => {
+      const [inside] = ws.interactions![fee]!.fragments
+      const [outside, use] = ws.interactions![month]!.fragments
+      return {
+        ...ws,
+        interactions: {
+          ...ws.interactions,
+          [fee]: { ...ws.interactions![fee]!, fragments: [{ ...inside!, ...(gates.fee && { gate: { end: 'from' as const, name: gates.fee } }) }] },
+          [month]: { ...ws.interactions![month]!, fragments: [{ ...outside!, ...(gates.month && { gate: { end: 'to' as const, name: gates.month, ref: use!.id } }) }, use!] },
+        },
+      } as Workspace
+    }
+    const preconditions = (one: Workspace) =>
+      checkConstraints(one)[0]!.results.filter((result) => result.kind === 'pre').map((result) => [result.call?.text, result.call?.via?.map((use) => use.text) ?? [], result.outcome])
+    // Bound: the call is the one inside, with 60, once; on its own, Fee does not know its amount.
+    const bound = gated({ fee: 'charge', month: 'charge' })
+    expect(preconditions(bound)).toEqual([
+      ['withdraw(amount)', [], 'undecided'],
+      ['withdraw(60)', ['Fee'], 'holds'],
+    ])
+    const inside = checkConstraints(bound)[0]!.results.find((result) => result.kind === 'post' && result.call?.via !== undefined)!
+    expect(inside.call).toEqual({ interaction: fee, message: expect.any(String), text: 'withdraw(60)', via: [{ interaction: month, fragment: expect.any(String), text: 'Fee' }], gate: { name: 'charge', message: ws.interactions![month]!.fragments[0]!.id } })
+    expect(inside.determines).toEqual({ balance: '40' })
+    // Gates of other names bind nothing: the call outside is a call of its own, as without gates.
+    expect(preconditions(gated({ fee: 'charge', month: 'pay' }))).toEqual(preconditions(ws))
+    expect(preconditions(ws)).toEqual([
+      ['withdraw(amount)', [], 'undecided'],
+      ['withdraw(60)', [], 'holds'],
+      ['withdraw(amount)', ['Fee'], 'undecided'],
+    ])
+  })
+
   it('says in its hints through which ref a call ran', () => {
     let ws = calls(bank([WITHDRAW]), [sync('withdraw(60)')], 'Fee')
     const fee = lastInteraction(ws)

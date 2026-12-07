@@ -139,25 +139,35 @@ function interactionNode(xmiId: string, name: string | undefined, interaction: I
     packaged.push({ tag: 'packagedElement', attributes: { 'xmi:type': 'uml:TimeExpression', 'xmi:id': expression }, children: [literal(`${expression}-value`, time)] })
   }
 
+  // The gates (#45): the interaction's formal gates, each ref's actual gates by the ref's own id.
+  const formalGates: XmiNode[] = []
+  const actualGates = new Map<string, XmiNode[]>()
+  const gatesOf = (ref: string) => actualGates.get(ref) ?? actualGates.set(ref, []).get(ref)!
+
   const fragments = (list: readonly InteractionFragment[]): XmiNode[] =>
     list.flatMap((fragment): XmiNode[] => {
       const { id, kept: own } = idOf(fragment.id)
       if (isMessage(fragment)) {
-        const [send, receive] = [`${id}-send`, `${id}-receive`]
+        // An end on a gate (#45) is that gate, a formal gate of the interaction or an actual gate of
+        // its ref, named as the gate; the lifeline it reaches through it is in Drillgram's extension.
+        const gate = fragment.gate
+        const gateId = `${id}-gate`
+        const [send, receive] = [gate?.end === 'from' ? gateId : `${id}-send`, gate?.end === 'to' ? gateId : `${id}-receive`]
+        if (gate) (gate.ref === undefined ? formalGates : gatesOf(gate.ref)).push({ tag: gate.ref === undefined ? 'formalGate' : 'actualGate', attributes: { 'xmi:type': 'uml:Gate', 'xmi:id': gateId, name: gate.name, message: id } })
         const operation = boxes.signature(fragment)
         messages.push({
           tag: 'message',
           attributes: { 'xmi:type': 'uml:Message', 'xmi:id': id, name: fragment.text, messageSort: MESSAGE_SORT[fragment.kind], sendEvent: send, receiveEvent: receive, signature: operation },
-          drillgram: { id: own, operation: operation === undefined ? fragment.operation : undefined, connection: fragment.connection },
+          drillgram: { id: own, operation: operation === undefined ? fragment.operation : undefined, connection: fragment.connection, gateLifeline: gate && fragment[gate.end] },
         })
-        if (fragment.at !== undefined) fixedAt(send, fragment.at)
+        if (fragment.at !== undefined) fixedAt(gate?.end === 'from' ? receive : send, fragment.at)
         const occurrence = (occurrenceId: string, lifeline: string, type: string): XmiNode => ({
           tag: 'fragment',
           attributes: { 'xmi:type': `uml:${type}`, 'xmi:id': occurrenceId, covered: lifelineId(lifeline), message: id },
         })
         return [
-          occurrence(send, fragment.from, 'MessageOccurrenceSpecification'),
-          occurrence(receive, fragment.to, fragment.kind === 'destroy' ? 'DestructionOccurrenceSpecification' : 'MessageOccurrenceSpecification'),
+          ...(gate?.end === 'from' ? [] : [occurrence(send, fragment.from, 'MessageOccurrenceSpecification')]),
+          ...(gate?.end === 'to' ? [] : [occurrence(receive, fragment.to, fragment.kind === 'destroy' ? 'DestructionOccurrenceSpecification' : 'MessageOccurrenceSpecification')]),
         ]
       }
       const covered = fragment.covers?.map(lifelineId).join(' ') || undefined
@@ -174,6 +184,8 @@ function interactionNode(xmiId: string, name: string | undefined, interaction: I
             tag: 'fragment',
             attributes: { 'xmi:type': 'uml:InteractionUse', 'xmi:id': id, name: fragment.text, covered, refersTo },
             drillgram: { id: own },
+            // Filled as the messages on its gates are written, before or after it (#45).
+            children: gatesOf(fragment.id),
           },
         ]
       }
@@ -280,7 +292,7 @@ function interactionNode(xmiId: string, name: string | undefined, interaction: I
     {
       tag: 'packagedElement',
       attributes: { 'xmi:type': 'uml:Interaction', 'xmi:id': xmiId, name },
-      children: [...rules, ...properties, ...lifelines, ...all, ...messages],
+      children: [...rules, ...properties, ...formalGates, ...lifelines, ...all, ...messages],
     },
     ...packaged,
   ]

@@ -18,7 +18,7 @@ import type { Diagram, DiagramElement, DiagramLayout, ElementKind, InteractionFr
 import { CONTRACT_DIAGRAMS, runDiagramFormatContract } from '../contract'
 import { ACCOUNTS, CHECKOUT, MACHINE, ORDERS, OVERVIEW, OVERVIEW_CALLED, PAYING, PLATFORM, RULES, SALES, SHIPPING, TIMED } from '../../uml/testing/xmiDiagrams'
 import { readXmi, xmiProblems } from '../../uml/testing/xmiSchema'
-import { CAMEO_OVERVIEW_XMI, CAMEO_PARTS_XMI, CAMEO_REF_XMI, CAMEO_XMI, EA_XMI, PAPYRUS_TIMING_XMI, PAPYRUS_XMI } from '../../uml/testing/xmiFlavours'
+import { CAMEO_GATE_XMI, CAMEO_OVERVIEW_XMI, CAMEO_PARTS_XMI, CAMEO_REF_XMI, CAMEO_XMI, EA_XMI, PAPYRUS_TIMING_XMI, PAPYRUS_XMI } from '../../uml/testing/xmiFlavours'
 
 // XMI read back (issue #37): Drillgram's own file without loss, then best effort what other tools
 // write (Enterprise Architect's XMI 2.1, Papyrus's Eclipse UML2, MagicDraw's XMI 2.5.1 with UMLDI),
@@ -134,6 +134,63 @@ describe('XMI read back', () => {
     expect(roundTrip(named)).toEqual(named)
     // A node naming one the diagram does not carry still names it.
     expect(roundTrip(OVERVIEW)).toEqual(OVERVIEW)
+  })
+
+  it("writes a message on a gate as UML has it, a ref's actual gate or its interaction's formal gate, and gives it back (#45)", () => {
+    const GATED: Diagram = {
+      level: 'context',
+      title: 'Checkout',
+      notation: 'umlSequence',
+      elements: [
+        { id: 'shop', kind: 'box', name: 'Shop' },
+        { id: 'bank', kind: 'box', name: 'Bank' },
+      ],
+      relationships: [],
+      interaction: {
+        lifelines: [{ object: 'shop' }, { object: 'bank' }],
+        fragments: [
+          { id: 'm1', kind: 'sync', from: 'shop', to: 'bank', text: 'pay(30)', gate: { end: 'to', name: 'pay', ref: 'f1' } },
+          { id: 'f1', operator: 'ref', operands: [], text: 'Pay', interaction: 'i2', covers: ['shop'] },
+          { id: 'm2', kind: 'reply', from: 'bank', to: 'shop', text: 'paid', gate: { end: 'from', name: 'paid', ref: 'f1' } },
+        ],
+      },
+      referred: {
+        i2: {
+          name: 'Pay',
+          boxes: [
+            { id: 'bank', kind: 'box', name: 'Bank' },
+            { id: 'shop', kind: 'box', name: 'Shop' },
+          ],
+          interaction: {
+            lifelines: [{ object: 'bank' }, { object: 'shop' }],
+            fragments: [
+              { id: 'm1', kind: 'sync', from: 'shop', to: 'bank', text: 'pay(amount)', gate: { end: 'from', name: 'pay' } },
+              { id: 'm2', kind: 'reply', from: 'bank', to: 'shop', text: 'paid', gate: { end: 'to', name: 'paid' } },
+            ],
+          },
+        },
+      },
+    }
+    const text = xmiFormat.serialize(GATED)
+    expect(xmiProblems(text)).toEqual([])
+    const file = readXmi(text)
+    const all = [...file.byId.values()]
+    const use = all.find((one) => one.attributes['xmi:type'] === 'uml:InteractionUse')!
+    // The ref's actual gates, each the end of its message; the interaction's formal gates the same.
+    const actual = use.children.filter((one) => one.local === 'actualGate')
+    expect(actual.map((one) => one.attributes.name)).toEqual(['pay', 'paid'])
+    const message = (name: string, inside: string) => all.find((one) => one.attributes['xmi:type'] === 'uml:Message' && one.attributes.name === name && one.parent?.attributes['xmi:id'] === inside)!
+    expect(message('pay(30)', 'drillgram-interaction').attributes.receiveEvent).toBe(actual[0]!.attributes['xmi:id'])
+    expect(message('paid', 'drillgram-interaction').attributes.sendEvent).toBe(actual[1]!.attributes['xmi:id'])
+    const pay = file.byId.get('drillgram-referred-i2')!
+    const formal = pay.children.filter((one) => one.local === 'formalGate')
+    expect(formal.map((one) => one.attributes.name)).toEqual(['pay', 'paid'])
+    expect(message('pay(amount)', 'drillgram-referred-i2').attributes.sendEvent).toBe(formal[0]!.attributes['xmi:id'])
+    // No occurrence on a lifeline where an end is a gate.
+    expect(all.filter((one) => one.attributes['xmi:type'] === 'uml:MessageOccurrenceSpecification' && one.attributes.message === message('pay(30)', 'drillgram-interaction').attributes['xmi:id'])).toHaveLength(1)
+    expect(roundTrip(GATED)).toEqual(GATED)
+    // Without what Drillgram's extension says of a gate's lifeline, UML's gates alone give it back.
+    expect(xmiFormat.parse(text.replace(/ gateLifeline="[^"]*"/g, ''))).toEqual(GATED)
   })
 
   it('reads its own file without a report of anything left out, and with no layout', () => {
@@ -272,10 +329,15 @@ describe('XMI of any diagram read back', () => {
           fc.option(fc.record({ operator: fc.constantFrom('alt', 'loop', 'par' as const), guard: optional(text), covers: optional(fc.constant(lifelines)) })),
           fc.option(fc.record({ text, covers: optional(fc.constant(lifelines)), interaction: optional(fc.stringMatching(/^[A-Za-z0-9_-]{1,8}$/)) })),
           timing(lifelines),
+          fc.array(fc.option(fc.record({ end: fc.constantFrom('from', 'to' as const), name: text, ref: fc.boolean() }), { nil: undefined }), { minLength: 2, maxLength: 2 }),
         )
-        .map(([messages, combined, reference, timed]) => {
+        .map(([messages, combined, reference, timed, gates]) => {
           let n = 0
-          const fragments: InteractionFragment[] = messages.map((one) => ({ ...one, id: `m${++n}` }))
+          // Now and then a message on a gate (#45): of the ref, when there is one, else of the interaction.
+          const fragments: InteractionFragment[] = messages.map((one, at) => {
+            const gate = gates[at]
+            return defined({ ...one, id: `m${++n}`, gate: gate && defined({ end: gate.end, name: gate.name, ref: gate.ref && reference ? 'f 2' : undefined }) }) as InteractionFragment
+          })
           if (combined) fragments.push(defined({ id: 'f1', operator: combined.operator, covers: combined.covers, operands: [defined({ guard: combined.guard, fragments: messages.slice(0, 1).map((one) => ({ ...one, id: `m${++n}` })) })] }) as InteractionFragment)
           if (reference) fragments.push(defined({ id: 'f 2', operator: 'ref' as const, operands: [], text: reference.text, interaction: reference.interaction, covers: reference.covers }) as InteractionFragment)
           // One state change of a lifeline at a time, in the order of time, as the model keeps them.
@@ -651,6 +713,44 @@ describe('XMI of other tools', () => {
     // Nothing of it is skipped; asked for a sequence diagram, the same.
     expect(report.notes).toEqual([])
     expect(read(true).diagram).toEqual(diagram)
+  })
+
+  it("reads another tool's gates of a ref (#45): each message on one keeps it, its end the lifeline it reaches through the gate", () => {
+    const { diagram, report } = readXmiDiagram(CAMEO_GATE_XMI, { interaction: true })
+    // Bank, whom Checkout's shop pays through the gate, is a lifeline of Checkout too, and Shop of Pay.
+    expect(diagram.elements).toEqual([
+      { id: '_customer', kind: 'box', name: 'Customer' },
+      { id: '_shop', kind: 'box', name: 'Shop' },
+      { id: '_bank', kind: 'box', name: 'Bank' },
+    ])
+    expect(diagram.interaction).toEqual({
+      lifelines: [{ object: '_customer' }, { object: '_shop' }, { object: '_bank' }],
+      fragments: [
+        { id: 'm1', kind: 'sync', from: '_customer', to: '_shop', text: 'buy()' },
+        { id: 'm2', kind: 'sync', from: '_shop', to: '_bank', text: 'pay(30)', gate: { end: 'to', name: 'pay', ref: 'f1' } },
+        { id: 'f1', operator: 'ref', operands: [], text: 'Pay', interaction: '_paying', covers: ['_shop'] },
+        { id: 'm3', kind: 'reply', from: '_bank', to: '_shop', text: 'paid', gate: { end: 'from', name: 'paid', ref: 'f1' } },
+        { id: 'm4', kind: 'reply', from: '_shop', to: '_customer', text: 'done' },
+      ],
+    })
+    expect(diagram.referred).toEqual({
+      _paying: {
+        name: 'Pay',
+        boxes: [
+          { id: '_bank', kind: 'box', name: 'Bank' },
+          { id: '_shop', kind: 'box', name: 'Shop' },
+        ],
+        interaction: {
+          lifelines: [{ object: '_bank' }, { object: '_shop' }],
+          fragments: [
+            { id: 'm1', kind: 'sync', from: '_shop', to: '_bank', text: 'pay(amount)', gate: { end: 'from', name: 'pay' } },
+            { id: 'm2', kind: 'reply', from: '_bank', to: '_shop', text: 'paid', gate: { end: 'to', name: 'paid' } },
+          ],
+        },
+      },
+    })
+    // Pay's log() goes out through a gate no use has: no lifeline to reach, so it is left out, and said.
+    expect(report.notes).toEqual([{ count: 1, what: 'message', how: 'skipped: on a gate that binds to no message' }])
   })
 
   it('gives back a port of a part of no type and its connector, written as UML has them (#43)', () => {

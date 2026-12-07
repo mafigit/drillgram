@@ -330,6 +330,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
     The learner sorts both cards into "Person" and checks; read the status; they sort "Ride Platform"
     into "Software system"; read it again. Load module 1 again, then module 2 (the learner's own);
     add "Book Club" and try to load module 0; load it with `overwrite`.
+36. Through MCP, import as XMI the made-up file of MagicDraw with gates of J114 (`CAMEO_GATE_XMI`,
+    #45); read the diagram; open its ref "Pay" and read it again.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. A box added without a place lands as one a person adds (J124): "Payment Service", the
@@ -561,6 +563,13 @@ between them, as `read_workspace` shows; the answer gives the new kind and `drop
 kind could not carry, in words (`its technology "Go"`). With `shape` it takes that outline (a
 container drawn as a cylinder), with `uml` a metaclass (a UML class). A box at the top made a
 port is refused in words: a port stands on the border of a box.
+
+An agent's import of MagicDraw's gates (#45) answers with the report "… 1 message skipped: on a
+gate that binds to no message."; "Checkout" opens, and `read_diagram` gives "pay(30)" from "Shop"
+to "Bank" its `gate` (`end: to`, `name: pay`, `ref_id` the ref) and "paid" from "Bank" its own
+(`end: from`, `name: paid`); the ref lists its `gates`, "pay" `in` and "paid" `out`, each with its
+`message_id`. In "Pay" the same messages are on its formal gates ("pay" `from`, "paid" `to`, no
+`ref_id`).
 
 ## J8 Tablet
 
@@ -3799,6 +3808,10 @@ Test: `apps/web/e2e/j114-uml-xmi-import.spec.ts`
 6. Open the app afresh and import as XMI a made-up file of MagicDraw (`CAMEO_REF_XMI`: the
    interactions "Pay" and, after it, "Checkout", whose `ref` refers to "Pay"); close the report
    and press the ref's "Open".
+7. Open the app afresh and import as XMI a made-up file of MagicDraw with gates (`CAMEO_GATE_XMI`,
+   #45: "Checkout"'s "Shop" sends `pay(30)` into its ref's gate "pay" and gets "paid" out of its
+   gate "paid"; "Pay" has the formal gates of those names, and one, "audit", that no ref has);
+   close the report and press the ref's "Open".
 
 Expected: in the empty workspace the class diagram comes back as it was: its five classifiers
 with their features, its four relationships, the notation "UML class diagram"; a dialog
@@ -3820,6 +3833,12 @@ MagicDraw's sequence diagram (#43): the
 report skips nothing; "Checkout" opens as a sequence diagram with "buy()" and "done" and its ref;
 "Pay" is a sequence diagram of its own beside it, which the ref opens, with "charge()" and
 "charged".
+MagicDraw's gates (#45): the report says "1 message skipped: on a gate that binds to no message."
+(Pay's "log()" out through "audit"). "Checkout" shows "buy()", "pay(30)", "paid" and "done"; under
+its ref the list of fragments says "Gates: pay (in from Shop), paid (out to Shop)", and the list of
+messages "Shop to Bank, through the gate pay": a message on a gate goes to the lifeline it reaches
+through it. The ref opens "Pay", with "pay(amount)" and "paid", "Bank to Shop, through the gate
+paid".
 
 ## J115 A UML timing diagram
 

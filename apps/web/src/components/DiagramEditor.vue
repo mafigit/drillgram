@@ -37,7 +37,7 @@ import {
 } from '@lucide/vue'
 import { Background, EdgeLabelRenderer, MarkerType, MiniMap, Panel, VueFlow } from '@xyflow/vue'
 import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
-import type { Connection, NodeDragEvent, NodeMouseEvent } from '@xyflow/vue'
+import type { Connection, EdgeChange, NodeDragEvent, NodeMouseEvent } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import {
   CARD_GAP,
@@ -291,7 +291,7 @@ import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
 import { farLabels, litLabels } from './canvas/farLabels'
 import type { FarLabelInput } from './canvas/farLabels'
-import { boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
+import { boundaryNameAt, boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
@@ -1819,6 +1819,25 @@ async function typeAheadIntoLabel() {
 // on the canvas behind it: the double-click counts for the connector the first click was on.
 let clickedEdge: { id: string; x: number; y: number; at: number } | undefined
 
+// A line pressed or tapped is chosen (Vue Flow's selection of it): far out its label shows, at
+// 11 px of the screen or more, as one pointed at does (main.css), where nothing can point (#72).
+// A line to the opened box's frame is no line of Vue Flow's: it is chosen here when pressed, and
+// pointed at while the pointer is over it. A card selected, or the canvas pressed, lets it go.
+const chosenLine = ref<string>()
+const pointedFrameLine = ref<string>()
+function onEdgesChange(changes: EdgeChange[]) {
+  for (const change of changes) {
+    if (change.type !== 'select') continue
+    if (change.selected) chosenLine.value = change.id
+    else if (chosenLine.value === change.id) chosenLine.value = undefined
+  }
+}
+function chooseFrameLine(key: string) {
+  chosenLine.value = frameLabelId(key)
+  if (nodes.value.some((node) => node.selected)) nodes.value = nodes.value.map((node) => (node.selected ? { ...node, selected: false } : node))
+}
+watch(viewId, () => (chosenLine.value = pointedFrameLine.value = undefined))
+
 function onCanvasClick(event: MouseEvent) {
   const id = (event.target as Element).closest?.('.vue-flow__edge')?.getAttribute('data-id')
   if (id) clickedEdge = { id, x: event.clientX, y: event.clientY, at: event.timeStamp }
@@ -2112,6 +2131,13 @@ const nodeTypes = { object: markRaw(ObjectNodeView) }
 const edgeTypes = { connection: markRaw(ConnectionEdgeView) }
 
 const nodes = ref<ObjectNode[]>([])
+// A card selected lets a chosen line go (`chosenLine`).
+watch(
+  () => nodes.value.some((node) => node.selected),
+  (any) => {
+    if (any) chosenLine.value = undefined
+  },
+)
 /** Sticky notes are hidden (J69): not drawn, nor their lines; still in the workspace. */
 const notesHidden = useNotesHidden()
 /** Whether the open diagram has sticky notes, shown or not. */
@@ -3882,13 +3908,46 @@ const fitShows = computed<Box>(() => {
   const top = Math.min(...shown.map((box) => box.y))
   return { x: left, y: top, width: Math.max(...shown.map((box) => box.x + box.width)) - left, height: Math.max(...shown.map((box) => box.y + box.height)) - top }
 })
-/** Where the lines' labels go drawn at `font` px of the diagram, all of them; none where one finds no room. */
+// Far out, the opened box's name on its frame is 12 px of the screen or more, as a card's name
+// (#76): grown about its top left, in steps (CanvasControls.vue `nameFont`), with its kind where
+// the frame is wide enough, else the name alone; else it waits, and the view's title says it.
+const nameFont = ref(14)
+const frameName = computed(() => {
+  const frame = boundary.value
+  if (!frame) return undefined
+  const name = { name: frame.name, kind: KIND_LABEL[frame.kind], instances: frame.instances }
+  const at = boundaryNameAt(frame, name, nameFont.value, textWidth)
+  // What labels drawn larger keep off, where it is larger than the layout engine knew it.
+  const box = at && at.scale > 1 ? boundaryNameBox(frame, at.kind ? name : { name: name.name }, textWidth, at.scale) : undefined
+  return { at, box }
+})
+
+/** The id farLabels.ts knows a line to the opened box's frame by: none of a line between cards. */
+const frameLabelId = (key: string) => `\u0000frame ${key}`
+/**
+ * What farLabels.ts places for the lines to the opened box's frame (#72): as for the others, and
+ * each kept off the frame, as the layout engine kept it, where it says what a line outside does.
+ */
+function frameInputs(labelled: readonly (typeof boundaryLinks.value)[number][]): FarLabelInput[] {
+  const frame = boundary.value
+  return labelled.map((link) => ({ id: frameLabelId(link.key), text: link.label!, route: link.points, at: { x: link.labelX, y: link.labelY }, keepOff: frame ? [frame] : [] }))
+}
+/**
+ * What a label drawn larger keeps off: the cards and the frames' names, as the engine had them,
+ * and the opened box's name as it is drawn far out (#76), larger than the engine knew it.
+ */
+const farObstacles = computed(() => {
+  const grown = frameName.value?.box
+  return grown ? [...routing.value.around.obstacles, grown] : routing.value.around.obstacles
+})
+/** Where the lines' labels go drawn at `font` px of the diagram, all of them, those to the opened box's frame too; none where one finds no room. */
 function farPlacesAt(font: number) {
   const labelled = links.value.filter((link) => link.label)
-  if (font <= 12 || labelled.length === 0 || flowView.value || communicationView.value) return undefined
+  const toFrame = boundaryLinks.value.filter((link) => link.label)
+  if (font <= 12 || labelled.length + toFrame.length === 0 || flowView.value || communicationView.value) return undefined
   const labels = farInputs(labelled)
   if (!labels) return undefined
-  const places = farLabels({ labels, obstacles: routing.value.around.obstacles, room: fitShows.value, font })
+  const places = farLabels({ labels: [...labels, ...frameInputs(toFrame)], obstacles: farObstacles.value, room: fitShows.value, font })
   return places && { font, places }
 }
 // Far out (below 0.7), where the view's labels wait, the labels of a selected card's lines show,
@@ -3901,10 +3960,31 @@ const litPlaces = computed(() => {
   const font = litFont.value
   if (font <= 12 || farPlaces.value || flowView.value || communicationView.value) return undefined
   const lit = links.value.filter((link) => link.label && faded.value.flowing.has(link.id))
-  const labels = lit.length > 0 ? farInputs(lit) : undefined
-  if (!labels) return undefined
-  return { font, ...litLabels({ labels, obstacles: routing.value.around.obstacles, room: fitShows.value, font }) }
+  // A line to the opened box's frame, of a selected card outside it (#72).
+  const chosen = new Set(nodes.value.filter((node) => node.selected).map((node) => node.id))
+  const toFrame = boundaryLinks.value.filter((link) => link.label && chosen.has(link.other))
+  const labels = farInputs(lit)
+  if (!labels || labels.length + toFrame.length === 0) return undefined
+  return { font, ...litLabels({ labels: [...labels, ...frameInputs(toFrame)], obstacles: farObstacles.value, room: fitShows.value, font }) }
 })
+/**
+ * The labels of the lines to the opened box's frame, as the canvas draws them (#72): far out,
+ * drawn larger where the view has room for all labels (`is-legible`), or, of a selected card
+ * outside the frame, where it has room for them (`is-placed`); else they wait (main.css), shown
+ * at 11 px of the screen or more while the line is pointed at or chosen.
+ */
+const frameLabels = computed(() =>
+  boundaryLinks.value.map((link) => {
+    const id = frameLabelId(link.key)
+    const legible = farPlaces.value?.places.get(id)
+    const lit = legible ? undefined : litPlaces.value?.places.get(id)
+    const place = legible ?? lit
+    // Drawn larger, the size it was placed at; else its own, which main.css grows while it is pointed at.
+    const scale = legible ? farPlaces.value!.font / 12 : lit ? litPlaces.value!.font / 12 : undefined
+    const pointed = chosenLine.value === id || pointedFrameLine.value === id
+    return { key: link.key, says: link.says, text: place?.text ?? link.label ?? '', at: place?.at ?? { x: link.labelX, y: link.labelY }, scale, legible: legible !== undefined, placed: lit !== undefined, pointed }
+  }),
+)
 provide(CANVAS_LIT_LABELS, litPlaces)
 provide(CANVAS_FAR_LABELS, farPlaces)
 /**
@@ -3991,6 +4071,8 @@ const edges = computed<ConnectionEdge[]>(() => {
     // ends and its label, not Vue Flow's `group` (the cards are those) nor its "edge". A lifted
     // line is changed on the diagram its connections are on.
     focusable: !lifted,
+    // Pressed or tapped (#72): Vue Flow's selection, kept here, as the lines are worked out anew.
+    selected: chosenLine.value === id,
     ariaLabel: `${name.get(from)} to ${name.get(to)}${label ? `: ${label}` : ''}`,
     domAttributes: {
       // `tabindex` in lower case: Vue Flow writes `tabIndex`, which an SVG element does not know.
@@ -4050,9 +4132,17 @@ function linesWaiting(card: string): string[] {
   const waiting = litPlaces.value?.waiting
   if (!waiting?.size) return []
   const name = (id: string) => workspace.value.model.objects.find((object) => object.id === id)?.name ?? ''
-  return links.value
-    .filter((link) => waiting.has(link.id) && (link.from === card || link.to === card))
-    .map((link) => (link.from === card ? `To ${name(link.to)}: ${link.label}` : `From ${name(link.from)}: ${link.label}`))
+  // Its lines to the opened box's frame too (#72): the box is at their other end.
+  const box = boundary.value?.name ?? ''
+  const toFrame = boundaryLinks.value
+    .filter((link) => link.other === card && waiting.has(frameLabelId(link.key)))
+    .map((link) => (link.inwards ? `To ${box}: ${link.label}` : `From ${box}: ${link.label}`))
+  return [
+    ...links.value
+      .filter((link) => waiting.has(link.id) && (link.from === card || link.to === card))
+      .map((link) => (link.from === card ? `To ${name(link.to)}: ${link.label}` : `From ${name(link.from)}: ${link.label}`)),
+    ...toFrame,
+  ]
 }
 // Its "More actions" (cardMenu.ts), as the card's own button has them: Move into…, Change kind…
 // and the rest a finger's size away while the card's own buttons are a few px (#57).
@@ -5300,6 +5390,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :nodes-connectable="!locked"
           :pro-options="{ hideAttribution: true }"
           @connect="onConnect"
+          @edges-change="onEdgesChange"
+          @pane-click="chosenLine = undefined"
           @pane-context-menu="(event: MouseEvent) => (event.preventDefault(), quickMenuCard = undefined, locked || (quickMenuAt = { x: event.clientX, y: event.clientY }))"
           @node-context-menu="onNodeContextMenu"
           @node-drag="onNodeDrag"
@@ -5484,7 +5576,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @lit-font="(font: number) => (litFont = font)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @lit-font="(font: number) => (litFont = font)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence
@@ -5651,14 +5743,23 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   height: `${boundary.height}px`,
                 }"
               >
-                <!-- The name as wide as it is written: lines and labels go around it. -->
-                <p data-testid="boundary-name" class="flex w-fit items-center gap-2 px-5 pt-4 text-sm">
+                <!-- The name as wide as it is written: lines and labels go around it. Far out it grows,
+                     about the top left of its chip, to 12 px of the screen or more, without its kind
+                     where the frame is too narrow for both, or waits (#76, `frameName`). -->
+                <p
+                  v-show="frameName?.at"
+                  data-testid="boundary-name"
+                  class="flex w-fit origin-[20px_16px] items-center gap-2 px-5 pt-4 text-sm"
+                  :style="frameName?.at && frameName.at.scale > 1 ? { scale: String(frameName.at.scale) } : undefined"
+                >
                   <span class="kind-chip grid size-6 place-items-center rounded-md">
                     <component :is="KIND_ICON[boundary.kind]" class="size-3.5" aria-hidden="true" />
                   </span>
                   <strong class="font-semibold">{{ boundary.name }}</strong>
-                  <span class="text-muted-foreground text-xs">[{{ KIND_LABEL[boundary.kind] }}]</span>
-                  <span v-if="boundary.instances" class="text-muted-foreground font-mono text-xs font-semibold">x{{ boundary.instances }}</span>
+                  <template v-if="frameName?.at?.kind !== false">
+                    <span class="text-muted-foreground text-xs">[{{ KIND_LABEL[boundary.kind] }}]</span>
+                    <span v-if="boundary.instances" class="text-muted-foreground font-mono text-xs font-semibold">x{{ boundary.instances }}</span>
+                  </template>
                 </p>
                 <!-- Empty: where the first part will stand. -->
                 <p v-if="frameEmpty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: `${BOUNDARY_ROOM.top}px`, left: `${BOUNDARY_ROOM.side}px`, right: `${BOUNDARY_ROOM.side}px` }">Nothing inside "{{ boundary.name }}" yet.{{ locked ? '' : ' "Add shape" below gives it parts.' }}</p>
@@ -5779,17 +5880,30 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   :stroke-dasharray="LINE_DASHES.dashed"
                   marker-end="url(#boundary-arrow)"
                 />
+                <!-- Where a pointer or a finger finds the line, wider than it is drawn (main.css
+                     `.boundary-hit`): far out, pointed at or pressed, its label shows (#72). -->
+                <path
+                  v-for="link in boundaryLinks"
+                  :key="`hit ${link.key}`"
+                  class="boundary-hit"
+                  :d="link.path"
+                  @pointerenter="(event: PointerEvent) => event.pointerType !== 'touch' && (pointedFrameLine = frameLabelId(link.key))"
+                  @pointerleave="pointedFrameLine === frameLabelId(link.key) && (pointedFrameLine = undefined)"
+                  @click="chooseFrameLine(link.key)"
+                />
               </svg>
+              <!-- Its label, far out drawn larger, or waiting till its line is pointed at (#72, `frameLabels`). -->
               <div
-                v-for="link in boundaryLinks"
-                :key="link.key"
+                v-for="label in frameLabels"
+                :key="label.key"
                 data-testid="boundary-relationship"
                 role="img"
-                :aria-label="link.says"
-                class="boundary-label text-foreground pointer-events-none absolute top-0 left-0 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
-                :style="{ transform: `translate(-50%, -50%) translate(${link.labelX}px, ${link.labelY}px)` }"
+                :aria-label="label.says"
+                class="boundary-label text-foreground pointer-events-none absolute top-0 left-0 origin-top-left rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
+                :class="{ 'is-legible': label.legible, 'is-placed': label.placed, 'is-pointed': label.pointed }"
+                :style="{ '--label-scale': label.scale, transform: `translate(${label.at.x}px, ${label.at.y}px) scale(var(--label-scale, 1)) translate(-50%, -50%)` }"
               >
-                {{ link.label }}
+                {{ label.text }}
               </div>
               <div
                 v-for="guide in hints.guides"

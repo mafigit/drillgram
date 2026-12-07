@@ -46,3 +46,38 @@ test('J39 Inside an object its parts stand in a frame that carries its name', as
   await expect(editor.boundary).toContainText('Container')
   expect(consoleErrors).toEqual([])
 })
+
+// Far out, the opened box's name on its frame is 12 px of the screen or more, its kind 10 or
+// more; where the frame is too narrow for both, the name alone; else it waits, and the view's
+// title says it (#76).
+const screens = [{ width: 1280, height: 720 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }]
+test.describe('J39 far out', () => {
+  for (const screen of [...screens, undefined]) {
+    const at = screen ? `at ${screen.width}x${screen.height}` : 'on a touch screen'
+    test(`J39 Far out ${at}, the frame's name is 12 px of the screen or more, or waits`, async ({ editor, page, hasTouch, consoleErrors }) => {
+      test.skip(screen ? hasTouch : !hasTouch, screen ? 'The screen sizes are a desktop\'s' : 'A touch screen\'s own size')
+      if (screen) await page.setViewportSize(screen)
+      await editor.open()
+      const press = (target: Locator) => (hasTouch ? target.tap() : target.click())
+      await press(page.getByRole('button', { name: 'Open the bookshop example' }))
+      await press(editor.element('Web Shop'))
+      await press(page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name: 'Open' }))
+      await expect(editor.title).toHaveText('Web Shop')
+      await editor.fitToScreen()
+      await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+      // Its size on the screen, px: the font's size times what it is drawn at.
+      const sizeOf = (part: Locator) =>
+        part.evaluate((el: HTMLElement) => {
+          const box = el.getBoundingClientRect()
+          return box.width > 0 && box.height > 0 ? (box.height / el.offsetHeight) * parseFloat(getComputedStyle(el).fontSize) : undefined
+        })
+      const name = editor.boundaryName.getByText('Web Shop', { exact: true })
+      const kind = editor.boundaryName.getByText('[Software System]')
+      await expect.poll(async () => {
+        const [named, kinded] = [await sizeOf(name), await sizeOf(kind)]
+        return { name: named === undefined || named >= 12, kind: kinded === undefined || (named !== undefined && kinded >= 10) }
+      }).toEqual({ name: true, kind: true })
+      expect(consoleErrors).toEqual([])
+    })
+  }
+})

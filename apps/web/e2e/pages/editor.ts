@@ -2374,15 +2374,16 @@ export class DiagramEditor {
   }
 
   /**
-   * Where the line labels on the screen lie wrong, in words; empty when all is well (#69). A
-   * label shown lies on no other label shown and on no letter of a card's name (its text, a
+   * Where the line labels on the screen lie wrong, in words; empty when all is well (#69), those
+   * of the lines to the opened box's frame too (#72). A label shown lies on no other label shown and on no letter of a card's name (its text, a
    * Range over each name, line by line), by more than 4 px², and is not cut by the canvas's edge.
    */
   async lineLabelClashes(): Promise<string[]> {
     return this.canvas.evaluate((canvas) => {
       type Rect = { left: number; top: number; right: number; bottom: number }
       const area = (a: Rect, b: Rect) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
-      const labels = [...canvas.querySelectorAll<SVGTextElement>('[data-testid="relationship"] .vue-flow__edge-text')]
+      // Those of the lines to the opened box's frame too (#72).
+      const labels = [...canvas.querySelectorAll<Element>('[data-testid="relationship"] .vue-flow__edge-text, [data-testid="boundary-relationship"]')]
         .map((text) => ({ text: text.textContent?.trim() ?? '', box: text.getBoundingClientRect() }))
         .filter((label) => label.box.width > 0 && label.box.height > 0)
       const names = [...canvas.querySelectorAll('[data-card-name]')].flatMap((name) => {
@@ -2427,6 +2428,30 @@ export class DiagramEditor {
         })
         .map(({ label }) => label)
     }, { card, bar })
+  }
+
+  /**
+   * The line labels shown on the canvas, with their size on the screen in px (their font's size
+   * times the zoom and any growing): those of the lines between cards and those of the lines to
+   * the opened box's frame (#72). A label that waits is not shown and not listed.
+   */
+  async lineLabelSizes(): Promise<{ text: string; px: number }[]> {
+    return this.canvas.evaluate((canvas) => {
+      const shown = (el: Element) => {
+        const box = el.getBoundingClientRect()
+        return box.width > 0 && box.height > 0
+      }
+      const lines = [...canvas.querySelectorAll<SVGGraphicsElement>('[data-testid="relationship"] .vue-flow__edge-text')].filter(shown).map((text) => {
+        const scale = text.getScreenCTM()!
+        return { text: text.textContent?.trim() ?? '', px: parseFloat(getComputedStyle(text).fontSize) * Math.hypot(scale.a, scale.b) }
+      })
+      // An element of the page: its height on the screen over its own, the scale it is drawn at.
+      const frame = [...canvas.querySelectorAll<HTMLElement>('[data-testid="boundary-relationship"]')].filter(shown).map((label) => ({
+        text: label.textContent?.trim() ?? '',
+        px: (label.getBoundingClientRect().height / label.offsetHeight) * parseFloat(getComputedStyle(label).fontSize),
+      }))
+      return [...lines, ...frame].map((label) => ({ ...label, px: Math.round(label.px * 10) / 10 }))
+    })
   }
 }
 

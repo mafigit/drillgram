@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FRAME, GROUP_FRAME } from '@drillgram/model'
-import { boundaryNameBox, groupNameBox, namesInTheWay } from '../frameNames'
+import { boundaryNameAt, boundaryNameBox, farBoundaryFont, groupNameBox, namesInTheWay } from '../frameNames'
 
 /** Every letter 7 px wide, whatever the font. */
 const measure = (text: string) => text.length * 7
@@ -44,6 +44,56 @@ describe('boundaryNameBox', () => {
   it('is never wider than the frame', () => {
     const box = boundaryNameBox({ x: 0, y: 0, width: 200, height: 300 }, { name: 'A name longer than the frame is wide', kind: 'Container' }, measure)
     expect(box.width).toBeLessThanOrEqual(200)
+  })
+})
+
+describe('farBoundaryFont', () => {
+  it('is the name\'s own 14 px near in, else 12 px of the screen at the least, in steps of 2 (#76)', () => {
+    expect(farBoundaryFont(1)).toBe(14)
+    expect(farBoundaryFont(0.86)).toBe(14)
+    expect(farBoundaryFont(0.7)).toBe(18)
+    expect(farBoundaryFont(0.44)).toBe(28)
+    for (let zoom = 0.1; zoom <= 1; zoom += 0.01) {
+      expect(farBoundaryFont(zoom) * zoom).toBeGreaterThanOrEqual(12 - 1e-9)
+      expect(farBoundaryFont(zoom) % 2).toBe(0)
+    }
+  })
+})
+
+describe('boundaryNameAt', () => {
+  const wide = { x: 0, y: 0, width: 1200, height: 600 }
+  const name = { name: 'Web Shop', kind: 'Software System' }
+
+  it('is the name and its kind as they are, near in', () => {
+    expect(boundaryNameAt(wide, name, 14, measure)).toEqual({ scale: 1, kind: true })
+  })
+
+  it('grows the name and its kind far out, where the frame is wide enough for both', () => {
+    expect(boundaryNameAt(wide, name, 28, measure)).toEqual({ scale: 2, kind: true })
+  })
+
+  it('leaves the kind out where the frame holds the grown name alone, and waits where it does not', () => {
+    // The chip, the name and the kind grown twice: 2 × (24 + 8 + 56 + 8 + 119) = 430, and 40 of room.
+    expect(boundaryNameAt({ ...wide, width: 500 }, name, 28, measure)).toEqual({ scale: 2, kind: true })
+    expect(boundaryNameAt({ ...wide, width: 400 }, name, 28, measure)).toEqual({ scale: 2, kind: false })
+    expect(boundaryNameAt({ ...wide, width: 200 }, name, 28, measure)).toBeUndefined()
+  })
+
+  it('waits where the grown name is higher than the room above the frame\'s cards', () => {
+    expect(boundaryNameAt(wide, name, 34, measure)).toBeUndefined()
+  })
+
+  it('whatever it draws stays inside the frame and above its cards', () => {
+    for (const width of [150, 300, 450, 600, 900]) {
+      for (const font of [14, 16, 20, 24, 28, 30, 34]) {
+        const frame = { ...wide, width }
+        const at = boundaryNameAt(frame, name, font, measure)
+        if (!at) continue
+        const box = boundaryNameBox(frame, { ...name, ...(!at.kind && { kind: undefined }) }, measure, at.scale)
+        if (font > 14) expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width)
+        expect(box.y + box.height).toBeLessThanOrEqual(frame.y + FRAME.top)
+      }
+    }
   })
 })
 

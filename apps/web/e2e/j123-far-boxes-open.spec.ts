@@ -163,13 +163,14 @@ test.describe('J123 line labels', () => {
 
 // Far out, the bar over a selected card stands beside it, at most 24 px off, where it may lie over
 // lines and their labels but on no other card's name; where nothing is that near, its first line
-// names the card (#73). With a pointer it keeps its words however low the screen (#75).
+// starts with the card's name (#73), on a phone too, where the whole Web Shop leaves it little
+// room. With a pointer it keeps its words however low the screen (#75).
 async function barBeside(editor: Editor, card: string) {
   await expect
     .poll(async () => {
       const bar = await editor.selectedCardBar(card)
       if (!bar) return ['not placed']
-      return [...(bar.gap > 24 && bar.first !== card ? [`${bar.gap} px off, its first line "${bar.first}"`] : []), ...bar.onNames.map((name) => `on the name "${name}"`)]
+      return [...(bar.gap > 24 && !bar.first.startsWith(card) ? [`${bar.gap} px off, its first line "${bar.first}"`] : []), ...bar.onNames.map((name) => `on the name "${name}"`)]
     })
     .toEqual([])
 }
@@ -195,9 +196,6 @@ test.describe('J123 the bar over a selected card', () => {
       await expect(editor.title).toHaveText('Web Shop')
       await expect(editor.element('Shop API')).toBeVisible()
       if (test.info().project.name !== 'phone') await editor.fitToScreen()
-      // On a phone the whole of the Web Shop leaves the bar no free place anywhere: it lies over
-      // names there, as it did before (#73 leaves that open).
-      if (test.info().project.name === 'phone') return
       await (hasTouch ? editor.element('Shop API').tap() : editor.element('Shop API').click())
       await barBeside(editor, 'Shop API')
       expect(consoleErrors).toEqual([])

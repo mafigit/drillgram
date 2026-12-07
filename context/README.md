@@ -251,7 +251,8 @@ Project started 2026-11-03.
 - draw.io's shape libraries are not taken in (decision of 2026-11-25): their terms give no clear
   licence to reuse them and forbid use with Atlassian products.
 - Frames that hold cards (J52): on any view the selected cards go in a frame with a name and
-  what it is ("Group", Ctrl or Cmd with G), as the nodes of a deployment diagram. Kept per view
+  what it is ("Group", Ctrl or Cmd with G), as the nodes of a deployment diagram; "Ungroup" is in
+  the form of "Group" where a selected card stands in a frame. Kept per view
   (`View.groups`), drawn around the cards where they are. Inside a box only its own cards are
   grouped. "Arrange" lays out the cards of each frame first and then the frames as blocks
   (`arrangeWithGroups`); the engine then pushes them together, so connected frames stand only
@@ -701,8 +702,14 @@ Project started 2026-11-03.
   icon and its name: as a row of icons they were named only in tooltips, which a finger never
   sees. Tags and decisions are checkbox entries, checked while their panel is open. The menu's
   button and, on a tablet, the count of hints stand in a bar of their own above the zoom
-  (`CanvasControls.vue`): in one bar with the zoom the toolbar of the canvas, which grows while a
-  card is selected, ran over them (J98 checks it on a desktop and a tablet, J65 on a phone).
+  (`CanvasControls.vue`): in one bar with the zoom the toolbar of the canvas, which grew while a
+  card was selected then, ran over them (J98 checks it on a desktop and a tablet, J65 on a phone).
+- The toolbar of the canvas keeps its width (#71): "Group" and "Delete" are always in it, disabled
+  with a title that says why while they have nothing to do, and "Ungroup" is in the form of
+  "Group", so no button moves under the pointer when a card is selected or let go (J2 checks it
+  on every project). It stands in the middle by its width, left of it only to keep clear of the
+  zoom buttons (`toolbarStyle` in `DiagramEditor.vue`; a desktop at 1024 px); on a phone "Add
+  shape" shows its sign alone, as there is no room for its words beside the two.
 - At the frame (J40): a connector that runs only to the frame of the opened box (the box is
   connected, none of its parts yet) is dashed ink with an open arrowhead, not red (red is for
   errors), on the canvas, in the key ("Relationship of the box, not yet of a part") and in the SVG

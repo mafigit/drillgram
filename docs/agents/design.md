@@ -21,6 +21,8 @@ Owner's rules for how the app behaves. They hold for every feature.
   that takes no room. Else the buttons beside it move, and a press meant for one lands on its
   neighbour (History pressed, Redo hit; J87, #45). Reserve no more than that: the header has no
   room to spare (J3's breadcrumb, J65's key).
+- So does a bar whose buttons depend on the selection: they stay in it, disabled with a title
+  that says why, rather than come and go (the canvas toolbar's Group and Delete; J2, #71).
 - When the work fails or its answer no longer fits, say so in words. A press never ends in
   nothing.
 - A field that should take the cursor takes it with `v-focus` (`src/lib/focus.ts`) the moment

@@ -1075,7 +1075,9 @@ Project started 2026-11-03.
 - A workspace as a file (J64, 2026-11-26): "Export workspace" in the workspace menu saves
   the open workspace as `<name>.drillgram.json`, its name and its change log
   (`writeWorkspaceFile` in `@drillgram/model`, an entry a line; what a "cleared" wiped is
-  left out). "Import workspace" makes a workspace of its own from such a file, beside those
+  left out): the server's log and after it the changes still on their way there
+  (`WorkspaceLog.unwritten`, `fileOf` in `useWorkspaces.ts`), so a file asked for right after
+  a change has it (a slow write once left an undo out, 2026-12-07). "Import workspace" makes a workspace of its own from such a file, beside those
   that are there, and opens it: as it was left, with its history (`fromFile` in
   `useWorkspaces.ts`: a new workspace, the entries appended in pieces the server takes, with
   ids of their own; nothing stays when the server does not take all). With and without a

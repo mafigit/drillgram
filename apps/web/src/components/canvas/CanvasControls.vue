@@ -12,6 +12,7 @@ import { fitPadding, toolbarRoom } from './fit'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
 import { FAR_NAME_MOST, farLabelFont, litLabelFont } from './farLabels'
+import { farBoundaryFont } from './frameNames'
 import { liftClearOf } from './clearOfForm'
 
 const props = defineProps<{
@@ -92,6 +93,8 @@ const emit = defineEmits<{
   fits: [boolean]
   /** The size a line's label is drawn at where the view has room for it, px of the diagram (farLabels.ts): it changes only in steps. */
   labelFont: [number]
+  /** The size the opened box's name is drawn at on its frame, px of the diagram (frameNames.ts `farBoundaryFont`, #76): in steps. */
+  nameFont: [number]
   /** The size a selected card's line labels are drawn at far out, px of the diagram (farLabels.ts `litLabelFont`, #69); 12 nearer, where they are not grown. */
   litFont: [number]
 }>()
@@ -153,20 +156,15 @@ function fit() {
   // large as it fits while they still wait (#66). A label the engine put far beside its line kept
   // the opened Kubernetes Cluster on a tablet at 0.26, where its names are 9 px.
   if (labels.length > 0 && labelsWaitAt(whole.zoom)) {
-    const bare = shown(frames, Math.min(1, labelsWaitBelow() - 0.005))
+    const bare = shown(frames, Math.min(1, FAR_LABELS - 0.005))
     if (bare.zoom > whole.zoom && labelsWaitAt(bare.zoom)) return setViewport(bare)
   }
   return setViewport(whole)
 }
 
-/** Below which zoom a line's label waits (main.css): for a pointer below FAR_LABELS, for a finger, which has none, below FARTHER. */
-function labelsWaitBelow(): number {
-  return matchMedia('(hover: hover)').matches ? FAR_LABELS : FARTHER
-}
-
-/** Whether the lines' labels wait at this zoom: not drawn, unless pointed at. */
+/** Whether the lines' labels wait at this zoom: not drawn, unless their line is pointed at or tapped. */
 function labelsWaitAt(zoom: number): boolean {
-  return props.labelsDrawnAt !== undefined && zoom < labelsWaitBelow() && !props.labelsDrawnAt(farLabelFont(zoom))
+  return props.labelsDrawnAt !== undefined && zoom < FAR_LABELS && !props.labelsDrawnAt(farLabelFont(zoom))
 }
 
 /**
@@ -302,14 +300,10 @@ watch(labelFont, (font) => emit('labelFont', font), { immediate: true })
 // each where it has room (farLabels.ts `litLabels`, DiagramEditor.vue): the size for this zoom, in steps.
 const litFont = computed(() => (transform.value[2] < FAR_LABELS ? litLabelFont(transform.value[2]) : 12))
 watch(litFont, (font) => emit('litFont', font), { immediate: true })
-// Further out a line's label is a few pixels high, unread even where nothing hovers to show it
-// (main.css `.is-farther`).
-const FARTHER = 0.4
-watch(
-  () => [vueFlowRef.value, transform.value[2] < FARTHER] as const,
-  ([root, farther]) => root?.classList.toggle('is-farther', farther),
-  { immediate: true },
-)
+// The opened box's name on its frame is 12 px of the screen or more far out, as a card's is
+// (frameNames.ts `farBoundaryFont`, DiagramEditor.vue): the size for this zoom, in steps (#76).
+const nameFont = computed(() => farBoundaryFont(transform.value[2]))
+watch(nameFont, (font) => emit('nameFont', font), { immediate: true })
 // Its name is 12 px of the screen at the least, up to 34 px of the diagram (three lines in a
 // card), in steps of 2: a style that changes only in steps leaves the cards alone while the zoom glides.
 const farName = computed(() => Math.min(FAR_NAME_MOST, Math.max(22, Math.ceil(12 / transform.value[2] / 2) * 2)))

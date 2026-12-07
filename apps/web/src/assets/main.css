@@ -415,6 +415,8 @@
   --xy-background-pattern-color: var(--canvas-dot);
   --xy-edge-stroke: var(--muted-foreground);
   --xy-edge-stroke-width: 1.5;
+  /* A line pressed or tapped (DiagramEditor.vue `chosenLine`): in ink, as one with the keyboard's focus. */
+  --xy-edge-stroke-selected: var(--foreground);
   --xy-edge-label-color: var(--foreground);
   --xy-edge-label-background-color: var(--canvas);
   --xy-connectionline-stroke: var(--primary);
@@ -614,28 +616,55 @@
 }
 
 /* Zoomed far out (below 0.7, CanvasControls.vue `is-far-labels`) a line's label would be a few
-   pixels high: it waits until the line is pointed at, or a card at one end is selected
-   (ConnectionEdge.vue `is-near`). Where nothing points (a touch screen) it stays, a finger finds
-   the line by its label, while it can be read: below 0.4 (`is-farther`) it waits there too, for a
-   card at one end or a tap on the line. Where the view has room for all of its labels drawn
-   larger, at 10 px of the screen or more (farLabels.ts, `is-legible`), they stay. */
-@media (hover: hover) {
-  .is-far-labels .vue-flow__edge:not(:hover) .edge-label:not(.is-near, .is-legible) {
-    display: none;
+   pixels high: it waits until the line is pointed at or chosen (pressed, tapped where nothing
+   can point), or a card at one end is selected (ConnectionEdge.vue `is-near`). Where the view has
+   room for all of its labels drawn larger, at 10 px of the screen or more (farLabels.ts,
+   `is-legible`), they stay. On a touch screen too: there a label of a few pixels said nothing,
+   and a finger finds the line itself (#72). */
+.is-far-labels .vue-flow__edge:not(:hover, .selected) .edge-label:not(.is-near, .is-legible) {
+  display: none;
+}
+
+/* A finger finds a line far out by a band a fingertip wide, 24 px of the screen, not the 20 px
+   of the diagram Vue Flow gives it (8 px of the screen at 0.4). The cards lie over it. */
+@media (pointer: coarse) {
+  .is-far-labels .vue-flow__edge-interaction {
+    stroke-width: max(20px, calc(24px / var(--zoom, 1)));
   }
 }
 
-@media (hover: none) {
-  .is-farther .vue-flow__edge:not(.selected) .edge-label:not(.is-near, .is-legible) {
-    display: none;
+/* So do the labels of the lines to the opened box's frame (DiagramEditor.vue `frameLabels`):
+   drawn larger with the others where the view has room for all of them (`is-legible`), placed
+   for a selected card outside the frame (`is-placed`), else waiting until their line is pointed
+   at or chosen (`is-pointed`), then grown to 11 px of the screen as a line's is (#72). */
+.is-far-labels .boundary-label:not(.is-legible, .is-placed, .is-pointed) {
+  display: none;
+}
+
+.is-far-labels .boundary-label.is-pointed:not(.is-legible, .is-placed) {
+  --label-scale: var(--far-label);
+}
+
+/* Where a pointer or a finger finds a line to the frame: 20 px of the diagram, as a line of Vue
+   Flow's, a fingertip far out on a touch screen. Its svg lets the pointer through elsewhere. */
+.boundary-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 20px;
+  pointer-events: stroke;
+}
+
+@media (pointer: coarse) {
+  .is-far-labels .boundary-hit {
+    stroke-width: max(20px, calc(24px / var(--zoom, 1)));
   }
 }
 
 /* Shown far out for a moment, a label can be read: its 12 px grow to 11 px of the screen at the
    least, as a far card's name does (`--far-name`). On the lines of a selected card
-   (ConnectionEdge.vue `is-lit`), a line pointed at or tapped. Not a label that always shows (a
-   flow's, a line's to an opened box's frame): Arrange leaves room for it at its size, and grown it
-   lay on the frame and on the steps (J13, J42). */
+   (ConnectionEdge.vue `is-lit`), a line pointed at or tapped, a line's to the opened box's frame
+   too (`.boundary-label.is-pointed`). Not a label that always shows (a flow's): Arrange leaves
+   room for it at its size, and grown it lay on the frame and on the steps (J13, J42). */
 .is-far-labels {
   --far-label: max(1, calc(11 / 12 / var(--zoom, 1)));
 }

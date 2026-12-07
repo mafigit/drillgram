@@ -1355,6 +1355,41 @@ export class DiagramEditor {
     await this.breadcrumb.getByRole('link', { name: level }).click()
   }
 
+  /** The breadcrumb's entry of the open box: where the editor is (`aria-current="page"`). */
+  get openLevel(): Locator {
+    return this.breadcrumb.locator('[aria-current="page"]')
+  }
+
+  /**
+   * Whether all of its words are seen: none cut off by its own end ("Web S…"), and none by a box
+   * around it that hides what runs over its edge.
+   */
+  async whole(thing: Locator): Promise<boolean> {
+    return thing.evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      if (box.width === 0 || element.scrollWidth > element.clientWidth) return false
+      for (let around = element.parentElement; around; around = around.parentElement) {
+        if (getComputedStyle(around).overflowX === 'visible') continue
+        const edge = around.getBoundingClientRect()
+        if (box.left < edge.left - 0.5 || box.right > edge.right + 0.5) return false
+      }
+      return true
+    })
+  }
+
+  /**
+   * The screen says which box is open (#70): its breadcrumb entry whole, or, where even that has no
+   * room, the title over the canvas, on the screen and whole.
+   */
+  async expectOpenBoxNamed(name: string): Promise<void> {
+    await expect(this.openLevel).toHaveText(name)
+    // A container's diagram names its system first: "Web Shop - Shop API" (J93).
+    await expect(this.title).toContainText(name)
+    await expect
+      .poll(async () => (await this.whole(this.openLevel)) || ((await this.onScreen(this.title)) && (await this.whole(this.title)) && (await this.title.boundingBox())!.width > 20))
+      .toBe(true)
+  }
+
   /** The header button of the File menu: Import, Export, Share, Clear. It spins while an export is made. */
   get fileButton(): Locator {
     return this.page.getByRole('button', { name: 'File', exact: true })

@@ -42,12 +42,38 @@ test('J65 Every button of the top bar is on the screen, and the way back can be 
 
   await editor.drillDown('Web Shop')
   await expect(editor.element('Shop API')).toBeVisible()
+  // The open box is named whole, before the way back (#70): "Overvi… > W" said nothing.
+  await expect(editor.openLevel).toHaveText('Web Shop')
+  await expect(editor.openLevel).toBeVisible()
+  await expect.poll(() => editor.whole(editor.openLevel)).toBe(true)
   const back = editor.breadcrumb.getByRole('link', { name: 'Overview' })
   expect(await editor.onScreen(back)).toBe(true)
   expect((await back.boundingBox())!.width).toBeGreaterThan(40)
   await back.tap()
   await expect(editor.element('Customer')).toBeVisible()
   expect(consoleErrors).toEqual([])
+})
+
+test('J65 However deep the open box and however long its name, the screen names it', async ({ page, editor }) => {
+  await editor.open()
+  await loadExample(page)
+  // A long name: the breadcrumb has no room for it beside the way back, the title row says it.
+  await editor.drillDown('Order Management')
+  await editor.expectOpenBoxNamed('Order Management')
+  await editor.backTo('Overview')
+  // Three levels: two ways back before it.
+  await editor.drillDown('Web Shop')
+  await editor.expectOpenBoxNamed('Web Shop')
+  await editor.element('Shop API').tap()
+  await editor.selectedCardButton('Open').tap()
+  await editor.expectOpenBoxNamed('Shop API')
+  for (const level of ['Overview', 'Web Shop']) {
+    expect(await editor.reachable(editor.breadcrumb.getByRole('link', { name: level })), level).toBe(true)
+  }
+  // The title takes nothing from the views: the open one is on the screen and can be pressed.
+  const view = page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { selected: true })
+  expect(await editor.onScreen(view)).toBe(true)
+  expect(await editor.reachable(view)).toBe(true)
 })
 
 test('J65 Nothing on the canvas lies under its toolbar', async ({ page, editor }) => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, markRaw, nextTick, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { until, useElementSize, useEventListener, useRafFn } from '@vueuse/core'
+import { until, useElementSize, useEventListener, useMediaQuery, useRafFn } from '@vueuse/core'
 import {
   CopyPlusIcon,
   ImagePlusIcon,
@@ -266,6 +266,7 @@ import type { Guide } from './canvas/alignment'
 import { CARD, elbow } from './canvas/geometry'
 import { placeInSight } from './canvas/cardPlace'
 import { floatingPanels, placeForm } from './canvas/formPlace'
+import { placeBeside } from './canvas/barPlace'
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { toOutlines } from './canvas/outlineEnds'
@@ -4156,12 +4157,16 @@ function soleCardMenu() {
   }
   return cardMenu({ id: card.id, data: card.data, umlHere: umlView.value || card.data.uml !== undefined, tagsAt }, canvasActions)
 }
-// The bar stands over the card, as the card is on the screen now (it follows a pan, a zoom, a
-// drag), else under it, else beside it (formPlace.ts): it never covers the card it is about, nor
-// another card, any control on the canvas a finger presses or drags (FINGER_TARGETS), the key or
-// another panel over the canvas. Only zoomed far out (below 0.9,
-// CanvasControls.vue `is-far`), where the card's own buttons shrink below 24 px; nearer they are
-// big enough, and the bar would stand on the cards around it.
+// The bar stands beside the card, as the card is on the screen now (it follows a pan, a zoom, a
+// drag): at most 24 px off it, above it first, then below, right or left (barPlace.ts). It never
+// covers the card it is about, nor another card, any control on the canvas a finger presses or
+// drags (FINGER_TARGETS), the card's own tools, the key or another panel over the canvas; a
+// line it may lie over, and a line's label where no place clear of the labels is that near.
+// Where no place is that near
+// (a dense view), it stands further off (formPlace.ts) and its first line names the card, so
+// the link to the card is not lost (#73). Only zoomed far out (below 0.9, CanvasControls.vue
+// `is-far`), where the card's own buttons shrink below 24 px; nearer they are big enough, and
+// the bar would stand on the cards around it.
 /** What the bar keeps clear of on the canvas: the cards, and whatever a finger presses or drags there. */
 const FINGER_TARGETS = [
   '.vue-flow__node',
@@ -4177,6 +4182,16 @@ const FINGER_TARGETS = [
 ].join(', ')
 const selectionBar = useTemplateRef<HTMLElement>('selectionBar')
 const selectionBarStyle = ref<Record<string, string>>({ visibility: 'hidden' })
+/** Whether the bar stands further off than beside its card: then its first line names the card (#73). */
+const selectionBarNames = ref(false)
+/**
+ * Whether its buttons say their words where the pointer is a mouse's (#75): they do however low
+ * the screen, and say their signs alone only where the bar with words has no place beside the
+ * card and the bar without them has. On a touch screen the screen's size decides (the template).
+ */
+const selectionBarWords = ref(true)
+const finePointer = useMediaQuery('(pointer: fine)')
+const barWordClass = computed(() => (selectionBarWords.value ? 'pointer-coarse:max-lg:sr-only pointer-coarse:[@media(max-height:700px)]:sr-only' : 'sr-only'))
 /** What the bar was last placed for: the card, the bar and the panels, where they were. */
 let selectionBarFor = ''
 const { pause: stopFollowing, resume: followCard } = useRafFn(
@@ -4194,7 +4209,11 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
     const panels = floatingPanels(canvas, room)
     const size = { width: bar.offsetWidth, height: bar.offsetHeight }
-    const asked = JSON.stringify([at, size, panels, room.width, room.height])
+    // The card's own tools float over its top edge (J123): the bar stands clear of them too. They
+    // come a moment after a tap or a hover: then the bar is placed again.
+    const chip = card.querySelector('.card-tools')
+    const tools = chip && getComputedStyle(chip).visibility === 'visible' ? chip.getBoundingClientRect() : undefined
+    const asked = JSON.stringify([at, size, panels, room.width, room.height, tools])
     if (asked === selectionBarFor) return
     selectionBarFor = asked
     const box = (r: DOMRect) => ({ x: r.left - room.left, y: r.top - room.top, width: r.width, height: r.height })
@@ -4202,28 +4221,69 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     // it outside the card: a frame's name and its button, a boundary's title, a port, a line's
     // label and its hints, a message of a sequence, a timing constraint (#57: one by one the bar
     // lay over a message's label, then a frame's name, and the press went to the bar). A control
-    // that waits (zoomed far out) takes no room.
-    const inTheWay = [...canvas.querySelectorAll(FINGER_TARGETS)]
-      .filter((target) => target !== card && !card.contains(target) && !bar.contains(target))
-      .map((target) => box(target.getBoundingClientRect()))
-    // The card's own tools float over its top edge (J123): the bar stands clear of them too.
-    const chip = card.querySelector('.card-tools')
-    const tools = chip && getComputedStyle(chip).visibility === 'visible' ? chip.getBoundingClientRect() : undefined
-    const cards = inTheWay.filter((other) => other.width > 0 && other.height > 0)
-    const place = (ends: ReturnType<typeof box>[]) =>
-      placeForm({ at: { x: at.left + at.width / 2 - room.left, y: at.top + at.height / 2 - room.top }, across: true, above: true, size, ends, cards, room, panels })
-    const covers = (middle: { x: number; y: number }) => {
-      const b = { x: middle.x - size.width / 2, y: middle.y - size.height / 2, ...size }
-      return cards.some((c) => b.x < c.x + c.width && c.x < b.x + b.width && b.y < c.y + c.height && c.y < b.y + b.height)
+    // that waits (zoomed far out) takes no room, nor does one hidden: the tools of the other cards
+    // over their top edges, until the pointer is on them (they kept the bar 160 px off, #73). A
+    // line is no place to press: the bar may lie over it, and beside its card over a line's label too.
+    const targets = [...canvas.querySelectorAll(FINGER_TARGETS)].filter(
+      (target) => target !== card && !card.contains(target) && !bar.contains(target) && !target.matches('.vue-flow__edge') && target.checkVisibility({ visibilityProperty: true }),
+    )
+    const shown = (elements: Element[]) => elements.map((target) => box(target.getBoundingClientRect())).filter((other) => other.width > 0 && other.height > 0)
+    const isLabel = (target: Element) => target.matches('.vue-flow__edge-textwrapper')
+    const [cards, labels] = [shown(targets.filter((target) => !isLabel(target))), shown(targets.filter(isLabel))]
+    // The bar as it stands beside the card, without the card's name (its line, where the card has
+    // nothing more to say), and its width with the words of its buttons and with their signs alone:
+    // a word takes its own width and the gap before it.
+    const line = bar.querySelector<HTMLElement>('[data-bar-line]')
+    const onlyName = selectionBarNames.value && !soleCard.value?.about && line
+    const plain = { width: size.width, height: size.height - (onlyName ? onlyName.offsetHeight + (parseFloat(getComputedStyle(bar).rowGap) || 0) : 0) }
+    const words = [...bar.querySelectorAll<HTMLElement>('[data-bar-word]')].reduce(
+      (sum, word) => sum + (selectionBarWords.value ? word.offsetWidth : word.scrollWidth) + (parseFloat(getComputedStyle(word.parentElement!).columnGap) || 0),
+      0,
+    )
+    const beside = (width: number) => {
+      const near = placeBeside({ card: box(at), size: { width, height: plain.height }, cards, labels, tools: tools && box(tools), panels, room })
+      return near && { middle: near, width, height: plain.height }
     }
-    // Clear of the card's own tools where there is room; where there is none (a low screen) it
-    // may lie over them rather than over the next card: it holds what they do (J98).
-    let middle = place([box(at), ...(tools ? [box(tools)] : [])])
-    if (tools && covers(middle)) {
-      const without = place([box(at)])
-      if (!covers(without)) middle = without
+    const [withWords, withSigns] = selectionBarWords.value ? [plain.width, plain.width - words] : [plain.width + words, plain.width]
+    const near = finePointer.value ? beside(withWords) ?? (words > 0 ? beside(withSigns) : undefined) : beside(plain.width)
+    let place = near
+    if (!place) {
+      // No place beside it: further off, clear of every label too, as near as there is room. Where
+      // that bar with words finds no free place at all (a low screen), the narrower one may. Where
+      // neither has one (the whole of a box on a phone), it may stand over a panel (the toolbar,
+      // the key, the zoom buttons) rather than over a card: never over another card's name (#73).
+      const far = (width: number, over: readonly ReturnType<typeof box>[]) => {
+        const covers = (middle: { x: number; y: number }, others: readonly ReturnType<typeof box>[]) => {
+          const b = { x: middle.x - width / 2, y: middle.y - size.height / 2, width, height: size.height }
+          return others.some((c) => b.x < c.x + c.width && c.x < b.x + b.width && b.y < c.y + c.height && c.y < b.y + b.height)
+        }
+        const from = (ends: ReturnType<typeof box>[]) =>
+          placeForm({ at: { x: at.left + at.width / 2 - room.left, y: at.top + at.height / 2 - room.top }, across: true, above: true, size: { width, height: size.height }, ends, cards: [...cards, ...labels], room, panels: over })
+        // Clear of the card's own tools where there is room; where there is none (a low screen) it
+        // may lie over them rather than over the next card: it holds what they do (J98).
+        let middle = from([box(at), ...(tools ? [box(tools)] : [])])
+        if (tools && covers(middle, cards)) {
+          const without = from([box(at)])
+          if (!covers(without, cards)) middle = without
+        }
+        return { middle, width, height: size.height, free: !covers(middle, [...cards, ...over]) }
+      }
+      const widths = finePointer.value && words > 0 ? [withWords, withSigns] : [finePointer.value ? withWords : plain.width]
+      const tries = [...widths.map((width) => () => far(width, panels)), ...widths.map((width) => () => far(width, []))]
+      let found: ReturnType<typeof far> | undefined
+      for (const attempt of tries) {
+        const tried = attempt()
+        found ??= tried
+        if (tried.free) {
+          found = tried
+          break
+        }
+      }
+      place = found!
     }
-    const style = { left: `${Math.round(middle.x - size.width / 2)}px`, top: `${Math.round(middle.y - size.height / 2)}px` }
+    selectionBarNames.value = !near
+    selectionBarWords.value = !finePointer.value || place.width === withWords
+    const style = { left: `${Math.round(place.middle.x - place.width / 2)}px`, top: `${Math.round(place.middle.y - place.height / 2)}px` }
     if (style.left !== selectionBarStyle.value.left || style.top !== selectionBarStyle.value.top) selectionBarStyle.value = style
   },
   { immediate: false },
@@ -6289,19 +6349,30 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <TutorialCatalogue v-if="!guest && !readOnly" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />
       <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" :learn="guest ? undefined : () => (learning = true)" :select="tourSelect" />
 
-      <!-- The bar over the selected card zoomed far out (J98). Its buttons say their names on a wide
-           and high screen; below 1024 px wide or 700 px high, their signs alone: a dense diagram on
-           a low screen left it no room clear of the cards around. -->
+      <!-- The bar over the selected card zoomed far out (J98). With a mouse its buttons say their
+           names however low the screen, and their signs alone only where the bar with words has no
+           place beside the card (#75); on a touch screen below 1024 px wide or 700 px high, their
+           signs alone: a dense diagram on a low screen left it no room clear of the cards around.
+           Where it stands further off than beside the card, its first line names the card (#73).
+           Over the toolbar beside it, where it may stand when it has no other place: z-25. -->
       <div
         v-if="soleCard && !labelling"
         ref="selectionBar"
         role="toolbar"
         aria-label="Selected card"
-        class="bg-popover/90 absolute z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur"
+        class="bg-popover/90 absolute z-[25] flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur"
         :class="{ 'pointer-events-none': !selectionBarReady }"
         :style="selectionBarStyle"
       >
-        <p v-if="soleCard.about" class="text-muted-foreground order-last w-0 min-w-full truncate px-2 pb-0.5 text-xs" :title="soleCard.about">{{ soleCard.about }}</p>
+        <!-- What the card is, under the buttons; where the bar stands further off, first, after the
+             card's name: one line for both, which on a phone left it room above the diagram (#73). -->
+        <p
+          v-if="soleCard.about || selectionBarNames"
+          data-bar-line
+          class="text-muted-foreground w-0 min-w-full truncate px-2 text-xs"
+          :class="selectionBarNames ? 'order-first pt-0.5' : 'order-last pb-0.5'"
+          :title="selectionBarNames ? [soleCard.data.name, soleCard.about].filter(Boolean).join(' · ') : soleCard.about"
+        ><template v-if="selectionBarNames"><span class="text-foreground font-medium">{{ soleCard.data.name }}</span><template v-if="soleCard.about"> · </template></template>{{ soleCard.about }}</p>
         <!-- The labels of its lines that wait, with no room on the canvas far out (#69): folded under
              a row that says how many, each on a line of its own when opened. Open at once they
              made the bar as high as a phone's whole diagram, over the card it is about. -->
@@ -6322,20 +6393,20 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <li v-for="line in soleCard.lines" :key="line" class="truncate leading-5" :title="line">{{ line }}</li>
         </ul>
         <Button v-if="soleCard.opens" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Open" title="Open it: the diagram inside (Enter)" @click="open(soleCard.id)">
-          <ZoomInIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Open</span>
+          <ZoomInIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Open</span>
         </Button>
         <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Edit" title="Edit its name, description and more" @click="editSoleCard">
-          <PencilIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Edit</span>
+          <PencilIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Edit</span>
         </Button>
         <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Icons" title="Give it icons" @click="iconsOfSoleCard">
-          <ImagePlusIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Icons</span>
+          <ImagePlusIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Icons</span>
         </Button>
         <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
-          <SplineIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">Connect to…</span>
+          <SplineIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Connect to…</span>
         </Button>
         <CardMenu :items="soleCardMenu">
           <Button ref="soleCardMore" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="More actions" title="More actions: tags, leave it off, move it into another box, change its kind and more">
-            <EllipsisIcon aria-hidden="true" /><span class="max-lg:sr-only [@media(max-height:700px)]:sr-only">More</span>
+            <EllipsisIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">More</span>
           </Button>
         </CardMenu>
       </div>

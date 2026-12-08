@@ -461,7 +461,10 @@ test('J120 Shown whole on a laptop beside the lesson, the views with room for th
     const zoom = await editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
     expect(zoom, view).toBeLessThan(0.7)
     await expect(labels.first()).toBeAttached()
-    await expect.poll(async () => (await shown()).filter((label) => label.size < 10 - 0.05), view).toEqual([])
+    // Each label shown reads, its words without the technology (#77); one with no room beside its
+    // line waits (#79), and most of them have room.
+    await expect.poll(async () => (await shown()).filter((label) => label.size > 0 && label.size < 10 - 0.05), view).toEqual([])
+    await expect.poll(async () => { const all = await shown(); return all.filter((label) => label.size > 0).length * 2 > all.length }, view).toBe(true)
   }
   expect(consoleErrors).toEqual([])
 })

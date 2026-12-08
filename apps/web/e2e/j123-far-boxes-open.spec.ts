@@ -239,11 +239,14 @@ test.describe('J123 the bar over a selected card', () => {
     await expect(editor.element('Web Shop')).toBeVisible()
     await editor.fitToScreen()
     await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
-    await editor.element('Web Shop').click()
-    const open = page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name: 'Open' })
-    await expect(open).toBeVisible()
+    // A card whose bar with words has a place beside it: the Web Shop's bar has a row more since
+    // its label "Gets suggestions from" waits rather than stand off its line (#79), and with words
+    // finds no place beside it here, where with signs alone it does (#75).
+    await editor.element('Analytics').click()
+    const edit = page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name: 'Edit' })
+    await expect(edit).toBeVisible()
     // The word itself on the screen, not only the button's name.
-    await expect.poll(async () => (await open.getByText('Open', { exact: true }).boundingBox())?.width ?? 0).toBeGreaterThan(16)
+    await expect.poll(async () => (await edit.getByText('Edit', { exact: true }).boundingBox())?.width ?? 0).toBeGreaterThan(16)
     expect(consoleErrors).toEqual([])
   })
 })

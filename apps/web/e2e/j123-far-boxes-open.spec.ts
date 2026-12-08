@@ -275,8 +275,10 @@ test.describe('J123 a fit that reads', () => {
       const example = page.getByRole('button', { name: 'Open the bookshop example' })
       await (hasTouch ? example.tap() : example.click())
       await expect(editor.element('Web Shop')).toBeVisible()
-      // The press that loaded it is no pointing: a line under it keeps its label waiting.
-      await expect(editor.canvas.locator('.vue-flow__edge:hover .vue-flow__edge-text')).toBeHidden()
+      // The press that loaded it is no pointing: a line under it shows no more than far out a line
+      // says unpointed, its words where they have room (#77), never its whole label grown.
+      await expect(editor.canvas.locator('.vue-flow__edge:hover .edge-label.is-pointed')).toHaveCount(0)
+      await expect(editor.canvas.locator('.vue-flow__edge:hover .edge-label:not(.is-legible) .vue-flow__edge-text')).toBeHidden()
 
       const notAll = page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen: drag to see the rest.' })
       const reads = async (shown: string[]) => {

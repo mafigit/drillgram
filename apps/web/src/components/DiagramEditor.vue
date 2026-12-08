@@ -3893,6 +3893,14 @@ const labelBoxes = computed<Box[]>(() => [
 // Not on a flow or a communication: their labels are the diagram and always show, at their own
 // size, which Arrange leaves room for beside the steps and the frame (J13, J42).
 const labelFont = ref(12)
+/**
+ * The part of the diagram on the canvas while not all of it is (CanvasControls.vue, #78): far
+ * labels are placed in it, the view's, a selected card's and one pointed at, so that none is cut by
+ * the canvas's edge or lies under the title or the toolbar. It comes in steps, as the view moves.
+ */
+const fitPart = ref<Box>()
+/** The panels floating over the canvas, px of the diagram (CanvasControls.vue): far labels keep clear of them, as of the cards they hide. */
+const canvasPanels = ref<Box[]>([])
 const farPlaces = computed(() => farPlacesAt(labelFont.value))
 /** What farLabels.ts places for these lines: each one's words, its line and the engine's place for it; none where one has no route yet. */
 function farInputs(labelled: readonly (typeof links.value)[number][]): FarLabelInput[] | undefined {
@@ -3969,7 +3977,8 @@ function obstaclesFor(font: number, least: number): Box[] {
     const card = { ...view.value.positions[node.id]!, ...cardSize(view.value, node.id) }
     return [{ x: card.x + Math.min(14 / zoom, 46), y: card.y + card.height - size / 2, width: size, height: 1.5 * size }]
   })
-  return [...farObstacles.value, ...badges]
+  // The panels over the canvas hide what lies under them.
+  return [...farObstacles.value, ...badges, ...canvasPanels.value]
 }
 /** What farLabels.ts places for all the lines, those to the opened box's frame too; none where one has no route yet. */
 const allInputs = computed(() => {
@@ -3980,7 +3989,7 @@ const allInputs = computed(() => {
 function farPlacesAt(font: number) {
   const labels = allInputs.value
   if (font <= 12 || !labels?.length || flowView.value || communicationView.value) return undefined
-  const placed = farLabels({ labels, obstacles: obstaclesFor(font, LEGIBLE_LABEL), room: labelRoom.value, font })
+  const placed = farLabels({ labels, obstacles: obstaclesFor(font, LEGIBLE_LABEL), room: labelRoom.value, font, within: fitPart.value })
   return placed && { font, ...placed }
 }
 /** The boxes the labels shown far out take, the view's and the selected card's, but those of these lines. */
@@ -3998,8 +4007,6 @@ function shownBoxesBut(lines: ReadonlySet<string>): Box[] {
 // view's labels have them, where that is clear of them; else it waits, and the bar over the card
 // says it. Not on a flow or a communication, whose labels always show at their own size.
 const litFont = ref(12)
-/** The part of the diagram on the canvas while not all of it is (CanvasControls.vue, #78): a selected card's labels are placed in it. */
-const fitPart = ref<Box>()
 const litPlaced = computed(() => {
   const font = litFont.value
   if (font <= 12 || flowView.value || communicationView.value) return undefined
@@ -4009,7 +4016,7 @@ const litPlaced = computed(() => {
   const toFrame = boundaryLinks.value.filter((link) => link.label && chosen.has(link.other))
   const labels = farInputs(lit)
   if (!labels || labels.length + toFrame.length === 0) return undefined
-  return { font, ...litLabels({ labels: [...labels, ...frameInputs(toFrame)], obstacles: obstaclesFor(font, LIT_LABEL), room: fitPart.value ?? labelRoom.value, font }) }
+  return { font, ...litLabels({ labels: [...labels, ...frameInputs(toFrame)], obstacles: obstaclesFor(font, LIT_LABEL), room: labelRoom.value, font, within: fitPart.value }) }
 })
 /** The labels of the whole view drawn larger far out, but those in the way of a selected card's (`litPlaced`) and those it shows itself. */
 const farShown = computed(() => {
@@ -4036,7 +4043,7 @@ const pointedPlaces = computed(() => {
   const places = new Map<string, FarLabel>()
   const obstacles = obstaclesFor(font, LIT_LABEL)
   for (const label of lines?.filter((line) => ids.has(line.id)) ?? []) {
-    const place = pointedLabel({ label, lines, obstacles, room: labelRoom.value, font, taken: shownBoxesBut(new Set([label.id])) })
+    const place = pointedLabel({ label, lines, obstacles, room: labelRoom.value, font, taken: shownBoxesBut(new Set([label.id])), within: fitPart.value })
     if (place) places.set(label.id, place)
   }
   return { font, places, pointed: ids }
@@ -5736,7 +5743,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" @panels="(boxes: Box[]) => (canvasPanels = boxes)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence

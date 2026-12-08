@@ -133,8 +133,14 @@ interface Ground {
 }
 
 /** The ground for labels drawn at `font` px of the diagram in `shown`, with `air` px of the diagram round it. */
-function groundOf(labels: readonly FarLabelInput[], obstacles: readonly Box[], shown: Box, font: number, air: number): Ground {
-  const room = { x: shown.x - air, y: shown.y - air, width: shown.width + 2 * air, height: shown.height + 2 * air }
+function groundOf(labels: readonly FarLabelInput[], obstacles: readonly Box[], shown: Box, font: number, air: number, within?: Box): Ground {
+  const aired = { x: shown.x - air, y: shown.y - air, width: shown.width + 2 * air, height: shown.height + 2 * air }
+  // Where a fit shows only a part of the diagram, that part of it (#78): a label beyond it would
+  // be cut by the canvas's edge, or lie under the title or the toolbar.
+  const [left, top] = [Math.max(aired.x, within?.x ?? -Infinity), Math.max(aired.y, within?.y ?? -Infinity)]
+  const right = Math.min(aired.x + aired.width, within ? within.x + within.width : Infinity)
+  const bottom = Math.min(aired.y + aired.height, within ? within.y + within.height : Infinity)
+  const room = { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }
   return { room, obstacles, lines: new Map(labels.map((label) => [label.id, piecesOf(label.route)])), scale: font / LABEL_FONT }
 }
 
@@ -231,9 +237,9 @@ export const wordsOf = (text: string) => shortLabel(text) ?? text
  * the fit leaves round it (`airOf`). One without room waits, as near in its line says it while
  * it is pointed at. Nothing where they are drawn at their own size.
  */
-export function farLabels({ labels, obstacles, room, font }: { labels: readonly FarLabelInput[]; obstacles: readonly Box[]; room: Box; font: number }): Placed | undefined {
+export function farLabels({ labels, obstacles, room, font, within }: { labels: readonly FarLabelInput[]; obstacles: readonly Box[]; room: Box; font: number; within?: Box }): Placed | undefined {
   if (font <= LABEL_FONT) return undefined
-  return placeAll(labels, (label) => [wordsOf(label.text)], groundOf(labels, obstacles, room, font, airOf(font)), [])
+  return placeAll(labels, (label) => [wordsOf(label.text)], groundOf(labels, obstacles, room, font, airOf(font), within), [])
 }
 
 /**
@@ -241,9 +247,9 @@ export function farLabels({ labels, obstacles, room, font }: { labels: readonly 
  * (`litLabelFont`): each where `placeLabel` finds room for it, whole or in its short form, on
  * no card, no frame's name and no other of them; one that finds none waits.
  */
-export function litLabels({ labels, obstacles, room, font }: { labels: readonly FarLabelInput[]; obstacles: readonly Box[]; room: Box; font: number }): Placed {
+export function litLabels({ labels, obstacles, room, font, within }: { labels: readonly FarLabelInput[]; obstacles: readonly Box[]; room: Box; font: number; within?: Box }): Placed {
   const texts = (label: FarLabelInput) => [label.text, ...(shortLabel(label.text) ? [shortLabel(label.text)!] : [])]
-  return placeAll(labels, texts, groundOf(labels, obstacles, room, font, airOf(font, LIT_LABEL)), [])
+  return placeAll(labels, texts, groundOf(labels, obstacles, room, font, airOf(font, LIT_LABEL), within), [])
 }
 
 /**
@@ -263,8 +269,8 @@ export function outOfTheWay(far: { font: number; places: ReadonlyMap<string, Far
  * the labels `taken` where it can, else over them (it is on top while pointed at). `lines` are
  * the other lines it keeps off where it can. Nothing where it has no room at all.
  */
-export function pointedLabel({ label, lines = [], obstacles, room, font, taken = [] }: { label: FarLabelInput; lines?: readonly FarLabelInput[]; obstacles: readonly Box[]; room: Box; font: number; taken?: readonly Box[] }): FarLabel | undefined {
-  const ground = groundOf([label, ...lines.filter((line) => line.id !== label.id)], obstacles, room, font, airOf(font, LIT_LABEL))
+export function pointedLabel({ label, lines = [], obstacles, room, font, taken = [], within }: { label: FarLabelInput; lines?: readonly FarLabelInput[]; obstacles: readonly Box[]; room: Box; font: number; taken?: readonly Box[]; within?: Box }): FarLabel | undefined {
+  const ground = groundOf([label, ...lines.filter((line) => line.id !== label.id)], obstacles, room, font, airOf(font, LIT_LABEL), within)
   const texts = [label.text, ...(shortLabel(label.text) ? [shortLabel(label.text)!] : [])]
   for (const around of [taken, []]) {
     const found = placeLabel(label, texts, ground, around)

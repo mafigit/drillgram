@@ -252,6 +252,19 @@ describe('farLabels', () => {
     )
   })
 
+  it('keeps a label inside the part of the diagram a fit shows, where it shows a part (#78)', () => {
+    // The part ends just under the line: the label goes above it, and with no room above, waits.
+    const label = { id: 'l', text: 'Sends orders to', route: LINE, at: { x: 610, y: 82 } }
+    const within = { x: 0, y: -100, width: 1220, height: 164 }
+    const place = farLabels({ labels: [label], obstacles: [A, B], room: ROOM, font: 24, within })!.places.get('l')!
+    const box = boxOf(place.text, place.at, 24)
+    expect(box.y + box.height).toBeLessThanOrEqual(64)
+    const narrow = { x: 0, y: 40, width: 1220, height: 24 }
+    expect([...farLabels({ labels: [label], obstacles: [A, B], room: ROOM, font: 24, within: narrow })!.waiting]).toEqual(['l'])
+    expect(litLabels({ labels: [label], obstacles: [A, B], room: ROOM, font: 24, within: narrow }).waiting.has('l')).toBe(true)
+    expect(pointedLabel({ label, obstacles: [A, B], room: ROOM, font: 24, within: narrow })).toBeUndefined()
+  })
+
   it('leaves labels as they are near in, where they are drawn at their own size', () => {
     expect(farLabels({ labels: [{ id: 'l', text: 'Sends orders to', route: LINE, at: { x: 610, y: 60 } }], obstacles: [A, B], room: ROOM, font: 12 })).toBeUndefined()
   })

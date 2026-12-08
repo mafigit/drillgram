@@ -23,7 +23,7 @@ async function exampleFar(editor: Editor, page: Page, hasTouch: boolean): Promis
   return zoomOf(page)
 }
 
-/** What is wrong with the labels shown, in words: cut, on a name, a label or a badge of a box with parts, off their line, small or saying the technology far out. */
+/** What is wrong with the labels shown, in words: cut, on a name, a label, a badge of a box with parts or under a panel, off their line, small or saying the technology far out. */
 async function labelsWrong(editor: Editor, words: boolean): Promise<string[]> {
   const shown = await editor.shownLineLabels()
   const onBadges = await editor.canvas.evaluate((canvas) => {
@@ -31,11 +31,19 @@ async function labelsWrong(editor: Editor, words: boolean): Promise<string[]> {
       const box = dot.closest('button')?.getBoundingClientRect()
       return box && box.width > 0 ? [{ box, of: dot.closest('.vue-flow__node')?.getAttribute('aria-label') ?? '' }] : []
     })
+    // And the panels over the canvas: the key, the zoom buttons, the status, the toolbar (#78).
+    const panels = [...canvas.querySelectorAll('.vue-flow__panel:not(.pointer-events-none)'), ...document.querySelectorAll('[role="toolbar"][aria-label="Diagram tools"]')]
+      .map((panel) => ({ box: panel.getBoundingClientRect(), of: panel.getAttribute('aria-label') ?? panel.textContent?.trim().slice(0, 20) ?? '' }))
+      .filter(({ box }) => box.width > 0)
     return [...canvas.querySelectorAll('[data-testid="relationship"] .vue-flow__edge-textbg')].flatMap((ground) => {
       const a = ground.getBoundingClientRect()
       if (a.width === 0) return []
       const says = ground.parentElement?.querySelector('.vue-flow__edge-text')?.textContent?.trim() ?? ''
-      return badges.filter(({ box: b }) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2).map(({ of }) => `"${says}" lies under the badge of "${of}"`)
+      const meets = (b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2
+      return [
+        ...badges.filter(({ box }) => meets(box)).map(({ of }) => `"${says}" lies under the badge of "${of}"`),
+        ...panels.filter(({ box }) => meets(box)).map(({ of }) => `"${says}" lies under the panel "${of}"`),
+      ]
     })
   })
   return [
@@ -51,13 +59,20 @@ async function labelsWrong(editor: Editor, words: boolean): Promise<string[]> {
 
 /**
  * Whatever shows is right (inside the canvas, on no name and no other label, at its line, its
- * words only), and between 0.3 and 0.7 the lines say what they mean: more than a third of them.
+ * words only), and between 0.3 and 0.7 the lines say what they mean: more than a third of them,
+ * or some where a fit shows only a part of the diagram (#78).
  */
 async function saysWhatItCan(editor: Editor, page: Page, view: string, zoom: number) {
   await expect.poll(() => labelsWrong(editor, true), `${view} at ${zoom}`).toEqual([])
   if (zoom < 0.3 || zoom >= 0.7) return
-  const lines = await editor.canvas.getByTestId('relationship').count()
-  await expect.poll(async () => (await editor.shownLineLabels()).length * 3, `${view} at ${zoom}: the labels shown, times 3, of ${lines} lines`).toBeGreaterThan(lines)
+  // Where a fit shows a part of the diagram (#78), some of the lines in it say what they mean, as
+  // the panels over it and its edges leave them room; where it shows the whole, more than a third.
+  if (await page.getByRole('status').filter({ hasText: 'does not fit this screen' }).isVisible()) {
+    await expect.poll(async () => (await editor.shownLineLabels()).length, `${view} at ${zoom}: the labels shown in the part a fit shows`).toBeGreaterThan(0)
+  } else {
+    const lines = await editor.canvas.getByTestId('relationship').count()
+    await expect.poll(async () => (await editor.shownLineLabels()).length * 3, `${view} at ${zoom}: the labels shown, times 3, of ${lines} lines`).toBeGreaterThan(lines)
+  }
   await page.screenshot({ path: test.info().outputPath(`${view}.png`) })
 }
 

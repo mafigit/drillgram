@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { placeForm } from '../formPlace'
+import { cardFormRoom, placeForm } from '../formPlace'
 import type { Box } from '../geometry'
 
 // The form for a line's label (ConnectionEdge.vue): beside the line, past the cards at its ends,
@@ -94,5 +94,62 @@ describe('placeForm above a card (the bar of a selected card)', () => {
     const at = placeForm({ at: { x: 300, y: 40 }, across: true, above: true, size: bar, ends: [low], room: ROOM, panels: [key] })
     expect(overlap(boxOf(at, bar), key)).toBe(false)
     expect(overlap(boxOf(at, bar), low)).toBe(false)
+  })
+})
+
+// The form of a card (#80), in px of the screen: by the card's corner, inside the canvas, over no
+// toolbar; its fields scroll in the room it has, under Save and Cancel.
+describe('cardFormRoom', () => {
+  const canvas: Box = { x: 0, y: 48, width: 1280, height: 602 }
+  const toolbar: Box = { x: 268, y: 584, width: 744, height: 50 }
+  const WIDTH = 340
+
+  it('starts by the card\'s corner and reaches down to the toolbar under it, no further', () => {
+    const room = cardFormRoom({ at: { x: 646, y: 327 }, width: WIDTH, canvas, toolbar })
+    expect(room.left).toBe(654)
+    expect(room.top).toBe(56)
+    expect(room.top + room.height).toBe(584 - 8)
+    expect(room.top + room.offset).toBe(327 - 60)
+  })
+
+  it('reaches down to the canvas\'s bottom beside the toolbar', () => {
+    const room = cardFormRoom({ at: { x: 1100, y: 300 }, width: 160, canvas, toolbar })
+    expect(room.left + 160).toBeLessThanOrEqual(1280 - 8)
+    expect(room.top + room.height).toBe(650 - 8)
+  })
+
+  it('keeps to the canvas by a card at its right edge or above it', () => {
+    const room = cardFormRoom({ at: { x: 1270, y: 20 }, width: WIDTH, canvas, toolbar })
+    expect(room.left).toBe(1280 - 8 - WIDTH)
+    expect(room.offset).toBe(0)
+  })
+
+  it('lies over the toolbar only where the room above it is too low for a form', () => {
+    const low: Box = { x: 0, y: 48, width: 1280, height: 250 }
+    const room = cardFormRoom({ at: { x: 600, y: 100 }, width: WIDTH, canvas: low, toolbar: { x: 268, y: 240, width: 744, height: 50 } })
+    expect(room.top + room.height).toBe(48 + 250 - 8)
+  })
+
+  it('stays inside the canvas, and clear of the toolbar where the canvas has room above it', () => {
+    fc.assert(
+      fc.property(
+        fc.record({ x: fc.integer({ min: 0, max: 400 }), y: fc.integer({ min: 0, max: 200 }), width: fc.integer({ min: 360, max: 1800 }), height: fc.integer({ min: 200, max: 1200 }) }),
+        fc.record({ x: fc.integer({ min: -200, max: 2000 }), y: fc.integer({ min: -200, max: 1400 }) }),
+        fc.integer({ min: 0, max: 1000 }),
+        fc.integer({ min: 100, max: 900 }),
+        (canvas, at, toolbarLeft, toolbarWidth) => {
+          const toolbar: Box = { x: canvas.x + Math.min(toolbarLeft, canvas.width - 16), y: canvas.y + canvas.height - 66, width: Math.min(toolbarWidth, canvas.width - 32), height: 50 }
+          const room = cardFormRoom({ at, width: WIDTH, canvas, toolbar })
+          const region: Box = { x: room.left, y: room.top, width: WIDTH, height: room.height }
+          expect(region.x).toBeGreaterThanOrEqual(canvas.x)
+          expect(region.x + region.width).toBeLessThanOrEqual(canvas.x + canvas.width)
+          expect(region.y).toBeGreaterThanOrEqual(canvas.y)
+          expect(region.y + region.height).toBeLessThanOrEqual(canvas.y + canvas.height)
+          expect(room.offset).toBeGreaterThanOrEqual(0)
+          expect(room.offset).toBeLessThanOrEqual(room.height)
+          if (toolbar.y - canvas.y - 16 >= 240) expect(overlap(region, toolbar)).toBe(false)
+        },
+      ),
+    )
   })
 })

@@ -197,7 +197,14 @@ test('J65 A tap selects a card and offers what can be done with it; a double tap
   const bar = page.getByRole('toolbar', { name: 'Selected card' })
   await expect(bar).toBeVisible()
   await bar.getByRole('button', { name: 'Edit' }).tap()
-  await expect(page.getByRole('form', { name: 'Edit software system' })).toBeVisible()
+  const form = page.getByRole('form', { name: 'Edit software system' })
+  await expect(form).toBeVisible()
+  // The form lies over no toolbar, Save in sight, and the bar over the card waits (#80).
+  await expect(bar).toBeHidden()
+  const save = form.getByRole('button', { name: 'Save' })
+  expect(await editor.onScreen(save), 'Save on the screen').toBe(true)
+  expect(await editor.reachable(save), 'Save takes a press').toBe(true)
+  expect(await editor.apart(form, page.getByRole('toolbar', { name: 'Diagram tools' })), 'the form clear of the toolbar').toBe(true)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('form', { name: 'Edit software system' })).toHaveCount(0)
 
@@ -335,4 +342,50 @@ test('J65 With a card selected every button of the toolbar is on the screen', as
   }
   // "Add shape" says its name in its title then; the sign alone stands in the row.
   await expect(toolbar.getByRole('button', { name: 'Add shape' })).toBeVisible()
+})
+
+// A panel opened beside the canvas reads on its own (#81): below the title row of the view, not
+// over it, and on paper of its own. At 90% the row printed through it and ran into its heading
+// ("History" over "Deployment", "C4" into "1 of 1").
+test('J65 A panel beside the canvas opens below the title row of the view, on paper of its own', async ({ page, editor }) => {
+  await editor.open()
+  await loadExample(page)
+  const row = [page.getByRole('tab'), page.getByRole('button', { name: 'New view' }), page.getByRole('button', { name: 'New flow' }), page.getByRole('button', { name: /^Notation/ })]
+  /** What of the title row the panel lies over. */
+  const over = async (panel: Locator) => {
+    const under: string[] = []
+    for (const things of row) {
+      for (const thing of await things.all()) {
+        if ((await thing.isVisible()) && !(await editor.apart(panel, thing))) under.push((await thing.getAttribute('aria-label')) ?? (await thing.innerText()))
+      }
+    }
+    return under
+  }
+  /** The alpha of its background: 1 is paper of its own. */
+  const alpha = (panel: Locator) =>
+    panel.evaluate((aside) => {
+      const colour = getComputedStyle(aside).backgroundColor
+      const slash = /\/\s*([\d.]+)(%?)\s*\)$/.exec(colour)
+      if (slash) return Number(slash[1]) / (slash[2] ? 100 : 1)
+      const rgba = /^rgba\(.*,\s*([\d.]+)\)$/.exec(colour)
+      return rgba ? Number(rgba[1]) : 1
+    })
+  const history = page.getByRole('button', { name: 'History', exact: true })
+  await history.tap()
+  await expect(editor.history).toBeVisible()
+  expect(await over(editor.history), 'History').toEqual([])
+  expect(await alpha(editor.history), 'History').toBe(1)
+  await history.tap()
+  await expect(editor.history).toHaveCount(0)
+
+  await editor.hintCount.tap()
+  await expect(editor.hintsPanel).toBeVisible()
+  expect(await over(editor.hintsPanel), 'Hints').toEqual([])
+  expect(await alpha(editor.hintsPanel), 'Hints').toBe(1)
+  await editor.hintCount.tap()
+  await expect(editor.hintsPanel).toHaveCount(0)
+
+  await editor.openTags()
+  expect(await over(editor.tagsPanel), 'Tags').toEqual([])
+  expect(await alpha(editor.tagsPanel), 'Tags').toBe(1)
 })

@@ -100,6 +100,8 @@ const emit = defineEmits<{
   litFont: [number]
   /** The part of the diagram on the canvas, px of the diagram, while not all of it is (#78); none else. */
   part: [Box | undefined]
+  /** The panels floating over the canvas, px of the diagram, in steps as the view moves: far labels keep clear of them (#77, #78). */
+  panels: [Box[]]
 }>()
 
 const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
@@ -280,6 +282,24 @@ const part = computed(() => {
   return JSON.stringify({ x: (24 - step(x)) / zoom, y: (56 - step(y)) / zoom, width: (width - 48) / zoom, height: (height - toolbarRoom(width) - 56) / zoom })
 })
 watch(part, (now) => emit('part', now === undefined ? undefined : (JSON.parse(now) as Box)), { immediate: true })
+// The panels floating over the canvas (the key, the zoom buttons, the status, the toolbar), px of
+// the diagram, as they stand a frame after the view moved by a step of 40 px of the screen or
+// zoomed: far labels are placed clear of them (#77, #78), as a fit keeps the cards clear of them.
+const viewStep = computed(() => {
+  const [x, y, zoom] = transform.value
+  return JSON.stringify([Math.round(x / 40), Math.round(y / 40), zoom, dimensions.value.width, dimensions.value.height, fits.value])
+})
+watch(
+  viewStep,
+  (now) =>
+    requestAnimationFrame(() => {
+      const canvas = vueFlowRef.value
+      if (viewStep.value !== now || !canvas) return
+      const [x, y, zoom] = transform.value
+      emit('panels', floatingPanels(canvas).map((p) => ({ x: (p.x - 4 - x) / zoom, y: (p.y - 4 - y) / zoom, width: (p.width + 8) / zoom, height: (p.height + 8) / zoom })))
+    }),
+  { immediate: true },
+)
 /** What stands in the top right corner now: a panel, else the minimap while it shows. */
 const cornerRoom = computed(() => props.corner ?? (props.minimap && !fits.value ? props.minimap : undefined))
 

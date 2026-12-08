@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, markRaw, nextTick, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { until, useElementSize, useEventListener, useMediaQuery, useRafFn } from '@vueuse/core'
+import { until, useElementSize, useEventListener, useMediaQuery, useRafFn, useResizeObserver } from '@vueuse/core'
 import {
   CopyPlusIcon,
   ImagePlusIcon,
@@ -265,7 +265,7 @@ import type { ColumnRow } from './canvas/columns'
 import type { Guide } from './canvas/alignment'
 import { CARD, elbow } from './canvas/geometry'
 import { placeInSight } from './canvas/cardPlace'
-import { floatingPanels, placeForm } from './canvas/formPlace'
+import { cardFormRoom, floatingPanels, placeForm } from './canvas/formPlace'
 import { placeBeside } from './canvas/barPlace'
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
@@ -1979,16 +1979,18 @@ function placeForSize(objectId: string, size: Size): Point | undefined {
     return undefined
   }
 }
-const editStyle = computed(() => {
+// The form floats by the card's corner, inside the canvas and over no toolbar (#80): in the room
+// cardFormRoom gives it, down to the toolbar under it. A spacer over it gives way first: the form
+// starts where it wants to and comes up as far as it needs to show all of it; higher than the
+// room, its fields scroll under Save and Cancel (AddObjectForm.vue).
+const editRoom = computed(() => {
   const at = editing.value?.at
   if (!at) return undefined
-  const within = (value: number, room: number) => Math.max(8, Math.min(value, room - 8))
-  const top = within(at.y - 60, window.innerHeight - FLOAT.height)
-  return {
-    left: `${within(at.x + 8, window.innerWidth - FLOAT.width)}px`,
-    top: `${top}px`,
-    ...floatRoom(top),
-  }
+  const bar = toolbar.value
+  const box = (r: DOMRect) => ({ x: r.left, y: r.top, width: r.width, height: r.height })
+  const canvas = bar?.parentElement ? box(bar.parentElement.getBoundingClientRect()) : { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
+  const room = cardFormRoom({ at, width: FLOAT.width, canvas, toolbar: bar ? box(bar.getBoundingClientRect()) : undefined })
+  return { style: { left: `${room.left}px`, top: `${room.top}px`, height: `${room.height}px` }, offset: `0 1 ${room.offset}px` }
 })
 
 function commitLabel() {
@@ -4310,6 +4312,14 @@ watch(
   },
 )
 
+// The bar waits while the card's form is open (#80), and comes back placed anew, beside the card as it is now.
+watch(
+  () => editing.value?.id,
+  (id) => {
+    if (id === undefined) selectionBarFor = ''
+  },
+)
+
 /** Where the card's own buttons would open a form: its top right corner on the screen. */
 async function cardCornerOnScreen(id: string): Promise<Point> {
   const corner = (await cardNodeOnScreen(id))?.getBoundingClientRect()
@@ -4631,6 +4641,18 @@ function tourHistory(open: boolean) {
 // The toolbar stands in the middle, and keeps to the screen. Its width is the same with a card
 // selected or none (Group and Delete are always there, #71), so no button moves under the pointer.
 const toolbar = useTemplateRef<HTMLElement>('toolbar')
+// On a phone a panel beside the canvas opens below the view's title row (#81, main.css
+// `.side-panel`): where the row ends, in px of the canvas, as `--title-below`. It is one row or two
+// (the box's name in a row of its own, #70).
+const titleRow = useTemplateRef<{ $el: HTMLElement }>('titleRow')
+const titleBelow = ref<string>()
+useResizeObserver(
+  () => titleRow.value?.$el,
+  ([entry]) => {
+    const room = toolbar.value?.parentElement
+    if (entry && room) titleBelow.value = `${Math.round(entry.target.getBoundingClientRect().bottom - room.getBoundingClientRect().top)}px`
+  },
+)
 /** "Add shape" asked to open from elsewhere: N or / (J41), the empty workspace (J21). */
 const shapesAsked = shallowRef<{ byKey: boolean }>()
 const { width: toolbarWidth, height: toolbarHeight } = useElementSize(toolbar, undefined, { box: 'border-box' })
@@ -5416,7 +5438,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
          a phone: the canvas gives it room, and the key, the bar, the zoom and "Fit" keep to its edge. -->
     <div class="flex min-h-0 flex-1 max-sm:flex-col">
     <LessonPanel v-if="lessonShown" class="max-sm:order-last" :lesson="lesson" :narrow="narrow" :touch="touch" :name-of="objectName" :panel-open="!!cornerTaken" />
-    <div class="@container relative min-h-0 min-w-0 flex-1">
+    <div class="@container relative min-h-0 min-w-0 flex-1" :style="{ '--title-below': titleBelow }">
       <div
         class="absolute inset-0"
         :class="[
@@ -5507,7 +5529,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                every view, and the tabs stay in place. The type of the diagram (J93) stands small
                over the box's name, in the room above the row: the row grows no wider for it. -->
           <!-- A faint ground of the canvas behind it: a card panned under the title does not print through. -->
-          <Panel position="top-left" class="view-title-panel -m-1 flex max-w-[calc(100%-30px)] items-center gap-2.5 rounded-lg p-1" :class="{ 'max-sm:flex-wrap': crumbTight }">
+          <Panel ref="titleRow" position="top-left" class="view-title-panel -m-1 flex max-w-[calc(100%-30px)] items-center gap-2.5 rounded-lg p-1" :class="{ 'max-sm:flex-wrap': crumbTight }">
             <!-- On a phone in words to a screen reader only: the breadcrumb says the box there too,
                  and the tabs keep to the title's row, over less of the canvas. Where the
                  breadcrumb has no room for the box's name, the title says it, in a row of its own
@@ -6047,14 +6069,14 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <!-- Where a box is used (J88), in the same corner. -->
       <UsagesPanel
         v-if="usagesShown && !showHistory && !showComments && !showHints"
-        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :usages="usagesShown"
         @go="goToCard"
         @close="usagesOf = undefined"
       />
       <ComposeDriftPanel
         v-if="driftOf && !showHistory && !showComments && !showHints"
-        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :name="objectName(driftOf.box)"
         :entries="drift.entries"
         :problem="drift.problem"
@@ -6101,7 +6123,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <InteractionPanel
         v-if="(interactionView || communicationView || timingView) && !cornerTaken"
         ref="interactionPanel"
-        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :lifelines="shownLifelines"
         :messages="shownMessages"
         :fragments="shownFragments"
@@ -6136,7 +6158,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <FlowSteps
         v-if="flowView && !cornerTaken"
         ref="flowSteps"
-        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :steps="shownSteps"
         :along="stepAlong"
         :elsewhere="stepElsewhere"
@@ -6150,7 +6172,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       />
       <TagsPanel
         v-if="showTags"
-        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :groups="tagGroups"
         :focus="tagLens.focus"
         :hidden="tagLens.hidden"
@@ -6168,7 +6190,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       />
       <HintsPanel
         v-if="showHints"
-        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :hints="hintsShown"
         :rule-sets="hintRuleSets"
         :locked="locked"
@@ -6182,7 +6204,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         v-if="showDecisions"
         ref="decisionsPanel"
         v-model:about="decisionsAboutBox"
-        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:top-16 max-sm:max-h-[55vh] max-sm:w-[calc(100%-1.5rem)]"
+        class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[55vh] max-sm:w-[calc(100%-1.5rem)]"
         :workspace="workspace"
         :locked="locked"
         :selected="selected"
@@ -6291,22 +6313,23 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           </div>
         </div>
         <div v-if="editing" class="fixed inset-0 z-50" @pointerdown.self="editing = undefined">
-          <div
-            class="float-panel bg-popover text-popover-foreground absolute rounded-2xl border p-1.5 shadow-xl"
-            :style="editStyle"
-          >
-            <AddObjectForm
-              v-model:name="editName"
-              v-model:details="editDetails"
-              :kind="editing.kind"
-              :classes="umlClasses"
-              :interactions="interactionChoices"
-              :uml-in-use="umlView"
-              :linked="linkedFrom(workspace.model.objects.find((o) => o.id === editing!.id))"
-              edit
-              @add="commitEditing"
-              @cancel="editing = undefined"
-            />
+          <!-- The room it may take (editRoom); a press beside the form goes through it to the sheet. -->
+          <div v-if="editRoom" class="pointer-events-none absolute flex flex-col" :style="editRoom.style">
+            <div class="min-h-0" :style="{ flex: editRoom.offset }" />
+            <div class="float-panel bg-popover text-popover-foreground pointer-events-auto flex max-h-full shrink-0 flex-col rounded-2xl border p-1.5 shadow-xl">
+              <AddObjectForm
+                v-model:name="editName"
+                v-model:details="editDetails"
+                :kind="editing.kind"
+                :classes="umlClasses"
+                :interactions="interactionChoices"
+                :uml-in-use="umlView"
+                :linked="linkedFrom(workspace.model.objects.find((o) => o.id === editing!.id))"
+                edit
+                @add="commitEditing"
+                @cancel="editing = undefined"
+              />
+            </div>
           </div>
         </div>
       </Teleport>
@@ -6354,9 +6377,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
            place beside the card (#75); on a touch screen below 1024 px wide or 700 px high, their
            signs alone: a dense diagram on a low screen left it no room clear of the cards around.
            Where it stands further off than beside the card, its first line names the card (#73).
-           Over the toolbar beside it, where it may stand when it has no other place: z-25. -->
+           Over the toolbar beside it, where it may stand when it has no other place: z-25. While the
+           card's form is open the bar waits: it lay over the form (#80). -->
       <div
-        v-if="soleCard && !labelling"
+        v-if="soleCard && !labelling && editing?.id !== soleCard.id"
         ref="selectionBar"
         role="toolbar"
         aria-label="Selected card"

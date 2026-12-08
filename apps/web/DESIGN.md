@@ -221,7 +221,7 @@ technical: kind tags ("Container: Vue 3"), code text, counts.
 families keep their own steps outside the ramp: Markdown on a card and a sticky note (headings
 14, 13 and 12px over Card Text, a note's text 13px), and a card's name when zoomed out below 0.9
 (where Card Text would be under 10px on the screen): 22 to 34px of the diagram, at least 12px on
-the screen down to zoom 0.35, a long word wrapped at any letter, its description hidden on the
+the screen down to zoom 0.35, which is as far out as a fit goes (#78), a long word wrapped at any letter, its description hidden on the
 selected card too (the "Selected card" bar says it); its kind then is the chip, as large as the
 name, on the card's top left corner and a top edge in the kind's colour (grey for an external
 one). Below 0.7 a line's label waits for a pointer, a tap on its line or a selected card, on a

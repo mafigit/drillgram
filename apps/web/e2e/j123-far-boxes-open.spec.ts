@@ -247,3 +247,50 @@ test.describe('J123 the bar over a selected card', () => {
     expect(consoleErrors).toEqual([])
   })
 })
+
+// A fit shows no card's name under 12 px of the screen and cuts no card at the canvas's edge:
+// where the whole does not fit at that zoom, it shows the part that reads, the people and the
+// boxes with parts, and says that the rest is a drag away. The press that loaded the example
+// points at no line, whatever lies under it afterwards (#78).
+test.describe('J123 a fit that reads', () => {
+  test.use({ keyOpened: false })
+  for (const screen of [{ width: 1024, height: 768 }, undefined]) {
+    const at = screen ? `at ${screen.width}x${screen.height}` : 'on a touch screen'
+    test(`J123 ${at}, a fit shows names of 12 px or more and cuts no card`, async ({ editor, page, hasTouch, consoleErrors }) => {
+      test.skip(screen ? hasTouch : !hasTouch, screen ? 'The screen size is a desktop\'s' : 'A touch screen\'s own size')
+      if (screen) await page.setViewportSize(screen)
+      await editor.open()
+      const example = page.getByRole('button', { name: 'Open the bookshop example' })
+      await (hasTouch ? example.tap() : example.click())
+      await expect(editor.element('Web Shop')).toBeVisible()
+      // The press that loaded it is no pointing: a line under it keeps its label waiting.
+      await expect(editor.canvas.locator('.vue-flow__edge:hover .vue-flow__edge-text')).toBeHidden()
+
+      const notAll = page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen: drag to see the rest.' })
+      const reads = async (shown: string[]) => {
+        // 12 px of the screen, as 12 px / zoom * zoom comes out of the browser (11.9999997).
+        await expect.poll(async () => (await editor.cardsShown()).smallestName).toBeGreaterThanOrEqual(11.99)
+        await expect.poll(async () => (await editor.cardsShown()).cut).toEqual([])
+        const { inView } = await editor.cardsShown()
+        for (const name of shown) expect(inView, name).toContain(name)
+        if (inView.length < (await editor.cards.count())) await expect(notAll).toBeVisible()
+      }
+      // As it comes in, and fitted: on a phone the people and the box with parts they use first.
+      const phone = test.info().project.name === 'phone'
+      await reads(phone ? ['Customer', 'Web Shop'] : [])
+      const fit = page.getByRole('button', { name: 'Fit to screen' })
+      await (hasTouch ? fit.tap() : fit.click())
+      await reads(phone ? ['Customer', 'Web Shop'] : [])
+
+      // Inside the Web Shop too, with its frame.
+      await editor.element('Web Shop').focus()
+      await page.keyboard.press('Enter')
+      await expect(editor.title).toHaveText('Web Shop')
+      await expect(editor.element('Shop API')).toBeVisible()
+      await reads([])
+      await (hasTouch ? fit.tap() : fit.click())
+      await reads([])
+      expect(consoleErrors).toEqual([])
+    })
+  }
+})

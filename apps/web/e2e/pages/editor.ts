@@ -2276,6 +2276,33 @@ export class DiagramEditor {
     return box.x >= 0 && box.y >= 0 && box.x + box.width <= screen.width && box.y + box.height <= screen.height
   }
 
+  /**
+   * The cards as the view shows them (#78): the smallest name among those on the canvas, in px of
+   * the screen; the cards the canvas's edge cuts (partly on it, partly beyond); those wholly on it,
+   * clear of the toolbar's band at its bottom.
+   */
+  async cardsShown(): Promise<{ smallestName: number; cut: string[]; inView: string[] }> {
+    return this.canvas.evaluate((canvas) => {
+      const flow = canvas.querySelector('.vue-flow')!
+      const room = flow.getBoundingClientRect()
+      const zoom = Number(getComputedStyle(flow).getPropertyValue('--zoom'))
+      const toolbar = canvas.ownerDocument.querySelector('[role="toolbar"][aria-label="Diagram tools"]')?.getBoundingClientRect()
+      const bottom = toolbar && toolbar.height > 0 ? toolbar.top : room.bottom
+      const cards = [...flow.querySelectorAll<HTMLElement>('.vue-flow__node')].map((card) => {
+        const name = card.querySelector('[data-card-name]')
+        return { label: card.getAttribute('aria-label') ?? '', box: card.getBoundingClientRect(), font: name ? parseFloat(getComputedStyle(name).fontSize) * zoom : Infinity }
+      })
+      const beyond = (box: DOMRect) => box.right <= room.left || box.left >= room.right || box.bottom <= room.top || box.top >= room.bottom
+      const within = (box: DOMRect, under = room.bottom) => box.left >= room.left - 0.5 && box.right <= room.right + 0.5 && box.top >= room.top - 0.5 && box.bottom <= under + 0.5
+      const shown = cards.filter((card) => !beyond(card.box))
+      return {
+        smallestName: Math.min(...shown.map((card) => card.font)),
+        cut: shown.filter((card) => !within(card.box)).map((card) => card.label),
+        inView: cards.filter((card) => within(card.box, bottom)).map((card) => card.label),
+      }
+    })
+  }
+
   /** Whether a press in its middle reaches it, and not something drawn over it. */
   async reachable(thing: Locator): Promise<boolean> {
     return thing.evaluate((element) => {

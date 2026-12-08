@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.ts'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { MODEL_VIEWS } from './pages/editor.ts'
 
 // J65 On a phone: docs/journeys.md#j65-on-a-phone
@@ -246,7 +246,8 @@ test('J65 Far out a tap on a line shows its label', async ({ page, editor }) => 
   await editor.open()
   await loadExample(page)
   const label = editor.relationship('Places orders in').locator('.vue-flow__edge-text')
-  await expect(label).toBeHidden()
+  // Far out it says its words where it has room, else it waits (#77): not all it says.
+  expect((await label.isVisible()) ? await label.textContent() : 'nothing').not.toBe('Places orders in [HTTPS/JSON]')
   // The line, tapped where no card and no other line is: a finger's width from any card.
   const others = await editor.relationships.evaluateAll((lines) => lines.length)
   expect(others).toBeGreaterThan(1)
@@ -259,6 +260,7 @@ test('J65 Far out a tap on a line shows its label', async ({ page, editor }) => 
   expect(free).toBeDefined()
   await page.touchscreen.tap(free!.x, free!.y)
   await expect(label).toBeVisible()
+  await expect(label).toHaveText('Places orders in [HTTPS/JSON]')
   // Shown, it can be read: at least 11 px of the screen.
   await expect.poll(async () => (await label.boundingBox())!.height).toBeGreaterThanOrEqual(13)
 })

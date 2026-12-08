@@ -1130,7 +1130,10 @@ Project started 2026-11-03.
   (`pointedLabel`, placed clear of the names); a finger leaves no pointing behind. A label waits
   rather than stays a few pixels high, those of the lines to the opened box's frame as well, and
   the frame's name grows to 12 px of the screen or waits (#72, #76). Far labels go within the
-  cards' and frames' bounds and the air a fit leaves, so a fit does not depend on them (#66).
+  cards' and frames' bounds and the air a fit leaves, so a fit does not depend on them (#66);
+  where a fit shows only a part of the diagram, inside that part (CanvasControls.vue `part`), and
+  always clear of the panels over the canvas, which CanvasControls.vue gives in px of the diagram
+  as the view moves by steps of 40 px (`panels`, #78).
   It has "More actions" too, the card's own list
   (`canvas/cardMenu.ts`, `CardMenu.vue`); under a finger the bar's buttons and the menu's entries
   are 40 px, so Move into… and Change kind… are a finger away (J8, #57); the bar waits while a

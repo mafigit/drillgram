@@ -2105,8 +2105,9 @@ far out, with "Edit"), as on the tablet (J8); a double tap writes on it. Far out
 label would be a few pixels high, it waits: shown for a selected card at one end of the line, at
 least 11 px of the screen, where it has room clear of the names and the other labels, else said
 in the bar over the card ("N line labels", J123, #69); hidden again with a tap on the empty canvas.
-A tap on the line itself, clear of the cards, chooses the line and shows its label at 11 px of the
-screen or more, as a pointer over it does on a desktop (#72); on a touch screen too a label never
+A tap on the line itself, clear of the cards, chooses the line and shows its whole label at 11 px
+of the screen or more, as a pointer over it does on a desktop (#72); before, at the phone's fit,
+it says its words at most (#77). On a touch screen too a label never
 stays at its own few pixels far out. The form "Edit" opens lies over no toolbar, its "Save" on
 the screen, and the bar waits while it is open (#80). In step 11 each panel opens below the
 view's title row, over none of its tabs and buttons, on paper of its own (no canvas shows
@@ -4418,7 +4419,8 @@ on an upright tablet and on a phone, where the whole does not fit at that zoom, 
 reads, the people and the boxes with parts ("Customer" and "Web Shop" in view on a phone), no card
 cut by the canvas's edge, and the status "The whole diagram does not fit this screen: drag to see
 the rest."; inside "Web Shop" too, with its frame. The press that loaded the example points at no
-line: a line under it keeps its label waiting until the pointer moves or presses.
+line: a line under it says no more than far out a line says unpointed, its words where they have
+room (J130), until the pointer moves or presses.
 
 ## J124 A new card lands in sight, beside the last one
 
@@ -4538,11 +4540,16 @@ Expected: far out (between about 0.3 and 0.7) the lines say what they mean witho
 at one by one (#77): each label says its words without the technology, at 10 px of the screen or
 more, wherever it has room beside its own line (J9's rule, `canvas/farLabels.ts`); more than a
 third of the lines do (at 1440×900 all 27 of the overview, 10 of the Web Shop's 12; at 1280×720
-21; on a tablet upright 16; the Web Shop at 1024×768 10). One without room waits as before. Every
+21; at 1024×768, fitted at 0.36, 20 and the Web Shop's 9; on an upright tablet 19 in the part its
+fit shows; on a phone 2). One without room waits as before. Every
 label shown lies inside the canvas, on no card's name, no other label and no badge of a box with
-parts, its ground at most 4 px of the screen off its line. Further out (the overview at 1024×768 at 0.28, a phone) the labels wait:
-drawn at 10 px they would be larger than the cards' names; nothing shows there that lies on a name,
-a tap on the example's button too (a browser keeps the pointer's hover where a finger tapped).
+parts, its ground at most 4 px of the screen off its line, and under no panel over the canvas (the
+key, the zoom buttons, the status, the toolbar). Where a fit shows only a part of the diagram (an
+upright tablet, a phone, #78), the labels go inside that part and some of them show; a label
+beyond it waits, and shows once a drag brings its place into sight. Further out (zoomed out past
+0.3) the labels wait: drawn at 10 px they would be larger than the cards' names; nothing shows
+there that lies on a name, a tap on the example's button too (a browser keeps the pointer's hover
+where a finger tapped).
 
 The labels shown do not depend on one another as a whole (#79): after "Ad Network" is deleted the
 same labels show as before, but its own, and each still at its line. A fit shows the cards and

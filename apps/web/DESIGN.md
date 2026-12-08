@@ -226,7 +226,8 @@ selected card too (the "Selected card" bar says it); its kind then is the chip, 
 name, on the card's top left corner and a top edge in the kind's colour (grey for an external
 one). Below 0.7 a line's label says its words without the technology, at 10px of the screen or
 more and never larger than a card's name (34px of the diagram), beside its own line and at most
-4px of the screen off it, wherever it has room clear of the names and the other labels (#77,
+4px of the screen off it, wherever it has room clear of the names, the other labels and the
+panels over the canvas, inside the part of the diagram a fit shows (#77, #78,
 #79, `canvas/farLabels.ts`); one without room waits for a pointer, a tap on its line or a
 selected card, on a touch screen too, and so does that of a line to the opened box's frame (#72).
 Pointed at, chosen, or on a selected card's line, a label says all it says, at 11px of the screen

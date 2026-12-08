@@ -85,16 +85,17 @@ test('J9 Fitted far out, names stay readable and lines keep their labels for the
       return parseFloat(getComputedStyle(name).fontSize) * zoom - Math.min(12, 34 * zoom)
     })
   await expect.poll(onScreen).toBeGreaterThanOrEqual(-0.5)
-  // A line's label waits where a pointer can show it; the lines of the selected card show theirs.
-  // On a touch screen it stays while it can be read: below 0.4 it waits there too.
+  // A line's label says its words without the technology where it has room, else it waits for a
+  // pointer (#77); the lines of the selected card say all of theirs where they have room.
   const label = editor.relationship('Places orders in').locator('.vue-flow__edge-text')
-  const zoom = await editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
-  if (hasTouch && zoom >= 0.4) await expect(label).toBeVisible()
-  else await expect(label).toBeHidden()
+  if (await label.isVisible()) await expect(label).toHaveText('Places orders in')
   await editor.element('Web Shop').click()
-  await expect(label).toBeVisible()
-  // Shown, it can be read: at least 11 px of the screen (its box a little higher than its letters).
-  await expect.poll(async () => (await label.boundingBox())!.height).toBeGreaterThanOrEqual(13)
+  // Each of its lines says what it is for: on the screen, or, with no room beside its line (a
+  // tablet's whole example), in the bar over the card (#69, #79).
+  await expect.poll(() => editor.linesUnsaid('Web Shop')).toEqual([])
+  // Shown whole, it can be read: at least 11 px of the screen (its box a little higher than its letters).
+  if (!hasTouch) await expect(label).toHaveText('Places orders in [HTTPS/JSON]')
+  if ((await label.textContent())?.includes('[') && (await label.isVisible())) await expect.poll(async () => (await label.boundingBox())!.height).toBeGreaterThanOrEqual(13)
 })
 
 test('J9 Far out a card says its whole name and its kind, and keeps saying it when selected', async ({ editor, page, hasTouch }) => {
@@ -192,12 +193,14 @@ test('J9 Far out, a view with room for its line labels draws them, at 10 px of t
   // It lies on neither card.
   const [shop, warehouse, box] = [await editor.element('Online Shop').boundingBox(), await editor.element('Warehouse').boundingBox(), await label.boundingBox()]
   for (const card of [shop!, warehouse!]) expect(box!.x + box!.width <= card.x || card.x + card.width <= box!.x || box!.y + box!.height <= card.y || card.y + card.height <= box!.y).toBe(true)
-  // A card at one end selected, it is not grown again: it reads already, and grown it would lie
-  // on what it was placed clear of.
+  // A card at one end selected, it says all it says at 11 px of the screen, as a selected card's
+  // labels do (#69, #77): placed anew at that size, not grown where it was, on neither card.
   await editor.element('Online Shop').click()
   await expect(page.getByRole('toolbar', { name: 'Selected card' })).toBeVisible()
   await expect(label).toBeVisible()
-  expect((await label.boundingBox())!.height).toBeLessThanOrEqual(box!.height + 0.5)
+  await expect.poll(onScreen).toBeGreaterThanOrEqual(11 - 0.01)
+  const lit = await label.boundingBox()
+  for (const card of [shop!, warehouse!]) expect(lit!.x + lit!.width <= card.x || card.x + card.width <= lit!.x || lit!.y + lit!.height <= card.y || card.y + card.height <= lit!.y).toBe(true)
 })
 
 for (const screen of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }]) {

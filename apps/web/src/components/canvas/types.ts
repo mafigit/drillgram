@@ -167,10 +167,12 @@ export const CANVAS_AGENT_TOUCHED: InjectionKey<Readonly<Ref<ReadonlySet<string>
 
 /** Ids of the cards that are faded because another card has the focus. */
 export const CANVAS_FADED: InjectionKey<ComputedRef<ReadonlySet<string>>> = Symbol('canvas faded')
-/** Zoomed out, the lines' labels drawn larger where the view has room for all of them (farLabels.ts): their size, px of the diagram, and where each goes. */
-export const CANVAS_FAR_LABELS: InjectionKey<ComputedRef<{ font: number; places: ReadonlyMap<string, FarLabel> } | undefined>> = Symbol('canvas far labels')
+/** Zoomed out, the lines' labels drawn larger, their words where each has room (farLabels.ts, #77): their size, px of the diagram, where each goes and those that wait. */
+export const CANVAS_FAR_LABELS: InjectionKey<ComputedRef<{ font: number; places: ReadonlyMap<string, FarLabel>; waiting: ReadonlySet<string> } | undefined>> = Symbol('canvas far labels')
 /** Far out, the labels of a selected card's lines (farLabels.ts `litLabels`, #69): their size, where each goes, and those that wait. */
 export const CANVAS_LIT_LABELS: InjectionKey<ComputedRef<{ font: number; places: ReadonlyMap<string, FarLabel>; waiting: ReadonlySet<string> } | undefined>> = Symbol('canvas lit labels')
+/** Far out, the lines pointed at or chosen, and their labels whole where each has room (farLabels.ts `pointedLabel`, #79): their size and where each goes. */
+export const CANVAS_POINTED_LABELS: InjectionKey<ComputedRef<{ font: number; places: ReadonlyMap<string, FarLabel>; pointed: ReadonlySet<string> } | undefined>> = Symbol('canvas pointed labels')
 
 /** What the hints say about each card of the open view (J87), by object id; none: no marker. */
 export const CANVAS_HINTS: InjectionKey<ComputedRef<ReadonlyMap<string, readonly string[]>>> = Symbol('canvas hints')

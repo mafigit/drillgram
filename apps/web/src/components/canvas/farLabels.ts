@@ -1,14 +1,13 @@
 import type { Point } from '@drillgram/model'
 import type { Box } from './geometry'
-import { labelSize } from './labelSize'
-import { clearPlaces } from './routeLabels'
+import { exactLabelSize } from './labelSize'
 
 // Zoomed out, a line's label (12 px of the diagram) would be a few pixels high on the screen.
-// Where the view has room for all of its labels drawn larger, at LEGIBLE_LABEL px of the screen
-// or more, they are drawn so, each beside its own line: few lines, or lines far apart, read as
-// what they are for however far out. A view without that room (one of its labels finds none)
-// keeps its labels as they were, which wait for a pointer (main.css `.is-far-labels`): one label
-// left out would read as a line that says nothing.
+// Far out each label is drawn larger, at LEGIBLE_LABEL px of the screen or more, saying its words
+// without the technology, beside its own line, wherever it has room clear of the names and of the
+// other labels (#77): a reader sees what the lines mean without pointing at them one at a time.
+// A label without such room waits for a pointer (main.css `.is-far-labels`). Pointed at, chosen
+// or on a selected card's line, a label says its technology too, at LIT_LABEL px (#69, #79).
 
 /** The least a label drawn larger is on the screen, in px: what a card's description waits for (CanvasControls.vue). */
 export const LEGIBLE_LABEL = 10
@@ -25,8 +24,11 @@ const CLEARANCE = 4
 const END = 12
 /** Of the 24 px of air a fit leaves round the diagram (fit.ts `AIR`), what a label drawn larger may take, px of the screen. */
 const AIR_TAKEN = 16
-/** How far a label drawn larger may stand from its line, in its own heights: further it would belong to no line. */
-const NEAR = 2
+/**
+ * How far a label drawn larger stands from its own line, px of a label at its own size: grown, it
+ * is at most 4 px of the screen off it (#79), further it would belong to no line.
+ */
+const TIE = 3
 
 /**
  * The size a label is drawn at, px of the diagram: its own 12 near in, else at least LEGIBLE_LABEL
@@ -83,6 +85,19 @@ export interface FarLabel {
   at: Point
 }
 
+/** The labels placed, each where it goes, and those with no place, which wait. */
+export interface Placed {
+  places: ReadonlyMap<string, FarLabel>
+  waiting: ReadonlySet<string>
+}
+
+/** The box a label placed at `font` px of the diagram takes. */
+export function boxOfPlace(place: FarLabel, font: number): Box {
+  const own = exactLabelSize(place.text)
+  const [width, height] = [(own.width * font) / LABEL_FONT, (own.height * font) / LABEL_FONT]
+  return { x: place.at.x - width / 2, y: place.at.y - height / 2, width, height }
+}
+
 /** Clear of each other by `gap`, less a hair for the sums that put a label there. */
 const HAIR = 1e-6
 const clear = (a: Box, b: Box, gap: number) =>
@@ -98,58 +113,89 @@ function piecesOf(route: readonly Point[]): Box[] {
   })
 }
 
+/** How far a box lies from the nearest of these pieces of a line. */
+function distanceTo(box: Box, pieces: readonly Box[]): number {
+  let best = Infinity
+  for (const piece of pieces) {
+    const dx = Math.max(0, piece.x - (box.x + box.width), box.x - (piece.x + piece.width))
+    const dy = Math.max(0, piece.y - (box.y + box.height), box.y - (piece.y + piece.height))
+    best = Math.min(best, Math.hypot(dx, dy))
+  }
+  return best
+}
+
 /** What a label drawn larger keeps to: what a fit shows and the air round it, the cards, the other lines. */
 interface Ground {
   room: Box
-  outside: Box[]
   obstacles: readonly Box[]
-  lines: Box[][]
+  lines: ReadonlyMap<string, Box[]>
   scale: number
 }
 
 /** The ground for labels drawn at `font` px of the diagram in `shown`, with `air` px of the diagram round it. */
 function groundOf(labels: readonly FarLabelInput[], obstacles: readonly Box[], shown: Box, font: number, air: number): Ground {
   const room = { x: shown.x - air, y: shown.y - air, width: shown.width + 2 * air, height: shown.height + 2 * air }
-  // Outside the room is in the way too: a label is pushed off its edge as off a card.
-  const FAR = 1e6
-  const outside: Box[] = [
-    { x: room.x - FAR, y: room.y - FAR, width: 3 * FAR, height: FAR },
-    { x: room.x - FAR, y: room.y + room.height, width: 3 * FAR, height: FAR },
-    { x: room.x - FAR, y: room.y - FAR, width: FAR, height: 3 * FAR },
-    { x: room.x + room.width, y: room.y - FAR, width: FAR, height: 3 * FAR },
-  ]
-  return { room, outside, obstacles, lines: labels.map((label) => piecesOf(label.route)), scale: font / LABEL_FONT }
+  return { room, obstacles, lines: new Map(labels.map((label) => [label.id, piecesOf(label.route)])), scale: font / LABEL_FONT }
 }
 
 /**
- * Where the `i`th label goes, clear of what is `taken` already, or nothing where it has no room.
- * It stays where the engine put it where it lies on nothing there; else it goes beside its own
- * line, never on it (J42), as near as there is room, at most NEAR of its heights away; else it
- * says its short form, there or beside its line. It stands where it crosses no other line where
- * there is such a place, its short form too; else across one, whose piece its ground covers, as
- * at its own size.
+ * The places beside a line's pieces for a box of `size`, `tie` off the piece on either side: its
+ * middle at the piece's, at the engine's place, `clear` from either end, and along the piece in
+ * steps of half its height. The nearest to `at` first.
  */
-function placeLabel(label: FarLabelInput, i: number, ground: Ground, taken: readonly Box[]): { text: string; box: Box } | undefined {
-  const { room, outside, obstacles, lines, scale } = ground
-  const [own, others] = [lines[i]!, lines.filter((_, j) => j !== i).flat()]
+function besideLine(pieces: readonly Box[], size: { width: number; height: number }, tie: number, at: Point, clear: number): Box[] {
+  const places: Box[] = []
+  const step = size.height / 2
+  for (const piece of pieces) {
+    const upright = piece.width === 0
+    const [low, high] = upright ? [piece.y, piece.y + piece.height] : [piece.x, piece.x + piece.width]
+    const half = upright ? size.height / 2 : size.width / 2
+    const steps = Array.from({ length: Math.floor((high - low) / step) + 1 }, (_, i) => low + i * step)
+    const fixed = [(low + high) / 2, upright ? at.y : at.x, low + clear + half, high - clear - half].filter((middle) => middle >= low && middle <= high)
+    for (const middle of [...fixed, ...steps]) {
+      for (const side of [-1, 1]) {
+        places.push(
+          upright
+            ? { x: side < 0 ? piece.x - tie - size.width : piece.x + tie, y: middle - half, ...size }
+            : { x: middle - half, y: side < 0 ? piece.y - tie - size.height : piece.y + tie, ...size },
+        )
+      }
+    }
+  }
+  const far = (box: Box) => Math.hypot(box.x + box.width / 2 - at.x, box.y + box.height / 2 - at.y)
+  return places.sort((a, b) => far(a) - far(b))
+}
+
+/**
+ * Where a label goes, saying the first of `texts` that has room, clear of what is `taken`
+ * already, or nothing where none has. It stays where the engine put it where it lies on nothing
+ * there and stands beside its own line, never on it (J42), at most TIE away; else it goes beside
+ * its line, TIE away, as near the engine's place as it can (#79: further off it would belong to
+ * no line). It stands where it crosses no other line where there is such a place; else across
+ * one, whose piece its ground covers, as at its own size.
+ */
+function placeLabel(label: FarLabelInput, texts: readonly string[], ground: Ground, taken: readonly Box[]): { text: string; box: Box } | undefined {
+  const { room, obstacles, lines, scale } = ground
+  const own = lines.get(label.id) ?? piecesOf(label.route)
+  const others = [...lines].flatMap(([id, pieces]) => (id === label.id ? [] : pieces))
   const gap = CLEARANCE * scale
+  const tie = TIE * scale
   const reach = END * scale
   // The ends of its own line stay in sight, its arrowhead too.
   const ends = [label.route[0]!, label.route.at(-1)!].map((end) => ({ x: end.x - reach, y: end.y - reach, width: 2 * reach, height: 2 * reach }))
+  // Beside its own line, tied to it: off it, and no further than TIE.
+  const tied = (box: Box) => {
+    const far = distanceTo(box, own)
+    return far > HAIR && far <= tie + HAIR
+  }
   for (const crossed of [others, []]) {
-    const blocking = [...obstacles, ...taken, ...(label.keepOff ?? []), ...ends, ...own, ...crossed]
-    const fits = (box: Box) => within(box, room) && blocking.every((other) => clear(box, other, gap))
-    for (const text of [label.text, shortLabel(label.text)]) {
-      if (text === undefined) continue
-      const own = labelSize(text)
-      const size = { width: own.width * scale, height: own.height * scale }
-      const there = { x: label.at.x - size.width / 2, y: label.at.y - size.height / 2, ...size }
-      const box = fits(there)
-        ? there
-        : clearPlaces(label.route, size, [...blocking, ...outside], false, gap)
-            .filter((place) => place.gap <= NEAR * size.height)
-            .map((place) => ({ ...place.corner, ...size }))
-            .find(fits)
+    const blocking = [...obstacles, ...taken, ...(label.keepOff ?? []), ...ends, ...crossed]
+    const fits = (box: Box) => within(box, room) && tied(box) && blocking.every((other) => clear(box, other, gap))
+    for (const text of texts) {
+      const size = exactLabelSize(text)
+      const scaled = { width: size.width * scale, height: size.height * scale }
+      const there = { x: label.at.x - scaled.width / 2, y: label.at.y - scaled.height / 2, ...scaled }
+      const box = fits(there) ? there : besideLine(own, scaled, tie, label.at, reach + gap).find(fits)
       if (box) return { text, box }
     }
   }
@@ -158,47 +204,71 @@ function placeLabel(label: FarLabelInput, i: number, ground: Ground, taken: read
 
 const middleOf = (found: { text: string; box: Box }): FarLabel => ({ text: found.text, at: { x: found.box.x + found.box.width / 2, y: found.box.y + found.box.height / 2 } })
 
-/**
- * Where each label goes drawn at `font` px of the diagram, or nothing where one of them has no
- * room (a busy view) or they are drawn at their own size (`placeLabel` says where one goes).
- * It lies on no obstacle (the cards and the names of frames), on no other label and inside
- * `room`, what a fit shows, or in the air the fit leaves round it (`airOf`): on the screen where
- * the view is shown whole.
- */
-export function farLabels({ labels, obstacles, room: shown, font }: { labels: readonly FarLabelInput[]; obstacles: readonly Box[]; room: Box; font: number }): ReadonlyMap<string, FarLabel> | undefined {
-  if (font <= LABEL_FONT) return undefined
-  const ground = groundOf(labels, obstacles, shown, font, airOf(font))
-  const placed = new Map<string, FarLabel>()
-  const taken: Box[] = []
-  for (const [i, label] of labels.entries()) {
-    const found = placeLabel(label, i, ground, taken)
-    if (!found) return undefined
-    taken.push(found.box)
-    placed.set(label.id, middleOf(found))
+/** Each label, one after another, where `placeLabel` finds room for it saying one of `textsOf` it; one that finds none waits. */
+function placeAll(labels: readonly FarLabelInput[], textsOf: (label: FarLabelInput) => string[], ground: Ground, taken: readonly Box[]): Placed {
+  const places = new Map<string, FarLabel>()
+  const waiting = new Set<string>()
+  const boxes = [...taken]
+  for (const label of labels) {
+    const found = placeLabel(label, textsOf(label), ground, boxes)
+    if (!found) {
+      waiting.add(label.id)
+      continue
+    }
+    boxes.push(found.box)
+    places.set(label.id, middleOf(found))
   }
-  return placed
+  return { places, waiting }
+}
+
+/** A label's words: without its technology where it has one (#77). */
+export const wordsOf = (text: string) => shortLabel(text) ?? text
+
+/**
+ * Far out, the labels of the whole view drawn at `font` px of the diagram (#77): each says its
+ * words without the technology, where it finds room (`placeLabel`), on no obstacle (the cards
+ * and the names of frames), on no other label and inside `room`, what a fit shows, or in the air
+ * the fit leaves round it (`airOf`). One without room waits, as near in its line says it while
+ * it is pointed at. Nothing where they are drawn at their own size.
+ */
+export function farLabels({ labels, obstacles, room, font }: { labels: readonly FarLabelInput[]; obstacles: readonly Box[]; room: Box; font: number }): Placed | undefined {
+  if (font <= LABEL_FONT) return undefined
+  return placeAll(labels, (label) => [wordsOf(label.text)], groundOf(labels, obstacles, room, font, airOf(font)), [])
 }
 
 /**
  * Far out, the labels of a selected card's lines (#69), drawn at `font` px of the diagram
  * (`litLabelFont`): each where `placeLabel` finds room for it, whole or in its short form, on
- * no card, no frame's name and no other of them; one that finds none waits, and the bar over
- * the card says it (DiagramEditor.vue). Unlike the labels of the whole view, one that waits
- * leaves the others where they are: they are one card's, and the bar says the rest.
+ * no card, no frame's name and no other of them; one that finds none waits.
  */
-export function litLabels({ labels, obstacles, room: shown, font }: { labels: readonly FarLabelInput[]; obstacles: readonly Box[]; room: Box; font: number }): { places: ReadonlyMap<string, FarLabel>; waiting: ReadonlySet<string> } {
-  const ground = groundOf(labels, obstacles, shown, font, airOf(font, LIT_LABEL))
-  const places = new Map<string, FarLabel>()
-  const waiting = new Set<string>()
-  const taken: Box[] = []
-  for (const [i, label] of labels.entries()) {
-    const found = placeLabel(label, i, ground, taken)
-    if (!found) {
-      waiting.add(label.id)
-      continue
-    }
-    taken.push(found.box)
-    places.set(label.id, middleOf(found))
+export function litLabels({ labels, obstacles, room, font }: { labels: readonly FarLabelInput[]; obstacles: readonly Box[]; room: Box; font: number }): Placed {
+  const texts = (label: FarLabelInput) => [label.text, ...(shortLabel(label.text) ? [shortLabel(label.text)!] : [])]
+  return placeAll(labels, texts, groundOf(labels, obstacles, room, font, airOf(font, LIT_LABEL)), [])
+}
+
+/**
+ * The labels of the whole view (`farLabels`) that stay while a card is selected: a selected
+ * card's labels (`litLabels`) come first, and the view's in their way wait meanwhile, as do
+ * those they show themselves. The others stay where they are: nothing moves as a card is selected.
+ */
+export function outOfTheWay(far: { font: number; places: ReadonlyMap<string, FarLabel> }, lit: { font: number; places: ReadonlyMap<string, FarLabel> }): ReadonlyMap<string, FarLabel> {
+  const gap = (CLEARANCE * lit.font) / LABEL_FONT
+  const lits = [...lit.places.values()].map((place) => boxOfPlace(place, lit.font))
+  return new Map([...far.places].filter(([id, place]) => !lit.places.has(id) && lits.every((box) => clear(boxOfPlace(place, far.font), box, gap))))
+}
+
+/**
+ * Far out, the label of a line pointed at or chosen (#79), drawn at `font` px of the diagram as a
+ * selected card's: whole, else its words, where it finds room clear of the cards and names, of
+ * the labels `taken` where it can, else over them (it is on top while pointed at). `lines` are
+ * the other lines it keeps off where it can. Nothing where it has no room at all.
+ */
+export function pointedLabel({ label, lines = [], obstacles, room, font, taken = [] }: { label: FarLabelInput; lines?: readonly FarLabelInput[]; obstacles: readonly Box[]; room: Box; font: number; taken?: readonly Box[] }): FarLabel | undefined {
+  const ground = groundOf([label, ...lines.filter((line) => line.id !== label.id)], obstacles, room, font, airOf(font, LIT_LABEL))
+  const texts = [label.text, ...(shortLabel(label.text) ? [shortLabel(label.text)!] : [])]
+  for (const around of [taken, []]) {
+    const found = placeLabel(label, texts, ground, around)
+    if (found) return middleOf(found)
   }
-  return { places, waiting }
+  return undefined
 }

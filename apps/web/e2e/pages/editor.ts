@@ -177,9 +177,13 @@ export class DiagramEditor {
     await expect(target, `Not reached in ${presses} presses of Tab`).toBeFocused()
   }
 
-  /** A relationship on the canvas, by its label. */
+  /**
+   * A relationship on the canvas, by its label: by what it says, or by its name, which says its
+   * whole label where far out it shows its words without the technology (#77).
+   */
   relationship(label: string): Locator {
-    return this.canvas.getByTestId('relationship').filter({ hasText: label })
+    const named = this.canvas.locator(`[data-testid="relationship"][aria-label*=${JSON.stringify(`: ${label}`)}]`)
+    return this.canvas.getByTestId('relationship').filter({ hasText: label }).or(named)
   }
 
   /**
@@ -1129,6 +1133,21 @@ export class DiagramEditor {
    */
   async chooseLine(label: string): Promise<void> {
     const line = this.relationship(label)
+    const free = await this.freePointOf(label)
+    const finger = await this.page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+    await (finger ? this.page.touchscreen.tap(free.x, free.y) : this.page.mouse.click(free.x, free.y))
+    await expect(line).toHaveClass(/\bselected\b/)
+  }
+
+  /** Point at a line with the mouse, where the line itself is on top and no card is near (`chooseLine`). */
+  async pointAtLine(label: string): Promise<void> {
+    const free = await this.freePointOf(label)
+    await this.page.mouse.move(free.x, free.y)
+  }
+
+  /** A point of a line clear of the cards, where nothing lies over it (`chooseLine`). */
+  private async freePointOf(label: string): Promise<Point> {
+    const line = this.relationship(label)
     const points = await this.pointsAlong(line)
     const free = await this.page.evaluate(({ points, label }) => {
       const cards = [...document.querySelectorAll('.vue-flow__node')].map((card) => card.getBoundingClientRect())
@@ -1140,9 +1159,7 @@ export class DiagramEditor {
       return points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })).find((p) => clear(p) && around(p))
     }, { points, label })
     expect(free, `A point of the line "${label}" clear of the cards, where nothing lies over it`).toBeDefined()
-    const finger = await this.page.evaluate(() => matchMedia('(pointer: coarse)').matches)
-    await (finger ? this.page.touchscreen.tap(free!.x, free!.y) : this.page.mouse.click(free!.x, free!.y))
-    await expect(line).toHaveClass(/\bselected\b/)
+    return free!
   }
 
   /**
@@ -2461,6 +2478,32 @@ export class DiagramEditor {
         })
         .map(({ label }) => label)
     }, { card, bar })
+  }
+
+  /**
+   * The labels shown on the lines between cards (#77, #79): the line's whole label, what the label
+   * says on the screen, its size there in px, and how far its box (its ground) lies from its line,
+   * in px of the screen. A label that waits is not shown and not listed.
+   */
+  async shownLineLabels(): Promise<{ line: string; says: string; px: number; off: number }[]> {
+    return this.canvas.evaluate((canvas) => {
+      return [...canvas.querySelectorAll<SVGGraphicsElement>('[data-testid="relationship"]')].flatMap((line) => {
+        const text = line.querySelector<SVGGraphicsElement>('.vue-flow__edge-text')
+        const ground = line.querySelector('.vue-flow__edge-textbg')?.getBoundingClientRect()
+        const path = line.querySelector<SVGPathElement>('path.vue-flow__edge-path')
+        if (!text || !ground || !path || ground.width === 0 || ground.height === 0) return []
+        const toScreen = path.getScreenCTM()!
+        let off = Infinity
+        for (let at = 0; at <= path.getTotalLength(); at += 1) {
+          const p = path.getPointAtLength(at).matrixTransform(toScreen)
+          off = Math.min(off, Math.hypot(Math.max(0, ground.left - p.x, p.x - ground.right), Math.max(0, ground.top - p.y, p.y - ground.bottom)))
+        }
+        const scale = text.getScreenCTM()!
+        const px = parseFloat(getComputedStyle(text).fontSize) * Math.hypot(scale.a, scale.b)
+        const whole = /^.*? to .*?: (.*)$/.exec(line.getAttribute('aria-label') ?? '')?.[1] ?? ''
+        return [{ line: whole, says: text.textContent?.trim() ?? '', px: Math.round(px * 10) / 10, off: Math.round(off * 10) / 10 }]
+      })
+    })
   }
 
   /**

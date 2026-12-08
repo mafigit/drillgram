@@ -1105,9 +1105,13 @@ Project started 2026-11-03.
   over a selected card ("Selected card") lists, under a folded row ("6 line labels"), the labels
   of the card's lines that have no room on the canvas: each one shown is placed at 11 px of the
   screen clear of the names and of the others (`litLabels` in `canvas/farLabels.ts`; J123, #69).
-  Far out a tap on a line chooses it and shows its label, as a pointer over it does; on a touch
-  screen too a label waits rather than stays a few pixels high, those of the lines to the opened
-  box's frame as well, and the frame's name grows to 12 px of the screen or waits (#72, #76).
+  Far out every line's label says its words without the technology at 10 px of the screen where
+  it has room beside its line, at most 4 px off it (`farLabels`, J130, #77, #79); the rest wait.
+  A tap on a line chooses it and shows its whole label, as a mouse over it does
+  (`pointedLabel`, placed clear of the names); a finger leaves no pointing behind. A label waits
+  rather than stays a few pixels high, those of the lines to the opened box's frame as well, and
+  the frame's name grows to 12 px of the screen or waits (#72, #76). Far labels go within the
+  cards' and frames' bounds and the air a fit leaves, so a fit does not depend on them (#66).
   It has "More actions" too, the card's own list
   (`canvas/cardMenu.ts`, `CardMenu.vue`); under a finger the bar's buttons and the menu's entries
   are 40 px, so Move into… and Change kind… are a finger away (J8, #57); the bar waits while a

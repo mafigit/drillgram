@@ -44,3 +44,15 @@ export function textWidth(text: string, font: string): number {
 export function labelSize(text: string): { width: number; height: number } {
   return { width: Math.ceil(textWidth(text, LABEL_FONT)) + 2 * PADDING.x, height: LINE_HEIGHT + 2 * PADDING.y }
 }
+
+/** The font of connection labels ten times as large: measured so, a text's width is not rounded to the pixels of 12 px. */
+const EXACT_FONT = '500 120px "Geist Variable", sans-serif'
+
+/**
+ * The box a connection label takes drawn larger far out (farLabels.ts), its glyphs as wide as at
+ * any size (main.css `text-rendering: geometricPrecision`): its text measured at ten times its
+ * size. At 12 px Chromium rounds each glyph, 5 px too wide on a label of 35 letters (#79).
+ */
+export function exactLabelSize(text: string): { width: number; height: number } {
+  return { width: textWidth(text, EXACT_FONT) / 10 + 2 * PADDING.x, height: LINE_HEIGHT + 2 * PADDING.y }
+}

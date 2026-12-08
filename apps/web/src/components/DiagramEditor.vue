@@ -290,10 +290,10 @@ import type { Shape } from './canvas/kinds'
 import { MOD } from './canvas/shortcuts'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
-import { farLabels, litLabels } from './canvas/farLabels'
-import type { FarLabelInput } from './canvas/farLabels'
+import { LEGIBLE_LABEL, LIT_LABEL, boxOfPlace, farLabels, litLabels, outOfTheWay, pointedLabel } from './canvas/farLabels'
+import type { FarLabel, FarLabelInput } from './canvas/farLabels'
 import { boundaryNameAt, boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
-import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
+import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
@@ -1837,7 +1837,15 @@ function chooseFrameLine(key: string) {
   chosenLine.value = frameLabelId(key)
   if (nodes.value.some((node) => node.selected)) nodes.value = nodes.value.map((node) => (node.selected ? { ...node, selected: false } : node))
 }
-watch(viewId, () => (chosenLine.value = pointedFrameLine.value = undefined))
+// The line a mouse or a pen points at (#79): far out its label says all it says, placed clear of
+// the names as a selected card's are. Not a finger, whose tap leaves no pointer behind: a tapped
+// line is chosen. The line under the pointer, or none, as the pointer moves over the canvas.
+const pointedLine = ref<string>()
+function onCanvasPointerOver(event: PointerEvent) {
+  if (event.pointerType === 'touch') return
+  pointedLine.value = (event.target as Element).closest?.('.vue-flow__edge')?.getAttribute('data-id') ?? undefined
+}
+watch(viewId, () => (chosenLine.value = pointedFrameLine.value = pointedLine.value = undefined))
 
 function onCanvasClick(event: MouseEvent) {
   const id = (event.target as Element).closest?.('.vue-flow__edge')?.getAttribute('data-id')
@@ -3876,9 +3884,10 @@ const labelBoxes = computed<Box[]>(() => [
   }),
 ])
 
-// Zoomed out, the lines' labels drawn larger, at 10 px of the screen or more, where the view has
-// room for all of them (farLabels.ts); none where it has not, and their labels wait as ever. The
-// size comes in steps from the zoom (CanvasControls.vue), so this is worked out again only at a step.
+// Zoomed out, the lines' labels drawn larger, at 10 px of the screen or more, saying their words
+// without the technology, each where it has room (farLabels.ts, #77); one without room waits as
+// ever. The size comes in steps from the zoom (CanvasControls.vue), so this is worked out again
+// only at a step, or when the diagram changes.
 // Not on a flow or a communication: their labels are the diagram and always show, at their own
 // size, which Arrange leaves room for beside the steps and the frame (J13, J42).
 const labelFont = ref(12)
@@ -3897,13 +3906,16 @@ function farInputs(labelled: readonly (typeof links.value)[number][]): FarLabelI
   }
   return labels
 }
-/** What a fit shows: every card, every frame and every label at its own size. */
-const fitShows = computed<Box>(() => {
+/**
+ * Where far labels may go: what any fit shows, every card and every frame. Not the labels at their
+ * own size, which a fit leaves out where some wait (#66): a label placed out there was cut by the
+ * canvas's edge (#79).
+ */
+const labelRoom = computed<Box>(() => {
   const shown = [
     ...Object.entries(view.value.positions).map(([id, at]) => ({ ...at, ...cardSize(view.value, id) })),
     ...(enclosure.value ? [...groupFrames.value, enclosure.value] : groupFrames.value),
     ...(boundary.value ? [boundary.value] : []),
-    ...labelBoxes.value,
   ]
   const left = Math.min(...shown.map((box) => box.x))
   const top = Math.min(...shown.map((box) => box.y))
@@ -3941,32 +3953,89 @@ const farObstacles = computed(() => {
   const grown = frameName.value?.box
   return grown ? [...routing.value.around.obstacles, grown] : routing.value.around.obstacles
 })
-/** Where the lines' labels go drawn at `font` px of the diagram, all of them, those to the opened box's frame too; none where one finds no room. */
-function farPlacesAt(font: number) {
-  const labelled = links.value.filter((link) => link.label)
-  const toFrame = boundaryLinks.value.filter((link) => link.label)
-  if (font <= 12 || labelled.length + toFrame.length === 0 || flowView.value || communicationView.value) return undefined
-  const labels = farInputs(labelled)
-  if (!labels) return undefined
-  const places = farLabels({ labels: [...labels, ...frameInputs(toFrame)], obstacles: farObstacles.value, room: fitShows.value, font })
-  return places && { font, places }
+/**
+ * What a label drawn at `font` px of the diagram keeps off: `farObstacles`, and the badges of the
+ * boxes with parts, which stand on a card's bottom edge or under its name, half out of the card
+ * (main.css `.card-open.has-parts`): 24 px of the screen at the zoom the font is for, `least` px
+ * of the screen (#77: "Reserves stock in" lay under the badge of "Order Management").
+ */
+function obstaclesFor(font: number, least: number): Box[] {
+  const zoom = least / font
+  const size = Math.min(24 / zoom, 80)
+  const badges = nodes.value.flatMap((node) => {
+    if (!((node.data as { parts?: number } | undefined)?.parts ?? 0) || !Object.hasOwn(view.value.positions, node.id)) return []
+    const card = { ...view.value.positions[node.id]!, ...cardSize(view.value, node.id) }
+    return [{ x: card.x + Math.min(14 / zoom, 46), y: card.y + card.height - size / 2, width: size, height: 1.5 * size }]
+  })
+  return [...farObstacles.value, ...badges]
 }
-// Far out (below 0.7), where the view's labels wait, the labels of a selected card's lines show,
-// at 11 px of the screen or more: each where it lies on no card, no name and no other of them,
-// whole or without its technology; one with no room waits, and the bar over the card says it
-// (#69). Not where the view's labels are drawn larger already, nor on a flow or a communication,
-// whose labels always show at their own size.
+/** What farLabels.ts places for all the lines, those to the opened box's frame too; none where one has no route yet. */
+const allInputs = computed(() => {
+  const labels = farInputs(links.value.filter((link) => link.label))
+  return labels && [...labels, ...frameInputs(boundaryLinks.value.filter((link) => link.label))]
+})
+/** Where the lines' labels go drawn at `font` px of the diagram, those to the opened box's frame too, and which wait; none near in. */
+function farPlacesAt(font: number) {
+  const labels = allInputs.value
+  if (font <= 12 || !labels?.length || flowView.value || communicationView.value) return undefined
+  const placed = farLabels({ labels, obstacles: obstaclesFor(font, LEGIBLE_LABEL), room: labelRoom.value, font })
+  return placed && { font, ...placed }
+}
+/** The boxes the labels shown far out take, the view's and the selected card's, but those of these lines. */
+function shownBoxesBut(lines: ReadonlySet<string>): Box[] {
+  const [far, lit] = [farShown.value, litPlaced.value]
+  return [
+    ...(far ? [...far.places].flatMap(([id, place]) => (lines.has(id) ? [] : [boxOfPlace(place, far.font)])) : []),
+    ...(lit ? [...lit.places].flatMap(([id, place]) => (lines.has(id) ? [] : [boxOfPlace(place, lit.font)])) : []),
+  ]
+}
+// Far out (below 0.7), the labels of a selected card's lines show at 11 px of the screen or more,
+// with their technology: each where it lies on no card, no name and no other of them, whole or
+// without its technology (#69). They come first: a label of another line in their way waits
+// while the card is selected (`farShown`). One without such room keeps its words where the
+// view's labels have them, where that is clear of them; else it waits, and the bar over the card
+// says it. Not on a flow or a communication, whose labels always show at their own size.
 const litFont = ref(12)
-const litPlaces = computed(() => {
+const litPlaced = computed(() => {
   const font = litFont.value
-  if (font <= 12 || farPlaces.value || flowView.value || communicationView.value) return undefined
+  if (font <= 12 || flowView.value || communicationView.value) return undefined
   const lit = links.value.filter((link) => link.label && faded.value.flowing.has(link.id))
   // A line to the opened box's frame, of a selected card outside it (#72).
   const chosen = new Set(nodes.value.filter((node) => node.selected).map((node) => node.id))
   const toFrame = boundaryLinks.value.filter((link) => link.label && chosen.has(link.other))
   const labels = farInputs(lit)
   if (!labels || labels.length + toFrame.length === 0) return undefined
-  return { font, ...litLabels({ labels: [...labels, ...frameInputs(toFrame)], obstacles: farObstacles.value, room: fitShows.value, font }) }
+  return { font, ...litLabels({ labels: [...labels, ...frameInputs(toFrame)], obstacles: obstaclesFor(font, LIT_LABEL), room: labelRoom.value, font }) }
+})
+/** The labels of the whole view drawn larger far out, but those in the way of a selected card's (`litPlaced`) and those it shows itself. */
+const farShown = computed(() => {
+  const [far, lit] = [farPlaces.value, litPlaced.value]
+  return far && lit ? { ...far, places: outOfTheWay(far, lit) } : far
+})
+/** The selected card's labels far out, and those that wait: with no room of their own, nor their words shown with the view's. */
+const litPlaces = computed(() => {
+  const lit = litPlaced.value
+  const shown = farShown.value?.places
+  return lit && { ...lit, waiting: new Set([...lit.waiting].filter((id) => !shown?.has(id))) }
+})
+/**
+ * Far out, the labels of the lines pointed at or chosen (#79): whole, at 11 px of the screen or
+ * more as a selected card's, each where it lies on no card and no name, beside its line, on no
+ * other label shown where it can. One with no such room says its words where they stand
+ * (`farPlaces`), else it is grown where it is (main.css), as before.
+ */
+const pointedPlaces = computed(() => {
+  const font = litFont.value
+  const ids = new Set([pointedLine.value, pointedFrameLine.value, chosenLine.value].filter((id) => id !== undefined))
+  const lines = allInputs.value
+  if (font <= 12 || flowView.value || communicationView.value) return undefined
+  const places = new Map<string, FarLabel>()
+  const obstacles = obstaclesFor(font, LIT_LABEL)
+  for (const label of lines?.filter((line) => ids.has(line.id)) ?? []) {
+    const place = pointedLabel({ label, lines, obstacles, room: labelRoom.value, font, taken: shownBoxesBut(new Set([label.id])) })
+    if (place) places.set(label.id, place)
+  }
+  return { font, places, pointed: ids }
 })
 /**
  * The labels of the lines to the opened box's frame, as the canvas draws them (#72): far out,
@@ -3977,25 +4046,30 @@ const litPlaces = computed(() => {
 const frameLabels = computed(() =>
   boundaryLinks.value.map((link) => {
     const id = frameLabelId(link.key)
-    const legible = farPlaces.value?.places.get(id)
-    const lit = legible ? undefined : litPlaces.value?.places.get(id)
-    const place = legible ?? lit
-    // Drawn larger, the size it was placed at; else its own, which main.css grows while it is pointed at.
-    const scale = legible ? farPlaces.value!.font / 12 : lit ? litPlaces.value!.font / 12 : undefined
     const pointed = chosenLine.value === id || pointedFrameLine.value === id
-    return { key: link.key, says: link.says, text: place?.text ?? link.label ?? '', at: place?.at ?? { x: link.labelX, y: link.labelY }, scale, legible: legible !== undefined, placed: lit !== undefined, pointed }
+    // Pointed at or chosen: all it says, where it has room (#79); else as a selected card's, else as the view's.
+    const near = pointed ? pointedPlaces.value?.places.get(id) : undefined
+    const lit = near ? undefined : litPlaces.value?.places.get(id)
+    const legible = near || lit ? undefined : farShown.value?.places.get(id)
+    const place = near ?? lit ?? legible
+    // Drawn larger, the size it was placed at; else its own, which main.css grows while it is pointed at.
+    const scale = legible ? farShown.value!.font / 12 : near || lit ? litFont.value / 12 : undefined
+    return { key: link.key, says: link.says, text: place?.text ?? link.label ?? '', at: place?.at ?? { x: link.labelX, y: link.labelY }, scale, legible: legible !== undefined, placed: (near ?? lit) !== undefined, pointed }
   }),
 )
 provide(CANVAS_LIT_LABELS, litPlaces)
-provide(CANVAS_FAR_LABELS, farPlaces)
+provide(CANVAS_FAR_LABELS, farShown)
+provide(CANVAS_POINTED_LABELS, pointedPlaces)
 /**
- * Whether the lines' labels are drawn at a label size zoomed out (CanvasControls.vue): drawn
- * larger, each with room, or always, on the diagrams whose labels are the diagram (a flow, a
- * communication, the lifelines' messages). Else they wait there, and a fit need not show them (#66).
+ * Whether the lines' labels are drawn at their own size, where the engine put them, at this size
+ * of a label zoomed out (CanvasControls.vue): always on the diagrams whose labels are the diagram
+ * (a flow, a communication, the lifelines' messages). Elsewhere far out they are drawn larger
+ * beside their lines, within the cards' and frames' bounds and the air a fit leaves (`labelRoom`,
+ * #77), or they wait: a fit need not show where they would stand at their own size (#66). So a
+ * fit does not change with which of them have room, as a card is deleted (#79).
  */
-function labelsDrawnAt(font: number): boolean {
-  if (flowView.value || communicationView.value || interactionLaid.value || timingLaid.value || sequence.value) return true
-  return farPlacesAt(font) !== undefined
+function labelsDrawnAt(): boolean {
+  return Boolean(flowView.value || communicationView.value || interactionLaid.value || timingLaid.value || sequence.value)
 }
 
 // Focus: clicking a card keeps it, its connectors and the cards at their other ends clear, and
@@ -5429,6 +5503,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         :aria-busy="arranging !== undefined || travelling"
         @click.capture="(event: MouseEvent) => (onPickPress(event), onCanvasClick(event))"
         @pointerdown.capture="onPickPress"
+        @pointerover="onCanvasPointerOver"
+        @pointerleave="pointedLine = undefined"
         @dblclick.capture="onCanvasDoubleClick"
       >
         <VueFlow

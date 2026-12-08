@@ -224,14 +224,15 @@ families keep their own steps outside the ramp: Markdown on a card and a sticky 
 the screen down to zoom 0.35, a long word wrapped at any letter, its description hidden on the
 selected card too (the "Selected card" bar says it); its kind then is the chip, as large as the
 name, on the card's top left corner and a top edge in the kind's colour (grey for an external
-one). Below 0.7 a line's label waits for a pointer, a tap on its line or a selected card, on a
-touch screen too, and so does that of a line to the opened box's frame (#72), unless the view
-has room for all of its labels drawn larger: then they stay, at 10px of the screen
-or more and never larger than a card's name (34px of the diagram), each beside its own line; the
-words alone where the technology has no room (`canvas/farLabels.ts`). Otherwise a selected
-card's labels show, at 11px of the screen or more, each placed so, clear of every name and of the
-others; one without room waits, and the "Selected card" bar lists it under a folded row
-("6 line labels", `litLabels`). What runs inside a
+one). Below 0.7 a line's label says its words without the technology, at 10px of the screen or
+more and never larger than a card's name (34px of the diagram), beside its own line and at most
+4px of the screen off it, wherever it has room clear of the names and the other labels (#77,
+#79, `canvas/farLabels.ts`); one without room waits for a pointer, a tap on its line or a
+selected card, on a touch screen too, and so does that of a line to the opened box's frame (#72).
+Pointed at, chosen, or on a selected card's line, a label says all it says, at 11px of the screen
+or more, placed so, clear of every name; a selected card's come first, and a label of another
+line in their way waits meanwhile; one without room waits, and the "Selected card" bar lists it
+under a folded row ("6 line labels", `litLabels`). What runs inside a
 deployment node, its small boxes under the name, takes the same size there (10px of the screen or
 more, never larger than a name) and shows what the card has room for whole: the first names and
 "+N more", else "N inside", else nothing, and the "Selected card" bar names them (`canvas/insideList.ts`).

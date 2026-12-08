@@ -1296,6 +1296,9 @@ Test: `apps/web/e2e/j37-edit-what-is-there.spec.ts`
 5. Double-click the label again and press "Delete relationship". Undo.
 6. From the keyboard: Shift+Tab from "Web Shop"; Tab from "Billing" to the line, Shift+Tab, Tab,
    Enter, Escape, Delete. Undo.
+7. On a laptop's screen of 1280x560, 1280x650, 1280x720 and 1024x768, and on a tablet held
+   sideways (1194x834): open the bookshop example, open "Web Shop", zoom out until far, select
+   "Shop API" and press "Edit" in the bar over it. Unfold "Style". Press "Cancel".
 
 Expected: the form of step 2 opens at the card with what the card says now, and saving is one
 change: the card shows the new name, the description and "External"; undo brings the old card
@@ -1306,7 +1309,11 @@ Shift+Tab from the first line goes back to the last card; Tab from the last line
 canvas), each named by its ends and its label ("Web Shop to Billing: Charges [HTTPS]") and ringed
 while it has the focus (WCAG 2.1.1); Enter opens its form as the double-click does, Escape gives
 the focus back to the line, and Delete deletes it, as "Delete relationship" does. A connector that stands for connections inside its
-cards (a thick one) is changed on the diagram those are on.
+cards (a thick one) is changed on the diagram those are on. In step 7 the form lies inside the
+canvas and over no toolbar, "Save" and "Cancel" in sight and taking a press; with "Style"
+unfolded its fields scroll under them (its last field is reached) and it still lies over no
+toolbar. The bar "Selected card" waits while the form is open (it lay over the form) and comes
+back beside the card, or naming it, when the form closes (#80).
 
 ## J38 How a card is laid out
 
@@ -2058,6 +2065,7 @@ Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, t
 9. With the example, tap "Web Shop", press "Edit" in the bar over it; double tap "Analytics".
 10. With the example zoomed out past where a fit stops (below 0.14), tap "Web Shop", then the
    empty canvas, then the line "Places orders in".
+11. With the example, open "History", then the hints, then "Tags and perspectives".
 
 Expected: every button of the top bar is on the screen and takes a press, in two rows, "File",
 "More" and "Connect agent" too, the workspace's name readable (J129), where the app has it (with a server it has both); the page is no
@@ -2099,7 +2107,10 @@ least 11 px of the screen, where it has room clear of the names and the other la
 in the bar over the card ("N line labels", J123, #69); hidden again with a tap on the empty canvas.
 A tap on the line itself, clear of the cards, chooses the line and shows its label at 11 px of the
 screen or more, as a pointer over it does on a desktop (#72); on a touch screen too a label never
-stays at its own few pixels far out.
+stays at its own few pixels far out. The form "Edit" opens lies over no toolbar, its "Save" on
+the screen, and the bar waits while it is open (#80). In step 11 each panel opens below the
+view's title row, over none of its tabs and buttons, on paper of its own (no canvas shows
+through it), so its heading reads on its own (#81).
 
 ## J66 Lock a workspace to look at it
 

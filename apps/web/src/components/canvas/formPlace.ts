@@ -83,3 +83,25 @@ export function placeForm(o: {
   places.sort((a, b) => far(a) - far(b))
   return places.find(clear) ?? sides.find(free) ?? places[0] ?? wanted
 }
+
+/** The least height of a card's form, from its title to Save: lower, it lies over the toolbar. */
+const FORM_ROOM = 240
+
+/**
+ * Where a card's form floats (#80), in px of the screen: by the card's top right corner `at`, as
+ * wide as `width`, inside the canvas and over no toolbar under it. It is the room the form may
+ * take: from `top`, `height` high, with its left edge at `left`; the form starts `offset` down in
+ * it, 60 px above the corner, and comes up as far as it needs to show all of it. Where it is
+ * higher than the room, its fields scroll under Save and Cancel. Where the canvas above the
+ * toolbar is lower than a form can be (`FORM_ROOM`), it may lie over the toolbar.
+ */
+export function cardFormRoom(o: { at: Point; width: number; canvas: Box; toolbar?: Box }): { left: number; top: number; height: number; offset: number } {
+  const { at, width, canvas, toolbar } = o
+  const left = Math.max(canvas.x + EDGE, Math.min(at.x + 8, canvas.x + canvas.width - width - EDGE))
+  const top = canvas.y + EDGE
+  let floor = canvas.y + canvas.height - EDGE
+  const under = toolbar && toolbar.x < left + width && left < toolbar.x + toolbar.width
+  if (under && toolbar.y - EDGE - top >= FORM_ROOM) floor = Math.min(floor, toolbar.y - EDGE)
+  const height = Math.max(0, floor - top)
+  return { left, top, height, offset: Math.max(0, Math.min(at.y - 60 - top, height)) }
+}

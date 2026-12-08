@@ -466,6 +466,18 @@
   background: color-mix(in oklch, var(--canvas) 85%, transparent);
 }
 
+/* On a phone a panel beside the canvas (DiagramEditor.vue `side-panel`: the history, the hints, the
+   tags, where a box is used and the rest) opens below the view's title row, which takes the
+   width there, and on paper of its own: at 90% the row printed through it and ran into its
+   heading (#81). `--title-below` is where the row ends, one row or two. */
+@media (width < 40rem) {
+  .side-panel {
+    top: calc(var(--title-below, 3.5rem) + 0.5rem);
+    background-color: var(--popover);
+    backdrop-filter: none;
+  }
+}
+
 /* Zoomed far out (CanvasControls.vue): a card says its name alone, larger, on a card that has one,
    and the selected card too (its bar says the rest, DiagramEditor.vue); a sticky note keeps its
    words, they are all it has. A long word is never cut mid-letter. The kind stays: its chip on the card's corner, as large as the name, and the top edge in its

@@ -240,6 +240,17 @@ Project started 2026-11-03.
   It stands beside the line, past its cards, and under none of the panels over the canvas or
   the toolbar (`canvas/formPlace.ts`), and off every card where it can (cards lie over it): else
   on the line's other side, or the nearest free place.
+- The form of a card ("Edit", J37) floats by the card's corner in the room between the top of the
+  canvas and the toolbar under it (`cardFormRoom` in `canvas/formPlace.ts`; the whole canvas
+  where the room above the toolbar is lower than 240 px). A spacer over it gives way first, so
+  it comes up as far as it needs to; higher than the room, its fields scroll
+  (`AddObjectForm.vue`) under Save and Cancel, which stay in sight (#80: at 1280x650 Save was
+  below the screen and the form lay over the toolbar's Delete).
+- On a phone (below 640 px) every panel beside the canvas (`side-panel` in `DiagramEditor.vue`:
+  the history, the comments, the hints, the tags, where used, the decisions, a flow's steps)
+  opens below the view's title row and on paper of its own (`.side-panel` in
+  `assets/main.css`, the row's end measured into `--title-below`, one row or two; #81: the
+  row printed through the history's 90% and ran into its heading).
 - Connection colours (J55): a connection can have one of eight colours (`LINE_COLOURS`,
   `colour` on a connection), set in its form and stored as a name; each theme draws the name in
   its own tone (`--line-<name>` in `assets/main.css`). `LINE_COLOUR_HEX` has the value for files
@@ -1111,7 +1122,7 @@ Project started 2026-11-03.
   It has "More actions" too, the card's own list
   (`canvas/cardMenu.ts`, `CardMenu.vue`); under a finger the bar's buttons and the menu's entries
   are 40 px, so Move into… and Change kind… are a finger away (J8, #57); the bar waits while a
-  line's form is open, and keeps clear of every card and every control a finger presses or drags
+  line's form is open, or the card's own form (it lay over it, #80), and keeps clear of every card and every control a finger presses or drags
   on the canvas (`FINGER_TARGETS`: buttons and the like, a frame's name, a message; J77, J107),
   not of one kind at a time, and of the panels open in the canvas's corner
   (`side-panel`: the decisions, the hints; `floatingPanels` in `canvas/formPlace.ts`, which the

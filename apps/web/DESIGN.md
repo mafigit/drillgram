@@ -325,6 +325,11 @@ Quiet and precise: small, grey, exact.
 - **Style:** 18px corners, Survey Paper at 90%, backdrop blur, `shadow-lg`, 12px padding, 14px
   text, 8–12px gaps.
 - **Use:** history, tags, hints, flows, the key, the minimap frame.
+- **On a phone:** the panels beside the canvas (history, tags, hints and the rest) are solid
+  Survey Paper, no blur, and open below the view's title row, which takes the screen's width
+  there: at 90% the row printed through and ran into the heading (#81).
+- **A card's form:** floats by the card inside the canvas and over no toolbar; higher than the
+  room it has, its fields scroll and Save and Cancel stay in sight (#80).
 
 ### Inputs / Fields
 - **Style:** transparent ground, 1px Rule Line stroke, 10px corners, 32px high.

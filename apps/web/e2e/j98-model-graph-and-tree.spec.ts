@@ -267,7 +267,8 @@ test('J98 A selected card\'s main actions stand in a bar of their own, at full s
     key: editor.key.locator('xpath=..'),
   }
   expect(await editor.outOfSight([toolbar], over)).toEqual([])
-  expect(await editor.outOfSight(await editor.cards.all(), { bar: toolbar })).toEqual([])
+  // On an upright tablet the fit shows the part that reads (#78): the bar is over none of it.
+  expect(await editor.fitFaults({ bar: toolbar })).toEqual([])
   // The card itself says only its name and kind far out: the bar says what it is and does.
   const about = toolbar.getByText('Lets customers browse and buy books.')
   await expect(about).toBeVisible()
@@ -321,6 +322,9 @@ test('J98 The bar of a selected card keeps clear of the key and the other panels
   }
   // The cards of the lowest rows, beside the key and over the toolbar.
   for (const name of ['Sign-in Provider', 'Customer Accounts', 'Inventory', 'E-mail Provider', 'SMS Gateway', 'Card Processor']) {
+    // On so low a screen, or an upright tablet, the fit shows the part that reads (#78): the rest
+    // is dragged into sight, as far as it takes.
+    await editor.dragIntoSight(name)
     await editor.element(name).click()
     await expect(toolbar, name).toBeVisible()
     await expect.poll(() => editor.outOfSight([toolbar], over), name).toEqual([])
@@ -338,7 +342,8 @@ test('J98 The bar of a selected card keeps clear of a panel open beside the canv
   let tried = 0
   for (const card of await editor.cards.all()) {
     const name = (await card.getAttribute('aria-label')) ?? '?'
-    if (!(await editor.apart(card, editor.decisionsPanel))) continue
+    // Not one the fit leaves off the canvas, where it shows the part that reads (#78).
+    if (!(await editor.apart(card, editor.decisionsPanel)) || !(await editor.onScreen(card))) continue
     // Where nothing lies over the card: the labels of the card selected before are shown, larger
     // far out (J9), and may lie over a part of it.
     const position = await card.evaluate((node) => {

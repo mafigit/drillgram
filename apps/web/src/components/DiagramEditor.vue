@@ -3957,6 +3957,8 @@ function farPlacesAt(font: number) {
 // (#69). Not where the view's labels are drawn larger already, nor on a flow or a communication,
 // whose labels always show at their own size.
 const litFont = ref(12)
+/** The part of the diagram on the canvas while not all of it is (CanvasControls.vue, #78): a selected card's labels are placed in it. */
+const fitPart = ref<Box>()
 const litPlaces = computed(() => {
   const font = litFont.value
   if (font <= 12 || farPlaces.value || flowView.value || communicationView.value) return undefined
@@ -3966,7 +3968,7 @@ const litPlaces = computed(() => {
   const toFrame = boundaryLinks.value.filter((link) => link.label && chosen.has(link.other))
   const labels = farInputs(lit)
   if (!labels || labels.length + toFrame.length === 0) return undefined
-  return { font, ...litLabels({ labels: [...labels, ...frameInputs(toFrame)], obstacles: farObstacles.value, room: fitShows.value, font }) }
+  return { font, ...litLabels({ labels: [...labels, ...frameInputs(toFrame)], obstacles: farObstacles.value, room: fitPart.value ?? fitShows.value, font }) }
 })
 /**
  * The labels of the lines to the opened box's frame, as the canvas draws them (#72): far out,
@@ -5636,7 +5638,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @lit-font="(font: number) => (litFont = font)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence

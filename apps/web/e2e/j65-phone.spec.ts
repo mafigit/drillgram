@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.ts'
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { MODEL_VIEWS } from './pages/editor.ts'
 
 // J65 On a phone: docs/journeys.md#j65-on-a-phone
@@ -9,13 +9,6 @@ test.skip(({ viewport, hasTouch }) => !hasTouch || (viewport?.width ?? Infinity)
 async function loadExample(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
   await expect(page.locator('.vue-flow__node[aria-label="Web Shop"]')).toBeVisible()
-}
-
-/** How many of the cards are on the screen, whole. */
-async function cardsInSight(page: Page, cards: Locator): Promise<number> {
-  const screen = page.viewportSize()!
-  const boxes = await cards.evaluateAll((all) => all.map((card) => card.getBoundingClientRect().toJSON() as DOMRect))
-  return boxes.filter((box) => box.x >= 0 && box.y >= 0 && box.right <= screen.width && box.bottom <= screen.height).length
 }
 
 // The key as a browser that never touched it shows it: folded on a phone.
@@ -58,12 +51,16 @@ test('J65 However deep the open box and however long its name, the screen names 
   await editor.open()
   await loadExample(page)
   // A long name: the breadcrumb has no room for it beside the way back, the title row says it.
+  // The example comes in at a zoom whose names read, Order Management beside the part shown (#78).
+  await editor.dragIntoSight('Order Management')
   await editor.drillDown('Order Management')
   await editor.expectOpenBoxNamed('Order Management')
   await editor.backTo('Overview')
   // Three levels: two ways back before it.
+  await editor.dragIntoSight('Web Shop')
   await editor.drillDown('Web Shop')
   await editor.expectOpenBoxNamed('Web Shop')
+  await editor.dragIntoSight('Shop API')
   await editor.element('Shop API').tap()
   await editor.selectedCardButton('Open').tap()
   await editor.expectOpenBoxNamed('Shop API')
@@ -126,9 +123,11 @@ test('J65 The diagram is in sight when the app opens, and a card that is added c
   await loadExample(page)
   await page.reload()
   await expect(editor.element('Web Shop')).toBeVisible()
-  // All of the example, as wide as it is.
-  const all = await editor.cards.count()
-  await expect.poll(() => cardsInSight(page, editor.cards)).toBe(all)
+  // As a fit shows it: not all of the example, whose names would be a few pixels high, but the part
+  // that reads, the people and the boxes with parts they use first, no card cut by the edge, and
+  // the status says the rest is a drag away (#78).
+  await expect.poll(() => editor.fitFaults({})).toEqual([])
+  expect((await editor.cardsShown()).inView).toEqual(expect.arrayContaining(['Customer', 'Web Shop']))
   // The title of the view and its tabs take one row over the canvas: the breadcrumb names the box.
   const [views, notation, canvas] = await Promise.all([
     page.getByRole('tablist', { name: 'Views' }).boundingBox(),
@@ -148,7 +147,7 @@ test('J65 The diagram is in sight when the app opens, and a card that is added c
       return parseFloat(getComputedStyle(name).fontSize) * zoom
     })
   await expect.poll(nameOnScreen).toBeGreaterThanOrEqual(11.5)
-  await expect.poll(() => editor.onScreen(editor.element('Finance Analyst'))).toBe(true)
+  await expect.poll(() => editor.onScreen(editor.element('Web Shop'))).toBe(true)
   await expect(notAll).toBeVisible()
   await page.getByRole('button', { name: 'Zoom in' }).tap()
   await expect(notAll).toHaveCount(0)
@@ -201,7 +200,9 @@ test('J65 A tap selects a card and offers what can be done with it; a double tap
   await page.keyboard.press('Escape')
   await expect(page.getByRole('form', { name: 'Edit software system' })).toHaveCount(0)
 
-  // Two taps one after the other write on the card, as a double-click does.
+  // Two taps one after the other write on the card, as a double-click does. Analytics lies beside
+  // the part the example comes in at (#78).
+  await editor.dragIntoSight('Analytics')
   await editor.doubleTap('Analytics')
   await expect(editor.element('Analytics').getByRole('textbox')).toBeFocused()
   expect(consoleErrors).toEqual([])
@@ -210,6 +211,9 @@ test('J65 A tap selects a card and offers what can be done with it; a double tap
 test('J65 Far out a line keeps its label for its selected card, in the bar over it where it has no room', async ({ page, editor }) => {
   await editor.open()
   await loadExample(page)
+  // Zoomed out past where a fit stops (#78), as far as the example came in before.
+  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  while ((await zoom()) > 0.14) await page.getByRole('button', { name: 'Zoom out' }).tap()
   // A few pixels high at this zoom: no more than noise.
   const label = editor.relationship('Places orders in').locator('.vue-flow__edge-text')
   await expect(label).toBeHidden()
@@ -256,10 +260,10 @@ test('J65 Several cards are selected by tapping them one after the other', async
   await editor.open()
   await editor.tapToAdd('Person', 'Customer')
   await editor.tapToAdd('Software System', 'Online Shop')
-  // The card just added is the selected one: a tap on the canvas lets it go. Up where nothing
-  // stands over the canvas: the bar of the matrix, the tags, the graph, the tree and the
-  // decisions (J88, J12, J98, J101) reaches this far left lower down.
-  await editor.canvas.tap({ position: { x: 200, y: 300 } })
+  // The card just added is the selected one: a tap on the canvas lets it go, where nothing stands
+  // over it: a fit now keeps the cards above "Model views" and the zoom (#78), and the bar over the
+  // selected card lay where this tap was.
+  await editor.tapEmptyCanvas()
   await expect(editor.element('Online Shop')).not.toHaveClass(/selected/)
   await page.getByRole('button', { name: 'Select several' }).tap()
   await expect(page.getByRole('button', { name: 'Select several' })).toHaveAttribute('aria-pressed', 'true')

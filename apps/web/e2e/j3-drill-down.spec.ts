@@ -105,6 +105,8 @@ test('J3 A box with nothing inside opens fitted, its frame out of the corner and
   await editor.open()
   await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Recommendations')).toBeVisible()
+  // On an upright tablet the fit leaves it beside the part that reads (#78).
+  await editor.dragIntoSight('Recommendations')
   await editor.drillDown('Recommendations')
   await expect(editor.title).toHaveText('Recommendations')
   // The frame is out of the top left corner the Overview's zoom left it in, nothing under the title.
@@ -122,6 +124,8 @@ test('J3 An empty box with boxes around it says so in its frame, and Enter on a 
   await editor.open()
   await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Recommendations')).toBeVisible()
+  // On an upright tablet the fit leaves it beside the part that reads (#78).
+  await editor.dragIntoSight('Recommendations')
   await editor.drillDown('Recommendations')
   await expect(editor.title).toHaveText('Recommendations')
   // Its neighbours stand around it, its frame is empty: the frame says so, inside it.

@@ -123,10 +123,12 @@ test('J123 A card\'s tools go under it where the title lies over the place above
 // no card's name and on no other label. Where it has no room it says its words without the
 // technology, or waits and is said in the bar over the card (#69).
 async function selectFar(editor: Editor, page: Page, hasTouch: boolean, card: string) {
-  // On a phone "Fit to screen" shows the people at a zoom that reads, not the whole: the whole is
-  // how the example and an opened box come in.
+  // On a phone the example and an opened box come in as "Fit to screen" shows them: the part
+  // that reads, the people and the boxes with parts (#78).
   if (test.info().project.name !== 'phone') await editor.fitToScreen()
   await expect(editor.canvas.locator('.vue-flow.is-far-labels')).toHaveCount(1)
+  // The part that reads may leave the card beside it (#78).
+  await editor.dragIntoSight(card)
   await (hasTouch ? editor.element(card).tap() : editor.element(card).click())
   await expect(page.getByRole('toolbar', { name: 'Selected card' })).toBeVisible()
   // Each of its lines says what it is for: on the screen, or in the bar.
@@ -174,7 +176,7 @@ test.describe('J123 badges', () => {
       const example = page.getByRole('button', { name: 'Open the bookshop example' })
       await (hasTouch ? example.tap() : example.click())
       await expect(editor.element('Web Shop')).toBeVisible()
-      // On a phone the example comes in whole; "Fit to screen" there shows the people at a zoom that reads.
+      // On a phone the example comes in as "Fit to screen" shows it (#78).
       if (test.info().project.name !== 'phone') await editor.fitToScreen()
       await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
       await expect(editor.openButton('Order Management').getByTestId('has-parts')).toBeVisible()
@@ -225,6 +227,13 @@ test.describe('J123 the bar over a selected card', () => {
       await expect(editor.title).toHaveText('Web Shop')
       await expect(editor.element('Shop API')).toBeVisible()
       if (test.info().project.name !== 'phone') await editor.fitToScreen()
+      // On a phone the whole Web Shop, which leaves the bar little room: zoomed out past where a fit
+      // stops, as it came in before #78.
+      if (test.info().project.name === 'phone') {
+        const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+        while ((await zoom()) > 0.2) await page.getByRole('button', { name: 'Zoom out' }).tap()
+      }
+      await editor.dragIntoSight('Shop API')
       await (hasTouch ? editor.element('Shop API').tap() : editor.element('Shop API').click())
       await barBeside(editor, 'Shop API')
       expect(consoleErrors).toEqual([])

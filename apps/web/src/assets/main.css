@@ -618,12 +618,13 @@
 }
 
 /* Zoomed far out (below 0.7, CanvasControls.vue `is-far-labels`) a line's label would be a few
-   pixels high: it waits until the line is pointed at or chosen (pressed, tapped where nothing
-   can point), or a card at one end is selected (ConnectionEdge.vue `is-near`). Where the view has
-   room for all of its labels drawn larger, at 10 px of the screen or more (farLabels.ts,
-   `is-legible`), they stay. On a touch screen too: there a label of a few pixels said nothing,
-   and a finger finds the line itself (#72). */
-.is-far-labels .vue-flow__edge:not(:hover, .selected) .edge-label:not(.is-near, .is-legible) {
+   pixels high: drawn larger, at 10 px of the screen or more, it says its words where it has room
+   (farLabels.ts, `is-legible`, #77); else it waits until the line is pointed at with a mouse or
+   chosen (pressed, tapped where nothing can point: `is-pointed`, #79), or a card at one end is
+   selected (ConnectionEdge.vue `is-near`). On a touch screen too: there a label of a few pixels
+   said nothing, and a finger finds the line itself (#72). A finger's tap leaves no pointing
+   behind: the hover a browser keeps after a tap showed a label 7 times its size on a phone. */
+.is-far-labels .edge-label:not(.is-near, .is-legible, .is-pointed) {
   display: none;
 }
 
@@ -662,20 +663,20 @@
   }
 }
 
-/* Shown far out for a moment, a label can be read: its 12 px grow to 11 px of the screen at the
-   least, as a far card's name does (`--far-name`). On the lines of a selected card
-   (ConnectionEdge.vue `is-lit`), a line pointed at or tapped, a line's to the opened box's frame
-   too (`.boundary-label.is-pointed`). Not a label that always shows (a flow's): Arrange leaves
+/* Shown far out for a moment where it has no place of its own, a label can be read: its 12 px
+   grow to 11 px of the screen at the least, as a far card's name does (`--far-name`). On the
+   lines of a selected card (ConnectionEdge.vue `is-lit`), a line pointed at or tapped
+   (`is-pointed`), a line's to the opened box's frame too (`.boundary-label.is-pointed`). Not a label that always shows (a flow's): Arrange leaves
    room for it at its size, and grown it lay on the frame and on the steps (J13, J42). */
 .is-far-labels {
   --far-label: max(1, calc(11 / 12 / var(--zoom, 1)));
 }
 
-/* A label drawn larger where the view has room for all of them (`is-legible`, farLabels.ts) reads
-   already, and was placed clear of the cards and labels at that size: it does not grow again. Nor
-   does a selected card's label placed at 11 px or more clear of the names and of the others
-   (`is-placed`, farLabels.ts `litLabels`, #69). */
-.is-far-labels :is(.edge-label.is-lit, .vue-flow__edge:hover .edge-label, .vue-flow__edge.selected .edge-label):not(.is-legible, .is-placed) {
+/* A label drawn larger where it has room (`is-legible`, farLabels.ts) reads already, and was
+   placed clear of the cards and labels at that size: it does not grow again. Nor does a label
+   placed at 11 px or more clear of the names, a selected card's or one pointed at (`is-placed`,
+   farLabels.ts `litLabels` and `pointedLabel`, #69, #79). */
+.is-far-labels .edge-label:is(.is-lit, .is-pointed):not(.is-legible, .is-placed) {
   transform-box: fill-box;
   transform-origin: center;
   scale: var(--far-label);
@@ -683,7 +684,7 @@
 
 /* A selected card's label with no room clear of the names and of the others waits, and the bar
    over the card says it (#69); pointed at or tapped, its line shows it as any other. */
-.is-far-labels .vue-flow__edge:not(:hover, .selected) .edge-label.is-waiting {
+.is-far-labels .edge-label.is-waiting:not(.is-pointed) {
   display: none;
 }
 
@@ -865,6 +866,14 @@
 /* The fields for a new relationship's label sit on the line: keep them above the cards. */
 .vue-flow__edgelabel-renderer {
   z-index: 1001;
+}
+
+/* Far out, a label's glyphs as wide at any zoom as labelSize.ts measures them: the browser
+   fitted them to the pixels of the size they were drawn at, and a label grown far out was up to
+   3% wider or narrower than the place found for it, a few px further off its line than it was
+   put (#79). So are the labels of the lines to the opened box's frame. */
+.is-far-labels :is(.vue-flow__edge-text, .boundary-label) {
+  text-rendering: geometricPrecision;
 }
 
 .vue-flow__edge-text {

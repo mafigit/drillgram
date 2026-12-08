@@ -653,21 +653,18 @@ system's in grey. The chip stands where a box without parts opens: the magnifier
 from under it; a box with parts has its badge instead (J123). A long word is not broken where
 it would leave fewer than 3 letters on a line ("Managemen/t"): it is broken only where it does
 not fit at its smallest, and then at a letter 3 or more from either end; on 1280×720, 1024×768
-and 1440×900 no name of the example has a line of 1 or 2 letters. Further out, below 0.7, a line's label waits, where a pointer can show it: pointed at, or with a card at one end selected, it is shown;
-shown so, it is at least 11 px of the screen, as a far card's name grows (a selected box's
-relationships read at the fit);
-on a touch screen it stays while it can be read (zoomed out below 0.4 it waits there too, for a
-card at one end selected or a tap on the line), and on a flow's steps or a communication's
-messages it stays. That is a busy view's (step 6: the example, shown whole). A view with room
-for all of its labels drawn larger (step 10) shows them however it is pointed at: each at 10 px
-of the screen or more, never larger than a card's name (34 px of the diagram, so down to about
-0.3; further out they wait again), where the engine put it or beside its own line, never on it,
-on no card, no other label and no frame's line, inside what a fit shows (or the air it leaves),
-with the ends of its line in sight, crossing no other line where it can; where the words and the
-technology have no room, the words alone ("Reads rides from" of "Reads rides from [SQL]").
-Selected at one end, or pointed at, such a label keeps that size: it is not grown again to the
-11 px of a shown label. One label without room keeps the view's labels waiting, as before
-(`canvas/farLabels.ts`); a flow's steps and a communication's messages stay at their own size;
+and 1440×900 no name of the example has a line of 1 or 2 letters. Further out, below 0.7, a
+line's label says its words without the technology ("Places orders in" of "Places orders in
+[HTTPS/JSON]"), drawn larger, wherever it has room (J130, #77): at 10 px of the screen or more,
+never larger than a card's name (34 px of the diagram, so down to about 0.3; further out they
+wait), where the engine put it or beside its own line, at most 4 px of the screen off it and
+never on it (#79), on no card, no other label and no frame's line, inside what a fit shows (or
+the air it leaves), with the ends of its line in sight, crossing no other line where it can
+(`canvas/farLabels.ts`). One without room waits, where a pointer can show it. Pointed at with a
+mouse, chosen (pressed, or tapped), or with a card at one end selected, a label says all it says,
+at 11 px of the screen or more, placed anew where it has room (step 10: "Sends orders to" grows
+from 10 to 11 px as "Online Shop" is selected); a finger's tap leaves no pointing behind. A
+flow's steps and a communication's messages stay at their own size;
 a sticky note
 keeps its words. The selected card keeps its far look too (its full text would be a few pixels
 high): the bar over it (J98) says its kind and description in a line, cut short with "…" and
@@ -1369,9 +1366,10 @@ box stands there as the box that holds it beside the opened one (J81). "Arrange"
 inside the frame and leaves the neighbours around it. Far out (the bookshop example's "Web Shop"
 fitted to the screen, at 1280x720, 1024x768 and 1440x900 and on a touch screen), the labels of
 the lines to the frame follow the rule of the others (J28, #60, #72): drawn at 10 px of the screen
-or more where the view has room for all labels, else they wait; a line pointed at, or tapped,
-shows its label at 11 px of the screen or more, and a selected card outside shows those of its
-lines clear of the names and the other labels, or lists them in its bar ("To Web Shop: …").
+or more, their words without the technology, where each has room, else they wait (#77); a line
+pointed at, or tapped, shows its whole label at 11 px of the screen or more, and a selected card
+outside shows those of its lines clear of the names and the other labels, or lists them in its
+bar ("To Web Shop: …").
 
 ## J41 Add a shape from a library
 
@@ -4242,11 +4240,10 @@ and the key and the controls below leave, not low with the room above it empty; 
 class cards of the code a tool drew, no name is broken so that a line keeps fewer than 3 letters
 of a word ("Mon" / "ey").
 
-In the seventh test (#60), each view, shown whole beside the lesson and the key (a zoom of
-about 0.35 to 0.7), shows every line's label, at 10 px of the screen or more (J9). Busier views of
-the course keep their labels waiting there: the container views of Ride Platform, whose people
-stand close above its frame, and the views shown whole below about 0.3, where a label that large
-would be larger than the cards' names. No console errors.
+In the seventh test (#60, #77), each view, shown whole beside the lesson and the key (a zoom of
+about 0.35 to 0.7), shows most of its lines' labels, their words, at 10 px of the screen or more
+(J9); one with no room beside its line waits (#79). Views shown whole below about 0.3 keep their
+labels waiting, where a label that large would be larger than the cards' names. No console errors.
 
 In the eighth test (#60, #66), the opened Cloud Region, shown whole beside the lesson and the
 key, says the name of every card at 12 px of the screen or more: on the laptop at about 0.39, on
@@ -4356,7 +4353,7 @@ Test: `apps/web/e2e/j123-far-boxes-open.spec.ts`
    (on a phone it comes in whole); press the badge of "Web Shop".
 10. Steps 7 and 8 on a low laptop (1280×650) too, and look where the bar over the selected card
     stands.
-11. On that low laptop, with a mouse, select "Web Shop" far out and read the bar's buttons.
+11. On that low laptop, with a mouse, select "Analytics" far out and read the bar's buttons.
 
 Expected: zoomed out below 0.9 a box that has parts carries a badge on its bottom edge, near
 its left corner: the magnifier in the green of "Has parts", with its dot, 24 px of the screen
@@ -4496,3 +4493,34 @@ from there, the toolbar says so; unlocked from there, it no longer does. 1440 px
 says its name beside its sign. The workspace's name stays readable at any width, shortened
 when long, never only a sign. "Decisions" stands beside History and Comments on a wide screen;
 below 1024 px it is in "More", and opens the decisions from there.
+
+## J130 Far out, the lines say what they mean
+
+Test: `apps/web/e2e/j130-far-lines-say.spec.ts`
+
+1. On a laptop (1440×900, 1024×768), a tablet and a phone, load the bookshop example and "Fit to
+   screen" (on a phone it comes in whole); then open "Web Shop" from its badge and fit again.
+2. On the laptop of 1440×900, fitted (at about 0.53), delete "Ad Network"; move the pointer off the
+   canvas.
+3. In a fresh app on that laptop, fitted, point at the line "Gets tax amounts from".
+
+Expected: far out (between about 0.3 and 0.7) the lines say what they mean without being pointed
+at one by one (#77): each label says its words without the technology, at 10 px of the screen or
+more, wherever it has room beside its own line (J9's rule, `canvas/farLabels.ts`); more than a
+third of the lines do (at 1440×900 all 27 of the overview, 10 of the Web Shop's 12; at 1280×720
+21; on a tablet upright 16; the Web Shop at 1024×768 10). One without room waits as before. Every
+label shown lies inside the canvas, on no card's name, no other label and no badge of a box with
+parts, its ground at most 4 px of the screen off its line. Further out (the overview at 1024×768 at 0.28, a phone) the labels wait:
+drawn at 10 px they would be larger than the cards' names; nothing shows there that lies on a name,
+a tap on the example's button too (a browser keeps the pointer's hover where a finger tapped).
+
+The labels shown do not depend on one another as a whole (#79): after "Ad Network" is deleted the
+same labels show as before, but its own, and each still at its line. A fit shows the cards and
+frames whole, the far labels within the air it leaves round them: the fit does not change with
+which labels have room.
+
+Pointed at with a mouse, a line says its whole label, technology too ("Gets tax amounts from
+[HTTPS/JSON]"), at 11 px of the screen or more, beside its line and clear of every card and name
+(it lay under "Order Management", F11), on the other labels only where it has no other room.
+Chosen, a line does the same. A selected card's labels come first (#69, J123): a label of another
+line in their way waits while the card is selected; the others stay where they are.

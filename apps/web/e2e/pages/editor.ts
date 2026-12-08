@@ -2293,6 +2293,100 @@ export class DiagramEditor {
     return box.x >= 0 && box.y >= 0 && box.x + box.width <= screen.width && box.y + box.height <= screen.height
   }
 
+  /**
+   * The cards as the view shows them (#78): the smallest name among those on the canvas, in px of
+   * the screen; the cards the canvas's edge cuts (partly on it, partly beyond); those wholly on it,
+   * clear of the toolbar's band at its bottom; those on it at all.
+   */
+  async cardsShown(): Promise<{ smallestName: number; cut: string[]; inView: string[]; onCanvas: string[] }> {
+    return this.canvas.evaluate((canvas) => {
+      const flow = canvas.querySelector('.vue-flow')!
+      const room = flow.getBoundingClientRect()
+      const zoom = Number(getComputedStyle(flow).getPropertyValue('--zoom'))
+      const toolbar = canvas.ownerDocument.querySelector('[role="toolbar"][aria-label="Diagram tools"]')?.getBoundingClientRect()
+      const bottom = toolbar && toolbar.height > 0 ? toolbar.top : room.bottom
+      const cards = [...flow.querySelectorAll<HTMLElement>('.vue-flow__node')].map((card) => {
+        const name = card.querySelector('[data-card-name]')
+        return { label: card.getAttribute('aria-label') ?? '', box: card.getBoundingClientRect(), font: name ? parseFloat(getComputedStyle(name).fontSize) * zoom : Infinity }
+      })
+      const beyond = (box: DOMRect) => box.right <= room.left || box.left >= room.right || box.bottom <= room.top || box.top >= room.bottom
+      const within = (box: DOMRect, under = room.bottom) => box.left >= room.left - 0.5 && box.right <= room.right + 0.5 && box.top >= room.top - 0.5 && box.bottom <= under + 0.5
+      const shown = cards.filter((card) => !beyond(card.box))
+      return {
+        smallestName: Math.min(...shown.map((card) => card.font)),
+        cut: shown.filter((card) => !within(card.box)).map((card) => card.label),
+        inView: cards.filter((card) => within(card.box, bottom)).map((card) => card.label),
+        onCanvas: shown.map((card) => card.label),
+      }
+    })
+  }
+
+  /**
+   * What is wrong with a view as a fit gives it (#78): a card on the canvas cut by the edge of the
+   * screen or under one of `over`; cards beyond the canvas while nothing says the rest is a drag
+   * away, or that saying while all are on it. A fit far out shows the part that reads where the
+   * whole does not fit at a zoom whose names are 12 px: there no card is cut by the canvas's edge,
+   * but one at the edge of the part may lie under what stands over the canvas, as in a view dragged
+   * by hand. `frames` (groups): in sight too where all the cards are, else they may be cut.
+   */
+  async fitFaults(over: Record<string, Locator>, frames: Locator[] = []): Promise<string[]> {
+    const canvas = (await this.canvas.boundingBox())!
+    const [shown, beyond]: Locator[][] = [[], []]
+    for (const thing of await this.cards.all()) {
+      const box = await thing.boundingBox()
+      const out = box !== null && (box.x + box.width <= canvas.x || box.y + box.height <= canvas.y || box.x >= canvas.x + canvas.width || box.y >= canvas.y + canvas.height)
+      ;(out ? beyond : shown).push(thing)
+    }
+    const faults = await this.outOfSight(beyond.length === 0 ? [...frames, ...shown] : shown, beyond.length === 0 ? over : {})
+    const says = (await this.page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen: drag to see the rest.' }).count()) > 0
+    if (beyond.length > 0 && !says) faults.push(`${beyond.length} beyond the canvas, and nothing says so`)
+    if (beyond.length === 0 && says) faults.push('all on the canvas, yet it says the whole does not fit')
+    return faults
+  }
+
+  /** Drags the empty canvas, with a finger on a touch screen, until the card is on it whole, as a user brings what a fit left out into sight (#78). */
+  async dragIntoSight(name: string): Promise<void> {
+    const touch = await this.page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+    for (let drag = 0; drag < 6; drag++) {
+      const [canvas, card, tools] = [(await this.canvas.boundingBox())!, (await this.element(name).boundingBox())!, await this.page.getByRole('toolbar', { name: 'Diagram tools' }).boundingBox()]
+      // Clear of the title above and the toolbar below; where a panel still lies over it, to the middle.
+      const room = { left: canvas.x + 8, top: canvas.y + 64, right: canvas.x + canvas.width - 8, bottom: Math.min(canvas.y + canvas.height, tools?.y ?? Infinity) - 8 }
+      const inRoom = card.x >= room.left && card.y >= room.top && card.x + card.width <= room.right && card.y + card.height <= room.bottom
+      if (inRoom && (await this.reachable(this.element(name)))) return
+      const into = (low: number, high: number, start: number, size: number) => (start < low ? low - start : start + size > high ? high - start - size : 0)
+      const want = inRoom
+        ? { x: canvas.x + canvas.width / 2 - (card.x + card.width / 2), y: canvas.y + canvas.height / 2 - (card.y + card.height / 2) }
+        : { x: into(room.left, room.right, card.x, card.width), y: into(room.top, room.bottom, card.y, card.height) }
+      // A drag of a few pixels is a tap to the canvas: at least 40 px, at most a third of it.
+      const step = (move: number, size: number) => (move === 0 ? 0 : Math.sign(move) * Math.min(size / 3, Math.max(40, Math.abs(move))))
+      const by = { x: step(want.x, canvas.width), y: step(want.y, canvas.height) }
+      // From a point of the empty canvas where the whole drag stays on it.
+      const points = [0.5, 0.3, 0.7, 0.15, 0.85].flatMap((v) => [0.5, 0.3, 0.7, 0.15, 0.85].map((u) => ({ x: canvas.x + canvas.width * u, y: canvas.y + canvas.height * v })))
+      const fits = points.filter((p) => p.x + by.x > canvas.x + 8 && p.x + by.x < canvas.x + canvas.width - 8 && p.y + by.y > canvas.y + 8 && p.y + by.y < canvas.y + canvas.height - 8)
+      const free = await this.page.evaluate((points) => points.findIndex((p) => document.elementFromPoint(p.x, p.y)?.classList.contains('vue-flow__pane') === true), fits)
+      if (free < 0) throw new Error(`No empty canvas to drag "${name}" into sight from`)
+      const start = fits[free]!
+      if (touch) {
+        await this.touchGesture([0, 0.5, 1].map((part) => [{ x: start.x + by.x * part, y: start.y + by.y * part }]))
+      } else {
+        await this.page.mouse.move(start.x, start.y)
+        await this.page.mouse.down()
+        await this.page.mouse.move(start.x + by.x, start.y + by.y, { steps: 5 })
+        await this.page.mouse.up()
+      }
+    }
+    throw new Error(`"${name}" did not come into sight`)
+  }
+
+  /** A tap on the empty canvas, under the title and over the toolbar, where no card, line or panel is. */
+  async tapEmptyCanvas(): Promise<void> {
+    const canvas = (await this.canvas.boundingBox())!
+    const points = [0.3, 0.2, 0.4, 0.5, 0.6].flatMap((v) => [0.5, 0.25, 0.75].map((u) => ({ x: canvas.x + canvas.width * u, y: canvas.y + canvas.height * v })))
+    const free = await this.page.evaluate((points) => points.findIndex((p) => document.elementFromPoint(p.x, p.y)?.classList.contains('vue-flow__pane') === true), points)
+    if (free < 0) throw new Error('No empty canvas to tap')
+    await this.page.touchscreen.tap(points[free]!.x, points[free]!.y)
+  }
+
   /** Whether a press in its middle reaches it, and not something drawn over it. */
   async reachable(thing: Locator): Promise<boolean> {
     return thing.evaluate((element) => {

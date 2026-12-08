@@ -670,8 +670,12 @@ keeps its words. The selected card keeps its far look too (its full text would b
 high): the bar over it (J98) says its kind and description in a line, cut short with "…" and
 whole in its title. In step 6 no
 card lies under the key or the title, as the diagram opens and after the fit: the fit keeps
-beside the key or above it, whichever shows the diagram larger. After a reload the whole
-diagram is in sight again, not the top left corner of it at full size. The title has a faint ground of
+clear of the key only where a card would land under it, and uses the free height (#78). A fit
+never goes further out than where a card's name is 12 px of the screen (0.353): where the whole
+does not fit there (the example on an upright tablet), it shows the part that reads, no card cut
+by the canvas's edge, and says "The whole diagram does not fit this screen: drag to see the
+rest."; beside a lesson the course's diagram is still shown whole, as small as it takes. After a
+reload the diagram is shown so again, not the top left corner of it at full size. The title has a faint ground of
 the canvas, so a card panned under it does not print through.
 
 ## J10 Reuse an object on a second diagram
@@ -974,7 +978,9 @@ Test: `apps/web/e2e/j21-start-from-an-example.spec.ts`
 
 Expected: the Overview shows a made-up bookshop with its people, its own software systems
 and external ones such as "Card Processor", all on screen: every card whole, with air to the
-edge of the canvas, and none under the toolbar, the minimap or the title. The diagram inside
+edge of the canvas, and none under the toolbar, the minimap or the title. Where all of it does not
+fit at a zoom whose names are 12 px of the screen (an upright tablet), the part that does, no card
+cut by the edge, and the status says the rest is a drag away (#78). The diagram inside
 "Web Shop" shows "Shop API", its frame whole on the screen too. The example is drawn in the
 notation C4 (J93): that diagram is titled "Container View: Web Shop". Once something is on the Overview, the example is no longer offered.
 "Shop API" has a flow (J13), "Checkout": five numbered steps along its connections, one of
@@ -2050,7 +2056,8 @@ Test: `apps/web/e2e/j65-phone.spec.ts`. Phone project only (an iPhone: narrow, t
 7. Add two cards, press "Select several" and tap both, then one of them again.
 8. In a browser the tour was never shown to, start the tour and go through it.
 9. With the example, tap "Web Shop", press "Edit" in the bar over it; double tap "Analytics".
-10. With the example, tap "Web Shop", then the empty canvas, then the line "Places orders in".
+10. With the example zoomed out past where a fit stops (below 0.14), tap "Web Shop", then the
+   empty canvas, then the line "Places orders in".
 
 Expected: every button of the top bar is on the screen and takes a press, in two rows, "File",
 "More" and "Connect agent" too, the workspace's name readable (J129), where the app has it (with a server it has both); the page is no
@@ -2065,12 +2072,13 @@ toolbar of the canvas, not under it. Without a keyboard there is no "Keyboard sh
 button there with an icon alone opens what says its name at once: the menu "Model views", the
 panel "Hints"; the key folds into
 its name. The card follows the finger and lands where it was let go, on the grid. After a
-reload the diagram is in sight, whole, not the empty corner of it: the example all of it, as
-wide as it is (a phone zooms out to 0.1, elsewhere 0.2). The title of the view and its tabs take
-one row over the canvas: the title says the box, which the breadcrumb says there too. "Fit to
-screen" shows the diagram no smaller than can be read (a card's name 12 px of the screen),
-there the people (C4's persons) in the middle, else the middle of the diagram, and says "The whole
-diagram does not fit this screen: drag to see the rest." where that cannot show it
+reload the diagram is in sight as a fit shows it, not the empty corner of it. The title of the
+view and its tabs take one row over the canvas: the title says the box, which the breadcrumb
+says there too. The example as it comes in, after a reload and after "Fit to screen" is shown no
+smaller than can be read (a card's name 12 px of the screen, #78): the part with the most of the
+people (C4's persons) and the boxes with parts, "Customer" and "Web Shop" among them, no card cut
+by the canvas's edge (a little nearer than 0.353 where that is what it takes), and the status
+says "The whole diagram does not fit this screen: drag to see the rest." where that cannot show it
 all (the example; a card taken far beyond the others), until the view is zoomed or panned; a card that is added comes
 into sight even where the whole diagram cannot be shown. The form for the label of a
 connection is as big as any form and on the screen, however small the diagram is shown. The
@@ -2810,7 +2818,8 @@ example is a whole set to build on: the AWS and Google Cloud ones are drawn with
 icons (J76), in that cloud's frames inside each other (J77, J79): an AWS Cloud, a Region, a VPC,
 Availability Zones and subnets; a project, a region, a VPC network, a subnet and, for GKE, a
 cluster with namespaces. Each has a flow (J13) of what happens along its connections.
-Into an empty workspace the example comes as one change, all of it on the screen as in J21;
+Into an empty workspace the example comes as one change, all of it on the screen as in J21 (or,
+where its names would be under 12 px, the part that reads, #78);
 undo takes it out and the empty workspace is offered again. Into a workspace that has something, the
 example comes onto the view that is open, in the same workspace, as one change: its cards to
 the right of what is there, which stays as it was, all of it on the screen; its other views
@@ -4346,14 +4355,16 @@ Test: `apps/web/e2e/j123-far-boxes-open.spec.ts`
 6. In a fresh app add "Notes", move it to the top of the canvas, under the title, and point at
    it.
 7. On a laptop (1280×720, 1024×768, 1440×900), a tablet and a phone, load the example, "Fit to
-   screen" (on a phone the example comes in whole) and select "Web Shop"; open "1 line label" or
+   screen" (on a phone the example comes in so) and select "Web Shop"; open "1 line label" or
    "N line labels" in the bar over it, if it has the row.
 8. Open "Web Shop" from the bar, fit, and select "Shop API".
 9. On a laptop (1280×720, 1024×768), a tablet and a phone, load the example and "Fit to screen"
-   (on a phone it comes in whole); press the badge of "Web Shop".
+   (on a phone it comes in so); press the badge of "Web Shop".
 10. Steps 7 and 8 on a low laptop (1280×650) too, and look where the bar over the selected card
     stands.
 11. On that low laptop, with a mouse, select "Analytics" far out and read the bar's buttons.
+12. At 1024×768, on a tablet and on a phone, load the example (with a mouse, a tap) and look at
+    the line under the press; "Fit to screen"; open "Web Shop", look, "Fit to screen" (#78).
 
 Expected: zoomed out below 0.9 a box that has parts carries a badge on its bottom edge, near
 its left corner: the magnifier in the green of "Has parts", with its dot, 24 px of the screen
@@ -4373,8 +4384,8 @@ where it lies on no card's name and on no other label shown: where the engine pu
 beside its own line, else its words without the technology ("Gets suggestions from"). One with
 no room there waits, and the bar over the card says it under a folded row ("6 line labels"), the
 card at the line's other end first ("To Order Management: Places orders in [HTTPS/JSON]"). No
-label shown is cut by the canvas's edge. On a phone with the whole example in sight all six of
-Web Shop's wait (#69).
+label shown is cut by the canvas's edge: where a fit shows a part of the diagram (#78), each is
+placed in that part.
 No badge lies on a letter of its card's name, on any screen: where the name reaches down to the
 bottom edge (two lines on a short card, "Order Management"), the badge stands lower, 2 px of the
 screen under its last line, still 24 px (#74).
@@ -4389,6 +4400,14 @@ toolbar, the key, the zoom buttons) rather than over a card (#73). With a mouse 
 "Connect to…", "More") however low the screen, and their signs alone only where the bar with
 words has no place beside the card but the bar without them has; on a touch screen below 1024 px
 wide or 700 px high, their signs alone (#75).
+
+A fit never shows a card's name under 12 px of the screen (#78): at 1024×768 the whole example at
+0.36, keeping clear of the key only where a card would land under it and using the free height;
+on an upright tablet and on a phone, where the whole does not fit at that zoom, the part that
+reads, the people and the boxes with parts ("Customer" and "Web Shop" in view on a phone), no card
+cut by the canvas's edge, and the status "The whole diagram does not fit this screen: drag to see
+the rest."; inside "Web Shop" too, with its frame. The press that loaded the example points at no
+line: a line under it keeps its label waiting until the pointer moves or presses.
 
 ## J124 A new card lands in sight, beside the last one
 

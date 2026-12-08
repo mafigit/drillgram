@@ -54,12 +54,11 @@ test('J9 Fit keeps the cards clear of the key and of the title', async ({ editor
   await expect(editor.key).toBeVisible()
   // The key's panel with its name, not its list alone.
   const key = editor.key.locator('xpath=..')
-  // As the diagram opens, and after "Fit to screen".
-  await expect.poll(async () => editor.outOfSight(await editor.cards.all(), { key, title })).toEqual([])
+  // As the diagram opens, and after "Fit to screen": all of it, or where that is not at a zoom whose
+  // names read (an upright tablet), the part that does and the status that says so (#78).
+  await expect.poll(async () => editor.fitFaults({ key, title })).toEqual([])
   await editor.fitToScreen()
-  await expect.poll(async () => editor.outOfSight(await editor.cards.all(), { key, title })).toEqual([])
-  // It fits: nothing says it does not.
-  await expect(page.getByRole('status').filter({ hasText: 'does not fit' })).toHaveCount(0)
+  await expect.poll(async () => editor.fitFaults({ key, title })).toEqual([])
 })
 
 test('J9 After a reload the whole diagram is in sight, not the corner of it at full size', async ({ editor, page }) => {
@@ -70,7 +69,8 @@ test('J9 After a reload the whole diagram is in sight, not the corner of it at f
   await expect(editor.element('Web Shop')).toBeVisible()
   await expect(editor.key).toBeVisible()
   const key = editor.key.locator('xpath=..')
-  await expect.poll(async () => editor.outOfSight(await editor.cards.all(), { key })).toEqual([])
+  // Where all of it is not at a zoom whose names read (an upright tablet), the part that does (#78).
+  await expect.poll(async () => editor.fitFaults({ key })).toEqual([])
 })
 
 test('J9 Fitted far out, names stay readable and lines keep their labels for the selected card', async ({ editor, page, hasTouch }) => {

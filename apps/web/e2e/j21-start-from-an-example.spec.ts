@@ -11,17 +11,20 @@ test('J21 The example fills the landscape and can be drilled into', async ({ pag
     await expect(editor.element(name)).toBeInViewport({ ratio: 0.99 })
   }
   // All of it: every card whole on the screen, with air to its edge, and none under what
-  // stands over the canvas.
+  // stands over the canvas. Where that is not at a zoom whose names read (an upright tablet), the
+  // part that does, no card cut, and the status says the rest is a drag away (#78).
   const over = {
     toolbar: page.getByRole('toolbar', { name: 'Diagram tools' }),
     minimap: editor.canvas.getByRole('img', { name: 'Minimap' }),
     title: editor.title,
   }
   await expect(editor.cards).toHaveCount(22)
-  await expect.poll(async () => editor.outOfSight(await editor.cards.all(), over)).toEqual([])
-  const [canvas, left, right] = [(await editor.canvas.boundingBox())!, (await editor.element('Recommendations').boundingBox())!, (await editor.element('Warehouse').boundingBox())!]
-  expect(left.x - canvas.x).toBeGreaterThanOrEqual(16)
-  expect(canvas.x + canvas.width - (right.x + right.width)).toBeGreaterThanOrEqual(16)
+  await expect.poll(async () => editor.fitFaults(over)).toEqual([])
+  if ((await editor.cardsShown()).onCanvas.length === 22) {
+    const [canvas, left, right] = [(await editor.canvas.boundingBox())!, (await editor.element('Recommendations').boundingBox())!, (await editor.element('Warehouse').boundingBox())!]
+    expect(left.x - canvas.x).toBeGreaterThanOrEqual(16)
+    expect(canvas.x + canvas.width - (right.x + right.width)).toBeGreaterThanOrEqual(16)
+  }
   await expect(editor.element('Card Processor')).toContainText('External')
   expect(await editor.relationships.count()).toBeGreaterThan(20)
   await expect(page.getByRole('button', { name: 'Open the bookshop example' })).toHaveCount(0)

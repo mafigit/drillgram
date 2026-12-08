@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Panel, getViewportForBounds, storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
+import { Panel, storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
+import { useEventListener } from '@vueuse/core'
 import { KeyboardIcon, MaximizeIcon, MinusIcon, PlusIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -8,7 +9,7 @@ import { SHORTCUTS } from './shortcuts'
 import { FRAME } from '@drillgram/model'
 import { CARD } from './geometry'
 import type { Box } from './geometry'
-import { fitPadding, toolbarRoom } from './fit'
+import { placeFit, toolbarRoom } from './fit'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
 import { FAR_NAME_MOST, farLabelFont, litLabelFont } from './farLabels'
@@ -76,7 +77,7 @@ const props = defineProps<{
    * the top of the canvas, not in the middle, and what comes next has the room under it.
    */
   top?: boolean
-  /** The people (C4's persons): on a phone "Fit to screen" shows them in the middle where the whole diagram would be too small to read. */
+  /** The people (C4's persons): with the boxes with parts what a fit shows where the whole diagram would be too small to read (#78). */
   people?: readonly string[]
   /**
    * Where a form lies over the canvas (a new box's, in the toolbar, J127), in px of the canvas:
@@ -97,6 +98,8 @@ const emit = defineEmits<{
   nameFont: [number]
   /** The size a selected card's line labels are drawn at far out, px of the diagram (farLabels.ts `litLabelFont`, #69); 12 nearer, where they are not grown. */
   litFont: [number]
+  /** The part of the diagram on the canvas, px of the diagram, while not all of it is (#78); none else. */
+  part: [Box | undefined]
 }>()
 
 const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
@@ -117,49 +120,64 @@ function keyRoom(): { width: number; height: number } | undefined {
   return { width: key.right - canvas.left, height: canvas.bottom - key.top }
 }
 
-/** The room these controls take bottom right, as they stand now: from the right edge and from the bottom. Not on a phone, where they stand above the toolbar, in its room. */
+/**
+ * The room these controls take bottom right, as they stand now: from the right edge and from the
+ * bottom. On a phone they stand above the toolbar, in its room, but for "Model views" over the zoom,
+ * which the part a fit shows keeps clear of too (#78).
+ */
 const controlsPanel = ref<{ $el: HTMLElement }>()
 function controlsRoom(): { width: number; height: number } | undefined {
-  if (narrow.value) return undefined
   const canvas = vueFlowRef.value?.getBoundingClientRect()
   const panel = controlsPanel.value?.$el?.getBoundingClientRect?.()
   if (!canvas || !panel || panel.width === 0) return undefined
   return { width: canvas.right - panel.left, height: canvas.bottom - panel.top }
 }
 
-/** The whole diagram on the canvas, clear of the title, the toolbar, the minimap, the key and these controls (fit.ts); at its top when it grows downwards (`top`). */
-function fit() {
-  const cards = getNodes.value.map((node) => ({
+/**
+ * The whole diagram on the canvas, clear of the title, the toolbar, the minimap, the key and these
+ * controls (fit.ts); at its top when it grows downwards (`top`). Never smaller than its cards' names
+ * can be read: where the whole does not fit at that zoom, the part with the people and the boxes
+ * with parts, and the status says the rest is a drag away (#78).
+ */
+async function fit() {
+  const nodes = getNodes.value
+  const boxOf = (node: (typeof nodes)[number]) => ({
     x: node.position.x,
     y: node.position.y,
     width: typeof node.width === 'number' ? node.width : CARD.width,
     height: typeof node.height === 'number' ? node.height : CARD.height,
-  }))
+  })
+  const cards = nodes.map(boxOf)
+  // What is shown first where not all can be: the people (C4's persons) and the boxes with parts.
+  const opens = (data: unknown) => {
+    const card = data as { opens?: boolean; parts?: number } | undefined
+    return card?.opens === true && (card.parts ?? 0) > 0
+  }
+  const focus = cards.filter((_, at) => props.people?.includes(nodes[at]!.id) || opens(nodes[at]!.data))
   const frames = [...(props.frames ?? []), ...(props.boundary ? [props.boundary] : [])]
   const labels = props.labels ?? []
-  const room = (beyond: readonly Box[], maxZoom: number) =>
-    fitPadding([...cards, ...beyond], dimensions.value, { framed: props.framed && !props.boundary, corner: props.corner, minimap: props.minimap, key: keyRoom(), controls: controlsRoom(), minZoom: minZoom.value, maxZoom })
-  // Frames reach further than their cards (their names stand above them), and so can labels:
-  // then their bounds.
-  if (frames.length + labels.length === 0 || cards.length === 0) return fitView({ padding: room([], 1), maxZoom: 1 })
-  const shown = (beyond: readonly Box[], maxZoom = 1) => {
-    const padding = room(beyond, maxZoom)
-    const all = [...cards, ...beyond]
-    const x = Math.min(...all.map((box) => box.x))
-    const y = Math.min(...all.map((box) => box.y))
-    const bounds = { x, y, width: Math.max(...all.map((box) => box.x + box.width)) - x, height: Math.max(...all.map((box) => box.y + box.height)) - y }
-    const view = getViewportForBounds(bounds, dimensions.value.width, dimensions.value.height, minZoom.value, maxZoom, padding)
-    return props.top ? { ...view, y: padding.top - bounds.y * view.zoom } : view
-  }
-  const whole = shown([...frames, ...labels])
+  // Beside a lesson (LessonPanel.vue) the course's diagram is shown whole as before, as small as it
+  // takes: its steps are done on cards anywhere on it, and a canvas a lesson narrowed to 480 px
+  // would show a few of them (#78 leaves it to the owner).
+  const lesson = vueFlowRef.value?.ownerDocument.querySelector('aside[aria-label="Lesson"]') != null
+  // On a phone the controls stand in the toolbar's room, but for "Model views": only the part a fit
+  // shows keeps clear of them. The status that says the rest is a drag away stands over the zoom
+  // once it shows.
+  const controls = controlsRoom()
+  const room = { least: lesson ? minZoom.value : undefined, framed: props.framed && !props.boundary, corner: props.corner, minimap: props.minimap, key: keyRoom(), controls: narrow.value ? undefined : controls, above: narrow.value ? controls : undefined, said: notAll.value ? 0 : SAID, top: props.top, focus }
+  const shown = (beyond: readonly Box[], maxZoom = 1) => placeFit(cards, dimensions.value, { ...room, maxZoom }, beyond)
+  let view = shown([...frames, ...labels])
   // Where the labels wait at that zoom, they are not drawn: what is, the cards and the frames, as
   // large as it fits while they still wait (#66). A label the engine put far beside its line kept
   // the opened Kubernetes Cluster on a tablet at 0.26, where its names are 9 px.
-  if (labels.length > 0 && labelsWaitAt(whole.zoom)) {
+  if (labels.length > 0 && labelsWaitAt(view.zoom)) {
     const bare = shown(frames, Math.min(1, FAR_LABELS - 0.005))
-    if (bare.zoom > whole.zoom && labelsWaitAt(bare.zoom)) return setViewport(bare)
+    if (bare.zoom > view.zoom && labelsWaitAt(bare.zoom)) view = bare
   }
-  return setViewport(whole)
+  resting()
+  await setViewport({ x: view.x, y: view.y, zoom: view.zoom })
+  await nextTick()
+  say(cards.length > 0 && !view.whole && !allInSight())
 }
 
 /** Whether the lines' labels wait at this zoom: not drawn, unless their line is pointed at or tapped. */
@@ -167,55 +185,40 @@ function labelsWaitAt(zoom: number): boolean {
   return props.labelsDrawnAt !== undefined && zoom < FAR_LABELS && !props.labelsDrawnAt(farLabelFont(zoom))
 }
 
-/**
- * The smallest zoom "Fit to screen" takes on a phone: from here a card's name is 12 px of the
- * screen (main.css `.is-far`, `farName` below: 34 px of the diagram at the most). Further out the
- * whole example is a picture of 4 px letters.
- */
-const READABLE = 0.36
-const phone = useNarrow()
-
-/** On a phone, at the zoom that can be read: the people in the middle, at the top, else the middle of the diagram. */
-function readableFit() {
-  const nodes = getNodes.value
-  const people = nodes.filter((node) => props.people?.includes(node.id))
-  const boxes = (people.length > 0 ? people : nodes).map((node) => ({
-    x: node.position.x,
-    y: node.position.y,
-    width: typeof node.width === 'number' ? node.width : CARD.width,
-    height: typeof node.height === 'number' ? node.height : CARD.height,
-  }))
-  const left = Math.min(...boxes.map((box) => box.x))
-  const top = Math.min(...boxes.map((box) => box.y))
-  const middle = { x: (left + Math.max(...boxes.map((box) => box.x + box.width))) / 2, y: (top + Math.max(...boxes.map((box) => box.y + box.height))) / 2 }
-  const { width, height } = dimensions.value
-  // The people at the top, under the title (the fit's own room there), what they use below them.
-  const padding = fitPadding(boxes, dimensions.value, { framed: props.framed, key: keyRoom(), minZoom: READABLE })
-  const y = people.length > 0 ? padding.top - top * READABLE : height / 2 - middle.y * READABLE
-  return setViewport({ x: width / 2 - middle.x * READABLE, y, zoom: READABLE })
-}
-
-// "Fit to screen" where even the smallest zoom cannot show it all (a phone, a large diagram): it
-// says so, until the view is zoomed or panned.
+// A fit that cannot show it all says so, until the view is zoomed or panned: in two lines over the
+// zoom, which take this much more room there (`text-xs`, `py-1`, the gap).
 const notAll = ref(false)
-async function fitAndSay() {
-  await fit()
-  await nextTick()
-  const small = phone.value && getNodes.value.length > 0 && transform.value[2] < READABLE
-  if (small) {
-    await readableFit()
-    await nextTick()
-  }
-  // Only where the smallest zoom was reached: a card at the edge of the minimap is no diagram too big.
-  notAll.value = getNodes.value.length > 0 && (small || transform.value[2] <= minZoom.value + 0.001) && !allInSight()
+const SAID = 48
+let stopSaying: (() => void) | undefined
+function say(now: boolean) {
+  stopSaying?.()
+  stopSaying = undefined
+  notAll.value = now
+  if (!now) return
   const fitted = [...transform.value]
-  const stop = watch(transform, (now) => {
-    if (now.some((value, i) => Math.abs(value - fitted[i]!) > 0.5)) {
-      notAll.value = false
-      stop()
-    }
+  stopSaying = watch(transform, (moved) => {
+    if (moved.some((value, i) => Math.abs(value - fitted[i]!) > 0.5)) say(false)
   })
 }
+
+// A line under a pointer that has not moved since the view did (the press that loaded the
+// example, the button it was on gone) is not pointed at: its label keeps waiting far out
+// (main.css `.is-resting`) until the pointer moves or presses (#78).
+let pointer: { x: number; y: number } | undefined
+let restingAt: { x: number; y: number } | undefined
+function resting() {
+  restingAt = pointer ?? { x: -1, y: -1 }
+  vueFlowRef.value?.classList.add('is-resting')
+}
+function moved(event: PointerEvent) {
+  pointer = { x: event.clientX, y: event.clientY }
+  if (!restingAt) return
+  if (event.type === 'pointermove' && Math.hypot(event.clientX - restingAt.x, event.clientY - restingAt.y) < 3) return
+  restingAt = undefined
+  vueFlowRef.value?.classList.remove('is-resting')
+}
+useEventListener(window, 'pointermove', moved, { capture: true, passive: true })
+useEventListener(window, 'pointerdown', moved, { capture: true, passive: true })
 
 /**
  * Whether a card is in sight: on the canvas, clear of the toolbar and of the minimap. On a
@@ -266,6 +269,17 @@ function allInSight(corner: Room | null = cornerRoom.value ?? null, canvas: Room
 // room is no reason for it to show, nor to hide, and so it never shows and hides by turns.
 const fits = computed(() => allInSight(null))
 watch(fits, (now) => emit('fits', now), { immediate: true })
+// What of the diagram is on the canvas while not all of it is, px of the diagram, clear of the
+// title and the toolbar, in steps of 40 px of the screen: a selected card's labels are placed in it
+// (#78), and not again at every step of a drag.
+const part = computed(() => {
+  if (fits.value) return undefined
+  const [x, y, zoom] = transform.value
+  const { width, height } = dimensions.value
+  const step = (value: number) => Math.round(value / 40) * 40
+  return JSON.stringify({ x: (24 - step(x)) / zoom, y: (56 - step(y)) / zoom, width: (width - 48) / zoom, height: (height - toolbarRoom(width) - 56) / zoom })
+})
+watch(part, (now) => emit('part', now === undefined ? undefined : (JSON.parse(now) as Box)), { immediate: true })
 /** What stands in the top right corner now: a panel, else the minimap while it shows. */
 const cornerRoom = computed(() => props.corner ?? (props.minimap && !fits.value ? props.minimap : undefined))
 
@@ -565,7 +579,7 @@ watch(
       <Button variant="ghost" size="icon" aria-label="Zoom in" @click="zoomIn()">
         <PlusIcon aria-hidden="true" />
       </Button>
-      <Button variant="ghost" size="icon" aria-label="Fit to screen" @click="fitAndSay()">
+      <Button variant="ghost" size="icon" aria-label="Fit to screen" @click="fit()">
         <MaximizeIcon aria-hidden="true" />
       </Button>
       <!-- The legend of the keys, where a keyboard is at hand. -->

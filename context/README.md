@@ -721,12 +721,20 @@ Project started 2026-11-03.
   room around the cards for what stands over the canvas: the title, the toolbar, air at the
   sides, the frame of an opened box, and the minimap when a card would lie under it and the
   diagram cannot be shown whole without that room (else the minimap hides; `canvas/fit.ts`, J21, J45),
-  the key bottom left and the controls bottom right ("Model views", the zoom), beside or above
-  them, whichever shows it larger (#62). An opened box's frame is fitted where it is drawn, as a
+  the key bottom left and the controls bottom right ("Model views", the zoom), clear of them only
+  where a card would land under them: the largest zoom at which a place clear of them is found
+  (#62, #78). A fit never goes further out than where a card's name is 12 px of the screen
+  (`READABLE_ZOOM`, 0.353): where the whole does not fit there it shows the part that reads (the
+  most people and boxes with parts, then the most cards, a canvas's edge cutting no card, up to
+  1.3 times nearer where that is what it takes; `readablePart`) and says the rest is a drag away.
+  While not all of the diagram is on the canvas, a selected card's labels far out are placed in
+  the part that is (`part`). On a phone the part also keeps clear of "Model views". Beside a lesson
+  the course's diagram is still shown whole, as small as it takes (an owner's question, #78). An opened box's frame is fitted where it is drawn, as a
   group's, not as room on the screen around every card; the lines' labels only where they show at
   the zoom a fit gives: where they wait there (below 0.7, 0.4 under a finger, unless all are drawn
   larger), the fit shows the cards and frames as large as they fit while the labels still wait
-  (#66). A search that opens another diagram brings its card to the middle, and the fit of that
+  (#66). A line under a pointer that has not moved since a fit moved the view (the press that
+  loaded the example) is not pointed at: its label keeps waiting (`is-resting`, #78). A search that opens another diagram brings its card to the middle, and the fit of that
   diagram does not move it off again. A diagram shown smaller than full size with room to spare
   above and under it stands in the middle of the room above the key and the controls, not low on
   the canvas. The canvas grown smaller under a diagram that was all in sight (a lesson's sheet
@@ -1098,9 +1106,9 @@ Project started 2026-11-03.
   for screen readers only, says the box in a row of its own over the tabs; the zoom buttons and the key stand above the canvas toolbar and the key folds away
   (below 1024 px it starts folded, `drillgram.key` keeps how it was left; J8); the view
   fits itself when it opens with no card in sight and centres a new card that a fit cannot
-  show; "Fit to screen" goes no further out than 0.36, where a card's name is 12 px of the screen,
-  with the people in the middle at the top (else the diagram's middle) and says the rest is a
-  drag away; the label form of a connection keeps its size and stays on the screen at any zoom;
+  show; a fit (the example coming in, "Fit to screen") goes no further out than where a card's
+  name is 12 px of the screen and shows the part with the people and the boxes with parts, and
+  says the rest is a drag away (#78); the label form of a connection keeps its size and stays on the screen at any zoom;
   "Select several" (touch screens only) holds the multi-select key down. Zoomed far out the bar
   over a selected card ("Selected card") lists, under a folded row ("6 line labels"), the labels
   of the card's lines that have no room on the canvas: each one shown is placed at 11 px of the

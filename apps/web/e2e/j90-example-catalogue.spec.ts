@@ -49,8 +49,9 @@ test('J90 The catalogue offers whole sets of C4, AWS and Google Cloud; one comes
     await expect(editor.group(frame)).toBeVisible()
   }
   await expect(editor.key).toContainText('VPC (AWS)')
-  // All of it on the screen, as the bookshop of J21.
-  await expect.poll(async () => editor.outOfSight([...(await editor.groups.all()), ...(await editor.cards.all())], over(page, editor))).toEqual([])
+  // All of it on the screen, as the bookshop of J21; where that is not at a zoom whose names read
+  // (an upright tablet), the part that does, and the status says the rest is a drag away (#78).
+  await expect.poll(async () => editor.fitFaults(over(page, editor), await editor.groups.all())).toEqual([])
 
   // A flow tells what a page request does, step by step (J13).
   await expect(editor.views).toHaveText(['Structure', 'Page request'])
@@ -133,7 +134,7 @@ test('J90 An example goes onto no sequence diagram: its cards are lifelines', as
   expect(consoleErrors).toEqual([])
 })
 
-test('J90 Every example opens whole on the screen', async ({ page, editor, consoleErrors }) => {
+test('J90 Every example opens as a fit shows it, whole where its names read', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   for (const [, examples] of CATALOGUE) {
     for (const name of examples) {
@@ -141,7 +142,8 @@ test('J90 Every example opens whole on the screen', async ({ page, editor, conso
       await catalogue.getByRole('button', { name: `Add ${name}` }).click()
       await expect(catalogue).toHaveCount(0)
       await expect(editor.cards.first()).toBeVisible()
-      await expect.poll(async () => editor.outOfSight([...(await editor.groups.all()), ...(await editor.cards.all())], over(page, editor)), name).toEqual([])
+      // Where the whole does not fit at a zoom whose names read, the part that does (#78).
+      await expect.poll(async () => editor.fitFaults(over(page, editor), await editor.groups.all()), name).toEqual([])
       await expect(editor.boundaryConnectors, name).toHaveCount(0)
       // Each into the empty workspace: undo takes it out again.
       await editor.undo()

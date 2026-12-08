@@ -688,6 +688,13 @@
   display: none;
 }
 
+/* A line under a pointer that has not moved since the view did (the press that loaded the example,
+   its button gone) is not pointed at: its label keeps waiting until the pointer moves or presses
+   (CanvasControls.vue `is-resting`, #78). */
+.is-far-labels.is-resting .vue-flow__edge:not(.selected) .edge-label:not(.is-near, .is-legible, .is-placed) {
+  display: none;
+}
+
 /* The card with the keyboard's focus says so: 2 px of the page's ink on the screen however the
    diagram is zoomed (WCAG 1.4.11 wants 3:1; the ring's grey at half had 1.5:1 on the canvas). */
 .vue-flow__node:focus-visible {

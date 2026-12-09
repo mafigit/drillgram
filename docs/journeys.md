@@ -4561,3 +4561,28 @@ Pointed at with a mouse, a line says its whole label, technology too ("Gets tax 
 (it lay under "Order Management", F11), on the other labels only where it has no other room.
 Chosen, a line does the same. A selected card's labels come first (#69, J123): a label of another
 line in their way waits while the card is selected; the others stay where they are.
+
+## J133 Work together by account
+
+Test: `apps/web/e2e/j133-live-by-account.spec.ts`. With a server only (#86): the app without one
+shares by a link (J19).
+
+1. Ada opens the app, presses "Share" in the File menu, adds Ben by his e-mail address as an
+   editor and Cleo as a viewer.
+2. Ben and Cleo, each in a browser of their own and signed in, open the address of the
+   workspace.
+3. Ada adds a software system "Online Shop". Ben renames it to "Web Shop".
+4. Ada closes her tab. Ben adds a person "Customer".
+5. Cleo looks for a way to change the diagram, and sends a change to the server by hand.
+
+Expected: "Share" is the workspace's members, each with their role, and no link. Nobody is asked
+a name and nobody starts anything: who has the workspace open is in it with the others, at once,
+each by the name of their account in the top bar ("Ada (you)", "Ben", "Cleo"), whatever a
+browser says of itself. The page says once that the others see one's name and can see one's IP
+address. Each change shows in the other browsers without a reload. When Ada's tab is gone, Ben
+and Cleo go on: two people each, Ben's change shows to Cleo, and it is in the server's log as
+Ben's. Cleo's editor has no tools to change anything (it says she can only look), and the server
+refuses what she writes (403). Behind it (`docs/agents`, `context/architecture.md`, "Working
+together"): the server's room of the workspace lets in only its members, says who each one is,
+and passes on the handshake of two browsers saying from whom; the browsers then talk directly,
+at most 7 each, and through the server past that or when they find no direct way.

@@ -23,7 +23,11 @@ test('J60 What is drawn in one browser is there in another, with its change log'
   await expect(editor.relationship('Places orders in')).toBeVisible()
 })
 
-test('J60 A change made on a workspace that has moved on elsewhere is not kept, and the app says so', async ({ editor, account, browserOf, consoleErrors }) => {
+test('J60 A change made on a workspace that has moved on elsewhere is not kept, and the app says so', async ({ page, editor, account, browserOf, server, consoleErrors }) => {
+  // With a server, two browsers that have the workspace open see each other's changes at once
+  // (J133). This one is not told: its connection to the workspace's room is down, as on a
+  // network that drops it, while its requests still reach the server.
+  if (server) await page.routeWebSocket(/\/api\/workspaces\/[^/]+\/live$/, () => {})
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
 

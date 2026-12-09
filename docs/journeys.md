@@ -1913,7 +1913,8 @@ A workspace is kept on the server, with its change log.
 3. Reload the first browser.
 
 Also: with the workspace open in two browsers, add "Billing" in the second, then "Mail" in the
-first, then "Mail" in the first again.
+first, then "Mail" in the first again. With a server the first browser's connection to the
+workspace's room is down meanwhile (else it would see "Billing" at once, J133).
 
 Also: add "Online Shop"; add "Billing" and reload while it is on its way, so that the server
 gets it only after the reloaded page read the log, and then once more from that page; add
@@ -1929,8 +1930,8 @@ reload. A change made in a browser that has not seen what another one did is not
 workspace is shown as it is on the server (with "Billing", without "Mail"), and a card says
 that it was changed somewhere else. The next change works as ever. A change sent again after a
 reload, which the server has already, is taken without a word, and so are the changes that
-waited behind it: each box is there once, and nothing is in the console. Not yet: seeing each other's
-changes without a reload (J19 has it for the app without a server).
+waited behind it: each box is there once, and nothing is in the console. With a server, two
+browsers that both have the workspace open see each other's changes without a reload (J133).
 
 ## J61 Bring the diagrams of this browser
 

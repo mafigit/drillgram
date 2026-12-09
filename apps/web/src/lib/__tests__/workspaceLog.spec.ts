@@ -578,6 +578,33 @@ describe('WorkspaceLog with others in the room of the workspace (J133)', () => {
     expect(names()).toEqual(['Bank', 'Shop'])
   })
 
+  it('waits for the server to say it kept a change it shows from another browser before it writes its own after it', async () => {
+    const server = new FakeServer()
+    const problems: Problem[] = []
+    let made = 0
+    let waited = 0
+    const log = await WorkspaceLog.open({
+      server,
+      outbox: new FakeOutbox(),
+      onHistory: () => {},
+      onProblem: (problem) => problems.push(problem),
+      newId: () => `local-${++made}`,
+      // A moment that does not end by itself: the server's word ends the wait.
+      wait: () => (waited++, new Promise(() => {})),
+    })
+    log.tentative(0, [change('b1', 'Bank')])
+    log.dispatch(add('Shop'), AT)
+    await Promise.resolve()
+    expect(server.appends).toEqual([])
+    expect(waited).toBe(1)
+    server.write([change('b1', 'Bank')])
+    log.received(1, [{ seq: 1, entry: change('b1', 'Bank') }])
+    await log.settled()
+    // Written after the other browser's change, at the first go: no 409, nothing to say.
+    expect(server.appends.map((append) => append.after)).toEqual([1])
+    expect(problems).toEqual([])
+  })
+
   it('takes what the server passes on, and asks for what it missed', async () => {
     const { log, server, names } = await open()
     server.write([change('b1', 'Bank'), change('b2', 'Bus')])

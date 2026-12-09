@@ -22,7 +22,14 @@ type Workspace struct {
 	// Role is the asking member's.
 	Role string
 	// Head is the number of the newest entry of its log.
-	Head int64
+	Head      int64
+	CreatedAt time.Time
+	// OpenedAt is when the asking member opened it last; nil when they never did.
+	OpenedAt *time.Time
+	// Starred: it is a favourite of the asking member's.
+	Starred bool
+	// Owner names who owns it: the first owner's name, or their address when they have none.
+	Owner string
 }
 
 type Member struct {
@@ -34,10 +41,13 @@ type Member struct {
 
 func createWorkspace(ctx context.Context, tx pgx.Tx, ownerID, name string) (Workspace, error) {
 	workspace := Workspace{Name: name, Role: RoleOwner}
-	if err := tx.QueryRow(ctx, "INSERT INTO workspaces (name) VALUES ($1) RETURNING id::text", name).Scan(&workspace.ID); err != nil {
+	if err := tx.QueryRow(ctx, "INSERT INTO workspaces (name) VALUES ($1) RETURNING id::text, created_at", name).Scan(&workspace.ID, &workspace.CreatedAt); err != nil {
 		return Workspace{}, err
 	}
-	_, err := tx.Exec(ctx, "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'owner')", workspace.ID, ownerID)
+	if _, err := tx.Exec(ctx, "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'owner')", workspace.ID, ownerID); err != nil {
+		return Workspace{}, err
+	}
+	err := tx.QueryRow(ctx, "SELECT coalesce(nullif(name, ''), email) FROM users WHERE id = $1", ownerID).Scan(&workspace.Owner)
 	return workspace, err
 }
 
@@ -52,8 +62,12 @@ func (s *Store) CreateWorkspace(ctx context.Context, ownerID, name string) (Work
 	return workspace, err
 }
 
-const workspaceColumns = "w.id::text, w.name, m.role, w.head"
-const workspaceOfMember = " FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = $1"
+// What a member sees of a workspace: with their own marks (Home, J131) and who owns it.
+const workspaceColumns = `w.id::text, w.name, m.role, w.head, w.created_at, k.opened_at, k.starred_at IS NOT NULL,
+	coalesce((SELECT coalesce(nullif(u.name, ''), u.email) FROM workspace_members o JOIN users u ON u.id = o.user_id
+		WHERE o.workspace_id = w.id AND o.role = 'owner' ORDER BY o.added_at, u.created_at, u.id LIMIT 1), '')`
+const workspaceOfMember = ` FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = $1
+	LEFT JOIN workspace_marks k ON k.workspace_id = w.id AND k.user_id = m.user_id`
 
 // Workspaces lists the workspaces a user is a member of, in the order they were made.
 func (s *Store) Workspaces(ctx context.Context, userID string) ([]Workspace, error) {
@@ -68,8 +82,28 @@ func (s *Store) Workspaces(ctx context.Context, userID string) ([]Workspace, err
 func (s *Store) Workspace(ctx context.Context, userID, id string) (Workspace, error) {
 	var workspace Workspace
 	err := s.pool.QueryRow(ctx, "SELECT "+workspaceColumns+workspaceOfMember+" WHERE w.id = $2", userID, id).
-		Scan(&workspace.ID, &workspace.Name, &workspace.Role, &workspace.Head)
+		Scan(&workspace.ID, &workspace.Name, &workspace.Role, &workspace.Head, &workspace.CreatedAt, &workspace.OpenedAt, &workspace.Starred, &workspace.Owner)
 	return workspace, notFound(err)
+}
+
+// MarkOpened notes that a member opened a workspace now, and gives that time.
+func (s *Store) MarkOpened(ctx context.Context, userID, workspaceID string) (time.Time, error) {
+	var at time.Time
+	err := s.pool.QueryRow(ctx, `
+		INSERT INTO workspace_marks (workspace_id, user_id, opened_at) VALUES ($1, $2, clock_timestamp())
+		ON CONFLICT (user_id, workspace_id) DO UPDATE SET opened_at = excluded.opened_at
+		RETURNING opened_at`, workspaceID, userID).Scan(&at)
+	return at, notFound(err)
+}
+
+// Star makes a workspace a favourite of a member's, or no longer one. Twice is once: a star
+// that is there keeps the time it was put on.
+func (s *Store) Star(ctx context.Context, userID, workspaceID string, starred bool) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO workspace_marks (workspace_id, user_id, starred_at) VALUES ($1, $2, CASE WHEN $3::boolean THEN now() END)
+		ON CONFLICT (user_id, workspace_id) DO UPDATE
+		SET starred_at = CASE WHEN $3::boolean THEN coalesce(workspace_marks.starred_at, now()) END`, workspaceID, userID, starred)
+	return notFound(err)
 }
 
 func (s *Store) RenameWorkspace(ctx context.Context, id, name string) error {

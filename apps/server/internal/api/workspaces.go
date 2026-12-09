@@ -18,12 +18,20 @@ type workspaceView struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	// Role is what the one who asks may do in it.
-	Role string `json:"role"`
-	Head int64  `json:"head"`
+	Role      string    `json:"role"`
+	Head      int64     `json:"head"`
+	CreatedAt time.Time `json:"createdAt"`
+	// OpenedAt and Starred are the asker's own marks (Home, J131): null when they never opened it.
+	OpenedAt *time.Time `json:"openedAt"`
+	Starred  bool       `json:"starred"`
+	Owner    string     `json:"owner"`
 }
 
 func viewWorkspace(workspace store.Workspace) workspaceView {
-	return workspaceView{ID: workspace.ID, Name: workspace.Name, Role: workspace.Role, Head: workspace.Head}
+	return workspaceView{
+		ID: workspace.ID, Name: workspace.Name, Role: workspace.Role, Head: workspace.Head,
+		CreatedAt: workspace.CreatedAt, OpenedAt: workspace.OpenedAt, Starred: workspace.Starred, Owner: workspace.Owner,
+	}
 }
 
 type memberView struct {
@@ -131,6 +139,37 @@ func (s *server) deleteWorkspace(c fiber.Ctx) error {
 		return err
 	}
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+// markOpened notes that the asker opened the workspace now (Home, J131): their own mark.
+func (s *server) markOpened(c fiber.Ctx) error {
+	workspace, asking, err := s.workspace(c, store.RoleViewer)
+	if err != nil {
+		return err
+	}
+	at, err := s.store.MarkOpened(c.Context(), asking.user.ID, workspace.ID)
+	if err != nil {
+		return err
+	}
+	return c.JSON(fiber.Map{"openedAt": at})
+}
+
+// star makes the workspace a favourite of the asker's, or no longer one (Home, J131).
+func (s *server) star(c fiber.Ctx) error {
+	workspace, asking, err := s.workspace(c, store.RoleViewer)
+	if err != nil {
+		return err
+	}
+	var sent struct {
+		Starred *bool `json:"starred"`
+	}
+	if body(c, &sent) != nil || sent.Starred == nil {
+		return refuse(fiber.StatusBadRequest, "starred is true or false.")
+	}
+	if err := s.store.Star(c.Context(), asking.user.ID, workspace.ID, *sent.Starred); err != nil {
+		return err
+	}
+	return c.JSON(fiber.Map{"starred": *sent.Starred})
 }
 
 func (s *server) listMembers(c fiber.Ctx) error {

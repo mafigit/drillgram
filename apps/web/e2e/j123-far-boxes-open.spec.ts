@@ -337,6 +337,50 @@ test.describe('J123 the bar over a selected card', () => {
     await back(inside)
     expect(consoleErrors).toEqual([])
   })
+
+  // In the toolbar's row the bar holds what the toolbar held for the card: Delete, as the quick
+  // menu's (J34), and a way to let the card go, which brings the toolbar back at once (#83).
+  test('J123 Far out on a phone, the bar in the toolbar\'s row deletes the card and lets it go', async ({ editor, page, consoleErrors }) => {
+    test.skip(test.info().project.name !== 'phone', 'A phone\'s own row')
+    const tools = page.getByRole('toolbar', { name: 'Diagram tools' })
+    const bar = page.getByRole('toolbar', { name: 'Selected card' })
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
+    await expect(editor.element('Web Shop')).toBeVisible()
+    await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+    const row = (await tools.boundingBox())!
+    const select = async () => {
+      await editor.element('Customer').tap()
+      await expect(tools).toBeHidden()
+      // Its buttons, the new ones too, a thumb's size and on nothing in sight; the card's name shown whole.
+      await expect.poll(() => editor.selectedCardBarInRow(row, 80)).toEqual([])
+      for (const name of ['Delete', 'Done with Customer']) {
+        const button = bar.getByRole('button', { name, exact: true })
+        await expect.poll(() => editor.reachable(button), { message: `${name} takes a press` }).toBe(true)
+        expect((await button.boundingBox())!.width, name).toBeGreaterThanOrEqual(36)
+      }
+      expect(await bar.getByText('Customer', { exact: true }).evaluate((name) => name.scrollWidth <= name.clientWidth), 'the name shown whole').toBe(true)
+    }
+
+    await select()
+    await bar.getByRole('button', { name: 'Delete', exact: true }).tap()
+    // As the quick menu's Delete: where the card is used elsewhere, it asks first.
+    const asked = page.getByRole('dialog', { name: 'Delete "Customer"?' })
+    await expect(asked).toBeVisible()
+    await asked.getByRole('button', { name: 'Delete' }).tap()
+    await expect(editor.element('Customer')).toHaveCount(0)
+    await expect(bar).toHaveCount(0)
+    await expect(tools).toBeVisible()
+    await page.getByRole('button', { name: 'Undo', exact: true }).tap()
+    await expect(editor.element('Customer')).toBeVisible()
+
+    await select()
+    await bar.getByRole('button', { name: 'Done with Customer' }).tap()
+    await expect(bar).toHaveCount(0)
+    await expect(tools).toBeVisible()
+    await expect(editor.canvas.locator('.vue-flow__node.selected')).toHaveCount(0)
+    expect(consoleErrors).toEqual([])
+  })
 })
 
 // A fit shows no card's name under 12 px of the screen and cuts no card at the canvas's edge:

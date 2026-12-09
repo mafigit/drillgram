@@ -62,9 +62,9 @@ test('J132 A space gives its members its workspaces, with their role in it, unti
   await expect(home.row(all, 'Checkout')).toContainText('Platform')
   await home.moveToSpace(all, 'My workspace', 'Platform')
   await expect(home.row(all, 'My workspace')).toContainText('Platform')
-  await page.getByLabel('Space', { exact: true }).selectOption({ label: 'Platform' })
+  await home.spaceFilter.selectOption({ label: 'Platform' })
   await expect.poll(() => home.names(all)).toEqual(['Checkout', 'My workspace'])
-  await page.getByLabel('Space', { exact: true }).selectOption({ label: 'No space' })
+  await home.spaceFilter.selectOption({ label: 'No space' })
   await expect(all).toHaveCount(0)
   await expect(page.getByText('No workspaces here.')).toBeVisible()
 

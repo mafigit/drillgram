@@ -28,6 +28,8 @@ export class Home {
   readonly spaces: Locator
   /** The members of the space whose page is open (J132). */
   readonly members: Locator
+  /** Browse's filter by space (J132): its name is its label and the space chosen. */
+  readonly spaceFilter: Locator
 
   constructor(readonly page: Page) {
     this.heading = page.getByRole('heading', { level: 2 }).first()
@@ -39,6 +41,7 @@ export class Home {
     this.results = page.getByRole('list', { name: 'Results' })
     this.spaces = page.getByRole('list', { name: 'Your spaces' })
     this.members = page.getByRole('list', { name: 'Members' })
+    this.spaceFilter = page.getByRole('combobox', { name: /^Space\b/ })
   }
 
   async open(): Promise<void> {

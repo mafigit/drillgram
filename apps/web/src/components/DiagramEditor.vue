@@ -22,6 +22,7 @@ import {
   ListChecksIcon,
   LoaderCircleIcon,
   LockIcon,
+  RouteIcon,
   LockOpenIcon,
   Redo2Icon,
   Trash2Icon,
@@ -280,6 +281,7 @@ import type { CardText } from './canvas/cardRoom'
 import { languageIcon } from './canvas/codeLanguages'
 import { clearErrors, showError } from '../composables/useErrors'
 import { useLock } from '../composables/useLock'
+import { useShortLines } from '../composables/useShortLines'
 import { COLOUR_PREVIEWS, useColourPreview } from '../composables/useColourPreview'
 import { useNotesHidden } from '../composables/useNotesHidden'
 import { startToolDrag } from '../composables/useToolDrag'
@@ -348,6 +350,8 @@ const workspaceKey = String(route.params.workspace ?? route.params.room ?? '')
 /** In the viewer (J80): locked for good, with nothing on screen that changes anything. */
 const readOnly = store.readOnly === true
 const locked = readOnly ? ref(true) : useLock(workspaceKey)
+/** Arrange puts short lines first (J131): this browser's choice, in the menu "More". */
+const shortLines = useShortLines()
 /** Where a view of this workspace is, by the address of the one that is open. */
 const viewPath = (viewId: string, rootViewId: string) => viewPathOf(route, viewId, rootViewId)
 /** Tool calls of an agent at work through the editor (an import, "Arrange"): their changes are the agent's (J7). */
@@ -3100,7 +3104,7 @@ const LABEL_ROOM = 12
  * cards inside, which are already arranged and move along with it. Every card, inside and
  * outside; `undefined` when the engine finds no layout (the cards outside then stay).
  */
-async function arrangeAroundFrame(inside: readonly (Box & { id: string })[], outside: (Box & { id: string })[]) {
+async function arrangeAroundFrame(inside: readonly (Box & { id: string })[], outside: (Box & { id: string })[], shortPaths: boolean) {
   // The frame is drawn around the lines and labels between its cards too, and a long label
   // reaches past them: the block is as large as the frame will be drawn.
   const drawn = [...inside, ...linesInsideAt(inside)]
@@ -3122,7 +3126,7 @@ async function arrangeAroundFrame(inside: readonly (Box & { id: string })[], out
   const frame = { id: FRAME_CARD, x: box.x, y: box.y, width: box.right - box.x, height: box.bottom - box.y }
   try {
     const laid = new Set([...outside.map((card) => card.id), FRAME_CARD])
-    const answer = await arrangeInBackground({ cards: [...outside, frame], connections: aroundTheFrame().filter((link) => laid.has(link.from) && laid.has(link.to)) })
+    const answer = await arrangeInBackground({ cards: [...outside, frame], connections: aroundTheFrame().filter((link) => laid.has(link.from) && laid.has(link.to)), shortPaths })
     const placed = answer.cards.find((card) => card.id === FRAME_CARD)
     if (!placed) return undefined
     const by = { x: placed.x - frame.x, y: placed.y - frame.y }
@@ -3161,12 +3165,12 @@ async function arrangeAroundFrame(inside: readonly (Box & { id: string })[], out
  * whole: first the frame among the cards that boundary holds, then that boundary, one card of its
  * own, among the rest. Without such a boundary as `arrangeAroundFrame`.
  */
-async function arrangeAroundEnclosure(inside: readonly (Box & { id: string })[], outside: (Box & { id: string })[]) {
+async function arrangeAroundEnclosure(inside: readonly (Box & { id: string })[], outside: (Box & { id: string })[], shortPaths: boolean) {
   const around = enclosure.value
-  if (!around) return arrangeAroundFrame(inside, outside)
+  if (!around) return arrangeAroundFrame(inside, outside, shortPaths)
   const siblings = outside.filter((card) => around.members.has(card.id))
   const others = outside.filter((card) => !around.members.has(card.id))
-  const first = siblings.length > 0 ? await arrangeAroundFrame(inside, siblings) : [...inside]
+  const first = siblings.length > 0 ? await arrangeAroundFrame(inside, siblings, shortPaths) : [...inside]
   if (!first || others.length === 0) return first
   // The block: the frame as it will be drawn, its lines and labels too, and the cards held, with
   // the boundary's room around them, up to the grid.
@@ -3187,7 +3191,7 @@ async function arrangeAroundEnclosure(inside: readonly (Box & { id: string })[],
     .map((link) => ({ ...link, from: held(link.from) ? ENCLOSURE_CARD : link.from, to: held(link.to) ? ENCLOSURE_CARD : link.to }))
     .filter((link) => link.from !== link.to && laid.has(link.from) && laid.has(link.to))
   try {
-    const answer = await arrangeInBackground({ cards: [...others, block], connections })
+    const answer = await arrangeInBackground({ cards: [...others, block], connections, shortPaths })
     const placed = answer.cards.find((card) => card.id === ENCLOSURE_CARD)
     if (!placed) return undefined
     // The block's cards on the grid with it.
@@ -3235,6 +3239,7 @@ const GROUP_BLOCK = {
 async function arrangeWithGroups(
   cards: (Box & { id: string })[],
   connections: { from: string; to: string; label?: Size }[],
+  shortPaths: boolean,
 ): Promise<(Box & { id: string })[]> {
   const asked = new Set(cards.map((card) => card.id))
   const groups = view.value.groups ?? []
@@ -3242,7 +3247,7 @@ async function arrangeWithGroups(
     const all = cardsWithin(groups, group.id)
     return all.length > 0 && all.every((id) => asked.has(id))
   })
-  if (whole.length === 0) return (await arrangeInBackground({ cards, connections })).cards
+  if (whole.length === 0) return (await arrangeInBackground({ cards, connections, shortPaths })).cards
   const isWhole = new Set(whole.map((group) => group.id))
   const blockId = (group: ViewGroup) => `\u0000group ${group.id}`
   // The block the lanes of an activity stand in, side by side (J106).
@@ -3269,7 +3274,7 @@ async function arrangeWithGroups(
       .map((link) => ({ ...link, from: end(link.from), to: end(link.to) }))
       .filter((link) => link.from !== link.to)
     const items = [...own, ...blocks.map((b) => b.box)]
-    const placed = items.length > 1 ? (await arrangeInBackground({ cards: items, connections: between })).cards : items
+    const placed = items.length > 1 ? (await arrangeInBackground({ cards: items, connections: between, shortPaths })).cards : items
     const inside = new Map(blocks.map((b) => [b.box.id, b.inside]))
     return {
       cards: placed.flatMap((item) => inside.get(item.id)?.map((card) => ({ ...card, x: item.x + card.x, y: item.y + card.y })) ?? [item]),
@@ -3312,7 +3317,8 @@ async function arrangeWithGroups(
 /** The row of people above the rest (J126): room for the labels of their lines, and apart as connected cards are. */
 const PEOPLE_GAP = { row: 100, between: 60 }
 
-async function arrange(signal?: AbortSignal, boxIds?: string[]) {
+/** `shortPaths`: short lines before TALA's levels and rows (J131); without it, the tick in the menu "More". */
+async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = shortLines.value) {
   if (locked.value && !signal) return
   if (boxIds && boxIds.length < 2) throw new Error('Choose at least two boxes to arrange a selection.')
   if (!canArrange.value || arranging.value) {
@@ -3360,6 +3366,7 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
             to: end(link.to),
             label: link.label ? labelSize(link.label) : undefined,
           })),
+        shortPaths,
       ),
       wait(THINKING_AT_LEAST),
     ])
@@ -3368,7 +3375,7 @@ async function arrange(signal?: AbortSignal, boxIds?: string[]) {
     const answer = { cards: arranged }
     // With a frame, the whole diagram: then the frame, a card of its own, among its neighbours.
     const whole = framed.value && !selection && staying.length > 0
-    const around = whole ? await arrangeAroundEnclosure(answer.cards, staying) : undefined
+    const around = whole ? await arrangeAroundEnclosure(answer.cards, staying, shortPaths) : undefined
     const cards = around ?? answer.cards
     const by = placeBlock(cards, around ? [] : staying, CARD_GAP, SNAP_GRID)
     if (!by) {
@@ -5465,6 +5472,18 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         >
           <LockIcon class="text-muted-foreground size-4" aria-hidden="true" />
           Lock
+          <DropdownMenuItemIndicator class="ml-auto"><CheckIcon class="size-4" aria-hidden="true" /></DropdownMenuItemIndicator>
+        </DropdownMenuCheckboxItem>
+        <!-- How Arrange lays out (J131), in this browser. -->
+        <DropdownMenuCheckboxItem
+          v-if="!readOnly"
+          :model-value="shortLines"
+          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+          title="Arrange keeps the lines short rather than putting cards in levels and rows"
+          @update:model-value="(on: boolean | 'indeterminate') => (shortLines = on === true)"
+        >
+          <RouteIcon class="text-muted-foreground size-4" aria-hidden="true" />
+          Short lines first
           <DropdownMenuItemIndicator class="ml-auto"><CheckIcon class="size-4" aria-hidden="true" /></DropdownMenuItemIndicator>
         </DropdownMenuCheckboxItem>
         <DropdownMenuItem class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none lg:hidden" @select="toggleDecisions">

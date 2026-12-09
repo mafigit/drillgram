@@ -93,7 +93,8 @@ export interface AgentEditor {
   editBox: (id: string, name: string, details: ObjectDetails) => WorkspaceEvent
   showAdded: (before: Set<string>) => string | undefined
   copies: (ids: string[]) => { object: string; at: Point }[]
-  arrange: (signal: AbortSignal, boxIds?: string[]) => Promise<void>
+  /** `shortPaths`: short lines before TALA's levels and rows (J131); without it, the editor's choice. */
+  arrange: (signal: AbortSignal, boxIds?: string[], shortPaths?: boolean) => Promise<void>
   /** Whether a card may have this size at its place: clear of the opened box's frame and of frames it does not stand in. */
   fits: (boxId: string, size: { width: number; height: number }) => boolean
   importDiagram: (diagram: Diagram, signal: AbortSignal) => Promise<void>
@@ -938,9 +939,9 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return result
     }
     case 'arrange_diagram': {
-      const { box_ids: ids } = tool.args
+      const { box_ids: ids, short_paths: shortPaths } = tool.args
       ids?.forEach(visible)
-      await editor.arrange(signal, ids)
+      await editor.arrange(signal, ids, shortPaths)
       return { view_id: viewId }
     }
     case 'load_example': {

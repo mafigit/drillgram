@@ -15,7 +15,8 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
 - **Shapes**: C4's Person, Software System, Container, Component, Infrastructure Node and Code, a plain box, 46
   flowchart outlines and tables.
 - **Layout**: connectors run around the cards, a dragged card snaps to a free place, and
-  "Arrange" lays out the whole diagram.
+  "Arrange" lays out the whole diagram; "Short lines first" in the menu "More" makes it keep the
+  lines short rather than put cards in levels and rows.
 - **Undo, redo and a timeline**: every change is logged with its time. Step back and forth, or
   drag the timeline to see the diagram as it was. The log survives a reload.
 - **Lock**: look at a workspace without changing it by accident. Kept in the browser.

@@ -1237,6 +1237,11 @@ Project started 2026-11-03.
   name from 1280 px, the workspace's name stays (shortened) at any width, and "Decisions" stands
   beside History and Comments, in "More" below 1024 px. N or / opens "Add shape" (J41); the
   empty workspace's main action is "Add your first box" (J21).
+- Short lines first (J131, 2026-12-09): a tick in the top bar's "More", kept in the browser for
+  every workspace (`useShortLines`). With it, Arrange asks the engine for `shortPaths` on every
+  call of the press (groups, frames, enclosures): the drawing with the shortest lines, of TALA's
+  and five without its levels and rows (docs/agents/layout-engine.md). Some three times the
+  work. `arrange_diagram`'s `short_paths` overrides the tick for an agent. Import keeps TALA's.
 - Lock (J66, 2026-11-26): "Lock" in the top bar's "More" makes the editor look-only for that workspace,
   kept in the browser (`drillgram.locked.<workspace or room>`, `useLock`). The controls that
   change anything are disabled or gone, and the editor's own `dispatch` does nothing while

@@ -34,8 +34,8 @@ export function toolbarRoom(canvasWidth: number): number {
 }
 /**
  * On a phone, the canvas's bottom that the toolbar and the row over it take: a card wholly in it is
- * covered there, not cut by the canvas's edge, and its name is no place the bar over a selected
- * card keeps clear of (#82). None on a wider screen, where the toolbar leaves the edge beside it open.
+ * covered there, not cut by the canvas's edge (#82). There the bar over a selected card takes the
+ * toolbar's row (#83). None on a wider screen, where the toolbar leaves the edge beside it open.
  */
 export function coveredStrip(canvasWidth: number): number {
   return canvasWidth < NARROW ? toolbarRoom(canvasWidth) : 0

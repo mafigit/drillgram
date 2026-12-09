@@ -2085,7 +2085,9 @@ view and its tabs take one row over the canvas: the title says the box, which th
 says there too. The example as it comes in, after a reload and after "Fit to screen" is shown no
 smaller than can be read (a card's name 12 px of the screen, #78): the part with the most of the
 people (C4's persons) and the boxes with parts, "Customer" and "Web Shop" among them, no card cut
-by the canvas's edge (a little nearer than 0.353 where that is what it takes), and the status
+by the canvas's edge but in the bottom 130 px, the toolbar and the row over it, where it is covered,
+the first card no more than 40 px under the title (#82) (a little nearer than 0.353 where that is
+what it takes), and the status
 says "The whole diagram does not fit this screen: drag to see the rest." where that cannot show it
 all (the example; a card taken far beyond the others), until the view is zoomed or panned; a card that is added comes
 into sight even where the whole diagram cannot be shown. The form for the label of a
@@ -4423,7 +4425,10 @@ A fit never shows a card's name under 12 px of the screen (#78): at 1024×768 th
 on an upright tablet and on a phone, where the whole does not fit at that zoom, the part that
 reads, the people and the boxes with parts ("Customer" and "Web Shop" in view on a phone), no card
 cut by the canvas's edge, and the status "The whole diagram does not fit this screen: drag to see
-the rest."; inside "Web Shop" too, with its frame. The press that loaded the example points at no
+the rest."; inside "Web Shop" too, with its frame. On a phone that part uses the free height: where
+cards lie below it, the first card stands no more than 40 px under the title, and a card wholly in
+the bottom 130 px (the toolbar and the row over it) is covered there rather than cut; the bar over a
+selected card, where it docks, may lie on the name of such a card (#82). The press that loaded the example points at no
 line: a line under it says no more than far out a line says unpointed, its words where they have
 room (J130), until the pointer moves or presses.
 

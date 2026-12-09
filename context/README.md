@@ -739,7 +739,12 @@ Project started 2026-11-03.
   most people and boxes with parts, then the most cards, a canvas's edge cutting no card, up to
   1.3 times nearer where that is what it takes; `readablePart`) and says the rest is a drag away.
   While not all of the diagram is on the canvas, a selected card's labels far out are placed in
-  the part that is (`part`). On a phone the part also keeps clear of "Model views". Beside a lesson
+  the part that is (`part`). On a phone the part also keeps clear of "Model views", and uses the
+  free height (#82, 2026-12-09): a card wholly in the bottom 130 px, the toolbar and the row over
+  it (`coveredStrip`), is covered there, not cut by the canvas's edge, and right after the most
+  people and boxes with parts the part leaves no more than 40 px empty under the title while cards
+  lie below it (it stood 158 px low over the example). A phone shows no minimap (`max-sm:hidden`),
+  so its corner is no room a fit keeps clear of there (it kept the people down). Beside a lesson
   the course's diagram is still shown whole, as small as it takes (an owner's question, #78). An opened box's frame is fitted where it is drawn, as a
   group's, not as room on the screen around every card; the lines' labels only where they show at
   the zoom a fit gives: where they wait there (below 0.7, 0.4 under a finger, unless all are drawn

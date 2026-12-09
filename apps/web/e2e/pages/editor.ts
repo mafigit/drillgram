@@ -2298,8 +2298,15 @@ export class DiagramEditor {
    * the screen; the cards the canvas's edge cuts (partly on it, partly beyond); those wholly on it,
    * clear of the toolbar's band at its bottom; those on it at all.
    */
-  async cardsShown(): Promise<{ smallestName: number; cut: string[]; inView: string[]; onCanvas: string[] }> {
-    return this.canvas.evaluate((canvas) => {
+  /**
+   * The cards as the canvas shows them: the smallest name in px of the screen, those the canvas's
+   * edge cuts, those in view (clear of the toolbar) and those on the canvas. `strip`: the height of
+   * the canvas's bottom whose cards are covered there rather than cut (a phone's toolbar and the
+   * row over it, #82). `band`: from the title's bottom to the first card on the canvas; `below`:
+   * the cards, across the canvas, that reach under the toolbar's top or beyond.
+   */
+  async cardsShown(strip = 0): Promise<{ smallestName: number; cut: string[]; inView: string[]; onCanvas: string[]; band: number; below: string[] }> {
+    return this.canvas.evaluate((canvas, strip) => {
       const flow = canvas.querySelector('.vue-flow')!
       const room = flow.getBoundingClientRect()
       const zoom = Number(getComputedStyle(flow).getPropertyValue('--zoom'))
@@ -2312,13 +2319,16 @@ export class DiagramEditor {
       const beyond = (box: DOMRect) => box.right <= room.left || box.left >= room.right || box.bottom <= room.top || box.top >= room.bottom
       const within = (box: DOMRect, under = room.bottom) => box.left >= room.left - 0.5 && box.right <= room.right + 0.5 && box.top >= room.top - 0.5 && box.bottom <= under + 0.5
       const shown = cards.filter((card) => !beyond(card.box))
+      const title = flow.querySelector('.view-title-panel')?.getBoundingClientRect()
       return {
         smallestName: Math.min(...shown.map((card) => card.font)),
-        cut: shown.filter((card) => !within(card.box)).map((card) => card.label),
+        cut: shown.filter((card) => !within(card.box) && card.box.top < room.bottom - strip).map((card) => card.label),
         inView: cards.filter((card) => within(card.box, bottom)).map((card) => card.label),
         onCanvas: shown.map((card) => card.label),
+        band: Math.min(...shown.map((card) => card.box.top)) - (title ? title.bottom : room.top),
+        below: cards.filter((card) => card.box.right > room.left && card.box.left < room.right && card.box.bottom > bottom).map((card) => card.label),
       }
-    })
+    }, strip)
   }
 
   /**
@@ -2329,15 +2339,17 @@ export class DiagramEditor {
    * but one at the edge of the part may lie under what stands over the canvas, as in a view dragged
    * by hand. `frames` (groups): in sight too where all the cards are, else they may be cut.
    */
-  async fitFaults(over: Record<string, Locator>, frames: Locator[] = []): Promise<string[]> {
+  async fitFaults(over: Record<string, Locator>, frames: Locator[] = [], strip = 0): Promise<string[]> {
     const canvas = (await this.canvas.boundingBox())!
-    const [shown, beyond]: Locator[][] = [[], []]
+    const [shown, beyond, covered]: Locator[][] = [[], [], []]
     for (const thing of await this.cards.all()) {
       const box = await thing.boundingBox()
       const out = box !== null && (box.x + box.width <= canvas.x || box.y + box.height <= canvas.y || box.x >= canvas.x + canvas.width || box.y >= canvas.y + canvas.height)
-      ;(out ? beyond : shown).push(thing)
+      // On a phone a card wholly in the room of the toolbar and the row over it (`strip`) is covered there, not cut (#82).
+      const under = !out && box !== null && box.y >= canvas.y + canvas.height - strip
+      ;(out ? beyond : under ? covered : shown).push(thing)
     }
-    const faults = await this.outOfSight(beyond.length === 0 ? [...frames, ...shown] : shown, beyond.length === 0 ? over : {})
+    const faults = await this.outOfSight(beyond.length === 0 ? [...frames, ...shown, ...covered] : shown, beyond.length === 0 ? over : {})
     const says = (await this.page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen: drag to see the rest.' }).count()) > 0
     if (beyond.length > 0 && !says) faults.push(`${beyond.length} beyond the canvas, and nothing says so`)
     if (beyond.length === 0 && says) faults.push('all on the canvas, yet it says the whole does not fit')
@@ -2671,19 +2683,26 @@ export class DiagramEditor {
    * screen, the bar's first line, and the names of other cards it lies on (each letter of a name,
    * line by line, by more than 4 px²). Undefined while the bar is not placed.
    */
-  async selectedCardBar(card: string): Promise<{ gap: number; first: string; onNames: string[] } | undefined> {
+  /**
+   * The bar over a selected card: how far off the card, its first line, and the other cards' names
+   * it lies on. `strip`: on a phone the canvas's bottom that the toolbar and the row over it take;
+   * a card wholly in it is covered there, and its name may lie under the bar (#82).
+   */
+  async selectedCardBar(card: string, strip = 0): Promise<{ gap: number; first: string; onNames: string[] } | undefined> {
     const toolbar = this.page.getByRole('toolbar', { name: 'Selected card' })
     if (!(await toolbar.isVisible())) return undefined
     const first = (await toolbar.innerText()).split('\n')[0]!.trim()
     const own = await this.element(card).elementHandle()
-    return toolbar.evaluate((bar, { own, first }) => {
+    return toolbar.evaluate((bar, { own, first, strip }) => {
       if (getComputedStyle(bar).visibility !== 'visible' || !own) return undefined
+      const under = (document.querySelector('.vue-flow')?.getBoundingClientRect().bottom ?? Infinity) - strip
       const [a, b] = [bar.getBoundingClientRect(), own.getBoundingClientRect()]
       const dx = Math.max(0, a.left - b.right, b.left - a.right)
       const dy = Math.max(0, a.top - b.bottom, b.top - a.bottom)
       const area = (r: DOMRect) => Math.max(0, Math.min(a.right, r.right) - Math.max(a.left, r.left)) * Math.max(0, Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top))
       const onNames = [...document.querySelectorAll('[data-card-name]')]
         .filter((name) => !own.contains(name))
+        .filter((name) => (name.closest('.vue-flow__node')?.getBoundingClientRect().top ?? 0) < under)
         .filter((name) => {
           const range = document.createRange()
           range.selectNodeContents(name)
@@ -2691,7 +2710,7 @@ export class DiagramEditor {
         })
         .map((name) => name.textContent?.trim() ?? '')
       return { gap: Math.round(Math.hypot(dx, dy)), first, onNames }
-    }, { own, first })
+    }, { own, first, strip })
   }
 }
 

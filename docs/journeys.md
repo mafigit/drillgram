@@ -2085,7 +2085,9 @@ view and its tabs take one row over the canvas: the title says the box, which th
 says there too. The example as it comes in, after a reload and after "Fit to screen" is shown no
 smaller than can be read (a card's name 12 px of the screen, #78): the part with the most of the
 people (C4's persons) and the boxes with parts, "Customer" and "Web Shop" among them, no card cut
-by the canvas's edge (a little nearer than 0.353 where that is what it takes), and the status
+by the canvas's edge but in the bottom 130 px, the toolbar and the row over it, where it is covered,
+the first card no more than 40 px under the title (#82) (a little nearer than 0.353 where that is
+what it takes), and the status
 says "The whole diagram does not fit this screen: drag to see the rest." where that cannot show it
 all (the example; a card taken far beyond the others), until the view is zoomed or panned; a card that is added comes
 into sight even where the whole diagram cannot be shown. The form for the label of a
@@ -4377,6 +4379,8 @@ Test: `apps/web/e2e/j123-far-boxes-open.spec.ts`
 11. On that low laptop, with a mouse, select "Analytics" far out and read the bar's buttons.
 12. At 1024×768, on a tablet and on a phone, load the example (with a mouse, a tap) and look at
     the line under the press; "Fit to screen"; open "Web Shop", look, "Fit to screen" (#78).
+13. On a tablet and on a phone, load the example, open "Web Shop", "Fit to screen", drag
+    "Shop API" into sight and select it (#82).
 
 Expected: zoomed out below 0.9 a box that has parts carries a badge on its bottom edge, near
 its left corner: the magnifier in the green of "Has parts", with its dot, 24 px of the screen
@@ -4408,7 +4412,10 @@ a finger presses; over a line it may lie, and over a line's label where no place
 labels is that near. Where nothing is that near, it stands further off and its first line names
 the card, then says what it is ("Shop API · Container: Node.js · …"), on a phone too; where it
 has no free place on the canvas (the whole Web Shop on a phone), it stands over a panel (the
-toolbar, the key, the zoom buttons) rather than over a card (#73). With a mouse its buttons say their words ("Open", "Edit", "Icons",
+toolbar, the key, the zoom buttons) rather than over a card (#73). Where it has none clear of the
+cards either (the Web Shop as a fit shows it on a phone), it docks where it lies on no other
+card's name, nor on the card or its tools, over as little of the rest as it can, near the card
+(#82). With a mouse its buttons say their words ("Open", "Edit", "Icons",
 "Connect to…", "More") however low the screen, and their signs alone only where the bar with
 words has no place beside the card but the bar without them has; on a touch screen below 1024 px
 wide or 700 px high, their signs alone (#75).
@@ -4418,7 +4425,10 @@ A fit never shows a card's name under 12 px of the screen (#78): at 1024×768 th
 on an upright tablet and on a phone, where the whole does not fit at that zoom, the part that
 reads, the people and the boxes with parts ("Customer" and "Web Shop" in view on a phone), no card
 cut by the canvas's edge, and the status "The whole diagram does not fit this screen: drag to see
-the rest."; inside "Web Shop" too, with its frame. The press that loaded the example points at no
+the rest."; inside "Web Shop" too, with its frame. On a phone that part uses the free height: where
+cards lie below it, the first card stands no more than 40 px under the title, and a card wholly in
+the bottom 130 px (the toolbar and the row over it) is covered there rather than cut; the bar over a
+selected card, where it docks, may lie on the name of such a card (#82). The press that loaded the example points at no
 line: a line under it says no more than far out a line says unpointed, its words where they have
 room (J130), until the pointer moves or presses.
 

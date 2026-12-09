@@ -172,7 +172,7 @@ import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
 import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
-import { MIN_ZOOM, MIN_ZOOM_NARROW } from './canvas/fit'
+import { MIN_ZOOM, MIN_ZOOM_NARROW, coveredStrip } from './canvas/fit'
 import { STRUCTURE_KEY_SIGNS } from './canvas/componentNodes'
 import type { StructureKeySign } from './canvas/componentNodes'
 import { inlineMessageLines, namedInteractions } from './canvas/interactionNodes'
@@ -266,7 +266,7 @@ import type { Guide } from './canvas/alignment'
 import { CARD, elbow } from './canvas/geometry'
 import { placeInSight } from './canvas/cardPlace'
 import { cardFormRoom, floatingPanels, placeForm } from './canvas/formPlace'
-import { placeBeside } from './canvas/barPlace'
+import { placeBeside, placeDocked } from './canvas/barPlace'
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { toOutlines } from './canvas/outlineEnds'
@@ -4364,6 +4364,28 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
           break
         }
       }
+      // Clear of the cards nowhere (inside a box on a phone): it docks where it lies on no other
+      // card's name, nor on the card or its tools, over as little of the rest as it can (#82). A
+      // card wholly in a phone's strip of the toolbar is covered there: its name may be docked over.
+      if (!found!.free) {
+        const flow = canvas.getBoundingClientRect()
+        const strip = flow.bottom - coveredStrip(flow.width)
+        const names = [...canvas.querySelectorAll('.vue-flow__node [data-card-name]')]
+          .filter((name) => !card.contains(name) && name.checkVisibility({ visibilityProperty: true }))
+          .filter((name) => (name.closest('.vue-flow__node')?.getBoundingClientRect().top ?? 0) < strip)
+          .flatMap((name) => {
+            const range = document.createRange()
+            range.selectNodeContents(name)
+            return [...range.getClientRects()].map(box).filter((line) => line.width > 0 && line.height > 0)
+          })
+        for (const width of widths) {
+          const docked = placeDocked({ card: box(at), size: { width, height: size.height }, names, tools: tools && box(tools), covers: [...cards, ...labels, ...panels], room })
+          if (docked) {
+            found = { middle: docked, width, height: size.height, free: true }
+            break
+          }
+        }
+      }
       place = found!
     }
     selectionBarNames.value = !near
@@ -4559,7 +4581,10 @@ const flowStepsRoom = computed(() => {
   // It stands at the right, 12 px in, and as far down as its top.
   return { width: flowStepsSize.width.value + 24, height: element.offsetTop + flowStepsSize.height.value + 12 }
 })
-/** The minimap with the space around it, in px of the screen. */
+/**
+ * The minimap with the space around it, in px of the screen. A phone shows no minimap
+ * (`max-sm:hidden`): there it takes no room, and a fit keeps no card from its corner (#82).
+ */
 const MINIMAP_ROOM = { width: 210, height: 150 }
 /** A flow's steps or the messages of an interaction stand in the top right corner of this view. */
 const cornerPanelShown = computed(() => (flowView.value || interactionView.value || communicationView.value || timingView.value) && !cornerTaken.value)
@@ -5743,7 +5768,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" @panels="(boxes: Box[]) => (canvasPanels = boxes)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept && !narrow ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept && !narrow ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" @panels="(boxes: Box[]) => (canvasPanels = boxes)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence

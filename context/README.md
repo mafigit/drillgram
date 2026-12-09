@@ -739,7 +739,12 @@ Project started 2026-11-03.
   most people and boxes with parts, then the most cards, a canvas's edge cutting no card, up to
   1.3 times nearer where that is what it takes; `readablePart`) and says the rest is a drag away.
   While not all of the diagram is on the canvas, a selected card's labels far out are placed in
-  the part that is (`part`). On a phone the part also keeps clear of "Model views". Beside a lesson
+  the part that is (`part`). On a phone the part also keeps clear of "Model views", and uses the
+  free height (#82, 2026-12-09): a card wholly in the bottom 130 px, the toolbar and the row over
+  it (`coveredStrip`), is covered there, not cut by the canvas's edge, and right after the most
+  people and boxes with parts the part leaves no more than 40 px empty under the title while cards
+  lie below it (it stood 158 px low over the example). A phone shows no minimap (`max-sm:hidden`),
+  so its corner is no room a fit keeps clear of there (it kept the people down). Beside a lesson
   the course's diagram is still shown whole, as small as it takes (an owner's question, #78). An opened box's frame is fitted where it is drawn, as a
   group's, not as room on the screen around every card; the lines' labels only where they show at
   the zoom a fit gives: where they wait there (below 0.7, 0.4 under a finger, unless all are drawn
@@ -1149,7 +1154,12 @@ Project started 2026-11-03.
   first line names the card, the line that says what it is behind the name (one line for both,
   `data-bar-line`); where even then it has no free place (the whole of a box on a phone), it
   stands over a panel rather than over a card, never over another card's name, above the
-  toolbar (`z-[25]`) (#73, 2026-12-07; before it stood up to 210 px off). With a mouse its
+  toolbar (`z-[25]`) (#73, 2026-12-07; before it stood up to 210 px off). Where it has no place
+  clear of the cards at all (the Web Shop as a fit shows it on a phone), it docks where it lies
+  on no other card's name (the lines of `[data-card-name]`), nor on the card or its tools, over
+  the least area of the rest, a px² there weighing as a px further from the card (`placeDocked`
+  in `canvas/barPlace.ts`, at most 4000 places tried; #82, 2026-12-09: it lay over the names of
+  the cards under the Shop API). With a mouse its
   buttons keep their words however low the screen and say their signs alone only where that
   narrower bar has a place beside the card and the bar with words has none (#75: the bar measures
   both widths, a hidden word by its `scrollWidth`); on a touch screen the screen's size decides

@@ -32,6 +32,14 @@ const ABOVE_THE_TOOLBAR = 50
 export function toolbarRoom(canvasWidth: number): number {
   return TOOLBAR_HEIGHT + (canvasWidth < NARROW ? ABOVE_THE_TOOLBAR : 0)
 }
+/**
+ * On a phone, the canvas's bottom that the toolbar and the row over it take: a card wholly in it is
+ * covered there, not cut by the canvas's edge, and its name is no place the bar over a selected
+ * card keeps clear of (#82). None on a wider screen, where the toolbar leaves the edge beside it open.
+ */
+export function coveredStrip(canvasWidth: number): number {
+  return canvasWidth < NARROW ? toolbarRoom(canvasWidth) : 0
+}
 /** Between the outermost card and the edge of the canvas, and between a card and a panel over it. */
 const AIR = 24
 
@@ -205,6 +213,9 @@ function placeAt(boxes: readonly Box[], free: Rect, panels: readonly Rect[], zoo
   return { x, y }
 }
 
+/** On a phone, the most room the part that reads leaves empty under the title while cards lie below the free room (#82). */
+const BAND = 40
+
 /** A little larger than the smallest zoom, where at it the canvas's edge would cut a card. */
 const NEARER = [1, 1.04, 1.08, 1.13, 1.18, 1.24, 1.3]
 /** The most moves along an axis a search for the part that reads tries: a large diagram is tried at fewer, evenly. */
@@ -214,13 +225,16 @@ const MOVES = 240
  * Where the whole does not fit at the smallest zoom: the part that reads. Of the views at that
  * zoom, or a little larger, the one where the canvas's edge cuts no card (a card is on it whole or
  * not at all), then with the most of `focus` (else of the cards) wholly in the free room and clear
- * of the panels, then the fewest on the canvas but not there (under a panel, the title, the
+ * of the panels, then (on a phone) with no more than BAND px empty under the title where cards lie
+ * below the free room, then the fewest on the canvas but not there (under a panel, the title, the
  * toolbar), then the most cards there, then the largest zoom (the same cards larger), nearest the
- * middle of the focus;
+ * middle of the focus. On a phone a card wholly in the room of the toolbar and the row over it is
+ * covered there, not cut by the canvas's edge: the edge lies under them (#82);
  * in the middle of the stretch where all of that stays as it is.
  */
 function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: readonly Rect[], least: number, room: FitRoom): View {
   const focus = new Set(room.focus && room.focus.length > 0 ? room.focus : cards)
+  const phone = coveredStrip(canvas.width) > 0
   const middle = boundsOf([...focus])
   const words = Math.ceil(cards.length / 32)
   const focal = new Uint32Array(words)
@@ -248,10 +262,11 @@ function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: r
   }
   // What the cards do along one axis at a move, a bit each: off the canvas, cut by its edge, in
   // the free room, over each panel. Worked out once per move; a pair of moves is then a few words.
-  type Along = { off: Uint32Array; cut: Uint32Array; free: Uint32Array; panels: Uint32Array[] }
+  // Along the height on a phone too: in the toolbar's room (`strip`), near the title (`high`), below the free room (`low`).
+  type Along = { off: Uint32Array; cut: Uint32Array; free: Uint32Array; panels: Uint32Array[]; strip: Uint32Array; high: Uint32Array; low: Uint32Array }
   const along = (zoom: number, axis: 'x' | 'y', move: number): Along => {
     const [size, low, high] = axis === 'x' ? [canvas.width, free.left, free.right] : [canvas.height, free.top, free.bottom]
-    const sets: Along = { off: new Uint32Array(words), cut: new Uint32Array(words), free: new Uint32Array(words), panels: panels.map(() => new Uint32Array(words)) }
+    const sets: Along = { off: new Uint32Array(words), cut: new Uint32Array(words), free: new Uint32Array(words), panels: panels.map(() => new Uint32Array(words)), strip: new Uint32Array(words), high: new Uint32Array(words), low: new Uint32Array(words) }
     cards.forEach((card, at) => {
       const start = (axis === 'x' ? card.x : card.y) * zoom + move
       const end = start + (axis === 'x' ? card.width : card.height) * zoom
@@ -260,6 +275,11 @@ function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: r
       if (end <= 0 || start >= size) sets.off[word]! |= bit
       else if (start < -EPSILON || end > size + EPSILON) sets.cut[word]! |= bit
       if (start >= low - EPSILON && end <= high + EPSILON) sets.free[word]! |= bit
+      if (phone && axis === 'y') {
+        if (start >= high - EPSILON) sets.strip[word]! |= bit
+        if (start <= low + BAND + EPSILON) sets.high[word]! |= bit
+        if (end > high + EPSILON) sets.low[word]! |= bit
+      }
       panels.forEach((panel, index) => {
         const [from, to] = axis === 'x' ? [panel.left, panel.right] : [panel.top, panel.bottom]
         if (end > from + EPSILON && start < to - EPSILON) sets.panels[index]![word]! |= bit
@@ -274,22 +294,25 @@ function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: r
   }
   /**
    * How good a view is, smaller first: the cards the canvas's edge cuts; the focus in the free room,
-   * clear of the panels (less); the cards on the canvas but not there (under a panel, the title, the
-   * toolbar); the cards there (less).
+   * clear of the panels (less); on a phone, an empty band under the title over BAND px while cards
+   * lie below; the cards on the canvas but not there (under a panel, the title, the toolbar); the
+   * cards there (less).
    */
   const judged = (xs: Along, ys: Along) => {
-    let [cuts, seen, all, covered] = [0, 0, 0, 0]
+    let [cuts, seen, all, covered, near, below] = [0, 0, 0, 0, 0, 0]
     for (let word = 0; word < words; word++) {
       const on = ~xs.off[word]! & ~ys.off[word]!
       let under = 0
       for (let index = 0; index < panels.length; index++) under |= xs.panels[index]![word]! & ys.panels[index]![word]!
-      cuts += count(on & (xs.cut[word]! | ys.cut[word]!))
+      cuts += count(on & (xs.cut[word]! | ys.cut[word]!) & ~ys.strip[word]!)
+      near += count(on & ys.high[word]!)
+      below += count(~xs.off[word]! & ys.low[word]!)
       const shown = xs.free[word]! & ys.free[word]! & ~under
       covered += count(on & ~shown)
       all += count(shown)
       seen += count(shown & focal[word]!)
     }
-    return [cuts, -seen, covered, -all]
+    return [cuts, -seen, below > 0 && near === 0 ? 1 : 0, covered, -all]
   }
   let best: { zoom: number; x: number; y: number; key: number[]; far: number; xs: number[]; ys: number[] } | undefined
   for (const step of NEARER) {
@@ -311,7 +334,7 @@ function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: r
   const { zoom, key, xs, ys } = best!
   let { x, y } = best!
   // In the middle of the stretch where it stays as good: across, then up and down.
-  const good = key.slice(0, 4)
+  const good = key.slice(0, 5)
   const centred = (moves: number[], at: number, judge: (move: number) => number[]) => {
     const here = moves.indexOf(at)
     let [low, high] = [here, here]

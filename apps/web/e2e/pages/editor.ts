@@ -2360,7 +2360,8 @@ export class DiagramEditor {
   async dragIntoSight(name: string): Promise<void> {
     const touch = await this.page.evaluate(() => matchMedia('(pointer: coarse)').matches)
     for (let drag = 0; drag < 6; drag++) {
-      const [canvas, card, tools] = [(await this.canvas.boundingBox())!, (await this.element(name).boundingBox())!, await this.page.getByRole('toolbar', { name: 'Diagram tools' }).boundingBox()]
+      // The toolbar's place: on a phone the bar over a selected card takes it while the toolbar gives way (#83).
+      const [canvas, card, tools] = [(await this.canvas.boundingBox())!, (await this.element(name).boundingBox())!, await this.toolbarPlace.boundingBox()]
       // Clear of the title above and the toolbar below; where a panel still lies over it, to the middle.
       const room = { left: canvas.x + 8, top: canvas.y + 64, right: canvas.x + canvas.width - 8, bottom: Math.min(canvas.y + canvas.height, tools?.y ?? Infinity) - 8 }
       const inRoom = card.x >= room.left && card.y >= room.top && card.x + card.width <= room.right && card.y + card.height <= room.bottom
@@ -2520,6 +2521,14 @@ export class DiagramEditor {
         expect(edge, `the ${of} edge`).toBeLessThanOrEqual(AIR)
       }
     }).toPass()
+  }
+
+  /**
+   * Where the toolbar ("Diagram tools") stands, shown or not: on a phone it gives way to the bar
+   * over a selected card, which takes its place (#83).
+   */
+  get toolbarPlace(): Locator {
+    return this.page.locator('[role="toolbar"][aria-label="Diagram tools"]')
   }
 
   /** Whether two things stand side by side, neither over the other. */
@@ -2683,26 +2692,19 @@ export class DiagramEditor {
    * screen, the bar's first line, and the names of other cards it lies on (each letter of a name,
    * line by line, by more than 4 px²). Undefined while the bar is not placed.
    */
-  /**
-   * The bar over a selected card: how far off the card, its first line, and the other cards' names
-   * it lies on. `strip`: on a phone the canvas's bottom that the toolbar and the row over it take;
-   * a card wholly in it is covered there, and its name may lie under the bar (#82).
-   */
-  async selectedCardBar(card: string, strip = 0): Promise<{ gap: number; first: string; onNames: string[] } | undefined> {
+  async selectedCardBar(card: string): Promise<{ gap: number; first: string; onNames: string[] } | undefined> {
     const toolbar = this.page.getByRole('toolbar', { name: 'Selected card' })
     if (!(await toolbar.isVisible())) return undefined
     const first = (await toolbar.innerText()).split('\n')[0]!.trim()
     const own = await this.element(card).elementHandle()
-    return toolbar.evaluate((bar, { own, first, strip }) => {
+    return toolbar.evaluate((bar, { own, first }) => {
       if (getComputedStyle(bar).visibility !== 'visible' || !own) return undefined
-      const under = (document.querySelector('.vue-flow')?.getBoundingClientRect().bottom ?? Infinity) - strip
       const [a, b] = [bar.getBoundingClientRect(), own.getBoundingClientRect()]
       const dx = Math.max(0, a.left - b.right, b.left - a.right)
       const dy = Math.max(0, a.top - b.bottom, b.top - a.bottom)
       const area = (r: DOMRect) => Math.max(0, Math.min(a.right, r.right) - Math.max(a.left, r.left)) * Math.max(0, Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top))
       const onNames = [...document.querySelectorAll('[data-card-name]')]
         .filter((name) => !own.contains(name))
-        .filter((name) => (name.closest('.vue-flow__node')?.getBoundingClientRect().top ?? 0) < under)
         .filter((name) => {
           const range = document.createRange()
           range.selectNodeContents(name)
@@ -2710,7 +2712,47 @@ export class DiagramEditor {
         })
         .map((name) => name.textContent?.trim() ?? '')
       return { gap: Math.round(Math.hypot(dx, dy)), first, onNames }
-    }, { own, first, strip })
+    }, { own, first })
+  }
+
+  /**
+   * Where the bar over a selected card lies wrong on a phone, where it takes the toolbar's row
+   * (#83), in words; empty when all is well. `row`: the box of the toolbar ("Diagram tools") as it
+   * stood before the card was selected. The bar lies in the bottom `height` px of the canvas, on no
+   * control outside the diagram that shows (the key, the zoom, the status, the views), and on no
+   * card's name but where the toolbar covered it.
+   */
+  async selectedCardBarInRow(row: { x: number; y: number; width: number; height: number }, height: number): Promise<string[]> {
+    const toolbar = this.page.getByRole('toolbar', { name: 'Selected card' })
+    if (!(await toolbar.isVisible())) return ['no bar']
+    return toolbar.evaluate((bar, { row, height }) => {
+      if (getComputedStyle(bar).visibility !== 'visible') return ['not placed']
+      const canvas = document.querySelector('.vue-flow')!.getBoundingClientRect()
+      const at = bar.getBoundingClientRect()
+      const faults: string[] = []
+      const off = 0.5
+      if (at.top < canvas.bottom - height - off || at.bottom > canvas.bottom + off || at.left < canvas.left - off || at.right > canvas.right + off) {
+        faults.push(`out of the row: ${Math.round(at.left)},${Math.round(at.top)} to ${Math.round(at.right)},${Math.round(at.bottom)}`)
+      }
+      const area = (a: { left: number; top: number; right: number; bottom: number }, b: { left: number; top: number; right: number; bottom: number }) =>
+        Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+      const under = { left: row.x, top: row.y, right: row.x + row.width, bottom: row.y + row.height }
+      const controls = [...document.querySelectorAll('button, a[href], [role="status"], [role="switch"], input, select')]
+        .filter((control) => !bar.contains(control) && !control.closest('.vue-flow__viewport') && control.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+        .filter((control) => area(at, control.getBoundingClientRect()) > 1)
+      faults.push(...controls.map((control) => `on "${control.getAttribute('aria-label') ?? control.textContent?.trim()}"`))
+      const names = [...document.querySelectorAll('[data-card-name]')].filter((name) => {
+        const range = document.createRange()
+        range.selectNodeContents(name)
+        // What of a line of its words the bar covers and the toolbar did not.
+        return [...range.getClientRects()].some((line) => {
+          const both = { left: Math.max(line.left, at.left), top: Math.max(line.top, at.top), right: Math.min(line.right, at.right), bottom: Math.min(line.bottom, at.bottom) }
+          return area(line, at) - area(both, under) > 4
+        })
+      })
+      faults.push(...names.map((name) => `on the name "${name.textContent?.trim()}"`))
+      return faults
+    }, { row, height })
   }
 }
 

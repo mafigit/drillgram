@@ -3,6 +3,7 @@ import type { ServerEntry } from '../lib/workspaceLog'
 import { Mesh } from './mesh'
 import type { FromLive, MemberRole } from './mesh'
 import { answerPeer, offerPeer } from './peer'
+import type { Selection } from './session'
 import type { Sharing } from './sharing'
 import { seen } from './sharing'
 
@@ -40,6 +41,8 @@ export function liveSharing(deps: LiveDeps): LiveSharing {
   let stopped = false
   let attempt = 0
   let ping: ReturnType<typeof setInterval> | undefined
+  /** What this browser has selected: said again in a room entered anew. */
+  let mine: Selection | undefined
 
   function enter(): void {
     if (stopped) return
@@ -57,11 +60,13 @@ export function liveSharing(deps: LiveDeps): LiveSharing {
         attempt = 0
       },
       onPointer: state.pointed,
+      onSelection: state.selected,
       onEntries: deps.onEntries,
       onKept: deps.onKept,
       onRole: deps.onRole,
     })
     mesh = here
+    here.select(mine)
     ping = setInterval(() => opened.readyState === WebSocket.OPEN && opened.send('ping'), PING_EVERY)
     opened.onmessage = (event) => {
       if (typeof event.data !== 'string' || event.data === 'pong') return
@@ -77,6 +82,7 @@ export function liveSharing(deps: LiveDeps): LiveSharing {
       if (socket !== opened || stopped) return
       state.people.value = []
       state.pointers.value = {}
+      state.selections.value = {}
       if (event.code === GONE) {
         stopped = true
         state.state.value = 'off'
@@ -101,8 +107,13 @@ export function liveSharing(deps: LiveDeps): LiveSharing {
       state.state.value = 'off'
       state.people.value = []
       state.pointers.value = {}
+      state.selections.value = {}
     },
     point: (at) => mesh?.point(at),
+    select(selection) {
+      mine = selection
+      mesh?.select(selection)
+    },
     entries: (after, entries) => mesh?.entries(after, entries),
   }
 }

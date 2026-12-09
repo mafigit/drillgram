@@ -244,6 +244,7 @@ import type { Found } from './ObjectSearch.vue'
 import CanvasControls from './canvas/CanvasControls.vue'
 import CanvasKey from './canvas/CanvasKey.vue'
 import CanvasPointers from './canvas/CanvasPointers.vue'
+import CanvasSelections from './canvas/CanvasSelections.vue'
 import CanvasQuickMenu from './canvas/CanvasQuickMenu.vue'
 import CardMenu from './canvas/CardMenu.vue'
 import { cardMenu } from './canvas/cardMenu'
@@ -4194,6 +4195,20 @@ const edges = computed<ConnectionEdge[]>(() => {
 // node goes with its last card (J82).
 const selected = computed(() => nodes.value.filter((n) => n.selected).map((n) => n.id))
 
+// What this browser has selected is said to the others who have the workspace open (J133):
+// the reader's own state, no change of the workspace, so a viewer's too. Said when it changes.
+let selectionSaid = ''
+watch(
+  [selected, viewId],
+  ([cards, view]) => {
+    const said = cards.length > 0 ? `${view}\n${cards.join('\n')}` : ''
+    if (said === selectionSaid) return
+    selectionSaid = said
+    sharing?.select(cards.length > 0 ? { view, cards: [...cards] } : undefined)
+  },
+  { immediate: true },
+)
+
 /** Whether a selected card stands in a frame: then "Ungroup" has something to do. */
 const selectedGrouped = computed(() => selected.value.some((id) => view.value.groups?.some((group) => group.members.includes(id))))
 
@@ -5810,6 +5825,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               >
             </Button>
           </CanvasControls>
+          <CanvasSelections v-if="sharing" :sharing="sharing" :view="viewId" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
           <CanvasToolDrop @drop="onToolDropped" />
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />

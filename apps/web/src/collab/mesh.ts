@@ -4,8 +4,8 @@ import type { Peer } from './peer'
 import { relayLink, sparing } from './relay'
 import type { Relay } from './relay'
 import type { IceServer } from './rooms'
-import { entriesOf, PEOPLE_COLOURS, pointerOf } from './session'
-import type { Link, Person, Pointer } from './session'
+import { entriesOf, PEOPLE_COLOURS, pointerOf, selectionOf } from './session'
+import type { Link, Person, Pointer, Selection } from './session'
 
 // Working together by account (J133, #86): the browsers that have one workspace open, as they
 // talk to each other. The server's room of the workspace (apps/server, `api/live.go`) says who
@@ -47,7 +47,7 @@ export type ToLive = { type: 'signal'; to: string; data: unknown } | { type: 're
 export const MAX_DIRECT = 7
 
 /** What browsers say to each other. Who says it is the seat the connection is with, never what a message claims. */
-type Said = { t: 'pointer'; at?: Pointer } | { t: 'entries'; after: number; entries: LogEntry[] }
+type Said = { t: 'pointer'; at?: Pointer } | { t: 'selection'; at?: Selection } | { t: 'entries'; after: number; entries: LogEntry[] }
 
 export interface MeshDeps {
   send(message: ToLive): void
@@ -58,6 +58,8 @@ export interface MeshDeps {
   /** Changes another browser wrote after the entry numbered `after`, from it directly. */
   onEntries(after: number, entries: LogEntry[]): void
   onKept(head: number, entries: ServerEntry[]): void
+  /** What another seat has selected; nothing when it selects nothing, or left. */
+  onSelection?(from: string, selection: Selection | undefined): void
   /** This browser's own role changed. */
   onRole?(role: MemberRole): void
 }
@@ -75,6 +77,8 @@ export class Mesh {
   private seats: LiveSeat[] = []
   private others = new Map<string, Other>()
   private over = false
+  /** What this browser has selected: said to each other browser as the way to it opens. */
+  private selection: Selection | undefined
 
   constructor(private deps: MeshDeps) {}
 
@@ -126,6 +130,7 @@ export class Mesh {
       this.others.delete(message.seat)
       this.seats = this.seats.filter((seat) => seat.id !== message.seat)
       this.deps.onPointer(message.seat, undefined)
+      this.deps.onSelection?.(message.seat, undefined)
       this.deps.onPeople(this.people)
     } else if (message.type === 'role') {
       this.seats = this.seats.map((seat) => (seat.id === message.seat ? { ...seat, role: message.role } : seat))
@@ -149,6 +154,15 @@ export class Mesh {
   /** Where this browser's pointer is; nowhere when it left the canvas. */
   point(at: Pointer | undefined): void {
     this.toAll({ t: 'pointer', at })
+  }
+
+  /**
+   * What this browser has selected; nothing when it selects nothing (J133). Its own state, no
+   * change: a viewer's is said too.
+   */
+  select(selection: Selection | undefined): void {
+    this.selection = selection
+    this.toAll({ t: 'selection', at: selection })
   }
 
   /** This browser's changes, on their way to the server after the entry numbered `after`. */
@@ -213,6 +227,7 @@ export class Mesh {
         other.way = 'direct'
         other.link = link
         link.onMessage = (message) => this.said(other, message)
+        this.greet(other)
         // A direct connection that breaks: on through the room.
         link.onClose = () => {
           if (this.others.get(other.seat.id) === other && other.link === link) this.relay(other)
@@ -234,6 +249,12 @@ export class Mesh {
     link.onMessage = (message) => this.said(other, message)
     other.relay = relay
     other.link = link
+    this.greet(other)
+  }
+
+  /** A way to a seat is open: it learns what this browser has selected. */
+  private greet(other: Other): void {
+    if (this.selection) other.link?.send({ t: 'selection', at: this.selection } satisfies Said)
   }
 
   /** Lets go of the ways to a seat. */
@@ -254,6 +275,10 @@ export class Mesh {
     if (message.t === 'pointer') {
       const at = message.at === undefined ? undefined : pointerOf(message.at)
       if (message.at === undefined || at) this.deps.onPointer(other.seat.id, at)
+    } else if (message.t === 'selection') {
+      // Selecting changes nothing: a viewer's selection counts as anybody's.
+      const at = message.at === undefined ? undefined : selectionOf(message.at)
+      if (message.at === undefined || at) this.deps.onSelection?.(other.seat.id, at)
     } else if (message.t === 'entries') {
       // A viewer changes nothing: what comes from a seat the server named viewer is not taken.
       if (other.seat.role === 'viewer') return

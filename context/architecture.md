@@ -251,9 +251,15 @@ Opening a workspace is being in it with everybody else who has it open (`collab/
   one of which has no WebRTC (`unable` in the handshake), or has 7 already. Both ends of a pair
   agree, as both count the same room. A direct connection that breaks goes on through the room.
 - **Who says what** is the seat a connection is with, as the room named it: a message never
-  says who sent it. What goes between browsers: a pointer, and each batch of changes as it is
-  sent to the server (`entries`, with the head it is appended after). A batch from a seat the
-  server named viewer is dropped.
+  says who sent it. What goes between browsers: a pointer, the selection (`selection`: a diagram
+  and the ids of its cards, or nothing; said again to each seat as the way to it opens, and on
+  entering the room anew), and each batch of changes as it is sent to the server (`entries`,
+  with the head it is appended after). A batch from a seat the server named viewer is dropped;
+  a viewer's selection is shown, as selecting changes nothing. The selection is the reader's own
+  state: no log entry, no undo, no MCP tool (`workflow.md`). `DiagramEditor.vue` says it when it
+  changes; `canvas/CanvasSelections.vue` marks the cards of the others' selections on the open
+  diagram (`collab/selection.ts`: cards that are not there are passed over), in the colour the
+  server gave the seat, with the name, under the pointers.
 - **No host: each browser writes its own changes** to the log (`lib/workspaceLog.ts`, with the
   rules of J60). A batch that came directly is shown at once (`tentative`): after the server's
   log, before this browser's own changes. Once the log is past the entry the batch was written

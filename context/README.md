@@ -1130,8 +1130,10 @@ Project started 2026-11-03.
   keep is dropped). Anybody may leave; the others go on. The page says once, on the first live
   session, that the others see one's name and can see one's IP address. An old `/s/<room>`
   address leads to the start. How it is built: `architecture.md` ("Working together"). A member
-  of the workspace's space is in its room too, with their role there (J132). Not yet: the
-  selection of the others (the issue names it; pointers and changes go).
+  of the workspace's space is in its room too, with their role there (J132). What the others
+  have selected is marked on the cards, in their colour and with their name ("Selected by Ben:
+  Web Shop"), on the diagram they have open; a viewer's too, as selecting changes nothing. It is
+  each reader's own state: no log entry, no undo, no agent tool. Not in a session by a link (J19).
 - Working together (J19, 2026-11-26; in the app without a server since #86): "Share" in the File menu
   shares the open workspace under a link (`/s/<room>`). Whoever opens it says their name and
   is then in the workspace with the one who shares: each sees the others' changes as they are

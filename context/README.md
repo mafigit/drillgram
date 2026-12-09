@@ -1211,11 +1211,24 @@ Project started 2026-11-03.
   `data-bar-line`); where even then it has no free place (the whole of a box on a phone), it
   stands over a panel rather than over a card, never over another card's name, above the
   toolbar (`z-[25]`) (#73, 2026-12-07; before it stood up to 210 px off). Where it has no place
-  clear of the cards at all (the Web Shop as a fit shows it on a phone), it docks where it lies
+  clear of the cards at all (a dense part of a diagram), it docks where it lies
   on no other card's name (the lines of `[data-card-name]`), nor on the card or its tools, over
   the least area of the rest, a px² there weighing as a px further from the card (`placeDocked`
   in `canvas/barPlace.ts`, at most 4000 places tried; #82, 2026-12-09: it lay over the names of
-  the cards under the Shop API). With a mouse its
+  the cards under the Shop API). On a phone (a screen and a canvas narrower than 640 px; not a canvas
+  as narrow beside a lesson on a tablet, whose steps press "Add shape" with a card still selected,
+  J120) it takes the toolbar's row instead (`selectionBarInRow`, #83,
+  2026-12-09): the toolbar's own box, so it covers nothing the toolbar left in sight (wider, up
+  to 16 px from the canvas's sides, only where the card's whole name and the buttons need it); one
+  line with the card's name, what it is (which gives way first), the count of its waiting line
+  labels and the buttons' signs, 36 px wide there (with a mouse too): Open, Edit, More (with
+  "Icons" first, and "Connect to…" as ever), Delete (`removeSelected`, as the quick menu's, J34)
+  and "Done with <card>" (`letGoOfCard`), the toolbar's own Delete and a way back to it while it
+  gives way, its opened line
+  labels above that line; the toolbar is `invisible` meanwhile (`toolsGiveWay`), so it keeps its
+  place and comes back there when the card is let go, and not while the toolbar holds a new box's
+  form. Since #82 a phone's fit left no room near a card, and docked the bar lay over the key and
+  the status. With a mouse its
   buttons keep their words however low the screen and say their signs alone only where that
   narrower bar has a place beside the card and the bar with words has none (#75: the bar measures
   both widths, a hidden word by its `scrollWidth`); on a touch screen the screen's size decides

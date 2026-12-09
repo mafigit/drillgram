@@ -115,7 +115,8 @@ test('J119 On a phone the sheet pulled up leaves the canvas as it was, and a qui
   await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
   await next.tap()
 
-  // A card selected stays where it was on the next step, clear of the floating toolbar (#62).
+  // A card selected stays where it was on the next step, clear of the floating toolbar (#62): of
+  // its place, which far out the bar over the card takes while the toolbar gives way (#83).
   await expect(editor.lessonStep).toHaveText('A hint, then Do it for me')
   await editor.hintsPanel.getByRole('button', { name: 'Close' }).tap()
   await editor.element('Rider').tap()
@@ -124,7 +125,7 @@ test('J119 On a phone the sheet pulled up leaves the canvas as it was, and a qui
   await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
   await next.tap()
   await expect(editor.lessonStep).toHaveText('When a check stays open')
-  expect(await editor.apart(editor.element('Rider'), page.getByRole('toolbar', { name: 'Diagram tools' }))).toBe(true)
+  expect(await editor.apart(editor.element('Rider'), editor.toolbarPlace)).toBe(true)
 
   // The quiz at rest: its question and every option in sight, nothing to pull up or scroll to answer it.
   await expect(handle).toHaveAttribute('aria-expanded', 'false')

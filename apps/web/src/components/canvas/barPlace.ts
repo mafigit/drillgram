@@ -72,7 +72,7 @@ const DOCK_PLACES = 4000
 
 /**
  * Where the bar docks where no place beside the card or further off is clear of the cards around
- * it (inside a box on a phone, #82), in px of the canvas: on the canvas, over no other card's name
+ * it (a dense part of a diagram, #82; on a phone it takes the toolbar's row, #83), in px of the canvas: on the canvas, over no other card's name
  * (`names`, the lines of their words), nor over the card or its own tools. Of those places the one
  * over the least of the rest (`covers`: the other cards, the controls on the canvas, the labels,
  * the panels), where a px² there weighs as a px further from the card; undefined where each lies

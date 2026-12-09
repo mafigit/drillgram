@@ -194,15 +194,23 @@ test.describe('J123 badges', () => {
 
 // Far out, the bar over a selected card stands beside it, at most 24 px off, where it may lie over
 // lines and their labels but on no other card's name; where nothing is that near, its first line
-// starts with the card's name (#73), on a phone too, where the whole Web Shop leaves it little
-// room. With a pointer it keeps its words however low the screen (#75).
+// starts with the card's name (#73). With a pointer it keeps its words however low the screen
+// (#75). On a phone, where the whole Web Shop leaves it little room, it takes the toolbar's row and
+// names the card there (#83).
 async function barBeside(editor: Editor, card: string) {
-  // On a phone a card wholly in the room of the toolbar and the row over it is covered there: the
-  // bar may lie on its name where the part a fit shows leaves it no other place (#82).
-  const strip = test.info().project.name === 'phone' ? 130 : 0
+  if (test.info().project.name === 'phone') {
+    // The toolbar as it stands, given way to the bar.
+    const row = await editor.toolbarPlace.evaluate((tools) => {
+      const { x, y, width, height } = tools.getBoundingClientRect()
+      return { x, y, width, height }
+    })
+    await expect.poll(() => editor.selectedCardBarInRow(row, 80)).toEqual([])
+    await expect.poll(async () => (await editor.selectedCardBar(card))?.first ?? '').toMatch(new RegExp(`^${card}\\b`))
+    return
+  }
   await expect
     .poll(async () => {
-      const bar = await editor.selectedCardBar(card, strip)
+      const bar = await editor.selectedCardBar(card)
       if (!bar) return ['not placed']
       return [...(bar.gap > 24 && !bar.first.startsWith(card) ? [`${bar.gap} px off, its first line "${bar.first}"`] : []), ...bar.onNames.map((name) => `on the name "${name}"`)]
     })
@@ -278,6 +286,99 @@ test.describe('J123 the bar over a selected card', () => {
     await editor.dragIntoSight('Shop API')
     await editor.element('Shop API').tap()
     await barBeside(editor, 'Shop API')
+    expect(consoleErrors).toEqual([])
+  })
+
+  // On a phone the part a fit shows leaves no room near a card: the bar takes the toolbar's row,
+  // names the card there, and lies on no button that shows and on no card's name the toolbar left
+  // in sight. The toolbar gives way to it, and comes back where it was when the card is let go,
+  // by Escape or by a tap on the empty canvas (#83). Docked, it lay over the key and the status.
+  test('J123 Far out on a phone, the bar over a selected card takes the toolbar\'s row', async ({ editor, page, consoleErrors }) => {
+    test.skip(test.info().project.name !== 'phone', 'A phone\'s own row')
+    const tools = page.getByRole('toolbar', { name: 'Diagram tools' })
+    const bar = page.getByRole('toolbar', { name: 'Selected card' })
+    // The bottom row of the canvas: the toolbar's 80 px (fit.ts TOOLBAR_HEIGHT).
+    const ROW = 80
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
+    await expect(editor.element('Web Shop')).toBeVisible()
+    await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+    const inRow = async (card: string) => {
+      await expect(tools).toBeVisible()
+      const row = (await tools.boundingBox())!
+      await editor.element(card).tap()
+      await expect(bar).toBeVisible()
+      await expect(tools).toBeHidden()
+      await expect.poll(() => editor.selectedCardBarInRow(row, ROW)).toEqual([])
+      await expect.poll(async () => (await editor.selectedCardBar(card))?.first ?? '').toMatch(new RegExp(`^${card}\\b`))
+      // It takes presses a moment after it came (J79).
+      await expect.poll(() => editor.reachable(bar.getByRole('button', { name: 'Edit' })), { message: 'Edit takes a press' }).toBe(true)
+      return row
+    }
+    const back = async (row: { x: number; y: number; width: number; height: number }) => {
+      await expect(bar).toHaveCount(0)
+      await expect(tools).toBeVisible()
+      expect(await tools.boundingBox()).toEqual(row)
+    }
+
+    const row = await inRow('Customer')
+    await page.keyboard.press('Escape')
+    await back(row)
+
+    // Inside the Web Shop, as a fit shows it: no place near the Shop API is clear of its neighbours.
+    await editor.element('Web Shop').focus()
+    await page.keyboard.press('Enter')
+    await expect(editor.title).toHaveText('Web Shop')
+    await page.getByRole('button', { name: 'Fit to screen' }).tap()
+    await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+    await editor.dragIntoSight('Shop API')
+    const inside = await inRow('Shop API')
+    await editor.tapEmptyCanvas()
+    await back(inside)
+    expect(consoleErrors).toEqual([])
+  })
+
+  // In the toolbar's row the bar holds what the toolbar held for the card: Delete, as the quick
+  // menu's (J34), and a way to let the card go, which brings the toolbar back at once (#83).
+  test('J123 Far out on a phone, the bar in the toolbar\'s row deletes the card and lets it go', async ({ editor, page, consoleErrors }) => {
+    test.skip(test.info().project.name !== 'phone', 'A phone\'s own row')
+    const tools = page.getByRole('toolbar', { name: 'Diagram tools' })
+    const bar = page.getByRole('toolbar', { name: 'Selected card' })
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
+    await expect(editor.element('Web Shop')).toBeVisible()
+    await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+    const row = (await tools.boundingBox())!
+    const select = async () => {
+      await editor.element('Customer').tap()
+      await expect(tools).toBeHidden()
+      // Its buttons, the new ones too, a thumb's size and on nothing in sight; the card's name shown whole.
+      await expect.poll(() => editor.selectedCardBarInRow(row, 80)).toEqual([])
+      for (const name of ['Delete', 'Done with Customer']) {
+        const button = bar.getByRole('button', { name, exact: true })
+        await expect.poll(() => editor.reachable(button), { message: `${name} takes a press` }).toBe(true)
+        expect((await button.boundingBox())!.width, name).toBeGreaterThanOrEqual(36)
+      }
+      expect(await bar.getByText('Customer', { exact: true }).evaluate((name) => name.scrollWidth <= name.clientWidth), 'the name shown whole').toBe(true)
+    }
+
+    await select()
+    await bar.getByRole('button', { name: 'Delete', exact: true }).tap()
+    // As the quick menu's Delete: where the card is used elsewhere, it asks first.
+    const asked = page.getByRole('dialog', { name: 'Delete "Customer"?' })
+    await expect(asked).toBeVisible()
+    await asked.getByRole('button', { name: 'Delete' }).tap()
+    await expect(editor.element('Customer')).toHaveCount(0)
+    await expect(bar).toHaveCount(0)
+    await expect(tools).toBeVisible()
+    await page.getByRole('button', { name: 'Undo', exact: true }).tap()
+    await expect(editor.element('Customer')).toBeVisible()
+
+    await select()
+    await bar.getByRole('button', { name: 'Done with Customer' }).tap()
+    await expect(bar).toHaveCount(0)
+    await expect(tools).toBeVisible()
+    await expect(editor.canvas.locator('.vue-flow__node.selected')).toHaveCount(0)
     expect(consoleErrors).toEqual([])
   })
 })

@@ -27,8 +27,8 @@ const props = defineProps<{
   exportDisabled?: boolean
   /** An export is being made: the button spins (docs/agents/design.md). */
   exporting?: boolean
-  /** Working together (J19), where the app has it. */
-  share?: { on: boolean; open: () => void }
+  /** Working together (J19), where the app has it. `members`: with a server, "Share" is the workspace's members (J133). */
+  share?: { on: boolean; open: () => void; members?: boolean }
   /** Start over; none for a guest. */
   clear?: { disabled: boolean; ask: () => void }
 }>()
@@ -53,7 +53,7 @@ const LIST = 'bg-popover text-popover-foreground ring-foreground/10 z-50 rounded
         aria-label="File"
         title="Import, export, share or clear the workspace"
         class="max-lg:size-8 max-lg:px-0"
-        :class="{ 'bg-accent': props.share?.on }"
+        :class="{ 'bg-accent': props.share?.on && !props.share.members }"
         :aria-busy="exporting"
       >
         <LoaderCircleIcon v-if="exporting" class="animate-spin" aria-hidden="true" />
@@ -103,7 +103,7 @@ const LIST = 'bg-popover text-popover-foreground ring-foreground/10 z-50 rounded
         <DropdownMenuItem v-if="share" :class="ITEM" @select="choose({ dialog: true, select: share.open })">
           <UsersIcon class="text-muted-foreground size-4" aria-hidden="true" />
           <span class="font-medium">Share</span>
-          <span class="text-muted-foreground ml-auto text-xs">{{ share.on ? 'On: the link, stop' : 'Work on it together' }}</span>
+          <span class="text-muted-foreground ml-auto text-xs">{{ share.members ? 'Who may open it' : share.on ? 'On: the link, stop' : 'Work on it together' }}</span>
         </DropdownMenuItem>
         <template v-if="clear">
           <DropdownMenuSeparator class="bg-border -mx-1 my-1 h-px" />

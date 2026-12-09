@@ -1,9 +1,13 @@
 import { computed, inject, provide, shallowRef } from 'vue'
 import type { ComputedRef, InjectionKey, ShallowRef } from 'vue'
 import type { ChangeAuthor, CommentEvent, CommentThread, History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { liveSharing } from '../collab/live'
+import type { LiveSharing } from '../collab/live'
+import type { MemberRole } from '../collab/mesh'
 import { hostSharing, joinSharing } from '../collab/sharing'
 import type { HostSharing, Sharing } from '../collab/sharing'
-import { api, ApiError } from '../lib/api'
+import { api, ApiError, browserOnly } from '../lib/api'
+import type { WorkspaceInfo } from '../lib/api'
 import { storedOutbox } from '../lib/outbox'
 import { WorkspaceLog } from '../lib/workspaceLog'
 import type { LogServer, Outbox, Problem, ServerEntry } from '../lib/workspaceLog'
@@ -46,6 +50,11 @@ export interface WorkspaceStore {
   sharing?: Sharing
   /** The viewer's (J80): diagrams of a file, looked at and never changed. */
   readOnly?: boolean
+  /**
+   * With a server, what the signed-in user may do in the workspace (J133): a viewer looks and
+   * changes nothing, an owner also empties it. None without a server: the browser's own.
+   */
+  role?: MemberRole
   /** The workspace's name, where the store knows it (the viewer). */
   name?: string
 }
@@ -73,8 +82,39 @@ export function serverLog(workspaceId: string): LogServer {
 /**
  * Opens a workspace: reads its change log from the server, which is the truth about it, and
  * writes every change of the editor to it. Throws when the workspace cannot be read.
+ * `onRole`: with a server, the user's role in it changed while it is open; none: they are no
+ * member any more.
  */
-export async function openWorkspaceStore(workspaceId: string, onProblem: (problem: Problem) => void): Promise<WorkspaceStore> {
+export async function openWorkspaceStore(workspaceId: string, onProblem: (problem: Problem) => void, onRole: (role: MemberRole | undefined) => void = () => {}): Promise<WorkspaceStore> {
+  return browserOnly ? openOwnStore(workspaceId, onProblem) : openLiveStore(workspaceId, onProblem, onRole)
+}
+
+/**
+ * With a server, opening a workspace is being in it with everybody else who has it open (J133):
+ * each browser writes its own changes to the log, and tells the others of them at once.
+ */
+async function openLiveStore(workspaceId: string, onProblem: (problem: Problem) => void, onRole: (role: MemberRole | undefined) => void): Promise<WorkspaceStore> {
+  const own = serverLog(workspaceId)
+  let live: LiveSharing | undefined
+  const told: LogServer = {
+    ...own,
+    append(after, entries) {
+      live?.entries(after, entries)
+      return own.append(after, entries)
+    },
+  }
+  const [info, opened] = await Promise.all([api.get<WorkspaceInfo>(`/workspaces/${workspaceId}`), openLog(told, storedOutbox(workspaceId), onProblem)])
+  live = liveSharing({
+    workspace: workspaceId,
+    onEntries: (after, entries) => opened.log.tentative(after, entries),
+    onKept: (head, entries) => opened.log.received(head, entries),
+    onRole,
+  })
+  return { ...storeOf(opened, live), role: info.role }
+}
+
+/** Without a server: the browser keeps the workspace, and shares it under a link (J19). */
+async function openOwnStore(workspaceId: string, onProblem: (problem: Problem) => void): Promise<WorkspaceStore> {
   const own = serverLog(workspaceId)
 
   // The browser can share the workspace: it is then the server of its log for its guests,

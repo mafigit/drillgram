@@ -259,7 +259,9 @@ export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[
     {
       id: 'share',
       title: 'Work together',
-      text: 'Share, in the File menu, shares this workspace under a link. Whoever opens it changes the diagrams with you, each sees what the others do as they do it, and where their pointers are. The browsers talk to each other directly.',
+      text: browserOnly
+        ? 'Share, in the File menu, shares this workspace under a link. Whoever opens it changes the diagrams with you, each sees what the others do as they do it, and where their pointers are. The browsers talk to each other directly.'
+        : 'Share, in the File menu, gives people a role in this workspace. Whoever of them has it open works in it with you: each sees what the others do as they do it, and where their pointers are. The browsers talk to each other directly.',
       target: [button('File')],
     },
     // Where the app shares a workspace with an agent: the button for it is there (J7).

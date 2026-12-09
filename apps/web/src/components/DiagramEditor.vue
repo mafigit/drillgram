@@ -347,7 +347,9 @@ const route = useRoute()
 const workspaceKey = String(route.params.workspace ?? route.params.room ?? '')
 /** In the viewer (J80): locked for good, with nothing on screen that changes anything. */
 const readOnly = store.readOnly === true
-const locked = readOnly ? ref(true) : useLock(workspaceKey)
+/** With a server, a member who may only look (J133): locked for good too, the rest of the editor as ever. */
+const viewer = store.role === 'viewer'
+const locked = readOnly || viewer ? ref(true) : useLock(workspaceKey)
 /** Where a view of this workspace is, by the address of the one that is open. */
 const viewPath = (viewId: string, rootViewId: string) => viewPathOf(route, viewId, rootViewId)
 /** Tool calls of an agent at work through the editor (an import, "Arrange"): their changes are the agent's (J7). */
@@ -993,7 +995,7 @@ watch(viewId, (_now, before) => {
   if (back !== undefined) void focusWhenDrawn(() => node(back))
 })
 
-const AgentConnectionDialog = agentSharingAvailable && !readOnly
+const AgentConnectionDialog = agentSharingAvailable && !readOnly && !viewer
   ? defineAsyncComponent(() => import('./AgentConnectionDialog.vue'))
   : undefined
 
@@ -4690,7 +4692,7 @@ watch(locked, (now) => {
 // workspace, and follows what is done here to know when a step was answered.
 const tour = ref<InstanceType<typeof TourGuide>>()
 /** Nothing was ever done in this workspace: the tour starts by itself there, once in a browser. Not where a course opened (Tutorial 2/11). */
-const fresh = !guest && !readOnly && store.workspace.value.model.objects.length === 0 && history.value.log.length === 0 && !bookmarkInWorkspace(workspaceKey)
+const fresh = !guest && !readOnly && !viewer && store.workspace.value.model.objects.length === 0 && history.value.log.length === 0 && !bookmarkInWorkspace(workspaceKey)
 /** The diagrams of the example the tour opens, by what they are to it, while the example is there. */
 const tourViews = computed(() => {
   const named = (name: string) => workspace.value.model.objects.find((object) => object.name === name)
@@ -4889,7 +4891,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     return
   }
   // "C" places a comment (J17): that is no change, a locked workspace takes it too.
-  if (!readOnly && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'c') {
+  if (!readOnly && !viewer && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'c') {
     comments.placing.value = !comments.placing.value
     return
   }
@@ -5290,7 +5292,7 @@ function lessonFreshModule() {
   tagLens.value = { focus: tagLens.value.focus, hidden: tagLens.value.hidden }
 }
 const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo, closePanel: lessonFreshModule, fit: tourShowWhole })
-const lessonShown = computed(() => !guest && !readOnly && lesson.shown.value)
+const lessonShown = computed(() => !guest && !readOnly && !viewer && lesson.shown.value)
 // A course opens with its diagram shown whole, beside the column that just took its room.
 watch(lesson.tutorial, (now, before) => {
   if (now && !before) void tourShowWhole()
@@ -5380,7 +5382,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <template #more>
         <!-- The lock (J66) is of this browser: the viewer has none. -->
         <DropdownMenuCheckboxItem
-          v-if="!readOnly"
+          v-if="!readOnly && !viewer"
           :model-value="locked"
           class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
           title="Look at the workspace without changing it"
@@ -5510,10 +5512,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :exports="exportMenu?.entries ?? []"
           :export-disabled="nodes.length === 0"
           :exporting="exportMenu?.working"
-          :share="sharing && shareMenu ? { on: sharing.state.value === 'on', open: shareMenu.open } : undefined"
-          :clear="readOnly ? undefined : { disabled: locked || !canClear || guest, ask: () => clearMenu?.ask() }"
+          :share="sharing && shareMenu ? { on: sharing.state.value === 'on', open: shareMenu.open, members: sharing.role === 'member' } : undefined"
+          :clear="readOnly ? undefined : { disabled: locked || !canClear || guest || (store.role !== undefined && store.role !== 'owner'), ask: () => clearMenu?.ask() }"
         />
-        <ShareMenu v-if="sharing" ref="shareMenu" :sharing="sharing" />
+        <ShareMenu v-if="sharing" ref="shareMenu" :sharing="sharing" :workspace="workspaceKey" :role="store.role" />
       </template>
     </AppHeader>
 
@@ -6454,7 +6456,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <MoveIntoDialog :box="moveBox" :top="moveTop" :places="movePlaces" @pick="moveInto" @close="movingBox = undefined" />
       <ChangeKindDialog :box="kindBox" :libraries="kindChoices" @pick="changeKindTo" @close="kindOfBox = undefined" />
       <ExampleCatalogue v-model:open="showCatalogue" :here="catalogueHere" :adding="addingExample" @add="addExample" />
-      <TutorialCatalogue v-if="!guest && !readOnly" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />
+      <TutorialCatalogue v-if="!guest && !readOnly && !viewer" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />
       <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" :learn="guest ? undefined : () => (learning = true)" :select="tourSelect" />
 
       <!-- The bar over the selected card zoomed far out (J98). With a mouse its buttons say their
@@ -6530,6 +6532,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <p v-if="readOnly" class="text-muted-foreground flex items-center gap-2 px-2 text-sm">
             <EyeIcon class="size-4" aria-hidden="true" />
             Read-only
+          </p>
+          <p v-else-if="viewer" class="text-muted-foreground flex items-center gap-2 px-2 text-sm" title="You are a viewer of this workspace: its owner can make you an editor">
+            <EyeIcon class="size-4" aria-hidden="true" />
+            View only: you can look, not change
           </p>
           <template v-else>
           <p class="text-muted-foreground flex items-center gap-2 px-2 text-sm">

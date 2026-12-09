@@ -55,8 +55,14 @@ export interface Relay {
   read(): Promise<void>
 }
 
-/** A connection through the server. `send` gives the server a piece to pass on. */
-export function relayLink(deps: { key: CryptoKey; send: (data: string) => void }): Relay {
+/**
+ * A connection through the server. `send` gives the server a piece to pass on. `key`: what
+ * the pieces are sealed with; none where the server is trusted with them, as the app's own
+ * server is with the workspaces it keeps (J133): there they go plain, over its TLS.
+ */
+export function relayLink(deps: { key?: CryptoKey; send: (data: string) => void }): Relay {
+  const sealed = (text: string) => (deps.key ? seal(deps.key, text) : text)
+  const opened = (data: string) => (deps.key ? unseal(deps.key, data) : data)
   const join = joiner()
   /** One after the other, there and back: encrypting takes a moment, the order must hold. */
   let sending = Promise.resolve()
@@ -72,7 +78,7 @@ export function relayLink(deps: { key: CryptoKey; send: (data: string) => void }
       if (closed || gone) return
       for (const frame of frames(JSON.stringify(message))) {
         sending = sending.then(async () => {
-          if (!gone) deps.send(await seal(deps.key, frame))
+          if (!gone) deps.send(await sealed(frame))
         })
       }
     },
@@ -89,7 +95,7 @@ export function relayLink(deps: { key: CryptoKey; send: (data: string) => void }
       receiving = receiving.then(async () => {
         try {
           if (closed) return
-          const text = join(await unseal(deps.key, data))
+          const text = join(await opened(data))
           if (text !== undefined) link.onMessage?.(JSON.parse(text))
         } catch {
           // Not sealed with the key of this session: somebody without the whole link.

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { CheckIcon, CopyIcon, LoaderCircleIcon } from '@lucide/vue'
+import MembersPanel from './MembersPanel.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle } from '@/components/ui/popover'
+import type { MemberRole } from '../collab/mesh'
 import { keepName, keptName } from '../collab/name'
 import type { Sharing } from '../collab/sharing'
 import { useBusy } from '../composables/useBusy'
@@ -14,7 +16,10 @@ import { showError } from '../composables/useErrors'
 // the link changes it with them, browser to browser (collab/). In the top bar: who is here; "Share"
 // in the File menu (FileMenu.vue, `open`) opens the panel to share, to see the link again, to stop
 // or to leave, under the File button.
-const props = defineProps<{ sharing: Sharing }>()
+// With a server (J133) there is no link: who opens the workspace is here with the others, by
+// account, and "Share" is its members (MembersPanel.vue). `workspace` and `role`: its id, and
+// what this user may do in it.
+const props = defineProps<{ sharing: Sharing; workspace?: string; role?: MemberRole }>()
 const router = useRouter()
 const { busy, run } = useBusy()
 
@@ -24,7 +29,44 @@ defineExpose({ open: () => (opened.value = true) })
 const name = ref(keptName())
 const on = computed(() => props.sharing.state.value === 'on')
 const host = props.sharing.role === 'host'
+const member = props.sharing.role === 'member'
 const people = computed(() => props.sharing.people.value.map((person) => ({ ...person, you: person.id === props.sharing.you.value })))
+
+// Once, on the first live session of this browser (J133): the others see one's name, and the
+// browsers connect directly, so they can see one's IP address too.
+const NOTICED = 'drillgram.live.noticed'
+const NOTICE_STAYS = 12_000
+const notice = ref(false)
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
+const noticed = () => {
+  try {
+    return window.localStorage.getItem(NOTICED) === '1'
+  } catch {
+    return false
+  }
+}
+function closeNotice() {
+  clearTimeout(noticeTimer)
+  notice.value = false
+}
+if (member) {
+  const stop = watch(
+    () => people.value.length,
+    (count) => {
+      if (count < 2) return
+      stop()
+      if (noticed()) return
+      try {
+        window.localStorage.setItem(NOTICED, '1')
+      } catch {
+        // No storage: it is said in this page only.
+      }
+      notice.value = true
+      noticeTimer = setTimeout(closeNotice, NOTICE_STAYS)
+    },
+    { immediate: true },
+  )
+}
 
 const start = () =>
   run(async () => {
@@ -73,7 +115,8 @@ async function copy() {
         <span class="block h-8 w-0" aria-hidden="true" />
       </PopoverAnchor>
       <PopoverContent align="end" class="w-80" aria-label="Share">
-        <template v-if="host && !on">
+        <MembersPanel v-if="member && workspace" :workspace="workspace" :role="role" />
+        <template v-else-if="host && !on">
           <PopoverHeader>
             <PopoverTitle>Work together</PopoverTitle>
             <PopoverDescription class="leading-snug">
@@ -122,6 +165,14 @@ async function copy() {
         </template>
       </PopoverContent>
     </Popover>
+    <div
+      v-if="notice"
+      role="status"
+      class="bg-popover fixed top-14 right-3 z-50 flex w-80 max-w-[calc(100%-1.5rem)] flex-col gap-2 rounded-xl border p-4 text-sm shadow-lg"
+    >
+      <p class="leading-snug">You work on this workspace live with the others who have it open. They see your name, and their browsers connect to yours directly, so they can see your IP address.</p>
+      <Button variant="outline" size="sm" class="self-end" @click="closeNotice">Got it</Button>
+    </div>
   </div>
 </template>
 

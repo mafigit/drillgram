@@ -14,6 +14,7 @@ import { useWorkspaces } from '../composables/useWorkspaces'
 import { ApiError, NO_ANSWER } from '../lib/api'
 import { keptIn } from '../lib/folder'
 import type { Problem } from '../lib/workspaceLog'
+import type { MemberRole } from '../collab/mesh'
 
 // A workspace of the server, opened: its change log is read, then the editor works on it.
 const props = defineProps<{ workspace: string; viewId?: string }>()
@@ -42,10 +43,20 @@ function said(problem: Problem) {
   }
 }
 
+// With a server (J133): the owner changed what this user may do while the workspace is open.
+// The editor opens it again as fits the new role; taken out, the user is shown out.
+function roleChanged(role: MemberRole | undefined) {
+  store.value?.sharing?.stop()
+  store.value = undefined
+  if (role) return void open()
+  showError('You are no member of this workspace any more.')
+  void router.replace('/')
+}
+
 async function open() {
   unreachable.value = false
   try {
-    store.value = await openWorkspaceStore(props.workspace, said)
+    store.value = await openWorkspaceStore(props.workspace, said, roleChanged)
     opened(props.workspace)
   } catch (failure) {
     if (failure instanceof ApiError && failure.status === 401) signInAgain()
@@ -58,7 +69,7 @@ async function open() {
 onMounted(open)
 
 // A workspace is shared while it is open: leaving the page ends the session (collab/), and
-// the guests are told at once.
+// the guests are told at once. With a server, the others in its room see this one go (J133).
 const stopSharing = () => store.value?.sharing?.stop()
 onBeforeUnmount(stopSharing)
 useEventListener(window, 'pagehide', stopSharing)

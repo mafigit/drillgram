@@ -356,7 +356,7 @@ that cannot work stops the start with the reason.
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The first user, an admin, made when there is no user yet. Of no effect later. |
 | `SESSION_LIFE` | `720h` | How long a sign-in holds. |
 | `LOGIN_TRIES_PER_MINUTE` | `10` | Wrong passwords for one address within a minute before sign-in is refused; `0` for no limit. |
-| `STUN_URL` | none | The STUN server the browsers of a shared session (J19) ask under which address they can be reached, e.g. `stun:stun.cloudflare.com:3478`. Without one, nothing goes outside the deployment: browsers of one network find each other without, the others talk through the server. |
+| `STUN_URL` | none | The STUN server the browsers of a workspace that several people have open (J133) ask under which address they can be reached, e.g. `stun:stun.cloudflare.com:3478`. Without one, nothing goes outside the deployment: browsers of one network find each other without (within 3 s), the others talk through the server. |
 | `AUTH_PASSWORD_ENABLED` | `true` | Sign-in with e-mail and password. |
 | `AUTH_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | none | Single sign-on through an OpenID Connect provider; on when the issuer is set. The provider must allow the address `<PUBLIC_URL>/api/auth/oidc/callback`. |
 | `AUTH_OIDC_SCOPES` | `openid email profile` | What is asked of the provider. |
@@ -381,11 +381,17 @@ Whom the proxy or a token signs in finds no "Change password" and no "Sign out" 
 menu (`signedInBy` of `/api/session`): those are the proxy's.
 
 Besides `/api` and the app, the server answers an agent's MCP client at `/mcp` and takes
-WebSockets at `/api/agent/socket` (a tab that shares with an agent, J7) and `/signal/<room>`
-(the rooms of shared sessions, J19), as the Cloudflare Worker does for the app without a
-server. A proxy in front must let WebSockets through and keep a quiet one open: the server
-pings each every 25 seconds. They are kept in the server's memory: run one server for a
-database, and a restart ends what was shared. Who opens a socket must be signed in; `/mcp` takes
+WebSockets at `/api/agent/socket` (a tab that shares with an agent, J7),
+`/api/workspaces/<id>/live` (the room of a workspace: who has it open works in it with the
+others, J133) and `/signal/<room>` (the rooms of shared sessions by a link, J19, as the
+Cloudflare Worker has them for the app without a server; the server's own app does not use
+them since #86). A proxy in front must let WebSockets through and keep a quiet one open: the
+server pings each every 25 seconds. They are kept in the server's memory: run one server for a
+database. A restart sends everybody out of the rooms; their browsers come back in by
+themselves, a second or more later, and talk directly again. Past 8 people in one workspace,
+and for browsers that find no direct way (a firewall), what they say to each other goes
+through the server's socket: plain over its TLS, a few kilobytes for each change and five
+pointer places a second at most for each pair. Who opens a socket must be signed in; `/mcp` takes
 the bearer token of a tab that shares, and nothing else. See `architecture.md` ("Server").
 
 ## CI

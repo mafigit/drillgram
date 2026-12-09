@@ -936,15 +936,15 @@ Project started 2026-11-03.
 - Workspaces (J58): the top bar names the open workspace and leads to the others, to a new one,
   and for its owner to another name or to deleting it. The address names the workspace
   (`/w/<id>`, a view of it `/w/<id>/view/<view>`); the app's own address leads to the one that
-  was open last. Not yet in the app: sharing a workspace (the server can: members and roles).
+  was open last. "Share" in the File menu is the workspace's members (J133).
 - Users (J59): an admin has a page for them (`/users`): make one, make one an admin, disable
   and enable. Nobody is deleted.
 - The workspace is the server's log (J60): the editor reads it when a workspace opens and
   writes every change to it, also undo, redo and the place on the timeline. A change shows at
   once and is written after; what is not written yet waits in the browser and survives a
   reload. A change made in a browser that has not seen what another one did is not kept: the
-  workspace is shown as the server has it and a card says so. Not yet with a server: seeing
-  each other's changes as they are made outside a shared session (J19 has them within one).
+  workspace is shown as the server has it and a card says so. Who else has the workspace open
+  sees each change as it is made (J133).
 - What a browser kept before (J61): the one workspace the app used to keep in the browser can
   be brought into an empty workspace of the server, with its change log, once.
 - Without a server (J62; owner's call, 2026-11-26, which takes back "no mode without a
@@ -1073,7 +1073,26 @@ Project started 2026-11-03.
   with the changes made, and names every other source a lesson credits; the text, the faults
   and the examples are ours, checked with `bin/overlap-check` against reference texts kept off
   the repository.
-- Working together (J19, 2026-11-26; with a server too since 2026-12-01): "Share" in the File menu
+- Working together by account (J133, #86, 2026-12-09; with a server): opening a workspace puts
+  one in it with everybody else who has it open, at once, by the names of their accounts: no
+  link, no name to type, no host. "Share" in the File menu is the workspace's members: its owner
+  finds a user by name or address (`/api/people`), gives a role (owner, editor, viewer), changes
+  it or takes them out; the others see the list. A viewer sees everything live and moves a
+  pointer, and changes nothing: the editor is locked for good ("View only"), the server refuses
+  their writes (403) and the others ignore a change from a seat the server named viewer. The
+  server's room of the workspace (`/api/workspaces/<id>/live`) lets in its members only (else
+  404), says who each one is (user, name, role, colour) and passes on the handshake of two
+  browsers saying from whom; the browsers then talk directly (WebRTC), 7 each at most: who
+  comes into a room of 8 or more, and two browsers without a direct way within 3 s (8 with a
+  STUN server), talk through the room, plain over the server's TLS. Each browser writes its own
+  changes to the log as its own user and sends them to the others at once; the room passes on
+  what the log kept, so nobody misses one, and the log has the last word (a change it did not
+  keep is dropped). Anybody may leave; the others go on. The page says once, on the first live
+  session, that the others see one's name and can see one's IP address. An old `/s/<room>`
+  address leads to the start. How it is built: `architecture.md` ("Working together"). Not
+  yet: the selection of the others (the issue names it; pointers and changes go), spaces (#85:
+  the one place that says a role is `store.Role`).
+- Working together (J19, 2026-11-26; in the app without a server since #86): "Share" in the File menu
   shares the open workspace under a link (`/s/<room>`). Whoever opens it says their name and
   is then in the workspace with the one who shares: each sees the others' changes as they are
   made, who is there, and where their pointers are. The browser that shares is the server of
@@ -1081,8 +1100,8 @@ Project started 2026-11-03.
   the log stays the one truth and nothing of a diagram passes a server. The browsers find
   each other through a meeting point of the site: a Cloudflare Worker with a Durable Object
   per session (`worker/signalRoom.ts`), `signal.vite.ts` in the dev server, and the server
-  itself in the app with one (`/signal/<room>`, `internal/rooms`; a guest signs in to it first,
-  and the host's browser reads and writes the server's log for everybody). It
+  itself, which keeps the same rooms (`/signal/<room>`, `internal/rooms`) though its own app now
+  works together by account (J133). It
   hands out the servers a connection goes through: the Worker Cloudflare's STUN, TURN when it
   has a key (`operations.md`, "On Cloudflare"); the server none unless `DRILLGRAM_STUN_URL`
   names one (since 2026-12-01: nothing of a self-hosted deployment goes outside it), and no

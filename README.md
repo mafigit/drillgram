@@ -10,6 +10,9 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
 
 ## What it does
 
+- **Home**: the workspaces you opened last, your favourites (a star on any of them), all of them
+  to browse, sorted and filtered, and a search by name. Start a blank workspace, an example or a
+  course from there.
 - **Boxes that open**: every box holds a diagram of its own. Open it to see its parts, go back
   with the breadcrumb. A connection of a part also shows one level up.
 - **Shapes**: C4's Person, Software System, Container, Component, Infrastructure Node and Code, a plain box, 46

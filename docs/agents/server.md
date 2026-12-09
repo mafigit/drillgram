@@ -47,7 +47,8 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   waited behind them) is appended, under the row lock of the workspace as any append.
 - **The log answers as the browser's database and a folder do** (`browserServer.ts`,
   `folderServer.ts` in the web app): a change is a scenario in `internal/api/testdata/log.json`
-  first, which the web app's tests play on both.
+  first, which the web app's tests play on both. So are the marks of Home (J131, opened and
+  starred: `home.json`).
 - **For somebody who is no member, a workspace is not there** (404, not 403). An admin of the
   server manages users, not other people's workspaces.
 - **A setting that cannot work stops the start** (`Config.Check`): a proxy header without the

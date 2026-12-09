@@ -47,7 +47,9 @@ The web app needs it: see "The web app and the server" below.
 - **Tables** (`internal/store/migrations`): `users` (role `admin` or `user`, a password hash or
   none), `identities` (who a user is at an identity provider), `sessions` (the SHA-256 of the
   cookie's token), `workspaces` (with `head`, the number of the newest log entry),
-  `workspace_members` (role `owner`, `editor` or `viewer`), `workspace_log`.
+  `workspace_members` (role `owner`, `editor` or `viewer`), `workspace_log`, `workspace_marks`
+  (J131: when a member last opened a workspace and since when they starred it, each member's
+  own; it goes with the membership, `0002_workspace_marks.sql`).
 - **Who a request is from** (`identify`): a signed token in a header, else the header of the
   proxy in front when the request comes from the proxy's address, else the session cookie
   (`drillgram_session`, HTTP-only, `SameSite=Lax`, for HTTPS only when `DRILLGRAM_PUBLIC_URL` is
@@ -75,7 +77,11 @@ The web app needs it: see "The web app and the server" below.
 - **API:** `/api/health`, `/api/session` (who is signed in, or nobody: never a refusal),
   `/api/auth/config|login|logout`, `/api/auth/oidc/start|callback`,
   `/api/me` (and `/password`), `/api/users` (admins), `/api/workspaces` with `/:id`,
-  `/:id/members` and `/:id/log`. Errors are `{"error": "…"}` with the status.
+  `/:id/members`, `/:id/log`, `/:id/opened` (`POST`) and `/:id/starred` (`PUT {"starred": …}`).
+  A workspace is listed with `createdAt`, the asker's own `openedAt` (null until opened) and
+  `starred`, and `owner` (the first owner's name, else their address): Home (J131), played alike
+  by the browser's database and a folder from `testdata/home.json` (`home_test.go`,
+  `homeScenarios.spec.ts`). Errors are `{"error": "…"}` with the status.
 - **Beside the API, as the Worker of the app without a server has them**, so that the same web
   app works with both: the agent's relay (J7: the tab's WebSocket `/api/agent/socket`, the MCP
   endpoint `/mcp`; `internal/agent`, `api/agent.go`) and the meeting point of shared sessions
@@ -152,8 +158,22 @@ The web app needs it: see "The web app and the server" below.
   does not persist diagram content. Plain static hosts still use `build:browser`.
 - **Who is signed in:** `useSession` (one answer for the app, from `/api/session`). The router
   (`src/router/index.ts`) lets nobody past `/login` who is not, and brings them to where they
-  wanted to go afterwards (`next`). Pages are in `src/pages/`: `SignIn`, `StartPage` (on to the
-  workspace that was open last, or the form for a first one), `WorkspacePage`, `UsersPage`.
+  wanted to go afterwards (`next`). Pages are in `src/pages/`: `SignIn`, `HomePage` (J131: `/`,
+  `/favourites`, `/browse`, `/search`, one page with `section`; `App.vue` keys them as one, so the
+  list stays while one goes between them), `WorkspacePage`, `UsersPage`.
+- **Home** (J131): `HomePage.vue` reads `GET /api/workspaces` once it opens (busy, "Loading your
+  workspaces", until then) and shows the lists of `lib/homeLists.ts` (pure: `recent`, `sorted`,
+  `ownedBy`, `matching`, `favourites`, `openedSaid`) through `components/home/WorkspaceRows.vue`;
+  `HomeSidebar.vue` is the sidebar, in a dialog from the left on a phone (`useNarrow`);
+  `StartSomethingNew.vue` makes a workspace from an example (`withLog`, one `exampleLoaded`) or
+  starts a course (`startCourse` of `useLesson.ts`); `NewWorkspaceDialog.vue` asks a name.
+  `useWorkspaces` keeps the marks: `opened` (from `WorkspacePage.vue`, when a workspace has
+  opened) and `star` change the list at once and send `POST …/opened` and `PUT …/starred`;
+  `load` waits for marks on their way, so Home says what was done a moment ago; a star the
+  server refused is taken back and said on a card. The editor's workspace menu has the star
+  ("Favourite"), `AppHeader.vue`'s sign and name are a link to `/`. A page of the app that a
+  later deploy took away loads anew where the router was going (`drillgramGoingTo`, set by the
+  last guard of `router/index.ts`, read by the script in `index.html`, J72), not where it was.
 - **A workspace opens** in `WorkspacePage.vue`: `openWorkspaceStore` reads its log and gives the
   store to the editor (`OpenWorkspace.vue` provides it; `useWorkspaceStore()` in the editor is
   as before). Another workspace is another page: `App.vue` keys the page by the workspace.

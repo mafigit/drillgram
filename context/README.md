@@ -934,9 +934,28 @@ Project started 2026-11-03.
   asked for while signed out is where the browser is after the sign-in. The account menu in the
   top bar names the user, changes their password and signs them out.
 - Workspaces (J58): the top bar names the open workspace and leads to the others, to a new one,
-  and for its owner to another name or to deleting it. The address names the workspace
-  (`/w/<id>`, a view of it `/w/<id>/view/<view>`); the app's own address leads to the one that
-  was open last. Not yet in the app: sharing a workspace (the server can: members and roles).
+  to a star (a favourite, J131) and for its owner to another name or to deleting it, which leads
+  to Home. The address names the workspace (`/w/<id>`, a view of it `/w/<id>/view/<view>`). Not
+  yet in the app: sharing a workspace (the server can: members and roles).
+- Home (J131, owner's call 2026-12-09, #84): the app's own address is a page with a sidebar
+  (`pages/HomePage.vue`, `components/home/`): the app's name, "New workspace", the sections Home
+  (`/`), Favourites (`/favourites`), Browse (`/browse`) and Search (`/search`), at its foot the
+  account or, without a server, "About this site"; on a phone (below 640 px) it folds to "Menu".
+  Home has a search field, "Start something new" (a blank workspace, the examples of J90 and the
+  courses of "Learn", each in a workspace of its own, open at once) and "Recently opened" (the
+  12 opened last, those never opened after them, the newest first): name, when it was last
+  opened in words ("Opened 5 minutes ago"), with a server its owner, and a star. Browse lists
+  them all, sorted by last opened, name or when made, filtered by owner with a server, as a list
+  or a grid (kept in the browser, `drillgram.home.layout`). Search finds any part of a name as
+  one types, without case or accents. The lists are pure functions in `lib/homeLists.ts`. When
+  each user last opened a workspace and whether they starred it is their own, on the server
+  (`workspace_marks`, `POST /api/workspaces/<id>/opened`, `PUT …/starred`, both in the list of
+  `GET /api/workspaces` with the time it was made and its owner), and without one in the
+  browser's database (`browserServer.ts`) or the browser's notes of a folder (`folderServer.ts`,
+  never the files), played alike from `testdata/home.json`. The editor's sign and name in the
+  top bar lead back to Home ("Home"). A new user lands on Home with "My workspace" first under
+  "Recently opened"; one press opens it, and the tour (J63) welcomes them there. Spaces (#85)
+  and sharing come later; the sidebar keeps a place for spaces (a slot).
 - Users (J59): an admin has a page for them (`/users`): make one, make one an admin, disable
   and enable. Nobody is deleted.
 - The workspace is the server's log (J60): the editor reads it when a workspace opens and
@@ -959,7 +978,8 @@ Project started 2026-11-03.
   a file, J64). `mise run cloudflare` puts the build on
   Cloudflare (Workers static assets, the free plan; `operations.md`, "Without a server").
 - A tour on the first visit (J63, 2026-11-26): on a workspace nothing was ever done in, in a
-  browser the tour was never shown to, a card welcomes and offers a tour. It loads the example
+  browser the tour was never shown to, a card welcomes and offers a tour (a new user lands on
+  Home first, J131, and meets it in the workspace they open from there). It loads the example
   and goes through 21 steps, each with a frame of light around the part of the editor it is
   about (`TourGuide.vue` in `DiagramEditor.vue`), working together among them, with a server and
   without one; and one more where the app can share a workspace with an agent ("Connect agent": the flag

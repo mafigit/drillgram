@@ -63,7 +63,8 @@
   asks it is busy until the answer is there (`useBusy`).
 - The workspace is the server's log. Nothing of it is written to the browser's storage but
   what waits to be sent (`lib/outbox.ts`). The browser's storage is for what belongs to the
-  browser: the theme, the tab last used, the workspace last open.
+  browser: the theme, the tab last used, how Home shows Browse (a list or a grid). When a
+  workspace was opened last and whether it is starred are the user's, on the server (J131).
 - The build without a server (`build:browser`, J62) has the server in the browser:
   `lib/browserServer.ts` answers what `lib/api.ts` asks, from IndexedDB. Nothing else writes
   a workspace there, and no component asks whether there is a server but to show what only one

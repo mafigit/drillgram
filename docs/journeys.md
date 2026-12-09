@@ -4664,6 +4664,10 @@ shares by a link (J19).
 4. Ada closes her tab. Ben adds a person "Customer".
 5. Cleo looks for a way to change the diagram, and sends a change to the server by hand.
 
+Also (the selection of the others): Ada adds "Web Shop" and "Billing"; Ben and Cleo open the
+workspace. Ben selects "Web Shop", then "Billing", then nothing. Cleo selects "Web Shop". Ben
+selects "Billing" and closes his tab.
+
 Expected: "Share" is the workspace's members, each with their role, and no link. Nobody is asked
 a name and nobody starts anything: who has the workspace open is in it with the others, at once,
 each by the name of their account in the top bar ("Ada (you)", "Ben", "Cleo"), whatever a
@@ -4675,3 +4679,10 @@ refuses what she writes (403). Behind it (`docs/agents`, `context/architecture.m
 together"): the server's room of the workspace lets in only its members, says who each one is,
 and passes on the handshake of two browsers saying from whom; the browsers then talk directly,
 at most 7 each, and through the server past that or when they find no direct way.
+
+What another person has selected is marked on the card for everybody else, in that person's
+colour (the one the server gave them, as their dot in the top bar) and with their name on it; a
+screen reader hears "Selected by Ben: Web Shop". The mark moves with their selection, goes when
+they select nothing or leave, and is only on the diagram they have open. Nobody sees their own
+selection marked twice. A viewer's selection is shown too: selecting changes nothing. A selection
+is no change of the workspace: no entry in the log, nothing to undo, no tool of an agent.

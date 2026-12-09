@@ -172,6 +172,8 @@ test('J7 An agent edits boxes, relationships, views and history', async ({ edito
     const group = await call('group_boxes', { box_ids: [customer.id, shop.id], name: 'Commerce' })
     await call('edit_group', { group_id: group.id, name: 'Storefront' })
     await call('arrange_diagram', { box_ids: [customer.id, shop.id] })
+    // Short lines before the levels and rows of TALA (J131), asked for by the agent.
+    await call('arrange_diagram', { box_ids: [customer.id, shop.id], short_paths: true })
     expect(await call('read_diagram')).toMatchObject({
       groups: [expect.objectContaining({ id: group.id, name: 'Storefront' })],
       connections: [expect.objectContaining({ id: edge.id, label: 'Places orders', colour: 'teal' })],

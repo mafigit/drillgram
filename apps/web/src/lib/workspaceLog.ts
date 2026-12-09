@@ -301,7 +301,12 @@ export class WorkspaceLog {
     while (this.pending.length > 0 && !this.stopped) {
       // Changes of others shown already, that this browser's own were made after: written once
       // the server has them, so that these go after them at the first go (J133).
-      if (this.theirs.length > 0) await Promise.race([new Promise<void>((resolve) => this.whenTheirsSettled.push(resolve)), this.deps.wait(THEIRS_WAIT)])
+      if (this.theirs.length > 0) {
+        await Promise.race([new Promise<void>((resolve) => this.whenTheirsSettled.push(resolve)), this.deps.wait(THEIRS_WAIT)])
+        // The server's word is late: the log is read, so that what it holds already of them is
+        // taken, and this browser's own go after it without a refusal.
+        if (this.theirs.length > 0) await this.lookAhead()
+      }
       const batch = this.pending.slice(0, MAX_BATCH)
       try {
         this.sending = true
@@ -342,6 +347,19 @@ export class WorkspaceLog {
       if (id === undefined) continue
       this.confirmations.get(id)?.(true)
       this.confirmations.delete(id)
+    }
+  }
+
+  /** Reads what the log holds beyond this browser's head; takes it when it is all of what this browser shows or wrote. */
+  private async lookAhead(): Promise<void> {
+    try {
+      const { head, entries } = await this.deps.server.read(this.head)
+      if (head <= this.head) return
+      const mine = new Set(this.pending.map((entry) => entry.id))
+      const shown = new Set(this.theirs.flatMap((batch) => batch.entries.map((entry) => entry.id)))
+      if (entries.every((kept) => mine.has(kept.entry.id) || shown.has(kept.entry.id))) this.wrote(entries.map((kept) => kept.entry), head)
+    } catch {
+      // Not answered: the append says how things are.
     }
   }
 

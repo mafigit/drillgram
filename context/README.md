@@ -1165,7 +1165,10 @@ Project started 2026-11-03.
   2026-12-09): the toolbar's own box, so it covers nothing the toolbar left in sight (wider, up
   to 16 px from the canvas's sides, only where the card's whole name and the buttons need it); one
   line with the card's name, what it is (which gives way first), the count of its waiting line
-  labels and the buttons' signs, 36 px wide there (with a mouse too), its opened line
+  labels and the buttons' signs, 36 px wide there (with a mouse too): Open, Edit, More (with
+  "Icons" first, and "Connect to…" as ever), Delete (`removeSelected`, as the quick menu's, J34)
+  and "Done with <card>" (`letGoOfCard`), the toolbar's own Delete and a way back to it while it
+  gives way, its opened line
   labels above that line; the toolbar is `invisible` meanwhile (`toolsGiveWay`), so it keeps its
   place and comes back there when the card is let go, and not while the toolbar holds a new box's
   form. Since #82 a phone's fit left no room near a card, and docked the bar lay over the key and

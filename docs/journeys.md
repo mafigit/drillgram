@@ -4383,6 +4383,8 @@ Test: `apps/web/e2e/j123-far-boxes-open.spec.ts`
     "Shop API" into sight and select it (#82).
 14. On a phone, load the example and select "Customer", then press Escape; open "Web Shop", "Fit to
     screen", drag "Shop API" into sight, select it, then tap the empty canvas (#83).
+15. On a phone, load the example, select "Customer", press "Delete" in the bar and confirm, then
+    Undo; select it again and press "Done with Customer" (#83).
 
 Expected: zoomed out below 0.9 a box that has parts carries a badge on its bottom edge, near
 its left corner: the magnifier in the green of "Has parts", with its dot, 24 px of the screen
@@ -4419,9 +4421,12 @@ cards either (a dense part of a diagram), it docks where it lies on no other car
 the card or its tools, over as little of the rest as it can, near the card (#82). On a phone (a
 screen narrower than 640 px) it takes the toolbar's row instead, where the toolbar stood and as
 large: one line with the card's name and what it is, the count of its waiting line labels
-(a screen reader hears "3 line labels"; opened, they stand above that line) and the buttons' signs, on no button that shows (the key, the zoom, the status) and
+(a screen reader hears "3 line labels"; opened, they stand above that line) and the buttons' signs (Open, Edit, More, Delete and "Done with <card>"; "Icons" and "Connect
+to…" in its "More"), each 36 px wide, on no button that shows (the key, the zoom, the status) and
 on no card's name the toolbar left in sight. The toolbar gives way to it and comes back where it
-stood when the card is let go (Escape, a tap on the empty canvas) (#83; docked, it lay over the
+stood when the card is let go (Escape, a tap on the empty canvas, "Done with <card>") or deleted;
+the bar's Delete does what the quick menu's does (J34): where the card is used elsewhere it asks
+first, and Undo brings it back (#83; docked, it lay over the
 key and the status, for "Customer" some 260 px off the card). With a mouse its buttons say their words ("Open", "Edit", "Icons",
 "Connect to…", "More") however low the screen, and their signs alone only where the bar with
 words has no place beside the card but the bar without them has; on a touch screen below 1024 px

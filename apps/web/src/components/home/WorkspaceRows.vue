@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
-import { StarIcon } from '@lucide/vue'
+import { FolderInputIcon, StarIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { showError } from '../../composables/useErrors'
 import { useWorkspaces } from '../../composables/useWorkspaces'
@@ -10,7 +10,8 @@ import { isYours, openedSaid } from '../../lib/homeLists'
 
 // A list of workspaces on Home (J131): a row each, or a card in a grid. The name opens the
 // workspace; the row says when it was opened last and, with a server, whose it is; the star makes
-// it a favourite, at the press.
+// it a favourite, at the press. With a server, Browse shows the space of each (J132) and lets the
+// owner of one move it into a space.
 const props = defineProps<{
   /** What the list is called: "Recently opened", "Favourites", "All workspaces", "Results". */
   label: string
@@ -18,7 +19,12 @@ const props = defineProps<{
   layout?: 'list' | 'grid'
   /** The time the dates are said from. */
   now: number
+  /** Show the space each workspace is in (J132): a column of the list, a line of the grid. */
+  spaces?: boolean
+  /** Offer "Move to space…" on the rows of workspaces the user owns (J132). */
+  movable?: boolean
 }>()
+const emit = defineEmits<{ move: [workspace: WorkspaceInfo] }>()
 
 const { starring, star } = useWorkspaces()
 
@@ -70,8 +76,27 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
               <span aria-hidden="true"> · </span>
               <span class="sr-only">Owner: </span>{{ ownerOf(workspace) }}
             </template>
+            <template v-if="spaces && layout === 'grid' && workspace.space">
+              <span aria-hidden="true"> · </span>
+              <span class="sr-only">Space: </span>{{ workspace.space.name }}
+            </template>
           </p>
         </div>
+        <!-- The space's column: the same width in every row, empty for a workspace in none. -->
+        <p v-if="spaces && layout !== 'grid'" class="text-muted-foreground w-36 shrink-0 truncate text-xs max-sm:w-20" :title="workspace.space?.name">
+          <template v-if="workspace.space"><span class="sr-only">Space: </span>{{ workspace.space.name }}</template>
+        </p>
+        <Button
+          v-if="movable && isYours(workspace)"
+          variant="ghost"
+          size="icon-sm"
+          class="text-muted-foreground relative z-10"
+          :aria-label="`Move ${workspace.name} to a space`"
+          title="Move to space…"
+          @click="emit('move', workspace)"
+        >
+          <FolderInputIcon aria-hidden="true" />
+        </Button>
         <!-- Pressed at once; busy while the server takes it, and a second press waits for that. -->
         <Button
           variant="ghost"

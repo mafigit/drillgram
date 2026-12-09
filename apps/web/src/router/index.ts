@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import type { RouteLocationNormalized } from 'vue-router'
 import { useSession } from '../composables/useSession'
 import { useWorkspaces } from '../composables/useWorkspaces'
 import { mayLeave } from '../lib/agentSharing'
@@ -13,6 +14,19 @@ const router = createRouter({
     { path: '/favourites', name: 'favourites', component: () => import('../pages/HomePage.vue'), props: { section: 'favourites' }, meta: { home: true } },
     { path: '/browse', name: 'browse', component: () => import('../pages/HomePage.vue'), props: { section: 'browse' }, meta: { home: true } },
     { path: '/search', name: 'search', component: () => import('../pages/HomePage.vue'), props: { section: 'search' }, meta: { home: true } },
+    // Spaces (J132): the server's alone; without one nobody else could reach them.
+    ...(browserOnly
+      ? []
+      : [
+          { path: '/spaces', name: 'spaces', component: () => import('../pages/HomePage.vue'), props: { section: 'spaces' }, meta: { home: true } },
+          {
+            path: '/spaces/:space',
+            name: 'space',
+            component: () => import('../pages/HomePage.vue'),
+            props: (route: RouteLocationNormalized) => ({ section: 'space', space: String(route.params.space) }),
+            meta: { home: true },
+          },
+        ]),
     { path: '/w/:workspace', name: 'workspace', component: () => import('../pages/WorkspacePage.vue'), props: true },
     { path: '/w/:workspace/view/:viewId', name: 'view', component: () => import('../pages/WorkspacePage.vue'), props: true },
     { path: '/users', name: 'users', component: () => import('../pages/UsersPage.vue'), meta: { admin: true } },

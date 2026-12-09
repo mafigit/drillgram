@@ -1,4 +1,4 @@
-import type { WorkspaceInfo } from './api'
+import type { SpaceRef, WorkspaceInfo } from './api'
 
 // The lists of Home (J131), from the workspaces the server lists: pure, so that the page only
 // shows them.
@@ -45,6 +45,22 @@ export function ownedBy(workspaces: readonly WorkspaceInfo[], filter: OwnerFilte
   if ('anyone' in filter) return [...workspaces]
   if ('you' in filter) return workspaces.filter(isYours)
   return workspaces.filter((workspace) => !isYours(workspace) && workspace.owner === filter.owner)
+}
+
+/** Which space's workspaces Browse shows (J132): any, those in none, or those of one space by its id. */
+export type SpaceFilter = { any: true } | { none: true } | { space: string }
+
+/** The spaces the workspaces are in, each once, by name. */
+export function spacesOf(workspaces: readonly WorkspaceInfo[]): SpaceRef[] {
+  const found = new Map<string, SpaceRef>()
+  for (const { space } of workspaces) if (space && !found.has(space.id)) found.set(space.id, { id: space.id, name: space.name })
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }) || a.id.localeCompare(b.id))
+}
+
+export function inSpace(workspaces: readonly WorkspaceInfo[], filter: SpaceFilter): WorkspaceInfo[] {
+  if ('any' in filter) return [...workspaces]
+  if ('none' in filter) return workspaces.filter((workspace) => !workspace.space)
+  return workspaces.filter((workspace) => workspace.space?.id === filter.space)
 }
 
 /** Text as a search compares it: without case and without accents. */

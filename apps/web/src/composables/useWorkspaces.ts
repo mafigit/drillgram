@@ -37,10 +37,17 @@ function marked<T>(sent: Promise<T>): Promise<T> {
   return sent
 }
 
-async function create(name: string): Promise<WorkspaceInfo> {
-  const made = await api.post<WorkspaceInfo>('/workspaces', { name })
+/** A new workspace, in a space (J132, with a server) or in none. */
+async function create(name: string, space?: string): Promise<WorkspaceInfo> {
+  const made = await api.post<WorkspaceInfo>('/workspaces', space ? { name, space } : { name })
   workspaces.value = [...workspaces.value, made]
   return made
+}
+
+/** Its owner puts a workspace into a space, or into none (J132, with a server). */
+async function move(id: string, space: string | null): Promise<void> {
+  const moved = await api.put<WorkspaceInfo>(`/workspaces/${id}/space`, { space })
+  changeKnown(id, { space: moved.space ?? null })
 }
 
 async function rename(id: string, name: string): Promise<void> {
@@ -165,5 +172,5 @@ function first(): WorkspaceInfo | undefined {
 }
 
 export function useWorkspaces() {
-  return { workspaces, starring, load, create, rename, remove, opened, star, first, fileOf, fromFile }
+  return { workspaces, starring, load, create, move, rename, remove, opened, star, first, fileOf, fromFile }
 }

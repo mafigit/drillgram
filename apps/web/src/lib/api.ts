@@ -115,6 +115,21 @@ export interface WorkspaceInfo {
   starred: boolean
   /** Who owns it, by name: the server says so; without one there is nobody else (Home, J131). */
   owner?: string
+  /** The space it is in, null for none: the server's alone (J132); without one there are no spaces. */
+  space?: SpaceRef | null
+}
+
+/** A space as a workspace names it (J132). */
+export interface SpaceRef {
+  id: string
+  name: string
+}
+
+/** A space of the signed-in user's (J132): a team's workspaces under one name, with members of its own. */
+export interface SpaceInfo extends SpaceRef {
+  /** What the signed-in user may do in it. */
+  role: 'owner' | 'editor' | 'viewer'
+  createdAt: string
 }
 
 /** The ways to sign in that are on, on this server. */

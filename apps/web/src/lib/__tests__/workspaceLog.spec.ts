@@ -605,6 +605,18 @@ describe('WorkspaceLog with others in the room of the workspace (J133)', () => {
     expect(problems).toEqual([])
   })
 
+  it('reads the log when the server\'s word on a change it shows is late, and writes its own after it without a refusal', async () => {
+    const { log, server, names, problems } = await open()
+    log.tentative(0, [change('b1', 'Bank')])
+    // The other browser's change is in the log; what the server passes on is late.
+    server.write([change('b1', 'Bank')])
+    log.dispatch(add('Shop'), AT)
+    await log.settled()
+    expect(server.appends.map((append) => append.after)).toEqual([1])
+    expect(problems).toEqual([])
+    expect(names()).toEqual(['Bank', 'Shop'])
+  })
+
   it('takes what the server passes on, and asks for what it missed', async () => {
     const { log, server, names } = await open()
     server.write([change('b1', 'Bank'), change('b2', 'Bus')])

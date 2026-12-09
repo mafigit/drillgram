@@ -89,7 +89,7 @@ describe('folderServer', () => {
     const { ask, files } = setUp()
     expect(await workspaces(ask)).toEqual([])
     const made = await ask('POST', '/workspaces', { name: ' My workspace ' })
-    expect(made).toEqual({ status: 201, data: { id: 'my-workspace', name: 'My workspace', role: 'owner', head: 0 } })
+    expect(made).toEqual({ status: 201, data: { id: 'my-workspace', name: 'My workspace', role: 'owner', head: 0, createdAt: expect.any(String), openedAt: null, starred: false } })
     expect(readWorkspaceFile(files.get('my-workspace.drillgram.json')!)).toEqual({ name: 'My workspace', entries: [] })
 
     // A name taken: the next file.
@@ -113,7 +113,7 @@ describe('folderServer', () => {
     const { ask, files } = setUp()
     await ask('POST', '/workspaces', { name: 'Shop' })
     await ask('POST', '/workspaces/shop/log', { after: 0, entries: [change('Customer')] })
-    expect(await ask('PATCH', '/workspaces/shop', { name: 'Bookshop' })).toEqual({ status: 200, data: { id: 'shop', name: 'Bookshop', role: 'owner', head: 1 } })
+    expect(await ask('PATCH', '/workspaces/shop', { name: 'Bookshop' })).toEqual({ status: 200, data: { id: 'shop', name: 'Bookshop', role: 'owner', head: 1, createdAt: expect.any(String), openedAt: null, starred: false } })
     expect(readWorkspaceFile(files.get('shop.drillgram.json')!)).toEqual({ name: 'Bookshop', entries: [change('Customer')] })
   })
 

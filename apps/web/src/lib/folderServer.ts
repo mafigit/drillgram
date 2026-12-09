@@ -1,6 +1,6 @@
 import { readWorkspaceFile, WorkspaceFileError, workspaceFileName, writeWorkspaceFile } from '@drillgram/model'
 import type { LogEntry } from '@drillgram/model'
-import { heldAlready } from './browserServer'
+import { heldAlready, LONG_AGO, NO_STAR, openedNow, starOf } from './browserServer'
 import type { Answer } from './browserServer'
 
 // The server, in a folder of the device (J71): the app built without a server keeps its
@@ -13,6 +13,10 @@ import type { Answer } from './browserServer'
 // again, as after "Start over": a "cleared" entry, then the file's entries, numbered after
 // what was there. The browser remembers how far each file was counted (`logs`), so every tab
 // and every reload counts the same.
+//
+// What the user marks on a workspace for Home (J131), when it was made, opened last and whether
+// it is a favourite, is the browser's note too (`marks`), not the file's: another program that
+// keeps the folder in step keeps the diagrams, not who looked at them.
 
 /** The part of a file the server needs, as the browser's file system gives it. */
 export interface FileHandle {
@@ -31,6 +35,13 @@ export interface FolderHandle {
 /** Work that one tab does at a time, of all tabs: `navigator.locks`. */
 export type Locks = <T>(work: () => Promise<T>) => Promise<T>
 
+/** What the browser notes of a workspace for Home (J131), under its id. */
+interface Mark {
+  created?: string
+  opened?: string
+  starred?: boolean
+}
+
 /** How far a file was counted: the number of its "cleared" entry (0: none) and the ids after it. */
 interface Counted {
   id: string
@@ -39,8 +50,9 @@ interface Counted {
 }
 
 export const FOLDER_DATABASE = 'drillgram-folder'
-/** The chosen folder, under the key `folder`. */
+/** The chosen folder, under the key `folder`, and the marks of its workspaces, under `marks`. */
 export const PLACE = 'place'
+const MARKS = 'marks'
 const LOGS = 'logs'
 const SUFFIX = '.drillgram.json'
 const MAX_NAME_LENGTH = 200
@@ -151,6 +163,19 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
     else await got(store.delete(id))
   }
 
+  async function marks(): Promise<Record<string, Mark>> {
+    return ((await got((await database()).transaction(PLACE).objectStore(PLACE).get(MARKS))) as Record<string, Mark> | undefined) ?? {}
+  }
+  async function keepMarks(all: Record<string, Mark>): Promise<void> {
+    await got((await database()).transaction(PLACE, 'readwrite').objectStore(PLACE).put(all, MARKS))
+  }
+  async function mark(id: string, change: Mark | undefined): Promise<void> {
+    const all = await marks()
+    if (change) all[id] = { ...all[id], ...change }
+    else delete all[id]
+    await keepMarks(all)
+  }
+
   /** The file of a workspace: undefined when there is none. Throws `WorkspaceFileError`. */
   async function readFile(id: string): Promise<{ name: string; entries: LogEntry[] } | undefined> {
     const text = await textIn(folder, `${id}${SUFFIX}`)
@@ -182,7 +207,15 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
   }
 
   const head = (kept: Counted) => kept.start + kept.ids.length
-  const view = (id: string, name: string, kept: Counted) => ({ id, name, role: 'owner', head: head(kept) })
+  const view = (id: string, name: string, kept: Counted, marked: Mark = {}) => ({
+    id,
+    name,
+    role: 'owner',
+    head: head(kept),
+    createdAt: marked.created ?? LONG_AGO,
+    openedAt: marked.opened ?? null,
+    starred: marked.starred === true,
+  })
 
   /** Work on the file of one workspace. */
   const withFile = (id: string, work: (file: { name: string; entries: LogEntry[] }, kept: Counted) => Promise<Answer>) =>
@@ -199,18 +232,28 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
 
   const list = () =>
     locks(async () => {
-      const all: { id: string; name: string; role: string; head: number }[] = []
+      const all: ReturnType<typeof view>[] = []
+      const marked = await marks()
+      // A file put into the folder from outside was made, for all the browser knows, when it
+      // first saw it.
+      let seen = false
       for await (const key of folder.keys()) {
         if (!key.endsWith(SUFFIX)) continue
         const id = key.slice(0, -SUFFIX.length)
         try {
           const file = await readFile(id)
-          if (file) all.push(view(id, file.name, await countFile(id, file.entries)))
+          if (!file) continue
+          if (!marked[id]?.created) {
+            marked[id] = { ...marked[id], created: new Date().toISOString() }
+            seen = true
+          }
+          all.push(view(id, file.name, await countFile(id, file.entries), marked[id]))
         } catch (failure) {
           // Not a workspace: left out, as any other file of the folder.
           if (!(failure instanceof WorkspaceFileError)) throw failure
         }
       }
+      if (seen) await keepMarks(marked)
       return { status: 200, data: all.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)) }
     })
 
@@ -224,7 +267,11 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
       await writeFile(id, name, [], true)
       const kept = { id, start: 0, ids: [] }
       await count(kept, id)
-      return { status: 201, data: view(id, name, kept) }
+      // A file of that name gone from outside left its marks: the new one starts without them.
+      const made = { created: new Date().toISOString() }
+      await mark(id, undefined)
+      await mark(id, made)
+      return { status: 201, data: view(id, name, kept, made) }
     })
 
   const rename = (id: string, body: unknown) =>
@@ -232,14 +279,32 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
       const name = nameOf(body)
       if (name === undefined) return NO_NAME
       await writeFile(id, name, file.entries)
-      return { status: 200, data: view(id, name, kept) }
+      return { status: 200, data: view(id, name, kept, (await marks())[id]) }
     })
 
   const remove = (id: string) =>
     withFile(id, async () => {
       await folder.removeEntry(`${id}${SUFFIX}`)
       await count(undefined, id)
+      await mark(id, undefined)
       return { status: 204, data: undefined }
+    })
+
+  /** The user opened it now (Home, J131). */
+  const markOpened = (id: string) =>
+    withFile(id, async () => {
+      const opened = openedNow(Object.values(await marks()).map((marked) => marked.opened))
+      await mark(id, { opened })
+      return { status: 200, data: { openedAt: opened } }
+    })
+
+  /** A favourite, or no longer one (Home, J131). */
+  const star = (id: string, body: unknown) =>
+    withFile(id, async () => {
+      const starred = starOf(body)
+      if (starred === undefined) return NO_STAR
+      await mark(id, { starred })
+      return { status: 200, data: { starred } }
     })
 
   const read = (id: string, after: number) =>
@@ -293,6 +358,8 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
       if (asked === 'POST workspaces') return create(body)
       if (asked === 'PATCH workspaces/:id') return rename(id!, body)
       if (asked === 'DELETE workspaces/:id') return remove(id!)
+      if (asked === 'POST workspaces/:id/opened') return markOpened(id!)
+      if (asked === 'PUT workspaces/:id/starred') return star(id!, body)
       if (asked === 'GET workspaces/:id/log') return read(id!, Number(new URLSearchParams(query).get('after') ?? 0))
       if (asked === 'POST workspaces/:id/log') return append(id!, body)
       if (asked === 'DELETE workspaces/:id/log') return clear(id!)

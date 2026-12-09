@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, it, expect } from 'vitest'
-import { browserServer } from '../browserServer'
+import { browserServer, openedNow } from '../browserServer'
 
 // What the server's own tests say of workspaces and their logs
 // (apps/server/internal/api/workspaces_test.go), said of the browser that stands in for it.
@@ -47,7 +47,7 @@ describe('browserServer', () => {
   it('starts a new browser with one workspace, which a reload finds again', async () => {
     const { ask, tab } = browser()
     const all = await workspaces(ask)
-    expect(all).toEqual([{ id: expect.any(String), name: 'My workspace', role: 'owner', head: 0 }])
+    expect(all).toEqual([{ id: expect.any(String), name: 'My workspace', role: 'owner', head: 0, createdAt: expect.any(String), openedAt: null, starred: false }])
     expect(await workspaces(tab())).toEqual(all)
   })
 
@@ -56,7 +56,7 @@ describe('browserServer', () => {
     const [first] = await workspaces(ask)
     const made = await ask('POST', '/workspaces', { name: '  Bookshop ' })
     expect(made.status).toBe(201)
-    expect(made.data).toEqual({ id: expect.any(String), name: 'Bookshop', role: 'owner', head: 0 })
+    expect(made.data).toEqual({ id: expect.any(String), name: 'Bookshop', role: 'owner', head: 0, createdAt: expect.any(String), openedAt: null, starred: false })
     await ask('POST', '/workspaces', { name: 'Archive' })
     expect((await workspaces(tab())).map((kept) => kept.name)).toEqual(['My workspace', 'Bookshop', 'Archive'])
 
@@ -204,5 +204,15 @@ describe('browserServer', () => {
     await ask('POST', path, { after: 0, entries: [change('Shop')] })
     await ask('POST', path, { after: 1, entries: [change('Bank')] })
     expect(asked).toBe(1)
+  })
+})
+
+describe('openedNow', () => {
+  it('is now, and after every other opening when the clock stood still or went back', () => {
+    const now = Date.parse('2026-01-01T09:00:00.000Z')
+    expect(openedNow([], now)).toBe('2026-01-01T09:00:00.000Z')
+    expect(openedNow([undefined, '2025-12-31T09:00:00.000Z'], now)).toBe('2026-01-01T09:00:00.000Z')
+    expect(openedNow(['2026-01-01T09:00:00.000Z'], now)).toBe('2026-01-01T09:00:00.001Z')
+    expect(openedNow(['2026-01-02T09:00:00.000Z', '2026-01-01T09:00:00.000Z'], now)).toBe('2026-01-02T09:00:00.001Z')
   })
 })

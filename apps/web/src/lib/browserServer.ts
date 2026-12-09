@@ -18,6 +18,12 @@ interface Kept {
   head: number
   /** Workspaces are listed in the order they were made. */
   made: number
+  /** When it was made; none for a workspace made before Home (J131). */
+  created?: string
+  /** When it was opened last; none while it never was (Home, J131). */
+  opened?: string
+  /** A favourite (Home, J131). */
+  starred?: boolean
 }
 
 const DATABASE = 'drillgram'
@@ -34,8 +40,35 @@ const USER = { id: 'browser', email: '', name: 'This browser', role: 'user', dis
 
 const NOT_THERE: Answer = { status: 404, data: { error: 'There is no such workspace.' } }
 const NO_NAME: Answer = { status: 400, data: { error: 'A workspace has a name of 1 to 200 characters.' } }
+export const NO_STAR: Answer = { status: 400, data: { error: 'starred is true or false.' } }
+/** When a workspace made before Home (J131) was made, for all the browser knows: before any other. */
+export const LONG_AGO = new Date(0).toISOString()
 
-const view = (kept: Kept) => ({ id: kept.id, name: kept.name, role: 'owner', head: kept.head })
+/** A workspace as the server lists it: there is no owner to name, the browser is the user. */
+const view = (kept: Kept) => ({
+  id: kept.id,
+  name: kept.name,
+  role: 'owner',
+  head: kept.head,
+  createdAt: kept.created ?? LONG_AGO,
+  openedAt: kept.opened ?? null,
+  starred: kept.starred === true,
+})
+
+/**
+ * The time a workspace is opened at: now, and after every other opening. The clock can stand
+ * still between two of them (in the same millisecond); the later is still the later one.
+ */
+export function openedNow(others: readonly (string | undefined)[], now = Date.now()): string {
+  const last = Math.max(-Infinity, ...others.map((at) => (at === undefined ? -Infinity : Date.parse(at))))
+  return new Date(Math.max(now, last + 1)).toISOString()
+}
+
+/** What a star is set to: true or false, else nothing. */
+export function starOf(body: unknown): boolean | undefined {
+  const starred = (body as { starred?: unknown } | undefined)?.starred
+  return typeof starred === 'boolean' ? starred : undefined
+}
 
 const idOf = (entry: unknown) => {
   const id = typeof entry === 'object' && entry !== null ? (entry as { id?: unknown }).id : undefined
@@ -68,7 +101,7 @@ function open(storage: IDBFactory): Promise<IDBDatabase> {
     const request = storage.open(DATABASE, 1)
     request.onupgradeneeded = () => {
       const database = request.result
-      const first: Kept = { id: crypto.randomUUID(), name: FIRST_WORKSPACE, head: 0, made: 1 }
+      const first: Kept = { id: crypto.randomUUID(), name: FIRST_WORKSPACE, head: 0, made: 1, created: new Date().toISOString() }
       database.createObjectStore(WORKSPACES, { keyPath: 'id' }).add(first)
       database.createObjectStore(LOG, { keyPath: ['workspace', 'seq'] })
     }
@@ -149,7 +182,7 @@ export function browserServer(
       const name = nameOf(body)
       if (name === undefined) return NO_NAME
       const all = (await got(workspaces.getAll())) as Kept[]
-      const made: Kept = { id: crypto.randomUUID(), name, head: 0, made: Math.max(0, ...all.map((known) => known.made)) + 1 }
+      const made: Kept = { id: crypto.randomUUID(), name, head: 0, made: Math.max(0, ...all.map((known) => known.made)) + 1, created: new Date().toISOString() }
       workspaces.add(made)
       return { status: 201, data: view(made) }
     })
@@ -167,6 +200,24 @@ export function browserServer(
       workspaces.delete(id)
       log.delete(entriesAfter(id, 0))
       return { status: 204, data: undefined }
+    })
+
+  /** The user opened it now (Home, J131). */
+  const markOpened = (id: string) =>
+    withWorkspace('readwrite', id, async (workspace, workspaces) => {
+      const all = (await got(workspaces.getAll())) as Kept[]
+      const opened = openedNow(all.map((known) => known.opened))
+      workspaces.put({ ...workspace, opened })
+      return { status: 200, data: { openedAt: opened } }
+    })
+
+  /** A favourite, or no longer one (Home, J131). */
+  const star = (id: string, body: unknown) =>
+    withWorkspace('readwrite', id, (workspace, workspaces) => {
+      const starred = starOf(body)
+      if (starred === undefined) return NO_STAR
+      workspaces.put({ ...workspace, starred })
+      return { status: 200, data: { starred } }
     })
 
   const read = (id: string, after: number) =>
@@ -221,6 +272,8 @@ export function browserServer(
       if (asked === 'POST workspaces') return create(body)
       if (asked === 'PATCH workspaces/:id') return rename(id!, body)
       if (asked === 'DELETE workspaces/:id') return remove(id!)
+      if (asked === 'POST workspaces/:id/opened') return markOpened(id!)
+      if (asked === 'PUT workspaces/:id/starred') return star(id!, body)
       if (asked === 'GET workspaces/:id/log') return read(id!, Number(new URLSearchParams(query).get('after') ?? 0))
       if (asked === 'POST workspaces/:id/log') return append(id!, body)
       if (asked === 'DELETE workspaces/:id/log') return clear(id!)

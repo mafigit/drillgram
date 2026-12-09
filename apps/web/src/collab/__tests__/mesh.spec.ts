@@ -5,7 +5,7 @@ import { frames } from '../frames'
 import { MAX_DIRECT, Mesh } from '../mesh'
 import type { FromLive, LiveSeat, MemberRole, ToLive } from '../mesh'
 import type { Peer } from '../peer'
-import type { Link, Person, Pointer } from '../session'
+import type { Link, Person, Pointer, Selection } from '../session'
 
 // Working together by account (J133, #86), as the browsers of a room talk to each other: the
 // server's room says who is there, and passes on what one browser says to another, saying from
@@ -69,7 +69,7 @@ function wires() {
   }
 }
 
-type Seen = { people: Person[]; pointers: [string, Pointer | undefined][]; entries: { after: number; entries: LogEntry[] }[] }
+type Seen = { people: Person[]; pointers: [string, Pointer | undefined][]; entries: { after: number; entries: LogEntry[] }[]; selections: [string, Selection | undefined][] }
 
 /** The server's room of one workspace, in memory: it seats, announces and stamps. */
 function room() {
@@ -95,7 +95,7 @@ function room() {
     let colour = 0
     while (taken.has(colour)) colour++
     const seat: LiveSeat = { id, user: `user-${name}`, name, role, colour }
-    const seen: Seen = { people: [], pointers: [], entries: [] }
+    const seen: Seen = { people: [], pointers: [], entries: [], selections: [] }
     const mesh = new Mesh({
       send: (message) => said(id, message),
       connect: (deps) => direct(deps),
@@ -103,6 +103,7 @@ function room() {
       onPointer: (from, at) => seen.pointers.push([from, at]),
       onEntries: (after, entries) => seen.entries.push({ after, entries }),
       onKept: () => {},
+      onSelection: (from, selection) => seen.selections.push([from, selection]),
     })
     seats.push({ seat, hear: hear ?? ((message) => mesh.heard(message)) })
     for (const other of seats) if (other.seat.id !== id) deliver(other.seat.id, { type: 'joined', seat })
@@ -114,7 +115,13 @@ function room() {
     one.seat = { ...one.seat, role }
     for (const other of seats) deliver(other.seat.id, { type: 'role', seat: id, role })
   }
-  return { enter, role }
+  /** Somebody's socket is gone: the others are told. */
+  function leave(id: string) {
+    const at = seats.findIndex((one) => one.seat.id === id)
+    seats.splice(at, 1)
+    for (const other of seats) deliver(other.seat.id, { type: 'left', seat: id })
+  }
+  return { enter, role, leave }
 }
 
 describe('a room of browsers that work together by account', () => {
@@ -210,5 +217,76 @@ describe('a room of browsers that work together by account', () => {
     ada.mesh.point({ view: ROOT_VIEW_ID, x: 3, y: 4 })
     await settled()
     expect(ben.seen.pointers).toEqual([[ada.id, { view: ROOT_VIEW_ID, x: 3, y: 4 }]])
+  })
+})
+
+describe('the selection of the others (J133)', () => {
+  const unable = (deps: { signal: (data: unknown) => void }): Peer => {
+    deps.signal({ unable: true })
+    const link = Promise.reject<Link>(new Error('unable'))
+    link.catch(() => {})
+    return { link, signalled: () => {}, close: () => {} }
+  }
+
+  it('is said to everybody, directly and through the server alike, from the seat it came from', async () => {
+    const workspace = room()
+    const ada = workspace.enter('Ada', 'owner')
+    await settled()
+    const ben = workspace.enter('Ben', 'editor')
+    await settled()
+    // Cleo is a viewer, without a direct way: what she says goes through the server.
+    const cleo = workspace.enter('Cleo', 'viewer', { direct: unable })
+    await settled()
+    expect(ada.mesh.direct()).toEqual([ben.id])
+    expect(ada.mesh.relayed()).toEqual([cleo.id])
+
+    ben.mesh.select({ view: ROOT_VIEW_ID, cards: ['shop'] })
+    // Selecting is not changing: a viewer's selection is shown too.
+    cleo.mesh.select({ view: ROOT_VIEW_ID, cards: ['bank', 'shop'] })
+    await settled()
+    expect(ada.seen.selections).toEqual([
+      [ben.id, { view: ROOT_VIEW_ID, cards: ['shop'] }],
+      [cleo.id, { view: ROOT_VIEW_ID, cards: ['bank', 'shop'] }],
+    ])
+    expect(cleo.seen.selections).toEqual([[ben.id, { view: ROOT_VIEW_ID, cards: ['shop'] }]])
+
+    // Nothing selected any more, and gone: nothing to show.
+    ben.mesh.select(undefined)
+    await settled()
+    expect(ada.seen.selections.at(-1)).toEqual([ben.id, undefined])
+    ada.seen.selections = []
+    cleo.mesh.close()
+    workspace.leave(cleo.id)
+    await settled()
+    expect(ada.seen.selections).toEqual([[cleo.id, undefined]])
+  })
+
+  it('is told to who comes in once the way to them is open', async () => {
+    const workspace = room()
+    const ada = workspace.enter('Ada', 'owner')
+    await settled()
+    ada.mesh.select({ view: ROOT_VIEW_ID, cards: ['shop'] })
+    const ben = workspace.enter('Ben', 'editor')
+    const dana = workspace.enter('Dana', 'editor', { direct: unable })
+    await settled()
+    expect(ben.seen.selections).toEqual([[ada.id, { view: ROOT_VIEW_ID, cards: ['shop'] }]])
+    expect(dana.seen.selections).toContainEqual([ada.id, { view: ROOT_VIEW_ID, cards: ['shop'] }])
+  })
+
+  it('is of the seat it came from, and what is no selection is not taken', async () => {
+    const workspace = room()
+    const ada = workspace.enter('Ada', 'owner')
+    await settled()
+    const mallory = workspace.enter('Mallory', 'viewer', { hear: () => {} })
+    await settled()
+    const lie = (message: unknown) => {
+      for (const frame of frames(JSON.stringify(message))) mallory.say({ type: 'relay', to: ada.id, data: frame })
+    }
+    lie({ t: 'selection', from: ada.id, at: { view: ROOT_VIEW_ID, cards: ['shop'] } })
+    lie({ t: 'selection', at: { view: ROOT_VIEW_ID, cards: 'shop' } })
+    lie({ t: 'selection', at: { view: 7, cards: ['shop'] } })
+    lie({ t: 'selection', at: { view: ROOT_VIEW_ID, cards: Array.from({ length: 1001 }, (_, n) => `card-${n}`) } })
+    await settled()
+    expect(ada.seen.selections).toEqual([[mallory.id, { view: ROOT_VIEW_ID, cards: ['shop'] }]])
   })
 })

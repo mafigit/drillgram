@@ -2225,6 +2225,11 @@ export class DiagramEditor {
     return this.page.getByRole('list', { name: 'People here' }).getByRole('listitem')
   }
 
+  /** The mark of what somebody else in the session has selected, on the canvas (J133). */
+  selectionOf(name: string): Locator {
+    return this.canvas.getByRole('img', { name: new RegExp(`^Selected by ${name}:`) })
+  }
+
   /** The pointer of somebody else in the session, on the canvas. */
   pointerOf(name: string): Locator {
     return this.canvas.getByRole('img', { name: `${name}'s pointer` })

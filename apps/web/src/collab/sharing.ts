@@ -8,7 +8,7 @@ import type { Relay } from './relay'
 import { newSecret, roomOf } from './rooms'
 import type { FromRoom, IceServer } from './rooms'
 import { GuestSession, HOST, HostSession } from './session'
-import type { Link, Person, Pointer } from './session'
+import type { Link, Person, Pointer, Selection } from './session'
 import { openSignal } from './signal'
 import type { Signal } from './signal'
 
@@ -38,6 +38,13 @@ export interface Sharing {
   stop(): void
   /** Says where this browser's own pointer is; nowhere when it left the canvas. */
   point(at: Pointer | undefined): void
+  /**
+   * What the others have selected, by their ids (J133). Empty in a session by a link (J19),
+   * which does not share selections.
+   */
+  selections: ShallowRef<Record<string, Selection>>
+  /** Says what this browser has selected; nothing when it selects nothing. */
+  select(selection: Selection | undefined): void
 }
 
 /**
@@ -46,9 +53,18 @@ export interface Sharing {
  */
 export const sessionLink = (room: string, key: string) => `${location.origin}/s/${room}#${key}`
 
-export function seen(): Pick<Sharing, 'state' | 'link' | 'people' | 'you' | 'pointers'> & { pointed(from: string, at: Pointer | undefined): void } {
+export function seen(): Pick<Sharing, 'state' | 'link' | 'people' | 'you' | 'pointers' | 'selections'> & {
+  pointed(from: string, at: Pointer | undefined): void
+  selected(from: string, selection: Selection | undefined): void
+} {
   const pointers = shallowRef<Record<string, Pointer>>({})
+  const selections = shallowRef<Record<string, Selection>>({})
   return {
+    selections,
+    selected(from, selection) {
+      const { [from]: _, ...others } = selections.value
+      selections.value = selection ? { ...others, [from]: selection } : others
+    },
     state: ref<'off' | 'starting' | 'on'>('off'),
     link: ref<string>(),
     people: shallowRef<Person[]>([]),
@@ -212,6 +228,7 @@ export function hostSharing(deps: { server: LogServer; workspace: () => string; 
       state.pointers.value = {}
     },
     point: (at) => session?.pointer(at),
+    select: () => {},
     moved: (head) => session?.moved(head),
   }
 }
@@ -318,6 +335,7 @@ export async function joinSharing(room: string, linkKey: string, name: string, e
         state.pointers.value = {}
       },
       point: (at) => session.pointer(at),
+      select: () => {},
     }
   } catch {
     peer.close()

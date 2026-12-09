@@ -81,3 +81,73 @@ test('J133 Members who open a workspace are in it together, as their accounts', 
   expect(forged.status()).toBe(403)
   await expect(ben.editor.errors).toHaveCount(0)
 })
+
+test('J133 Who selects a card shows the others whose selection it is, in their colour', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
+  test.skip(!server, 'Without a server there are no accounts: the app shares by a link (J19).')
+  await page.request.patch('/api/me', { data: { name: 'Ada' } })
+  const benAccount = await newAccount('Ben')
+  const cleoAccount = await newAccount('Cleo')
+  await editor.open()
+  await expect(editor.canvas).toBeVisible()
+  const workspace = new URL(page.url()).pathname.split('/')[2]!
+  await editor.addMember(benAccount.email, 'Editor')
+  await editor.addMember(cleoAccount.email, 'Viewer')
+  await page.keyboard.press('Escape')
+  await editor.addElement('Software System', 'Web Shop')
+  await editor.addElement('Software System', 'Billing')
+  await page.keyboard.press('Escape')
+
+  const ben = await browserOf(benAccount)
+  const cleo = await browserOf(cleoAccount)
+  await editor.waitUntilSaved()
+  const head = async () => ((await (await page.request.get(`/api/workspaces/${workspace}/log`)).json()) as { head: number }).head
+  const before = await head()
+  await ben.page.goto(`/w/${workspace}`)
+  await cleo.page.goto(`/w/${workspace}`)
+  await expect(editor.people).toHaveCount(3)
+  await expect(ben.editor.element('Billing')).toBeVisible()
+  await expect(cleo.editor.element('Billing')).toBeVisible()
+
+  /** Whether a mark lies over a card: its middle inside the mark. */
+  const over = async (mark: ReturnType<typeof editor.selectionOf>, card: string, on = editor) => {
+    const [box, at] = [await mark.boundingBox(), await on.element(card).boundingBox()]
+    if (!box || !at) return false
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2]
+    return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height
+  }
+
+  // Ben selects "Web Shop": Ada and Cleo see it marked as his, with his name, in his colour.
+  await ben.editor.element('Web Shop').click()
+  const bens = editor.selectionOf('Ben')
+  await expect(bens).toHaveAccessibleName('Selected by Ben: Web Shop', { timeout: 15_000 })
+  await expect(bens).toContainText('Ben')
+  await expect.poll(() => over(bens, 'Web Shop')).toBe(true)
+  await expect(cleo.editor.selectionOf('Ben')).toHaveAccessibleName('Selected by Ben: Web Shop', { timeout: 15_000 })
+  const colour = (locator: ReturnType<typeof editor.selectionOf>) => locator.evaluate((element) => getComputedStyle(element).getPropertyValue('--colour').trim())
+  const benDot = page.getByRole('list', { name: 'People here' }).getByRole('listitem', { name: 'Ben', exact: true })
+  expect(await colour(bens)).toBe(await colour(benDot))
+  // Nobody sees their own selection twice.
+  await expect(ben.editor.selectionOf('Ben')).toHaveCount(0)
+
+  // It moves with his selection, and goes when he selects nothing.
+  await ben.editor.element('Billing').click()
+  await expect(bens).toHaveAccessibleName('Selected by Ben: Billing')
+  await expect.poll(() => over(bens, 'Billing')).toBe(true)
+  await ben.page.keyboard.press('Escape')
+  await expect(bens).toHaveCount(0)
+
+  // Selecting is not changing: a viewer's selection is shown too.
+  await cleo.editor.element('Web Shop').click()
+  await expect(editor.selectionOf('Cleo')).toHaveAccessibleName('Selected by Cleo: Web Shop', { timeout: 15_000 })
+  await expect(ben.editor.selectionOf('Cleo')).toHaveAccessibleName('Selected by Cleo: Web Shop', { timeout: 15_000 })
+
+  // Ben selects again and leaves: his mark goes with him.
+  await ben.editor.element('Billing').click()
+  await expect(bens).toHaveAccessibleName('Selected by Ben: Billing')
+  await ben.page.close()
+  await expect(bens).toHaveCount(0)
+  await expect(editor.selectionOf('Cleo')).toHaveCount(1)
+  // A selection is nobody's change: the log has nothing new.
+  expect(await head()).toBe(before)
+  expect(consoleErrors).toEqual([])
+})

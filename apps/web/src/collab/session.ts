@@ -23,6 +23,10 @@ export interface Link {
 export type Person = { id: string; name: string; colour: string; role?: 'owner' | 'editor' | 'viewer' }
 /** Where a pointer is: on which diagram, in the diagram's own measures. */
 export type Pointer = { view: string; x: number; y: number }
+/** What somebody has selected: cards of one diagram, by their ids (J133). Their own state, no change. */
+export type Selection = { view: string; cards: string[] }
+/** A selection names this many cards at most: more is nobody's selection. */
+export const MAX_SELECTED = 1000
 
 /** The colours people get, in the order they come: the line colours, red last (it also says "wrong"). */
 export const PEOPLE_COLOURS: readonly LineColour[] = ['blue', 'pink', 'green', 'orange', 'purple', 'teal', 'yellow', 'red']
@@ -56,6 +60,19 @@ type ToGuest =
   | { t: 'bye' }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+export function selectionOf(said: unknown): Selection | undefined {
+  if (!isObject(said)) return undefined
+  const { view, cards } = said
+  const fine =
+    typeof view === 'string' &&
+    view.length <= 200 &&
+    Array.isArray(cards) &&
+    cards.length > 0 &&
+    cards.length <= MAX_SELECTED &&
+    cards.every((card) => typeof card === 'string' && card.length <= 200)
+  return fine ? { view, cards: [...(cards as string[])] } : undefined
+}
 
 export function pointerOf(said: unknown): Pointer | undefined {
   if (!isObject(said)) return undefined

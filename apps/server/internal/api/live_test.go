@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/fasthttp/websocket"
@@ -190,4 +191,42 @@ func TestARoleChangedIsSaidInTheRoomAndAMemberRemovedLeavesIt(t *testing.T) {
 	ada.delete("/api/workspaces/" + shared + "/members/" + cleoID).is(http.StatusNoContent)
 	closedWith(t, cleoSocket, 4404, "You are no member of this workspace any more.")
 	hears(t, adaSocket, `{"type":"left","seat":"`+cleoSeat+`"}`)
+}
+
+// "Share" with a server is the members of a workspace (J133): its owner finds a user by a part
+// of their name or address. Somebody signed in learns no more of a user than an e-mail would
+// tell, and nothing of a disabled one.
+func TestASignedInUserFindsPeopleByNameOrAddress(t *testing.T) {
+	s := start(t)
+	ada := s.user("ada@example.org")
+	s.user("benjamin@example.org")
+	s.user("ben.lee@example.org")
+	var gone userView
+	s.user("bengt@example.org").get("/api/me").into(&gone)
+	s.admin().patch("/api/users/"+gone.ID, obj{"disabled": true}).is(http.StatusOK)
+
+	var found []map[string]any
+	ada.get("/api/people?q=BEN").is(http.StatusOK).into(&found)
+	emails := []any{}
+	for _, one := range found {
+		emails = append(emails, one["email"])
+	}
+	if len(found) != 2 || !slices.Contains(emails, "ben.lee@example.org") || !slices.Contains(emails, "benjamin@example.org") {
+		t.Fatalf("found %+v", found)
+	}
+	for _, one := range found {
+		if len(one) != 3 || one["id"] == nil || one["name"] == nil {
+			t.Fatalf("a user found says %+v", one)
+		}
+	}
+	// A wildcard is a letter like any other; one letter finds nobody yet.
+	ada.get("/api/people?q=%25").is(http.StatusOK).into(&found)
+	if len(found) != 0 {
+		t.Fatalf("found %+v", found)
+	}
+	ada.get("/api/people?q=b").is(http.StatusOK).into(&found)
+	if len(found) != 0 {
+		t.Fatalf("found %+v", found)
+	}
+	s.client().get("/api/people?q=ben").is(http.StatusUnauthorized)
 }

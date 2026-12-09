@@ -226,3 +226,50 @@ describe('placeFit never shows names too small to read (#78)', () => {
     )
   })
 })
+
+// The example's overview on a phone (393×578 of canvas), each card as the phone showed it at
+// 0.4589 before #82: name, top, bottom, left, right in px of the screen. The part that reads
+// starts under the title where cards lie below it, not low with an empty band above the people;
+// a card wholly in the room of the toolbar and the row over it (the bottom 130 px) is covered
+// there, not cut by the canvas's edge (#82).
+describe('placeFit on a phone uses the free height (#82)', () => {
+  const PHONE = { width: 393, height: 578 }
+  const AT = 0.4589
+  const example = [
+    ['Customer', 214, 269, 29, 130], ['Support Agent', 214, 269, 263, 364], ['Finance Analyst', 214, 269, 419, 520], ['Marketing Manager', 214, 269, 653, 754],
+    ['Warehouse Worker', 214, 269, 887, 988], ['Recommendations', 347, 402, -205, -104], ['Web Shop', 347, 402, 29, 130], ['Support Desk', 347, 402, 263, 364],
+    ['Analytics', 347, 402, 575, 676], ['Warehouse', 347, 402, 887, 988], ['Customer Accounts', 480, 535, -127, -26], ['Order Management', 480, 535, 185, 286],
+    ['Payments', 498, 554, 497, 598], ['Inventory', 613, 668, 29, 130], ['Notifications', 613, 668, 185, 286], ['Ad Network', 480, 535, 653, 754],
+    ['Sign-in Provider', 613, 668, -205, -104], ['Tax Service', 613, 668, 341, 442], ['Card Processor', 632, 687, 497, 598], ['Shipping Carrier', 613, 668, 731, 832],
+    ['E-mail Provider', 746, 801, 107, 208], ['SMS Gateway', 746, 801, 263, 364],
+  ] as const
+  const cards = example.map(([, top, bottom, left, right]) => ({ x: left / AT, y: top / AT, width: (right - left) / AT, height: (bottom - top) / AT }))
+  const named = (name: string) => cards[example.findIndex(([n]) => n === name)]!
+  const focus = ['Customer', 'Support Agent', 'Finance Analyst', 'Marketing Manager', 'Warehouse Worker', 'Web Shop', 'Order Management'].map(named)
+  // The controls on a phone, above the toolbar ("Model views" over the zoom), and the status that says the rest is a drag away.
+  const room: FitRoom = { above: { width: 125, height: 169 }, said: 48, focus }
+  const STRIP = 130
+
+  it('shows the people and the box with parts they use, the first of them right under the title', () => {
+    const view = placeFit(cards, PHONE, room)
+    expect(view.whole).toBe(false)
+    expect(view.zoom).toBeCloseTo(READABLE_ZOOM * 1.3, 3)
+    const after = shown(cards, view)
+    const inView = example.filter((_, at) => inRoom(after[at]!, PHONE, STRIP)).map(([name]) => name)
+    expect(inView).toEqual(expect.arrayContaining(['Customer', 'Support Agent', 'Web Shop']))
+    const onCanvas = after.filter((box) => rightOf(box) > 0 && box.x < PHONE.width && bottomOf(box) > 0 && box.y < PHONE.height)
+    // Cards lie below the room, and the first card stands within 40 px under the title.
+    expect(onCanvas.some((box) => bottomOf(box) > PHONE.height - STRIP)).toBe(true)
+    expect(Math.min(...onCanvas.map((box) => box.y)) - 56).toBeLessThanOrEqual(40)
+  })
+
+  it('cuts no card at the canvas\'s edge but in the room of the toolbar, where it is covered', () => {
+    const after = shown(cards, placeFit(cards, PHONE, room))
+    for (const box of after) if (box.y < PHONE.height - STRIP) expect(cut(box, PHONE)).toBe(false)
+  })
+
+  it('on a wider canvas, cuts no card in that room either', () => {
+    const wide = { width: 700, height: 578 }
+    for (const box of shown(cards, placeFit(cards, wide, room))) expect(cut(box, wide)).toBe(false)
+  })
+})

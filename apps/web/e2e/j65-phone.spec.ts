@@ -126,7 +126,9 @@ test('J65 The diagram is in sight when the app opens, and a card that is added c
   // As a fit shows it: not all of the example, whose names would be a few pixels high, but the part
   // that reads, the people and the boxes with parts they use first, no card cut by the edge, and
   // the status says the rest is a drag away (#78).
-  await expect.poll(() => editor.fitFaults({})).toEqual([])
+  // A card wholly in the room of the toolbar and the row over it, the bottom 130 px, is covered
+  // there, not cut (#82).
+  await expect.poll(() => editor.fitFaults({}, [], 130)).toEqual([])
   expect((await editor.cardsShown()).inView).toEqual(expect.arrayContaining(['Customer', 'Web Shop']))
   // The title of the view and its tabs take one row over the canvas: the breadcrumb names the box.
   const [views, notation, canvas] = await Promise.all([

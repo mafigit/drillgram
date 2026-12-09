@@ -197,9 +197,12 @@ test.describe('J123 badges', () => {
 // starts with the card's name (#73), on a phone too, where the whole Web Shop leaves it little
 // room. With a pointer it keeps its words however low the screen (#75).
 async function barBeside(editor: Editor, card: string) {
+  // On a phone a card wholly in the room of the toolbar and the row over it is covered there: the
+  // bar may lie on its name where the part a fit shows leaves it no other place (#82).
+  const strip = test.info().project.name === 'phone' ? 130 : 0
   await expect
     .poll(async () => {
-      const bar = await editor.selectedCardBar(card)
+      const bar = await editor.selectedCardBar(card, strip)
       if (!bar) return ['not placed']
       return [...(bar.gap > 24 && !bar.first.startsWith(card) ? [`${bar.gap} px off, its first line "${bar.first}"`] : []), ...bar.onNames.map((name) => `on the name "${name}"`)]
     })
@@ -300,16 +303,21 @@ test.describe('J123 a fit that reads', () => {
       await expect(editor.canvas.locator('.vue-flow__edge:hover .edge-label:not(.is-legible) .vue-flow__edge-text')).toBeHidden()
 
       const notAll = page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen: drag to see the rest.' })
+      // On a phone a card wholly in the room of the toolbar and the row over it (the bottom 130 px)
+      // is covered there, not cut; the part that reads uses the free height: where cards lie below,
+      // the first stands within 40 px under the title, not low with an empty band above (#82).
+      const phone = test.info().project.name === 'phone'
+      const strip = phone ? 130 : 0
       const reads = async (shown: string[]) => {
         // 12 px of the screen, as 12 px / zoom * zoom comes out of the browser (11.9999997).
-        await expect.poll(async () => (await editor.cardsShown()).smallestName).toBeGreaterThanOrEqual(11.99)
-        await expect.poll(async () => (await editor.cardsShown()).cut).toEqual([])
-        const { inView } = await editor.cardsShown()
+        await expect.poll(async () => (await editor.cardsShown(strip)).smallestName).toBeGreaterThanOrEqual(11.99)
+        await expect.poll(async () => (await editor.cardsShown(strip)).cut).toEqual([])
+        const { inView, band, below } = await editor.cardsShown(strip)
         for (const name of shown) expect(inView, name).toContain(name)
         if (inView.length < (await editor.cards.count())) await expect(notAll).toBeVisible()
+        if (phone && below.length > 0) expect(band, `the band over the first card, with ${below.join(', ')} below`).toBeLessThanOrEqual(40)
       }
       // As it comes in, and fitted: on a phone the people and the box with parts they use first.
-      const phone = test.info().project.name === 'phone'
       await reads(phone ? ['Customer', 'Web Shop'] : [])
       const fit = page.getByRole('button', { name: 'Fit to screen' })
       await (hasTouch ? fit.tap() : fit.click())

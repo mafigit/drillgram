@@ -1,12 +1,17 @@
 import { test, expect } from './fixtures.ts'
 import type { Account } from './fixtures.ts'
+import type { DiagramEditor } from './pages/editor.ts'
 
 // J19 Work together on one diagram: docs/journeys.md#j19-work-together-on-one-diagram
-// Two browsers that find each other through the site and then talk directly. With a server
-// the others are people of their own, signed in; without one there is nobody to sign in.
+// Two browsers that find each other through the site and then talk directly. Without a server
+// the one who shares gives a link, and whoever opens it says a name. With a server it is by
+// account (J133, #86): the members who have a workspace open are in it together, and an old
+// link leads to the start.
 const somebodyElse = (server: boolean, account: Account, newAccount: () => Promise<Account>) => (server ? newAccount() : Promise.resolve(account))
+const BY_ACCOUNT = 'With a server, working together is by account: the tests "With a server" below, and J133.'
 
 test('J19 Two people change one diagram together and see each other', async ({ page, editor, browserOf, account, newAccount, server, consoleErrors }) => {
+  test.skip(server, BY_ACCOUNT)
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   // Nobody is here but Ada: no list of people before she shares.
@@ -97,6 +102,7 @@ test('J19 Two people change one diagram together and see each other', async ({ p
 })
 
 test('J19 A guest who leaves is gone for the others, and the name is asked only once', async ({ page, editor, browserOf, account, newAccount, server }) => {
+  test.skip(server, BY_ACCOUNT)
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   const link = await editor.share('Ada')
@@ -142,6 +148,7 @@ test('J19 A guest who leaves is gone for the others, and the name is asked only 
 })
 
 test('J19 Two browsers that find no direct way work together through the site, which reads nothing of it', async ({ page, editor, browserOf, account, newAccount, server, consoleErrors }) => {
+  test.skip(server, BY_ACCOUNT)
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   const link = await editor.share('Ada')
@@ -208,13 +215,131 @@ test('J19 Two browsers that find no direct way work together through the site, w
   expect(consoleErrors).toEqual([])
 })
 
-test('J19 A link that nobody shares says so', async ({ page, editor, consoleErrors }) => {
+test('J19 A link that nobody shares says so', async ({ page, editor, server, consoleErrors }) => {
+  test.skip(server, BY_ACCOUNT)
   await page.goto(`/s/${'a'.repeat(22)}`)
   await editor.join('Ben')
   await expect(page.getByRole('heading', { name: 'Nobody is sharing here right now' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Try again' })).toBeEnabled()
   // The way back to what is his.
   await page.getByRole('link', { name: 'To my own diagrams' }).click()
+  await expect(editor.workspace).toContainText('My workspace')
+  expect(consoleErrors).toEqual([])
+})
+
+/** With a server: Ada's workspace, shared with a user of its own as an editor; gives its id. */
+async function withMember(editor: DiagramEditor, member: Account): Promise<string> {
+  await editor.open()
+  await expect(editor.canvas).toBeVisible()
+  const workspace = new URL(editor.page.url()).pathname.split('/')[2]!
+  await editor.addMember(member.email, 'Editor')
+  await editor.page.keyboard.press('Escape')
+  return workspace
+}
+
+test('J19 With a server, who opens the workspace works in it with the others and sees where they point', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
+  test.skip(!server, 'Without a server, the tests above: a link and a name.')
+  await page.request.patch('/api/me', { data: { name: 'Ada' } })
+  const benAccount = await newAccount('Ben')
+  const workspace = await withMember(editor, benAccount)
+  await editor.addElement('Software System', 'Online Shop')
+
+  // Ben opens the workspace: he is in it with Ada at once, as himself.
+  const ben = await browserOf(benAccount)
+  await ben.page.goto(`/w/${workspace}`)
+  await expect(ben.editor.element('Online Shop')).toBeVisible()
+  await expect(editor.people).toHaveCount(2)
+  await expect(page.getByRole('listitem', { name: 'Ada (you)' })).toBeVisible()
+  await expect(page.getByRole('listitem', { name: 'Ben', exact: true })).toBeVisible()
+  await expect(ben.page.getByRole('listitem', { name: 'Ben (you)' })).toBeVisible()
+
+  // Each sees what the other does, without a reload, and nobody is told of a conflict.
+  await ben.editor.addElement('Person', 'Customer')
+  await expect(editor.element('Customer')).toBeVisible()
+  await editor.rename('Online Shop', 'Web Shop')
+  await expect(ben.editor.element('Web Shop')).toBeVisible()
+  await expect(editor.errors).toHaveCount(0)
+  await expect(ben.editor.errors).toHaveCount(0)
+
+  // Ben's pointer, with his name, on the same card for Ada: directly, or through the server
+  // after the 3 seconds a direct way is looked for (WebKit in the check finds none).
+  const his = (await ben.editor.element('Customer').boundingBox())!
+  const pointer = editor.pointerOf('Ben')
+  await expect(async () => {
+    await ben.page.mouse.move(his.x + his.width / 2 + Math.random() * 4, his.y + his.height / 2, { steps: 2 })
+    await expect(pointer).toContainText('Ben', { timeout: 1000 })
+  }).toPass({ timeout: 15_000 })
+  await expect
+    .poll(async () => {
+      const [tip, card] = [(await pointer.boundingBox())!, (await editor.element('Customer').boundingBox())!]
+      return tip.x >= card.x && tip.x <= card.x + card.width && tip.y >= card.y && tip.y <= card.y + card.height
+    })
+    .toBe(true)
+  await expect(ben.editor.pointerOf('Ben')).toHaveCount(0)
+
+  // Ben opens the box: his address is the workspace's, and his pointer is on another diagram.
+  await ben.editor.drillDown('Web Shop')
+  await expect(ben.page).toHaveURL(new RegExp(`/w/${workspace}/view/inside-`))
+  await ben.page.mouse.move(his.x + 40, his.y + 40, { steps: 4 })
+  await expect(pointer).toHaveCount(0)
+  await ben.editor.addElement('Container', 'Web App')
+  await editor.drillDown('Web Shop')
+  await expect(editor.element('Web App')).toBeVisible()
+  await ben.page.mouse.move(his.x + 60, his.y + 60, { steps: 4 })
+  await expect(pointer).toBeVisible()
+
+  // To empty the workspace is for its owner.
+  await ben.editor.fileButton.click()
+  await expect(ben.page.getByRole('menuitem', { name: 'Clear workspace' })).toBeDisabled()
+  await ben.page.keyboard.press('Escape')
+  await editor.fileButton.click()
+  await expect(page.getByRole('menuitem', { name: 'Clear workspace' })).toBeEnabled()
+  await page.keyboard.press('Escape')
+
+  // Ben closes the workspace: Ada sees neither him nor his pointer, and goes on.
+  await ben.page.close()
+  await expect(editor.people).toHaveCount(1)
+  await expect(pointer).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J19 With a server, a browser without a direct way works with the others through the server', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
+  test.skip(!server, 'Without a server, the tests above: through the Worker, encrypted.')
+  await page.request.patch('/api/me', { data: { name: 'Ada' } })
+  const benAccount = await newAccount('Ben')
+  const workspace = await withMember(editor, benAccount)
+  await editor.addElement('Software System', 'Online Shop')
+
+  // Ben's browser connects to no other one directly, as behind a strict firewall.
+  const ben = await browserOf(benAccount)
+  await ben.context.addInitScript(() => {
+    ;(window as unknown as { RTCPeerConnection?: unknown }).RTCPeerConnection = undefined
+  })
+  const passed: string[] = []
+  ben.page.on('websocket', (socket) => socket.on('framesent', (frame) => passed.push(String(frame.payload))))
+  await ben.page.goto(`/w/${workspace}`)
+  await expect(ben.editor.element('Online Shop')).toBeVisible()
+  await expect(editor.people).toHaveCount(2)
+
+  await ben.editor.addElement('Person', 'Customer')
+  await expect(editor.element('Customer')).toBeVisible()
+  await editor.rename('Online Shop', 'Web Shop')
+  await expect(ben.editor.element('Web Shop')).toBeVisible()
+  const his = (await ben.editor.element('Customer').boundingBox())!
+  await ben.page.mouse.move(his.x + his.width / 2, his.y + his.height / 2, { steps: 6 })
+  await expect(editor.pointerOf('Ben')).toBeVisible()
+  // It went through the server's room.
+  expect(passed.filter((frame) => frame.includes('"relay"')).length).toBeGreaterThan(0)
+  await expect(editor.errors).toHaveCount(0)
+  await expect(ben.editor.errors).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J19 With a server, an old share link leads to the start', async ({ page, editor, server, consoleErrors }) => {
+  test.skip(!server, 'Without a server a link is how people work together.')
+  await page.goto(`/s/${'a'.repeat(22)}`)
+  await expect(page).not.toHaveURL(/\/s\//)
+  await expect(page.getByRole('heading', { name: 'Join a shared workspace' })).toHaveCount(0)
   await expect(editor.workspace).toContainText('My workspace')
   expect(consoleErrors).toEqual([])
 })

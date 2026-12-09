@@ -905,9 +905,9 @@ sample so, and so does the SVG export, line and key.
 
 ## J19 Work together on one diagram
 
-Test: `apps/web/e2e/j19-work-together.spec.ts`. With the server, and on `browser-only` without
-one. With a server Ben, Cleo and Dana are users of their own, signed in; the workspace is Ada's
-on the server.
+Test: `apps/web/e2e/j19-work-together.spec.ts`. The steps below, by a link and a typed name, are
+the app's without a server (`browser-only`). With a server working together is by account
+(#86, J133), and the same file has that build's variants of them (see the end of this entry).
 
 1. Ada opens the app, adds a software system "Online Shop", presses "Share" in the File menu, enters her name
    and presses "Start sharing". She gives the share link to Ben.
@@ -947,6 +947,14 @@ there is no way to the other one.
 
 Not yet: two changes made in the same moment (the later one is not kept, and its maker is
 told), undo of one's own changes only, and a session that outlives the tab of who shares.
+
+With a server (since #86): Ada makes Ben, a user of his own, an editor of her workspace under
+"Share" and he opens its address; nobody types a name. They see each other by the names of their
+accounts, each other's changes and pointers as above, Ben's address is the workspace's
+(`/w/<id>/view/<view>`) when he opens a box, and only Ada, the owner, can empty it. When Ben
+closes his tab Ada sees him and his pointer go, and goes on. Also: Ben's browser connects to no
+other one directly; everything works the same through the server's room. Also: an old address
+`/s/<room>` leads to the start, with nothing asked.
 
 ## J20 A diagram that explains itself
 

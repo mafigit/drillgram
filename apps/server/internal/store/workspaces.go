@@ -64,11 +64,25 @@ func (s *Store) Workspaces(ctx context.Context, userID string) ([]Workspace, err
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Workspace])
 }
 
-// Workspace gives a workspace to one of its members: ErrNotFound for anybody else.
+// Role is what a user may do in a workspace: owner, editor or viewer; ErrNotFound for
+// anybody who is no member. Every question of who may do what in one workspace comes here,
+// the requests of the API and its room (J133) alike, so that where a role comes from is said
+// once: today a member of the workspace itself, later a member of its space too (#85).
+func (s *Store) Role(ctx context.Context, workspaceID, userID string) (string, error) {
+	var role string
+	err := s.pool.QueryRow(ctx, "SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2", workspaceID, userID).Scan(&role)
+	return role, notFound(err)
+}
+
+// Workspace gives a workspace to one of its members, with their role (Role): ErrNotFound for
+// anybody else.
 func (s *Store) Workspace(ctx context.Context, userID, id string) (Workspace, error) {
-	var workspace Workspace
-	err := s.pool.QueryRow(ctx, "SELECT "+workspaceColumns+workspaceOfMember+" WHERE w.id = $2", userID, id).
-		Scan(&workspace.ID, &workspace.Name, &workspace.Role, &workspace.Head)
+	role, err := s.Role(ctx, id, userID)
+	if err != nil {
+		return Workspace{}, err
+	}
+	workspace := Workspace{Role: role}
+	err = s.pool.QueryRow(ctx, "SELECT id::text, name, head FROM workspaces WHERE id = $1", id).Scan(&workspace.ID, &workspace.Name, &workspace.Head)
 	return workspace, notFound(err)
 }
 
@@ -173,10 +187,10 @@ func (s *Store) Log(ctx context.Context, workspaceID string, after int64) (head 
 // holds: sent again, because the answer to them got lost (a reload), maybe with more that
 // waited behind them. Those it holds it takes without adding them twice, the rest it appends,
 // and it gives the head right after all of them, as the first time: the sender then learns of
-// what came since, as ever.
-func (s *Store) Append(ctx context.Context, workspaceID, userID string, after int64, entries []json.RawMessage) (int64, error) {
-	var head int64
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+// what came since, as ever. kept: the number of the entry after which the new ones begin (so
+// head when nothing was new).
+func (s *Store) Append(ctx context.Context, workspaceID, userID string, after int64, entries []json.RawMessage) (head, kept int64, err error) {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The row of the workspace is the lock: appends to one log come one after the other.
 		err := tx.QueryRow(ctx, "UPDATE workspaces SET head = head + $3 WHERE id = $1 AND head = $2 RETURNING head", workspaceID, after, len(entries)).Scan(&head)
 		from, rest := after, entries
@@ -194,6 +208,7 @@ func (s *Store) Append(ctx context.Context, workspaceID, userID string, after in
 			}
 			from, rest = after+held, entries[held:]
 			head = after + int64(len(entries))
+			kept = from
 			if len(rest) == 0 {
 				return nil
 			}
@@ -204,6 +219,7 @@ func (s *Store) Append(ctx context.Context, workspaceID, userID string, after in
 		} else if err != nil {
 			return err
 		}
+		kept = from
 		batch := &pgx.Batch{}
 		for i, entry := range rest {
 			// A string, not []byte: without prepared statements (a pooler in transaction mode)
@@ -212,7 +228,7 @@ func (s *Store) Append(ctx context.Context, workspaceID, userID string, after in
 		}
 		return tx.SendBatch(ctx, batch).Close()
 	})
-	return head, err
+	return head, kept, err
 }
 
 // heldAfter says how many of the entries the log holds already right after the entry numbered

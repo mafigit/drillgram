@@ -31,6 +31,8 @@ type server struct {
 	// shared sessions (J19). Both in memory.
 	agents  *agent.Relay
 	meeting *meetingPoint
+	// live are the rooms of the workspaces that somebody has open (J133), in memory too.
+	live *liveRooms
 }
 
 // New makes the server's app over a database that is migrated, and makes the first admin when
@@ -42,6 +44,7 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 		logins:  newTries(cfg.LoginTriesPerMinute),
 		agents:  agent.NewRelay(cfg.AgentLife, cfg.AgentTimeout),
 		meeting: newMeetingPoint(cfg.StunURL),
+		live:    newLiveRooms(cfg.StunURL),
 	}
 	if cfg.JWT.Enabled {
 		s.tokens = auth.NewTokens(cfg.JWT)
@@ -76,6 +79,7 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 	api.Get("/users", admin, s.listUsers)
 	api.Post("/users", admin, s.createUser)
 	api.Patch("/users/:id", admin, s.editUser)
+	api.Get("/people", signedIn, s.findPeople)
 
 	api.Get("/workspaces", signedIn, s.listWorkspaces)
 	api.Post("/workspaces", signedIn, s.createWorkspace)
@@ -89,6 +93,7 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 	api.Get("/workspaces/:id/log", signedIn, s.readLog)
 	api.Post("/workspaces/:id/log", signedIn, s.appendLog)
 	api.Delete("/workspaces/:id/log", signedIn, s.clearLog)
+	api.Get("/workspaces/:id/live", signedIn, s.enterLive)
 
 	api.Get("/agent/socket", signedIn, s.agentSocket)
 

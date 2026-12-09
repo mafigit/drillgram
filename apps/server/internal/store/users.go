@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/sha256"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -201,4 +202,18 @@ func (s *Store) DeleteSession(ctx context.Context, token string) error {
 func (s *Store) DeleteExpiredSessions(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, "DELETE FROM sessions WHERE expires_at <= now()")
 	return err
+}
+
+// FindUsers gives the users who are not disabled whose name or e-mail address holds the text,
+// in any case, by name: at most `limit` of them.
+func (s *Store) FindUsers(ctx context.Context, text string, limit int) ([]User, error) {
+	// The text is looked for as it is: % and _ are letters here, not wildcards.
+	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.ToLower(text)) + "%"
+	rows, err := s.pool.Query(ctx, "SELECT "+userColumns+` FROM users
+		WHERE disabled_at IS NULL AND (lower(name) LIKE $1 OR lower(email) LIKE $1)
+		ORDER BY lower(name), email LIMIT $2`, pattern, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (User, error) { return scanUser(row) })
 }

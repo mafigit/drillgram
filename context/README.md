@@ -959,8 +959,23 @@ Project started 2026-11-03.
   browser's database (`browserServer.ts`) or the browser's notes of a folder (`folderServer.ts`,
   never the files), played alike from `testdata/home.json`. The editor's sign and name in the
   top bar lead back to Home ("Home"). A new user lands on Home with "My workspace" first under
-  "Recently opened"; one press opens it, and the tour (J63) welcomes them there. Spaces (#85)
-  come later; the sidebar keeps a place for spaces (a slot).
+  "Recently opened"; one press opens it, and the tour (J63) welcomes them there. With a server
+  the sidebar lists the user's spaces too (J132).
+- Spaces (J132, owner's call 2026-12-09, #85; with a server only, the app without one shows
+  none): a team's workspaces under one name. A space has a name and members, each owner, editor
+  or viewer; who makes it owns it. The sidebar of Home lists "Your spaces" (the first five by
+  name, then "Show all", `/spaces`) with "New space" (`SidebarSpaces.vue`, `useSpaces.ts`). A
+  space's page (`/spaces/<id>`, `components/spaces/SpaceSection.vue`) lists its workspaces as
+  Browse does and its members (`MemberList.vue`, which "Share" uses too); an editor or owner of
+  it makes a workspace there ("New workspace" on the page), its owner adds and takes out members,
+  changes their role, renames the space and deletes it (its workspaces stay, in no space, and the
+  dialog says so). A workspace is in one space or none: its owner moves it with "Move to space…"
+  in the workspace menu or on a row of Browse (`MoveToSpaceDialog.vue`), into a space they are
+  an editor or owner of. A member of a space opens each workspace in it with their role in the
+  space, unless the workspace gives them more as a member of its own; the space never lowers a
+  role, and leaving it ends that access at once, out of the open workspace too. Browse filters
+  by space and has a column "Space"; "Share" says when the members of a space may open the
+  workspace too. How it is built: `architecture.md` ("Server").
 - Users (J59): an admin has a page for them (`/users`): make one, make one an admin, disable
   and enable. Nobody is deleted.
 - The workspace is the server's log (J60): the editor reads it when a workspace opens and
@@ -1114,9 +1129,9 @@ Project started 2026-11-03.
   what the log kept, so nobody misses one, and the log has the last word (a change it did not
   keep is dropped). Anybody may leave; the others go on. The page says once, on the first live
   session, that the others see one's name and can see one's IP address. An old `/s/<room>`
-  address leads to the start. How it is built: `architecture.md` ("Working together"). Not
-  yet: the selection of the others (the issue names it; pointers and changes go), spaces (#85:
-  the one place that says a role is `store.Role`).
+  address leads to the start. How it is built: `architecture.md` ("Working together"). A member
+  of the workspace's space is in its room too, with their role there (J132). Not yet: the
+  selection of the others (the issue names it; pointers and changes go).
 - Working together (J19, 2026-11-26; in the app without a server since #86): "Share" in the File menu
   shares the open workspace under a link (`/s/<room>`). Whoever opens it says their name and
   is then in the workspace with the one who shares: each sees the others' changes as they are

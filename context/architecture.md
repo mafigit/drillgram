@@ -49,7 +49,12 @@ The web app needs it: see "The web app and the server" below.
   cookie's token), `workspaces` (with `head`, the number of the newest log entry),
   `workspace_members` (role `owner`, `editor` or `viewer`), `workspace_log`, `workspace_marks`
   (J131: when a member last opened a workspace and since when they starred it, each member's
-  own; it goes with the membership, `0002_workspace_marks.sql`).
+  own; `0002_workspace_marks.sql`), `spaces` and `space_members` (J132, `0003_spaces.sql`: a
+  space's members with the same three roles; `workspaces.space_id` names the one space a
+  workspace is in, null for none, and is set to null when the space goes). The marks hang on
+  the workspace and the user since 0003 (a member of a space has no row in
+  `workspace_members`) and go with the access: `forgetMarks` takes them where a change of the
+  members, a move or a deleted space ends it.
 - **Who a request is from** (`identify`): a signed token in a header, else the header of the
   proxy in front when the request comes from the proxy's address, else the session cookie
   (`drillgram_session`, HTTP-only, `SameSite=Lax`, for HTTPS only when `DRILLGRAM_PUBLIC_URL` is
@@ -58,10 +63,20 @@ The web app needs it: see "The web app and the server" below.
   of the server (`PUBLIC_URL`, the request's host, or the host the proxy passes on).
 - **Workspaces:** a user has many and starts with one. A workspace has members; for anybody else
   it is not there. A viewer reads, an editor appends to the log, an owner renames, deletes,
-  shares and clears. A workspace keeps an owner, the server an admin. What a user may do in one
-  workspace is asked in one place, `store.Role` (the API's requests through `workspace` in
-  `api/workspaces.go`, and its room, J133): spaces (#85) give roles there too. The list of a
-  user's workspaces is a query of its own and must agree with it.
+  shares, clears and moves it into a space (`PUT /api/workspaces/:id/space`). A workspace keeps
+  an owner, the server an admin. Who may open a workspace, and as what, is said in one place:
+  `access` in `store/workspaces.go`, a member of the workspace itself or of its space, the
+  higher role of the two (a space never lowers one). `store.Role`, one workspace
+  (`store.Workspace`, which the API's requests ask through `workspace` in `api/workspaces.go`)
+  and the list all read it, the room of J133 through `store.Role`.
+- **Spaces** (J132, #85; `api/spaces.go`, `store/spaces.go`): a name and members, each owner,
+  editor or viewer; who makes one owns it, and a space keeps an owner. A member sees it and its
+  members; an editor or owner makes workspaces in it (`POST /api/workspaces` with `space`) and
+  may move theirs into it; only its owner renames it, changes its members and deletes it, which
+  leaves its workspaces in no space. For anybody else it is not there (404). A change of who may
+  open a workspace (a member of it or of its space added, given another role or taken out, a
+  move, a deleted space) asks its room again (`recheckLive`): a role that changed is said, and
+  whom nothing lets in any more is put out at once (4404), as J133 does for a member taken out.
 - **The change log is the truth about a workspace.** `GET /api/workspaces/:id/log?after=n`
   gives the entries after number n and the head; `POST` appends after the entry the sender has
   seen last (`after`) and is refused with 409 and the head when the log has moved on. Entries
@@ -225,8 +240,8 @@ is there and their pointers the same way (`ShareMenu.vue`, `canvas/CanvasPointer
 Opening a workspace is being in it with everybody else who has it open (`collab/live.ts`,
 `collab/mesh.ts`; `openLiveStore` in `useWorkspaceStore.ts`). Nobody hosts, nobody types a name.
 
-- **The room** is the server's (`api/live.go`, "Server" above): members only, each named by the
-  server. The browser enters it when the workspace opens and again when the connection is lost
+- **The room** is the server's (`api/live.go`, "Server" above): members only (of the workspace
+  or of its space, J132), each named by the server. The browser enters it when the workspace opens and again when the connection is lost
   (a new release), and leaves with the page. "Share" is the members (`MembersPanel.vue`).
 - **A mesh, 7 at most.** Who comes in offers a direct connection (WebRTC, `collab/peer.ts`) to
   each seat already there; they answer. A browser keeps at most 7 (`MAX_DIRECT`, after

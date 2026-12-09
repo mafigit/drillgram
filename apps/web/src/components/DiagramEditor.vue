@@ -4240,7 +4240,15 @@ function soleCardMenu() {
     const corner = soleCardMore.value?.$el.getBoundingClientRect()
     return corner ? { x: corner.right, y: corner.bottom } : { x: window.innerWidth / 2, y: window.innerHeight / 3 }
   }
-  return cardMenu({ id: card.id, data: card.data, umlHere: umlView.value || card.data.uml !== undefined, tagsAt }, canvasActions)
+  const items = cardMenu({ id: card.id, data: card.data, umlHere: umlView.value || card.data.uml !== undefined, tagsAt }, canvasActions)
+  // In the toolbar's row "Icons" is in this list rather than a button of its own, as "Connect to…"
+  // always is: the row has room for the card's name, Delete and letting it go besides (#83).
+  return selectionBarInRow.value ? [{ id: 'icons', label: 'Icons', icon: ImagePlusIcon, run: iconsOfSoleCard }, ...items] : items
+}
+/** Let the selected card go, from the bar in the toolbar's row: the toolbar comes back at once (#83). */
+function letGoOfCard() {
+  selectNext = []
+  rebuildNodes()
 }
 // The bar stands beside the card, as the card is on the screen now (it follows a pan, a zoom, a
 // drag): at most 24 px off it, above it first, then below, right or left (barPlace.ts). It never
@@ -4275,10 +4283,24 @@ const selectionBarNames = ref(false)
  * card and the bar without them has. On a touch screen the screen's size decides (the template).
  */
 const selectionBarWords = ref(true)
+/**
+ * Whether the bar takes the row of the toolbar at the bottom of the canvas (#83): on a phone, where
+ * the part a fit shows leaves no room near the card. The diagram tools give way while it is there, and come back when the card
+ * is let go.
+ */
+const selectionBarInRow = ref(false)
+/** Whether the bar over the selected card is drawn (the template's `v-if`). */
+const selectionBarShown = computed(() => !!soleCard.value && !labelling.value && editing.value?.id !== soleCard.value.id)
+/** Whether the diagram tools give way to the bar in their row. */
+const toolsGiveWay = computed(() => selectionBarShown.value && selectionBarInRow.value)
 const finePointer = useMediaQuery('(pointer: fine)')
+/** Its buttons: a finger's height, and in the toolbar's row a little narrower, to leave the card's name its room (#83). */
+const barButtonClass = computed(() => (selectionBarInRow.value ? 'min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-9' : 'min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10'))
 const barWordClass = computed(() => (selectionBarWords.value ? 'pointer-coarse:max-lg:sr-only pointer-coarse:[@media(max-height:700px)]:sr-only' : 'sr-only'))
 /** What the bar was last placed for: the card, the bar and the panels, where they were. */
 let selectionBarFor = ''
+/** Between the bar in the toolbar's row and the canvas's sides, in px: the toolbar's `max-w-[calc(100%-2rem)]`. */
+const ROW_EDGE = 16
 const { pause: stopFollowing, resume: followCard } = useRafFn(
   () => {
     const bar = selectionBar.value
@@ -4288,8 +4310,42 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     if (!bar || !card || !canvas || !bar.parentElement) return
     if (!canvas.classList.contains('is-far')) {
       if (selectionBarStyle.value.display !== 'none') selectionBarStyle.value = { display: 'none' }
+      selectionBarInRow.value = false
       selectionBarFor = ''
       return
+    }
+    // On a phone it takes the toolbar's row, a place of its own that names the card (#83): beside
+    // the card the part a fit shows left it no room, and docked it lay over the key and the status.
+    // Not while the toolbar holds a new box's form, nor on a canvas as narrow beside a lesson on a
+    // wider screen, whose steps ask for "Add shape" with a card still selected (J120).
+    if (narrow.value && coveredStrip(canvas.getBoundingClientRect().width) > 0 && !(addingKind.value && !floatAt.value)) {
+      selectionBarInRow.value = true
+      selectionBarNames.value = true
+      // Its buttons' signs alone, with a mouse too: their words left the row no room for the name.
+      selectionBarWords.value = false
+      selectionBarFor = ''
+      // Where the toolbar stands, as wide and high, so that it covers nothing the toolbar left in
+      // sight: wider only where the toolbar is narrower than the card's whole name and the buttons.
+      const [room, tools] = [bar.parentElement.getBoundingClientRect(), toolbar.value?.getBoundingClientRect()]
+      if (!tools) return
+      const name = bar.querySelector<HTMLElement>('[data-bar-line]')
+      const style = getComputedStyle(bar)
+      const rest = [...bar.children].filter((child): child is HTMLElement => child instanceof HTMLElement && child !== name && child.tagName !== 'UL')
+      const gap = parseFloat(style.columnGap) || 0
+      const need =
+        rest.reduce((sum, child) => sum + child.offsetWidth + gap, 1) +
+        (name ? (name.firstElementChild as HTMLElement | null)?.scrollWidth ?? 0 : 0) +
+        (name ? parseFloat(getComputedStyle(name).paddingLeft) + parseFloat(getComputedStyle(name).paddingRight) : 0) +
+        parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)
+      const width = Math.min(room.width - 2 * ROW_EDGE, Math.max(tools.width, Math.ceil(need)))
+      const left = Math.max(ROW_EDGE, Math.min(tools.left - room.left + (tools.width - width) / 2, room.width - ROW_EDGE - width))
+      const placed = { left: `${Math.round(left)}px`, width: `${Math.round(width)}px`, bottom: `${Math.round(room.bottom - tools.bottom)}px`, minHeight: `${Math.round(tools.height)}px` }
+      if (Object.entries(placed).some(([key, value]) => selectionBarStyle.value[key] !== value)) selectionBarStyle.value = placed
+      return
+    }
+    if (selectionBarInRow.value) {
+      selectionBarInRow.value = false
+      selectionBarStyle.value = { visibility: 'hidden' }
     }
     const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
     const panels = floatingPanels(canvas, room)
@@ -4364,15 +4420,11 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
           break
         }
       }
-      // Clear of the cards nowhere (inside a box on a phone): it docks where it lies on no other
-      // card's name, nor on the card or its tools, over as little of the rest as it can (#82). A
-      // card wholly in a phone's strip of the toolbar is covered there: its name may be docked over.
+      // Clear of the cards nowhere (a dense part of a diagram): it docks where it lies on no other
+      // card's name, nor on the card or its tools, over as little of the rest as it can (#82).
       if (!found!.free) {
-        const flow = canvas.getBoundingClientRect()
-        const strip = flow.bottom - coveredStrip(flow.width)
         const names = [...canvas.querySelectorAll('.vue-flow__node [data-card-name]')]
           .filter((name) => !card.contains(name) && name.checkVisibility({ visibilityProperty: true }))
-          .filter((name) => (name.closest('.vue-flow__node')?.getBoundingClientRect().top ?? 0) < strip)
           .flatMap((name) => {
             const range = document.createRange()
             range.selectNodeContents(name)
@@ -6488,14 +6540,16 @@ function onPickPress(event: PointerEvent | MouseEvent) {
            signs alone: a dense diagram on a low screen left it no room clear of the cards around.
            Where it stands further off than beside the card, its first line names the card (#73).
            Over the toolbar beside it, where it may stand when it has no other place: z-25. While the
-           card's form is open the bar waits: it lay over the form (#80). -->
+           card's form is open the bar waits: it lay over the form (#80). On a phone it takes the
+           toolbar's row, its name, the count of its waiting line labels and its buttons in one line,
+           and the toolbar gives way until the card is let go (#83). -->
       <div
-        v-if="soleCard && !labelling && editing?.id !== soleCard.id"
+        v-if="soleCard && selectionBarShown"
         ref="selectionBar"
         role="toolbar"
         aria-label="Selected card"
-        class="bg-popover/90 absolute z-[25] flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur"
-        :class="{ 'pointer-events-none': !selectionBarReady }"
+        class="bg-popover/90 absolute z-[25] flex flex-wrap items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur"
+        :class="[selectionBarInRow ? 'max-w-[calc(100%-2rem)] rounded-2xl py-0.5' : 'max-w-[calc(100%-1.5rem)]', { 'pointer-events-none': !selectionBarReady }]"
         :style="selectionBarStyle"
       >
         <!-- What the card is, under the buttons; where the bar stands further off, first, after the
@@ -6503,10 +6557,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <p
           v-if="soleCard.about || selectionBarNames"
           data-bar-line
-          class="text-muted-foreground w-0 min-w-full truncate px-2 text-xs"
-          :class="selectionBarNames ? 'order-first pt-0.5' : 'order-last pb-0.5'"
+          class="text-muted-foreground truncate px-2 text-xs"
+          :class="selectionBarInRow ? 'order-first flex min-w-0 flex-1' : ['w-0 min-w-full', selectionBarNames ? 'order-first pt-0.5' : 'order-last pb-0.5']"
           :title="selectionBarNames ? [soleCard.data.name, soleCard.about].filter(Boolean).join(' · ') : soleCard.about"
-        ><template v-if="selectionBarNames"><span class="text-foreground font-medium">{{ soleCard.data.name }}</span><template v-if="soleCard.about"> · </template></template>{{ soleCard.about }}</p>
+        ><!-- In the toolbar's row the name goes short last: what the card is gives way first (#83). --><template v-if="selectionBarInRow"><span class="text-foreground max-w-full shrink-0 truncate font-medium">{{ soleCard.data.name }}</span><span v-if="soleCard.about" class="min-w-0 truncate">&nbsp;· {{ soleCard.about }}</span></template><template v-else><template v-if="selectionBarNames"><span class="text-foreground font-medium">{{ soleCard.data.name }}</span><template v-if="soleCard.about"> · </template></template>{{ soleCard.about }}</template></p>
         <!-- The labels of its lines that wait, with no room on the canvas far out (#69): folded under
              a row that says how many, each on a line of its own when opened. Open at once they
              made the bar as high as a phone's whole diagram, over the card it is about. -->
@@ -6514,41 +6568,69 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           v-if="soleCard.lines.length > 0"
           variant="ghost"
           size="sm"
-          class="text-muted-foreground order-last h-7 w-0 min-w-full justify-start px-2 text-xs font-normal pointer-coarse:h-10"
+          class="text-muted-foreground h-7 text-xs font-normal pointer-coarse:h-10"
+          :class="selectionBarInRow ? 'order-first shrink-0 gap-1 px-1.5' : 'order-last w-0 min-w-full justify-start px-2'"
           :aria-expanded="linesOpen"
           aria-controls="selected-card-lines"
           title="The labels of its lines that have no room on the canvas this far out"
           @click="linesOpen = !linesOpen"
         >
-          {{ soleCard.lines.length === 1 ? '1 line label' : `${soleCard.lines.length} line labels` }}
+          <!-- In the toolbar's row beside the card's name and the buttons (#83): the count on the screen, "3 line labels" its name. -->
+          <template v-if="selectionBarInRow">{{ soleCard.lines.length }}<span class="sr-only">{{ soleCard.lines.length === 1 ? ' line label' : ' line labels' }}</span></template>
+          <template v-else>{{ soleCard.lines.length === 1 ? '1 line label' : `${soleCard.lines.length} line labels` }}</template>
           <ChevronDownIcon data-icon="inline-end" class="transition-transform" :class="{ 'rotate-180': linesOpen }" aria-hidden="true" />
         </Button>
-        <ul v-if="linesOpen && soleCard.lines.length > 0" id="selected-card-lines" class="text-muted-foreground order-last w-0 min-w-full px-2 pb-0.5 text-xs">
+        <ul
+          v-if="linesOpen && soleCard.lines.length > 0"
+          id="selected-card-lines"
+          class="text-muted-foreground w-0 min-w-full px-2 text-xs"
+          :class="selectionBarInRow ? 'order-[-10000] pt-0.5' : 'order-last pb-0.5'"
+        >
           <li v-for="line in soleCard.lines" :key="line" class="truncate leading-5" :title="line">{{ line }}</li>
         </ul>
-        <Button v-if="soleCard.opens" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Open" title="Open it: the diagram inside (Enter)" @click="open(soleCard.id)">
+        <Button v-if="soleCard.opens" variant="ghost" size="sm" :class="barButtonClass" aria-label="Open" title="Open it: the diagram inside (Enter)" @click="open(soleCard.id)">
           <ZoomInIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Open</span>
         </Button>
-        <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Edit" title="Edit its name, description and more" @click="editSoleCard">
+        <Button variant="ghost" size="sm" :class="barButtonClass" aria-label="Edit" title="Edit its name, description and more" @click="editSoleCard">
           <PencilIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Edit</span>
         </Button>
-        <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Icons" title="Give it icons" @click="iconsOfSoleCard">
+        <Button v-if="!selectionBarInRow" variant="ghost" size="sm" :class="barButtonClass" aria-label="Icons" title="Give it icons" @click="iconsOfSoleCard">
           <ImagePlusIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Icons</span>
         </Button>
-        <Button variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
+        <Button v-if="!selectionBarInRow" variant="ghost" size="sm" :class="barButtonClass" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
           <SplineIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Connect to…</span>
         </Button>
         <CardMenu :items="soleCardMenu">
-          <Button ref="soleCardMore" variant="ghost" size="sm" class="min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10" aria-label="More actions" title="More actions: tags, leave it off, move it into another box, change its kind and more">
+          <Button ref="soleCardMore" variant="ghost" size="sm" :class="barButtonClass" aria-label="More actions" title="More actions: tags, leave it off, move it into another box, change its kind and more">
             <EllipsisIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">More</span>
           </Button>
         </CardMenu>
+        <!-- In the toolbar's row, what the toolbar held for the card while it gives way (#83): Delete,
+             as the quick menu's (J34), and letting the card go, which brings the toolbar back. -->
+        <template v-if="selectionBarInRow">
+          <Button
+            v-if="!locked"
+            variant="ghost"
+            size="sm"
+            :class="barButtonClass"
+            class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            aria-label="Delete"
+            title="Delete it"
+            @click="removeSelected([soleCard.id])"
+          >
+            <Trash2Icon aria-hidden="true" />
+          </Button>
+          <Button variant="ghost" size="sm" :class="barButtonClass" :aria-label="`Done with ${soleCard.data.name}`" title="Let it go: the toolbar comes back" @click="letGoOfCard">
+            <XIcon aria-hidden="true" />
+          </Button>
+        </template>
       </div>
       <div
         ref="toolbar"
         role="toolbar"
         aria-label="Diagram tools"
         class="bg-popover/90 absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-1 rounded-2xl border p-1.5 shadow-lg backdrop-blur"
+        :class="{ invisible: toolsGiveWay }"
         :style="toolbarStyle"
       >
         <template v-if="locked">

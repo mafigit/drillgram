@@ -96,6 +96,17 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 	api.Post("/workspaces/:id/log", signedIn, s.appendLog)
 	api.Delete("/workspaces/:id/log", signedIn, s.clearLog)
 	api.Get("/workspaces/:id/live", signedIn, s.enterLive)
+	api.Put("/workspaces/:id/space", signedIn, s.moveWorkspace)
+
+	api.Get("/spaces", signedIn, s.listSpaces)
+	api.Post("/spaces", signedIn, s.createSpace)
+	api.Get("/spaces/:id", signedIn, s.getSpace)
+	api.Patch("/spaces/:id", signedIn, s.renameSpace)
+	api.Delete("/spaces/:id", signedIn, s.deleteSpace)
+	api.Get("/spaces/:id/members", signedIn, s.listSpaceMembers)
+	api.Post("/spaces/:id/members", signedIn, s.addSpaceMember)
+	api.Put("/spaces/:id/members/:user", signedIn, s.setSpaceMemberRole)
+	api.Delete("/spaces/:id/members/:user", signedIn, s.removeSpaceMember)
 
 	api.Get("/agent/socket", signedIn, s.agentSocket)
 

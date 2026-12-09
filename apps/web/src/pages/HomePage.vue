@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, RouterLink } from 'vue-router'
+import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { useIntervalFn } from '@vueuse/core'
-import { LayoutGridIcon, ListIcon, LoaderCircleIcon, MenuIcon, SearchIcon } from '@lucide/vue'
+import { BoxesIcon, LayoutGridIcon, ListIcon, LoaderCircleIcon, MenuIcon, SearchIcon } from '@lucide/vue'
 import { DialogContent, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { Button } from '@/components/ui/button'
 import { DialogOverlay } from '@/components/ui/dialog'
@@ -12,17 +12,23 @@ import HomeSidebar from '../components/home/HomeSidebar.vue'
 import NewWorkspaceDialog from '../components/home/NewWorkspaceDialog.vue'
 import StartSomethingNew from '../components/home/StartSomethingNew.vue'
 import WorkspaceRows from '../components/home/WorkspaceRows.vue'
+import MoveToSpaceDialog from '../components/spaces/MoveToSpaceDialog.vue'
+import SpaceNameDialog from '../components/spaces/SpaceNameDialog.vue'
+import SpaceSection from '../components/spaces/SpaceSection.vue'
 import { useNarrow } from '../composables/useTouch'
+import { useSpaces } from '../composables/useSpaces'
 import { useWorkspaces } from '../composables/useWorkspaces'
 import { browserOnly, NO_ANSWER } from '../lib/api'
-import { favourites, matching, otherOwners, ownedBy, recent, SORTS, sorted } from '../lib/homeLists'
-import type { OwnerFilter, Sort } from '../lib/homeLists'
+import type { WorkspaceInfo } from '../lib/api'
+import { favourites, inSpace, matching, otherOwners, ownedBy, recent, SORTS, sorted, spacesOf } from '../lib/homeLists'
+import type { OwnerFilter, Sort, SpaceFilter } from '../lib/homeLists'
 
 // Home (J131), the app's own address: a sidebar with the sections, and the section beside it.
 // Home: a search, something new to start, the workspaces opened last. Favourites: the starred
 // ones. Browse: all of them, sorted and filtered. Search: by any part of a name, as one types.
-const props = defineProps<{ section: 'home' | 'favourites' | 'browse' | 'search' }>()
-const TITLES = { home: 'Home', favourites: 'Favourites', browse: 'Browse', search: 'Search' } as const
+// With a server, spaces (J132): a space's page (`space`, its id) and all of one's spaces.
+const props = defineProps<{ section: 'home' | 'favourites' | 'browse' | 'search' | 'spaces' | 'space'; space?: string }>()
+const TITLES = { home: 'Home', favourites: 'Favourites', browse: 'Browse', search: 'Search', spaces: 'Spaces', space: '' } as const
 
 const route = useRoute()
 const { workspaces, load } = useWorkspaces()
@@ -47,6 +53,8 @@ async function read() {
   }
 }
 onMounted(read)
+// Read again on the way to another section or space: what another member did since shows there.
+watch(() => [props.section, props.space], () => void read())
 /** Nothing to show yet: the list that is read is all there will be. */
 const waiting = computed(() => !loaded.value && !unreachable.value)
 
@@ -77,7 +85,29 @@ const owners = computed(() => otherOwners(workspaces.value))
 const filter = computed<OwnerFilter>(() =>
   ownerChosen.value === 'you' ? { you: true } : ownerChosen.value.startsWith('owner:') ? { owner: ownerChosen.value.slice('owner:'.length) } : { anyone: true },
 )
-const browsed = computed(() => sorted(ownedBy(workspaces.value, filter.value), sort.value))
+const spaceChosen = ref('any')
+const spacesThere = computed(() => spacesOf(workspaces.value))
+const spaceFilter = computed<SpaceFilter>(() =>
+  spaceChosen.value === 'none' ? { none: true } : spaceChosen.value.startsWith('space:') ? { space: spaceChosen.value.slice('space:'.length) } : { any: true },
+)
+const browsed = computed(() => sorted(inSpace(ownedBy(workspaces.value, filter.value), spaceFilter.value), sort.value))
+
+// Spaces (J132): a new one opens its page; "Move to space…" on a row of Browse or a space's page.
+const router = useRouter()
+const { spaces, create: createSpace } = useSpaces()
+const namingSpace = ref(false)
+function askSpaceName() {
+  menu.value = false
+  namingSpace.value = true
+}
+async function makeSpace(name: string) {
+  const made = await createSpace(name)
+  await router.push(`/spaces/${made.id}`)
+}
+const moving = ref<WorkspaceInfo>()
+const movingShown = computed({ get: () => moving.value !== undefined, set: (shown) => shown || (moving.value = undefined) })
+/** The workspace being moved, as the list says it now: its space changes when it was moved. */
+const movingNow = computed(() => workspaces.value.find((known) => known.id === moving.value?.id) ?? moving.value)
 
 /** Browse as a list or a grid: the browser keeps which. */
 const LAYOUT_KEY = 'drillgram.home.layout'
@@ -105,7 +135,7 @@ const selectClass =
 
 <template>
   <div class="bg-background flex h-dvh">
-    <HomeSidebar v-if="!narrow" class="shrink-0" @new="askName" />
+    <HomeSidebar v-if="!narrow" class="shrink-0" @new="askName" @new-space="askSpaceName" />
     <div class="flex min-w-0 flex-1 flex-col">
       <header v-if="narrow" class="flex h-12 shrink-0 items-center gap-2 border-b px-2">
         <Button variant="ghost" size="icon" aria-label="Menu" title="Menu: the sections, a new workspace" @click="menu = true">
@@ -116,7 +146,7 @@ const selectClass =
       </header>
       <main class="flex-1 overflow-auto" :aria-busy="loading">
         <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6 max-sm:p-4">
-          <h2 class="text-xl font-semibold tracking-tight">{{ TITLES[section] }}</h2>
+          <h2 v-if="section !== 'space'" class="text-xl font-semibold tracking-tight">{{ TITLES[section] }}</h2>
 
           <!-- The search: Home's field and the one of Search find the same. -->
           <label v-if="section === 'home' || section === 'search'" class="relative block max-w-xl">
@@ -142,6 +172,8 @@ const selectClass =
             <LoaderCircleIcon class="size-4 animate-spin" aria-hidden="true" />
             Loading your workspaces
           </p>
+
+          <SpaceSection v-else-if="section === 'space' && space" :id="space" :workspaces="workspaces" :now="now" @move="(workspace) => (moving = workspace)" />
 
           <template v-else-if="searching">
             <WorkspaceRows v-if="found.length" label="Results" :workspaces="found" :now="now" />
@@ -178,6 +210,14 @@ const selectClass =
                   <option v-for="owner in owners" :key="owner" :value="`owner:${owner}`">{{ owner }}</option>
                 </select>
               </label>
+              <label v-if="!browserOnly" class="text-muted-foreground flex items-center gap-2 text-sm">
+                Space
+                <select v-model="spaceChosen" :class="selectClass" class="text-foreground">
+                  <option value="any">Any space</option>
+                  <option value="none">No space</option>
+                  <option v-for="one in spacesThere" :key="one.id" :value="`space:${one.id}`">{{ one.name }}</option>
+                </select>
+              </label>
               <label class="text-muted-foreground flex items-center gap-2 text-sm">
                 Sort by
                 <select v-model="sort" :class="selectClass" class="text-foreground">
@@ -193,8 +233,37 @@ const selectClass =
                 </Button>
               </div>
             </div>
-            <WorkspaceRows v-if="browsed.length" label="All workspaces" :workspaces="browsed" :layout="layout" :now="now" />
+            <!-- The columns of the list, for the eye: each row says them to a reader too. -->
+            <div v-if="!browserOnly && layout === 'list' && browsed.length" class="text-muted-foreground -mb-4 flex gap-3 px-3 text-xs font-medium" aria-hidden="true">
+              <span class="flex-1">Name</span>
+              <span class="w-36 max-sm:w-20">Space</span>
+              <span class="w-[4.5rem]" />
+            </div>
+            <WorkspaceRows
+              v-if="browsed.length"
+              label="All workspaces"
+              :workspaces="browsed"
+              :layout="layout"
+              :now="now"
+              :spaces="!browserOnly"
+              :movable="!browserOnly"
+              @move="(workspace) => (moving = workspace)"
+            />
             <p v-else class="text-muted-foreground text-sm">No workspaces here.</p>
+          </template>
+
+          <template v-else-if="section === 'spaces'">
+            <ul v-if="spaces.length" aria-label="All spaces" class="bg-card divide-border divide-y overflow-hidden rounded-xl border">
+              <li v-for="one in spaces" :key="one.id" class="hover:bg-muted/60 relative flex items-center gap-3 px-3 py-2.5 transition-colors">
+                <BoxesIcon class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+                <RouterLink
+                  :to="`/spaces/${one.id}`"
+                  class="focus-visible:ring-ring/50 min-w-0 flex-1 truncate rounded-sm text-sm font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:ring-3"
+                >{{ one.name }}</RouterLink>
+                <span class="text-muted-foreground text-xs capitalize">{{ one.role }}</span>
+              </li>
+            </ul>
+            <p v-else class="text-muted-foreground text-sm">No spaces yet. "New space" in the sidebar makes one.</p>
           </template>
         </div>
       </main>
@@ -207,10 +276,14 @@ const selectClass =
         <!-- The cursor stays where the section put it (Search's field), not back on "Menu". -->
         <DialogContent class="fixed inset-y-0 left-0 z-50 outline-none" :aria-describedby="undefined" @close-auto-focus.prevent>
           <DialogTitle class="sr-only">Menu</DialogTitle>
-          <HomeSidebar class="shadow-lg" @new="askName" />
+          <HomeSidebar class="shadow-lg" @new="askName" @new-space="askSpaceName" />
         </DialogContent>
       </DialogPortal>
     </DialogRoot>
     <NewWorkspaceDialog v-model:open="naming" />
+    <template v-if="!browserOnly">
+      <SpaceNameDialog v-model:open="namingSpace" :save="makeSpace" />
+      <MoveToSpaceDialog v-model:open="movingShown" :workspace="movingNow" />
+    </template>
   </div>
 </template>

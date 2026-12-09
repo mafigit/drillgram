@@ -15,8 +15,8 @@ import (
 )
 
 // Working together by account (J133, #86). Who opens a workspace is in its room here, under
-// /api/workspaces/<id>/live, with everybody else who has it open: a member of the workspace
-// (store.Role), and nobody else (404). The room says who each one is, as the server knows
+// /api/workspaces/<id>/live, with everybody else who has it open: a member of the workspace or
+// of its space (store.Role, J132), and nobody else (404). The room says who each one is, as the server knows
 // them: their user, their name, their role. What a browser says of itself is never asked.
 //
 // The browsers talk to each other directly (WebRTC): the room passes on their handshake, an
@@ -221,8 +221,26 @@ func (l *liveRooms) kept(ctx context.Context, db *store.Store, workspace string,
 	}
 }
 
-// roleChanged tells the room that a user's role is another one now: "" when they are no
-// member any more, and then they are out of the room at once.
+// users are the users who have a workspace open, each once.
+func (l *liveRooms) users(workspace string) []string {
+	r := l.room(workspace)
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var users []string
+	for _, one := range r.seats {
+		if !slices.Contains(users, one.seat.User) {
+			users = append(users, one.seat.User)
+		}
+	}
+	return users
+}
+
+// roleChanged tells the room what a user may do now, when that is another role than they had:
+// "" when nothing lets them in any more (no member of the workspace nor of its space), and then
+// they are out of the room at once.
 func (l *liveRooms) roleChanged(workspace, user, role string) {
 	r := l.room(workspace)
 	if r == nil {
@@ -237,6 +255,9 @@ func (l *liveRooms) roleChanged(workspace, user, role string) {
 		if role == "" {
 			r.remove(one)
 			one.socket.Close(liveGone, "You are no member of this workspace any more.")
+			continue
+		}
+		if one.seat.Role == role {
 			continue
 		}
 		one.seat.Role = role

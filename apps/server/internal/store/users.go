@@ -65,7 +65,7 @@ func createUser(ctx context.Context, tx pgx.Tx, new NewUser) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
-	_, err = createWorkspace(ctx, tx, user.ID, FirstWorkspace)
+	_, err = createWorkspace(ctx, tx, user.ID, FirstWorkspace, "")
 	return user, err
 }
 

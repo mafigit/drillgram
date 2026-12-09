@@ -6,6 +6,9 @@ import type { Locator, Page } from '@playwright/test'
 
 export type Section = 'Home' | 'Favourites' | 'Browse' | 'Search'
 
+/** A role in a workspace or a space, as its menu says it. */
+export type Role = 'Owner' | 'Editor' | 'Viewer'
+
 export class Home {
   /** The heading of the section that is open: "Home", "Favourites", "Browse", "Search". */
   readonly heading: Locator
@@ -21,6 +24,12 @@ export class Home {
   readonly search: Locator
   /** What a search found. */
   readonly results: Locator
+  /** "Your spaces" in the sidebar, with a server (J132): a link each. */
+  readonly spaces: Locator
+  /** The members of the space whose page is open (J132). */
+  readonly members: Locator
+  /** Browse's filter by space (J132): its name is its label and the space chosen. */
+  readonly spaceFilter: Locator
 
   constructor(readonly page: Page) {
     this.heading = page.getByRole('heading', { level: 2 }).first()
@@ -30,6 +39,9 @@ export class Home {
     this.start = page.getByRole('region', { name: 'Start something new' })
     this.search = page.getByRole('searchbox', { name: 'Search workspaces' })
     this.results = page.getByRole('list', { name: 'Results' })
+    this.spaces = page.getByRole('list', { name: 'Your spaces' })
+    this.members = page.getByRole('list', { name: 'Members' })
+    this.spaceFilter = page.getByRole('combobox', { name: /^Space\b/ })
   }
 
   async open(): Promise<void> {
@@ -79,5 +91,41 @@ export class Home {
     await naming.getByRole('button', { name: 'Create' }).click()
     await expect(naming).toHaveCount(0)
     await expect(this.page.getByRole('button', { name: /^Workspace: / })).toContainText(name)
+  }
+
+  /** "New space" in the sidebar (J132): the space is made and its page open. */
+  async newSpace(name: string): Promise<void> {
+    await this.sidebarShown()
+    await this.page.getByRole('button', { name: 'New space', exact: true }).click()
+    const naming = this.page.getByRole('dialog', { name: 'New space' })
+    await naming.getByLabel('Name').fill(name)
+    await naming.getByRole('button', { name: 'Create' }).click()
+    await expect(naming).toHaveCount(0)
+    await expect(this.heading).toHaveText(name)
+  }
+
+  /** Opens a space's page from "Your spaces" in the sidebar. */
+  async openSpace(name: string): Promise<void> {
+    await this.sidebarShown()
+    await this.spaces.getByRole('link', { name, exact: true }).click()
+    await expect(this.heading).toHaveText(name)
+  }
+
+  /** On a space's page, its owner adds the user of an e-mail address with a role. */
+  async addMember(email: string, role: Role): Promise<void> {
+    const form = this.page.getByRole('form', { name: 'Add a member' })
+    await form.getByRole('combobox', { name: 'Name or e-mail address' }).fill(email)
+    await form.getByRole('combobox', { name: 'Role' }).selectOption({ label: role })
+    await form.getByRole('button', { name: 'Add' }).click()
+    await expect(this.members.getByRole('listitem').filter({ hasText: email })).toBeVisible()
+  }
+
+  /** "Move to space…" on a row of Browse: into the space of that name, or "No space". */
+  async moveToSpace(list: Locator, workspace: string, space: string): Promise<void> {
+    await this.row(list, workspace).getByRole('button', { name: `Move ${workspace} to a space`, exact: true }).click()
+    const moving = this.page.getByRole('dialog', { name: 'Move to space' })
+    await moving.getByLabel('Space').selectOption({ label: space })
+    await moving.getByRole('button', { name: 'Move' }).click()
+    await expect(moving).toHaveCount(0)
   }
 }

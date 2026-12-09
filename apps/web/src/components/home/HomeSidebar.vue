@@ -5,13 +5,14 @@ import { HouseIcon, InfoIcon, LibraryBigIcon, PlusIcon, SearchIcon, StarIcon } f
 import { Button } from '@/components/ui/button'
 import AboutSite from '../AboutSite.vue'
 import AccountMenu from '../AccountMenu.vue'
+import SidebarSpaces from './SidebarSpaces.vue'
 import { useSession } from '../../composables/useSession'
 import { browserOnly } from '../../lib/api'
 
 // The sidebar of Home (J131): the app's name, a new workspace, the sections, and at its foot the
-// account, or without a server what the top bar's "About this site" says. Beside the page; on a
-// phone behind "Menu" (HomePage.vue).
-const emit = defineEmits<{ new: [] }>()
+// account, or without a server what the top bar's "About this site" says. With a server, "Your
+// spaces" (J132) under the sections. Beside the page; on a phone behind "Menu" (HomePage.vue).
+const emit = defineEmits<{ new: []; newSpace: [] }>()
 const { user } = useSession()
 const logo = `${import.meta.env.BASE_URL}logo.svg`
 const about = ref(false)
@@ -46,8 +47,8 @@ const SECTIONS = [
         {{ section.name }}
       </RouterLink>
     </nav>
-    <!-- Spaces come here, in the build with a server (#85). -->
-    <slot name="spaces" />
+    <!-- Spaces are the server's (J132): without one nobody else could reach them. -->
+    <SidebarSpaces v-if="!browserOnly" @new="emit('newSpace')" />
     <div class="mt-auto flex items-center gap-2 border-t pt-3">
       <template v-if="browserOnly">
         <Button variant="ghost" size="sm" class="text-muted-foreground" :aria-expanded="about" @click="about = true">

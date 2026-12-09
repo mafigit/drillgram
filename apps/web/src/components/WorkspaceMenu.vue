@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CheckIcon, ChevronsUpDownIcon, FileDownIcon, FileUpIcon, GraduationCapIcon, LoaderCircleIcon, PencilIcon, PlusIcon, StarIcon, Trash2Icon } from '@lucide/vue'
+import { CheckIcon, ChevronsUpDownIcon, FileDownIcon, FileUpIcon, FolderInputIcon, GraduationCapIcon, LoaderCircleIcon, PencilIcon, PlusIcon, StarIcon, Trash2Icon } from '@lucide/vue'
 import { WorkspaceFileError } from '@drillgram/model'
 import {
   DropdownMenuCheckboxItem,
@@ -25,7 +25,8 @@ import { useOpenWorkspaceStore } from '../composables/useWorkspaceStore'
 import { useWorkspaces } from '../composables/useWorkspaces'
 import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
 import { save } from '../export/download'
-import { failureText } from '../lib/api'
+import { browserOnly, failureText } from '../lib/api'
+import MoveToSpaceDialog from './spaces/MoveToSpaceDialog.vue'
 
 // The workspaces of the user: which one is open, the way to another, and what an owner does
 // with the open one (a new one, another name, away with it).
@@ -49,10 +50,10 @@ async function reload() {
 onMounted(reload)
 
 /** The dialog that is asking, if one is. */
-const asking = ref<'new' | 'rename' | 'delete'>()
+const asking = ref<'new' | 'rename' | 'delete' | 'move'>()
 const name = ref('')
 
-function ask(what: 'new' | 'rename' | 'delete') {
+function ask(what: 'new' | 'rename' | 'delete' | 'move') {
   name.value = what === 'rename' ? (open.value?.name ?? '') : ''
   asking.value = what
 }
@@ -228,6 +229,16 @@ function importFile() {
             <PencilIcon class="size-4" aria-hidden="true" />
             Rename
           </DropdownMenuItem>
+          <!-- Spaces are the server's (J132). -->
+          <DropdownMenuItem
+            v-if="!browserOnly"
+            class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none"
+            :title="open.space ? `In the space ${open.space.name}: move it to another, or to none` : 'Put it into a space: its members may open it'"
+            @select="ask('move')"
+          >
+            <FolderInputIcon class="size-4" aria-hidden="true" />
+            Move to space…
+          </DropdownMenuItem>
           <DropdownMenuItem class="data-highlighted:bg-accent text-destructive flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none" @select="ask('delete')">
             <Trash2Icon class="size-4" aria-hidden="true" />
             Delete
@@ -258,6 +269,8 @@ function importFile() {
       </form>
     </DialogContent>
   </Dialog>
+
+  <MoveToSpaceDialog v-if="!browserOnly" :open="asking === 'move'" :workspace="open" @update:open="(shown) => shown || (asking = undefined)" />
 
   <Dialog :open="asking === 'delete'" @update:open="(shown) => shown || (asking = undefined)">
     <DialogContent class="sm:max-w-md">

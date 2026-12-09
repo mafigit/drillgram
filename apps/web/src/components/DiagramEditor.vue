@@ -4240,7 +4240,15 @@ function soleCardMenu() {
     const corner = soleCardMore.value?.$el.getBoundingClientRect()
     return corner ? { x: corner.right, y: corner.bottom } : { x: window.innerWidth / 2, y: window.innerHeight / 3 }
   }
-  return cardMenu({ id: card.id, data: card.data, umlHere: umlView.value || card.data.uml !== undefined, tagsAt }, canvasActions)
+  const items = cardMenu({ id: card.id, data: card.data, umlHere: umlView.value || card.data.uml !== undefined, tagsAt }, canvasActions)
+  // In the toolbar's row "Icons" is in this list rather than a button of its own, as "Connect to…"
+  // always is: the row has room for the card's name, Delete and letting it go besides (#83).
+  return selectionBarInRow.value ? [{ id: 'icons', label: 'Icons', icon: ImagePlusIcon, run: iconsOfSoleCard }, ...items] : items
+}
+/** Let the selected card go, from the bar in the toolbar's row: the toolbar comes back at once (#83). */
+function letGoOfCard() {
+  selectNext = []
+  rebuildNodes()
 }
 // The bar stands beside the card, as the card is on the screen now (it follows a pan, a zoom, a
 // drag): at most 24 px off it, above it first, then below, right or left (barPlace.ts). It never
@@ -6586,10 +6594,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <Button variant="ghost" size="sm" :class="barButtonClass" aria-label="Edit" title="Edit its name, description and more" @click="editSoleCard">
           <PencilIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Edit</span>
         </Button>
-        <Button variant="ghost" size="sm" :class="barButtonClass" aria-label="Icons" title="Give it icons" @click="iconsOfSoleCard">
+        <Button v-if="!selectionBarInRow" variant="ghost" size="sm" :class="barButtonClass" aria-label="Icons" title="Give it icons" @click="iconsOfSoleCard">
           <ImagePlusIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Icons</span>
         </Button>
-        <Button variant="ghost" size="sm" :class="barButtonClass" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
+        <Button v-if="!selectionBarInRow" variant="ghost" size="sm" :class="barButtonClass" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
           <SplineIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Connect to…</span>
         </Button>
         <CardMenu :items="soleCardMenu">
@@ -6597,6 +6605,25 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             <EllipsisIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">More</span>
           </Button>
         </CardMenu>
+        <!-- In the toolbar's row, what the toolbar held for the card while it gives way (#83): Delete,
+             as the quick menu's (J34), and letting the card go, which brings the toolbar back. -->
+        <template v-if="selectionBarInRow">
+          <Button
+            v-if="!locked"
+            variant="ghost"
+            size="sm"
+            :class="barButtonClass"
+            class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            aria-label="Delete"
+            title="Delete it"
+            @click="removeSelected([soleCard.id])"
+          >
+            <Trash2Icon aria-hidden="true" />
+          </Button>
+          <Button variant="ghost" size="sm" :class="barButtonClass" :aria-label="`Done with ${soleCard.data.name}`" title="Let it go: the toolbar comes back" @click="letGoOfCard">
+            <XIcon aria-hidden="true" />
+          </Button>
+        </template>
       </div>
       <div
         ref="toolbar"

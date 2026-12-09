@@ -37,6 +37,8 @@ const answers: Record<string, () => unknown> = {
   '/api/auth/config': () => ({ password: true, oidc: null }),
   '/api/workspaces': () => [{ id: 'w1', name: 'My workspace', role: 'owner', head: 0 }],
   '/api/workspaces/w1/log?after=0': () => ({ head: 0, entries: [] }),
+  // What the user may do in it (J133): an opened workspace asks.
+  '/api/workspaces/w1': () => ({ id: 'w1', name: 'My workspace', role: 'owner', head: 0 }),
 }
 vi.stubGlobal('fetch', async (address: string) => {
   const answer = answers[address]

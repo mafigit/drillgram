@@ -97,6 +97,8 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
         >
           <FolderInputIcon aria-hidden="true" />
         </Button>
+        <!-- Not one's own: the room of the button, so that the column of the space stays in line. -->
+        <span v-else-if="movable" class="size-7 shrink-0" aria-hidden="true" />
         <!-- Pressed at once; busy while the server takes it, and a second press waits for that. -->
         <Button
           variant="ghost"

@@ -4561,3 +4561,40 @@ Pointed at with a mouse, a line says its whole label, technology too ("Gets tax 
 (it lay under "Order Management", F11), on the other labels only where it has no other room.
 Chosen, a line does the same. A selected card's labels come first (#69, J123): a label of another
 line in their way waits while the card is selected; the others stay where they are.
+
+## J131 A home for one's workspaces
+
+Test: `apps/web/e2e/j131-home.spec.ts`. Also on the projects `phone` and `browser-only`.
+
+1. Open the app's own address: Home. Make two workspaces, "Harbour map" and "Tram network", with
+   "New workspace" in the sidebar, each time back to Home from the editor's top bar.
+2. Open "Harbour map" from "Recently opened" and go back to Home.
+3. Star "Tram network" on its row, then open "Favourites".
+4. Open "Browse", sort by name, then by when they were made; show them as a grid and reload.
+5. Open "Search" and type "tram"; then "zzz". On Home type "harb" into its field and open what it
+   found.
+
+Also: star the open workspace in the editor's workspace menu ("Favourite"), see its star on Home,
+and take it back on the row in "Favourites". With a server: a list that waits for the server;
+another user, who sees only their own workspaces until one is shared with them; a new user in a
+browser that never saw the tour.
+
+Expected: `/` is Home, a page with a sidebar beside it: the app's name, "New workspace", then Home,
+Favourites, Browse and Search, and at its foot the account (with a server) or "About this site"
+(without one). On a phone the sidebar folds to a button "Menu". Home has a field "Search
+workspaces", a row "Start something new" (a blank workspace, the examples of J90, the courses of
+"Learn") and "Recently opened": each workspace with its name, when it was last opened ("Opened
+just now", "Not opened yet" for one never opened), with a server its owner ("Owner: You"), and a
+star. The one opened last comes first; those never opened come after, the newest first. A new
+workspace is open in the editor at once, and the editor's top bar leads back to Home ("Home").
+A star is pressed at once and busy while it is kept; the starred workspaces are the
+"Favourites", and an empty list there says how one gets there. "Browse" lists every workspace one
+may open, sorted by when it was last opened, by name or by when it was made (the newest first),
+filtered by owner with a server, as a list or a grid, which the browser keeps. "Search" has the
+cursor in its field and finds workspaces by any part of their name as one types, in any case;
+when none matches it says so. Opening a row opens the workspace (`/w/<id>`). With a server, when
+and whether a workspace was opened or starred is the user's own, on the server: another user does
+not see the first one's workspaces, and one shared with them shows who owns it and can be
+filtered by owner. While the list loads, the page says so ("Loading your workspaces") and is busy.
+A new user lands on Home, their first workspace offered under "Recently opened"; one press opens
+it, and there the tour welcomes them (J63).

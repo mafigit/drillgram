@@ -4377,6 +4377,8 @@ Test: `apps/web/e2e/j123-far-boxes-open.spec.ts`
 11. On that low laptop, with a mouse, select "Analytics" far out and read the bar's buttons.
 12. At 1024×768, on a tablet and on a phone, load the example (with a mouse, a tap) and look at
     the line under the press; "Fit to screen"; open "Web Shop", look, "Fit to screen" (#78).
+13. On a tablet and on a phone, load the example, open "Web Shop", "Fit to screen", drag
+    "Shop API" into sight and select it (#82).
 
 Expected: zoomed out below 0.9 a box that has parts carries a badge on its bottom edge, near
 its left corner: the magnifier in the green of "Has parts", with its dot, 24 px of the screen
@@ -4408,7 +4410,10 @@ a finger presses; over a line it may lie, and over a line's label where no place
 labels is that near. Where nothing is that near, it stands further off and its first line names
 the card, then says what it is ("Shop API · Container: Node.js · …"), on a phone too; where it
 has no free place on the canvas (the whole Web Shop on a phone), it stands over a panel (the
-toolbar, the key, the zoom buttons) rather than over a card (#73). With a mouse its buttons say their words ("Open", "Edit", "Icons",
+toolbar, the key, the zoom buttons) rather than over a card (#73). Where it has none clear of the
+cards either (the Web Shop as a fit shows it on a phone), it docks where it lies on no other
+card's name, nor on the card or its tools, over as little of the rest as it can, near the card
+(#82). With a mouse its buttons say their words ("Open", "Edit", "Icons",
 "Connect to…", "More") however low the screen, and their signs alone only where the bar with
 words has no place beside the card but the bar without them has; on a touch screen below 1024 px
 wide or 700 px high, their signs alone (#75).

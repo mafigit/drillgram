@@ -1149,7 +1149,12 @@ Project started 2026-11-03.
   first line names the card, the line that says what it is behind the name (one line for both,
   `data-bar-line`); where even then it has no free place (the whole of a box on a phone), it
   stands over a panel rather than over a card, never over another card's name, above the
-  toolbar (`z-[25]`) (#73, 2026-12-07; before it stood up to 210 px off). With a mouse its
+  toolbar (`z-[25]`) (#73, 2026-12-07; before it stood up to 210 px off). Where it has no place
+  clear of the cards at all (the Web Shop as a fit shows it on a phone), it docks where it lies
+  on no other card's name (the lines of `[data-card-name]`), nor on the card or its tools, over
+  the least area of the rest, a px² there weighing as a px further from the card (`placeDocked`
+  in `canvas/barPlace.ts`, at most 4000 places tried; #82, 2026-12-09: it lay over the names of
+  the cards under the Shop API). With a mouse its
   buttons keep their words however low the screen and say their signs alone only where that
   narrower bar has a place beside the card and the bar with words has none (#75: the bar measures
   both widths, a hidden word by its `scrollWidth`); on a touch screen the screen's size decides

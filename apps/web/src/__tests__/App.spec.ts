@@ -35,8 +35,9 @@ let signedIn = true
 const answers: Record<string, () => unknown> = {
   '/api/session': () => ({ user: signedIn ? { id: 'u1', email: 'ada@example.org', name: 'Ada', role: 'user', disabled: false } : null }),
   '/api/auth/config': () => ({ password: true, oidc: null }),
-  '/api/workspaces': () => [{ id: 'w1', name: 'My workspace', role: 'owner', head: 0 }],
+  '/api/workspaces': () => [{ id: 'w1', name: 'My workspace', role: 'owner', head: 0, createdAt: '2026-01-01T09:00:00.000Z', openedAt: null, starred: false, owner: 'Ada' }],
   '/api/workspaces/w1/log?after=0': () => ({ head: 0, entries: [] }),
+  '/api/workspaces/w1/opened': () => ({ openedAt: '2026-01-01T09:00:00.000Z' }),
 }
 vi.stubGlobal('fetch', async (address: string) => {
   const answer = answers[address]
@@ -63,15 +64,23 @@ describe('App', () => {
     expect(wrapper.get('h1').text()).toBe('Drillgram')
   })
 
-  it('opens the workspace of the user on its Overview, at the root and for an unknown address', async () => {
+  it('shows Home with the workspaces of the user at the root and for an unknown address (J131)', async () => {
     for (const path of ['/', '/view/nope', '/some/route']) {
       const wrapper = await mountApp(path)
-      await vi.waitFor(() => expect(wrapper.find('nav').exists()).toBe(true))
-      expect(router.currentRoute.value.path).toBe('/w/w1')
-      expect(wrapper.get('nav').text()).toBe('Overview')
-      expect(wrapper.findAll('button').map((b) => b.text())).toContain('Add shape')
+      await vi.waitFor(() => expect(wrapper.find('ul[aria-label="Recently opened"]').exists()).toBe(true))
+      expect(router.currentRoute.value.path).toBe('/')
+      expect(wrapper.get('h2').text()).toBe('Home')
+      expect(wrapper.get('ul[aria-label="Recently opened"]').text()).toContain('My workspace')
       wrapper.unmount()
     }
+  })
+
+  it('opens a workspace on its Overview at its address', async () => {
+    const wrapper = await mountApp('/w/w1')
+    await vi.waitFor(() => expect(wrapper.find('nav[aria-label="Breadcrumb"]').exists()).toBe(true))
+    expect(wrapper.get('nav[aria-label="Breadcrumb"]').text()).toBe('Overview')
+    expect(wrapper.findAll('button').map((b) => b.text())).toContain('Add shape')
+    wrapper.unmount()
   })
 
   it('asks who you are when nobody is signed in, and remembers where you wanted to go', async () => {

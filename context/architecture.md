@@ -223,8 +223,10 @@ Opening a workspace is being in it with everybody else who has it open (`collab/
   rules of J60). A batch that came directly is shown at once (`tentative`): after the server's
   log, before this browser's own changes. Once the log is past the entry the batch was written
   after, it holds the batch or it did not keep it, and the batch is dropped either way. A change
-  of this browser made on top of one it saw directly is no conflict: when the server answers 409
-  and the entries it missed are ones it shows already, they are taken and its own go after them.
+  of this browser made on top of one it shows from another waits up to 1.5 s for the server's
+  `kept` of that one, and is then appended after it at the first go. Is it sent before (the wait
+  ran out), the server answers 409, and when the entries it missed are ones it shows already they
+  are taken and its own go after them: no conflict.
   The room passes on what the log kept (`kept` → `received`): taken at once when it follows,
   else read, after this browser's own request when one is on its way.
 - **A viewer** gets the editor locked for good ("View only"), no lock, no comments, no clear;

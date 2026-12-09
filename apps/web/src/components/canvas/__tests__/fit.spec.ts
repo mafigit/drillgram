@@ -217,8 +217,9 @@ describe('placeFit never shows names too small to read (#78)', () => {
         for (const box of shown(all, view)) {
           expect(inRoom(box, canvas, width < 640 ? 130 : 80)).toBe(true)
           if (panels) {
-            expect(box.x < key.width + 24 && bottomOf(box) > height - key.height - 24).toBe(false)
-            expect(rightOf(box) > width - controls.width - 24 && bottomOf(box) > height - controls.height - 24).toBe(false)
+            // Clear of a panel to the float's last bits, as inRoom: a fit placed against its edge is clear of it.
+            expect(box.x < key.width + 24 - 1e-6 && bottomOf(box) > height - key.height - 24 + 1e-6).toBe(false)
+            expect(rightOf(box) > width - controls.width - 24 + 1e-6 && bottomOf(box) > height - controls.height - 24 + 1e-6).toBe(false)
           }
         }
       }),

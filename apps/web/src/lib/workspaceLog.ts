@@ -48,6 +48,12 @@ export interface LogDeps {
 
 /** The server takes this many entries in one request. */
 const MAX_BATCH = 500
+/**
+ * How long a change of this browser waits for the server's word on changes of others that it
+ * shows already, and that it was made after (J133): the server passes on what it kept within
+ * moments. Past this, it is written all the same; a 409 then says what happened.
+ */
+const THEIRS_WAIT = 1500
 
 /**
  * The change log of the open workspace: the server's is the truth, and the editor works on a
@@ -79,6 +85,10 @@ export class WorkspaceLog {
   private theirs: { after: number; entries: LogEntry[] }[] = []
   /** The server said it has entries up to this one, while a change of this browser was on its way. */
   private behind = 0
+  /** A request to append is on its way. */
+  private sending = false
+  /** Who waits for the changes of others shown here to be settled by the server. */
+  private whenTheirsSettled: (() => void)[] = []
 
   private constructor(
     private deps: LogDeps,
@@ -185,6 +195,7 @@ export class WorkspaceLog {
     this.declinePending()
     this.pending = []
     this.theirs = []
+    for (const settled of this.whenTheirsSettled.splice(0)) settled()
     this.head = head
     this.keep()
     this.history = startHistory(emptyWorkspace())
@@ -230,7 +241,10 @@ export class WorkspaceLog {
   received(head: number, entries: ServerEntry[]): void {
     if (this.stopped || head <= this.head) return
     const follows = entries.length > 0 && entries[0]!.seq === this.head + 1 && entries.at(-1)!.seq === head
-    if (follows && !this.busy && !this.pulling && this.pending.length === 0) {
+    // With changes of this browser waiting, only what it shows already: its own were made after that.
+    const shown = new Set(this.theirs.flatMap((batch) => batch.entries.map((entry) => entry.id)))
+    const seen = this.pending.length === 0 || entries.every((kept) => shown.has(kept.entry.id))
+    if (follows && !this.sending && !this.pulling && seen) {
       this.head = head
       this.keep()
       this.base = replay(entries.map((kept) => kept.entry), this.base)
@@ -257,6 +271,7 @@ export class WorkspaceLog {
   /** The history the editor shows: the server's log, then what others said directly, then this browser's own. */
   private show(): void {
     this.theirs = this.theirs.filter((batch) => batch.after >= this.head)
+    if (this.theirs.length === 0) for (const settled of this.whenTheirsSettled.splice(0)) settled()
     this.history =
       this.theirs.length === 0 && this.pending.length === 0
         ? this.base
@@ -284,9 +299,13 @@ export class WorkspaceLog {
     this.busy = true
     let failures = 0
     while (this.pending.length > 0 && !this.stopped) {
+      // Changes of others shown already, that this browser's own were made after: written once
+      // the server has them, so that these go after them at the first go (J133).
+      if (this.theirs.length > 0) await Promise.race([new Promise<void>((resolve) => this.whenTheirsSettled.push(resolve)), this.deps.wait(THEIRS_WAIT)])
       const batch = this.pending.slice(0, MAX_BATCH)
       try {
-        const answer = await this.deps.server.append(this.head, batch)
+        this.sending = true
+        const answer = await this.deps.server.append(this.head, batch).finally(() => (this.sending = false))
         if (failures > 0) this.deps.onProblem('online')
         failures = 0
         if (answer.ok) this.wrote(batch, answer.head)

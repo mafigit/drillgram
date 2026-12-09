@@ -258,6 +258,25 @@ test.describe('J123 the bar over a selected card', () => {
     await expect.poll(async () => (await edit.getByText('Edit', { exact: true }).boundingBox())?.width ?? 0).toBeGreaterThan(16)
     expect(consoleErrors).toEqual([])
   })
+
+  // Inside the Web Shop as a fit shows it on a touch screen, the Shop API among its parts: on a
+  // phone no place beside it or further off is clear of the cards around it, and the bar docks
+  // where it lies on no other card's name (#82).
+  test('J123 Far out on a touch screen, inside a box as a fit shows it, the bar lies on no other card\'s name', async ({ editor, page, hasTouch, consoleErrors }) => {
+    test.skip(!hasTouch, 'A touch screen\'s own size')
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
+    await expect(editor.element('Web Shop')).toBeVisible()
+    await editor.element('Web Shop').focus()
+    await page.keyboard.press('Enter')
+    await expect(editor.title).toHaveText('Web Shop')
+    await page.getByRole('button', { name: 'Fit to screen' }).tap()
+    await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+    await editor.dragIntoSight('Shop API')
+    await editor.element('Shop API').tap()
+    await barBeside(editor, 'Shop API')
+    expect(consoleErrors).toEqual([])
+  })
 })
 
 // A fit shows no card's name under 12 px of the screen and cuts no card at the canvas's edge:

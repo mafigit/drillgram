@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { BAR_NEAR, placeBeside } from '../barPlace'
+import { BAR_NEAR, placeBeside, placeDocked } from '../barPlace'
 import type { Box } from '../geometry'
 
 // The bar over a selected card far out (DiagramEditor.vue): beside the card, at most 24 px off,
@@ -88,6 +88,76 @@ describe('placeBeside', () => {
         expect(bar.y).toBeGreaterThanOrEqual(8)
         expect(bar.x + bar.width).toBeLessThanOrEqual(ROOM.width - 8)
         expect(bar.y + bar.height).toBeLessThanOrEqual(ROOM.height - 8)
+      }),
+      { numRuns: 200 },
+    )
+  })
+})
+
+// Where no place beside the card or further off is clear of the cards around it (inside a box on a
+// phone), the bar docks where it lies on no other card's name, nor on the card or its tools: over
+// as little as it can of the rest, then as near the card as it can (#82).
+describe('placeDocked', () => {
+  const PHONE = { width: 393, height: 578 }
+  const BAR = { width: 254, height: 112 }
+  const card: Box = { x: 48, y: 171, width: 84, height: 46 }
+  // The cards around it on the phone, each with its name across its middle.
+  const others: Box[] = [
+    { x: 178, y: 60, width: 84, height: 46 },
+    { x: 303, y: 171, width: 84, height: 46 },
+    { x: 48, y: 282, width: 84, height: 46 },
+    { x: 178, y: 282, width: 84, height: 46 },
+    { x: 40, y: 365, width: 84, height: 46 },
+  ]
+  const nameOf = (box: Box): Box => ({ x: box.x + 8, y: box.y + 14, width: box.width - 16, height: 18 })
+  const names = others.map(nameOf)
+  const toolbar: Box = { x: 12, y: 512, width: 357, height: 49 }
+  const dock = (o: Partial<Parameters<typeof placeDocked>[0]> = {}) => placeDocked({ card, size: BAR, names, covers: [...others, toolbar], room: PHONE, ...o })
+
+  it('lies on no other card\'s name, nor on the card, and stays on the canvas', () => {
+    const bar = boxOf(dock()!, BAR)
+    for (const name of names) expect(overlap(bar, name)).toBe(false)
+    expect(overlap(bar, card)).toBe(false)
+    expect(bar.x).toBeGreaterThanOrEqual(8)
+    expect(bar.y + bar.height).toBeLessThanOrEqual(PHONE.height - 8)
+  })
+
+  it('docks over nothing where the canvas has such a place, the nearest to the card', () => {
+    // An empty band at the bottom of the canvas, under the cards, and a nearer place right of the
+    // column under the card, between the cards.
+    const at = dock({ covers: others })!
+    for (const other of others) expect(overlap(boxOf(at, BAR), other)).toBe(false)
+    expect(boxOf(at, BAR).y).toBeLessThan(411)
+    // With the cards there taller, and the last one across the canvas, only the band is clear of them.
+    const tall = others.map((other) => (other.y === 282 ? { ...other, height: 80 } : other.y === 365 ? { ...other, x: 8, width: 377 } : other))
+    const low = boxOf(dock({ covers: tall })!, BAR)
+    for (const other of tall) expect(overlap(low, other)).toBe(false)
+    expect(low.y).toBeGreaterThanOrEqual(411)
+    expect(low.y).toBeLessThan(411 + 8)
+  })
+
+  it('keeps off the card\'s own tools', () => {
+    const tools: Box = { x: 40, y: 140, width: 100, height: 28 }
+    expect(overlap(boxOf(dock({ tools })!, BAR), tools)).toBe(false)
+  })
+
+  it('has no place where names lie all over the canvas', () => {
+    const rows = Array.from({ length: 12 }, (_, row) => ({ x: 0, y: row * 50, width: 393, height: 20 }))
+    expect(dock({ names: rows })).toBeUndefined()
+  })
+
+  it('docks, where it docks, on no name, nor on the card or its tools, and on the canvas', () => {
+    const box = fc.record({ x: fc.integer({ min: 0, max: 380 }), y: fc.integer({ min: 0, max: 560 }), width: fc.integer({ min: 10, max: 200 }), height: fc.integer({ min: 10, max: 120 }) })
+    fc.assert(
+      fc.property(box, fc.option(box, { nil: undefined }), fc.array(box, { maxLength: 8 }), fc.array(box, { maxLength: 8 }), (card, tools, names, covers) => {
+        const at = placeDocked({ card, size: BAR, names, tools, covers, room: PHONE })
+        if (!at) return
+        const bar = boxOf(at, BAR)
+        for (const other of [card, ...(tools ? [tools] : []), ...names]) expect(overlap(bar, other)).toBe(false)
+        expect(bar.x).toBeGreaterThanOrEqual(8)
+        expect(bar.y).toBeGreaterThanOrEqual(8)
+        expect(bar.x + bar.width).toBeLessThanOrEqual(PHONE.width - 8)
+        expect(bar.y + bar.height).toBeLessThanOrEqual(PHONE.height - 8)
       }),
       { numRuns: 200 },
     )

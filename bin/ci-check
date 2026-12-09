@@ -87,7 +87,11 @@ case "$part" in
     # WebKit with fewer workers too: as fast in all, J42 14 s instead of 24 (14 cores, busy).
     # Half the cores was tried (2026-12-05): 5.8 min instead of 7.3 alone, but in the whole run
     # 8.8 and four tablet journeys out of time. 30% it stays.
-    inside 'pnpm test && pnpm typecheck && pnpm licences
+    # One command a line: `sh -e` does not stop on a failure inside an `&&` list but its last,
+    # so `pnpm test && …` failing went on to the journeys and the check ended green (2026-12-09).
+    inside 'pnpm test
+      pnpm typecheck
+      pnpm licences
       failed=
       for project in chromium webkit tablet phone browser-only; do
         case $project in webkit | tablet) workers=--workers=30% ;; *) workers= ;; esac

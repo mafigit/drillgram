@@ -1,4 +1,5 @@
 import { test, expect, ADMIN } from './fixtures.ts'
+import { Home } from './pages/home.ts'
 
 test.use({ signedIn: false })
 
@@ -38,16 +39,17 @@ test('J59 An admin makes a user, who signs in, and disables them again', async (
   await grace.getByLabel('E-mail').fill(email)
   await grace.getByLabel('Password').fill('a password for grace')
   await grace.getByRole('button', { name: 'Sign in' }).click()
-  await expect(grace.getByRole('button', { name: /^Workspace: / })).toContainText('My workspace')
-  // Her first visit: the tour welcomes her (J63). She has other things to do.
-  await grace.getByRole('dialog', { name: 'Tour' }).getByRole('button', { name: 'Skip the tour' }).click()
+  // Home (J131), with the workspace she starts with.
+  const herHome = new Home(grace)
+  await expect(herHome.heading).toHaveText('Home')
+  await expect(herHome.recent).toContainText('My workspace')
   // She is no admin: no way to the users, and their address shows nothing of them.
   await grace.getByRole('button', { name: 'Account' }).click()
   await expect(grace.getByRole('menuitem', { name: 'Sign out' })).toBeVisible()
   await expect(grace.getByRole('menuitem', { name: 'Users' })).toHaveCount(0)
   await grace.keyboard.press('Escape')
   await grace.goto('/users')
-  await expect(grace.getByRole('button', { name: /^Workspace: / })).toContainText('My workspace')
+  await expect(herHome.heading).toHaveText('Home')
   await expect(grace.getByRole('heading', { name: 'Users' })).toHaveCount(0)
 
   // Disabled: she is out at her next step and cannot come back in.
@@ -64,7 +66,7 @@ test('J59 An admin makes a user, who signs in, and disables them again', async (
   await row(email).getByRole('button', { name: 'Enable' }).click()
   await expect(row(email)).not.toContainText('Disabled')
   await grace.getByRole('button', { name: 'Sign in' }).click()
-  await expect(grace.getByRole('button', { name: /^Workspace: / })).toContainText('My workspace')
+  await expect(herHome.recent).toContainText('My workspace')
   await hers.close()
 
   // An admin cannot lock the server: the last admin stays one.
@@ -72,8 +74,8 @@ test('J59 An admin makes a user, who signs in, and disables them again', async (
   await expect(page.getByRole('alert').filter({ hasText: 'The server needs an admin' })).toBeVisible()
   await expect(row(ADMIN.email)).not.toContainText('Disabled')
 
-  // Back to the diagrams.
+  // Back to the diagrams: Home (J131).
   await page.getByRole('link', { name: 'Back to the diagrams' }).click()
-  await expect(page.getByRole('button', { name: /^Workspace: / })).toContainText('My workspace')
+  await expect(new Home(page).recent).toContainText('My workspace')
   expect(consoleErrors.filter((text) => !text.includes('409') && !text.includes('400'))).toEqual([])
 })

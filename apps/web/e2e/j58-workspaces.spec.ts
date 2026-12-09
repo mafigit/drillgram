@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.ts'
+import { Home } from './pages/home.ts'
 
 // J58 Several workspaces: docs/journeys.md#j58-several-workspaces
 test('J58 A user has several workspaces, each with diagrams of its own', async ({ page, editor, consoleErrors }) => {
@@ -30,8 +31,11 @@ test('J58 A user has several workspaces, each with diagrams of its own', async (
   await expect(editor.element('Online Shop')).toBeVisible()
   await expect(editor.element('Reader')).toHaveCount(0)
 
-  // Opening the app again leads to the workspace that was open last.
-  await page.goto('/')
+  // The app's own address is Home (J131): the workspace that was open last comes first there.
+  const home = new Home(page)
+  await home.open()
+  await expect.poll(() => home.names(home.recent)).toEqual(['My workspace', 'Bookshop'])
+  await home.recent.getByRole('link', { name: 'My workspace' }).click()
   await expect(workspace).toContainText('My workspace')
   await expect(editor.element('Online Shop')).toBeVisible()
 
@@ -50,7 +54,7 @@ test('J58 A user has several workspaces, each with diagrams of its own', async (
   expect(consoleErrors).toEqual([])
 })
 
-test('J58 Deleting a workspace asks first and leads to another one', async ({ page, editor, consoleErrors }) => {
+test('J58 Deleting a workspace asks first and leads home, where the others are', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   const workspace = page.getByRole('button', { name: /^Workspace: / })
   await workspace.click()
@@ -72,17 +76,25 @@ test('J58 Deleting a workspace asks first and leads to another one', async ({ pa
   await workspace.click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   await asking.getByRole('button', { name: 'Delete workspace' }).click()
+  // Home (J131): the one that is left.
+  const home = new Home(page)
+  await expect(home.heading).toHaveText('Home')
+  await expect.poll(() => home.names(home.recent)).toEqual(['My workspace'])
+  await home.recent.getByRole('link', { name: 'My workspace' }).click()
   await expect(workspace).toContainText('My workspace')
   await expect(editor.element('Reader')).toHaveCount(0)
   await workspace.click()
   await expect(page.getByRole('menuitemradio')).toHaveCount(1)
 
-  // The last one goes too: then the app offers to make one.
+  // The last one goes too: then Home offers to make one.
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   await asking.getByRole('button', { name: 'Delete workspace' }).click()
-  await expect(page.getByRole('heading', { name: 'No workspace yet' })).toBeVisible()
-  await page.getByLabel('Title').fill('Fresh start')
-  await page.getByRole('button', { name: 'Create' }).click()
+  await expect(home.heading).toHaveText('Home')
+  await expect(page.getByText('No workspaces yet. Start one above.')).toBeVisible()
+  await home.start.getByRole('button', { name: 'Blank workspace' }).click()
+  const naming = page.getByRole('dialog', { name: 'New workspace' })
+  await naming.getByLabel('Title').fill('Fresh start')
+  await naming.getByRole('button', { name: 'Create' }).click()
   await expect(workspace).toContainText('Fresh start')
   await expect(editor.title).toHaveText('Overview')
   expect(consoleErrors).toEqual([])
@@ -96,7 +108,8 @@ test('J58 The address of a workspace that is not yours leads to your own', async
   const address = new URL(other.page.url()).pathname
 
   await page.goto(address)
-  await expect(page.getByRole('button', { name: /^Workspace: / })).toContainText('My workspace')
+  // Home (J131), with the user's own workspaces.
+  await expect(new Home(page).recent).toContainText('My workspace')
   await expect(editor.element('Theirs')).toHaveCount(0)
   await expect(editor.errors).toContainText('There is no such workspace, or it is not shared with you.')
 })

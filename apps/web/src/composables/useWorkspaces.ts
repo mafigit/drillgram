@@ -3,19 +3,38 @@ import { readWorkspaceFile, workspaceFileName, writeWorkspaceFile } from '@drill
 import type { LogEntry } from '@drillgram/model'
 import { api } from '../lib/api'
 import type { WorkspaceInfo } from '../lib/api'
+import { recent } from '../lib/homeLists'
 import { onSignedOut } from './useSession'
 
-// The workspaces of the signed-in user: one list for the whole app (the menu, the start page).
+// The workspaces of the signed-in user: one list for the whole app (the menu, Home).
 const workspaces = shallowRef<WorkspaceInfo[]>([])
 // The next one to sign in in this browser has their own.
 onSignedOut(() => (workspaces.value = []))
 
-/** The workspace this browser had open last: where the app opens again. */
-const LAST_KEY = 'drillgram.workspace.last'
+/**
+ * Marks on their way to the server (opened, starred): the list is read after them, so that it
+ * says what the user did a moment ago (back to Home right after opening a workspace).
+ */
+const marking = new Set<Promise<unknown>>()
+/** The workspaces whose star is on its way: their buttons are busy. */
+const starring = shallowRef<ReadonlySet<string>>(new Set())
 
 async function load(): Promise<WorkspaceInfo[]> {
+  await Promise.allSettled([...marking])
   workspaces.value = await api.get<WorkspaceInfo[]>('/workspaces')
   return workspaces.value
+}
+
+/** One workspace of the list, changed as given. */
+function changeKnown(id: string, change: Partial<WorkspaceInfo>): void {
+  workspaces.value = workspaces.value.map((known) => (known.id === id ? { ...known, ...change } : known))
+}
+
+/** Waits for a mark on its way, for `load`. */
+function marked<T>(sent: Promise<T>): Promise<T> {
+  marking.add(sent)
+  void sent.finally(() => marking.delete(sent)).catch(() => {})
+  return sent
 }
 
 async function create(name: string): Promise<WorkspaceInfo> {
@@ -109,16 +128,42 @@ export async function withLog(name: string, entries: LogEntry[]): Promise<Worksp
   return made
 }
 
+/**
+ * The user opened a workspace (Home, J131): first in "Recently opened" at once, and on the server
+ * soon. A mark that did not arrive is not worth a card: the workspace is open all the same.
+ */
 function opened(id: string): void {
-  window.localStorage.setItem(LAST_KEY, id)
+  changeKnown(id, { openedAt: new Date().toISOString() })
+  void marked(api.post<{ openedAt: string }>(`/workspaces/${id}/opened`)).then(
+    ({ openedAt }) => changeKnown(id, { openedAt }),
+    () => {},
+  )
 }
 
-/** Where the app opens: the workspace that was open last when it is still there, else the first. */
+/**
+ * A star on a workspace, or none (Home, J131): shown at once, busy until the server has it, and
+ * taken back when it did not. Throws then, for the press to say so.
+ */
+async function star(id: string, starred: boolean): Promise<void> {
+  if (starring.value.has(id)) return
+  const before = workspaces.value.find((known) => known.id === id)?.starred ?? !starred
+  changeKnown(id, { starred })
+  starring.value = new Set([...starring.value, id])
+  try {
+    await marked(api.put(`/workspaces/${id}/starred`, { starred }))
+  } catch (failure) {
+    changeKnown(id, { starred: before })
+    throw failure
+  } finally {
+    starring.value = new Set([...starring.value].filter((busy) => busy !== id))
+  }
+}
+
+/** The workspace the user opened last, else the newest: where the app goes on after leaving a folder (J71). */
 function first(): WorkspaceInfo | undefined {
-  const last = window.localStorage.getItem(LAST_KEY)
-  return workspaces.value.find((known) => known.id === last) ?? workspaces.value[0]
+  return recent(workspaces.value)[0]
 }
 
 export function useWorkspaces() {
-  return { workspaces, load, create, rename, remove, opened, first, fileOf, fromFile }
+  return { workspaces, starring, load, create, rename, remove, opened, star, first, fileOf, fromFile }
 }

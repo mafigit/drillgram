@@ -15,7 +15,7 @@ import {
 } from 'reka-ui'
 import { computed } from 'vue'
 import { LINE_COLOUR_HEX } from '@drillgram/model'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import AccountMenu from './AccountMenu.vue'
 import AboutSite from './AboutSite.vue'
@@ -64,12 +64,19 @@ const about = ref(false)
   <!-- On a phone the buttons of the page take a second row: in one they would run off the screen.
        Its first row has the tighter gap: the breadcrumb needs each pixel there (#70). -->
   <header class="bg-background flex h-12 shrink-0 items-center gap-3 border-b px-3 max-sm:h-auto max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1 max-sm:py-1.5">
-    <img :src="logo" alt="" class="size-6 rounded-md" />
-    <!-- On a phone and a tablet the name gives its room to the breadcrumb and the buttons; beside a
-         breadcrumb, below 1280 wide too, where the editor's buttons take most of the bar (#70). -->
-    <h1 class="text-sm font-semibold tracking-tight whitespace-nowrap" :class="$slots.default ? 'max-xl:sr-only' : 'max-lg:sr-only'">
-      Drillgram
-    </h1>
+    <!-- The app's sign and name lead back to Home (J131), but in the viewer, which has none. -->
+    <component
+      :is="bare ? 'div' : RouterLink"
+      v-bind="bare ? {} : { to: '/', 'aria-label': 'Home', title: 'Home: all your workspaces' }"
+      class="focus-visible:ring-ring/50 -m-1 flex shrink-0 items-center gap-3 rounded-md p-1 outline-none focus-visible:ring-3"
+    >
+      <img :src="logo" alt="" class="size-6 rounded-md" />
+      <!-- On a phone and a tablet the name gives its room to the breadcrumb and the buttons; beside a
+           breadcrumb, below 1280 wide too, where the editor's buttons take most of the bar (#70). -->
+      <h1 class="text-sm font-semibold tracking-tight whitespace-nowrap" :class="$slots.default ? 'max-xl:sr-only' : 'max-lg:sr-only'">
+        Drillgram
+      </h1>
+    </component>
     <!-- Which workspace is open, where one is, and the page's own part (the breadcrumb): one
          stretch of the bar, in which the workspace's name gives way to the page's part, down to
          its least (`room`). One piece on a phone too, so that the row never breaks between them. -->

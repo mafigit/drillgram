@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CheckIcon, ChevronsUpDownIcon, FileDownIcon, FileUpIcon, GraduationCapIcon, LoaderCircleIcon, PencilIcon, PlusIcon, Trash2Icon } from '@lucide/vue'
+import { CheckIcon, ChevronsUpDownIcon, FileDownIcon, FileUpIcon, GraduationCapIcon, LoaderCircleIcon, PencilIcon, PlusIcon, StarIcon, Trash2Icon } from '@lucide/vue'
 import { WorkspaceFileError } from '@drillgram/model'
 import {
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuItemIndicator,
@@ -30,7 +31,7 @@ import { failureText } from '../lib/api'
 // with the open one (a new one, another name, away with it).
 const route = useRoute()
 const router = useRouter()
-const { workspaces, load, create, rename, remove, fileOf, fromFile } = useWorkspaces()
+const { workspaces, starring, load, create, rename, remove, star, fileOf, fromFile } = useWorkspaces()
 const { busy, run } = useBusy()
 const store = useOpenWorkspaceStore()
 
@@ -87,9 +88,20 @@ const giveName = () => act(() => rename(openId.value, name.value))
 const takeAway = () =>
   act(async () => {
     await remove(openId.value)
-    // On to another one, or to the page that offers to make one.
+    // Home: the workspaces that are left, and something new to start (J131).
     await router.replace('/')
   })
+
+/** A favourite of the user's, or no longer one (Home, J131): the menu's tick shows it at once. */
+async function toggleStar() {
+  const known = open.value
+  if (!known) return
+  try {
+    await star(known.id, !known.starred)
+  } catch (failure) {
+    showError(`"${known.name}" could not be ${known.starred ? 'unstarred' : 'starred'}. ${failureText(failure)}`)
+  }
+}
 
 // A workspace as a file (J64): to keep a copy, and to have it in another browser. The open
 // one is saved, with the changes still on their way to the server; a file becomes a workspace
@@ -167,6 +179,19 @@ function importFile() {
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator class="bg-border -mx-1 my-1 h-px" />
+        <!-- A favourite is on Home (J131): starred at the press, the tick says so the next time. -->
+        <DropdownMenuCheckboxItem
+          v-if="open"
+          :model-value="open.starred"
+          :disabled="starring.has(open.id)"
+          :aria-busy="starring.has(open.id)"
+          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none"
+          title="Starred, the workspace is under Favourites on Home"
+          @select="toggleStar"
+        >
+          <StarIcon class="size-4" :class="open.starred && 'fill-current'" aria-hidden="true" />
+          Favourite
+        </DropdownMenuCheckboxItem>
         <DropdownMenuItem class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none" @select="ask('new')">
           <PlusIcon class="size-4" aria-hidden="true" />
           New workspace

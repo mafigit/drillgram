@@ -40,7 +40,7 @@ import type { WorkspaceStore } from './useWorkspaceStore'
 const CHECK_DELAY = 150
 
 /** The course being started, in any workspace: the lesson shows that it is busy at once. */
-const starting = ref<string>()
+export const starting = ref<string>()
 
 /** A workspace of the learner's own, still there, by its id; none when it is gone. */
 const known = (id: string | undefined) => (id === undefined ? undefined : useWorkspaces().workspaces.value.find((one) => one.id === id))
@@ -52,7 +52,7 @@ const named = (name: string) => useWorkspaces().workspaces.value.find((one) => o
  * touched. The workspace begins at the course's first checkpoint, one change in its log. One the
  * course made before, in another browser, is taken up again: no second workspace of the name (#57).
  */
-async function startCourse(entry: CourseEntry, router: Router): Promise<void> {
+export async function startCourse(entry: CourseEntry, router: Router): Promise<void> {
   if (starting.value || !entry.load) return
   starting.value = entry.id
   try {

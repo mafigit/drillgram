@@ -20,6 +20,8 @@
         var loading = false
         function loadAnew() {
           if (loading) return
+          // The page the app was on its way to (router/index.ts), else the one it is on.
+          var going = window.drillgramGoingTo
           try {
             if (Date.now() - Number(sessionStorage.getItem(KEY)) < 10000) return
             sessionStorage.setItem(KEY, String(Date.now()))
@@ -39,7 +41,10 @@
                 }))
               })
             : Promise.resolve()
-          dropped.catch(function () {}).then(function () { location.reload() })
+          dropped.catch(function () {}).then(function () {
+            if (going && going !== location.pathname + location.search + location.hash) location.assign(going)
+            else location.reload()
+          })
         }
         addEventListener('error', function (event) {
           var file = event.target

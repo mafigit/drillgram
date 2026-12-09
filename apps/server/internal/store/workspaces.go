@@ -30,6 +30,9 @@ type Workspace struct {
 	Starred bool
 	// Owner names who owns it: the first owner's name, or their address when they have none.
 	Owner string
+	// SpaceID and SpaceName are the space it is in (J132); nil when it is in none.
+	SpaceID   *string
+	SpaceName *string
 }
 
 type Member struct {
@@ -39,37 +42,58 @@ type Member struct {
 	Role   string
 }
 
-func createWorkspace(ctx context.Context, tx pgx.Tx, ownerID, name string) (Workspace, error) {
+// createWorkspace makes a workspace that the user owns, in a space (spaceID) or in none ("").
+func createWorkspace(ctx context.Context, tx pgx.Tx, ownerID, name, spaceID string) (Workspace, error) {
 	workspace := Workspace{Name: name, Role: RoleOwner}
-	if err := tx.QueryRow(ctx, "INSERT INTO workspaces (name) VALUES ($1) RETURNING id::text, created_at", name).Scan(&workspace.ID, &workspace.CreatedAt); err != nil {
-		return Workspace{}, err
+	err := tx.QueryRow(ctx, `
+		WITH made AS (INSERT INTO workspaces (name, space_id) VALUES ($1, nullif($2, '')::uuid) RETURNING id, created_at, space_id)
+		SELECT made.id::text, made.created_at, made.space_id::text, sp.name FROM made LEFT JOIN spaces sp ON sp.id = made.space_id`,
+		name, spaceID).Scan(&workspace.ID, &workspace.CreatedAt, &workspace.SpaceID, &workspace.SpaceName)
+	if err != nil {
+		return Workspace{}, notFound(err)
 	}
 	if _, err := tx.Exec(ctx, "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'owner')", workspace.ID, ownerID); err != nil {
 		return Workspace{}, err
 	}
-	err := tx.QueryRow(ctx, "SELECT coalesce(nullif(name, ''), email) FROM users WHERE id = $1", ownerID).Scan(&workspace.Owner)
+	err = tx.QueryRow(ctx, "SELECT coalesce(nullif(name, ''), email) FROM users WHERE id = $1", ownerID).Scan(&workspace.Owner)
 	return workspace, err
 }
 
-// CreateWorkspace makes a workspace that the user owns.
-func (s *Store) CreateWorkspace(ctx context.Context, ownerID, name string) (Workspace, error) {
+// CreateWorkspace makes a workspace that the user owns, in a space (J132) or in none ("").
+// Whether the user may add to that space is the caller's to ask first (Space).
+func (s *Store) CreateWorkspace(ctx context.Context, ownerID, name, spaceID string) (Workspace, error) {
 	var workspace Workspace
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		workspace, err = createWorkspace(ctx, tx, ownerID, name)
+		workspace, err = createWorkspace(ctx, tx, ownerID, name, spaceID)
 		return err
 	})
 	return workspace, err
 }
 
-// What a member sees of a workspace: with their own marks (Home, J131) and who owns it.
+// rankOf is what a role may do as a number, each more than the one before.
+const rankOf = `CASE role WHEN 'owner' THEN 3 WHEN 'editor' THEN 2 ELSE 1 END`
+
+// access is every workspace a user ($1) may open (id), with their role in it (role): the higher
+// of what the workspace gives them as a member of its own and what its space gives them (J132).
+// The one place that says where a role comes from: the list, one workspace and Role read it.
+const access = `(SELECT id, (array_agg(role ORDER BY ` + rankOf + ` DESC))[1] AS role FROM (
+		SELECT workspace_id AS id, role FROM workspace_members WHERE user_id = $1
+		UNION ALL
+		SELECT w.id, s.role FROM space_members s JOIN workspaces w ON w.space_id = s.space_id WHERE s.user_id = $1
+	) given GROUP BY id)`
+
+// What a member sees of a workspace: with their own marks (Home, J131), who owns it and its space.
 const workspaceColumns = `w.id::text, w.name, m.role, w.head, w.created_at, k.opened_at, k.starred_at IS NOT NULL,
 	coalesce((SELECT coalesce(nullif(u.name, ''), u.email) FROM workspace_members o JOIN users u ON u.id = o.user_id
-		WHERE o.workspace_id = w.id AND o.role = 'owner' ORDER BY o.added_at, u.created_at, u.id LIMIT 1), '')`
-const workspaceOfMember = ` FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = $1
-	LEFT JOIN workspace_marks k ON k.workspace_id = w.id AND k.user_id = m.user_id`
+		WHERE o.workspace_id = w.id AND o.role = 'owner' ORDER BY o.added_at, u.created_at, u.id LIMIT 1), ''),
+	w.space_id::text, sp.name`
+const workspaceOfMember = ` FROM workspaces w JOIN ` + access + ` m ON m.id = w.id
+	LEFT JOIN spaces sp ON sp.id = w.space_id
+	LEFT JOIN workspace_marks k ON k.workspace_id = w.id AND k.user_id = $1`
 
-// Workspaces lists the workspaces a user is a member of, in the order they were made.
+// Workspaces lists the workspaces a user may open, as a member of each or of its space, in the
+// order they were made.
 func (s *Store) Workspaces(ctx context.Context, userID string) ([]Workspace, error) {
 	rows, err := s.pool.Query(ctx, "SELECT "+workspaceColumns+workspaceOfMember+" ORDER BY w.created_at, w.id", userID)
 	if err != nil {
@@ -78,23 +102,56 @@ func (s *Store) Workspaces(ctx context.Context, userID string) ([]Workspace, err
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Workspace])
 }
 
-// Role is what a user may do in a workspace: owner, editor or viewer; ErrNotFound for
-// anybody who is no member. Every question of who may do what in one workspace comes here,
-// the requests of the API and its room (J133) alike, so that where a role comes from is said
-// once: today a member of the workspace itself, later a member of its space too (#85).
+// Role is what a user may do in a workspace: owner, editor or viewer; ErrNotFound for anybody
+// who is neither a member of it nor of its space. Every question of who may do what in one
+// workspace comes here or to Workspace, the requests of the API and its room (J133) alike, and
+// both read access: a member of the workspace itself, or of its space (J132), the higher role
+// of the two.
 func (s *Store) Role(ctx context.Context, workspaceID, userID string) (string, error) {
 	var role string
-	err := s.pool.QueryRow(ctx, "SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2", workspaceID, userID).Scan(&role)
+	err := s.pool.QueryRow(ctx, "SELECT m.role FROM "+access+" m WHERE m.id = $2", userID, workspaceID).Scan(&role)
 	return role, notFound(err)
 }
 
-// Workspace gives a workspace to one of its members, with their role (Role): ErrNotFound for
+// Workspace gives a workspace to whoever may open it, with their role (Role): ErrNotFound for
 // anybody else.
 func (s *Store) Workspace(ctx context.Context, userID, id string) (Workspace, error) {
 	var workspace Workspace
 	err := s.pool.QueryRow(ctx, "SELECT "+workspaceColumns+workspaceOfMember+" WHERE w.id = $2", userID, id).
-		Scan(&workspace.ID, &workspace.Name, &workspace.Role, &workspace.Head, &workspace.CreatedAt, &workspace.OpenedAt, &workspace.Starred, &workspace.Owner)
+		Scan(&workspace.ID, &workspace.Name, &workspace.Role, &workspace.Head, &workspace.CreatedAt, &workspace.OpenedAt, &workspace.Starred, &workspace.Owner,
+			&workspace.SpaceID, &workspace.SpaceName)
 	return workspace, notFound(err)
+}
+
+// MoveWorkspace puts a workspace into a space, or into none (""): its members keep what the
+// workspace gives them, those of the space it leaves lose what that gave them (J132). Whether
+// the mover may is the caller's to ask first. It gives the workspace as the mover sees it now.
+func (s *Store) MoveWorkspace(ctx context.Context, userID, workspaceID, spaceID string) (Workspace, error) {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		changed, err := tx.Exec(ctx, "UPDATE workspaces SET space_id = nullif($2, '')::uuid WHERE id = $1", workspaceID, spaceID)
+		if err != nil {
+			return notFound(err)
+		}
+		if changed.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return forgetMarks(ctx, tx, []string{workspaceID})
+	})
+	if err != nil {
+		return Workspace{}, err
+	}
+	return s.Workspace(ctx, userID, workspaceID)
+}
+
+// forgetMarks takes away the marks of Home (J131) on these workspaces of whoever may not open
+// them any more: they go with the access, as they went with a membership before spaces.
+func forgetMarks(ctx context.Context, tx pgx.Tx, workspaceIDs []string) error {
+	_, err := tx.Exec(ctx, `
+		DELETE FROM workspace_marks k WHERE k.workspace_id = ANY($1::uuid[])
+		AND NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = k.workspace_id AND m.user_id = k.user_id)
+		AND NOT EXISTS (SELECT 1 FROM workspaces w JOIN space_members s ON s.space_id = w.space_id WHERE w.id = k.workspace_id AND s.user_id = k.user_id)`,
+		workspaceIDs)
+	return err
 }
 
 // MarkOpened notes that a member opened a workspace now, and gives that time.
@@ -180,6 +237,9 @@ func (s *Store) SetMemberRole(ctx context.Context, workspaceID, userID, role str
 		}
 		if owners == 0 {
 			return ErrLastOne
+		}
+		if role == "" {
+			return forgetMarks(ctx, tx, []string{workspaceID})
 		}
 		return nil
 	})

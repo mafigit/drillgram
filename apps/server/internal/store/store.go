@@ -1,4 +1,4 @@
-// Package store keeps users, sessions, workspaces and their change logs in PostgreSQL.
+// Package store keeps users, sessions, workspaces and their change logs, and spaces, in PostgreSQL.
 package store
 
 import (
@@ -19,7 +19,7 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrExists: there is one already (a user with that address, a member).
 	ErrExists = errors.New("exists already")
-	// ErrLastOne: it would leave the server without an admin, or a workspace without an owner.
+	// ErrLastOne: it would leave the server without an admin, or a workspace or a space without an owner.
 	ErrLastOne = errors.New("the last one")
 	// ErrStale: the log has entries the sender has not seen.
 	ErrStale = errors.New("the log moved on")

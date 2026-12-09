@@ -25,13 +25,25 @@ type workspaceView struct {
 	OpenedAt *time.Time `json:"openedAt"`
 	Starred  bool       `json:"starred"`
 	Owner    string     `json:"owner"`
+	// Space is the space it is in (J132): null when it is in none.
+	Space *spaceRef `json:"space"`
+}
+
+// spaceRef names a space: what a workspace says of the space it is in.
+type spaceRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 func viewWorkspace(workspace store.Workspace) workspaceView {
-	return workspaceView{
+	view := workspaceView{
 		ID: workspace.ID, Name: workspace.Name, Role: workspace.Role, Head: workspace.Head,
 		CreatedAt: workspace.CreatedAt, OpenedAt: workspace.OpenedAt, Starred: workspace.Starred, Owner: workspace.Owner,
 	}
+	if workspace.SpaceID != nil && workspace.SpaceName != nil {
+		view.Space = &spaceRef{ID: *workspace.SpaceID, Name: *workspace.SpaceName}
+	}
+	return view
 }
 
 type memberView struct {
@@ -48,8 +60,8 @@ func viewMember(member store.Member) memberView {
 // What a role may do, each more than the one before.
 var rank = map[string]int{store.RoleViewer: 1, store.RoleEditor: 2, store.RoleOwner: 3}
 
-// workspace gives the workspace a request is about to a member who is at least `need`. For
-// anybody who is no member it is not there.
+// workspace gives the workspace a request is about to a member who is at least `need`, of the
+// workspace or of its space (J132). For anybody who is neither it is not there.
 func (s *server) workspace(c fiber.Ctx, need string) (store.Workspace, who, error) {
 	asking, _ := asker(c)
 	workspace, err := s.store.Workspace(c.Context(), asking.user.ID, c.Params("id"))
@@ -87,6 +99,8 @@ func (s *server) createWorkspace(c fiber.Ctx) error {
 	asking, _ := asker(c)
 	var sent struct {
 		Name string `json:"name"`
+		// Space: made in this space (J132), which the asker may add to; else in none.
+		Space string `json:"space"`
 	}
 	if err := body(c, &sent); err != nil {
 		return err
@@ -95,7 +109,12 @@ func (s *server) createWorkspace(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	workspace, err := s.store.CreateWorkspace(c.Context(), asking.user.ID, name)
+	if sent.Space != "" {
+		if _, err := s.space(c, sent.Space, store.RoleEditor); err != nil {
+			return err
+		}
+	}
+	workspace, err := s.store.CreateWorkspace(c.Context(), asking.user.ID, name, sent.Space)
 	if err != nil {
 		return err
 	}
@@ -240,7 +259,8 @@ func (s *server) setMemberRole(c fiber.Ctx) error {
 	if err := s.changeMember(c, workspace.ID, sent.Role); err != nil {
 		return err
 	}
-	s.live.roleChanged(workspace.ID, c.Params("user"), sent.Role)
+	// What they may do now: their space may give them more (J132).
+	s.recheckLive(c.Context(), workspace.ID)
 	return c.JSON(fiber.Map{"userId": c.Params("user"), "role": sent.Role})
 }
 
@@ -252,7 +272,8 @@ func (s *server) removeMember(c fiber.Ctx) error {
 	if err := s.changeMember(c, workspace.ID, ""); err != nil {
 		return err
 	}
-	s.live.roleChanged(workspace.ID, c.Params("user"), "")
+	// Out of the room at once, unless their space still lets them in (J132).
+	s.recheckLive(c.Context(), workspace.ID)
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
@@ -265,6 +286,38 @@ func (s *server) changeMember(c fiber.Ctx, workspaceID, role string) error {
 		return refuse(fiber.StatusNotFound, "They are no member of this workspace.")
 	}
 	return err
+}
+
+// moveWorkspace is PUT /api/workspaces/:id/space (J132): its owner puts it into a space they
+// may add to (an editor or owner of it), or into none ({"space": null}).
+func (s *server) moveWorkspace(c fiber.Ctx) error {
+	workspace, asking, err := s.workspace(c, store.RoleOwner)
+	if err != nil {
+		return err
+	}
+	var sent map[string]json.RawMessage
+	if err := body(c, &sent); err != nil {
+		return err
+	}
+	// Said, and said as a text or as null: nothing said is no "none".
+	var space *string
+	if said, ok := sent["space"]; !ok || json.Unmarshal(said, &space) != nil || (space != nil && *space == "") {
+		return refuse(fiber.StatusBadRequest, "space is the id of a space, or null for none.")
+	}
+	into := ""
+	if space != nil {
+		into = *space
+		if _, err := s.space(c, into, store.RoleEditor); err != nil {
+			return err
+		}
+	}
+	moved, err := s.store.MoveWorkspace(c.Context(), asking.user.ID, workspace.ID, into)
+	if err != nil {
+		return err
+	}
+	// Who the space it left let in is out of its room; who the new one lets in has a role there.
+	s.recheckLive(c.Context(), workspace.ID)
+	return c.JSON(viewWorkspace(moved))
 }
 
 type logEntryView struct {

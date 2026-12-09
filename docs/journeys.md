@@ -4623,6 +4623,34 @@ filtered by owner. While the list loads, the page says so ("Loading your workspa
 A new user lands on Home, their first workspace offered under "Recently opened"; one press opens
 it, and there the tour welcomes them (J63).
 
+## J132 Spaces: a team's workspaces under one name
+
+Test: `apps/web/e2e/j132-spaces.spec.ts`. With a server only (#85): the app without one has no
+Spaces.
+
+1. Ada presses "New space" in the sidebar and calls it "Platform". On its page she adds Ben as a
+   viewer, and makes a workspace "Checkout" there with "New workspace".
+2. Ben opens Home, then the space "Platform" from "Your spaces" in his sidebar, and opens
+   "Checkout".
+3. Ada makes Ben an editor of the space. Ben adds a card.
+4. Ada moves her own "My workspace" into the space from a row of Browse, and filters Browse by
+   space.
+5. Ada takes Ben out of the space. Ben opens the address of "Checkout" again.
+
+Expected: a space has a name and members, each an owner, an editor or a viewer; who makes it is its
+owner. The sidebar lists "Your spaces" (the first five, then "Show all") with a button "New
+space". The space's page lists its workspaces as Browse does, and its members, whom its owner adds
+by name or address, gives another role or takes out. A workspace made on a space's page is in the
+space. A member of the space may open each workspace in it with their role in the space, unless the
+workspace gives them more as a member of its own; the space never lowers a role. So Ben, a viewer,
+sees "Checkout" on Home and on the space's page and opens it read-only ("View only"); made an
+editor, he may change it, at once. The owner of a workspace moves it into a space or out of one
+("Move to space…" in the workspace menu and on a row of Browse). Browse has a filter "Space" and its
+list a column "Space". Taken out of the space, Ben loses its workspaces at once (the open one shows
+him out); the address of one says there is no such workspace (404), as for anybody who is neither a
+member of it nor of its space. The owner of a space renames it and deletes it; its workspaces stay,
+in no space, and the dialog says so.
+
 ## J133 Work together by account
 
 Test: `apps/web/e2e/j133-live-by-account.spec.ts`. With a server only (#86): the app without one

@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { WorkspaceInfo } from '../api'
-import { favourites, matching, openedSaid, otherOwners, ownedBy, recent, sorted } from '../homeLists'
+import { favourites, inSpace, matching, openedSaid, otherOwners, ownedBy, recent, sorted, spacesOf } from '../homeLists'
 
 // The lists of Home (J131): what comes first, what a search finds, how a time is said.
 
@@ -86,6 +86,29 @@ describe('owners', () => {
     expect(names(ownedBy(list, { anyone: true }))).toHaveLength(4)
     expect(names(ownedBy(list, { you: true }))).toEqual(['Mine'])
     expect(names(ownedBy(list, { owner: 'Ada' }))).toEqual(['Ada’s', 'Ada’s too'])
+  })
+})
+
+describe('spaces', () => {
+  // With a server (J132): a workspace is in one space or in none.
+  const platform = { id: 's1', name: 'Platform' }
+  const apps = { id: 's2', name: 'apps' }
+  const list = [
+    workspace('Checkout', { space: platform }),
+    workspace('Mine', { space: null }),
+    workspace('Store', { space: apps }),
+    workspace('Payments', { space: { ...platform } }),
+    workspace('Without a server'),
+  ]
+
+  it('names the spaces of the workspaces, each once, by name', () => {
+    expect(spacesOf(list)).toEqual([apps, platform])
+  })
+
+  it('filters by space, or those in none', () => {
+    expect(names(inSpace(list, { any: true }))).toEqual(names(list))
+    expect(names(inSpace(list, { space: 's1' }))).toEqual(['Checkout', 'Payments'])
+    expect(names(inSpace(list, { none: true }))).toEqual(['Mine', 'Without a server'])
   })
 })
 

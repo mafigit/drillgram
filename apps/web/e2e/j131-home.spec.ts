@@ -12,6 +12,9 @@ test('J131 Home lists the workspaces opened last, the starred ones, all of them 
   } else {
     await expect(home.sidebar).toBeVisible()
     await expect(home.menu).toBeHidden()
+    // Spaces are the server's (J132): without one nobody else could reach them.
+    await expect(page.getByRole('button', { name: 'New space' })).toHaveCount(server ? 1 : 0)
+    await expect(home.spaces).toHaveCount(0)
   }
   // Something new to start from: a blank workspace, the examples, the courses.
   await expect(home.start.getByRole('button', { name: 'Blank workspace' })).toBeVisible()

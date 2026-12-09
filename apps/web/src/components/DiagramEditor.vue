@@ -266,7 +266,7 @@ import type { Guide } from './canvas/alignment'
 import { CARD, elbow } from './canvas/geometry'
 import { placeInSight } from './canvas/cardPlace'
 import { cardFormRoom, floatingPanels, placeForm } from './canvas/formPlace'
-import { placeBeside } from './canvas/barPlace'
+import { placeBeside, placeDocked } from './canvas/barPlace'
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { toOutlines } from './canvas/outlineEnds'
@@ -4362,6 +4362,24 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
         if (tried.free) {
           found = tried
           break
+        }
+      }
+      // Clear of the cards nowhere (inside a box on a phone): it docks where it lies on no other
+      // card's name, nor on the card or its tools, over as little of the rest as it can (#82).
+      if (!found!.free) {
+        const names = [...canvas.querySelectorAll('.vue-flow__node [data-card-name]')]
+          .filter((name) => !card.contains(name) && name.checkVisibility({ visibilityProperty: true }))
+          .flatMap((name) => {
+            const range = document.createRange()
+            range.selectNodeContents(name)
+            return [...range.getClientRects()].map(box).filter((line) => line.width > 0 && line.height > 0)
+          })
+        for (const width of widths) {
+          const docked = placeDocked({ card: box(at), size: { width, height: size.height }, names, tools: tools && box(tools), covers: [...cards, ...labels, ...panels], room })
+          if (docked) {
+            found = { middle: docked, width, height: size.height, free: true }
+            break
+          }
         }
       }
       place = found!

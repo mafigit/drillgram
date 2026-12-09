@@ -65,3 +65,48 @@ export function placeBeside(o: {
   }
   return overLabels
 }
+
+/** The steps in which a place to dock is tried across the canvas (px): larger on a large canvas, to try at most DOCK_PLACES. */
+const DOCK_STEP = 4
+const DOCK_PLACES = 4000
+
+/**
+ * Where the bar docks where no place beside the card or further off is clear of the cards around
+ * it (inside a box on a phone, #82), in px of the canvas: on the canvas, over no other card's name
+ * (`names`, the lines of their words), nor over the card or its own tools. Of those places the one
+ * over the least of the rest (`covers`: the other cards, the controls on the canvas, the labels,
+ * the panels), where a px² there weighs as a px further from the card; undefined where each lies
+ * over a name.
+ */
+export function placeDocked(o: {
+  card: Box
+  size: { width: number; height: number }
+  names: readonly Box[]
+  tools?: Box
+  covers: readonly Box[]
+  room: { width: number; height: number }
+}): Point | undefined {
+  const { card, size, room } = o
+  const [halfW, halfH] = [size.width / 2, size.height / 2]
+  const hard = [card, ...o.names, ...(o.tools ? [o.tools] : [])]
+  const middle = { x: card.x + card.width / 2, y: card.y + card.height / 2 }
+  const span = (length: number, half: number) => Math.max(0, length - 2 * (half + EDGE))
+  const step = Math.max(DOCK_STEP, Math.sqrt((span(room.width, halfW) * span(room.height, halfH)) / DOCK_PLACES))
+  const along = (length: number, half: number) => {
+    const [low, high] = [half + EDGE, length - half - EDGE]
+    if (high < low) return []
+    const steps = Array.from({ length: Math.floor((high - low) / step) + 1 }, (_, at) => low + at * step)
+    return steps.at(-1)! < high ? [...steps, high] : steps
+  }
+  const area = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
+  let best: { at: Point; cost: number } | undefined
+  for (const y of along(room.height, halfH)) {
+    for (const x of along(room.width, halfW)) {
+      const box: Box = { x: x - halfW, y: y - halfH, ...size }
+      if (hard.some((other) => overlaps(box, other))) continue
+      const cost = o.covers.reduce((sum, other) => sum + area(box, other), 0) + Math.hypot(x - middle.x, y - middle.y)
+      if (!best || cost < best.cost) best = { at: { x, y }, cost }
+    }
+  }
+  return best?.at
+}

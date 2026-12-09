@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { browserServer } from '../browserServer'
 import type { Answer } from '../browserServer'
 import { folderServer, localLocks } from '../folderServer'
-import type { FolderHandle } from '../folderServer'
+import { memoryFolder } from './memoryFolder'
 
 // The log of a workspace is the server's (apps/server), the browser database's
 // (browserServer.ts) or a folder's (folderServer.ts): one app works with all three, so all
@@ -22,33 +22,6 @@ type Ask = (method: string, path: string, body?: unknown) => Promise<Answer>
 
 const file = JSON.parse(readFileSync(new URL('../../../../server/internal/api/testdata/log.json', import.meta.url), 'utf8')) as Scenarios
 
-/** A folder in memory, as the browser hands one out. */
-function folder(): FolderHandle {
-  const files = new Map<string, string>()
-  return {
-    name: 'diagrams',
-    async *keys() {
-      yield* [...files.keys()]
-    },
-    async getFileHandle(name, options) {
-      if (!files.has(name)) {
-        if (!options?.create) throw new DOMException('A requested file or directory could not be found.', 'NotFoundError')
-        files.set(name, '')
-      }
-      return {
-        getFile: async () => ({ text: async () => files.get(name) ?? '' }),
-        async createWritable() {
-          let text = ''
-          return { write: async (data: string) => void (text += data), close: async () => void files.set(name, text) }
-        },
-      }
-    },
-    async removeEntry(name) {
-      files.delete(name)
-    },
-  }
-}
-
 /** Each of the two, with a workspace that is empty, and the path of its log. */
 const SERVERS: { name: string; start: () => Promise<{ ask: Ask; path: string }> }[] = [
   {
@@ -62,7 +35,7 @@ const SERVERS: { name: string; start: () => Promise<{ ask: Ask; path: string }> 
   {
     name: 'folderServer',
     async start() {
-      const ask = folderServer(folder(), new IDBFactory(), localLocks())
+      const ask = folderServer(memoryFolder(), new IDBFactory(), localLocks())
       const made = (await ask('POST', '/workspaces', { name: 'Shop' })).data as { id: string }
       return { ask, path: `/workspaces/${made.id}/log` }
     },

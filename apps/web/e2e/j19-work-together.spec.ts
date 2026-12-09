@@ -109,10 +109,10 @@ test('J19 A guest who leaves is gone for the others, and the name is asked only 
   await ben.page.mouse.move(there.x + 10, there.y + 10, { steps: 3 })
   await expect(editor.pointerOf('Ben')).toBeVisible()
 
-  // Ben leaves: back at his own diagrams, and Ada sees neither him nor his pointer.
+  // Ben leaves: back at his own diagrams (Home, J131), and Ada sees neither him nor his pointer.
   await ben.editor.fileMenu(['Share'])
   await ben.editor.shareDialog.getByRole('button', { name: 'Leave' }).click()
-  await expect(ben.editor.workspace).toContainText('My workspace')
+  await expect(ben.page.getByRole('list', { name: 'Recently opened' })).toContainText('My workspace')
   await expect(ben.editor.element('Online Shop')).toHaveCount(0)
   await expect(editor.people).toHaveCount(1)
   await expect(editor.pointerOf('Ben')).toHaveCount(0)
@@ -215,6 +215,7 @@ test('J19 A link that nobody shares says so', async ({ page, editor, consoleErro
   await expect(page.getByRole('button', { name: 'Try again' })).toBeEnabled()
   // The way back to what is his.
   await page.getByRole('link', { name: 'To my own diagrams' }).click()
-  await expect(editor.workspace).toContainText('My workspace')
+  // Home (J131), with his own workspace.
+  await expect(page.getByRole('list', { name: 'Recently opened' })).toContainText('My workspace')
   expect(consoleErrors).toEqual([])
 })

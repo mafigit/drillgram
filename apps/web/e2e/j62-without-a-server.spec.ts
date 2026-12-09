@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures.ts'
 import { DiagramEditor } from './pages/editor.ts'
+import { Home } from './pages/home.ts'
 
 // The site works offline through its service worker (blocked in the other journeys,
 // playwright.config.ts).
@@ -37,11 +38,13 @@ test('J62 The app opens on a workspace this browser keeps, and nobody signs in',
   await editor.redo()
   await expect(editor.relationship('Places orders in')).toBeVisible()
 
-  // There is nobody to sign in and there are no users: both addresses lead to the diagrams.
+  // There is nobody to sign in and there are no users: both addresses lead to the diagrams,
+  // Home (J131).
+  const home = new Home(page)
   await page.goto('/login')
-  await expect(editor.element('Customer')).toBeVisible()
+  await expect(home.recent).toContainText('My workspace')
   await page.goto('/users')
-  await expect(editor.element('Customer')).toBeVisible()
+  await expect(home.recent).toContainText('My workspace')
 
   expect(asked).toEqual([])
   expect(consoleErrors).toEqual([])
@@ -100,6 +103,8 @@ test('J62 The site says who runs it and what happens to data', async ({ page, co
   await expect(page).toHaveURL(/\/imprint\.html$/)
 
   await page.getByRole('link', { name: 'Back to Drillgram' }).click()
+  // Home (J131), and the workspace from there.
+  await new Home(page).recent.getByRole('link', { name: 'My workspace' }).click()
   await expect(editor.element('Customer')).toBeVisible()
   // The way from the app is short: the same link is one press away again.
   await editor.aboutSite()

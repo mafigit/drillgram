@@ -17,7 +17,8 @@ void afterFirstLoad().then(() => (loaded.value = true))
   <!-- Another workspace is another page: nothing of the one before stays. A view of the same
        workspace is the same page. -->
   <RouterView v-slot="{ Component, route }">
-    <component :is="Component" :key="String(route.params.workspace ?? route.params.room ?? route.name)" />
+    <!-- The sections of Home (J131) are one page: its list stays as one goes between them. -->
+    <component :is="Component" :key="String(route.params.workspace ?? route.params.room ?? (route.meta.home ? 'home' : route.name))" />
   </RouterView>
   <!-- An agent is connected to the open workspace: the window glows, and leaving asks first. -->
   <AgentPresence />

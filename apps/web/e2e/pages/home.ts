@@ -1,0 +1,83 @@
+import { expect } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+
+// Page object for Home (J131): the app's own address, with a sidebar of its sections and the
+// workspaces one may open. Selectors by role and name, as in editor.ts.
+
+export type Section = 'Home' | 'Favourites' | 'Browse' | 'Search'
+
+export class Home {
+  /** The heading of the section that is open: "Home", "Favourites", "Browse", "Search". */
+  readonly heading: Locator
+  /** The sections, "New workspace" and the account: beside the page, or behind "Menu" on a phone. */
+  readonly sidebar: Locator
+  /** The button that unfolds the sidebar on a phone. */
+  readonly menu: Locator
+  /** "Recently opened" on Home: one row a workspace, the one opened last first. */
+  readonly recent: Locator
+  /** "Start something new" on Home: a blank workspace, the examples, the courses. */
+  readonly start: Locator
+  /** The field that finds workspaces by their name, on Home and on Search. */
+  readonly search: Locator
+  /** What a search found. */
+  readonly results: Locator
+
+  constructor(readonly page: Page) {
+    this.heading = page.getByRole('heading', { level: 2 }).first()
+    this.sidebar = page.getByRole('navigation', { name: 'Sections' })
+    this.menu = page.getByRole('button', { name: 'Menu', exact: true })
+    this.recent = page.getByRole('list', { name: 'Recently opened' })
+    this.start = page.getByRole('region', { name: 'Start something new' })
+    this.search = page.getByRole('searchbox', { name: 'Search workspaces' })
+    this.results = page.getByRole('list', { name: 'Results' })
+  }
+
+  async open(): Promise<void> {
+    await this.page.goto('/')
+    await expect(this.heading).toHaveText('Home')
+  }
+
+  /** A list of workspaces by its name: "Recently opened", "Favourites", "All workspaces", "Results". */
+  list(name: string): Locator {
+    return this.page.getByRole('list', { name, exact: true })
+  }
+
+  /** The names of the workspaces of a list, in its order. */
+  async names(list: Locator): Promise<string[]> {
+    return list.getByRole('listitem').getByRole('link').allInnerTexts()
+  }
+
+  /** The row of a workspace in a list. */
+  row(list: Locator, name: string): Locator {
+    return list.getByRole('listitem').filter({ has: this.page.getByRole('link', { name, exact: true }) })
+  }
+
+  /** The star of a workspace in a list: pressed while it is a favourite. */
+  star(list: Locator, name: string): Locator {
+    return this.row(list, name).getByRole('button', { name: `Star ${name}`, exact: true })
+  }
+
+  /** The sidebar, unfolded on a phone, where it is behind "Menu". */
+  async sidebarShown(): Promise<Locator> {
+    if (!(await this.sidebar.isVisible()) && (await this.menu.isVisible())) await this.menu.click()
+    await expect(this.sidebar).toBeVisible()
+    return this.sidebar
+  }
+
+  /** Opens a section from the sidebar. */
+  async go(section: Section): Promise<void> {
+    await (await this.sidebarShown()).getByRole('link', { name: section, exact: true }).click()
+    await expect(this.heading).toHaveText(section)
+  }
+
+  /** "New workspace" in the sidebar: the workspace is made and open in the editor. */
+  async newWorkspace(name: string): Promise<void> {
+    await this.sidebarShown()
+    await this.page.getByRole('button', { name: 'New workspace', exact: true }).click()
+    const naming = this.page.getByRole('dialog', { name: 'New workspace' })
+    await naming.getByLabel('Title').fill(name)
+    await naming.getByRole('button', { name: 'Create' }).click()
+    await expect(naming).toHaveCount(0)
+    await expect(this.page.getByRole('button', { name: /^Workspace: / })).toContainText(name)
+  }
+}

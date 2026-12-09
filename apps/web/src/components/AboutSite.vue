@@ -16,7 +16,7 @@ import { canKeepInFolder, chooseFolder, keepInBrowser, keptIn } from '../lib/fol
 const shown = defineModel<boolean>('open', { default: false })
 const route = useRoute()
 const router = useRouter()
-const { opened } = useWorkspaces()
+const { load, first } = useWorkspaces()
 const { busy, run } = useBusy()
 const offerFolder = canKeepInFolder()
 const open = computed(() => (route.params.workspace === undefined ? undefined : String(route.params.workspace)))
@@ -25,9 +25,8 @@ const keepInFolder = () =>
   run(async () => {
     try {
       const there = await chooseFolder(open.value)
-      if (there) opened(there)
-      // Another place, other workspaces: the app opens them anew.
-      await router.replace('/')
+      // Another place, other workspaces: the app opens them anew, the open one where it is now.
+      await router.replace(there ? `/w/${there}` : '/')
     } catch (failure) {
       if (failure instanceof DOMException && failure.name === 'AbortError') return
       showError('Drillgram could not keep your diagrams in that folder. Choose another one, or try again.')
@@ -38,7 +37,10 @@ const backToBrowser = () =>
   run(async () => {
     try {
       await keepInBrowser()
-      await router.replace('/')
+      // The browser's own workspaces, as they were: the one opened there last is open again.
+      await load()
+      const last = first()
+      await router.replace(last ? `/w/${last.id}` : '/')
     } catch {
       showError('This browser could not open its own storage. Reload the app and try again.')
     }

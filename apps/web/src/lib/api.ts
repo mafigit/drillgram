@@ -107,6 +107,14 @@ export interface WorkspaceInfo {
   name: string
   /** What the signed-in user may do in it. */
   role: 'owner' | 'editor' | 'viewer'
+  /** When it was made. */
+  createdAt: string
+  /** When the signed-in user opened it last; null while they never did (Home, J131). */
+  openedAt: string | null
+  /** A favourite of the signed-in user's (Home, J131). */
+  starred: boolean
+  /** Who owns it, by name: the server says so; without one there is nobody else (Home, J131). */
+  owner?: string
 }
 
 /** The ways to sign in that are on, on this server. */

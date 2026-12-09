@@ -51,6 +51,7 @@ async function open() {
     if (failure instanceof ApiError && failure.status === 401) signInAgain()
     else if (failure instanceof ApiError && failure.status === 404) {
       showError('There is no such workspace, or it is not shared with you.')
+      // Home: the user's own workspaces (J131).
       await router.replace('/')
     } else unreachable.value = true
   }

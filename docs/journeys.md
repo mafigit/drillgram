@@ -11,7 +11,8 @@ touch) runs J65 and J119 only.
 
 The journeys run against the server (`apps/server`) with the built app, on a database of its
 own. Every test starts signed in, as a user made for it with an empty workspace; "open the app"
-means that. J57 is about signing in itself. The browser of a test has seen the tour (J63),
+means that, and to open it from Home (J131), the app's own address, where it is the first under
+"Recently opened". J57 is about signing in itself. The browser of a test has seen the tour (J63),
 which else starts over every empty workspace; J63 is about a browser that has not.
 
 A fourth project, `browser-only`, runs against the app built to run without a server (J62), in
@@ -936,7 +937,7 @@ session's when he opens a box (`/s/<name>/view/<view>`). Only Ada can empty the 
 When Ada stops sharing, or leaves the workspace, the guests are told that the session is over;
 the workspace stays in her browser with everything that was done together, and the link leads
 to nobody ("Nobody is sharing here right now"), as a link nobody ever shared. A guest who
-leaves is back at his own diagrams, and is gone for the others with his pointer. What one
+leaves is back at his own diagrams (Home, J131), and is gone for the others with his pointer. What one
 guest does, the other guests see too.
 
 Two browsers that find no direct way to each other work together all the same, through the
@@ -1843,8 +1844,8 @@ And: open the app behind a proxy that signs people in (its header names the user
 the proxy owns.
 
 Expected: step 1 leads to the sign-in page (`/login`), with no editor. Step 2 says beside the
-form that the address or the password is wrong, and keeps what was typed. Step 3 opens the
-editor on the user's workspace, "My workspace"; step 4 leaves it there. The account menu names
+form that the address or the password is wrong, and keeps what was typed. Step 3 leads to Home
+(J131), where the user's workspace, "My workspace", opens in the editor; step 4 leaves it there. The account menu names
 the user and their address. After step 5 the sign-in page is back, and step 6 leads to it again.
 Somebody who signs in after asking for an address of the app gets to that address. The sign-in
 page shows the reason single sign-on gave, and no button for single sign-on on a server that has
@@ -1860,19 +1861,21 @@ Test: `apps/web/e2e/j58-workspaces.spec.ts`
 2. Open the workspace menu in the top bar, press "New workspace", name it "Bookshop".
 3. Add a person "Reader" and reload the page.
 4. Choose "My workspace" in the menu.
-5. Open the app's own address.
+5. Open the app's own address, Home (J131), and open "My workspace" there.
 6. Rename the workspace to "Shop landscape".
 
-Also: make a workspace, delete it ("Cancel" first), then delete the last one too and make one
-on the page that follows. And: open the address of somebody else's workspace.
+Also: make a workspace, delete it ("Cancel" first), open the one left from Home, then delete
+the last one too and make one with "Blank workspace" on Home. And: open the address of somebody
+else's workspace.
 
 Expected: the menu's button names the open workspace. A new workspace is empty and open at
 once; its address names it, so a reload opens the same one with "Reader". "My workspace" still
-has "Online Shop" and no "Reader". The app's own address leads to the workspace that was open
-last. The new name is on the button and in the menu. Deleting asks first, names the workspace
-and says that this cannot be undone; afterwards another workspace is open, and after the last
-one a page that offers to make one ("No workspace yet"). The address of a workspace that is not
-shared with the user leads to their own, and a card says that there is no such workspace.
+has "Online Shop" and no "Reader". On Home the workspace that was open last comes first under
+"Recently opened". The new name is on the button and in the menu. Deleting asks first, names the
+workspace and says that this cannot be undone; afterwards Home lists the workspaces left, and
+after the last one says that there are none and offers to start one. The address of a workspace
+that is not shared with the user leads to Home, with their own, and a card says that there is no
+such workspace.
 
 ## J59 An admin manages the users
 
@@ -1881,16 +1884,15 @@ Test: `apps/web/e2e/j59-users.spec.ts`
 1. Sign in as the admin and open "Users" in the account menu.
 2. Fill "New user" with an address, the name "Grace Hopper" and the password "short"; press
    "Create user". Then give a password of ten characters or more and press it again.
-3. In another browser, sign in as Grace and skip the tour (J63). Open the account menu, then
-   the address `/users`.
+3. In another browser, sign in as Grace. Open the account menu, then the address `/users`.
 4. As the admin, press "Disable" in Grace's row. As Grace, reload and try to sign in.
 5. As the admin, press "Enable". As Grace, sign in.
 6. As the admin, press "Disable" in the admin's own row.
 
 Expected: the page lists the users with their roles. A password that is too short is said at
-the form; then the user is in the list and the form is empty again. Grace gets her own
-"My workspace" and, on this first visit, the welcome of the tour; her account menu has no "Users", and the address of the users leads her to her
-diagrams. Disabled, she is out at her next step and the sign-in page refuses her with the same
+the form; then the user is in the list and the form is empty again. Grace lands on Home
+(J131) with her own "My workspace"; her account menu has no "Users", and the address of the
+users leads her to Home. Disabled, she is out at her next step and the sign-in page refuses her with the same
 words as a wrong password; enabled, she is in again. The last admin cannot be disabled: a card
 says that the server needs one.
 
@@ -1963,12 +1965,12 @@ tabs, add "Billing" in the second, then "Mail" in the first, then "Mail" in the 
 Expected: the editor opens on "My workspace" and nobody signs in; there is no account menu.
 Where it was, a note says that the diagrams are kept in this browser alone and to export what
 is worth keeping. The cards, the change log and the place in it survive the reload. Both
-addresses lead to the diagrams. The app asks nothing of `/api`. Offline everything is there
+addresses lead to the diagrams: Home (J131). The app asks nothing of `/api`. Offline everything is there
 and can be changed. A change made in a tab that has not seen what another one did is not kept,
 as between two browsers of a server (J60); the next change works as ever. The imprint
 ("Imprint / Impressum") names who runs the site, the privacy policy says in English and in
-German what happens to data; each leads to the other and back to the app, where the diagram
-still is, and both are there offline. "About this site" also credits the libraries the app is
+German what happens to data; each leads to the other and back to the app, Home (J131), from
+where the diagram still is, and both are there offline. "About this site" also credits the libraries the app is
 built on: Vue Flow, which draws the canvas, by name, and all of them in "Third-party notices"
 (`THIRD-PARTY-NOTICES.txt`); the canvas itself carries no link to Vue Flow (J92).
 
@@ -1976,7 +1978,8 @@ built on: Vue Flow, which draws the canvas, by name, and all of them in "Third-p
 
 Test: `apps/web/e2e/j63-tour.spec.ts`. Also on the project `browser-only`.
 
-1. Open the app in a browser the tour was never shown to, on a workspace nothing was done in.
+1. Open the app in a browser the tour was never shown to, on a workspace nothing was done in
+   (from Home, J131, where a new user lands: the tour waits for the workspace).
 2. Press "Start the tour".
 3. Do what the steps ask for: open "Web Shop" ("Open" over it), go back with the breadcrumb, add a shape,
    connect "Customer" to "Web Shop", press "Arrange", press "History". In the history, press
@@ -2303,14 +2306,16 @@ files the site no longer has: they went with the earlier build.
 1. Ask the site for a file of an earlier build (`/assets/index-gone.js`), and for a page of
    the app (`/w/some-workspace`).
 2. Open the app, then reload it with a kept page whose files are all gone.
-3. Open the app where the part it loads later (the workspace page) is gone the first time.
+3. Open the app where the part it loads later (the workspace page) is gone the first time: open
+   the workspace from Home (J131).
 4. The same while the browser still fills its copy of the app: one file of it comes only once
    the app has loaded anew.
 
 Expected: the file is not found (404, no page of the app in its place); the page of the app
 is. Where the kept copy or a part of it is gone, the app throws away the copy, loads anew from
-the site once and opens on the workspace, never on an empty white page; it does not wait for a
-copy still being filled, which answers no page yet.
+the site once and opens on the workspace, never on an empty white page; loaded anew on the way
+from one page to another, it opens where it was going (the workspace pressed on Home), not where
+it was. It does not wait for a copy still being filled, which answers no page yet.
 
 ## J73 Jump to a camera mark
 
@@ -4571,3 +4576,40 @@ Pointed at with a mouse, a line says its whole label, technology too ("Gets tax 
 (it lay under "Order Management", F11), on the other labels only where it has no other room.
 Chosen, a line does the same. A selected card's labels come first (#69, J123): a label of another
 line in their way waits while the card is selected; the others stay where they are.
+
+## J131 A home for one's workspaces
+
+Test: `apps/web/e2e/j131-home.spec.ts`. Also on the projects `phone` and `browser-only`.
+
+1. Open the app's own address: Home. Make two workspaces, "Harbour map" and "Tram network", with
+   "New workspace" in the sidebar, each time back to Home from the editor's top bar.
+2. Open "Harbour map" from "Recently opened" and go back to Home.
+3. Star "Tram network" on its row, then open "Favourites".
+4. Open "Browse", sort by name, then by when they were made; show them as a grid and reload.
+5. Open "Search" and type "tram"; then "zzz". On Home type "harb" into its field and open what it
+   found.
+
+Also: star the open workspace in the editor's workspace menu ("Favourite"), see its star on Home,
+and take it back on the row in "Favourites". With a server: a list that waits for the server;
+another user, who sees only their own workspaces until one is shared with them; a new user in a
+browser that never saw the tour.
+
+Expected: `/` is Home, a page with a sidebar beside it: the app's name, "New workspace", then Home,
+Favourites, Browse and Search, and at its foot the account (with a server) or "About this site"
+(without one). On a phone the sidebar folds to a button "Menu". Home has a field "Search
+workspaces", a row "Start something new" (a blank workspace, the examples of J90, the courses of
+"Learn") and "Recently opened": each workspace with its name, when it was last opened ("Opened
+just now", "Not opened yet" for one never opened), with a server its owner ("Owner: You"), and a
+star. The one opened last comes first; those never opened come after, the newest first. A new
+workspace is open in the editor at once, and the editor's top bar leads back to Home ("Home").
+A star is pressed at once and busy while it is kept; the starred workspaces are the
+"Favourites", and an empty list there says how one gets there. "Browse" lists every workspace one
+may open, sorted by when it was last opened, by name or by when it was made (the newest first),
+filtered by owner with a server, as a list or a grid, which the browser keeps. "Search" has the
+cursor in its field and finds workspaces by any part of their name as one types, in any case;
+when none matches it says so. Opening a row opens the workspace (`/w/<id>`). With a server, when
+and whether a workspace was opened or starred is the user's own, on the server: another user does
+not see the first one's workspaces, and one shared with them shows who owns it and can be
+filtered by owner. While the list loads, the page says so ("Loading your workspaces") and is busy.
+A new user lands on Home, their first workspace offered under "Recently opened"; one press opens
+it, and there the tour welcomes them (J63).

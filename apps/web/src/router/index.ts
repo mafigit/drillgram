@@ -7,8 +7,11 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/login', name: 'login', component: () => import('../pages/SignIn.vue') },
-    // The start: leads to the workspace that was open last.
-    { path: '/', name: 'start', component: () => import('../pages/StartPage.vue') },
+    // Home (J131): the workspaces one opened last, one starred, all of them and a search.
+    { path: '/', name: 'home', component: () => import('../pages/HomePage.vue'), props: { section: 'home' }, meta: { home: true } },
+    { path: '/favourites', name: 'favourites', component: () => import('../pages/HomePage.vue'), props: { section: 'favourites' }, meta: { home: true } },
+    { path: '/browse', name: 'browse', component: () => import('../pages/HomePage.vue'), props: { section: 'browse' }, meta: { home: true } },
+    { path: '/search', name: 'search', component: () => import('../pages/HomePage.vue'), props: { section: 'search' }, meta: { home: true } },
     { path: '/w/:workspace', name: 'workspace', component: () => import('../pages/WorkspacePage.vue'), props: true },
     { path: '/w/:workspace/view/:viewId', name: 'view', component: () => import('../pages/WorkspacePage.vue'), props: true },
     { path: '/users', name: 'users', component: () => import('../pages/UsersPage.vue'), meta: { admin: true } },
@@ -46,6 +49,20 @@ router.beforeEach(async (to) => {
   if (!user.value) return { name: 'login', query: to.fullPath === '/' ? {} : { next: to.fullPath } }
   if (to.meta.admin && user.value.role !== 'admin') return '/'
   return true
+})
+
+// A page of the app that a later deploy took away (J72): index.html loads the app anew, at the
+// address that was asked for while the page loads, not at the one being left: a workspace opened
+// from Home opens, not Home again. The last guard: the ones before may still say no.
+type Going = { drillgramGoingTo?: string }
+router.beforeEach((to) => {
+  ;(window as Going).drillgramGoingTo = router.resolve(to).href
+})
+router.afterEach(() => {
+  ;(window as Going).drillgramGoingTo = undefined
+})
+router.onError(() => {
+  ;(window as Going).drillgramGoingTo = undefined
 })
 
 /** Where to go after a sign-in: an address of this app, never one somebody else's link names. */

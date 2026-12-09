@@ -47,8 +47,14 @@ export class DiagramEditor {
     this.workspace = page.getByRole('button', { name: /^Workspace: / })
   }
 
+  /**
+   * Opens the app: its own address is Home (J131), where the workspace opened last is the first
+   * under "Recently opened" (a new user's only one), which opens in the editor.
+   */
   async open(): Promise<void> {
     await this.page.goto('/')
+    await this.page.getByRole('list', { name: 'Recently opened' }).getByRole('link').first().click()
+    await this.page.waitForURL(/\/w\/[^/]+/)
   }
 
   /** The card of the tour (J63): what a step says, and its buttons. */

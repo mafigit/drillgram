@@ -82,6 +82,8 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 	api.Get("/workspaces/:id", signedIn, s.getWorkspace)
 	api.Patch("/workspaces/:id", signedIn, s.renameWorkspace)
 	api.Delete("/workspaces/:id", signedIn, s.deleteWorkspace)
+	api.Post("/workspaces/:id/opened", signedIn, s.markOpened)
+	api.Put("/workspaces/:id/starred", signedIn, s.star)
 	api.Get("/workspaces/:id/members", signedIn, s.listMembers)
 	api.Post("/workspaces/:id/members", signedIn, s.addMember)
 	api.Put("/workspaces/:id/members/:user", signedIn, s.setMemberRole)

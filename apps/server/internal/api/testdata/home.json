@@ -1,0 +1,68 @@
+{
+  "about": "What a user marks on their workspaces for Home (J131): when they last opened one, and whether they starred it. The same on the server (internal/api/home_test.go, through HTTP: POST /api/workspaces/<id>/opened, PUT /api/workspaces/<id>/starred with {\"starred\": true|false}, and GET /api/workspaces) and on the two that stand in for it in the app without a server, the browser's database (browserServer.ts) and a folder (folderServer.ts), played by apps/web/src/lib/__tests__/homeScenarios.spec.ts. Workspaces are named by their names; a scenario knows only those it makes (`make`). Steps: `make` a workspace of that name; `open` it, and the answer has `openedAt`; `star` it (`starred` true or false), and the answer says `starred`; `rename` it to `to`; `delete` it; `list` the workspaces: `opened` the names of those that were opened, the one opened last first, `starred` the names of the starred ones, by name, and every one has `createdAt`, `openedAt` (null until it was opened) and `starred`. A `status` other than 200 is what the step is answered with instead (`missing`: a workspace that is not there).",
+  "scenarios": [
+    {
+      "name": "a new workspace was never opened and is not starred",
+      "steps": [
+        { "make": "Harbour" },
+        { "list": { "opened": [], "starred": [] } }
+      ]
+    },
+    {
+      "name": "the one opened last comes first, and opening one again moves it to the front",
+      "steps": [
+        { "make": "Harbour" },
+        { "make": "Trams" },
+        { "make": "Ferries" },
+        { "open": "Harbour" },
+        { "open": "Trams" },
+        { "list": { "opened": ["Trams", "Harbour"], "starred": [] } },
+        { "open": "Harbour" },
+        { "list": { "opened": ["Harbour", "Trams"], "starred": [] } }
+      ]
+    },
+    {
+      "name": "a star is put on and taken off, twice the same as once, and does not open the workspace",
+      "steps": [
+        { "make": "Harbour" },
+        { "make": "Trams" },
+        { "star": "Trams", "starred": true },
+        { "star": "Trams", "starred": true },
+        { "star": "Harbour", "starred": true },
+        { "list": { "opened": [], "starred": ["Harbour", "Trams"] } },
+        { "star": "Harbour", "starred": false },
+        { "star": "Harbour", "starred": false },
+        { "list": { "opened": [], "starred": ["Trams"] } }
+      ]
+    },
+    {
+      "name": "a new name keeps the marks, and a workspace that is gone takes its marks along",
+      "steps": [
+        { "make": "Harbour" },
+        { "make": "Trams" },
+        { "open": "Harbour" },
+        { "star": "Harbour", "starred": true },
+        { "rename": "Harbour", "to": "Port" },
+        { "list": { "opened": ["Port"], "starred": ["Port"] } },
+        { "delete": "Port" },
+        { "list": { "opened": [], "starred": [] } }
+      ]
+    },
+    {
+      "name": "a workspace that is not there cannot be opened or starred",
+      "steps": [
+        { "open": "missing", "status": 404 },
+        { "star": "missing", "starred": true, "status": 404 }
+      ]
+    },
+    {
+      "name": "a star is true or false",
+      "steps": [
+        { "make": "Harbour" },
+        { "star": "Harbour", "starred": "yes", "status": 400 },
+        { "star": "Harbour", "status": 400 },
+        { "list": { "opened": [], "starred": [] } }
+      ]
+    }
+  ]
+}

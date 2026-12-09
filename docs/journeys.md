@@ -955,7 +955,7 @@ accounts, each other's changes and pointers as above, Ben's address is the works
 (`/w/<id>/view/<view>`) when he opens a box, and only Ada, the owner, can empty it. When Ben
 closes his tab Ada sees him and his pointer go, and goes on. Also: Ben's browser connects to no
 other one directly; everything works the same through the server's room. Also: an old address
-`/s/<room>` leads to the start, with nothing asked.
+`/s/<room>` leads Home (J131), with nothing asked.
 
 ## J20 A diagram that explains itself
 

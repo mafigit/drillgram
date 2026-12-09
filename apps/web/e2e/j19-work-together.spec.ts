@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures.ts'
 import type { Account } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
+import { Home } from './pages/home.ts'
 
 // J19 Work together on one diagram: docs/journeys.md#j19-work-together-on-one-diagram
 // Two browsers that find each other through the site and then talk directly. Without a server
@@ -336,11 +337,11 @@ test('J19 With a server, a browser without a direct way works with the others th
   expect(consoleErrors).toEqual([])
 })
 
-test('J19 With a server, an old share link leads to the start', async ({ page, editor, server, consoleErrors }) => {
+test('J19 With a server, an old share link leads Home', async ({ page, server, consoleErrors }) => {
   test.skip(!server, 'Without a server a link is how people work together.')
   await page.goto(`/s/${'a'.repeat(22)}`)
   await expect(page).not.toHaveURL(/\/s\//)
   await expect(page.getByRole('heading', { name: 'Join a shared workspace' })).toHaveCount(0)
-  await expect(editor.workspace).toContainText('My workspace')
+  await expect(new Home(page).heading).toHaveText('Home')
   expect(consoleErrors).toEqual([])
 })

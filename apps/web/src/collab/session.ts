@@ -16,8 +16,11 @@ export interface Link {
   onClose?: () => void
 }
 
-/** Somebody in the session. `colour`: one of the line colours, by name; each theme draws it in its own tone. */
-export type Person = { id: string; name: string; colour: string }
+/**
+ * Somebody in the session. `colour`: one of the line colours, by name; each theme draws it in
+ * its own tone. `role`: what they may do in the workspace, where the server says (J133).
+ */
+export type Person = { id: string; name: string; colour: string; role?: 'owner' | 'editor' | 'viewer' }
 /** Where a pointer is: on which diagram, in the diagram's own measures. */
 export type Pointer = { view: string; x: number; y: number }
 
@@ -54,7 +57,7 @@ type ToGuest =
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
-function pointerOf(said: unknown): Pointer | undefined {
+export function pointerOf(said: unknown): Pointer | undefined {
   if (!isObject(said)) return undefined
   const { view, x, y } = said
   return typeof view === 'string' && view.length <= 200 && typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)
@@ -62,8 +65,8 @@ function pointerOf(said: unknown): Pointer | undefined {
     : undefined
 }
 
-/** What a guest may write: changes, comments and steps along the timeline. Clearing is the host's. */
-function entriesOf(said: unknown): LogEntry[] | undefined {
+/** What a guest may write, and another browser say it wrote: changes, comments and steps along the timeline. Clearing is the host's. */
+export function entriesOf(said: unknown): LogEntry[] | undefined {
   if (!Array.isArray(said) || said.length === 0 || said.length > MAX_BATCH) return undefined
   const fine = said.every((entry) => isObject(entry) && typeof entry.id === 'string' && entry.id.length <= 100 && (entry.type === 'change' || entry.type === 'comment' || entry.type === 'wentTo'))
   return fine ? (said as LogEntry[]) : undefined

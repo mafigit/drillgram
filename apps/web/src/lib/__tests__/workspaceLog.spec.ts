@@ -19,6 +19,8 @@ class FakeServer implements LogServer {
   gate: Promise<void> | undefined
   /** Appends reach the log, but their answers get lost. */
   loseAnswers = false
+  /** What happens right after an append reached the log, before it is answered. */
+  afterAppend: (() => void) | undefined
 
   async read(after: number) {
     return { head: this.head, entries: this.entries.filter((entry) => entry.seq > after) }
@@ -41,8 +43,10 @@ class FakeServer implements LogServer {
       if (rest.length === 0) return { ok: true as const, head: after + entries.length }
     }
     this.write(rest)
+    const head = this.head
+    this.afterAppend?.()
     if (this.loseAnswers) throw new TypeError('Failed to fetch')
-    return { ok: true as const, head: this.head }
+    return { ok: true as const, head }
   }
 
   async clear() {
@@ -529,5 +533,102 @@ describe('WorkspaceLog', () => {
     await log.settled()
     expect(server.appends.map((sent) => sent.entries.length)).toEqual([1, 500, 500, 200])
     expect(server.entries).toHaveLength(1201)
+  })
+})
+
+describe('WorkspaceLog with others in the room of the workspace (J133)', () => {
+  const change = (id: string, name: string): LogEntry => ({ id, type: 'change', at: AT, event: add(name) })
+
+  it('shows a change that came directly from another browser at once, and the server\'s word does not change it', async () => {
+    const { log, server, names, problems } = await open()
+    log.tentative(0, [change('b1', 'Bank')])
+    expect(names()).toEqual(['Bank'])
+    server.write([change('b1', 'Bank')])
+    log.received(1, [{ seq: 1, entry: change('b1', 'Bank') }])
+    expect(names()).toEqual(['Bank'])
+    expect(server.appends).toEqual([])
+    expect(problems).toEqual([])
+  })
+
+  it('drops a change that came directly when the server kept another one in its place', async () => {
+    const { log, server, names } = await open()
+    log.tentative(0, [change('b1', 'Bank')])
+    server.write([change('c1', 'Cafe')])
+    log.received(1, [{ seq: 1, entry: change('c1', 'Cafe')}])
+    expect(names()).toEqual(['Cafe'])
+  })
+
+  it('takes a change that came directly once only, sent again after the log moved', async () => {
+    const { log, names } = await open()
+    log.tentative(0, [change('b1', 'Bank')])
+    log.tentative(0, [change('b1', 'Bank'), change('b2', 'Bus')])
+    expect(names()).toEqual(['Bank', 'Bus'])
+  })
+
+  it('writes a change made after one it saw directly after that one, without a conflict', async () => {
+    const { log, server, names, problems } = await open()
+    log.tentative(0, [change('b1', 'Bank')])
+    // The other browser's change reaches the server first.
+    server.write([change('b1', 'Bank')])
+    log.dispatch(add('Shop'), AT)
+    expect(names()).toEqual(['Bank', 'Shop'])
+    await log.settled()
+    expect(problems).toEqual([])
+    expect(server.entries.map((kept) => kept.entry.id)).toEqual(['b1', 'local-1'])
+    expect(names()).toEqual(['Bank', 'Shop'])
+  })
+
+  it('waits for the server to say it kept a change it shows from another browser before it writes its own after it', async () => {
+    const server = new FakeServer()
+    const problems: Problem[] = []
+    let made = 0
+    let waited = 0
+    const log = await WorkspaceLog.open({
+      server,
+      outbox: new FakeOutbox(),
+      onHistory: () => {},
+      onProblem: (problem) => problems.push(problem),
+      newId: () => `local-${++made}`,
+      // A moment that does not end by itself: the server's word ends the wait.
+      wait: () => (waited++, new Promise(() => {})),
+    })
+    log.tentative(0, [change('b1', 'Bank')])
+    log.dispatch(add('Shop'), AT)
+    await Promise.resolve()
+    expect(server.appends).toEqual([])
+    expect(waited).toBe(1)
+    server.write([change('b1', 'Bank')])
+    log.received(1, [{ seq: 1, entry: change('b1', 'Bank') }])
+    await log.settled()
+    // Written after the other browser's change, at the first go: no 409, nothing to say.
+    expect(server.appends.map((append) => append.after)).toEqual([1])
+    expect(problems).toEqual([])
+  })
+
+  it('takes what the server passes on, and asks for what it missed', async () => {
+    const { log, server, names } = await open()
+    server.write([change('b1', 'Bank'), change('b2', 'Bus')])
+    // Only the second of them was passed on: the first is read.
+    log.received(2, [{ seq: 2, entry: change('b2', 'Bus') }])
+    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(names()).toEqual(['Bank', 'Bus'])
+    // What it has already, it does not take twice.
+    log.received(2, [{ seq: 2, entry: change('b2', 'Bus') }])
+    expect(names()).toEqual(['Bank', 'Bus'])
+  })
+
+  it('takes what the server passed on while a change of its own was on its way, once that is written', async () => {
+    const server = new FakeServer()
+    const { log, names } = await open(server)
+    server.afterAppend = () => {
+      server.afterAppend = undefined
+      server.write([change('b1', 'Bank')])
+      log.received(server.head, [{ seq: server.head, entry: change('b1', 'Bank') }])
+    }
+    log.dispatch(add('Shop'), AT)
+    await log.settled()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(names()).toEqual(['Shop', 'Bank'])
   })
 })

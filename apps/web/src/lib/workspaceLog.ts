@@ -48,6 +48,12 @@ export interface LogDeps {
 
 /** The server takes this many entries in one request. */
 const MAX_BATCH = 500
+/**
+ * How long a change of this browser waits for the server's word on changes of others that it
+ * shows already, and that it was made after (J133): the server passes on what it kept within
+ * moments. Past this, it is written all the same; a 409 then says what happened.
+ */
+const THEIRS_WAIT = 1500
 
 /**
  * The change log of the open workspace: the server's is the truth, and the editor works on a
@@ -69,6 +75,20 @@ export class WorkspaceLog {
   /** Looking what somebody else wrote; told to look again meanwhile. */
   private pulling = false
   private pullAgain = false
+  /** The server's log as far as this browser knows it: `history` without what is not written yet. */
+  private base: History
+  /**
+   * Changes of other browsers that came from them directly (J133), each batch with the entry
+   * it was written after: shown at once, after the server's log and before this browser's own,
+   * until the server's log is past that entry (then it holds them, or it did not keep them).
+   */
+  private theirs: { after: number; entries: LogEntry[] }[] = []
+  /** The server said it has entries up to this one, while a change of this browser was on its way. */
+  private behind = 0
+  /** A request to append is on its way. */
+  private sending = false
+  /** Who waits for the changes of others shown here to be settled by the server. */
+  private whenTheirsSettled: (() => void)[] = []
 
   private constructor(
     private deps: LogDeps,
@@ -77,6 +97,7 @@ export class WorkspaceLog {
   ) {
     this.head = head
     this.history = history
+    this.base = history
     this.onHistory = deps.onHistory
   }
 
@@ -173,9 +194,12 @@ export class WorkspaceLog {
     // What was on its way when the log was cleared is refused or gone with it.
     this.declinePending()
     this.pending = []
+    this.theirs = []
+    for (const settled of this.whenTheirsSettled.splice(0)) settled()
     this.head = head
     this.keep()
     this.history = startHistory(emptyWorkspace())
+    this.base = this.history
     this.onHistory(this.history)
   }
 
@@ -199,14 +223,60 @@ export class WorkspaceLog {
         if (this.busy || this.pending.length > 0 || head <= this.head) continue
         this.head = head
         this.keep()
-        this.history = replay(entries.map((kept) => kept.entry), this.history)
-        this.onHistory(this.history)
+        this.base = replay(entries.map((kept) => kept.entry), this.base)
+        this.show()
       } while (this.pullAgain)
     } catch {
       // Not answered: the next word of the server brings it, or the next change of this browser.
     } finally {
       this.pulling = false
     }
+  }
+
+  /**
+   * What the log kept, as the server passed it on to everybody who has the workspace open
+   * (J133). Taken at once when it follows what this browser has; else read, once nothing of
+   * this browser's is on its way (the answer to that says what happened).
+   */
+  received(head: number, entries: ServerEntry[]): void {
+    if (this.stopped || head <= this.head) return
+    const follows = entries.length > 0 && entries[0]!.seq === this.head + 1 && entries.at(-1)!.seq === head
+    // With changes of this browser waiting, only what it shows already: its own were made after that.
+    const shown = new Set(this.theirs.flatMap((batch) => batch.entries.map((entry) => entry.id)))
+    const seen = this.pending.length === 0 || entries.every((kept) => shown.has(kept.entry.id))
+    if (follows && !this.sending && !this.pulling && seen) {
+      this.head = head
+      this.keep()
+      this.base = replay(entries.map((kept) => kept.entry), this.base)
+      this.show()
+      return
+    }
+    this.behind = Math.max(this.behind, head)
+    void this.pull()
+  }
+
+  /**
+   * Changes another browser wrote after the entry numbered `after`, which came from it
+   * directly (J133): shown at once. The server's log has the last word: once it is past that
+   * entry, it holds them or it did not keep them, and the workspace is shown as it has it.
+   */
+  tentative(after: number, entries: LogEntry[]): void {
+    if (this.stopped || after < this.head || entries.length === 0) return
+    // The same changes sent again, after the log moved on: the later word counts.
+    const ids = new Set(entries.map((entry) => entry.id))
+    this.theirs = [...this.theirs.filter((batch) => !batch.entries.some((entry) => ids.has(entry.id))), { after, entries }]
+    this.show()
+  }
+
+  /** The history the editor shows: the server's log, then what others said directly, then this browser's own. */
+  private show(): void {
+    this.theirs = this.theirs.filter((batch) => batch.after >= this.head)
+    if (this.theirs.length === 0) for (const settled of this.whenTheirsSettled.splice(0)) settled()
+    this.history =
+      this.theirs.length === 0 && this.pending.length === 0
+        ? this.base
+        : replay(this.pending, replay(this.theirs.flatMap((batch) => batch.entries), this.base))
+    this.onHistory(this.history)
   }
 
   /** The entries the server does not have yet, in order: shown already, on their way or waiting (J64). */
@@ -229,9 +299,13 @@ export class WorkspaceLog {
     this.busy = true
     let failures = 0
     while (this.pending.length > 0 && !this.stopped) {
+      // Changes of others shown already, that this browser's own were made after: written once
+      // the server has them, so that these go after them at the first go (J133).
+      if (this.theirs.length > 0) await Promise.race([new Promise<void>((resolve) => this.whenTheirsSettled.push(resolve)), this.deps.wait(THEIRS_WAIT)])
       const batch = this.pending.slice(0, MAX_BATCH)
       try {
-        const answer = await this.deps.server.append(this.head, batch)
+        this.sending = true
+        const answer = await this.deps.server.append(this.head, batch).finally(() => (this.sending = false))
         if (failures > 0) this.deps.onProblem('online')
         failures = 0
         if (answer.ok) this.wrote(batch, answer.head)
@@ -250,6 +324,8 @@ export class WorkspaceLog {
     }
     this.busy = false
     for (const resolve of this.waiting.splice(0)) resolve()
+    // What the server said it kept meanwhile, beyond what came back to this browser.
+    if (this.behind > this.head) void this.pull()
   }
 
   /** The entries of a request are in the server's log; `clear` may have emptied the list meanwhile. */
@@ -258,6 +334,9 @@ export class WorkspaceLog {
     this.pending = this.pending.filter((entry) => !written.has(entry.id))
     this.head = Math.max(this.head, head)
     this.keep()
+    this.base = replay(batch, this.base)
+    // Changes of others shown before these: the server has the last word on them now.
+    if (this.theirs.length > 0) this.show()
     if (this.confirmations.size === 0) return
     for (const { id } of batch) {
       if (id === undefined) continue
@@ -266,11 +345,16 @@ export class WorkspaceLog {
     }
   }
 
-  /** The log has entries this browser has not seen. Its own, from a request whose answer got lost? Then on. */
+  /**
+   * The log has entries this browser has not seen. Its own, from a request whose answer got
+   * lost, or changes of others it shows already (they came directly, J133)? Then on: its own
+   * changes were made after those, and go after them.
+   */
   private async catchUp(): Promise<void> {
     const { head, entries } = await this.deps.server.read(this.head)
     const mine = new Set(this.pending.map((entry) => entry.id))
-    if (entries.every((kept) => mine.has(kept.entry.id))) {
+    const shown = new Set(this.theirs.flatMap((batch) => batch.entries.map((entry) => entry.id)))
+    if (entries.every((kept) => mine.has(kept.entry.id) || shown.has(kept.entry.id))) {
       this.wrote(entries.map((kept) => kept.entry), head)
       this.head = head
       this.keep()
@@ -293,8 +377,8 @@ export class WorkspaceLog {
     this.pending = []
     this.head = head
     this.keep()
-    this.history = replay(entries.map((kept) => kept.entry))
-    this.onHistory(this.history)
+    this.base = replay(entries.map((kept) => kept.entry))
+    this.show()
   }
 
   private declinePending(): void {

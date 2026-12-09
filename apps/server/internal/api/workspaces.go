@@ -138,6 +138,7 @@ func (s *server) deleteWorkspace(c fiber.Ctx) error {
 	if err := s.store.DeleteWorkspace(c.Context(), workspace.ID); err != nil {
 		return err
 	}
+	s.live.gone(workspace.ID)
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
@@ -239,6 +240,7 @@ func (s *server) setMemberRole(c fiber.Ctx) error {
 	if err := s.changeMember(c, workspace.ID, sent.Role); err != nil {
 		return err
 	}
+	s.live.roleChanged(workspace.ID, c.Params("user"), sent.Role)
 	return c.JSON(fiber.Map{"userId": c.Params("user"), "role": sent.Role})
 }
 
@@ -250,6 +252,7 @@ func (s *server) removeMember(c fiber.Ctx) error {
 	if err := s.changeMember(c, workspace.ID, ""); err != nil {
 		return err
 	}
+	s.live.roleChanged(workspace.ID, c.Params("user"), "")
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
@@ -322,13 +325,17 @@ func (s *server) appendLog(c fiber.Ctx) error {
 	// Entries the log holds already right after `after` are taken as sent again, those behind
 	// them appended, and answered as the first time (testdata/log.json): a reload does not turn
 	// its own save into a 409, nor the changes that waited behind it.
-	head, err := s.store.Append(c.Context(), workspace.ID, asking.user.ID, *sent.After, sent.Entries)
+	head, kept, err := s.store.Append(c.Context(), workspace.ID, asking.user.ID, *sent.After, sent.Entries)
 	if errors.Is(err, store.ErrStale) {
 		// The sender reads what it missed (GET …/log?after=) and decides what to do with its own.
 		return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": "The log has entries you have not seen.", "head": head})
 	}
 	if err != nil {
 		return err
+	}
+	// Everybody who has the workspace open hears what the log kept (J133).
+	if kept < head {
+		s.live.kept(c.Context(), s.store, workspace.ID, kept)
 	}
 	return c.JSON(fiber.Map{"head": head})
 }
@@ -342,5 +349,6 @@ func (s *server) clearLog(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	s.live.kept(c.Context(), s.store, workspace.ID, head-1)
 	return c.JSON(fiber.Map{"head": head})
 }

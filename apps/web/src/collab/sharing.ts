@@ -17,8 +17,12 @@ import type { Signal } from './signal'
 // connections (peer.ts) and what is said over them (session.ts).
 
 export interface Sharing {
-  /** Whether this browser shares its own workspace, or is in somebody else's. */
-  role: 'host' | 'guest'
+  /**
+   * Whether this browser shares its own workspace, or is in somebody else's (by a link, the
+   * app without a server: J19), or is one of the members who have a workspace of the server
+   * open (J133).
+   */
+  role: 'host' | 'guest' | 'member'
   state: Ref<'off' | 'starting' | 'on'>
   /** The link that leads the others here; the host has it while it shares. */
   link: Ref<string | undefined>
@@ -42,7 +46,7 @@ export interface Sharing {
  */
 export const sessionLink = (room: string, key: string) => `${location.origin}/s/${room}#${key}`
 
-function seen(): Pick<Sharing, 'state' | 'link' | 'people' | 'you' | 'pointers'> & { pointed(from: string, at: Pointer | undefined): void } {
+export function seen(): Pick<Sharing, 'state' | 'link' | 'people' | 'you' | 'pointers'> & { pointed(from: string, at: Pointer | undefined): void } {
   const pointers = shallowRef<Record<string, Pointer>>({})
   return {
     state: ref<'off' | 'starting' | 'on'>('off'),

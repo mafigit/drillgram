@@ -123,15 +123,23 @@ test('J17 With a server the author is the user who is signed in, also in a locke
   expect(consoleErrors).toEqual([])
 })
 
-test('J17 In a shared session the comments carry the names people share and join with', async ({ editor, browserOf, account, consoleErrors }) => {
+test('J17 In a shared session the comments carry the names people share and join with', async ({ page, editor, browserOf, account, newAccount, server, consoleErrors }) => {
+  // With a server the names are those of the accounts (J133): Ada's workspace, Ben a member.
+  if (server) await page.request.patch('/api/me', { data: { name: 'Ada' } })
+  const benAccount = server ? await newAccount('Ben') : account
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
-  const link = await editor.share('Ada')
-
-  const ben = await browserOf(account)
-  await ben.page.goto(link)
-  await ben.editor.join('Ben')
+  const ben = await browserOf(benAccount)
+  if (server) {
+    await editor.addMember(benAccount.email, 'Editor')
+    await page.keyboard.press('Escape')
+    await ben.page.goto(new URL(page.url()).pathname)
+  } else {
+    await ben.page.goto(await editor.share('Ada'))
+    await ben.editor.join('Ben')
+  }
   await expect(ben.editor.element('Online Shop')).toBeVisible()
+  await expect(editor.people).toHaveCount(2)
 
   // Ben is not asked who he is: he said so when he joined. Ada sees his comment at once.
   await ben.editor.startComment(ben.editor.element('Online Shop'))

@@ -193,3 +193,29 @@ func (s *server) editUser(c fiber.Ctx) error {
 	}
 	return c.JSON(viewUser(user))
 }
+
+// personView is a user as somebody else finds them, to add them to a workspace (J133): no more
+// than their address would tell.
+type personView struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// findPeople is GET /api/people?q=: the users whose name or address holds the text, ten at
+// most, from two letters on.
+func (s *server) findPeople(c fiber.Ctx) error {
+	text := strings.TrimSpace(c.Query("q"))
+	found := []personView{}
+	if utf8.RuneCountInString(text) < 2 {
+		return c.JSON(found)
+	}
+	users, err := s.store.FindUsers(c.Context(), text, 10)
+	if err != nil {
+		return err
+	}
+	for _, user := range users {
+		found = append(found, personView{ID: user.ID, Name: user.Name, Email: user.Email})
+	}
+	return c.JSON(found)
+}

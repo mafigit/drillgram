@@ -58,7 +58,10 @@ The web app needs it: see "The web app and the server" below.
   of the server (`PUBLIC_URL`, the request's host, or the host the proxy passes on).
 - **Workspaces:** a user has many and starts with one. A workspace has members; for anybody else
   it is not there. A viewer reads, an editor appends to the log, an owner renames, deletes,
-  shares and clears. A workspace keeps an owner, the server an admin.
+  shares and clears. A workspace keeps an owner, the server an admin. What a user may do in one
+  workspace is asked in one place, `store.Role` (the API's requests through `workspace` in
+  `api/workspaces.go`, and its room, J133): spaces (#85) give roles there too. The list of a
+  user's workspaces is a query of its own and must agree with it.
 - **The change log is the truth about a workspace.** `GET /api/workspaces/:id/log?after=n`
   gives the entries after number n and the head; `POST` appends after the entry the sender has
   seen last (`after`) and is refused with 409 and the head when the log has moved on. Entries
@@ -76,8 +79,11 @@ The web app needs it: see "The web app and the server" below.
   played by all three (`workspaces_test.go`, `logScenarios.spec.ts`).
 - **API:** `/api/health`, `/api/session` (who is signed in, or nobody: never a refusal),
   `/api/auth/config|login|logout`, `/api/auth/oidc/start|callback`,
-  `/api/me` (and `/password`), `/api/users` (admins), `/api/workspaces` with `/:id`,
-  `/:id/members`, `/:id/log`, `/:id/opened` (`POST`) and `/:id/starred` (`PUT {"starred": …}`).
+  `/api/me` (and `/password`), `/api/users` (admins), `/api/people?q=` (anybody signed in: up
+  to ten users who are not disabled, by a part of their name or address, two letters on, with
+  id, name and address only: to add a member), `/api/workspaces` with `/:id`, `/:id/members`,
+  `/:id/log`, `/:id/live` (the room, a WebSocket, J133), `/:id/opened` (`POST`) and
+  `/:id/starred` (`PUT {"starred": …}`).
   A workspace is listed with `createdAt`, the asker's own `openedAt` (null until opened) and
   `starred`, and `owner` (the first owner's name, else their address): Home (J131), played alike
   by the browser's database and a folder from `testdata/home.json` (`home_test.go`,
@@ -85,7 +91,8 @@ The web app needs it: see "The web app and the server" below.
 - **Beside the API, as the Worker of the app without a server has them**, so that the same web
   app works with both: the agent's relay (J7: the tab's WebSocket `/api/agent/socket`, the MCP
   endpoint `/mcp`; `internal/agent`, `api/agent.go`) and the meeting point of shared sessions
-  (J19: `/signal/<room>`; `internal/rooms`, `api/signal.go`). What they answer is the Worker's,
+  (J19: `/signal/<room>`; `internal/rooms`, `api/signal.go`; the server's own app works together
+  by account since #86 and no longer uses it, but it stays the Worker's twin). What they answer is the Worker's,
   word for word: the cases in `internal/api/testdata/mcp.json` and the scenarios in
   `rooms.json` are played by the server's tests through HTTP and WebSockets and by the web
   app's on the Worker's code (`src/lib/__tests__/agentRelay.spec.ts`,
@@ -99,6 +106,17 @@ The web app needs it: see "The web app and the server" below.
   the bearer token, the hash of the tab's secret, as on the Worker. So a guest of a shared
   session signs in to the server first, as anybody who uses that app; whoever has an agent's
   token reaches that tab and nothing else, for an hour at most.
+- **The room of a workspace** (J133, `api/live.go`, server only: the Worker has no accounts):
+  `/api/workspaces/:id/live` takes a WebSocket of a member (404 for anybody else, 401 signed
+  out, 403 from another site's page). It tells who comes in who they are in the room and who is
+  there (`welcome`: seats with id, user, name, role and a colour number, the lowest free), and
+  the others `joined`, `left`, `role` (an owner changed one; taken out, the socket is closed
+  with 4404, as for a deleted workspace). It passes on `signal` and `relay` to the seat named,
+  with `from` as the server knows the sender: the DTLS fingerprint in a WebRTC offer proves
+  whose browser it is only over signalling that is authenticated and kept whole (RFC 8827,
+  RFC 8844), which this is. A `relay` is plain: the server is trusted with the workspace. After
+  an append that kept something, and after a clear, everybody in the room hears `kept`: the
+  entries as `GET …/log` gives them, and the head. Unknown messages close the socket.
 - **In memory**: the sessions of tabs and the rooms live in the one server and end with it
   (a restart, a new release). One replica therefore (the chart's). A session ends after an
   hour, when its tab goes, or when the server goes; a call waits 30 s for the tab, 16 at a
@@ -199,11 +217,48 @@ The web app needs it: see "The web app and the server" below.
 
 ## Working together
 
-With a server and without one (J19). The workspace stays where it is: in the browser of who
-shares it, or on the server that browser writes to, as a change log that is the one truth. A
-shared session makes that browser the server of this one log for the others: with a server,
-guests read and write it through the host's browser, which writes as the host (so a host who
-may only look shares a workspace nobody changes).
+Two ways, one per build. Both keep the workspace's change log the one truth, and both draw who
+is there and their pointers the same way (`ShareMenu.vue`, `canvas/CanvasPointers.vue`).
+
+### With a server: by account (J133, #86)
+
+Opening a workspace is being in it with everybody else who has it open (`collab/live.ts`,
+`collab/mesh.ts`; `openLiveStore` in `useWorkspaceStore.ts`). Nobody hosts, nobody types a name.
+
+- **The room** is the server's (`api/live.go`, "Server" above): members only, each named by the
+  server. The browser enters it when the workspace opens and again when the connection is lost
+  (a new release), and leaves with the page. "Share" is the members (`MembersPanel.vue`).
+- **A mesh, 7 at most.** Who comes in offers a direct connection (WebRTC, `collab/peer.ts`) to
+  each seat already there; they answer. A browser keeps at most 7 (`MAX_DIRECT`, after
+  y-webrtc's `maxConns`, lower as every change goes to each): who comes into a room of 8 or
+  more talks to everybody through the room (`relay`, `collab/relay.ts` without a key: plain),
+  and so do two browsers whose direct way does not open within 3 s (8 with a STUN server), or
+  one of which has no WebRTC (`unable` in the handshake), or has 7 already. Both ends of a pair
+  agree, as both count the same room. A direct connection that breaks goes on through the room.
+- **Who says what** is the seat a connection is with, as the room named it: a message never
+  says who sent it. What goes between browsers: a pointer, and each batch of changes as it is
+  sent to the server (`entries`, with the head it is appended after). A batch from a seat the
+  server named viewer is dropped.
+- **No host: each browser writes its own changes** to the log (`lib/workspaceLog.ts`, with the
+  rules of J60). A batch that came directly is shown at once (`tentative`): after the server's
+  log, before this browser's own changes. Once the log is past the entry the batch was written
+  after, it holds the batch or it did not keep it, and the batch is dropped either way. A change
+  of this browser made on top of one it shows from another waits up to 1.5 s for the server's
+  `kept` of that one, and is then appended after it at the first go. Is it sent before (the wait
+  ran out), the server answers 409, and when the entries it missed are ones it shows already they
+  are taken and its own go after them: no conflict.
+  The room passes on what the log kept (`kept` → `received`): taken at once when it follows,
+  else read, after this browser's own request when one is on its way.
+- **A viewer** gets the editor locked for good ("View only"), no lock, no comments, no clear;
+  only an owner clears. A role changed while the workspace is open opens it again as fits.
+- The page says once (`drillgram.live.noticed` in the browser's storage) that the others see
+  one's name and can see one's IP address. An old `/s/<room>` leads to the start: the routes of
+  shared links are only in the build without a server.
+
+### Without a server: by a link (J19)
+
+The workspace stays in the browser of who shares it. A shared session makes that browser the
+server of its log for the others.
 
 - **The host is the server.** A guest's editor is the same editor on a `WorkspaceLog` whose
   `LogServer` is not `lib/api.ts` but the connection to the host (`GuestSession.server`): read

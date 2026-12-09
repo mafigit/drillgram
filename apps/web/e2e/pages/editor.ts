@@ -2183,6 +2183,24 @@ export class DiagramEditor {
     return field.inputValue()
   }
 
+  /** The toolbar at the foot of the canvas. */
+  get toolbar(): Locator {
+    return this.page.getByRole('toolbar', { name: 'Diagram tools' })
+  }
+
+  /**
+   * With a server (J133): "Share" in the File menu is the workspace's members. Adds the user of
+   * an e-mail address with a role, and leaves the dialog open.
+   */
+  async addMember(email: string, role: 'Owner' | 'Editor' | 'Viewer'): Promise<void> {
+    if (!(await this.shareDialog.isVisible())) await this.fileMenu(['Share'])
+    const form = this.shareDialog.getByRole('form', { name: 'Add a member' })
+    await form.getByRole('combobox', { name: 'Name or e-mail address' }).fill(email)
+    await form.getByRole('combobox', { name: 'Role' }).selectOption({ label: role })
+    await form.getByRole('button', { name: 'Add' }).click()
+    await expect(this.shareDialog.getByRole('list', { name: 'Members' }).getByRole('listitem').filter({ hasText: email })).toBeVisible()
+  }
+
   /** On the page a share link leads to: say who you are and join. */
   async join(name: string): Promise<void> {
     await this.page.getByRole('form', { name: 'Join' }).getByRole('textbox', { name: 'Your name' }).fill(name)

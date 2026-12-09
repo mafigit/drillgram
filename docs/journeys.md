@@ -906,9 +906,9 @@ sample so, and so does the SVG export, line and key.
 
 ## J19 Work together on one diagram
 
-Test: `apps/web/e2e/j19-work-together.spec.ts`. With the server, and on `browser-only` without
-one. With a server Ben, Cleo and Dana are users of their own, signed in; the workspace is Ada's
-on the server.
+Test: `apps/web/e2e/j19-work-together.spec.ts`. The steps below, by a link and a typed name, are
+the app's without a server (`browser-only`). With a server working together is by account
+(#86, J133), and the same file has that build's variants of them (see the end of this entry).
 
 1. Ada opens the app, adds a software system "Online Shop", presses "Share" in the File menu, enters her name
    and presses "Start sharing". She gives the share link to Ben.
@@ -948,6 +948,14 @@ there is no way to the other one.
 
 Not yet: two changes made in the same moment (the later one is not kept, and its maker is
 told), undo of one's own changes only, and a session that outlives the tab of who shares.
+
+With a server (since #86): Ada makes Ben, a user of his own, an editor of her workspace under
+"Share" and he opens its address; nobody types a name. They see each other by the names of their
+accounts, each other's changes and pointers as above, Ben's address is the workspace's
+(`/w/<id>/view/<view>`) when he opens a box, and only Ada, the owner, can empty it. When Ben
+closes his tab Ada sees him and his pointer go, and goes on. Also: Ben's browser connects to no
+other one directly; everything works the same through the server's room. Also: an old address
+`/s/<room>` leads to the start, with nothing asked.
 
 ## J20 A diagram that explains itself
 
@@ -1907,7 +1915,8 @@ A workspace is kept on the server, with its change log.
 3. Reload the first browser.
 
 Also: with the workspace open in two browsers, add "Billing" in the second, then "Mail" in the
-first, then "Mail" in the first again.
+first, then "Mail" in the first again. With a server the first browser's connection to the
+workspace's room is down meanwhile (else it would see "Billing" at once, J133).
 
 Also: add "Online Shop"; add "Billing" and reload while it is on its way, so that the server
 gets it only after the reloaded page read the log, and then once more from that page; add
@@ -1923,8 +1932,8 @@ reload. A change made in a browser that has not seen what another one did is not
 workspace is shown as it is on the server (with "Billing", without "Mail"), and a card says
 that it was changed somewhere else. The next change works as ever. A change sent again after a
 reload, which the server has already, is taken without a word, and so are the changes that
-waited behind it: each box is there once, and nothing is in the console. Not yet: seeing each other's
-changes without a reload (J19 has it for the app without a server).
+waited behind it: each box is there once, and nothing is in the console. With a server, two
+browsers that both have the workspace open see each other's changes without a reload (J133).
 
 ## J61 Bring the diagrams of this browser
 
@@ -4613,3 +4622,28 @@ not see the first one's workspaces, and one shared with them shows who owns it a
 filtered by owner. While the list loads, the page says so ("Loading your workspaces") and is busy.
 A new user lands on Home, their first workspace offered under "Recently opened"; one press opens
 it, and there the tour welcomes them (J63).
+
+## J133 Work together by account
+
+Test: `apps/web/e2e/j133-live-by-account.spec.ts`. With a server only (#86): the app without one
+shares by a link (J19).
+
+1. Ada opens the app, presses "Share" in the File menu, adds Ben by his e-mail address as an
+   editor and Cleo as a viewer.
+2. Ben and Cleo, each in a browser of their own and signed in, open the address of the
+   workspace.
+3. Ada adds a software system "Online Shop". Ben renames it to "Web Shop".
+4. Ada closes her tab. Ben adds a person "Customer".
+5. Cleo looks for a way to change the diagram, and sends a change to the server by hand.
+
+Expected: "Share" is the workspace's members, each with their role, and no link. Nobody is asked
+a name and nobody starts anything: who has the workspace open is in it with the others, at once,
+each by the name of their account in the top bar ("Ada (you)", "Ben", "Cleo"), whatever a
+browser says of itself. The page says once that the others see one's name and can see one's IP
+address. Each change shows in the other browsers without a reload. When Ada's tab is gone, Ben
+and Cleo go on: two people each, Ben's change shows to Cleo, and it is in the server's log as
+Ben's. Cleo's editor has no tools to change anything (it says she can only look), and the server
+refuses what she writes (403). Behind it (`docs/agents`, `context/architecture.md`, "Working
+together"): the server's room of the workspace lets in only its members, says who each one is,
+and passes on the handshake of two browsers saying from whom; the browsers then talk directly,
+at most 7 each, and through the server past that or when they find no direct way.

@@ -621,19 +621,14 @@ export type AgentTool = {
  * both. A call that was checked already comes out as it went in.
  */
 export async function parseAgentTool(tool: { name: string; args?: unknown }): Promise<AgentTool> {
-  if (!Object.hasOwn(agentTools, tool.name)) throw new Error(`MCP error -32602: Tool ${tool.name} not found`)
+  if (!Object.hasOwn(agentTools, tool.name)) throw new Error(`Tool ${tool.name} not found`)
   const name = tool.name as AgentToolName
   const parsed = await agentTools[name].schema.safeParseAsync(tool.args ?? {})
   if (!parsed.success) {
     const said = parsed.error.issues
-      .map((issue) => (issue.path.length > 0 ? `${issue.message} at ${dotPath(issue.path)}` : issue.message))
-      .join('\n')
-    throw new Error(`MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${said}`)
+      .map((issue) => (issue.path.length > 0 ? `${issue.path.map(String).join('.')}: ${issue.message}` : issue.message))
+      .join(', ')
+    throw new Error(`Input validation error: Invalid arguments for tool ${name}: ${said}`)
   }
   return { name, args: parsed.data } as AgentTool
-}
-
-/** Where in the arguments a problem is, as the SDK writes it: `moves[1].box_id`. */
-function dotPath(path: readonly PropertyKey[]): string {
-  return path.reduce<string>((at, step, index) => (index === 0 ? String(step) : typeof step === 'number' ? `${at}[${step}]` : `${at}.${String(step)}`), '')
 }

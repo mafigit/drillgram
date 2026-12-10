@@ -98,9 +98,12 @@ func (s *server) mcp(c fiber.Ctx) error {
 	if !answer.Stream {
 		return c.Send(answer.Body)
 	}
-	// An event stream that says nothing but that it is there, until the tab stops sharing (or,
-	// without a tab, until the agent goes).
+	// An event stream that, after what it says first, says nothing but that it is there, until
+	// the tab stops sharing (or, without a tab, until the agent goes).
 	return c.SendStreamWriter(func(w *bufio.Writer) {
+		if _, err := w.Write(answer.Body); err != nil || w.Flush() != nil {
+			return
+		}
 		ticker := time.NewTicker(agent.KeepAlive * time.Millisecond)
 		defer ticker.Stop()
 		for {

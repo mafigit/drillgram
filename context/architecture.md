@@ -116,6 +116,13 @@ The web app needs it: see "The web app and the server" below.
   checks a call's arguments before the tab is asked; the server passes them on as they came,
   and the tab checks them with the same schemas and says what is wrong in the SDK's words
   (`parseAgentTool`).
+- **Two revisions of MCP** (2026-12-10): 2026-07-28 (stateless: no `initialize`, the version
+  and the client's capabilities in each request's `params._meta`, `Mcp-Method` and `Mcp-Name`
+  headers, `server/discover`, `subscriptions/listen` instead of a GET stream) and the 2025
+  revisions with their `initialize`. The Worker runs `@modelcontextprotocol/server` 2: a request
+  of 2025 goes to its transport with JSON answers (`isLegacyRequest`), as before; the rest to
+  `createMcpHandler`. The server's `internal/agent/modern.go` reads which revision a request
+  speaks as the SDK's `classifyInboundRequest` does.
 - **Who may use them** (2026-12-01): the tab's socket and a room take a signed-in user of the
   server, from one of its own pages (`Origin`), as any request of the app; `/mcp` knows only
   the bearer token, the hash of the tab's secret, as on the Worker. So a guest of a shared

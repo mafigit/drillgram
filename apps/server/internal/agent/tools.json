@@ -3,59 +3,50 @@
     "name": "read_diagram",
     "description": "Read the visible diagram, including canonical box IDs, positions, groups and direct relationships. On a flow, its numbered steps with their ends. A box deployed in deployment nodes lists them all in deployed_in. left_off lists the boxes the view leaves off, which its note names (\"Left off this view\"); each box lists its tag IDs (tags). A box with architecture decisions names their numbers (decisions). attached names the box each sticky note and port is stuck on; on the view inside a box, on_frame lists the IDs of that box's ports, which stand on its frame. title is the title: in the notation c4 its C4 type and scope (\"Container View: Shop\"), else its name; view.diagram_type the C4 diagram type read off what the view shows, only in the notation c4 (none inside a plain box). key lists the entries of its key (every kind, shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {}
     },
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "read_workspace",
     "description": "List all boxes, relationships and views in this workspace; a view of kind flow lists its steps. tag_groups lists the groups of tags with their tags; each box lists its tag IDs (tags); a view lists the box IDs it leaves off (left_off). A box deployed in deployment nodes lists them all in deployed_in. Use the returned IDs in editing tools.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {}
     },
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "read_model_graph",
     "description": "Read the whole model as a graph, for a graph database or a force-directed drawing: nodes (every box but sticky notes, with kind, technology, description, external and parent) and edges (connection with its ID, label and technology; partOf from a part to its box; deployedIn from a container or software system to its deployment node).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {}
     },
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "find_usages",
     "description": "Find where a box is used: the views it stands on (as: card, around another box's frame, deployed in a node, or lifted where a box holding it carries its relationships one level up), its relationships in and out including those of its parts, the flows whose steps go through it with the step numbers, and the deployment nodes it is deployed in.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -71,17 +62,14 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "read_dependency_matrix",
     "description": "Read the dependency matrix of the boxes inside a box, or of the Overview when inside_box_id is omitted: one row per box with the number of relationships from it to each column box (same order as columns), parts' relationships included, and the relationship IDs behind each count by column box ID.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "inside_box_id": {
           "type": "string",
@@ -94,17 +82,14 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "open_view",
     "description": "Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID. A node of an interaction overview (InteractionUse, Interaction) opens onto the sequence diagram of its interaction, made the first time.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "view_id": {
           "type": "string",
@@ -122,17 +107,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "add_box",
     "description": "Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode (C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on. A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box deploys an existing container, software system or UML artifact on the view inside it.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "name": {
           "type": "string",
@@ -650,17 +632,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "edit_box",
     "description": "Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field; uml replaces what it is in UML as a whole, null makes it nothing in UML.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -1150,17 +1129,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_boxes",
     "description": "Delete boxes from the workspace, including their contents and relationships. The change can be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_ids": {
           "minItems": 1,
@@ -1181,17 +1157,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "set_box_color",
     "description": "Fill a box's card with a light colour, on every view. Use null for the theme's card again (a sticky note: yellow).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -1229,17 +1202,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "resize_box",
     "description": "Give a visible box's card another size on this view, in canvas pixels; its top-left corner stays. Refused when the card would reach into another card or a frame it does not stand in. The default is 220 by 120.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -1267,17 +1237,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "attach_note",
     "description": "Stick a sticky note (a box with the shape stickyNote) on another visible box: it then moves with that box.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "note_id": {
           "type": "string",
@@ -1299,17 +1266,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "detach_note",
     "description": "Take a sticky note off the box it is stuck on; it moves to the nearest free place if it lies over a card.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "note_id": {
           "type": "string",
@@ -1325,17 +1289,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "add_port",
     "description": "Add a UML port to a visible box, or on the view inside a box to that box (box_id the opened box: the port goes on its frame): a small square box inside it, stuck on its border on this view (it moves with the box) and on every other view of the box, at the point of the border nearest to at, else at the next step clockwise from the middle of the right side. uml: its type and multiplicity and the interfaces it provides and requires. Connect ports with add_relationship (uml Connector).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -1409,17 +1370,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "tag_box",
     "description": "Tag a box with a tag of a group, both by name (e.g. group Ownership, tag Team A); a group or tag that does not exist yet is created. A box has at most one tag per group: the tag replaces its tag of that group. Readers can focus on, hide, or look through a group of tags as a perspective in the editor.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -1447,17 +1405,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "untag_box",
     "description": "Take a tag off a box by the tag ID (read_workspace lists tag_groups with their tag IDs). The tag itself stays.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -1479,17 +1434,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "rename_tag",
     "description": "Rename a tag by ID. A group cannot have two tags of the same name.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "tag_id": {
           "type": "string",
@@ -1511,17 +1463,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_tag",
     "description": "Delete a tag by ID, from every box. The change can be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "tag_id": {
           "type": "string",
@@ -1537,17 +1486,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "rename_tag_group",
     "description": "Rename a group of tags by ID. Two groups cannot have the same name.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "group_id": {
           "type": "string",
@@ -1569,17 +1515,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_tag_group",
     "description": "Delete a group of tags by ID, with its tags, from every box. The change can be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "group_id": {
           "type": "string",
@@ -1595,17 +1538,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "leave_off_view",
     "description": "Leave boxes off the visible view: boxes the diagram brings by itself, i.e. any box outside the frame of the opened box, or a top-level box on the Overview's first view; on a view added inside a box (create_view) also its parts, such as a cross-cutting one (logging). The view remembers them, does not bring them back, draws none of their relationships and names them in a note beside the key, \"Left off this view\". The boxes stay in the workspace. Parts on the first view of the opened box are deleted with delete_boxes instead.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_ids": {
           "minItems": 1,
@@ -1626,17 +1566,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "show_on_view_again",
     "description": "Show a box that was left off the visible view again (read_diagram lists left_off), where the diagram puts it.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -1652,17 +1589,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "remove_boxes_from_view",
     "description": "Take boxes off the visible added view only (one made with create_view or create_flow). A box whose last card this is on the views of its scope is deleted. On a first view use delete_boxes; but on the view inside a deployment node, boxes deployed there come off as that one instance, and stay elsewhere.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_ids": {
           "minItems": 1,
@@ -1683,17 +1617,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "place_box",
     "description": "Put an existing box on the visible view without duplicating it. Inside a deployment node a container, software system or UML artifact is deployed there: one more instance, its other deployments stay (one deployment view per environment).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -1728,17 +1659,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "duplicate_boxes",
     "description": "Copy boxes on the current view, keeping their details but excluding their contents and relationships.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_ids": {
           "minItems": 1,
@@ -1759,17 +1687,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "move_boxes",
     "description": "Move visible boxes to canvas coordinates in pixels. The move is refused if the requested positions do not fit.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "moves": {
           "minItems": 1,
@@ -1810,17 +1735,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "search_icons",
     "description": "Search the editor icon library by name or title. Use returned names in set_box_icons.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "query": {
           "type": "string",
@@ -1842,17 +1764,14 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "set_box_icons",
     "description": "Set the icon on a box using a name from search_icons. An empty list clears it.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -1878,17 +1797,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "add_relationship",
     "description": "Connect two boxes shown on the current view. The relationship goes from the first box to the second; from a box to itself it loops back to it (a self-transition). With uml it is a UML relationship, drawn with UML's ends.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "from": {
           "type": "string",
@@ -2049,17 +1965,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "edit_relationship",
     "description": "Change a relationship label or technology. Omit a field to keep it; pass empty text to clear it. uml replaces what it is in UML as a whole, null makes it no UML relationship.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "relationship_id": {
           "type": "string",
@@ -2221,17 +2134,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "set_relationship_color",
     "description": "Set the color of a relationship. Use null to restore the default color.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "relationship_id": {
           "type": "string",
@@ -2268,17 +2178,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "set_relationship_line",
     "description": "Draw a relationship solid, dashed or dotted (C4: e.g. solid for synchronous, dashed for asynchronous). The key lists the styles in use.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "relationship_id": {
           "type": "string",
@@ -2303,17 +2210,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_relationships",
     "description": "Delete relationships by ID from all views. The change can be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "relationship_ids": {
           "minItems": 1,
@@ -2334,17 +2238,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "group_boxes",
     "description": "Put boxes in a frame on the visible view. A matching name adds the boxes to that frame. A style draws the frame as AWS, Google Cloud, Azure or Kubernetes draw it, or as a partition of a UML activity (umlPartition, a swimlane: \"Arrange\" puts the lanes side by side) or interruptible region (umlInterruptibleRegion); without a name the frame takes its style's. Boxes that make up whole frames put those frames, with the frames in them, inside the new one. A color goes over the style's on its line, name and fill; opacity is how strongly it fills the frame, 0 to 100 (10 when only a color is given).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_ids": {
           "minItems": 1,
@@ -2422,17 +2323,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "edit_group",
     "description": "Change a frame on the visible view: its name, description, style (empty: a plain frame), color (empty: its own again), opacity (0 to 100), or the frame it stands in (parent_group_id, empty: none). Omit a field to keep it. A frame never goes in itself or a frame inside it.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "group_id": {
           "type": "string",
@@ -2534,17 +2432,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "ungroup_boxes",
     "description": "Take visible boxes out of their group frames.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_ids": {
           "minItems": 1,
@@ -2565,17 +2460,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_group",
     "description": "Remove a frame from the visible view and keep its boxes.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "group_id": {
           "type": "string",
@@ -2591,17 +2483,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "create_view",
     "description": "Add and open a view of the current scope, named name. Copy the current cards and layout when copy is true. For a dynamic diagram use create_flow. With context_of instead of name: open the C4 System Context view of a box that stands on the Overview (made the first time, one per box), an added view of the Overview that fills itself with the box and every person and box directly connected to it or to its parts, and stays in sync. With interaction_id and a name: a UML communication diagram of that interaction (the interaction_id a sequence diagram reports), beside a view that shows it: its lifelines as boxes, a line per pair listing their messages numbered by nesting (1, 1.1, 2). The interaction is shared: a message added, changed or deleted on either view (add_message, ...) is on both. With interaction_id and notation umlTiming: a UML timing diagram of it instead, its lifelines as bands along a time axis (add_state_change, add_time_constraint, set_timeline; add_message with at).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "name": {
           "type": "string",
@@ -2635,17 +2524,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "create_flow",
     "description": "Add and open a flow: a C4 dynamic diagram, a view that tells a feature or use case as numbered steps along existing relationships. It belongs to the current scope, or to the inside of the box inside_box_id.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "name": {
           "type": "string",
@@ -2666,17 +2552,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "add_flow_step",
     "description": "Add a step to the visible flow along an existing relationship, with its own text; the relationship keeps its label. reverse: the step runs from the relationship target back to its source (a reply). position: the step number it gets, 1 first; the last when omitted. Both ends of the relationship come onto the flow.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "relationship_id": {
           "type": "string",
@@ -2710,17 +2593,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "edit_flow_step",
     "description": "Change a step of the visible flow by its ID. Omit a field to keep it; empty technology clears it.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "step_id": {
           "type": "string",
@@ -2748,17 +2628,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "move_flow_step",
     "description": "Give a step of the visible flow another number in its order, 1 first.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "step_id": {
           "type": "string",
@@ -2780,17 +2657,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_flow_step",
     "description": "Delete a step of the visible flow. A box of the step that no other step goes through leaves the flow with it (it stays in the workspace and on its other views); the other boxes stay. The change can be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "step_id": {
           "type": "string",
@@ -2806,17 +2680,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "set_key_meaning",
     "description": "Say what an entry of the key means, for the whole workspace and every view (C4: every colour, shape, icon and line style needs one, e.g. \"Changes in this release\" for fill:blue, \"Async via Kafka\" for line:dashed). entry_id is an ID from read_diagram's key of the visible view; empty meaning takes it off.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "entry_id": {
           "type": "string",
@@ -2837,17 +2708,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "set_enclosing_boundary",
     "description": "On the visible view inside a box that stands in another box (a container in a software system): draw that box as a dashed boundary around the frame and the boxes of its other parts (C4 component diagram), or not. Drawn by default when the box around is a C4 softwareSystem, container or component. read_diagram returns it as enclosing.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "shown": {
           "type": "boolean"
@@ -2861,17 +2729,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "set_flow_style",
     "description": "Draw the visible flow in one of C4's two styles of a dynamic diagram, which show the same steps: collaboration (numbered lines between the boxes) or sequence (the boxes side by side with a lifeline each, the steps top to bottom, replies dashed).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "style": {
           "type": "string",
@@ -2889,17 +2754,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "create_interaction",
     "description": "Add and open a UML sequence diagram: a view whose boxes are lifelines, side by side, with messages between them top to bottom and combined fragments around them. It belongs to the current scope, or to the inside of the box inside_box_id. lifeline_box_ids come onto it as its first lifelines, in that order; any box added to it later (add_box, place_box) is one too. It answers with its interaction_id: create_view draws the same interaction as a communication diagram.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "name": {
           "type": "string",
@@ -2930,17 +2792,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "add_message",
     "description": "Add a message to the visible sequence diagram (or communication diagram of one), from the lifeline of one box to another (or to itself). kind: sync (a call; its sender waits), async, reply, create (makes its receiver, whose head then stands at this row) or destroy (its receiver ends). Boxes that are no lifeline yet become ones. operation: the name of an operation it calls, of the receiver's UML class (an object's: of its classifier) or one that class inherits. relationship_id: a relationship of the model it goes along. position: the row it gets, 1 first; or fragment_id and operand (1 first) to add it at the end of that operand; the last row when omitted. Activations follow from the messages. at: when it is sent on a timing diagram's time axis (one without stands at its row number there).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "from": {
           "type": "string",
@@ -3009,17 +2868,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "edit_message",
     "description": "Change a message of the visible sequence diagram by its ID: its kind, ends, text, operation or relationship, or the time it is sent at on a timing diagram (at). Omit a field to keep it; an empty operation or relationship_id takes it away.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "message_id": {
           "type": "string",
@@ -3073,17 +2929,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "move_message",
     "description": "Put a message of the visible sequence diagram at another row, 1 first. It takes the place of the message there and joins the operand that one is in.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "message_id": {
           "type": "string",
@@ -3105,17 +2958,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_message",
     "description": "Delete a message of the visible sequence diagram. A fragment it was in stays. The change can be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "message_id": {
           "type": "string",
@@ -3131,17 +2981,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "add_fragment",
     "description": "Put a combined fragment around messages of the visible sequence diagram: alt (one operand happens, by its guard), opt, loop, par, break, critical; each operand its guard and its message_ids, which leave where they were. The fragment stands where the first of them stood. ref: an interaction use naming another interaction in text, without operands, over the lifelines in covers (all when omitted), added last; with interaction_id it names that interaction of the workspace, and opens onto its sequence diagram in the editor.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "operator": {
           "type": "string",
@@ -3209,17 +3056,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "edit_fragment",
     "description": "Change a combined fragment of the visible sequence diagram by its ID: its operator (not to or from ref), the guard of each operand in order (an empty one takes it away), the text of a ref, the lifelines it covers, the interaction_id a ref names (empty takes it away). Omit a field to keep it.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "fragment_id": {
           "type": "string",
@@ -3282,17 +3126,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_fragment",
     "description": "Delete a combined fragment of the visible sequence diagram: its messages stay where they were. The change can be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "fragment_id": {
           "type": "string",
@@ -3308,17 +3149,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "add_state_change",
     "description": "On the visible view of an interaction (a timing diagram: create_view with interaction_id and notation umlTiming): from the time at on, the lifeline of the box lifeline_id is in state. A lifeline has one state change at a time: one at the time of another changes that one's state. Times are numbers, 0 or more, in the diagram's own unit; the state changes of an interaction are kept in the order of time, on every view of it.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "lifeline_id": {
           "type": "string",
@@ -3346,17 +3184,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "edit_state_change",
     "description": "Move a state change of the visible interaction to another time (at), or give it another state. Omit a field to keep it. Refused onto the time of another state change of its lifeline.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "state_change_id": {
           "type": "string",
@@ -3382,17 +3217,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_state_change",
     "description": "Delete a state change of the visible interaction. The change can be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "state_change_id": {
           "type": "string",
@@ -3408,17 +3240,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "add_time_constraint",
     "description": "On the visible view of an interaction (a timing diagram): a duration constraint over the lifeline of the box lifeline_id from the time from to the time to, or a time constraint at from when to is omitted. text is written in braces as UML writes it: {t..t+3}.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "lifeline_id": {
           "type": "string",
@@ -3451,17 +3280,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_time_constraint",
     "description": "Delete a duration or time constraint of the visible interaction. The change can be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "constraint_id": {
           "type": "string",
@@ -3477,17 +3303,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "set_timeline",
     "description": "On a timing diagram: draw the band of the lifeline of the box lifeline_id as a state line (state: a level for each state, the line on the level of the state it is in) or as a value lifeline (value: its value written between two crossings).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "lifeline_id": {
           "type": "string",
@@ -3511,17 +3334,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "set_view_notation",
     "description": "Draw the visible view in a notation: c4 (C4: the view is titled with its C4 type, \"Container View: Shop\", and so are the views inside its boxes that have no notation of their own; in no notation a view is titled with its name alone), umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "notation": {
           "type": "string",
@@ -3553,17 +3373,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "rename_view",
     "description": "Rename a view that was added to a box or to the Overview.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "view_id": {
           "type": "string",
@@ -3585,17 +3402,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_view",
     "description": "Delete an added view and keep its boxes in the workspace.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "view_id": {
           "type": "string",
@@ -3611,17 +3425,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "arrange_diagram",
     "description": "Arrange the visible diagram or a selection of at least two boxes with the editor layout engine. short_paths: keep the lines short rather than put boxes in levels and rows of alike ones (some three times the work); without it, the user's choice in the editor.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_ids": {
           "minItems": 1,
@@ -3642,17 +3453,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "load_example",
     "description": "Load an example of the catalogue as one undoable edit: a whole set of diagrams to build on. An empty workspace it fills; else its boxes come onto the visible diagram, to the right of what is there, and its other views come along. The examples: bookshop (C4: Bookshop), aws-three-tier (AWS: Three-tier web app), aws-serverless (AWS: Serverless API), aws-data-lake (AWS: Data lake), gcp-cloud-run (Google Cloud: Web app on Cloud Run), gcp-gke (Google Cloud: Microservices on GKE), gcp-analytics (Google Cloud: Analytics pipeline). Without one, the C4 bookshop.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "example": {
           "type": "string",
@@ -3672,17 +3480,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "import_diagram",
     "description": "Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, Mermaid sequence diagram, D2 text, a Docker Compose file or XMI into the visible diagram as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), depends_on and links are relationships \"Depends on\"; on the Overview they go in a new software system named after the project, in an open software system they become its containers. xmi: a UML model in XMI 2.1 or 2.5 (Drillgram's own export comes back without loss; Enterprise Architect, MagicDraw/Cameo and Papyrus as far as Drillgram has their elements), laid out as in the file when it has a layout (UMLDI), else arranged; an open sequence diagram takes the file's first interaction. A sequence diagram (Mermaid's sequenceDiagram, or XMI of an interaction and nothing else) imported on a view that is no sequence diagram becomes a sequence diagram of its own beside it, named after its title, which opens: view_id is that view. Its participants are the boxes of their names. A communication diagram as Drillgram's D2 or Mermaid export writes it is its interaction again (messages with their kinds, operations and fragments): into an open communication diagram, else a communication diagram of its own the same way. A ref the file names no interaction of (D2 and Mermaid say its text only) names the interaction of the workspace whose name its text gives (its arguments left aside), when exactly one other than its own has it; else none, and read_diagram says why (no_interaction). A message of XMI on a gate (UML's, of a ref or of its interaction) keeps it: read_diagram gives the message its gate (end, name, ref_id: the ref, none for the interaction's own) and the ref its gates (name, direction in or out, message_id); its end there is the lifeline it reaches through the gate. Answers with report (xmi): what was read and what was skipped.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "format": {
           "type": "string",
@@ -3708,17 +3513,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "gather_workspaces",
     "description": "Gather a landscape (C4 system landscape) from other workspaces the user can open, by name or ID: the people and software systems on each Overview and the relationships between them come onto this Overview as boxes linked to their source, as one undoable edit. A box with the same kind and name in two sources, or already here, is one box. Their name and description stay the source's.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "workspaces": {
           "minItems": 1,
@@ -3739,34 +3541,28 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "update_from_sources",
     "description": "Bring in what the source workspaces of gathered boxes say now: renames, new boxes, and boxes they no longer have (deleted here unless another source still has them), as one undoable edit. read_workspace lists the sources.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {}
     },
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "compare_with_compose",
     "description": "Compare the containers of a box with a Docker Compose file: services missing from the model (kind missing), containers with an image-like technology that the file lacks (extra), and containers whose technology differs from the file (differing). Fix them with add_box (kind container) or edit_box.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -3788,17 +3584,14 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "export_diagram",
     "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies, umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. A communication diagram as PlantUML boxes with numbered links; as a Mermaid flowchart and D2 boxes, a line each way a link carries messages, its arrow at the receiver, a message a row. A timing diagram as PlantUML's timing diagram; Mermaid and D2 have none and refuse it, naming PlantUML. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "format": {
           "type": "string",
@@ -3820,34 +3613,28 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "read_comments",
     "description": "Read the comments of the workspace (pins on its views), with their replies, authors and times. A thread on a box names it (box_id); a resolved one says who resolved it.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {}
     },
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "add_comment",
     "description": "Comment on the visible view, as Agent: on a box (box_id; the pin goes where the box goes) or at a point (at, canvas pixels). Supply exactly one. Comments are no change of the diagram: undo leaves them alone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "text": {
           "type": "string",
@@ -3887,17 +3674,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "reply_to_comment",
     "description": "Reply to a comment thread by its ID, as Agent.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "thread_id": {
           "type": "string",
@@ -3919,17 +3703,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "resolve_comment",
     "description": "Resolve a comment thread (it leaves the canvas), or reopen it with resolved false.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "thread_id": {
           "type": "string",
@@ -3949,17 +3730,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_comment",
     "description": "Delete a comment thread with all its replies. This cannot be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "thread_id": {
           "type": "string",
@@ -3975,17 +3753,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "list_decisions",
     "description": "List the architecture decisions (ADRs) of the workspace: number, title, status, the decision that superseded it, date, and the IDs of the boxes and relationships each is about. status lists those of one status alone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "status": {
           "type": "string",
@@ -4002,17 +3777,14 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "read_decision",
     "description": "Read one architecture decision in full: its context, decision and consequences (Markdown), the boxes and relationships it is about, and the decisions it supersedes.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "number": {
           "type": "integer",
@@ -4029,17 +3801,14 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "add_decision",
     "description": "Record an architecture decision (Nygard's ADR format) next to the boxes and relationships it is about. It is numbered after the highest there is and dated today; proposed unless a status is given. Diagrams show the outcome of decisions; the why goes here. Returns the decision.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "title": {
           "type": "string",
@@ -4098,17 +3867,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "edit_decision",
     "description": "Change a decision by its number: title, sections (empty text clears one), date (YYYY-MM-DD) or status. Omit a field to keep it. To supersede a decision use supersede_decision.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "number": {
           "type": "integer",
@@ -4157,17 +3923,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "link_decision",
     "description": "Say a decision is also about these boxes and relationships, by their IDs.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "number": {
           "type": "integer",
@@ -4204,17 +3967,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "unlink_decision",
     "description": "Say a decision is no longer about these boxes and relationships.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "number": {
           "type": "integer",
@@ -4251,17 +4011,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "supersede_decision",
     "description": "Mark a decision superseded by another one (its status becomes superseded, naming the other). Add the new decision first with add_decision.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "number": {
           "type": "integer",
@@ -4285,17 +4042,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_decision",
     "description": "Delete a decision. The change can be undone. Usually a decision is deprecated or superseded instead.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "number": {
           "type": "integer",
@@ -4312,17 +4066,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "check_diagram",
     "description": "Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4, for boxes on a view drawn in C4 (set_view_notation c4, or taken on from around it): labels and technologies, descriptions, where nodes stand, what holds containers and components, what is directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their subject, actors with no association with a use case, an actor associated with another actor or an interface, two use cases of one subject associated, an include or extend that does not join two use cases, ports on what owns none, provided or required interfaces that are no interface, connectors to what is no part or port, assemblies of other interfaces, delegations that cross no border, objects of a classifier that is not there, slots of no attribute or not of its type, links of no association or to what is no object, «device» on what is no node, interaction overview nodes that name no interaction, flows into an initial or out of a final node, more than one flow into a fork or out of a join or merge, decisions with unguarded flows, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "view_id": {
           "type": "string",
@@ -4335,17 +4086,14 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "read_history",
     "description": "Read positions and descriptions from this workspace change history.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "after": {
           "default": 0,
@@ -4365,17 +4113,14 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "move_history",
     "description": "Undo, redo, or move to a history position. Position 0 is the initial workspace.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "action": {
           "type": "string",
@@ -4399,17 +4144,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "add_region",
     "description": "Add a region to a composite state of a UML state machine: a frame, named name, on the view inside the box box_id around states inside that box (box_ids; add them there first, open_view with inside_box_id). The regions of a state run at the same time.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -4441,17 +4183,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "define_stereotype",
     "description": "Define a stereotype of a UML profile, both by name, as one undoable edit: the profile is made on the Overview when there is none of that name (shape folder, applied to the workspace), the stereotype on its profile diagram with its tags (a tag of the same name is changed, others added), a Metaclass box for each metaclass it extends (UML 2.5.1 names: Class, Interface, Association, Classifier, Element...) and an Extension to it. What is there already is taken. Returns the profile, its view_id and the stereotype.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "profile": {
           "type": "string",
@@ -4534,17 +4273,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "apply_stereotype",
     "description": "Apply a stereotype to a box that is a UML element (edit_box uml first), by name, with values of its tags: tagged_values {\"table\": \"orders\"}, an empty value takes one away; others stay. A stereotype no profile defines is kept as free text. Returns its stereotypes, tagged values and the hints about it (a stereotype applied to a metaclass it does not extend, a value that does not fit its tag, a profile not applied).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -4578,17 +4314,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "add_constraint",
     "description": "Add an OCL constraint to a visible box (box_id): a note stuck on it, saying the OCL in braces, the box its context; or to a relationship shown on the current view (relationship_id): a note beside the line, tied to it by a dashed line, the relationship its context (self is the relationship as UML has it: an association's memberEnd with name, type, lower, upper, aggregation, isNavigable; endType; source and target). Give one of the two. specification: OCL 2.4 as written, over lines if needed. Without a context its clauses are about the box: on a class \"inv: self.age >= 0\" is checked against each object of the class (InstanceSpecification boxes, their slots), on a Metaclass box (a profile's) against each box of that metaclass (\"inv: self.provided->notEmpty()\"), on a Stereotype against each box it is applied to (its tags, base_Class), on any other box against that box. \"context X inv: ...\" names a classifier or a UML metaclass itself. Pre- and postconditions and a body (\"context Account::withdraw(amount : Integer) : Integer pre: amount <= balance post: result = balance@pre - amount\") are checked at each call of the operation in a sequence diagram on an object of the class: the object's slots as the state before the call, the message's arguments (\"withdraw(30)\") as the parameters, its reply's value (\"withdraw: 70\") as result; the state after the call is not in the model. A text that does not parse is kept too: the answer says where (line, column). Returns its id, name, specification and whether it parses.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -4619,17 +4352,14 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "edit_constraint",
     "description": "Change an OCL constraint (add_constraint): its specification, its name, or both. Returns the same as add_constraint.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "constraint_id": {
           "type": "string",
@@ -4655,17 +4385,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "delete_constraint",
     "description": "Delete an OCL constraint and its note. The change can be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "constraint_id": {
           "type": "string",
@@ -4681,17 +4408,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "check_constraints",
     "description": "Check the OCL constraints of the workspace, or one (constraint_id): for each its id, name, specification, context (box_id or relationship_id, name, level: instances, model, stereotype or element) and what each element it is about (box_id or relationship_id) says of each invariant and derivation, and of each pre- and postcondition and body at each call (clause_kind, operation, call: interaction_id, message_id, text; via: the ref fragments it was reached through, outermost first, each interaction_id, fragment_id, text; gate: a call that came in through a gate of its interaction, name, and message_id the message into the ref whose arguments it takes), the calls of a sequence diagram in order, each on the state the earlier left, a ref walked into (determines: what a postcondition set of the receiver, attr = expr or end = object over the state before, the parameters and result), each invariant again after a call that changed what it reads (call), and of each initial value at a create message (clause_kind init, initial: the attribute, said and initial_value where it breaks): holds, breaks, or undecided with the reason; what of it is not checked (unchecked: no call of its operation, no create message); what of its definitions is not read (conflicts: a def that takes the name of a feature); or, when it is not checked at all, the problem (where it does not parse: line and column). A constraint that breaks never blocks an edit: check_diagram has it as a hint.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "constraint_id": {
           "type": "string",
@@ -4704,17 +4428,14 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "move_box_into",
     "description": "Move a box into another box (into_box_id), or out to the top without into_box_id. It keeps its ID, its parts and its relationships, which show one level up from where it now stands. On the first view of the box it leaves it is no longer a part (it comes back around the frame when a relationship brings it); on the first view of the box it goes into it is placed among the parts. Refused into itself or into a box inside it, and where it stands already. The change can be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -4735,34 +4456,28 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "list_tutorials",
     "description": "List the tutorials: courses the user takes inside the editor, one small step at a time, with checks on their diagram. For each: its id, name, what it teaches, about how many minutes, whether it can be taken yet (available), whether it was started in this browser, and whether the open workspace is its course (here).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {}
     },
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "start_tutorial",
     "description": "Start a tutorial (tutorial_id from list_tutorials) in the open workspace, which must be empty: its first module is loaded into it and the lesson opens beside the canvas, at its first step. A course started from the app opens a workspace of its own, which would end this pairing; so in a workspace with boxes this is refused, and the user starts the course with Learn in the workspace menu and pairs the agent again there. Returns the same as tutorial_status.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "tutorial_id": {
           "type": "string",
@@ -4778,68 +4493,56 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "tutorial_status",
     "description": "Read the lesson of the tutorial of the open workspace, as the user sees it beside the canvas: the module and its step (id, title, kind: read, do, fix or quiz; its text and hints in Markdown; whether it is done), every module with whether it is done, how many steps are done, and each check of a do or fix step with pass and, while it fails, why. A quiz gives its question and options and whether the user answered it right, never its answer: coach the user, do not answer for them. To coach, a choice says whether it takes one answer or several (answers), a sort answered wrong names its cards in a wrong group (misplaced, never the group they belong in), and a pick how many right boxes are found of how many. Opens the lesson when it was closed.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {}
     },
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "check_tutorial_step",
     "description": "Run the checks of the open step of the tutorial now, as the lesson ticks them: each with pass and, while it fails, why; done when all pass.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {}
     },
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "solve_tutorial_step",
     "description": "Do the open do or fix step of the tutorial for the user, as \"Do it for me\" in the lesson does: what is missing is added as one change, which one undo takes back, and what the user did right stays. Nothing changes on a step that is done. Refused on a read step or a quiz. Returns the step's checks after it.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {}
     },
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "load_tutorial_checkpoint",
     "description": "Jump to a module of the tutorial (module: its number, 0 the first, as tutorial_status lists them): the diagram as that module starts takes the place of the workspace's content, as one change that undo takes back, and the lesson opens at its first step; that module's steps and the ones after are to be done again, their quiz answers too. In a workspace that holds the user's own diagram (a module of the course done in a workspace of its own) it is refused, as it would replace that diagram: ask the user, and only with their yes call again with overwrite: true. Returns the same as tutorial_status.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "module": {
           "type": "integer",
@@ -4858,17 +4561,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   },
   {
     "name": "change_box_kind",
     "description": "Change what kind a box is (kind, and its outline as shape, or what it is in UML as uml), e.g. a plain box of a sketch into a softwareSystem or a person. It keeps its ID, name, description, tags, decisions, parts and relationships; shape is the outline of the new kind (none: the plain one). What the new kind cannot carry goes, and dropped lists it in words: a technology on a kind without one, external on what is no person or software system, instances on what is no deploymentNode, columns on what is no table, UML data the new metaclass has not. technology: what code is in now (\"Rust struct\"); else the box keeps its own where the new kind has one. The views follow: a deployment node that is one no more deploys nothing. Refused where the model forbids it, in words: the kind it is already, a box gathered from another workspace, a sticky note or port that would hold parts, a port that stands in no box. C4 hints may warn about the result (check_diagram); they never refuse it. The change can be undone.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "box_id": {
           "type": "string",
@@ -5056,9 +4756,6 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
     }
   }
 ]

@@ -5,9 +5,10 @@
 // `apps/web/src/lib/agentProtocol.ts`.
 //
 // This file is the MCP side: Streamable HTTP without sessions of its own, every answer as
-// JSON, as the SDK's transport answers with `enableJsonResponse` and no session ids. What an
-// answer says is held to the Worker's by the cases in internal/api/testdata/mcp.json, which
-// the tests of both play.
+// JSON. MCP 2026-07-28 (modern.go) as the SDK's createMcpHandler answers it; the 2025
+// revisions, with their initialize, as its transport does with `enableJsonResponse` and no
+// session ids. What an answer says is held to the Worker's by the cases in
+// internal/api/testdata/mcp.json, which the tests of both play.
 package agent
 
 import (
@@ -44,7 +45,7 @@ var toolNames = func() map[string]bool {
 	return names
 }()
 
-// What the MCP SDK the Worker runs says of itself and of the versions of the protocol.
+// What the MCP SDK the Worker runs says of itself and of the 2025 versions of the protocol.
 const (
 	latestVersion  = "2025-11-25"
 	maxBody        = 4 * 1024 * 1024
@@ -73,8 +74,8 @@ type Reply struct {
 // The calls of one request are sent in their order, as the Worker sends them.
 type Forward func(name string, args json.RawMessage) (wait func() Reply)
 
-// Response is what the endpoint answers. Stream: an event stream that stays open and says
-// nothing but that it is there (GET), as the SDK's transport keeps one.
+// Response is what the endpoint answers. Stream: an event stream that stays open and, after
+// Body, says nothing but that it is there, as the SDK keeps one.
 type Response struct {
 	Status int
 	Header [][2]string
@@ -84,6 +85,14 @@ type Response struct {
 
 // Serve answers one request to /mcp of a tab that is sharing.
 func Serve(method string, header func(string) string, body []byte, forward Forward) Response {
+	if method != http.MethodPost {
+		// 2026-07-28 has no stream of its own and no session to end.
+		if version := standardHeaders(header).version; version != "" && isModern(version) {
+			answer := failure(http.StatusMethodNotAllowed, codeConnection, "Method not allowed.")
+			answer.Header = append([][2]string{{"Allow", "POST"}}, answer.Header...)
+			return answer
+		}
+	}
 	switch method {
 	case http.MethodPost:
 		return post(header, body, forward)
@@ -113,7 +122,34 @@ func Serve(method string, header func(string) string, body []byte, forward Forwa
 // KeepAlive is how often an open event stream says that it is there.
 const KeepAlive = 15_000 // milliseconds, as the SDK's DEFAULT_SSE_KEEP_ALIVE_MS
 
+// post answers a POST in the revision it speaks. What is no JSON goes the way of the 2025
+// revisions.
 func post(header func(string) string, body []byte, forward Forward) Response {
+	if len(body) > maxBody {
+		if !isJSON(header("Content-Type")) {
+			return failure(http.StatusUnsupportedMediaType, codeConnection, "Unsupported Media Type: Content-Type must be application/json")
+		}
+		return failure(http.StatusRequestEntityTooLarge, codeConnection, fmt.Sprintf("Payload Too Large: Request body must not exceed %d bytes", maxBody))
+	}
+	var raw json.RawMessage
+	if len(body) == 0 || json.Unmarshal(body, &raw) != nil {
+		return postLegacy(header, body, forward)
+	}
+	h := standardHeaders(header)
+	r := classify(h, raw)
+	if r.kind == routeLegacy {
+		return postLegacy(header, body, forward)
+	}
+	if !isJSON(header("Content-Type")) {
+		return failure(http.StatusUnsupportedMediaType, codeConnection, "Unsupported Media Type: Content-Type must be application/json")
+	}
+	if r.kind == routeReject {
+		return r.refusal
+	}
+	return serveModern(r, h, forward)
+}
+
+func postLegacy(header func(string) string, body []byte, forward Forward) Response {
 	accept := header("Accept")
 	if !strings.Contains(accept, jsonType) || !strings.Contains(accept, eventStream) {
 		return failure(http.StatusNotAcceptable, codeConnection, "Not Acceptable: Client must accept both application/json and text/event-stream")
@@ -204,21 +240,13 @@ func handle(m message, forward Forward) func() []byte {
 		return now(resultOf(m.id, ordered{}))
 	case "tools/list":
 		if cursor, there := field(m.params, "cursor"); there && !isString(cursor) {
-			return now(errorOf(m.id, codeInternal, "Invalid tools/list request"))
+			return now(errorOf(m.id, codeInternal, zodIssues(typeIssue("string", []string{"params", "cursor"}, cursor))))
 		}
 		return now(resultOf(m.id, ordered{{"tools", json.RawMessage(catalogue)}}))
 	case "tools/call":
-		name, okName := field(m.params, "name")
-		args, hasArgs := field(m.params, "arguments")
-		var tool string
-		if !okName || json.Unmarshal(name, &tool) != nil || string(name) == "null" || (hasArgs && !isObject(args)) {
-			return now(errorOf(m.id, codeInternal, "Invalid tools/call request"))
-		}
-		if !toolNames[tool] {
-			return now(resultOf(m.id, toolError("MCP error -32602: Tool "+tool+" not found")))
-		}
-		if !hasArgs {
-			args = json.RawMessage(`{}`)
+		tool, args, refused := toolCall(m)
+		if refused != nil {
+			return now(refused)
 		}
 		// The tab checks the arguments against the tool's schema (agentTools.ts), with the
 		// words the SDK uses, and says what is wrong as its answer.
@@ -226,6 +254,45 @@ func handle(m message, forward Forward) func() []byte {
 		return func() []byte { return resultOf(m.id, toolResult(tool, wait())) }
 	}
 	return now(errorOf(m.id, codeMethod, "Method not found"))
+}
+
+// toolCall reads the tool a call names and its arguments, or answers what is wrong with it.
+func toolCall(m message) (tool string, args json.RawMessage, refused []byte) {
+	name, _ := field(m.params, "name")
+	args, hasArgs := field(m.params, "arguments")
+	var issues []string
+	if !isString(name) {
+		issues = append(issues, typeIssue("string", []string{"params", "name"}, name))
+	}
+	if hasArgs && !isObject(args) {
+		issues = append(issues, typeIssue("record", []string{"params", "arguments"}, args))
+	}
+	if len(issues) > 0 {
+		return "", nil, errorOf(m.id, codeParams, "Invalid tools/call request: "+zodIssues(issues...))
+	}
+	_ = json.Unmarshal(name, &tool)
+	if !toolNames[tool] {
+		return "", nil, errorOf(m.id, codeParams, "Tool "+tool+" not found")
+	}
+	if !hasArgs {
+		args = json.RawMessage(`{}`)
+	}
+	return tool, args, nil
+}
+
+// typeIssue is a value of the wrong type as zod says it, one issue of zodIssues.
+func typeIssue(want string, path []string, raw json.RawMessage) string {
+	quoted := make([]string, len(path))
+	for i, step := range path {
+		quoted[i] = "      " + string(mustJSON(step))
+	}
+	return fmt.Sprintf("  {\n    \"expected\": %s,\n    \"code\": \"invalid_type\",\n    \"path\": [\n%s\n    ],\n    \"message\": %s\n  }",
+		mustJSON(want), strings.Join(quoted, ",\n"), mustJSON(expected(want, raw)))
+}
+
+// zodIssues is a list of issues as zod's error writes it: JSON with two spaces.
+func zodIssues(issues ...string) string {
+	return "[\n" + strings.Join(issues, ",\n") + "\n]"
 }
 
 // toolResult is the tab's answer as the Worker's mcp.ts makes it: a PNG as an image, anything

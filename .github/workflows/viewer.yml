@@ -1,56 +1,117 @@
 name: Viewer on npm
 
-# The viewer's npm package (packages/viewer, J80) goes to npm when a `viewer-v<version>` tag is
-# pushed; the tag names the version in its package.json. npm takes it from this workflow
-# without a token (trusted publishing, set up once on npmjs.com for this file) and records
-# where it was built (provenance). It is staged: it goes live only when a maintainer approves it
-# on npmjs.com, with 2FA, so this workflow alone cannot publish. The first version is published
-# by hand: npm sets up trusted publishing only for a package it has. See context/operations.md,
-# "The viewer".
+# The viewer's npm package (packages/viewer, J80) releases itself, as the Helm chart does: after
+# every green run of CI on main, the job says from the commits since the last `viewer-v` tag that
+# change what the viewer is built from (deploy/release) which version is next: a feature a
+# minor one, a fix a patch, nothing for tests, docs or chores. It stages that version and tags the
+# commit. A `viewer-v<version>` tag pushed by hand still releases that version. The version in
+# packages/viewer/package.json is for checks only: the release sets its own.
+#
+# npm takes the package from this workflow without a token (trusted publishing, set up once on
+# npmjs.com for this file) and records where it was built (provenance). It is staged: it goes
+# live only when a maintainer approves it on npmjs.com, with 2FA, so this workflow alone cannot
+# publish. So that a staged version is not forgotten while the editor moves on (0.1.1 stayed
+# 856 commits behind, 2026-12-10), a run fails while the release before its own is not live.
+# See context/operations.md, "The viewer".
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   push:
     tags: ['viewer-v*']
 
 permissions:
   contents: read
 
+# One release at a time, none stopped half-way: a run that comes while one runs waits (of
+# several, the newest) and counts from the tag that one made.
+concurrency:
+  group: viewer-release
+  cancel-in-progress: false
+
+env:
+  # What the viewer is built from (build:viewer, scripts/collect.mjs): a commit that changes none
+  # of it makes no release.
+  VIEWER_PATHS: >-
+    apps/web packages/model packages/layout packages/viewer pnpm-lock.yaml
+    :(exclude)apps/web/e2e :(exclude,glob)**/__tests__/** :(exclude)packages/viewer/test
+
 jobs:
   publish:
-    if: github.repository == 'mafigit/drillgram'
+    # A tag, or a run of CI on main that was green in every job; never one of a pull request.
+    if: >-
+      github.repository == 'mafigit/drillgram' && (github.event_name == 'push' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      contains(fromJSON('["push", "workflow_dispatch"]'), github.event.workflow_run.event)))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: read
+      contents: write # the tag of a release CI asked for
       id-token: write # what npm checks this workflow by
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           submodules: true # the layout engine, built into the viewer
-          fetch-depth: 0
+          fetch-depth: 0 # the tags and the commits since the last one
       - name: Release only what is on main
         run: git merge-base --is-ancestor HEAD origin/main
       # Node (its npm is new enough for trusted publishing), pnpm, and Rust for the engine.
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           install_args: node pnpm rust
-      - name: The tag names the package's version
+      - name: Which version
+        id: next
         run: |
           set -euo pipefail
-          version=$(node -p "require('./packages/viewer/package.json').version")
-          if [ "viewer-v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::The tag $GITHUB_REF_NAME does not name the version of packages/viewer/package.json ($version)."
-            exit 1
+          if [[ "$GITHUB_REF" == refs/tags/viewer-v* ]]; then
+            version=${GITHUB_REF_NAME#viewer-v}
+          else
+            read -ra paths <<< "$VIEWER_PATHS" # one pathspec a word, none of them a glob of the shell
+            version=$(node deploy/release/src/cli.ts viewer-v -- "${paths[@]}")
           fi
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter drillgram-viewer test
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Viewer release: ${version:-none, no feature or fix to the viewer since the last one}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Give the package its version
+        if: steps.next.outputs.version != ''
+        working-directory: packages/viewer
+        run: npm pkg set "version=${{ steps.next.outputs.version }}"
+      - if: steps.next.outputs.version != ''
+        run: pnpm install --frozen-lockfile
+      - if: steps.next.outputs.version != ''
+        run: pnpm --filter drillgram-viewer test
       # `prepack` builds the viewer (build:package) into the package. npm says why the trusted
       # publishing exchange failed only in its log file; a failed publish prints those lines.
       - name: Stage
+        if: steps.next.outputs.version != ''
         working-directory: packages/viewer
         run: |
           npm --version
           npm stage publish || { grep -h -i oidc ~/.npm/_logs/*-debug-0.log; exit 1; }
-      - name: Say what is left
+      # The tag is made here for a release CI asked for, after npm took it: the next run counts
+      # from it. A tag pushed with this workflow's token starts no workflow.
+      - name: Tag the release
+        if: steps.next.outputs.version != '' && github.event_name == 'workflow_run'
         run: |
-          version=$(node -p "require('./packages/viewer/package.json').version")
-          echo "Staged $version: approve it on https://www.npmjs.com/package/drillgram-viewer (or \`npm stage list drillgram-viewer\`, then \`npm stage approve <id>\`)." >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          tag="viewer-v${{ steps.next.outputs.version }}"
+          git tag "$tag" HEAD
+          git push origin "refs/tags/$tag"
+      - name: Say what is left
+        if: steps.next.outputs.version != ''
+        run: |
+          echo "Staged ${{ steps.next.outputs.version }}: approve it on https://www.npmjs.com/package/drillgram-viewer (or \`npm stage list drillgram-viewer\`, then \`npm stage approve <id>\`)." >> "$GITHUB_STEP_SUMMARY"
+      # The alarm: one staged release may wait for approval, two may not. The release before the
+      # newest tag is live on npm (or a newer one), or the run fails and says which one waits.
+      # Approving the newest is enough; the older staged ones can be rejected.
+      - name: The release before the newest is live
+        run: |
+          set -euo pipefail
+          newest=$(git describe --tags --abbrev=0 --match 'viewer-v*' HEAD)
+          before=$(git describe --tags --abbrev=0 --match 'viewer-v*' --exclude "$newest" HEAD 2>/dev/null || true)
+          live=$(npm view drillgram-viewer version)
+          if [ -n "$before" ] && [ "viewer-v$live" != "$before" ] && [ "viewer-v$live" != "$newest" ]; then
+            echo "::error::npm's latest drillgram-viewer is $live, but ${before#viewer-v} was staged and is not approved: approve the newest staged version on https://www.npmjs.com/package/drillgram-viewer."
+            exit 1
+          fi

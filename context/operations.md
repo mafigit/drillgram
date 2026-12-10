@@ -113,11 +113,20 @@ cache (scope `image`), and the release takes them from there.
   so the folder works anywhere on a static host; nothing answers for a missing file.
 - `pnpm --filter drillgram-viewer build:package` (or `npm pack` in `packages/viewer`) puts that
   into the npm package. Use in a site: `packages/viewer/README.md`.
-- A release goes to npm from `.github/workflows/viewer.yml`: raise `version` in
-  `packages/viewer/package.json`, commit, push, then push the tag `viewer-v<version>`. npm takes
-  it from that workflow without a token (trusted publishing) and records where it was built. It
-  is staged: approve it on npmjs.com (or `npm stage list drillgram-viewer`, then
-  `npm stage approve <id>`), with 2FA; only then is it live.
+- A release goes to npm by itself from `.github/workflows/viewer.yml`, after every green run of
+  CI on main: `deploy/release` works out the next version from the commits since the last
+  `viewer-v` tag that change what the viewer is built from (`VIEWER_PATHS` in the workflow:
+  `apps/web` but its journeys, `packages/model`, `packages/layout`, `packages/viewer`, the
+  lockfile; `feat` minor, `fix` and `perf` patch, nothing for tests, docs or chores). The
+  workflow sets that version, stages the package and pushes the tag. A tag `viewer-v<version>`
+  pushed by hand still releases that version. The `version` in `packages/viewer/package.json`
+  is for checks only (0.0.0). Releasing it by hand once let 0.1.1 fall 856 commits behind the
+  editor (2026-12-10).
+- npm takes it from that workflow without a token (trusted publishing) and records where it was
+  built. It is staged: approve it on npmjs.com (or `npm stage list drillgram-viewer`, then
+  `npm stage approve <id>`), with 2FA; only then is it live. One staged version may wait: a run
+  fails while the release before the newest tag is not live, and says so. Approving the newest is
+  enough.
 - Once, before the first release: publish `0.1.0` by hand (`npm login`, then `npm publish` in
   `packages/viewer`; npm sets up trusted publishing only for a package it has), then on
   npmjs.com, the package's settings, "Trusted publisher": GitHub, `mafigit/drillgram`, `viewer.yml`,

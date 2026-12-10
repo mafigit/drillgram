@@ -1,6 +1,6 @@
 {
   "name": "drillgram-viewer",
-  "version": "0.1.1",
+  "version": "0.0.0",
   "description": "Show Drillgram diagrams read-only in a static page of your own: embed.js, viewer.html and a diagram exported for the viewer",
   "license": "Apache-2.0",
   "homepage": "https://github.com/mafigit/drillgram/tree/main/packages/viewer#readme",

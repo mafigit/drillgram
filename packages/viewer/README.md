@@ -28,5 +28,7 @@ export, but not change anything.
 ## Build
 
 From the repository: `pnpm --filter drillgram-viewer build:package` (`npm pack` runs it too).
-Releases: a `viewer-v<version>` tag publishes to npm (`.github/workflows/viewer.yml`).
+Releases: after every green CI on main whose commits since the last `viewer-v` tag bring the viewer
+a feature or a fix, `.github/workflows/viewer.yml` stages the next version on npm and tags it. A
+`viewer-v<version>` tag pushed by hand releases that version.
 Licences of the bundled fonts and icons: `dist/NOTICE`, `dist/tech-icons/NOTICE.txt`.

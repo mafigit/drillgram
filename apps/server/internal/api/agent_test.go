@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -105,7 +106,7 @@ type mcpAnswer struct {
 // postMCP sends a request to /mcp as an agent's client does, with the token.
 func postMCP(t *testing.T, address, token string, headers map[string]string, body string) mcpAnswer {
 	t.Helper()
-	return must(t)(tryMCP(address, http.MethodPost, token, postHeaders(headers), body, false))
+	return must(t)(tryMCP(address, http.MethodPost, token, postHeaders(headers), body, false, false))
 }
 
 func postHeaders(more map[string]string) map[string]string {
@@ -130,14 +131,15 @@ func must(t *testing.T) func(mcpAnswer, error) mcpAnswer {
 func later(address, token, body string) <-chan func(*testing.T) mcpAnswer {
 	answered := make(chan func(*testing.T) mcpAnswer, 1)
 	go func() {
-		answer, err := tryMCP(address, http.MethodPost, token, postHeaders(nil), body, false)
+		answer, err := tryMCP(address, http.MethodPost, token, postHeaders(nil), body, false, false)
 		answered <- func(t *testing.T) mcpAnswer { t.Helper(); return must(t)(answer, err) }
 	}()
 	return answered
 }
 
-// tryMCP sends any request to /mcp. stream: the answer stays open; only its head is read.
-func tryMCP(address, method, token string, headers map[string]string, body string, stream bool) (mcpAnswer, error) {
+// tryMCP sends any request to /mcp. stream: the answer stays open; only its head is read, and
+// with first its first event, up to the first blank line.
+func tryMCP(address, method, token string, headers map[string]string, body string, stream, first bool) (mcpAnswer, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var sent io.Reader
@@ -160,7 +162,18 @@ func tryMCP(address, method, token string, headers map[string]string, body strin
 	}
 	defer response.Body.Close()
 	if stream {
-		return mcpAnswer{status: response.StatusCode, header: response.Header}, nil
+		answer := mcpAnswer{status: response.StatusCode, header: response.Header}
+		if first {
+			reader := bufio.NewReader(response.Body)
+			for !strings.HasSuffix(answer.body, "\n\n") {
+				line, err := reader.ReadString('\n')
+				answer.body += line
+				if err != nil {
+					return answer, fmt.Errorf("the first event of the stream: %w", err)
+				}
+			}
+		}
+		return answer, nil
 	}
 	text, err := io.ReadAll(response.Body)
 	if err != nil {
@@ -215,6 +228,7 @@ type mcpCase struct {
 		Partial bool              `json:"partial"`
 		Text    *string           `json:"text"`
 		Stream  bool              `json:"stream"`
+		First   *string           `json:"first"`
 	} `json:"response"`
 }
 
@@ -244,7 +258,7 @@ func TestTheServerAnswersAnAgentAsTheWorkerDoes(t *testing.T) {
 			}
 			answered := make(chan func(*testing.T) mcpAnswer, 1)
 			go func() {
-				answer, err := tryMCP(address, c.Request.Method, tb.token, c.Request.Headers, body, c.Response.Stream)
+				answer, err := tryMCP(address, c.Request.Method, tb.token, c.Request.Headers, body, c.Response.Stream, c.Response.First != nil)
 				answered <- func(t *testing.T) mcpAnswer { t.Helper(); return must(t)(answer, err) }
 			}()
 			var calls []any
@@ -270,6 +284,10 @@ func TestTheServerAnswersAnAgentAsTheWorkerDoes(t *testing.T) {
 				}
 			}
 			switch {
+			case c.Response.First != nil:
+				if got.body != *c.Response.First {
+					t.Errorf("the first event is %q, want %q", got.body, *c.Response.First)
+				}
 			case c.Response.Text != nil:
 				if got.body != *c.Response.Text {
 					t.Errorf("the answer is %q, want %q", got.body, *c.Response.Text)

@@ -1,5 +1,5 @@
 {
-  "about": "What /mcp answers for a tab that shares, the same on the server (internal/api/agent_test.go) and on the Worker (apps/web/src/lib/__tests__/agentRelay.spec.ts, which runs worker/mcp.ts). Each case: a request; the answer the tab gives to every call it is sent (`tab`); the calls it must be sent (`calls`, none when left out); the answer. Headers named in the answer must be there as given; the body is the same JSON (`body`), or holds at least what is given (`partial`), or is the text (`text`). `$catalogue` stands for the tools of internal/agent/tools.json. `stream`: an event stream that stays open.",
+  "about": "What /mcp answers for a tab that shares, the same on the server (internal/api/agent_test.go) and on the Worker (apps/web/src/lib/__tests__/agentRelay.spec.ts, which runs worker/mcp.ts). Each case: a request; the answer the tab gives to every call it is sent (`tab`); the calls it must be sent (`calls`, none when left out); the answer. Headers named in the answer must be there as given; the body is the same JSON (`body`), or holds at least what is given (`partial`), or is the text (`text`). `$catalogue` stands for the tools of internal/agent/tools.json. `stream`: an event stream that stays open, `first` the first event it sends. A case whose name starts with 2026-07-28 speaks that revision: no initialize, every request carries the version and what the client can do in `params._meta` and names its method (and tool) in headers; the others speak the 2025 revisions.",
   "cases": [
     {
       "name": "an agent says hello in a version both speak",
@@ -137,10 +137,7 @@
         "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
         "body": { "jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": { "name": "delete_everything", "arguments": {} } }
       },
-      "response": {
-        "status": 200,
-        "body": { "result": { "content": [{ "type": "text", "text": "MCP error -32602: Tool delete_everything not found" }], "isError": true }, "jsonrpc": "2.0", "id": 8 }
-      }
+      "response": { "status": 200, "body": { "jsonrpc": "2.0", "id": 8, "error": { "code": -32602, "message": "Tool delete_everything not found" } } }
     },
     {
       "name": "a call without a tool",
@@ -149,7 +146,7 @@
         "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
         "body": { "jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": { "arguments": {} } }
       },
-      "response": { "status": 200, "partial": true, "body": { "jsonrpc": "2.0", "id": 9, "error": { "code": -32603 } } }
+      "response": { "status": 200, "body": { "jsonrpc": "2.0", "id": 9, "error": { "code": -32602, "message": "Invalid tools/call request: [\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"params\",\n      \"name\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]" } } }
     },
     {
       "name": "a method that is not there",
@@ -231,7 +228,7 @@
         "headers": { "Accept": "application/json, text/event-stream", "Content-Type": "application/json" },
         "body": { "jsonrpc": "2.0", "id": 1, "method": "ping", "extra": true }
       },
-      "response": { "status": 400, "body": { "jsonrpc": "2.0", "error": { "code": -32700, "message": "Parse error: Invalid JSON-RPC message" }, "id": null } }
+      "response": { "status": 400, "body": { "jsonrpc": "2.0", "error": { "code": -32600, "message": "Bad Request: the request body is not a valid JSON-RPC message" }, "id": 1 } }
     },
     {
       "name": "a version of the protocol nobody knows",
@@ -268,6 +265,179 @@
         "headers": { "Allow": "GET, POST, DELETE" },
         "body": { "jsonrpc": "2.0", "error": { "code": -32000, "message": "Method not allowed." }, "id": null }
       }
+    },
+    {
+      "name": "no messages at once",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}, "body": []},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32600, "message": "Bad Request: empty JSON-RPC batch"}, "id": null}}
+    },
+    {
+      "name": "several messages at once, one of them none",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}, "body": [{"jsonrpc": "2.0", "id": 1, "method": "ping"}, {"nope": 1}]},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32600, "message": "Bad Request: JSON-RPC batch contains an invalid message"}, "id": null}}
+    },
+    {
+      "name": "what the server speaks, asked in a 2025 revision",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "Mcp-Protocol-Version": "2025-11-25"}, "body": {"jsonrpc": "2.0", "id": 1, "method": "server/discover"}},
+      "response": {"status": 200, "body": {"jsonrpc": "2.0", "id": 1, "error": {"code": -32601, "message": "Method not found"}}}
+    },
+    {
+      "name": "2026-07-28: an agent asks what the server speaks",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "server/discover"}, "body": {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "body": {"result": {"supportedVersions": ["2026-07-28"], "capabilities": {"tools": {"listChanged": true}}, "resultType": "complete", "ttlMs": 0, "cacheScope": "private", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "Drillgram", "version": "1.0.0"}}}, "jsonrpc": "2.0", "id": 1}}
+    },
+    {
+      "name": "2026-07-28: the tools",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list"}, "body": {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 200, "body": {"result": {"tools": "$catalogue", "resultType": "complete", "ttlMs": 0, "cacheScope": "private", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "Drillgram", "version": "1.0.0"}}}, "jsonrpc": "2.0", "id": 2}}
+    },
+    {
+      "name": "2026-07-28: a tool the tab answers",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "add_box"}, "body": {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "add_box", "arguments": {"name": "Payment Service", "kind": "softwareSystem"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "tab": {"value": {"id": "payment-service", "name": "Payment Service"}},
+      "calls": [{"name": "add_box", "args": {"name": "Payment Service", "kind": "softwareSystem"}}],
+      "response": {"status": 200, "body": {"result": {"content": [{"type": "text", "text": "{\"id\":\"payment-service\",\"name\":\"Payment Service\"}"}], "structuredContent": {"id": "payment-service", "name": "Payment Service"}, "resultType": "complete", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "Drillgram", "version": "1.0.0"}}}, "jsonrpc": "2.0", "id": 3}}
+    },
+    {
+      "name": "2026-07-28: a tool without arguments, its name in Base64",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "=?base64?cmVhZF9kaWFncmFt?="}, "body": {"jsonrpc": "2.0", "id": "call", "method": "tools/call", "params": {"name": "read_diagram", "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "tab": {"value": {"elements": []}},
+      "calls": [{"name": "read_diagram", "args": {}}],
+      "response": {"status": 200, "body": {"result": {"content": [{"type": "text", "text": "{\"elements\":[]}"}], "structuredContent": {"elements": []}, "resultType": "complete", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "Drillgram", "version": "1.0.0"}}}, "jsonrpc": "2.0", "id": "call"}}
+    },
+    {
+      "name": "2026-07-28: the tab cannot do it",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "edit_box"}, "body": {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "edit_box", "arguments": {"box_id": "nothing"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "tab": {"error": "Unknown box: nothing."},
+      "calls": [{"name": "edit_box", "args": {"box_id": "nothing"}}],
+      "response": {"status": 200, "body": {"result": {"content": [{"type": "text", "text": "Unknown box: nothing."}], "isError": true, "resultType": "complete", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "Drillgram", "version": "1.0.0"}}}, "jsonrpc": "2.0", "id": 5}}
+    },
+    {
+      "name": "2026-07-28: a PNG comes back as an image",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "export_diagram"}, "body": {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "export_diagram", "arguments": {"format": "png"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "tab": {"value": {"format": "png", "file": "overview.png", "png_base64": "iVBORw0KGgo=", "width": 800}},
+      "calls": [{"name": "export_diagram", "args": {"format": "png"}}],
+      "response": {"status": 200, "body": {"result": {"content": [{"type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png"}], "structuredContent": {"format": "png", "file": "overview.png", "width": 800}, "resultType": "complete", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "Drillgram", "version": "1.0.0"}}}, "jsonrpc": "2.0", "id": 6}}
+    },
+    {
+      "name": "2026-07-28: a tool that is not there",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "delete_everything"}, "body": {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "delete_everything", "arguments": {}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 200, "body": {"jsonrpc": "2.0", "id": 8, "error": {"code": -32602, "message": "Tool delete_everything not found"}}}
+    },
+    {
+      "name": "2026-07-28: a call without a tool",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call"}, "body": {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"arguments": {}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 200, "body": {"jsonrpc": "2.0", "id": 9, "error": {"code": -32602, "message": "Invalid tools/call request: [\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"params\",\n      \"name\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"}}}
+    },
+    {
+      "name": "2026-07-28: ping, which this revision has no more",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "ping"}, "body": {"jsonrpc": "2.0", "id": 10, "method": "ping", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 404, "body": {"jsonrpc": "2.0", "id": 10, "error": {"code": -32601, "message": "Method not found"}}}
+    },
+    {
+      "name": "2026-07-28: a hello, which this revision has no more",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "initialize"}, "body": {"jsonrpc": "2.0", "id": 11, "method": "initialize", "params": {"protocolVersion": "2026-07-28", "capabilities": {}, "clientInfo": {"name": "fixture", "version": "1.0.0"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 404, "body": {"jsonrpc": "2.0", "id": 11, "error": {"code": -32601, "message": "Method not found"}}}
+    },
+    {
+      "name": "2026-07-28: a notification is taken and not answered",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "notifications/cancelled"}, "body": {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 3, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 202, "text": ""}
+    },
+    {
+      "name": "2026-07-28: an agent that takes only JSON",
+      "request": {"method": "POST", "headers": {"Accept": "application/json", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list"}, "body": {"jsonrpc": "2.0", "id": 12, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 200, "partial": true, "body": {"result": {"resultType": "complete"}, "jsonrpc": "2.0", "id": 12}}
+    },
+    {
+      "name": "2026-07-28: a request without its method in a header",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28"}, "body": {"jsonrpc": "2.0", "id": 13, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 400, "headers": {"Content-Type": "application/json"}, "body": {"jsonrpc": "2.0", "error": {"code": -32020, "message": "Bad Request: the request headers and body disagree: the body names method tools/list but the required Mcp-Method header is absent", "data": {"mismatch": {"header": "(missing)", "body": "the body names method tools/list but the required Mcp-Method header is absent"}}}, "id": 13}}
+    },
+    {
+      "name": "2026-07-28: a header that names another method",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call"}, "body": {"jsonrpc": "2.0", "id": 14, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32020, "message": "Bad Request: the request headers and body disagree: the body names method tools/list but the Mcp-Method header names tools/call", "data": {"mismatch": {"header": "tools/call", "body": "the body names method tools/list but the Mcp-Method header names tools/call"}}}, "id": 14}}
+    },
+    {
+      "name": "2026-07-28: a call without its tool in a header",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call"}, "body": {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "read_diagram", "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32020, "message": "Bad Request: the request headers and body disagree: the body carries params.name=\"read_diagram\" but the required Mcp-Name header is absent", "data": {"mismatch": {"header": "(missing)", "body": "the body carries params.name=\"read_diagram\" but the required Mcp-Name header is absent"}}}, "id": 15}}
+    },
+    {
+      "name": "2026-07-28: a header that names another tool",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "add_box"}, "body": {"jsonrpc": "2.0", "id": 16, "method": "tools/call", "params": {"name": "read_diagram", "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32020, "message": "Bad Request: the request headers and body disagree: the body carries params.name=\"read_diagram\" but the Mcp-Name header names \"add_box\"", "data": {"mismatch": {"header": "add_box", "body": "the body carries params.name=\"read_diagram\" but the Mcp-Name header names \"add_box\""}}}, "id": 16}}
+    },
+    {
+      "name": "2026-07-28: a tool's name in Base64 that is none",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "=?base64?cmVhZF9kaWFncmFt?x?="}, "body": {"jsonrpc": "2.0", "id": 17, "method": "tools/call", "params": {"name": "read_diagram", "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32020, "message": "Bad Request: the request headers and body disagree: the Mcp-Name header carries an invalid Base64 sentinel value", "data": {"mismatch": {"header": "=?base64?cmVhZF9kaWFncmFt?x?=", "body": "the Mcp-Name header carries an invalid Base64 sentinel value"}}}, "id": 17}}
+    },
+    {
+      "name": "2026-07-28: a header that names another version",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2025-11-25", "Mcp-Method": "tools/list"}, "body": {"jsonrpc": "2.0", "id": 18, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32020, "message": "Bad Request: the request headers and body disagree: the body envelope names protocol version 2026-07-28 but the MCP-Protocol-Version header names 2025-11-25", "data": {"mismatch": {"header": "2025-11-25", "body": "the body envelope names protocol version 2026-07-28 but the MCP-Protocol-Version header names 2025-11-25"}}}, "id": 18}}
+    },
+    {
+      "name": "2026-07-28: a request without its version in a header",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "Mcp-Method": "tools/list"}, "body": {"jsonrpc": "2.0", "id": 19, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32020, "message": "Bad Request: the request headers and body disagree: the body envelope names protocol version 2026-07-28 but the required MCP-Protocol-Version header is absent", "data": {"mismatch": {"header": "(missing)", "body": "the body envelope names protocol version 2026-07-28 but the required MCP-Protocol-Version header is absent"}}}, "id": 19}}
+    },
+    {
+      "name": "2026-07-28: a version nobody knows",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2099-01-01", "Mcp-Method": "tools/list"}, "body": {"jsonrpc": "2.0", "id": 20, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2099-01-01", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32022, "message": "Unsupported protocol version: 2099-01-01", "data": {"supported": ["2026-07-28"], "requested": "2099-01-01"}}, "id": 20}}
+    },
+    {
+      "name": "2026-07-28: a request that does not say what the client can do",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list"}, "body": {"jsonrpc": "2.0", "id": 21, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}}},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32602, "message": "Invalid _meta envelope for protocol revision 2026-07-28: io.modelcontextprotocol/clientCapabilities: missing", "data": {"envelope": {"key": "io.modelcontextprotocol/clientCapabilities", "problem": "missing"}}}, "id": 21}}
+    },
+    {
+      "name": "2026-07-28: a version that is no text",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list"}, "body": {"jsonrpc": "2.0", "id": 22, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": 20260728, "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32602, "message": "Invalid _meta envelope for protocol revision 2026-07-28: io.modelcontextprotocol/protocolVersion: Invalid input: expected string, received number", "data": {"envelope": {"key": "io.modelcontextprotocol/protocolVersion", "problem": "Invalid input: expected string, received number"}}}, "id": 22}}
+    },
+    {
+      "name": "2026-07-28: the version in a header only",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list"}, "body": {"jsonrpc": "2.0", "id": 23, "method": "tools/list", "params": {}}},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32602, "message": "Invalid params: the MCP-Protocol-Version header names protocol revision 2026-07-28, but the request is missing the required per-request envelope key(s): _meta", "data": {"envelope": {"missing": ["_meta"]}}}, "id": 23}}
+    },
+    {
+      "name": "2026-07-28: several messages at once",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list"}, "body": [{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}]},
+      "response": {"status": 400, "body": {"jsonrpc": "2.0", "error": {"code": -32600, "message": "Bad Request: JSON-RPC batches may not contain requests for protocol revision 2026-07-28 or later"}, "id": null}}
+    },
+    {
+      "name": "2026-07-28: a request that is no JSON by its type",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "text/plain", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list"}, "text": "{\"jsonrpc\": \"2.0\", \"id\": 24, \"method\": \"tools/list\", \"params\": {\"_meta\": {\"io.modelcontextprotocol/protocolVersion\": \"2026-07-28\", \"io.modelcontextprotocol/clientCapabilities\": {}}}}"},
+      "response": {"status": 415, "body": {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Unsupported Media Type: Content-Type must be application/json"}, "id": null}}
+    },
+    {
+      "name": "2026-07-28: a stream of the changes to the tools",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "subscriptions/listen"}, "body": {"jsonrpc": "2.0", "id": 25, "method": "subscriptions/listen", "params": {"notifications": {"toolsListChanged": true, "promptsListChanged": true}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 200, "stream": true, "headers": {"Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform"}, "first": "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":{\"notifications\":{\"toolsListChanged\":true},\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":25}}}\n\n"}
+    },
+    {
+      "name": "2026-07-28: a stream of nothing this server says",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "subscriptions/listen"}, "body": {"jsonrpc": "2.0", "id": "listen", "method": "subscriptions/listen", "params": {"notifications": {"resourcesListChanged": true}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 200, "headers": {"Content-Type": "text/event-stream"}, "text": "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":{\"notifications\":{},\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":\"listen\"}}}\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":\"listen\",\"result\":{\"resultType\":\"complete\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":\"listen\",\"io.modelcontextprotocol/serverInfo\":{\"name\":\"Drillgram\",\"version\":\"1.0.0\"}}}}\n\n"}
+    },
+    {
+      "name": "2026-07-28: a stream that does not say of what",
+      "request": {"method": "POST", "headers": {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "subscriptions/listen"}, "body": {"jsonrpc": "2.0", "id": 26, "method": "subscriptions/listen", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}},
+      "response": {"status": 200, "body": {"jsonrpc": "2.0", "error": {"code": -32602, "message": "Invalid params: 'notifications' is required and must be a valid SubscriptionFilter"}, "id": 26}}
+    },
+    {
+      "name": "2026-07-28: a stream of what the server says by itself, which this revision has no more",
+      "request": {"method": "GET", "headers": {"Accept": "text/event-stream", "MCP-Protocol-Version": "2026-07-28"}},
+      "response": {"status": 405, "headers": {"Allow": "POST"}, "body": {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Method not allowed."}, "id": null}}
+    },
+    {
+      "name": "2026-07-28: the end of a session, which this revision has no more",
+      "request": {"method": "DELETE", "headers": {"MCP-Protocol-Version": "2026-07-28"}},
+      "response": {"status": 405, "headers": {"Allow": "POST"}, "body": {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Method not allowed."}, "id": null}}
     }
   ]
 }

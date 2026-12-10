@@ -1,11 +1,11 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { test, expect } from './fixtures.ts'
 import { UMLDI_NS, readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
 import { CAMEO_GATE_XMI, CAMEO_OVERVIEW_XMI, EA_XMI, PAPYRUS_TIMING_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
 
 // J7 Agent changes the diagram: docs/journeys.md#j7-agent-changes-the-diagram
 // The relay is the server, or without one the Cloudflare Worker (wrangler's local runtime).
+// The first journey's client speaks MCP 2026-07-28; the others' the 2025 revision with its hello.
 
 test('J7 A paired MCP client reads and changes the open diagram', async ({ editor, page, request, server, consoleErrors }) => {
   await editor.open()
@@ -25,9 +25,10 @@ test('J7 A paired MCP client reads and changes the open diagram', async ({ edito
   const headers = { Authorization: `Bearer ${token}` }
   expect((await list({ ...headers, Origin: 'https://example.org' })).status()).toBe(403)
 
-  const client = new Client({ name: 'drillgram-journey', version: '1.0.0' })
+  const client = new Client({ name: 'drillgram-journey', version: '1.0.0' }, { versionNegotiation: { mode: 'auto' } })
   await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }))
   try {
+    expect(client.getNegotiatedProtocolVersion()).toBe('2026-07-28')
     expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['read_diagram', 'add_box', 'edit_box', 'read_workspace']))
     const invalid = await client.callTool({ name: 'add_box', arguments: { name: ' ' } })
     expect(invalid.isError).toBe(true)

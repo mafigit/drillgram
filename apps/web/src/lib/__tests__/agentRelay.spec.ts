@@ -22,7 +22,7 @@ type Case = {
   request: { method: string; headers: Record<string, string>; body?: unknown; text?: string }
   tab?: { value: Record<string, unknown> } | { error: string }
   calls?: { name: string; args: unknown }[]
-  response: { status: number; headers?: Record<string, string>; body?: unknown; partial?: boolean; text?: string; stream?: boolean }
+  response: { status: number; headers?: Record<string, string>; body?: unknown; partial?: boolean; text?: string; stream?: boolean; first?: string }
 }
 const { cases } = JSON.parse(readFileSync(new URL('api/testdata/mcp.json', SERVER), 'utf8')) as { cases: Case[] }
 
@@ -35,6 +35,19 @@ async function worker(request: Case['request'], tab?: Case['tab']) {
     return { id: 'call', ...tab } as AgentReply
   })
   return { answer, calls }
+}
+
+/** The first event of a stream: what it sends up to the first blank line. */
+async function firstEvent(answer: Response): Promise<string> {
+  const reader = answer.body!.getReader()
+  let text = ''
+  while (!text.includes('\n\n')) {
+    const { value, done } = await reader.read()
+    if (done) break
+    text += new TextDecoder().decode(value)
+  }
+  reader.releaseLock()
+  return text.slice(0, text.indexOf('\n\n') + 2)
 }
 
 async function toolsOfTheWorker(): Promise<unknown[]> {
@@ -59,7 +72,10 @@ describe('the relay of an agent', () => {
     expect(answer.status).toBe(one.response.status)
     for (const [name, value] of Object.entries(one.response.headers ?? {})) expect(answer.headers.get(name)).toBe(value)
     expect(calls).toEqual(one.calls ?? [])
-    if (one.response.stream) return void (await answer.body?.cancel())
+    if (one.response.stream) {
+      if (one.response.first !== undefined) expect(await firstEvent(answer)).toBe(one.response.first)
+      return void (await answer.body?.cancel())
+    }
     const text = await answer.text()
     if (one.response.text !== undefined) return expect(text).toBe(one.response.text)
     const want = JSON.parse(JSON.stringify(one.response.body).replace('"$catalogue"', JSON.stringify(await toolsOfTheWorker())))
@@ -88,7 +104,7 @@ describe('the relay of an agent', () => {
     const { result } = (await answer.json()) as { result: { isError: boolean; content: { text: string }[] } }
     expect(result.isError).toBe(true)
     await expect(parseAgentTool({ name, args })).rejects.toMatchObject({ message: result.content[0]!.text })
-    expect(result.content[0]!.text).toMatch(new RegExp(`^MCP error -32602: Input validation error: Invalid arguments for tool ${name}: `))
+    expect(result.content[0]!.text).toMatch(new RegExp(`^Input validation error: Invalid arguments for tool ${name}: `))
   })
 
   const valid: [string, unknown][] = [
@@ -112,6 +128,6 @@ describe('the relay of an agent', () => {
   })
 
   it('says that a tool is not there as the Worker says it', async () => {
-    await expect(parseAgentTool({ name: 'delete_everything', args: {} })).rejects.toThrow('MCP error -32602: Tool delete_everything not found')
+    await expect(parseAgentTool({ name: 'delete_everything', args: {} })).rejects.toThrow('Tool delete_everything not found')
   })
 })

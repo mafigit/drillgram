@@ -9,7 +9,9 @@ overrides:
   # These callers still require affected major versions. Remove each override when its range includes a fix.
   'workbox-build@7>glob': ^14.0.2
   'js-beautify@2>glob': ^14.0.2
-  'editorconfig@3>minimatch': ^11.0.1
+  'editorconfig@3>minimatch': 11.0.10
+  # glob 14 (through the two overrides above) still takes minimatch 11.0.9, open to GHSA-3924-r96c-gp9w (fixed in 11.0.10). Both pinned to 11.0.10 until a later release has stood two weeks.
+  'glob@14>minimatch': 11.0.10
   # miniflare (wrangler's local runtime) pins ws 8.21.0, open to GHSA-37g9-w4hg-h9qr (fixed in 8.23.0).
   'miniflare>ws': ^8.23.0
   # @rollup/plugin-terser (workbox's service-worker build) locked terser 5.51.2, open to GHSA-6jpm-p5cq-9q44 (fixed in 5.51.3).

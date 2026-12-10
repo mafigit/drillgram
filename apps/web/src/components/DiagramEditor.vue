@@ -3425,6 +3425,8 @@ async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = sho
       const was = store.workspace.value
       dispatch(event)
       if (store.workspace.value !== was) sayChange(`Arranged ${chosen.size === 1 ? '1 card' : `${chosen.size} cards`}`, history.value.cursor)
+      // The engine gives the same answer for the same diagram: a second press moves nothing.
+      else sayChange('Already arranged: every card is in place')
     }
     await wait(GLIDE)
   } catch (error) {

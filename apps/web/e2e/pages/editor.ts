@@ -1020,6 +1020,19 @@ export class DiagramEditor {
     await this.page.keyboard.press('Escape')
   }
 
+  /** Tick or untick "Short lines first" in the menu "More" (J131): how Arrange lays the diagram out, in this browser. */
+  async toggleShortLines(): Promise<void> {
+    await this.moreButton.click()
+    await this.page.getByRole('menuitemcheckbox', { name: 'Short lines first', exact: true }).click()
+  }
+
+  /** Whether "Short lines first" in the menu "More" is ticked (J131). */
+  async expectShortLines(on: boolean): Promise<void> {
+    await this.moreButton.click()
+    await expect(this.page.getByRole('menuitemcheckbox', { name: 'Short lines first', exact: true })).toHaveAttribute('aria-checked', String(on))
+    await this.page.keyboard.press('Escape')
+  }
+
   /** "Decisions" in the header (J101); below 1024 px it is in the menu "More" (J129). */
   async toggleDecisions(): Promise<void> {
     const button = this.page.getByRole('button', { name: 'Decisions', exact: true })

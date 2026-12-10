@@ -412,8 +412,9 @@ export const agentTools = {
     z.object({ view_id: id, name })),
   delete_view: tool('Delete an added view and keep its boxes in the workspace.',
     z.object({ view_id: id })),
-  arrange_diagram: tool('Arrange the visible diagram or a selection of at least two boxes with the editor layout engine.',
-    z.object({ box_ids: ids.optional() })),
+  arrange_diagram: tool('Arrange the visible diagram or a selection of at least two boxes with the editor layout engine. short_paths: '
+    + 'keep the lines short rather than put boxes in levels and rows of alike ones (some three times the work); without it, the user\'s choice in the editor.',
+    z.object({ box_ids: ids.optional(), short_paths: z.boolean().optional() })),
   load_example: tool(`Load an example of the catalogue as one undoable edit: a whole set of diagrams to build on. An empty workspace it fills; else its boxes come onto the visible diagram, to the right of what is there, and its other views come along. The examples: ${exampleList}. Without one, the C4 bookshop.`,
     z.object({ example: exampleId.optional() }), 'add'),
   import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, Mermaid sequence diagram, D2 text, a Docker Compose file or XMI into the visible diagram '

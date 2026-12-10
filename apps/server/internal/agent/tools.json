@@ -3618,7 +3618,7 @@
   },
   {
     "name": "arrange_diagram",
-    "description": "Arrange the visible diagram or a selection of at least two boxes with the editor layout engine.",
+    "description": "Arrange the visible diagram or a selection of at least two boxes with the editor layout engine. short_paths: keep the lines short rather than put boxes in levels and rows of alike ones (some three times the work); without it, the user's choice in the editor.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3632,6 +3632,9 @@
             "minLength": 1,
             "maxLength": 500
           }
+        },
+        "short_paths": {
+          "type": "boolean"
         }
       }
     },

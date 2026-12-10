@@ -262,6 +262,16 @@ done piece by piece.
   of connected cards is squeezed alone, in the order of the request; the first stays, every
   other goes to the nearest place 60 from the pieces before it, so a piece that TALA packed
   into the room between two cards no longer holds them apart. Last, all cards together.
+  `shortPaths` (ours, asked for by the owner on 2026-12-09): TALA's layers and rows of alike cards group
+  cards at the price of long lines (a hub's six leaves in one row under it). With it, five
+  more seeds are laid out without hierarchies and clusters (`place::Shapes::NONE`), and of
+  all eight drawings the one whose routes, as `route` lays them after the push, are shortest
+  wins; TALA's pick among them, so never longer. On 304 diagrams 23% shorter; 10 seeds gave
+  27% at twice the time, 20 gave 30%; dropping the symmetry reward or the trees gave nothing.
+  The bookshop landscape takes 2.9 s in WebAssembly instead of 1.1. The editor asks for it
+  when "Short lines first" is ticked in the menu "More" (J131, `useShortLines`, kept in the
+  browser), for every engine call of one Arrange; an agent with `arrange_diagram`'s
+  `short_paths`.
 
 Not ported yet, with the size of TALA's Go source as a measure:
 

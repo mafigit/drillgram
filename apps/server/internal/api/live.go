@@ -14,9 +14,9 @@ import (
 	"github.com/mafigit/drillgram/apps/server/internal/store"
 )
 
-// Working together by account (J133, #86). Who opens a workspace is in its room here, under
+// Working together by account (J134, #86). Who opens a workspace is in its room here, under
 // /api/workspaces/<id>/live, with everybody else who has it open: a member of the workspace or
-// of its space (store.Role, J132), and nobody else (404). The room says who each one is, as the server knows
+// of its space (store.Role, J133), and nobody else (404). The room says who each one is, as the server knows
 // them: their user, their name, their role. What a browser says of itself is never asked.
 //
 // The browsers talk to each other directly (WebRTC): the room passes on their handshake, an

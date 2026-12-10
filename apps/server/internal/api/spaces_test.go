@@ -7,7 +7,7 @@ import (
 	"github.com/fasthttp/websocket"
 )
 
-// J132 (#85): spaces. A space has a name and members of its own, each owner, editor or viewer;
+// J133 (#85): spaces. A space has a name and members of its own, each owner, editor or viewer;
 // who makes it is its owner. A workspace is in one space or in none. A member of a space may
 // open each workspace in it with their role in the space, unless the workspace gives them more
 // as a member of its own: the space never lowers a role. For somebody who is neither, a
@@ -141,7 +141,7 @@ func TestAMemberOfASpaceOpensItsWorkspacesWithTheirRoleInIt(t *testing.T) {
 	}
 	ben.get("/api/workspaces/" + checkout.ID + "/log").is(http.StatusOK)
 	ben.post("/api/workspaces/"+checkout.ID+"/log", obj{"after": 0, "entries": []obj{{"id": "b1"}}}).is(http.StatusForbidden)
-	// He marks it for himself as any member does (Home, J131).
+	// He marks it for himself as any member does (Home, J132).
 	ben.post("/api/workspaces/"+checkout.ID+"/opened", obj{}).is(http.StatusOK)
 	ben.put("/api/workspaces/"+checkout.ID+"/starred", obj{"starred": true}).is(http.StatusOK)
 
@@ -227,7 +227,7 @@ func TestLeavingASpaceTakesItsWorkspacesAwayAtOnce(t *testing.T) {
 	if len(spaces(ben)) != 0 {
 		t.Fatalf("Ben's spaces are %+v", spaces(ben))
 	}
-	// His marks went with his access, as they go with a membership of the workspace (J131).
+	// His marks went with his access, as they go with a membership of the workspace (J132).
 	ada.post("/api/spaces/"+platform.ID+"/members", obj{"email": "ben@example.org", "role": "viewer"}).is(http.StatusCreated)
 	var back []homeView
 	ben.get("/api/workspaces").is(http.StatusOK).into(&back)

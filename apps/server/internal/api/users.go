@@ -194,7 +194,7 @@ func (s *server) editUser(c fiber.Ctx) error {
 	return c.JSON(viewUser(user))
 }
 
-// personView is a user as somebody else finds them, to add them to a workspace (J133): no more
+// personView is a user as somebody else finds them, to add them to a workspace (J134): no more
 // than their address would tell.
 type personView struct {
 	ID    string `json:"id"`

@@ -64,7 +64,7 @@ const about = ref(false)
   <!-- On a phone the buttons of the page take a second row: in one they would run off the screen.
        Its first row has the tighter gap: the breadcrumb needs each pixel there (#70). -->
   <header class="bg-background flex h-12 shrink-0 items-center gap-3 border-b px-3 max-sm:h-auto max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1 max-sm:py-1.5">
-    <!-- The app's sign and name lead back to Home (J131), but in the viewer, which has none. -->
+    <!-- The app's sign and name lead back to Home (J132), but in the viewer, which has none. -->
     <component
       :is="bare ? 'div' : RouterLink"
       v-bind="bare ? {} : { to: '/', 'aria-label': 'Home', title: 'Home: all your workspaces' }"

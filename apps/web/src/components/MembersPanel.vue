@@ -5,10 +5,10 @@ import type { MemberRole } from '../collab/mesh'
 import { useWorkspaces } from '../composables/useWorkspaces'
 import MemberList from './MemberList.vue'
 
-// "Share" with a server (J133, #86): who may open the workspace, and what they may do. Its
+// "Share" with a server (J134, #86): who may open the workspace, and what they may do. Its
 // owner finds a user by name or address and gives them a role, changes it, or takes them
 // out; the others see the list. Whoever has the workspace open is in it with the others: there
-// is no link to give. A workspace in a space is open to the space's members too (J132).
+// is no link to give. A workspace in a space is open to the space's members too (J133).
 const props = defineProps<{ workspace: string; role?: MemberRole }>()
 const { workspaces } = useWorkspaces()
 const space = computed(() => workspaces.value.find((known) => known.id === props.workspace)?.space ?? null)

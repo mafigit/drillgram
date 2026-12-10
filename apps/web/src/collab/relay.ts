@@ -58,7 +58,7 @@ export interface Relay {
 /**
  * A connection through the server. `send` gives the server a piece to pass on. `key`: what
  * the pieces are sealed with; none where the server is trusted with them, as the app's own
- * server is with the workspaces it keeps (J133): there they go plain, over its TLS.
+ * server is with the workspaces it keeps (J134): there they go plain, over its TLS.
  */
 export function relayLink(deps: { key?: CryptoKey; send: (data: string) => void }): Relay {
   const sealed = (text: string) => (deps.key ? seal(deps.key, text) : text)

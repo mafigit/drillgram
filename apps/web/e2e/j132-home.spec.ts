@@ -1,8 +1,8 @@
 import { test, expect } from './fixtures.ts'
 import { Home } from './pages/home.ts'
 
-// J131 A home for one's workspaces: docs/journeys.md#j131-a-home-for-ones-workspaces
-test('J131 Home lists the workspaces opened last, the starred ones, all of them and those a search finds', async ({ page, editor, server, consoleErrors }, testInfo) => {
+// J132 A home for one's workspaces: docs/journeys.md#j132-a-home-for-ones-workspaces
+test('J132 Home lists the workspaces opened last, the starred ones, all of them and those a search finds', async ({ page, editor, server, consoleErrors }, testInfo) => {
   const home = new Home(page)
   await home.open()
   // On a phone the sidebar folds to a button; elsewhere it stands beside the page.
@@ -12,7 +12,7 @@ test('J131 Home lists the workspaces opened last, the starred ones, all of them 
   } else {
     await expect(home.sidebar).toBeVisible()
     await expect(home.menu).toBeHidden()
-    // Spaces are the server's (J132): without one nobody else could reach them.
+    // Spaces are the server's (J133): without one nobody else could reach them.
     await expect(page.getByRole('button', { name: 'New space' })).toHaveCount(server ? 1 : 0)
     await expect(home.spaces).toHaveCount(0)
   }
@@ -87,7 +87,7 @@ test('J131 Home lists the workspaces opened last, the starred ones, all of them 
   expect(consoleErrors).toEqual([])
 })
 
-test('J131 The editor\'s workspace menu stars the open workspace, and a list that loads says so', async ({ page, editor, server, consoleErrors }) => {
+test('J132 The editor\'s workspace menu stars the open workspace, and a list that loads says so', async ({ page, editor, server, consoleErrors }) => {
   const home = new Home(page)
   await editor.open()
   await editor.workspace.click()
@@ -125,7 +125,7 @@ test('J131 The editor\'s workspace menu stars the open workspace, and a list tha
   expect(consoleErrors).toEqual([])
 })
 
-test('J131 Another user sees their own workspaces, and who owns one shared with them', async ({ page, newAccount, browserOf, server }) => {
+test('J132 Another user sees their own workspaces, and who owns one shared with them', async ({ page, newAccount, browserOf, server }) => {
   test.skip(!server, 'Without a server there is nobody else')
   const home = new Home(page)
   await home.open()
@@ -164,7 +164,7 @@ test('J131 Another user sees their own workspaces, and who owns one shared with 
 test.describe('a browser the tour was never shown to', () => {
   test.use({ tour: true })
 
-  test('J131 A new user lands on Home and is in their first workspace with one press, where the tour welcomes them', async ({ page, editor }) => {
+  test('J132 A new user lands on Home and is in their first workspace with one press, where the tour welcomes them', async ({ page, editor }) => {
     const home = new Home(page)
     await home.open()
     await expect(editor.tour).toHaveCount(0)

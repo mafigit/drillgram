@@ -38,7 +38,7 @@ const answers: Record<string, () => unknown> = {
   '/api/workspaces': () => [{ id: 'w1', name: 'My workspace', role: 'owner', head: 0, createdAt: '2026-01-01T09:00:00.000Z', openedAt: null, starred: false, owner: 'Ada' }],
   '/api/workspaces/w1/log?after=0': () => ({ head: 0, entries: [] }),
   '/api/workspaces/w1/opened': () => ({ openedAt: '2026-01-01T09:00:00.000Z' }),
-  // What the user may do in it (J133): an opened workspace asks.
+  // What the user may do in it (J134): an opened workspace asks.
   '/api/workspaces/w1': () => ({ id: 'w1', name: 'My workspace', role: 'owner', head: 0, createdAt: '2026-01-01T09:00:00.000Z', openedAt: null, starred: false, owner: 'Ada' }),
 }
 vi.stubGlobal('fetch', async (address: string) => {
@@ -66,7 +66,7 @@ describe('App', () => {
     expect(wrapper.get('h1').text()).toBe('Drillgram')
   })
 
-  it('shows Home with the workspaces of the user at the root and for an unknown address (J131)', async () => {
+  it('shows Home with the workspaces of the user at the root and for an unknown address (J132)', async () => {
     for (const path of ['/', '/view/nope', '/some/route']) {
       const wrapper = await mountApp(path)
       await vi.waitFor(() => expect(wrapper.find('ul[aria-label="Recently opened"]').exists()).toBe(true))

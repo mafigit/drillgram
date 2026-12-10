@@ -39,7 +39,7 @@ test('J59 An admin makes a user, who signs in, and disables them again', async (
   await grace.getByLabel('E-mail').fill(email)
   await grace.getByLabel('Password').fill('a password for grace')
   await grace.getByRole('button', { name: 'Sign in' }).click()
-  // Home (J131), with the workspace she starts with.
+  // Home (J132), with the workspace she starts with.
   const herHome = new Home(grace)
   await expect(herHome.heading).toHaveText('Home')
   await expect(herHome.recent).toContainText('My workspace')
@@ -74,7 +74,7 @@ test('J59 An admin makes a user, who signs in, and disables them again', async (
   await expect(page.getByRole('alert').filter({ hasText: 'The server needs an admin' })).toBeVisible()
   await expect(row(ADMIN.email)).not.toContainText('Disabled')
 
-  // Back to the diagrams: Home (J131).
+  // Back to the diagrams: Home (J132).
   await page.getByRole('link', { name: 'Back to the diagrams' }).click()
   await expect(new Home(page).recent).toContainText('My workspace')
   expect(consoleErrors.filter((text) => !text.includes('409') && !text.includes('400'))).toEqual([])

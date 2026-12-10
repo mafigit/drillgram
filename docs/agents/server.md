@@ -47,10 +47,10 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   waited behind them) is appended, under the row lock of the workspace as any append.
 - **The log answers as the browser's database and a folder do** (`browserServer.ts`,
   `folderServer.ts` in the web app): a change is a scenario in `internal/api/testdata/log.json`
-  first, which the web app's tests play on both. So are the marks of Home (J131, opened and
+  first, which the web app's tests play on both. So are the marks of Home (J132, opened and
   starred: `home.json`).
 - **For somebody who is no member, a workspace is not there** (404, not 403): no member of the
-  workspace nor of its space (J132), and a space for anybody who is no member of it. An admin of
+  workspace nor of its space (J133), and a space for anybody who is no member of it. An admin of
   the server manages users, not other people's workspaces or spaces.
 - **Who may open a workspace is said in one place**, `access` in `internal/store/workspaces.go`
   (`store.Role`, one workspace, the list): a new way to a workspace goes there, never into a

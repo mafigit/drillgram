@@ -23,7 +23,7 @@ test('J57 The app asks who you are, lets you in with your password and out again
 
   await page.getByLabel('Password').fill(account.password)
   await page.getByLabel('Password').press('Enter')
-  // In: Home (J131), with the workspace a new user starts with.
+  // In: Home (J132), with the workspace a new user starts with.
   const home = new Home(page)
   await expect(home.heading).toHaveText('Home')
   await home.recent.getByRole('link', { name: 'My workspace' }).click()

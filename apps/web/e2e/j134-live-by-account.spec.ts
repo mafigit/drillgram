@@ -1,10 +1,10 @@
 import { test, expect } from './fixtures.ts'
 
-// J133 Work together by account: docs/journeys.md#j133-work-together-by-account
+// J134 Work together by account: docs/journeys.md#j134-work-together-by-account
 // With a server, working together is by account (#86): who opens a workspace they are a member
 // of is in it with everybody else who has it open. No link, no name to type, no host.
 
-test('J133 Members who open a workspace are in it together, as their accounts', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
+test('J134 Members who open a workspace are in it together, as their accounts', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
   test.skip(!server, 'Without a server there are no accounts: the app shares by a link (J19).')
   await page.request.patch('/api/me', { data: { name: 'Ada' } })
   const benAccount = await newAccount('Ben')
@@ -82,7 +82,7 @@ test('J133 Members who open a workspace are in it together, as their accounts', 
   await expect(ben.editor.errors).toHaveCount(0)
 })
 
-test('J133 Who selects a card shows the others whose selection it is, in their colour', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
+test('J134 Who selects a card shows the others whose selection it is, in their colour', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
   test.skip(!server, 'Without a server there are no accounts: the app shares by a link (J19).')
   await page.request.patch('/api/me', { data: { name: 'Ada' } })
   const benAccount = await newAccount('Ben')

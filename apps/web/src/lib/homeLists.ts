@@ -1,6 +1,6 @@
 import type { SpaceRef, WorkspaceInfo } from './api'
 
-// The lists of Home (J131), from the workspaces the server lists: pure, so that the page only
+// The lists of Home (J132), from the workspaces the server lists: pure, so that the page only
 // shows them.
 
 /** How Browse sorts. */
@@ -47,7 +47,7 @@ export function ownedBy(workspaces: readonly WorkspaceInfo[], filter: OwnerFilte
   return workspaces.filter((workspace) => !isYours(workspace) && workspace.owner === filter.owner)
 }
 
-/** Which space's workspaces Browse shows (J132): any, those in none, or those of one space by its id. */
+/** Which space's workspaces Browse shows (J133): any, those in none, or those of one space by its id. */
 export type SpaceFilter = { any: true } | { none: true } | { space: string }
 
 /** The spaces the workspaces are in, each once, by name. */

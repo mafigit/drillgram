@@ -1,11 +1,11 @@
 import { test, expect } from './fixtures.ts'
 import { Home } from './pages/home.ts'
 
-// J132 Spaces: docs/journeys.md#j132-spaces-a-teams-workspaces-under-one-name
+// J133 Spaces: docs/journeys.md#j133-spaces-a-teams-workspaces-under-one-name
 // With a server (#85): a space has a name and members of its own, and each of them may open the
 // workspaces in it with their role in the space. The app without a server has no Spaces.
 
-test('J132 A space gives its members its workspaces, with their role in it, until they leave', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
+test('J133 A space gives its members its workspaces, with their role in it, until they leave', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
   test.skip(!server, 'Without a server there is nobody else: the app has no Spaces.')
   await page.request.patch('/api/me', { data: { name: 'Ada' } })
   const benAccount = await newAccount('Ben')

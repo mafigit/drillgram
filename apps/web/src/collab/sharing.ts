@@ -20,7 +20,7 @@ export interface Sharing {
   /**
    * Whether this browser shares its own workspace, or is in somebody else's (by a link, the
    * app without a server: J19), or is one of the members who have a workspace of the server
-   * open (J133).
+   * open (J134).
    */
   role: 'host' | 'guest' | 'member'
   state: Ref<'off' | 'starting' | 'on'>
@@ -39,7 +39,7 @@ export interface Sharing {
   /** Says where this browser's own pointer is; nowhere when it left the canvas. */
   point(at: Pointer | undefined): void
   /**
-   * What the others have selected, by their ids (J133). Empty in a session by a link (J19),
+   * What the others have selected, by their ids (J134). Empty in a session by a link (J19),
    * which does not share selections.
    */
   selections: ShallowRef<Record<string, Selection>>

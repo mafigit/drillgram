@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-// Page object for Home (J131): the app's own address, with a sidebar of its sections and the
+// Page object for Home (J132): the app's own address, with a sidebar of its sections and the
 // workspaces one may open. Selectors by role and name, as in editor.ts.
 
 export type Section = 'Home' | 'Favourites' | 'Browse' | 'Search'
@@ -24,11 +24,11 @@ export class Home {
   readonly search: Locator
   /** What a search found. */
   readonly results: Locator
-  /** "Your spaces" in the sidebar, with a server (J132): a link each. */
+  /** "Your spaces" in the sidebar, with a server (J133): a link each. */
   readonly spaces: Locator
-  /** The members of the space whose page is open (J132). */
+  /** The members of the space whose page is open (J133). */
   readonly members: Locator
-  /** Browse's filter by space (J132): its name is its label and the space chosen. */
+  /** Browse's filter by space (J133): its name is its label and the space chosen. */
   readonly spaceFilter: Locator
 
   constructor(readonly page: Page) {
@@ -93,7 +93,7 @@ export class Home {
     await expect(this.page.getByRole('button', { name: /^Workspace: / })).toContainText(name)
   }
 
-  /** "New space" in the sidebar (J132): the space is made and its page open. */
+  /** "New space" in the sidebar (J133): the space is made and its page open. */
   async newSpace(name: string): Promise<void> {
     await this.sidebarShown()
     await this.page.getByRole('button', { name: 'New space', exact: true }).click()

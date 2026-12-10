@@ -11,7 +11,7 @@ import { failureText } from '../../lib/api'
 import { COURSES } from '../../tutorials/catalogue'
 import type { CourseEntry } from '../../tutorials/catalogue'
 
-// "Start something new" on Home (J131): a blank workspace, an example of the catalogue (J90) or
+// "Start something new" on Home (J132): a blank workspace, an example of the catalogue (J90) or
 // a course of "Learn" (Tutorial 2/11), each in a workspace of its own, open in the editor at once.
 const emit = defineEmits<{ blank: [] }>()
 const router = useRouter()

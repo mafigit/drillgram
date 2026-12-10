@@ -31,7 +31,7 @@ test('J58 A user has several workspaces, each with diagrams of its own', async (
   await expect(editor.element('Online Shop')).toBeVisible()
   await expect(editor.element('Reader')).toHaveCount(0)
 
-  // The app's own address is Home (J131): the workspace that was open last comes first there.
+  // The app's own address is Home (J132): the workspace that was open last comes first there.
   const home = new Home(page)
   await home.open()
   await expect.poll(() => home.names(home.recent)).toEqual(['My workspace', 'Bookshop'])
@@ -76,7 +76,7 @@ test('J58 Deleting a workspace asks first and leads home, where the others are',
   await workspace.click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   await asking.getByRole('button', { name: 'Delete workspace' }).click()
-  // Home (J131): the one that is left.
+  // Home (J132): the one that is left.
   const home = new Home(page)
   await expect(home.heading).toHaveText('Home')
   await expect.poll(() => home.names(home.recent)).toEqual(['My workspace'])
@@ -108,7 +108,7 @@ test('J58 The address of a workspace that is not yours leads to your own', async
   const address = new URL(other.page.url()).pathname
 
   await page.goto(address)
-  // Home (J131), with the user's own workspaces.
+  // Home (J132), with the user's own workspaces.
   await expect(new Home(page).recent).toContainText('My workspace')
   await expect(editor.element('Theirs')).toHaveCount(0)
   await expect(editor.errors).toContainText('There is no such workspace, or it is not shared with you.')

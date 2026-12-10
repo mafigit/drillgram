@@ -9,7 +9,7 @@ import { showError } from '../composables/useErrors'
 import { useSession } from '../composables/useSession'
 import { api, ApiError } from '../lib/api'
 
-// The members of a workspace ("Share" with a server, J133) or of a space (J132), each with their
+// The members of a workspace ("Share" with a server, J134) or of a space (J133), each with their
 // role. Its owner finds a user by name or address and gives them a role, changes it, or takes
 // them out; the others see the list. `path` is the API's address of the workspace or the space.
 const props = defineProps<{ path: string; noun: 'workspace' | 'space'; owner: boolean }>()

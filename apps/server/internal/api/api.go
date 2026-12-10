@@ -31,7 +31,7 @@ type server struct {
 	// shared sessions (J19). Both in memory.
 	agents  *agent.Relay
 	meeting *meetingPoint
-	// live are the rooms of the workspaces that somebody has open (J133), in memory too.
+	// live are the rooms of the workspaces that somebody has open (J134), in memory too.
 	live *liveRooms
 }
 

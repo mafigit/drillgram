@@ -9,7 +9,7 @@ import { useBusy } from '../../composables/useBusy'
 import { showError } from '../../composables/useErrors'
 import { failureText } from '../../lib/api'
 
-// The name of a space (J132): "New space" in the sidebar, "Rename space" on its page. The dialog
+// The name of a space (J133): "New space" in the sidebar, "Rename space" on its page. The dialog
 // stays until `save` is done, and with the reason when it failed.
 const props = defineProps<{
   /** The name it has: renaming. None: a new space. */

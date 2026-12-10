@@ -30,7 +30,7 @@ type Workspace struct {
 	Starred bool
 	// Owner names who owns it: the first owner's name, or their address when they have none.
 	Owner string
-	// SpaceID and SpaceName are the space it is in (J132); nil when it is in none.
+	// SpaceID and SpaceName are the space it is in (J133); nil when it is in none.
 	SpaceID   *string
 	SpaceName *string
 }
@@ -59,7 +59,7 @@ func createWorkspace(ctx context.Context, tx pgx.Tx, ownerID, name, spaceID stri
 	return workspace, err
 }
 
-// CreateWorkspace makes a workspace that the user owns, in a space (J132) or in none ("").
+// CreateWorkspace makes a workspace that the user owns, in a space (J133) or in none ("").
 // Whether the user may add to that space is the caller's to ask first (Space).
 func (s *Store) CreateWorkspace(ctx context.Context, ownerID, name, spaceID string) (Workspace, error) {
 	var workspace Workspace
@@ -75,7 +75,7 @@ func (s *Store) CreateWorkspace(ctx context.Context, ownerID, name, spaceID stri
 const rankOf = `CASE role WHEN 'owner' THEN 3 WHEN 'editor' THEN 2 ELSE 1 END`
 
 // access is every workspace a user ($1) may open (id), with their role in it (role): the higher
-// of what the workspace gives them as a member of its own and what its space gives them (J132).
+// of what the workspace gives them as a member of its own and what its space gives them (J133).
 // The one place that says where a role comes from: the list, one workspace and Role read it.
 const access = `(SELECT id, (array_agg(role ORDER BY ` + rankOf + ` DESC))[1] AS role FROM (
 		SELECT workspace_id AS id, role FROM workspace_members WHERE user_id = $1
@@ -83,7 +83,7 @@ const access = `(SELECT id, (array_agg(role ORDER BY ` + rankOf + ` DESC))[1] AS
 		SELECT w.id, s.role FROM space_members s JOIN workspaces w ON w.space_id = s.space_id WHERE s.user_id = $1
 	) given GROUP BY id)`
 
-// What a member sees of a workspace: with their own marks (Home, J131), who owns it and its space.
+// What a member sees of a workspace: with their own marks (Home, J132), who owns it and its space.
 const workspaceColumns = `w.id::text, w.name, m.role, w.head, w.created_at, k.opened_at, k.starred_at IS NOT NULL,
 	coalesce((SELECT coalesce(nullif(u.name, ''), u.email) FROM workspace_members o JOIN users u ON u.id = o.user_id
 		WHERE o.workspace_id = w.id AND o.role = 'owner' ORDER BY o.added_at, u.created_at, u.id LIMIT 1), ''),
@@ -104,8 +104,8 @@ func (s *Store) Workspaces(ctx context.Context, userID string) ([]Workspace, err
 
 // Role is what a user may do in a workspace: owner, editor or viewer; ErrNotFound for anybody
 // who is neither a member of it nor of its space. Every question of who may do what in one
-// workspace comes here or to Workspace, the requests of the API and its room (J133) alike, and
-// both read access: a member of the workspace itself, or of its space (J132), the higher role
+// workspace comes here or to Workspace, the requests of the API and its room (J134) alike, and
+// both read access: a member of the workspace itself, or of its space (J133), the higher role
 // of the two.
 func (s *Store) Role(ctx context.Context, workspaceID, userID string) (string, error) {
 	var role string
@@ -124,7 +124,7 @@ func (s *Store) Workspace(ctx context.Context, userID, id string) (Workspace, er
 }
 
 // MoveWorkspace puts a workspace into a space, or into none (""): its members keep what the
-// workspace gives them, those of the space it leaves lose what that gave them (J132). Whether
+// workspace gives them, those of the space it leaves lose what that gave them (J133). Whether
 // the mover may is the caller's to ask first. It gives the workspace as the mover sees it now.
 func (s *Store) MoveWorkspace(ctx context.Context, userID, workspaceID, spaceID string) (Workspace, error) {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -143,7 +143,7 @@ func (s *Store) MoveWorkspace(ctx context.Context, userID, workspaceID, spaceID 
 	return s.Workspace(ctx, userID, workspaceID)
 }
 
-// forgetMarks takes away the marks of Home (J131) on these workspaces of whoever may not open
+// forgetMarks takes away the marks of Home (J132) on these workspaces of whoever may not open
 // them any more: they go with the access, as they went with a membership before spaces.
 func forgetMarks(ctx context.Context, tx pgx.Tx, workspaceIDs []string) error {
 	_, err := tx.Exec(ctx, `

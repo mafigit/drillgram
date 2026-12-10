@@ -1,6 +1,6 @@
 import type { Person, Selection } from './session'
 
-// What the others have selected, as one browser shows it (J133): each card of the diagram open
+// What the others have selected, as one browser shows it (J134): each card of the diagram open
 // here that another person has selected, with that person, never one's own. A selection names
 // cards by their ids; one that is not on this diagram (it went, or the message is not true)
 // is passed over.

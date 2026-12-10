@@ -14,7 +14,7 @@ import type { Answer } from './browserServer'
 // what was there. The browser remembers how far each file was counted (`logs`), so every tab
 // and every reload counts the same.
 //
-// What the user marks on a workspace for Home (J131), when it was made, opened last and whether
+// What the user marks on a workspace for Home (J132), when it was made, opened last and whether
 // it is a favourite, is the browser's note too (`marks`), not the file's: another program that
 // keeps the folder in step keeps the diagrams, not who looked at them.
 
@@ -35,7 +35,7 @@ export interface FolderHandle {
 /** Work that one tab does at a time, of all tabs: `navigator.locks`. */
 export type Locks = <T>(work: () => Promise<T>) => Promise<T>
 
-/** What the browser notes of a workspace for Home (J131), under its id. */
+/** What the browser notes of a workspace for Home (J132), under its id. */
 interface Mark {
   created?: string
   opened?: string
@@ -290,7 +290,7 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
       return { status: 204, data: undefined }
     })
 
-  /** The user opened it now (Home, J131). */
+  /** The user opened it now (Home, J132). */
   const markOpened = (id: string) =>
     withFile(id, async () => {
       const opened = openedNow(Object.values(await marks()).map((marked) => marked.opened))
@@ -298,7 +298,7 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
       return { status: 200, data: { openedAt: opened } }
     })
 
-  /** A favourite, or no longer one (Home, J131). */
+  /** A favourite, or no longer one (Home, J132). */
   const star = (id: string, body: unknown) =>
     withFile(id, async () => {
       const starred = starOf(body)

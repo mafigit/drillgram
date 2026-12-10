@@ -16,7 +16,7 @@ import { showError } from '../composables/useErrors'
 // the link changes it with them, browser to browser (collab/). In the top bar: who is here; "Share"
 // in the File menu (FileMenu.vue, `open`) opens the panel to share, to see the link again, to stop
 // or to leave, under the File button.
-// With a server (J133) there is no link: who opens the workspace is here with the others, by
+// With a server (J134) there is no link: who opens the workspace is here with the others, by
 // account, and "Share" is its members (MembersPanel.vue). `workspace` and `role`: its id, and
 // what this user may do in it.
 const props = defineProps<{ sharing: Sharing; workspace?: string; role?: MemberRole }>()
@@ -32,7 +32,7 @@ const host = props.sharing.role === 'host'
 const member = props.sharing.role === 'member'
 const people = computed(() => props.sharing.people.value.map((person) => ({ ...person, you: person.id === props.sharing.you.value })))
 
-// Once, on the first live session of this browser (J133): the others see one's name, and the
+// Once, on the first live session of this browser (J134): the others see one's name, and the
 // browsers connect directly, so they can see one's IP address too.
 const NOTICED = 'drillgram.live.noticed'
 const NOTICE_STAYS = 12_000

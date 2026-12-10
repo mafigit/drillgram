@@ -63,7 +63,7 @@ Every change is test-driven. No production code without a failing test that dema
   So is the log of a workspace, which the server, the browser's database and a folder keep
   alike: `log.json` there, played through HTTP and by `logScenarios.spec.ts` on
   `browserServer.ts` and `folderServer.ts`; and what a user marks on their workspaces for Home
-  (J131: opened, starred), `home.json`, played by `homeScenarios.spec.ts`.
+  (J132: opened, starred), `home.json`, played by `homeScenarios.spec.ts`.
 - A fourth project, `browser-only`, runs against the app built without a server
   (`e2e/serve-browser`): J62, J71 and the journeys named in `playwright.config.ts`. Wrangler runs
   the Cloudflare worker locally. There the option

@@ -1,4 +1,4 @@
--- Spaces (J132): a team's workspaces under one name, with members of their own. A member of a
+-- Spaces (J133): a team's workspaces under one name, with members of their own. A member of a
 -- space may open each workspace in it with their role in the space, unless the workspace gives
 -- them more as a member of its own.
 CREATE TABLE spaces (

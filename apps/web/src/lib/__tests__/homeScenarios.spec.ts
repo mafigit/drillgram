@@ -8,7 +8,7 @@ import type { Answer } from '../browserServer'
 import { folderServer, localLocks } from '../folderServer'
 import { memoryFolder } from './memoryFolder'
 
-// What a user marks on their workspaces for Home (J131), opened and starred, is the server's
+// What a user marks on their workspaces for Home (J132), opened and starred, is the server's
 // (apps/server), the browser database's (browserServer.ts) or a folder's notes (folderServer.ts):
 // one app works with all three, so all three answer alike. The scenarios are the ones the
 // server's tests play through HTTP (apps/server/internal/api/testdata/home.json).

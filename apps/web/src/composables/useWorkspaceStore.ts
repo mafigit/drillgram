@@ -51,7 +51,7 @@ export interface WorkspaceStore {
   /** The viewer's (J80): diagrams of a file, looked at and never changed. */
   readOnly?: boolean
   /**
-   * With a server, what the signed-in user may do in the workspace (J133): a viewer looks and
+   * With a server, what the signed-in user may do in the workspace (J134): a viewer looks and
    * changes nothing, an owner also empties it. None without a server: the browser's own.
    */
   role?: MemberRole
@@ -90,7 +90,7 @@ export async function openWorkspaceStore(workspaceId: string, onProblem: (proble
 }
 
 /**
- * With a server, opening a workspace is being in it with everybody else who has it open (J133):
+ * With a server, opening a workspace is being in it with everybody else who has it open (J134):
  * each browser writes its own changes to the log, and tells the others of them at once.
  */
 async function openLiveStore(workspaceId: string, onProblem: (problem: Problem) => void, onRole: (role: MemberRole | undefined) => void): Promise<WorkspaceStore> {

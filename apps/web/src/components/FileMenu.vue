@@ -27,7 +27,7 @@ const props = defineProps<{
   exportDisabled?: boolean
   /** An export is being made: the button spins (docs/agents/design.md). */
   exporting?: boolean
-  /** Working together (J19), where the app has it. `members`: with a server, "Share" is the workspace's members (J133). */
+  /** Working together (J19), where the app has it. `members`: with a server, "Share" is the workspace's members (J134). */
   share?: { on: boolean; open: () => void; members?: boolean }
   /** Start over; none for a guest. */
   clear?: { disabled: boolean; ask: () => void }

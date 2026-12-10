@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Space is a space (J132) as one of its members sees it: a team's workspaces under one name.
+// Space is a space (J133) as one of its members sees it: a team's workspaces under one name.
 type Space struct {
 	ID   string
 	Name string

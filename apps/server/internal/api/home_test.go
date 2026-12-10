@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// A workspace in the list of Home (J131): what the user marked on it, and who owns it.
+// A workspace in the list of Home (J132): what the user marked on it, and who owns it.
 type homeView struct {
 	ID        string  `json:"id"`
 	Name      string  `json:"name"`

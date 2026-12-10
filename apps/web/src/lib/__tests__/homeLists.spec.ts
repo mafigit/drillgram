@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { WorkspaceInfo } from '../api'
 import { favourites, inSpace, matching, openedSaid, otherOwners, ownedBy, recent, sorted, spacesOf } from '../homeLists'
 
-// The lists of Home (J131): what comes first, what a search finds, how a time is said.
+// The lists of Home (J132): what comes first, what a search finds, how a time is said.
 
 let made = 0
 function workspace(name: string, change: Partial<WorkspaceInfo> = {}): WorkspaceInfo {
@@ -90,7 +90,7 @@ describe('owners', () => {
 })
 
 describe('spaces', () => {
-  // With a server (J132): a workspace is in one space or in none.
+  // With a server (J133): a workspace is in one space or in none.
   const platform = { id: 's1', name: 'Platform' }
   const apps = { id: 's2', name: 'apps' }
   const list = [

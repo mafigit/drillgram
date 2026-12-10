@@ -6,10 +6,10 @@ import { Home } from './pages/home.ts'
 // J19 Work together on one diagram: docs/journeys.md#j19-work-together-on-one-diagram
 // Two browsers that find each other through the site and then talk directly. Without a server
 // the one who shares gives a link, and whoever opens it says a name. With a server it is by
-// account (J133, #86): the members who have a workspace open are in it together, and an old
+// account (J134, #86): the members who have a workspace open are in it together, and an old
 // link leads to the start.
 const somebodyElse = (server: boolean, account: Account, newAccount: () => Promise<Account>) => (server ? newAccount() : Promise.resolve(account))
-const BY_ACCOUNT = 'With a server, working together is by account: the tests "With a server" below, and J133.'
+const BY_ACCOUNT = 'With a server, working together is by account: the tests "With a server" below, and J134.'
 
 test('J19 Two people change one diagram together and see each other', async ({ page, editor, browserOf, account, newAccount, server, consoleErrors }) => {
   test.skip(server, BY_ACCOUNT)
@@ -116,7 +116,7 @@ test('J19 A guest who leaves is gone for the others, and the name is asked only 
   await ben.page.mouse.move(there.x + 10, there.y + 10, { steps: 3 })
   await expect(editor.pointerOf('Ben')).toBeVisible()
 
-  // Ben leaves: back at his own diagrams (Home, J131), and Ada sees neither him nor his pointer.
+  // Ben leaves: back at his own diagrams (Home, J132), and Ada sees neither him nor his pointer.
   await ben.editor.fileMenu(['Share'])
   await ben.editor.shareDialog.getByRole('button', { name: 'Leave' }).click()
   await expect(ben.page.getByRole('list', { name: 'Recently opened' })).toContainText('My workspace')
@@ -224,7 +224,7 @@ test('J19 A link that nobody shares says so', async ({ page, editor, server, con
   await expect(page.getByRole('button', { name: 'Try again' })).toBeEnabled()
   // The way back to what is his.
   await page.getByRole('link', { name: 'To my own diagrams' }).click()
-  // Home (J131), with his own workspace.
+  // Home (J132), with his own workspace.
   await expect(page.getByRole('list', { name: 'Recently opened' })).toContainText('My workspace')
   expect(consoleErrors).toEqual([])
 })

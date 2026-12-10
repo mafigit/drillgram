@@ -3,7 +3,7 @@ import { ROOT_VIEW_ID } from '@drillgram/model'
 import { selectionsShown } from '../selection'
 import type { Person } from '../session'
 
-// What the others have selected, as one browser shows it (J133): on the diagram that is open
+// What the others have selected, as one browser shows it (J134): on the diagram that is open
 // here, the cards of it that are there, never one's own.
 const people: Person[] = [
   { id: 'a', name: 'Ada', colour: 'blue', role: 'owner' },

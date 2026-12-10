@@ -7,7 +7,7 @@ import type { FromLive, LiveSeat, MemberRole, ToLive } from '../mesh'
 import type { Peer } from '../peer'
 import type { Link, Person, Pointer, Selection } from '../session'
 
-// Working together by account (J133, #86), as the browsers of a room talk to each other: the
+// Working together by account (J134, #86), as the browsers of a room talk to each other: the
 // server's room says who is there, and passes on what one browser says to another, saying from
 // whom (here a room in memory that does what `internal/rooms` does). The browsers connect
 // directly, at most 7 each, and the rest through the room.
@@ -220,7 +220,7 @@ describe('a room of browsers that work together by account', () => {
   })
 })
 
-describe('the selection of the others (J133)', () => {
+describe('the selection of the others (J134)', () => {
   const unable = (deps: { signal: (data: unknown) => void }): Peer => {
     deps.signal({ unable: true })
     const link = Promise.reject<Link>(new Error('unable'))

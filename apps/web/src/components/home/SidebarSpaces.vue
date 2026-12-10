@@ -5,7 +5,7 @@ import { BoxesIcon, PlusIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { useSpaces } from '../../composables/useSpaces'
 
-// "Your spaces" in the sidebar of Home (J132), with a server: the first few by name, then "Show
+// "Your spaces" in the sidebar of Home (J133), with a server: the first few by name, then "Show
 // all", and "New space". Read anew whenever the sidebar shows: a space another member made or
 // took one out of shows here.
 const emit = defineEmits<{ new: [] }>()

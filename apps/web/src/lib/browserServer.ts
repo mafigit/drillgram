@@ -18,11 +18,11 @@ interface Kept {
   head: number
   /** Workspaces are listed in the order they were made. */
   made: number
-  /** When it was made; none for a workspace made before Home (J131). */
+  /** When it was made; none for a workspace made before Home (J132). */
   created?: string
-  /** When it was opened last; none while it never was (Home, J131). */
+  /** When it was opened last; none while it never was (Home, J132). */
   opened?: string
-  /** A favourite (Home, J131). */
+  /** A favourite (Home, J132). */
   starred?: boolean
 }
 
@@ -41,7 +41,7 @@ const USER = { id: 'browser', email: '', name: 'This browser', role: 'user', dis
 const NOT_THERE: Answer = { status: 404, data: { error: 'There is no such workspace.' } }
 const NO_NAME: Answer = { status: 400, data: { error: 'A workspace has a name of 1 to 200 characters.' } }
 export const NO_STAR: Answer = { status: 400, data: { error: 'starred is true or false.' } }
-/** When a workspace made before Home (J131) was made, for all the browser knows: before any other. */
+/** When a workspace made before Home (J132) was made, for all the browser knows: before any other. */
 export const LONG_AGO = new Date(0).toISOString()
 
 /** A workspace as the server lists it: there is no owner to name, the browser is the user. */
@@ -202,7 +202,7 @@ export function browserServer(
       return { status: 204, data: undefined }
     })
 
-  /** The user opened it now (Home, J131). */
+  /** The user opened it now (Home, J132). */
   const markOpened = (id: string) =>
     withWorkspace('readwrite', id, async (workspace, workspaces) => {
       const all = (await got(workspaces.getAll())) as Kept[]
@@ -211,7 +211,7 @@ export function browserServer(
       return { status: 200, data: { openedAt: opened } }
     })
 
-  /** A favourite, or no longer one (Home, J131). */
+  /** A favourite, or no longer one (Home, J132). */
   const star = (id: string, body: unknown) =>
     withWorkspace('readwrite', id, (workspace, workspaces) => {
       const starred = starOf(body)

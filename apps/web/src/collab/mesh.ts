@@ -7,7 +7,7 @@ import type { IceServer } from './rooms'
 import { entriesOf, PEOPLE_COLOURS, pointerOf, selectionOf } from './session'
 import type { Link, Person, Pointer, Selection } from './session'
 
-// Working together by account (J133, #86): the browsers that have one workspace open, as they
+// Working together by account (J134, #86): the browsers that have one workspace open, as they
 // talk to each other. The server's room of the workspace (apps/server, `api/live.go`) says who
 // is there, with the name and the role it knows them by, and passes on what one browser says to
 // another, saying from whom: nothing a browser says of itself is believed. The browsers then
@@ -157,7 +157,7 @@ export class Mesh {
   }
 
   /**
-   * What this browser has selected; nothing when it selects nothing (J133). Its own state, no
+   * What this browser has selected; nothing when it selects nothing (J134). Its own state, no
    * change: a viewer's is said too.
    */
   select(selection: Selection | undefined): void {

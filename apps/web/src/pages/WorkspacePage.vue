@@ -43,7 +43,7 @@ function said(problem: Problem) {
   }
 }
 
-// With a server (J133): the owner changed what this user may do while the workspace is open.
+// With a server (J134): the owner changed what this user may do while the workspace is open.
 // The editor opens it again as fits the new role; taken out, the user is shown out.
 function roleChanged(role: MemberRole | undefined) {
   store.value?.sharing?.stop()
@@ -62,7 +62,7 @@ async function open() {
     if (failure instanceof ApiError && failure.status === 401) signInAgain()
     else if (failure instanceof ApiError && failure.status === 404) {
       showError('There is no such workspace, or it is not shared with you.')
-      // Home: the user's own workspaces (J131).
+      // Home: the user's own workspaces (J132).
       await router.replace('/')
     } else unreachable.value = true
   }
@@ -70,7 +70,7 @@ async function open() {
 onMounted(open)
 
 // A workspace is shared while it is open: leaving the page ends the session (collab/), and
-// the guests are told at once. With a server, the others in its room see this one go (J133).
+// the guests are told at once. With a server, the others in its room see this one go (J134).
 const stopSharing = () => store.value?.sharing?.stop()
 onBeforeUnmount(stopSharing)
 useEventListener(window, 'pagehide', stopSharing)

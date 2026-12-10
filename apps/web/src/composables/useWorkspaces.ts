@@ -37,14 +37,14 @@ function marked<T>(sent: Promise<T>): Promise<T> {
   return sent
 }
 
-/** A new workspace, in a space (J132, with a server) or in none. */
+/** A new workspace, in a space (J133, with a server) or in none. */
 async function create(name: string, space?: string): Promise<WorkspaceInfo> {
   const made = await api.post<WorkspaceInfo>('/workspaces', space ? { name, space } : { name })
   workspaces.value = [...workspaces.value, made]
   return made
 }
 
-/** Its owner puts a workspace into a space, or into none (J132, with a server). */
+/** Its owner puts a workspace into a space, or into none (J133, with a server). */
 async function move(id: string, space: string | null): Promise<void> {
   const moved = await api.put<WorkspaceInfo>(`/workspaces/${id}/space`, { space })
   changeKnown(id, { space: moved.space ?? null })
@@ -136,7 +136,7 @@ export async function withLog(name: string, entries: LogEntry[]): Promise<Worksp
 }
 
 /**
- * The user opened a workspace (Home, J131): first in "Recently opened" at once, and on the server
+ * The user opened a workspace (Home, J132): first in "Recently opened" at once, and on the server
  * soon. A mark that did not arrive is not worth a card: the workspace is open all the same.
  */
 function opened(id: string): void {
@@ -148,7 +148,7 @@ function opened(id: string): void {
 }
 
 /**
- * A star on a workspace, or none (Home, J131): shown at once, busy until the server has it, and
+ * A star on a workspace, or none (Home, J132): shown at once, busy until the server has it, and
  * taken back when it did not. Throws then, for the press to say so.
  */
 async function star(id: string, starred: boolean): Promise<void> {

@@ -48,7 +48,7 @@ export class DiagramEditor {
   }
 
   /**
-   * Opens the app: its own address is Home (J131), where the workspace opened last is the first
+   * Opens the app: its own address is Home (J132), where the workspace opened last is the first
    * under "Recently opened" (a new user's only one), which opens in the editor.
    */
   async open(): Promise<void> {
@@ -2189,7 +2189,7 @@ export class DiagramEditor {
   }
 
   /**
-   * With a server (J133): "Share" in the File menu is the workspace's members. Adds the user of
+   * With a server (J134): "Share" in the File menu is the workspace's members. Adds the user of
    * an e-mail address with a role, and leaves the dialog open.
    */
   async addMember(email: string, role: 'Owner' | 'Editor' | 'Viewer'): Promise<void> {
@@ -2225,7 +2225,7 @@ export class DiagramEditor {
     return this.page.getByRole('list', { name: 'People here' }).getByRole('listitem')
   }
 
-  /** The mark of what somebody else in the session has selected, on the canvas (J133). */
+  /** The mark of what somebody else in the session has selected, on the canvas (J134). */
   selectionOf(name: string): Locator {
     return this.canvas.getByRole('img', { name: new RegExp(`^Selected by ${name}:`) })
   }

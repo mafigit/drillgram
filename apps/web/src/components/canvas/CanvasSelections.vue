@@ -5,7 +5,7 @@ import { selectionsShown } from '../../collab/selection'
 import type { Sharing } from '../../collab/sharing'
 import { CARD } from './geometry'
 
-// What the others have selected (J133): each card one of them has selected on this diagram is
+// What the others have selected (J134): each card one of them has selected on this diagram is
 // marked in their colour, with their name, as their pointer is (CanvasPointers.vue). One's own
 // selection is the editor's as ever. A selection is the reader's own state, no change.
 const props = defineProps<{

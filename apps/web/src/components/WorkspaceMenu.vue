@@ -89,11 +89,11 @@ const giveName = () => act(() => rename(openId.value, name.value))
 const takeAway = () =>
   act(async () => {
     await remove(openId.value)
-    // Home: the workspaces that are left, and something new to start (J131).
+    // Home: the workspaces that are left, and something new to start (J132).
     await router.replace('/')
   })
 
-/** A favourite of the user's, or no longer one (Home, J131): the menu's tick shows it at once. */
+/** A favourite of the user's, or no longer one (Home, J132): the menu's tick shows it at once. */
 async function toggleStar() {
   const known = open.value
   if (!known) return
@@ -180,7 +180,7 @@ function importFile() {
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator class="bg-border -mx-1 my-1 h-px" />
-        <!-- A favourite is on Home (J131): starred at the press, the tick says so the next time. -->
+        <!-- A favourite is on Home (J132): starred at the press, the tick says so the next time. -->
         <DropdownMenuCheckboxItem
           v-if="open"
           :model-value="open.starred"
@@ -229,7 +229,7 @@ function importFile() {
             <PencilIcon class="size-4" aria-hidden="true" />
             Rename
           </DropdownMenuItem>
-          <!-- Spaces are the server's (J132). -->
+          <!-- Spaces are the server's (J133). -->
           <DropdownMenuItem
             v-if="!browserOnly"
             class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none"

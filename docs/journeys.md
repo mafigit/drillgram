@@ -11,7 +11,7 @@ touch) runs J65 and J119 only.
 
 The journeys run against the server (`apps/server`) with the built app, on a database of its
 own. Every test starts signed in, as a user made for it with an empty workspace; "open the app"
-means that, and to open it from Home (J131), the app's own address, where it is the first under
+means that, and to open it from Home (J132), the app's own address, where it is the first under
 "Recently opened". J57 is about signing in itself. The browser of a test has seen the tour (J63),
 which else starts over every empty workspace; J63 is about a browser that has not.
 
@@ -908,7 +908,7 @@ sample so, and so does the SVG export, line and key.
 
 Test: `apps/web/e2e/j19-work-together.spec.ts`. The steps below, by a link and a typed name, are
 the app's without a server (`browser-only`). With a server working together is by account
-(#86, J133), and the same file has that build's variants of them (see the end of this entry).
+(#86, J134), and the same file has that build's variants of them (see the end of this entry).
 
 1. Ada opens the app, adds a software system "Online Shop", presses "Share" in the File menu, enters her name
    and presses "Start sharing". She gives the share link to Ben.
@@ -937,7 +937,7 @@ session's when he opens a box (`/s/<name>/view/<view>`). Only Ada can empty the 
 When Ada stops sharing, or leaves the workspace, the guests are told that the session is over;
 the workspace stays in her browser with everything that was done together, and the link leads
 to nobody ("Nobody is sharing here right now"), as a link nobody ever shared. A guest who
-leaves is back at his own diagrams (Home, J131), and is gone for the others with his pointer. What one
+leaves is back at his own diagrams (Home, J132), and is gone for the others with his pointer. What one
 guest does, the other guests see too.
 
 Two browsers that find no direct way to each other work together all the same, through the
@@ -955,7 +955,7 @@ accounts, each other's changes and pointers as above, Ben's address is the works
 (`/w/<id>/view/<view>`) when he opens a box, and only Ada, the owner, can empty it. When Ben
 closes his tab Ada sees him and his pointer go, and goes on. Also: Ben's browser connects to no
 other one directly; everything works the same through the server's room. Also: an old address
-`/s/<room>` leads Home (J131), with nothing asked.
+`/s/<room>` leads Home (J132), with nothing asked.
 
 ## J20 A diagram that explains itself
 
@@ -1853,7 +1853,7 @@ the proxy owns.
 
 Expected: step 1 leads to the sign-in page (`/login`), with no editor. Step 2 says beside the
 form that the address or the password is wrong, and keeps what was typed. Step 3 leads to Home
-(J131), where the user's workspace, "My workspace", opens in the editor; step 4 leaves it there. The account menu names
+(J132), where the user's workspace, "My workspace", opens in the editor; step 4 leaves it there. The account menu names
 the user and their address. After step 5 the sign-in page is back, and step 6 leads to it again.
 Somebody who signs in after asking for an address of the app gets to that address. The sign-in
 page shows the reason single sign-on gave, and no button for single sign-on on a server that has
@@ -1869,7 +1869,7 @@ Test: `apps/web/e2e/j58-workspaces.spec.ts`
 2. Open the workspace menu in the top bar, press "New workspace", name it "Bookshop".
 3. Add a person "Reader" and reload the page.
 4. Choose "My workspace" in the menu.
-5. Open the app's own address, Home (J131), and open "My workspace" there.
+5. Open the app's own address, Home (J132), and open "My workspace" there.
 6. Rename the workspace to "Shop landscape".
 
 Also: make a workspace, delete it ("Cancel" first), open the one left from Home, then delete
@@ -1899,7 +1899,7 @@ Test: `apps/web/e2e/j59-users.spec.ts`
 
 Expected: the page lists the users with their roles. A password that is too short is said at
 the form; then the user is in the list and the form is empty again. Grace lands on Home
-(J131) with her own "My workspace"; her account menu has no "Users", and the address of the
+(J132) with her own "My workspace"; her account menu has no "Users", and the address of the
 users leads her to Home. Disabled, she is out at her next step and the sign-in page refuses her with the same
 words as a wrong password; enabled, she is in again. The last admin cannot be disabled: a card
 says that the server needs one.
@@ -1916,7 +1916,7 @@ A workspace is kept on the server, with its change log.
 
 Also: with the workspace open in two browsers, add "Billing" in the second, then "Mail" in the
 first, then "Mail" in the first again. With a server the first browser's connection to the
-workspace's room is down meanwhile (else it would see "Billing" at once, J133).
+workspace's room is down meanwhile (else it would see "Billing" at once, J134).
 
 Also: add "Online Shop"; add "Billing" and reload while it is on its way, so that the server
 gets it only after the reloaded page read the log, and then once more from that page; add
@@ -1933,7 +1933,7 @@ workspace is shown as it is on the server (with "Billing", without "Mail"), and 
 that it was changed somewhere else. The next change works as ever. A change sent again after a
 reload, which the server has already, is taken without a word, and so are the changes that
 waited behind it: each box is there once, and nothing is in the console. With a server, two
-browsers that both have the workspace open see each other's changes without a reload (J133).
+browsers that both have the workspace open see each other's changes without a reload (J134).
 
 ## J61 Bring the diagrams of this browser
 
@@ -1974,11 +1974,11 @@ tabs, add "Billing" in the second, then "Mail" in the first, then "Mail" in the 
 Expected: the editor opens on "My workspace" and nobody signs in; there is no account menu.
 Where it was, a note says that the diagrams are kept in this browser alone and to export what
 is worth keeping. The cards, the change log and the place in it survive the reload. Both
-addresses lead to the diagrams: Home (J131). The app asks nothing of `/api`. Offline everything is there
+addresses lead to the diagrams: Home (J132). The app asks nothing of `/api`. Offline everything is there
 and can be changed. A change made in a tab that has not seen what another one did is not kept,
 as between two browsers of a server (J60); the next change works as ever. The imprint
 ("Imprint / Impressum") names who runs the site, the privacy policy says in English and in
-German what happens to data; each leads to the other and back to the app, Home (J131), from
+German what happens to data; each leads to the other and back to the app, Home (J132), from
 where the diagram still is, and both are there offline. "About this site" also credits the libraries the app is
 built on: Vue Flow, which draws the canvas, by name, and all of them in "Third-party notices"
 (`THIRD-PARTY-NOTICES.txt`); the canvas itself carries no link to Vue Flow (J92).
@@ -1988,7 +1988,7 @@ built on: Vue Flow, which draws the canvas, by name, and all of them in "Third-p
 Test: `apps/web/e2e/j63-tour.spec.ts`. Also on the project `browser-only`.
 
 1. Open the app in a browser the tour was never shown to, on a workspace nothing was done in
-   (from Home, J131, where a new user lands: the tour waits for the workspace).
+   (from Home, J132, where a new user lands: the tour waits for the workspace).
 2. Press "Start the tour".
 3. Do what the steps ask for: open "Web Shop" ("Open" over it), go back with the breadcrumb, add a shape,
    connect "Customer" to "Web Shop", press "Arrange", press "History". In the history, press
@@ -2316,7 +2316,7 @@ files the site no longer has: they went with the earlier build.
    the app (`/w/some-workspace`).
 2. Open the app, then reload it with a kept page whose files are all gone.
 3. Open the app where the part it loads later (the workspace page) is gone the first time: open
-   the workspace from Home (J131).
+   the workspace from Home (J132).
 4. The same while the browser still fills its copy of the app: one file of it comes only once
    the app has loaded anew.
 
@@ -4597,9 +4597,9 @@ Pointed at with a mouse, a line says its whole label, technology too ("Gets tax 
 Chosen, a line does the same. A selected card's labels come first (#69, J123): a label of another
 line in their way waits while the card is selected; the others stay where they are.
 
-## J131 A home for one's workspaces
+## J132 A home for one's workspaces
 
-Test: `apps/web/e2e/j131-home.spec.ts`. Also on the projects `phone` and `browser-only`.
+Test: `apps/web/e2e/j132-home.spec.ts`. Also on the projects `phone` and `browser-only`.
 
 1. Open the app's own address: Home. Make two workspaces, "Harbour map" and "Tram network", with
    "New workspace" in the sidebar, each time back to Home from the editor's top bar.
@@ -4634,9 +4634,9 @@ filtered by owner. While the list loads, the page says so ("Loading your workspa
 A new user lands on Home, their first workspace offered under "Recently opened"; one press opens
 it, and there the tour welcomes them (J63).
 
-## J132 Spaces: a team's workspaces under one name
+## J133 Spaces: a team's workspaces under one name
 
-Test: `apps/web/e2e/j132-spaces.spec.ts`. With a server only (#85): the app without one has no
+Test: `apps/web/e2e/j133-spaces.spec.ts`. With a server only (#85): the app without one has no
 Spaces.
 
 1. Ada presses "New space" in the sidebar and calls it "Platform". On its page she adds Ben as a
@@ -4662,9 +4662,9 @@ him out); the address of one says there is no such workspace (404), as for anybo
 member of it nor of its space. The owner of a space renames it and deletes it; its workspaces stay,
 in no space, and the dialog says so.
 
-## J133 Work together by account
+## J134 Work together by account
 
-Test: `apps/web/e2e/j133-live-by-account.spec.ts`. With a server only (#86): the app without one
+Test: `apps/web/e2e/j134-live-by-account.spec.ts`. With a server only (#86): the app without one
 shares by a link (J19).
 
 1. Ada opens the app, presses "Share" in the File menu, adds Ben by his e-mail address as an

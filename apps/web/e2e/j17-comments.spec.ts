@@ -124,7 +124,7 @@ test('J17 With a server the author is the user who is signed in, also in a locke
 })
 
 test('J17 In a shared session the comments carry the names people share and join with', async ({ page, editor, browserOf, account, newAccount, server, consoleErrors }) => {
-  // With a server the names are those of the accounts (J133): Ada's workspace, Ben a member.
+  // With a server the names are those of the accounts (J134): Ada's workspace, Ben a member.
   if (server) await page.request.patch('/api/me', { data: { name: 'Ada' } })
   const benAccount = server ? await newAccount('Ben') : account
   await editor.open()

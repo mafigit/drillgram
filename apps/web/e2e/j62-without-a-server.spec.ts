@@ -39,7 +39,7 @@ test('J62 The app opens on a workspace this browser keeps, and nobody signs in',
   await expect(editor.relationship('Places orders in')).toBeVisible()
 
   // There is nobody to sign in and there are no users: both addresses lead to the diagrams,
-  // Home (J131).
+  // Home (J132).
   const home = new Home(page)
   await page.goto('/login')
   await expect(home.recent).toContainText('My workspace')
@@ -103,7 +103,7 @@ test('J62 The site says who runs it and what happens to data', async ({ page, co
   await expect(page).toHaveURL(/\/imprint\.html$/)
 
   await page.getByRole('link', { name: 'Back to Drillgram' }).click()
-  // Home (J131), and the workspace from there.
+  // Home (J132), and the workspace from there.
   await new Home(page).recent.getByRole('link', { name: 'My workspace' }).click()
   await expect(editor.element('Customer')).toBeVisible()
   // The way from the app is short: the same link is one press away again.

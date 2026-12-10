@@ -17,7 +17,7 @@ import type { SpaceInfo, WorkspaceInfo } from '../../lib/api'
 import { inSpace, SORTS, sorted } from '../../lib/homeLists'
 import type { Sort } from '../../lib/homeLists'
 
-// A space's page (J132): its workspaces, as Browse lists them, and its members. An editor or
+// A space's page (J133): its workspaces, as Browse lists them, and its members. An editor or
 // owner of it makes a workspace there; its owner adds and takes out members, gives them another
 // role, renames the space and deletes it, which leaves its workspaces in no space.
 const props = defineProps<{ id: string; workspaces: readonly WorkspaceInfo[]; now: number }>()

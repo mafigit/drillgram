@@ -9,12 +9,12 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/login', name: 'login', component: () => import('../pages/SignIn.vue') },
-    // Home (J131): the workspaces one opened last, one starred, all of them and a search.
+    // Home (J132): the workspaces one opened last, one starred, all of them and a search.
     { path: '/', name: 'home', component: () => import('../pages/HomePage.vue'), props: { section: 'home' }, meta: { home: true } },
     { path: '/favourites', name: 'favourites', component: () => import('../pages/HomePage.vue'), props: { section: 'favourites' }, meta: { home: true } },
     { path: '/browse', name: 'browse', component: () => import('../pages/HomePage.vue'), props: { section: 'browse' }, meta: { home: true } },
     { path: '/search', name: 'search', component: () => import('../pages/HomePage.vue'), props: { section: 'search' }, meta: { home: true } },
-    // Spaces (J132): the server's alone; without one nobody else could reach them.
+    // Spaces (J133): the server's alone; without one nobody else could reach them.
     ...(browserOnly
       ? []
       : [
@@ -31,7 +31,7 @@ const router = createRouter({
     { path: '/w/:workspace/view/:viewId', name: 'view', component: () => import('../pages/WorkspacePage.vue'), props: true },
     { path: '/users', name: 'users', component: () => import('../pages/UsersPage.vue'), meta: { admin: true } },
     // A workspace somebody else shares, by its link (collab/, J19): in the app without a server.
-    // With one, working together is by account (J133): an old link leads to the start.
+    // With one, working together is by account (J134): an old link leads to the start.
     ...(browserOnly
       ? [
           { path: '/s/:room', name: 'shared', component: () => import('../pages/SharedPage.vue'), props: true },

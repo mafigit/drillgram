@@ -9,9 +9,9 @@ import SidebarSpaces from './SidebarSpaces.vue'
 import { useSession } from '../../composables/useSession'
 import { browserOnly } from '../../lib/api'
 
-// The sidebar of Home (J131): the app's name, a new workspace, the sections, and at its foot the
+// The sidebar of Home (J132): the app's name, a new workspace, the sections, and at its foot the
 // account, or without a server what the top bar's "About this site" says. With a server, "Your
-// spaces" (J132) under the sections. Beside the page; on a phone behind "Menu" (HomePage.vue).
+// spaces" (J133) under the sections. Beside the page; on a phone behind "Menu" (HomePage.vue).
 const emit = defineEmits<{ new: []; newSpace: [] }>()
 const { user } = useSession()
 const logo = `${import.meta.env.BASE_URL}logo.svg`
@@ -47,7 +47,7 @@ const SECTIONS = [
         {{ section.name }}
       </RouterLink>
     </nav>
-    <!-- Spaces are the server's (J132): without one nobody else could reach them. -->
+    <!-- Spaces are the server's (J133): without one nobody else could reach them. -->
     <SidebarSpaces v-if="!browserOnly" @new="emit('newSpace')" />
     <div class="mt-auto flex items-center gap-2 border-t pt-3">
       <template v-if="browserOnly">

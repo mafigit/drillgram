@@ -48,8 +48,8 @@ The web app needs it: see "The web app and the server" below.
   none), `identities` (who a user is at an identity provider), `sessions` (the SHA-256 of the
   cookie's token), `workspaces` (with `head`, the number of the newest log entry),
   `workspace_members` (role `owner`, `editor` or `viewer`), `workspace_log`, `workspace_marks`
-  (J131: when a member last opened a workspace and since when they starred it, each member's
-  own; `0002_workspace_marks.sql`), `spaces` and `space_members` (J132, `0003_spaces.sql`: a
+  (J132: when a member last opened a workspace and since when they starred it, each member's
+  own; `0002_workspace_marks.sql`), `spaces` and `space_members` (J133, `0003_spaces.sql`: a
   space's members with the same three roles; `workspaces.space_id` names the one space a
   workspace is in, null for none, and is set to null when the space goes). The marks hang on
   the workspace and the user since 0003 (a member of a space has no row in
@@ -68,15 +68,15 @@ The web app needs it: see "The web app and the server" below.
   `access` in `store/workspaces.go`, a member of the workspace itself or of its space, the
   higher role of the two (a space never lowers one). `store.Role`, one workspace
   (`store.Workspace`, which the API's requests ask through `workspace` in `api/workspaces.go`)
-  and the list all read it, the room of J133 through `store.Role`.
-- **Spaces** (J132, #85; `api/spaces.go`, `store/spaces.go`): a name and members, each owner,
+  and the list all read it, the room of J134 through `store.Role`.
+- **Spaces** (J133, #85; `api/spaces.go`, `store/spaces.go`): a name and members, each owner,
   editor or viewer; who makes one owns it, and a space keeps an owner. A member sees it and its
   members; an editor or owner makes workspaces in it (`POST /api/workspaces` with `space`) and
   may move theirs into it; only its owner renames it, changes its members and deletes it, which
   leaves its workspaces in no space. For anybody else it is not there (404). A change of who may
   open a workspace (a member of it or of its space added, given another role or taken out, a
   move, a deleted space) asks its room again (`recheckLive`): a role that changed is said, and
-  whom nothing lets in any more is put out at once (4404), as J133 does for a member taken out.
+  whom nothing lets in any more is put out at once (4404), as J134 does for a member taken out.
 - **The change log is the truth about a workspace.** `GET /api/workspaces/:id/log?after=n`
   gives the entries after number n and the head; `POST` appends after the entry the sender has
   seen last (`after`) and is refused with 409 and the head when the log has moved on. Entries
@@ -97,10 +97,10 @@ The web app needs it: see "The web app and the server" below.
   `/api/me` (and `/password`), `/api/users` (admins), `/api/people?q=` (anybody signed in: up
   to ten users who are not disabled, by a part of their name or address, two letters on, with
   id, name and address only: to add a member), `/api/workspaces` with `/:id`, `/:id/members`,
-  `/:id/log`, `/:id/live` (the room, a WebSocket, J133), `/:id/opened` (`POST`) and
+  `/:id/log`, `/:id/live` (the room, a WebSocket, J134), `/:id/opened` (`POST`) and
   `/:id/starred` (`PUT {"starred": …}`).
   A workspace is listed with `createdAt`, the asker's own `openedAt` (null until opened) and
-  `starred`, and `owner` (the first owner's name, else their address): Home (J131), played alike
+  `starred`, and `owner` (the first owner's name, else their address): Home (J132), played alike
   by the browser's database and a folder from `testdata/home.json` (`home_test.go`,
   `homeScenarios.spec.ts`). Errors are `{"error": "…"}` with the status.
 - **Beside the API, as the Worker of the app without a server has them**, so that the same web
@@ -121,7 +121,7 @@ The web app needs it: see "The web app and the server" below.
   the bearer token, the hash of the tab's secret, as on the Worker. So a guest of a shared
   session signs in to the server first, as anybody who uses that app; whoever has an agent's
   token reaches that tab and nothing else, for an hour at most.
-- **The room of a workspace** (J133, `api/live.go`, server only: the Worker has no accounts):
+- **The room of a workspace** (J134, `api/live.go`, server only: the Worker has no accounts):
   `/api/workspaces/:id/live` takes a WebSocket of a member (404 for anybody else, 401 signed
   out, 403 from another site's page). It tells who comes in who they are in the room and who is
   there (`welcome`: seats with id, user, name, role and a colour number, the lowest free), and
@@ -191,10 +191,10 @@ The web app needs it: see "The web app and the server" below.
   does not persist diagram content. Plain static hosts still use `build:browser`.
 - **Who is signed in:** `useSession` (one answer for the app, from `/api/session`). The router
   (`src/router/index.ts`) lets nobody past `/login` who is not, and brings them to where they
-  wanted to go afterwards (`next`). Pages are in `src/pages/`: `SignIn`, `HomePage` (J131: `/`,
+  wanted to go afterwards (`next`). Pages are in `src/pages/`: `SignIn`, `HomePage` (J132: `/`,
   `/favourites`, `/browse`, `/search`, one page with `section`; `App.vue` keys them as one, so the
   list stays while one goes between them), `WorkspacePage`, `UsersPage`.
-- **Home** (J131): `HomePage.vue` reads `GET /api/workspaces` once it opens (busy, "Loading your
+- **Home** (J132): `HomePage.vue` reads `GET /api/workspaces` once it opens (busy, "Loading your
   workspaces", until then) and shows the lists of `lib/homeLists.ts` (pure: `recent`, `sorted`,
   `ownedBy`, `matching`, `favourites`, `openedSaid`) through `components/home/WorkspaceRows.vue`;
   `HomeSidebar.vue` is the sidebar, in a dialog from the left on a phone (`useNarrow`);
@@ -235,13 +235,13 @@ The web app needs it: see "The web app and the server" below.
 Two ways, one per build. Both keep the workspace's change log the one truth, and both draw who
 is there and their pointers the same way (`ShareMenu.vue`, `canvas/CanvasPointers.vue`).
 
-### With a server: by account (J133, #86)
+### With a server: by account (J134, #86)
 
 Opening a workspace is being in it with everybody else who has it open (`collab/live.ts`,
 `collab/mesh.ts`; `openLiveStore` in `useWorkspaceStore.ts`). Nobody hosts, nobody types a name.
 
 - **The room** is the server's (`api/live.go`, "Server" above): members only (of the workspace
-  or of its space, J132), each named by the server. The browser enters it when the workspace opens and again when the connection is lost
+  or of its space, J133), each named by the server. The browser enters it when the workspace opens and again when the connection is lost
   (a new release), and leaves with the page. "Share" is the members (`MembersPanel.vue`).
 - **A mesh, 7 at most.** Who comes in offers a direct connection (WebRTC, `collab/peer.ts`) to
   each seat already there; they answer. A browser keeps at most 7 (`MAX_DIRECT`, after

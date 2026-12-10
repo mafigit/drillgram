@@ -939,10 +939,10 @@ Project started 2026-11-03.
   asked for while signed out is where the browser is after the sign-in. The account menu in the
   top bar names the user, changes their password and signs them out.
 - Workspaces (J58): the top bar names the open workspace and leads to the others, to a new one,
-  to a star (a favourite, J131) and for its owner to another name or to deleting it, which leads
+  to a star (a favourite, J132) and for its owner to another name or to deleting it, which leads
   to Home. The address names the workspace (`/w/<id>`, a view of it `/w/<id>/view/<view>`). "Share"
-  in the File menu is the workspace's members (J133).
-- Home (J131, owner's call 2026-12-09, #84): the app's own address is a page with a sidebar
+  in the File menu is the workspace's members (J134).
+- Home (J132, owner's call 2026-12-09, #84): the app's own address is a page with a sidebar
   (`pages/HomePage.vue`, `components/home/`): the app's name, "New workspace", the sections Home
   (`/`), Favourites (`/favourites`), Browse (`/browse`) and Search (`/search`), at its foot the
   account or, without a server, "About this site"; on a phone (below 640 px) it folds to "Menu".
@@ -960,8 +960,8 @@ Project started 2026-11-03.
   never the files), played alike from `testdata/home.json`. The editor's sign and name in the
   top bar lead back to Home ("Home"). A new user lands on Home with "My workspace" first under
   "Recently opened"; one press opens it, and the tour (J63) welcomes them there. With a server
-  the sidebar lists the user's spaces too (J132).
-- Spaces (J132, owner's call 2026-12-09, #85; with a server only, the app without one shows
+  the sidebar lists the user's spaces too (J133).
+- Spaces (J133, owner's call 2026-12-09, #85; with a server only, the app without one shows
   none): a team's workspaces under one name. A space has a name and members, each owner, editor
   or viewer; who makes it owns it. The sidebar of Home lists "Your spaces" (the first five by
   name, then "Show all", `/spaces`) with "New space" (`SidebarSpaces.vue`, `useSpaces.ts`). A
@@ -983,7 +983,7 @@ Project started 2026-11-03.
   once and is written after; what is not written yet waits in the browser and survives a
   reload. A change made in a browser that has not seen what another one did is not kept: the
   workspace is shown as the server has it and a card says so. Who else has the workspace open
-  sees each change as it is made (J133).
+  sees each change as it is made (J134).
 - What a browser kept before (J61): the one workspace the app used to keep in the browser can
   be brought into an empty workspace of the server, with its change log, once.
 - Without a server (J62; owner's call, 2026-11-26, which takes back "no mode without a
@@ -999,7 +999,7 @@ Project started 2026-11-03.
   Cloudflare (Workers static assets, the free plan; `operations.md`, "Without a server").
 - A tour on the first visit (J63, 2026-11-26): on a workspace nothing was ever done in, in a
   browser the tour was never shown to, a card welcomes and offers a tour (a new user lands on
-  Home first, J131, and meets it in the workspace they open from there). It loads the example
+  Home first, J132, and meets it in the workspace they open from there). It loads the example
   and goes through 21 steps, each with a frame of light around the part of the editor it is
   about (`TourGuide.vue` in `DiagramEditor.vue`), working together among them, with a server and
   without one; and one more where the app can share a workspace with an agent ("Connect agent": the flag
@@ -1113,7 +1113,7 @@ Project started 2026-11-03.
   with the changes made, and names every other source a lesson credits; the text, the faults
   and the examples are ours, checked with `bin/overlap-check` against reference texts kept off
   the repository.
-- Working together by account (J133, #86, 2026-12-09; with a server): opening a workspace puts
+- Working together by account (J134, #86, 2026-12-09; with a server): opening a workspace puts
   one in it with everybody else who has it open, at once, by the names of their accounts: no
   link, no name to type, no host. "Share" in the File menu is the workspace's members: its owner
   finds a user by name or address (`/api/people`), gives a role (owner, editor, viewer), changes
@@ -1130,7 +1130,7 @@ Project started 2026-11-03.
   keep is dropped). Anybody may leave; the others go on. The page says once, on the first live
   session, that the others see one's name and can see one's IP address. An old `/s/<room>`
   address leads to the start. How it is built: `architecture.md` ("Working together"). A member
-  of the workspace's space is in its room too, with their role there (J132). What the others
+  of the workspace's space is in its room too, with their role there (J133). What the others
   have selected is marked on the cards, in their colour and with their name ("Selected by Ben:
   Web Shop"), on the diagram they have open; a viewer's too, as selecting changes nothing. It is
   each reader's own state: no log entry, no undo, no agent tool. Not in a session by a link (J19).
@@ -1143,7 +1143,7 @@ Project started 2026-11-03.
   each other through a meeting point of the site: a Cloudflare Worker with a Durable Object
   per session (`worker/signalRoom.ts`), `signal.vite.ts` in the dev server, and the server
   itself, which keeps the same rooms (`/signal/<room>`, `internal/rooms`) though its own app now
-  works together by account (J133). It
+  works together by account (J134). It
   hands out the servers a connection goes through: the Worker Cloudflare's STUN, TURN when it
   has a key (`operations.md`, "On Cloudflare"); the server none unless `DRILLGRAM_STUN_URL`
   names one (since 2026-12-01: nothing of a self-hosted deployment goes outside it), and no

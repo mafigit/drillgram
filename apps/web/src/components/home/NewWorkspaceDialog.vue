@@ -12,9 +12,9 @@ import { useWorkspaces } from '../../composables/useWorkspaces'
 import { failureText } from '../../lib/api'
 import type { SpaceRef } from '../../lib/api'
 
-// "New workspace" on Home (J131): a name, then the workspace is made and open in the editor. The
+// "New workspace" on Home (J132): a name, then the workspace is made and open in the editor. The
 // editor's workspace menu asks the same (WorkspaceMenu.vue). On a space's page it is made in
-// that space (J132).
+// that space (J133).
 const props = defineProps<{ space?: SpaceRef }>()
 const shown = defineModel<boolean>('open', { default: false })
 const router = useRouter()

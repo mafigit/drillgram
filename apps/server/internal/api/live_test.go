@@ -11,7 +11,7 @@ import (
 	"github.com/mafigit/drillgram/apps/server/internal/config"
 )
 
-// J133 (#86): working together by account. Who opens a workspace is in its room on the server
+// J134 (#86): working together by account. Who opens a workspace is in its room on the server
 // (/api/workspaces/<id>/live), with everybody else who has it open. The room lets in its
 // members only, says who each one is as the server knows them, passes on what one browser says
 // to another saying from whom, and passes on what the log kept.
@@ -193,7 +193,7 @@ func TestARoleChangedIsSaidInTheRoomAndAMemberRemovedLeavesIt(t *testing.T) {
 	hears(t, adaSocket, `{"type":"left","seat":"`+cleoSeat+`"}`)
 }
 
-// "Share" with a server is the members of a workspace (J133): its owner finds a user by a part
+// "Share" with a server is the members of a workspace (J134): its owner finds a user by a part
 // of their name or address. Somebody signed in learns no more of a user than an e-mail would
 // tell, and nothing of a disabled one.
 func TestASignedInUserFindsPeopleByNameOrAddress(t *testing.T) {

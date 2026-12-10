@@ -7,7 +7,7 @@ import type { Selection } from './session'
 import type { Sharing } from './sharing'
 import { seen } from './sharing'
 
-// Working together by account (J133, #86), in the app with a server: opening a workspace is
+// Working together by account (J134, #86), in the app with a server: opening a workspace is
 // being in it with everybody else who has it open. No link, no name to type, no host: the
 // server's room of the workspace (`/api/workspaces/<id>/live`) lets in its members, says who
 // they are, and passes on the handshake of two browsers (collab/mesh.ts).

@@ -10,7 +10,7 @@ import { useWorkspaces } from '../../composables/useWorkspaces'
 import { failureText } from '../../lib/api'
 import type { WorkspaceInfo } from '../../lib/api'
 
-// "Move to space…" (J132): the owner of a workspace puts it into a space they may add to (an
+// "Move to space…" (J133): the owner of a workspace puts it into a space they may add to (an
 // editor or owner of it), or into none. In the editor's workspace menu and on a row of Browse.
 const props = defineProps<{ workspace?: WorkspaceInfo }>()
 const shown = defineModel<boolean>('open', { default: false })

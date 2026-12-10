@@ -8,9 +8,9 @@ import { failureText } from '../../lib/api'
 import type { WorkspaceInfo } from '../../lib/api'
 import { isYours, openedSaid } from '../../lib/homeLists'
 
-// A list of workspaces on Home (J131): a row each, or a card in a grid. The name opens the
+// A list of workspaces on Home (J132): a row each, or a card in a grid. The name opens the
 // workspace; the row says when it was opened last and, with a server, whose it is; the star makes
-// it a favourite, at the press. With a server, Browse shows the space of each (J132) and lets the
+// it a favourite, at the press. With a server, Browse shows the space of each (J133) and lets the
 // owner of one move it into a space.
 const props = defineProps<{
   /** What the list is called: "Recently opened", "Favourites", "All workspaces", "Results". */
@@ -19,9 +19,9 @@ const props = defineProps<{
   layout?: 'list' | 'grid'
   /** The time the dates are said from. */
   now: number
-  /** Show the space each workspace is in (J132): a column of the list, a line of the grid. */
+  /** Show the space each workspace is in (J133): a column of the list, a line of the grid. */
   spaces?: boolean
-  /** Offer "Move to space…" on the rows of workspaces the user owns (J132). */
+  /** Offer "Move to space…" on the rows of workspaces the user owns (J133). */
   movable?: boolean
 }>()
 const emit = defineEmits<{ move: [workspace: WorkspaceInfo] }>()

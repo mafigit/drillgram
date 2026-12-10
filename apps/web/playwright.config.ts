@@ -64,11 +64,11 @@ export default defineConfig<Options>({
     { name: 'tablet', testIgnore: WITHOUT_A_SERVER, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPad Pro 11'], hasTouch: true } },
     // A narrow screen and a finger (J65, and lessons on a phone, J119, and J2's steady toolbar): their own journeys only, the others are for wider screens.
     // And J123's line labels of a selected card far out, which a phone shows smallest (#69), and
-    // Home's sidebar, which folds to a button there (J131).
+    // Home's sidebar, which folds to a button there (J132).
     { name: 'phone', testMatch: /j(65-phone|119-lessons-on-a-tablet-and-a-phone|123-far-boxes-open|2-steady-toolbar|130-far-lines-say|131-home)\.spec\.ts$/, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
     // The same app without a server: its own journey, and those of the others that are about
     // what a workspace keeps (the cards, the change log, clearing, several workspaces), and the
-    // tour (J63): the site without a server is where most first visits are; Home (J131), whose
+    // tour (J63): the site without a server is where most first visits are; Home (J132), whose
     // marks the browser keeps. And the two parts
     // that need a place of the site's own, the Cloudflare Worker here: an agent's relay (J7) and
     // the meeting point of shared sessions (J19).

@@ -18,12 +18,12 @@ export interface Link {
 
 /**
  * Somebody in the session. `colour`: one of the line colours, by name; each theme draws it in
- * its own tone. `role`: what they may do in the workspace, where the server says (J133).
+ * its own tone. `role`: what they may do in the workspace, where the server says (J134).
  */
 export type Person = { id: string; name: string; colour: string; role?: 'owner' | 'editor' | 'viewer' }
 /** Where a pointer is: on which diagram, in the diagram's own measures. */
 export type Pointer = { view: string; x: number; y: number }
-/** What somebody has selected: cards of one diagram, by their ids (J133). Their own state, no change. */
+/** What somebody has selected: cards of one diagram, by their ids (J134). Their own state, no change. */
 export type Selection = { view: string; cards: string[] }
 /** A selection names this many cards at most: more is nobody's selection. */
 export const MAX_SELECTED = 1000

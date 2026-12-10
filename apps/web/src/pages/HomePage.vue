@@ -23,10 +23,10 @@ import type { WorkspaceInfo } from '../lib/api'
 import { favourites, inSpace, matching, otherOwners, ownedBy, recent, SORTS, sorted, spacesOf } from '../lib/homeLists'
 import type { OwnerFilter, Sort, SpaceFilter } from '../lib/homeLists'
 
-// Home (J131), the app's own address: a sidebar with the sections, and the section beside it.
+// Home (J132), the app's own address: a sidebar with the sections, and the section beside it.
 // Home: a search, something new to start, the workspaces opened last. Favourites: the starred
 // ones. Browse: all of them, sorted and filtered. Search: by any part of a name, as one types.
-// With a server, spaces (J132): a space's page (`space`, its id) and all of one's spaces.
+// With a server, spaces (J133): a space's page (`space`, its id) and all of one's spaces.
 const props = defineProps<{ section: 'home' | 'favourites' | 'browse' | 'search' | 'spaces' | 'space'; space?: string }>()
 const TITLES = { home: 'Home', favourites: 'Favourites', browse: 'Browse', search: 'Search', spaces: 'Spaces', space: '' } as const
 
@@ -92,7 +92,7 @@ const spaceFilter = computed<SpaceFilter>(() =>
 )
 const browsed = computed(() => sorted(inSpace(ownedBy(workspaces.value, filter.value), spaceFilter.value), sort.value))
 
-// Spaces (J132): a new one opens its page; "Move to space…" on a row of Browse or a space's page.
+// Spaces (J133): a new one opens its page; "Move to space…" on a row of Browse or a space's page.
 const router = useRouter()
 const { spaces, create: createSpace } = useSpaces()
 const namingSpace = ref(false)

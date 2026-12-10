@@ -348,7 +348,7 @@ const route = useRoute()
 const workspaceKey = String(route.params.workspace ?? route.params.room ?? '')
 /** In the viewer (J80): locked for good, with nothing on screen that changes anything. */
 const readOnly = store.readOnly === true
-/** With a server, a member who may only look (J133): locked for good too, the rest of the editor as ever. */
+/** With a server, a member who may only look (J134): locked for good too, the rest of the editor as ever. */
 const viewer = store.role === 'viewer'
 const locked = readOnly || viewer ? ref(true) : useLock(workspaceKey)
 /** Where a view of this workspace is, by the address of the one that is open. */
@@ -4195,7 +4195,7 @@ const edges = computed<ConnectionEdge[]>(() => {
 // node goes with its last card (J82).
 const selected = computed(() => nodes.value.filter((n) => n.selected).map((n) => n.id))
 
-// What this browser has selected is said to the others who have the workspace open (J133):
+// What this browser has selected is said to the others who have the workspace open (J134):
 // the reader's own state, no change of the workspace, so a viewer's too. Said when it changes.
 let selectionSaid = ''
 watch(

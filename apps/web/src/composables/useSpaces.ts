@@ -3,7 +3,7 @@ import { api } from '../lib/api'
 import type { SpaceInfo } from '../lib/api'
 import { onSignedOut } from './useSession'
 
-// The spaces of the signed-in user (J132), with a server: one list for the whole app (the
+// The spaces of the signed-in user (J133), with a server: one list for the whole app (the
 // sidebar, a space's page, "Move to space…"). The app without a server has none.
 const spaces = shallowRef<SpaceInfo[]>([])
 /** Whether the list was read once: the sidebar says nothing of none before that. */

@@ -13,7 +13,7 @@ import (
 	"github.com/mafigit/drillgram/apps/server/internal/store"
 )
 
-// Spaces (J132, #85): a team's workspaces under one name, with members of their own, each
+// Spaces (J133, #85): a team's workspaces under one name, with members of their own, each
 // owner, editor or viewer. A member of a space may open each workspace in it with their role in
 // the space, unless the workspace gives them more as a member of its own (store.Role says
 // which). Only its owner changes a space; for anybody who is no member it is not there (404).
@@ -228,7 +228,7 @@ func (s *server) recheckSpace(ctx context.Context, spaceID string) {
 
 // recheckLive asks again what each one in the room of these workspaces may do (store.Role),
 // after a change of who may: the room says a role that changed, and puts out at once whom
-// nothing lets in any more (J133, J132).
+// nothing lets in any more (J134, J133).
 func (s *server) recheckLive(ctx context.Context, workspaces ...string) {
 	for _, workspace := range workspaces {
 		for _, user := range s.live.users(workspace) {

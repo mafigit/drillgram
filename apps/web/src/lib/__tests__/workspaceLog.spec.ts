@@ -536,7 +536,7 @@ describe('WorkspaceLog', () => {
   })
 })
 
-describe('WorkspaceLog with others in the room of the workspace (J133)', () => {
+describe('WorkspaceLog with others in the room of the workspace (J134)', () => {
   const change = (id: string, name: string): LogEntry => ({ id, type: 'change', at: AT, event: add(name) })
 
   it('shows a change that came directly from another browser at once, and the server\'s word does not change it', async () => {

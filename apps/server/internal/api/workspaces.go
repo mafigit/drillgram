@@ -21,11 +21,11 @@ type workspaceView struct {
 	Role      string    `json:"role"`
 	Head      int64     `json:"head"`
 	CreatedAt time.Time `json:"createdAt"`
-	// OpenedAt and Starred are the asker's own marks (Home, J131): null when they never opened it.
+	// OpenedAt and Starred are the asker's own marks (Home, J132): null when they never opened it.
 	OpenedAt *time.Time `json:"openedAt"`
 	Starred  bool       `json:"starred"`
 	Owner    string     `json:"owner"`
-	// Space is the space it is in (J132): null when it is in none.
+	// Space is the space it is in (J133): null when it is in none.
 	Space *spaceRef `json:"space"`
 }
 
@@ -61,7 +61,7 @@ func viewMember(member store.Member) memberView {
 var rank = map[string]int{store.RoleViewer: 1, store.RoleEditor: 2, store.RoleOwner: 3}
 
 // workspace gives the workspace a request is about to a member who is at least `need`, of the
-// workspace or of its space (J132). For anybody who is neither it is not there.
+// workspace or of its space (J133). For anybody who is neither it is not there.
 func (s *server) workspace(c fiber.Ctx, need string) (store.Workspace, who, error) {
 	asking, _ := asker(c)
 	workspace, err := s.store.Workspace(c.Context(), asking.user.ID, c.Params("id"))
@@ -99,7 +99,7 @@ func (s *server) createWorkspace(c fiber.Ctx) error {
 	asking, _ := asker(c)
 	var sent struct {
 		Name string `json:"name"`
-		// Space: made in this space (J132), which the asker may add to; else in none.
+		// Space: made in this space (J133), which the asker may add to; else in none.
 		Space string `json:"space"`
 	}
 	if err := body(c, &sent); err != nil {
@@ -161,7 +161,7 @@ func (s *server) deleteWorkspace(c fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
-// markOpened notes that the asker opened the workspace now (Home, J131): their own mark.
+// markOpened notes that the asker opened the workspace now (Home, J132): their own mark.
 func (s *server) markOpened(c fiber.Ctx) error {
 	workspace, asking, err := s.workspace(c, store.RoleViewer)
 	if err != nil {
@@ -174,7 +174,7 @@ func (s *server) markOpened(c fiber.Ctx) error {
 	return c.JSON(fiber.Map{"openedAt": at})
 }
 
-// star makes the workspace a favourite of the asker's, or no longer one (Home, J131).
+// star makes the workspace a favourite of the asker's, or no longer one (Home, J132).
 func (s *server) star(c fiber.Ctx) error {
 	workspace, asking, err := s.workspace(c, store.RoleViewer)
 	if err != nil {
@@ -259,7 +259,7 @@ func (s *server) setMemberRole(c fiber.Ctx) error {
 	if err := s.changeMember(c, workspace.ID, sent.Role); err != nil {
 		return err
 	}
-	// What they may do now: their space may give them more (J132).
+	// What they may do now: their space may give them more (J133).
 	s.recheckLive(c.Context(), workspace.ID)
 	return c.JSON(fiber.Map{"userId": c.Params("user"), "role": sent.Role})
 }
@@ -272,7 +272,7 @@ func (s *server) removeMember(c fiber.Ctx) error {
 	if err := s.changeMember(c, workspace.ID, ""); err != nil {
 		return err
 	}
-	// Out of the room at once, unless their space still lets them in (J132).
+	// Out of the room at once, unless their space still lets them in (J133).
 	s.recheckLive(c.Context(), workspace.ID)
 	return c.SendStatus(fiber.StatusNoContent)
 }
@@ -288,7 +288,7 @@ func (s *server) changeMember(c fiber.Ctx, workspaceID, role string) error {
 	return err
 }
 
-// moveWorkspace is PUT /api/workspaces/:id/space (J132): its owner puts it into a space they
+// moveWorkspace is PUT /api/workspaces/:id/space (J133): its owner puts it into a space they
 // may add to (an editor or owner of it), or into none ({"space": null}).
 func (s *server) moveWorkspace(c fiber.Ctx) error {
 	workspace, asking, err := s.workspace(c, store.RoleOwner)
@@ -386,7 +386,7 @@ func (s *server) appendLog(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	// Everybody who has the workspace open hears what the log kept (J133).
+	// Everybody who has the workspace open hears what the log kept (J134).
 	if kept < head {
 		s.live.kept(c.Context(), s.store, workspace.ID, kept)
 	}

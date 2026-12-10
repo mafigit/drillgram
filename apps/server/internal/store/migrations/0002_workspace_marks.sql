@@ -1,4 +1,4 @@
--- What a member marks on a workspace for themselves (Home, J131): when they last opened it,
+-- What a member marks on a workspace for themselves (Home, J132): when they last opened it,
 -- and since when it is a favourite of theirs. A member who leaves the workspace takes their
 -- marks along, and so does a workspace that is deleted.
 CREATE TABLE workspace_marks (

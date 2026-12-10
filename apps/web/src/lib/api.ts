@@ -109,23 +109,23 @@ export interface WorkspaceInfo {
   role: 'owner' | 'editor' | 'viewer'
   /** When it was made. */
   createdAt: string
-  /** When the signed-in user opened it last; null while they never did (Home, J131). */
+  /** When the signed-in user opened it last; null while they never did (Home, J132). */
   openedAt: string | null
-  /** A favourite of the signed-in user's (Home, J131). */
+  /** A favourite of the signed-in user's (Home, J132). */
   starred: boolean
-  /** Who owns it, by name: the server says so; without one there is nobody else (Home, J131). */
+  /** Who owns it, by name: the server says so; without one there is nobody else (Home, J132). */
   owner?: string
-  /** The space it is in, null for none: the server's alone (J132); without one there are no spaces. */
+  /** The space it is in, null for none: the server's alone (J133); without one there are no spaces. */
   space?: SpaceRef | null
 }
 
-/** A space as a workspace names it (J132). */
+/** A space as a workspace names it (J133). */
 export interface SpaceRef {
   id: string
   name: string
 }
 
-/** A space of the signed-in user's (J132): a team's workspaces under one name, with members of its own. */
+/** A space of the signed-in user's (J133): a team's workspaces under one name, with members of its own. */
 export interface SpaceInfo extends SpaceRef {
   /** What the signed-in user may do in it. */
   role: 'owner' | 'editor' | 'viewer'

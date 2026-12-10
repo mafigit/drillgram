@@ -50,7 +50,7 @@ export interface LogDeps {
 const MAX_BATCH = 500
 /**
  * How long a change of this browser waits for the server's word on changes of others that it
- * shows already, and that it was made after (J133): the server passes on what it kept within
+ * shows already, and that it was made after (J134): the server passes on what it kept within
  * moments. Past this, it is written all the same; a 409 then says what happened.
  */
 const THEIRS_WAIT = 1500
@@ -78,7 +78,7 @@ export class WorkspaceLog {
   /** The server's log as far as this browser knows it: `history` without what is not written yet. */
   private base: History
   /**
-   * Changes of other browsers that came from them directly (J133), each batch with the entry
+   * Changes of other browsers that came from them directly (J134), each batch with the entry
    * it was written after: shown at once, after the server's log and before this browser's own,
    * until the server's log is past that entry (then it holds them, or it did not keep them).
    */
@@ -235,7 +235,7 @@ export class WorkspaceLog {
 
   /**
    * What the log kept, as the server passed it on to everybody who has the workspace open
-   * (J133). Taken at once when it follows what this browser has; else read, once nothing of
+   * (J134). Taken at once when it follows what this browser has; else read, once nothing of
    * this browser's is on its way (the answer to that says what happened).
    */
   received(head: number, entries: ServerEntry[]): void {
@@ -257,7 +257,7 @@ export class WorkspaceLog {
 
   /**
    * Changes another browser wrote after the entry numbered `after`, which came from it
-   * directly (J133): shown at once. The server's log has the last word: once it is past that
+   * directly (J134): shown at once. The server's log has the last word: once it is past that
    * entry, it holds them or it did not keep them, and the workspace is shown as it has it.
    */
   tentative(after: number, entries: LogEntry[]): void {
@@ -300,7 +300,7 @@ export class WorkspaceLog {
     let failures = 0
     while (this.pending.length > 0 && !this.stopped) {
       // Changes of others shown already, that this browser's own were made after: written once
-      // the server has them, so that these go after them at the first go (J133).
+      // the server has them, so that these go after them at the first go (J134).
       if (this.theirs.length > 0) {
         await Promise.race([new Promise<void>((resolve) => this.whenTheirsSettled.push(resolve)), this.deps.wait(THEIRS_WAIT)])
         // The server's word is late: the log is read, so that what it holds already of them is
@@ -365,7 +365,7 @@ export class WorkspaceLog {
 
   /**
    * The log has entries this browser has not seen. Its own, from a request whose answer got
-   * lost, or changes of others it shows already (they came directly, J133)? Then on: its own
+   * lost, or changes of others it shows already (they came directly, J134)? Then on: its own
    * changes were made after those, and go after them.
    */
   private async catchUp(): Promise<void> {

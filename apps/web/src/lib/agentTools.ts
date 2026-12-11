@@ -450,8 +450,10 @@ export const agentTools = {
     + 'umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). '
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
     + 'A communication diagram as PlantUML boxes with numbered links; as a Mermaid flowchart and D2 boxes, a line each way a link carries messages, its arrow at the receiver, a message a row. A timing diagram as PlantUML\'s timing diagram; Mermaid and D2 have none and refuse it, naming PlantUML. '
-    + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.',
-    z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi']) }), 'read'),
+    + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values. '
+    + 'As markdown, the whole workspace whatever view is visible, for a language model: every box with its kind, id, description and tags, nested in what it is a part of; '
+    + 'the relationships, the views with their boxes and flows, the tag groups and the decisions. No positions.',
+    z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi', 'markdown']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
     + 'thread on a box names it (box_id); a resolved one says who resolved it.', z.object({}), 'read'),
   add_comment: tool('Comment on the visible view, as Agent: on a box (box_id; the pin goes where the box goes) or at a point '

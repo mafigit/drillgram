@@ -1072,6 +1072,7 @@ function agentEditorOf(): AgentEditor {
     importDiagram: asAgent(bringDiagram),
     importXmi: asAgent(bringXmi),
     exportScene,
+    file: viewerFile,
     drawnView,
     diagramKey: () => diagramKey.value,
     travel: async (position) => (await travel(position, true)) ?? false,

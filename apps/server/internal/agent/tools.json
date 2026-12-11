@@ -3588,7 +3588,7 @@
   },
   {
     "name": "export_diagram",
-    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies, umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. A communication diagram as PlantUML boxes with numbered links; as a Mermaid flowchart and D2 boxes, a line each way a link carries messages, its arrow at the receiver, a message a row. A timing diagram as PlantUML's timing diagram; Mermaid and D2 have none and refuse it, naming PlantUML. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values.",
+    "description": "Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies, umlDeployment a deployment diagram, umlPackage a class diagram with packages, umlObject an object diagram, umlInteractionOverview an activity whose steps are the interactions (:ref Checkout;). A sequence diagram (create_interaction) as Mermaid's sequenceDiagram, D2's sequence_diagram or PlantUML's sequence diagram. A communication diagram as PlantUML boxes with numbered links; as a Mermaid flowchart and D2 boxes, a line each way a link carries messages, its arrow at the receiver, a message a row. A timing diagram as PlantUML's timing diagram; Mermaid and D2 have none and refuse it, naming PlantUML. As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values. As markdown, the whole workspace whatever view is visible, for a language model: every box with its kind, id, description and tags, nested in what it is a part of; the relationships, the views with their boxes and flows, the tag groups and the decisions. No positions.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3601,7 +3601,8 @@
             "plantuml",
             "svg",
             "png",
-            "xmi"
+            "xmi",
+            "markdown"
           ]
         }
       },

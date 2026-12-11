@@ -1,19 +1,19 @@
 import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
-import { DiagramFormatError, d2Format, mermaidActivityFormat, mermaidClassFormat, mermaidCommunicationFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, plantumlFormat, sequenceAsD2, sequenceAsMermaid, sequenceDiagramAsD2, writableAsMermaid, writeDiagramFile, xmiFormat } from '@drillgram/model'
+import { DiagramFormatError, d2Format, mermaidActivityFormat, mermaidClassFormat, mermaidCommunicationFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, plantumlFormat, sequenceAsD2, sequenceAsMermaid, sequenceDiagramAsD2, writableAsMermaid, workspaceAsMarkdown, writeDiagramFile, xmiFormat } from '@drillgram/model'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import { iconUrl } from '../composables/useTechIcons'
 import { diagramSvg } from './svg'
 import type { Scene } from './svg'
 
-/** `viewer`: the diagrams as they are now, for the viewer (J80). */
-export type ExportFormat = 'svg' | 'png' | 'mermaid' | 'd2' | 'plantuml' | 'xmi' | 'viewer'
+/** `viewer`: the diagrams as they are now, for the viewer (J80); `llm`: all of them as Markdown (J135). */
+export type ExportFormat = 'svg' | 'png' | 'mermaid' | 'd2' | 'plantuml' | 'xmi' | 'viewer' | 'llm'
 
 /** The formats a diagram is written in as text. */
 export type TextFormat = 'mermaid' | 'd2' | 'plantuml' | 'xmi'
 export const isTextFormat = (format: ExportFormat): format is TextFormat => format === 'mermaid' || format === 'd2' || format === 'plantuml' || format === 'xmi'
 
 /** The file extension of each format. */
-const EXTENSION: Record<ExportFormat, string> = { svg: 'svg', png: 'png', mermaid: 'mmd', d2: 'd2', plantuml: plantumlFormat.fileExtension, xmi: xmiFormat.fileExtension, viewer: 'json' }
+const EXTENSION: Record<ExportFormat, string> = { svg: 'svg', png: 'png', mermaid: 'mmd', d2: 'd2', plantuml: plantumlFormat.fileExtension, xmi: xmiFormat.fileExtension, viewer: 'json', llm: 'md' }
 
 /** A file name from a diagram's title: "Online Shop" gives "online-shop". */
 export function fileName(title: string, format: ExportFormat): string {
@@ -147,9 +147,15 @@ export function textOf(diagram: Diagram, format: TextFormat, sequence?: FlowSequ
 
 /**
  * Make the file of the open diagram in a format and save it: a picture of the scene, the
- * diagram as text (a flow as its sequence), or the diagrams for the viewer.
+ * diagram as text (a flow as its sequence), the diagrams for the viewer, or all of them as
+ * Markdown for a language model.
  */
 export async function exportDiagram(open: { scene: Scene; diagram: Diagram; sequence?: FlowSequence; deployment?: Diagram; states?: Diagram; viewer: DiagramFile }, format: ExportFormat): Promise<void> {
+  // The whole workspace, whatever diagram is open: named after the workspace.
+  if (format === 'llm') {
+    save(new Blob([workspaceAsMarkdown(open.viewer)], { type: 'text/markdown;charset=utf-8' }), fileName(open.viewer.name, format))
+    return
+  }
   const name = fileName(open.scene.file ?? open.scene.title, format)
   if (format === 'viewer') {
     save(new Blob([writeDiagramFile(open.viewer, new Date().toISOString())], { type: 'application/json' }), name)

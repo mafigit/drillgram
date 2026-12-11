@@ -1311,6 +1311,11 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by itself after a green CI on main, with a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
+- LLM export (J135, 2026-12-11): "Export", then "LLM", in the app and the viewer alike, saves the
+  whole workspace as Markdown named after it (`workspaceAsMarkdown` in `@drillgram/model`, from the
+  viewer's `DiagramFile`): boxes nested by parent with kind, id, description, tags; relationships;
+  views with their boxes and flows; tag groups; decisions. No positions. Agents: `export_diagram`
+  as `markdown`. Not in it yet: the messages of sequence diagrams, comments.
 - Journeys J1 to J5, J7, J9, J11 to J13, J15, J17 to J102, J104 to J117, J125 and J126 are real tests. J6,
   J8, J10, J14 and J16 are still `test.fixme`; J103 is unused (no catalogue entry, no test).
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the

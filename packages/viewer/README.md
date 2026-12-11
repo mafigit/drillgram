@@ -2,7 +2,7 @@
 
 Show Drillgram diagrams read-only in a static page of your own (GitLab Pages, GitHub Pages, any
 web server). You can search, open boxes, follow the breadcrumb, focus a card, use the minimap and
-export, but not change anything.
+export (also as Markdown for an LLM: **Export**, then **LLM**), but not change anything.
 
 ## Use it
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { FileCodeIcon, FileDownIcon, FileTextIcon, ImageIcon, PanelsTopLeftIcon } from '@lucide/vue'
+import { BotIcon, FileCodeIcon, FileDownIcon, FileTextIcon, ImageIcon, PanelsTopLeftIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
 import { showError } from '../composables/useErrors'
 import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
@@ -10,7 +10,8 @@ import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import type { Scene } from '../export/svg'
 
 // Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2, PlantUML for a
-// view in a UML notation, XMI for any but a flow), or the diagrams for the viewer (J80). Its entries
+// view in a UML notation, XMI for any but a flow), the diagrams for the viewer (J80), or all of them
+// as Markdown for an LLM (J135), in the viewer too. Its entries
 // stand in the File menu (FileMenu.vue, `entries`). The press shows at once (docs/agents/design.md):
 // the File button spins (`working`) and takes no second export until the file is saved.
 const props = defineProps<{
@@ -58,6 +59,7 @@ const FORMATS: { format: ExportFormat; label: string; hint: string; flowHint?: s
   { format: 'plantuml', label: 'PlantUML', hint: 'UML as text', icon: FileCodeIcon },
   { format: 'viewer', label: 'Viewer', hint: 'Read-only, in a page of your own', icon: PanelsTopLeftIcon },
   { format: 'xmi', label: 'XMI', hint: 'UML model, for UML tools', icon: FileCodeIcon },
+  { format: 'llm', label: 'LLM', hint: 'All of it as Markdown, for AI', icon: BotIcon },
 ]
 const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label])) as Record<ExportFormat, string>
 /**

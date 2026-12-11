@@ -62,11 +62,12 @@ import {
   profilesOf,
   constraintName,
   framePorts,
+  workspaceAsMarkdown,
 } from '@drillgram/model'
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
 import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
-import type { Decision, Diagram, Interaction, DiagramLayout, GatheredSource, ElementKind, ObjectDetails, Point, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ObjectDetails, Point, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
 const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
@@ -101,6 +102,8 @@ export interface AgentEditor {
   /** Import XMI (J114): read, brought onto the visible diagram, and what was read and left out in words. */
   importXmi: (text: string, signal: AbortSignal) => Promise<string>
   exportScene: () => Scene
+  /** The workspace with its name, as the viewer's file holds it (J80): what the Markdown export writes (J135). */
+  file: () => DiagramFile
   /** What the visible diagram draws, by the ids of the workspace: the layout XMI writes (#42). */
   drawnView: () => DiagramLayout
   /** What the key of the visible diagram lists (J92). */
@@ -1011,6 +1014,10 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     }
     case 'export_diagram': {
       const { format } = tool.args
+      if (format === 'markdown') {
+        const file = editor.file()
+        return { file_name: fileName(file.name, 'llm'), format, text: workspaceAsMarkdown(file) }
+      }
       const file_name = fileName(viewTitle(workspace, viewId), format)
       if (isTextFormat(format)) {
         // A flow (J13) as a sequence diagram; PlantUML for a view in a UML notation (issue #41); XMI a UML model (issue #36).

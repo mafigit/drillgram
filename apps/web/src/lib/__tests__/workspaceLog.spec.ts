@@ -338,6 +338,20 @@ describe('WorkspaceLog', () => {
     expect(problems).toEqual(['offline', 'online'])
   })
 
+  it('says that the sign-in of a proxy in front ran out, not that the server does not answer, and keeps the change (J138)', async () => {
+    const { log, server, names, problems } = await open()
+    // The proxy sent the request on to its sign-in (lib/api.ts, SignInEnded), until a page load signs in again.
+    server.failures = [{ signInEnded: true }, { signInEnded: true }]
+
+    log.dispatch(add('Shop'), AT)
+    await log.settled()
+
+    expect(server.appends).toHaveLength(3)
+    expect(server.entries).toHaveLength(1)
+    expect(names()).toEqual(['Shop'])
+    expect(problems).toEqual(['signInEnded', 'online'])
+  })
+
   it('takes the server\'s workspace when somebody else changed it first, and says so', async () => {
     const { log, server, names, problems, outbox } = await open()
     log.dispatch(add('Shop'), AT)

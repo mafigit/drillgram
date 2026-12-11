@@ -1,6 +1,6 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, printAttribute, printOperation, printSlot, typedName, vertexSize } from '@drillgram/model'
-import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
+import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
 import { LIFTED_DASHES, LINE_DASHES } from '../components/canvas/lineStyles'
@@ -8,6 +8,8 @@ import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shap
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from '../components/canvas/umlForm'
+import { drawnAsSysml, sysmlCorners, sysmlKeywordOf } from '../components/canvas/sysmlForm'
+import { sysmlDashed, sysmlEnds } from '../components/canvas/sysmlEnds'
 import { ARTIFACT_SIGN } from '../components/canvas/structureShapes'
 import { RAKE, activityKeyParts, activitySign } from '../components/canvas/activityNodes'
 import { frameTag, interactionNodeKeyParts } from '../components/canvas/interactionNodes'
@@ -57,7 +59,12 @@ export interface SceneCard {
   faded?: boolean
   /** What it is in UML (issue #41): a classifier is drawn with its compartments, unless it has an outline. */
   uml?: UmlElement
-  /** A UML port stuck on its box (J109): the side of the box it stands on. */
+  /**
+   * What it is in SysML v2 (J139): drawn with its keyword, its corners and its compartments, unless
+   * it has an outline or is drawn as a UML classifier; a port usage is a port.
+   */
+  sysml?: SysmlElement
+  /** A UML port or a SysML port usage stuck on its box (J109, J139): the side of the box it stands on. */
   portSide?: BorderSide
   /** An inline interaction of an interaction overview (J116): a line per message, drawn in its frame. */
   inlineMessages?: readonly string[]
@@ -82,6 +89,8 @@ export interface SceneConnector {
   lifted?: boolean
   /** What it is in UML (issue #41): its ends drawn as UML draws them, instead of the arrow. */
   uml?: UmlConnection
+  /** What it is in SysML v2 (J139): its ends drawn as SysML draws them, instead of the arrow; UML's go first where it is both. */
+  sysml?: SysmlConnection
 }
 
 /** A frame around some cards of the view (a group): its name and what it is stand on it. */
@@ -411,67 +420,61 @@ function codeCard(card: SceneCard, options: SvgOptions): string {
 
 /** A UML classifier's layout: `.object-card.is-uml` and `.card-compartment` in assets/main.css, in pixels. */
 const UML = { radius: 4, padX: 12, keywordsTop: 7, keywordsLine: 12.6, nameTop: 8, nameAfterKeywords: 1, nameLine: 18.75, nameBottom: 6, rowX: 10, rowPad: 3, row: 16, least: 9, textPad: 6, textLine: 15.125, typeLine: 12.5, typeBottom: 4 }
+/** The name line of a SysML compartment: `.card-compartment.is-sysml .compartment-name` in assets/main.css. */
+const COMPARTMENT_NAME = { line: 14, font: `italic 400 10px ${SANS}` }
+
+/** A row of a compartment: a feature as it is written, underlined when static, slanted when abstract. */
+type Row = { text: string; isStatic?: true; isAbstract?: true }
+/** A compartment: what it holds (`data-compartment`), its rows, and the name it says in its first line (SysML's). */
+type Compartment = { what: string; rows: Row[]; titled?: true }
 
 /**
- * A UML classifier (issue #41), drawn as the canvas draws it: square corners, its keywords in
- * guillemets over its name (slanted when it is abstract), then a compartment each under a line:
- * its literals (an enumeration), attributes and operations, a static feature underlined and an
- * abstract one slanted; its text under them, its type at the bottom. Rows the card has no room
+ * A box drawn as a classifier is, UML's or SysML's (issue #41, J139): its outline with these
+ * corners, its keywords over its name, then a compartment each under a line from border to border,
+ * a row each from the left; its text under them, its type at the bottom. Rows the card has no room
  * for are left out, as on the canvas.
  */
-function umlCard(card: SceneCard & { uml: UmlElement }, options: SvgOptions): string {
+function classifierParts(card: SceneCard, look: { radius: number; keywords?: string; name: string; nameLook: string; compartments: readonly Compartment[] }, options: SvgOptions): string[] {
   const { measure } = options
-  const { uml } = card
   const inner = card.width - 2 * UML.padX
   const middle = card.x + card.width / 2
   const type = cardType(card)
   const bottom = card.y + card.height - (type ? UML.typeLine + UML.typeBottom + 2 : 0)
   const rule = (y: number) => `<line x1="${n(card.x)}" y1="${n(y)}" x2="${n(card.x + card.width)}" y2="${n(y)}" stroke="${COLOURS.border}"/>`
   const parts: string[] = [
-    `<rect x="${n(card.x + 0.5)}" y="${n(card.y + 0.5)}" width="${n(card.width - 1)}" height="${n(card.height - 1)}" rx="${UML.radius}" fill="${card.fill ? FILL_COLOUR_HEX[card.fill] : card.external ? COLOURS.muted : COLOURS.card}" stroke="${COLOURS.border}"/>`,
+    `<rect x="${n(card.x + 0.5)}" y="${n(card.y + 0.5)}" width="${n(card.width - 1)}" height="${n(card.height - 1)}" rx="${look.radius}" fill="${card.fill ? FILL_COLOUR_HEX[card.fill] : card.external ? COLOURS.muted : COLOURS.card}" stroke="${COLOURS.border}"/>`,
   ]
   let y = card.y
-  const keywords = umlKeywords(uml)
-  if (keywords.length > 0) {
+  if (look.keywords !== undefined) {
     y += UML.keywordsTop
-    const said = truncate(keywords.map((keyword) => `«${keyword}»`).join(' '), inner, FONT.keywords, measure)
+    const said = truncate(look.keywords, inner, FONT.keywords, measure)
     parts.push(text({ x: middle, y: y + UML.keywordsLine / 2, text: said, font: FONT.keywords, size: 10.5, weight: 400, fill: COLOURS['muted-foreground'] }))
     y += UML.keywordsLine + UML.nameAfterKeywords
   } else y += UML.nameTop
-  // An object (J110): titled `name : Class`, underlined, its slots its one compartment.
-  const object = isInstance(uml.metaclass)
-  const slanted = `${uml.isAbstract || (card.kind === 'code' && isAbstractCode(card.technology)) ? ' font-style="italic"' : ''}${object ? ' text-decoration="underline"' : ''}`
-  const name = wrap(object ? instanceTitle(card) : card.name, inner, 2, FONT.name, measure)
+  const name = wrap(look.name, inner, 2, FONT.name, measure)
   name.forEach((line, i) =>
-    parts.push(text({ x: middle, y: y + UML.nameLine * (i + 0.5), text: line, font: FONT.name, size: 15, weight: 600, fill: COLOURS['card-foreground'], extra: slanted })),
+    parts.push(text({ x: middle, y: y + UML.nameLine * (i + 0.5), text: line, font: FONT.name, size: 15, weight: 600, fill: COLOURS['card-foreground'], extra: look.nameLook })),
   )
   y += Math.max(name.length, 1) * UML.nameLine + UML.nameBottom
 
-  type Row = { text: string; isStatic?: true; isAbstract?: true }
-  const compartments: [string, Row[]][] = [
-    ...(object
-      ? [['slots', (uml.slots ?? []).map((slot) => ({ text: printSlot(slot) }))] as [string, Row[]]]
-      : [
-          ...(uml.metaclass === 'Enumeration' || uml.literals?.length ? [['literals', (uml.literals ?? []).map((literal) => ({ text: literal }))] as [string, Row[]]] : []),
-          ['attributes', (uml.attributes ?? []).map((a) => ({ text: printAttribute(a, { marks: false }), isStatic: a.isStatic }))] as [string, Row[]],
-          ['operations', (uml.operations ?? []).map((o) => ({ text: printOperation(o, { marks: false }), isStatic: o.isStatic, isAbstract: o.isAbstract }))] as [string, Row[]],
-        ]),
-    // The tagged values of its stereotypes (UML 15/15), when it has any: of an object too.
-    ...(taggedValueRows(uml).length > 0 ? [['tagged-values', taggedValueRows(uml).map((row) => ({ text: row }))] as [string, Row[]]] : []),
-  ]
-  for (const [what, rows] of compartments) {
+  for (const { what, rows, titled } of look.compartments) {
     if (y >= bottom) break
     const drawn = [rule(y)]
     const top = y
     let at = y + 1 + UML.rowPad
+    // A SysML compartment says its name in its first line ("attributes"), slanted and muted.
+    if (titled && at + COMPARTMENT_NAME.line <= bottom) {
+      drawn.push(text({ x: middle, y: at + COMPARTMENT_NAME.line / 2, text: what, font: COMPARTMENT_NAME.font, size: 10, weight: 400, fill: COLOURS['muted-foreground'], extra: ' font-style="italic" data-compartment-name=""' }))
+      at += COMPARTMENT_NAME.line
+    }
     for (const row of rows) {
       if (at + UML.row > bottom) break
-      const look = `${row.isStatic ? ' text-decoration="underline"' : ''}${row.isAbstract ? ' font-style="italic"' : ''}`
-      drawn.push(text({ x: card.x + UML.rowX, y: at + UML.row / 2, text: truncate(row.text, card.width - 2 * UML.rowX, FONT.feature, measure), font: FONT.feature, size: 11, weight: 400, fill: COLOURS['card-foreground'], anchor: 'start', extra: look }))
+      const style = `${row.isStatic ? ' text-decoration="underline"' : ''}${row.isAbstract ? ' font-style="italic"' : ''} data-feature=""`
+      drawn.push(text({ x: card.x + UML.rowX, y: at + UML.row / 2, text: truncate(row.text, card.width - 2 * UML.rowX, FONT.feature, measure), font: FONT.feature, size: 11, weight: 400, fill: COLOURS['card-foreground'], anchor: 'start', extra: style }))
       at += UML.row
     }
     parts.push(`<g data-compartment="${what}">${drawn.join('')}</g>`)
-    y = top + Math.max(UML.least, 1 + 2 * UML.rowPad + rows.length * UML.row)
+    y = top + Math.max(UML.least, 1 + 2 * UML.rowPad + (titled ? COMPARTMENT_NAME.line : 0) + rows.length * UML.row)
   }
   // Its text under the compartments, as plain lines, as many as there is room for.
   if (card.description && y < bottom) {
@@ -488,11 +491,66 @@ function umlCard(card: SceneCard & { uml: UmlElement }, options: SvgOptions): st
       text({ x: middle, y: card.y + card.height - UML.typeBottom - UML.typeLine / 2, text: truncate(type, inner, FONT.type, measure), font: FONT.type, size: 10, weight: 400, family: MONO, fill: COLOURS['muted-foreground'] }),
     )
   }
+  return parts
+}
+
+/**
+ * A UML classifier (issue #41), drawn as the canvas draws it: square corners, its keywords in
+ * guillemets over its name (slanted when it is abstract), then a compartment each under a line:
+ * its literals (an enumeration), attributes and operations, a static feature underlined and an
+ * abstract one slanted; its text under them, its type at the bottom.
+ */
+function umlCard(card: SceneCard & { uml: UmlElement }, options: SvgOptions): string {
+  const { uml } = card
+  const keywords = umlKeywords(uml)
+  // An object (J110): titled `name : Class`, underlined, its slots its one compartment.
+  const object = isInstance(uml.metaclass)
+  const slanted = `${uml.isAbstract || (card.kind === 'code' && isAbstractCode(card.technology)) ? ' font-style="italic"' : ''}${object ? ' text-decoration="underline"' : ''}`
+  const compartments: Compartment[] = [
+    ...(object
+      ? [{ what: 'slots', rows: (uml.slots ?? []).map((slot) => ({ text: printSlot(slot) })) }]
+      : [
+          ...(uml.metaclass === 'Enumeration' || uml.literals?.length ? [{ what: 'literals', rows: (uml.literals ?? []).map((literal) => ({ text: literal })) }] : []),
+          { what: 'attributes', rows: (uml.attributes ?? []).map((a): Row => ({ text: printAttribute(a, { marks: false }), ...(a.isStatic && { isStatic: true as const }) })) },
+          { what: 'operations', rows: (uml.operations ?? []).map((o): Row => ({ text: printOperation(o, { marks: false }), ...(o.isStatic && { isStatic: true as const }), ...(o.isAbstract && { isAbstract: true as const }) })) },
+        ]),
+    // The tagged values of its stereotypes (UML 15/15), when it has any: of an object too.
+    ...(taggedValueRows(uml).length > 0 ? [{ what: 'tagged-values', rows: taggedValueRows(uml).map((row) => ({ text: row })) }] : []),
+  ]
+  const parts = classifierParts(
+    card,
+    { radius: UML.radius, ...(keywords.length > 0 && { keywords: keywords.map((keyword) => `«${keyword}»`).join(' ') }), name: object ? instanceTitle(card) : card.name, nameLook: slanted, compartments },
+    options,
+  )
   // An artifact (J110): UML's sign in its top right corner, as on the canvas.
   if (uml.metaclass === 'Artifact') {
     parts.push(`<path d="${ARTIFACT_SIGN}" transform="translate(${n(card.x + card.width - 22)} ${n(card.y + 8)})" fill="none" stroke="${COLOURS['muted-foreground']}" stroke-width="1.2" stroke-linejoin="round"/>`)
   }
   return `<g data-uml-card="${escapeXml(card.name)}">${parts.join('')}</g>`
+}
+
+/** The corners of a SysML card (`.object-card.is-sysml[data-sysml]` in assets/main.css): a definition's square, a usage's rounded. */
+const SYSML_RADIUS = { definition: 0, usage: 14, other: UML.radius }
+
+/**
+ * A SysML v2 element (J139), drawn as the canvas draws it (ObjectNode.vue): laid out as a UML
+ * classifier is, but a definition with square corners and a usage with rounded ones, its keyword in
+ * guillemets over its name («part def»), a usage titled with its type (`engine : Engine`), its name
+ * slanted when it is abstract; then the compartments "attributes" and "ports" it has features in,
+ * each saying its name in its first line, a feature a row as SysML writes it.
+ */
+function sysmlCard(card: SceneCard & { sysml: SysmlElement }, options: SvgOptions): string {
+  const { sysml } = card
+  const look = sysmlCorners(sysml) ?? 'other'
+  const compartments = (['attributes', 'ports'] as const).flatMap((what): Compartment[] =>
+    sysml[what]?.length ? [{ what, titled: true, rows: sysml[what]!.map((feature) => ({ text: printSysmlFeature(feature, { quoted: false }) })) }] : [],
+  )
+  const parts = classifierParts(
+    card,
+    { radius: SYSML_RADIUS[look], keywords: sysmlKeywordOf(sysml), name: card.uml ? card.name : sysmlTitle(card.name, sysml), nameLook: sysml.isAbstract ? ' font-style="italic"' : '', compartments },
+    options,
+  )
+  return `<g data-sysml-card="${escapeXml(card.name)}" data-sysml="${look}">${parts.join('')}</g>`
 }
 
 const TABLE = { radius: 6, head: 36, row: 20, key: 16, padLeft: 6, padRight: 10, gap: 5, type: 96 }
@@ -597,13 +655,18 @@ function interactionCard(shown: SceneCard, tag: string, options: SvgOptions): st
   return `<g data-interaction-node="${escapeXml(shown.uml!.metaclass)}">${parts.join('')}</g>`
 }
 
+/** What a port says beside its square: a UML port its type (J109), a SysML port usage its type and multiplicity (J139). */
+function portName(card: Pick<SceneCard, 'name' | 'uml' | 'sysml'>): string {
+  return card.sysml && !card.uml ? sysmlTitle(card.name, card.sysml) : typedName(card.name, card.uml)
+}
+
 /**
- * A UML port (J109): a small square on its box's border, its name beside it away from the box, as
- * the canvas draws it (ObjectNode.vue).
+ * A UML port (J109) or a SysML port usage (J139): a small square on its box's border, its name
+ * beside it away from the box, as the canvas draws it (ObjectNode.vue).
  */
 function portCard(card: SceneCard, options: SvgOptions): string {
   const ink = COLOURS.foreground
-  const name = typedName(card.name, card.uml)
+  const name = portName(card)
   const [middleX, middleY] = [card.x + card.width / 2, card.y + card.height / 2]
   // On the inner side, over its box; above a loose one (on the view inside its box).
   const at: { x: number; y: number; anchor: 'start' | 'middle' | 'end' } =
@@ -615,7 +678,7 @@ function portCard(card: SceneCard, options: SvgOptions): string {
           ? { x: middleX, y: card.y + card.height + 9, anchor: 'middle' }
           : { x: middleX, y: card.y - 9, anchor: 'middle' }
   return [
-    `<g data-uml-port="${escapeXml(card.name)}">`,
+    `<g ${card.sysml && !card.uml ? 'data-sysml-port' : 'data-uml-port'}="${escapeXml(card.name)}">`,
     `<rect x="${n(card.x + 0.5)}" y="${n(card.y + 0.5)}" width="${n(card.width - 1)}" height="${n(card.height - 1)}" rx="2" fill="${card.fill ? FILL_COLOUR_HEX[card.fill] : COLOURS.card}" stroke="${ink}"/>`,
     text({ x: at.x, y: at.y, text: name, font: FONT.end, size: 11, weight: 400, fill: ink, anchor: at.anchor }),
     '</g>',
@@ -654,6 +717,8 @@ function card(shown: SceneCard, options: SvgOptions): string {
 function cardItself(card: SceneCard, options: SvgOptions): string {
   // A classifier (issue #41), as the canvas draws it: unless it has an outline of its own or is a person that is an actor.
   if (drawnAsClassifier(card) || drawnAsObject(card)) return umlCard(card as SceneCard & { uml: UmlElement }, options)
+  // A SysML element (J139), as the canvas draws it: unless it has an outline of its own (a package's folder).
+  if (drawnAsSysml(card)) return sysmlCard(card as SceneCard & { sysml: SysmlElement }, options)
   // A control node of a UML activity (J106) is its sign alone; another node a card, as any.
   if (card.uml && !card.shape && isControlNode(card.uml.metaclass)) return controlNode(card, card.uml.metaclass)
   if (card.uml?.metaclass === 'ObjectNode' || card.uml?.metaclass === 'CallBehaviorAction') return activityCard(card, card.uml.metaclass, options)
@@ -843,16 +908,38 @@ function umlEndMarks(uml: UmlConnection, points: readonly Point[], colour: strin
     .join('')
 }
 
+/**
+ * The ends of a SysML relationship (J139), as the canvas draws them (canvas/sysmlEnds.ts): a hollow
+ * triangle filled with the canvas, with a feature typing's two dots or a redefinition's bar; a
+ * dependency's open arrow; a composite membership's filled diamond at the owner.
+ */
+function sysmlEndMarks(sysml: SysmlConnection, points: readonly Point[], colour: string): string {
+  return sysmlEnds(sysml, points)
+    .filter((end) => end.path !== undefined)
+    .map((end) =>
+      [
+        `<g data-sysml-end="${end.mark}">`,
+        `<path d="${end.path}" fill="${end.fill === 'filled' ? colour : end.fill === 'hollow' ? COLOURS.canvas : 'none'}" stroke="${colour}" stroke-width="1.5" stroke-linejoin="round"/>`,
+        end.extra ? `<path d="${end.extra}" fill="${colour}" stroke="${colour}" stroke-width="1.5" stroke-linejoin="round"/>` : '',
+        '</g>',
+      ].join(''),
+    )
+    .join('')
+}
+
 function connector(connector: SceneConnector, measure: SvgOptions['measure']): string {
   // To the frame (J40): not done yet, nothing wrong; in ink, dashed, with an open arrowhead.
   const colour = connector.toFrame ? COLOURS.foreground : connector.colour ? LINE_COLOUR_HEX[connector.colour] : COLOURS['muted-foreground']
   const marker = connector.toFrame ? 'arrow-to-frame' : connector.colour ? `arrow-${connector.colour}` : 'arrow'
   const { uml } = connector
-  // A realization, a dependency, an include, an extend and an object flow (J106) are dashed, as on the canvas (ConnectionEdge.vue).
-  const style = connector.line ?? (umlDashed(uml) || connector.toFrame ? 'dashed' : undefined)
+  // A line that is UML too is drawn with UML's ends (J139), as on the canvas.
+  const sysml = uml ? undefined : connector.sysml
+  // A realization, a dependency, an include, an extend and an object flow (J106) are dashed, and SysML's dependency, as on the canvas (ConnectionEdge.vue).
+  const style = connector.line ?? (umlDashed(uml) || sysmlDashed(sysml) || connector.toFrame ? 'dashed' : undefined)
   const dashes = connector.lifted ? ` stroke-dasharray="${LIFTED_DASHES}"` : style ? ` stroke-dasharray="${LINE_DASHES[style]}"` : ''
-  // A UML relationship has its ends instead of the arrow.
-  const drawn = `<path d="${connector.path}" fill="none" stroke="${colour}" stroke-width="1.5"${dashes}${uml ? '' : ` marker-end="url(#${marker})"`}/>${uml ? umlEndMarks(uml, connector.points, colour) : ''}`
+  // A UML or SysML relationship has its ends instead of the arrow.
+  const ends = uml ? umlEndMarks(uml, connector.points, colour) : sysml ? sysmlEndMarks(sysml, connector.points, colour) : ''
+  const drawn = `<path d="${connector.path}" fill="none" stroke="${colour}" stroke-width="1.5"${dashes}${uml || sysml ? '' : ` marker-end="url(#${marker})"`}/>${ends}`
   // An assembly connector (J109): a ball and a socket in the middle of its line, clear of its label.
   const box = labelBox(connector, measure)
   const joint = uml?.metaclass === 'Connector' && uml.kind === 'assembly' ? assemblySign(connector.points, box) : undefined
@@ -1244,7 +1331,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
     if (c.kind === 'person') grow(bounds, c.x, c.y - CARD.figure / 2 - 2)
     // A port's name and the lollipops and sockets of a card (J109) reach out of it.
     if (isPort(c)) {
-      const name = measure(typedName(c.name, c.uml), FONT.end)
+      const name = measure(portName(c), FONT.end)
       grow(bounds, c.x - name - 3, c.y - 16, c.width + 2 * (name + 3), c.height + 32)
     }
     for (const sign of c.uml?.provided?.length || c.uml?.required?.length ? interfaceSigns(c, c.uml, isPort(c) ? (c.portSide ?? 'right') : undefined) : []) {

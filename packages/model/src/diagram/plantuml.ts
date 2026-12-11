@@ -3,6 +3,7 @@ import { DiagramFormatError, validateDiagram } from './model'
 import type { Diagram } from './model'
 import { NOTATION_LABEL } from '../uml/model'
 import type { ViewNotation } from '../uml/model'
+import { sysmlNamed } from '../sysml/plain'
 import { plantumlClassDiagram } from '../uml/plantumlClass'
 import { plantumlUseCaseDiagram } from '../uml/plantumlUseCase'
 import { plantumlSequenceDiagram } from '../uml/plantumlSequence'
@@ -25,6 +26,11 @@ import { plantumlTimingDiagram } from '../uml/plantumlTiming'
 // writer here: a function in `uml/plantuml<Diagram>.ts` from the `Diagram` to its lines, using
 // the helpers of `uml/plantumlText.ts`, and one line in `PLANTUML_WRITERS`. The export menu, the
 // MCP tool `export_diagram` and the file's name follow by themselves.
+//
+// SysML v2 (SysML 1/10) is no UML notation: a view drawn as SysML's general view has no writer and
+// is refused in words; its text is SysML's own (SysML 3/10, #95). A SysML box on a view in a UML
+// notation is written as that notation writes a box that is no UML, its «keyword» before its name
+// (`sysmlNamed`).
 
 /** The lines of one notation's diagram, between `@startuml` (and its title) and `@enduml`. */
 export type PlantUmlWriter = (diagram: Diagram) => string[]
@@ -65,7 +71,8 @@ function serialize(diagram: Diagram): string {
     )
   }
   const title = diagram.title === undefined ? '' : plantumlText(diagram.title)
-  return ['@startuml', ...(title ? [`title ${title}`] : []), ...writer(diagram), '@enduml'].join('\n') + '\n'
+  // A SysML box (SysML 1/10) is written as the notation writes a box that is no UML, its «keyword» before its name.
+  return ['@startuml', ...(title ? [`title ${title}`] : []), ...writer(sysmlNamed(diagram)), '@enduml'].join('\n') + '\n'
 }
 
 /** PlantUML, written for a view drawn in a UML notation; not read. */

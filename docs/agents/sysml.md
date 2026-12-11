@@ -80,10 +80,31 @@ then the other views and the hints. The owner's decisions are in
   A line that is UML too is drawn with UML's ends.
 - **The event** `connectionTyped` with `sysml` sets what the line is in SysML (`null`: nothing)
   and leaves its `uml` alone; without `sysml` it is UML's, as before.
-- **Not in this slice:** the text (2/10, 3/10); "Change kind…" offers no SysML shape (its kinds
-  carry no SysML data); the SVG and PNG export draw a SysML box as a plain card and its line with
-  no ends; Mermaid, D2, PlantUML and XMI write the boxes as boxes (XMI's diagram interchange takes
-  the view for a class diagram, `DIAGRAM_KINDS`); no hints.
+- **"Change kind…"** offers the library "SysML" where SysML is in use or the view is drawn in its
+  notation, after the other libraries with UML's (`kindLibraries`, `isModellingLibrary`). A kind
+  carries its SysML metaclass (`BoxKind.sysml`, the event `objectKindChanged`, MCP's
+  `change_box_kind` `sysml`), as it carries UML's: the SysML parts the new metaclass has too stay
+  (`tidySysmlElement`: a part def's attributes stay on an item def, its ports go), a kind with no
+  SysML metaclass leaves the box nothing in SysML, as one with no UML metaclass leaves it nothing
+  in UML, and the history says "without (some of) its SysML data". A port usage is refused where
+  a UML port is: on a box that stands in none, or that holds boxes.
+- **The picture** (`export/svg.ts`, `sysmlCard`, `sysmlEndMarks`; the PNG is the SVG painted)
+  draws what the canvas draws: a definition with square corners, a usage rounded, the keyword over
+  the name (`sysmlKeywordOf`), a usage's title, the named compartments; a package its folder; a port
+  usage its square on the border with its title beside it; every line's ends. It is laid out as a
+  UML classifier (`classifierParts`, shared with `umlCard`).
+- **The text formats that are no SysML** (`sysml/plain.ts`, kept so by `sysml/__tests__/formats.spec.ts`):
+  Mermaid, D2 and PlantUML write a SysML box as a plain box with its «keyword» and its name
+  (`sysmlNamed`: `«part def» Vehicle` on one line; D2 the keyword over the name, with a comment
+  `# SysML <metaclass>` so that it is read back as the name alone) and a SysML line as a plain line;
+  none reads SysML back. A box that is UML too is written as UML. PlantUML refuses a view drawn as
+  the SysML general view in words, as any notation it has no writer for. XMI is UML: it leaves
+  SysML's data out (`withoutSysml`) and writes a SysML box as a box of no UML (a class) and a line
+  as a dependency; a port usage is stuck on nothing there (only a UML port or a note is), so its card
+  stays where it was drawn and comes back as a plain box. Its diagram interchange takes the view for
+  a class diagram (`DIAGRAM_KINDS`), which is what those boxes are in UML. SysML's own text comes
+  with SysML 3/10 (#95).
+- **Not in this slice:** the text (2/10, 3/10); no hints.
 
 ## Where things are
 
@@ -98,4 +119,7 @@ then the other views and the hints. The owner's decisions are in
 | A line's ends, the line's form | `canvas/sysmlEnds.ts`, `canvas/ConnectionEdge.vue` |
 | Where SysML is in use; the notation picker's "SysML…" | `lib/sysmlInUse.ts`, `DiagramEditor.vue` |
 | The key | `export/key.ts` (`DiagramKey.sysml`, `sysmlKeyParts`), `canvas/CanvasKey.vue`, `export/svg.ts` |
+| The SVG and PNG: a card, a port, a line's ends | `apps/web/src/export/svg.ts` (`sysmlCard`, `portCard`, `sysmlEndMarks`) |
+| Mermaid, D2, PlantUML and XMI: a plain box with its «keyword», SysML left out of XMI | `sysml/plain.ts` (`sysmlKeywordOf`, `sysmlNamed`, `withoutSysml`), `diagram/d2.ts` (`drawnSysml`) |
+| "Change kind…": the kind's SysML metaclass | `diagram/workspace.ts` (`BoxKind.sysml`, `changeKind`), `canvas/kinds.ts` (`kindLibraries`) |
 | The MCP tools | `lib/agentTools.ts` (`sysmlBox`, `sysmlRelationship`), `lib/agentEditor.ts` |

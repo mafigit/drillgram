@@ -303,7 +303,7 @@ export type WorkspaceEvent =
    */
   | { type: 'checkpointLoaded'; tutorial: string; module: number; workspace: Workspace }
   /**
-   * A box became another kind (#58, J122): its kind, outline and UML metaclass as `BoxKind` says.
+   * A box became another kind (#58, J122): its kind, outline, UML and SysML metaclass as `BoxKind` says.
    * It keeps its id, name, parts and connections; what the new kind cannot carry goes.
    */
   | ({ type: 'objectKindChanged'; object: string } & BoxKind)
@@ -550,6 +550,7 @@ function kindOf(event: { kind: BoxKind['kind'] } & Partial<BoxKind>): BoxKind {
     ...(event.shape !== undefined && { shape: event.shape }),
     ...(event.uml !== undefined && { uml: event.uml }),
     ...(event.pseudostate !== undefined && { pseudostate: event.pseudostate }),
+    ...(event.sysml !== undefined && { sysml: event.sysml }),
     ...(event.technology !== undefined && { technology: event.technology }),
     ...(event.icon !== undefined && { icon: event.icon }),
   }

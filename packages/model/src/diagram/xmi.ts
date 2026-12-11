@@ -1,6 +1,7 @@
 import type { DiagramFormat } from './format'
 import { DiagramFormatError, validateDiagram } from './model'
 import type { Boundary, Diagram, DiagramElement, ElementKind, Relationship } from './model'
+import { withoutSysml } from '../sysml/plain'
 import { xmiClassMapper } from '../uml/xmiClass'
 import { xmiUnmappedMapper } from '../uml/xmiUnmapped'
 import { xmiPackageMapper } from '../uml/xmiPackage'
@@ -174,8 +175,13 @@ function walk(node: XmiNode, each: (node: XmiNode) => void): void {
   for (const child of node.children ?? []) walk(child, each)
 }
 
-function serialize(diagram: Diagram): string {
-  validateDiagram(diagram)
+function serialize(given: Diagram): string {
+  validateDiagram(given)
+  // SysML v2 is not UML (SysML 1/10): its data is left out, a SysML box written as a box of no UML
+  // (a class, `xmiUnmappedMapper`) and a SysML line as a dependency, as any box and line that is
+  // nothing in UML. The view's notation stays in Drillgram's extension; its diagram interchange is
+  // a class diagram's (`DIAGRAM_KINDS`). Read back, they are plain boxes and lines.
+  const diagram = withoutSysml(given)
   const frames = [diagram.boundary, diagram.enclosing].filter((one): one is Boundary => one !== undefined)
   const roles = new Map(frames.map((one, at) => [one.id, { role: at === 0 ? 'boundary' : 'enclosing', members: one.members.join(' ') }]))
   const boxes = [...diagram.elements, ...frames.map(frame)]

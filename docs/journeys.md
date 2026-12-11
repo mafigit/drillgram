@@ -1188,7 +1188,8 @@ Test: `apps/web/e2e/j32-arrange.spec.ts`
 
 Expected: the press in step 3 shows at once: the button and the diagram are busy while the
 engine works, and at rest again when the cards are in place. After step 3 the cards stand where the layout engine puts them (TALA's layout, the
-best of its three seeds). "Online Shop" and "Billing", which share three connections, are 160
+best of its three seeds, then finished card by card: a card moves where its own lines are
+shorter). "Online Shop" and "Billing", which share three connections, are 160
 high; "Warehouse" and "Mail Service" keep their size. No two cards are closer than 20 px, and
 every connector runs at right angles. Undo puts every card back where it was, at its old size;
 redo arranges it again; both times the cards glide and the diagram is busy meanwhile.

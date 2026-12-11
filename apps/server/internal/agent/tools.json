@@ -4091,7 +4091,7 @@
   },
   {
     "name": "read_history",
-    "description": "Read positions and descriptions from this workspace change history.",
+    "description": "Read positions and descriptions from this workspace change history, and with a server who made each change (by).",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",

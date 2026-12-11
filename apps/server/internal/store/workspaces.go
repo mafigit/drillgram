@@ -254,7 +254,9 @@ type LogEntry struct {
 	Seq int64
 	At  time.Time
 	// By is the user who wrote it; empty when that user is gone.
-	By    string
+	By string
+	// Name is what that user is called now: their name, else their address; empty when they are gone.
+	Name  string
 	Entry json.RawMessage
 }
 
@@ -266,7 +268,9 @@ func (s *Store) Log(ctx context.Context, workspaceID string, after int64) (head 
 		if err := tx.QueryRow(ctx, "SELECT head FROM workspaces WHERE id = $1", workspaceID).Scan(&head); err != nil {
 			return notFound(err)
 		}
-		rows, err := tx.Query(ctx, "SELECT seq, at, coalesce(user_id::text, ''), entry FROM workspace_log WHERE workspace_id = $1 AND seq > $2 ORDER BY seq", workspaceID, after)
+		rows, err := tx.Query(ctx, `SELECT l.seq, l.at, coalesce(l.user_id::text, ''), coalesce(nullif(u.name, ''), u.email, ''), l.entry
+			FROM workspace_log l LEFT JOIN users u ON u.id = l.user_id
+			WHERE l.workspace_id = $1 AND l.seq > $2 ORDER BY l.seq`, workspaceID, after)
 		if err != nil {
 			return err
 		}

@@ -502,7 +502,7 @@ export const agentTools = {
     + 'relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say '
     + 'with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.',
     z.object({ view_id: id.optional() }), 'read'),
-  read_history: tool('Read positions and descriptions from this workspace change history.',
+  read_history: tool('Read positions and descriptions from this workspace change history, and with a server who made each change (by).',
     z.object({ after: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(50) }), 'read'),
   move_history: tool('Undo, redo, or move to a history position. Position 0 is the initial workspace.',
     z.object({

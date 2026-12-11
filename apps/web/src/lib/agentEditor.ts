@@ -1125,9 +1125,10 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return {
         position: cursor,
         total: log.length,
-        entries: log.slice(after, after + limit).map(({ at, event }, index) => {
+        entries: log.slice(after, after + limit).map(({ at, event, who }, index) => {
           const before = after + index
-          return { position: before + 1, at, text: describeEvent(states[before]!, event) }
+          // With a server, who made it (#87).
+          return { position: before + 1, at, text: describeEvent(states[before]!, event), ...(who && { by: who }) }
         }),
       }
     }

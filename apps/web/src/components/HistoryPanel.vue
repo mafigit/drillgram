@@ -5,8 +5,8 @@ import { computed, nextTick, ref, watch } from 'vue'
 // the diagram as it was then. Changes after that point stay in the log until a new change comes,
 // and the panel says so while there are any.
 const props = defineProps<{
-  /** Every change, oldest first. */
-  entries: { text: string; at: string }[]
+  /** Every change, oldest first; `who`: with a server, the account that made it (#87). */
+  entries: { text: string; at: string; who?: string }[]
   /** How many of them are applied. */
   cursor: number
 }>()
@@ -80,7 +80,10 @@ watch(
           :aria-current="i === cursor - 1 ? 'step' : undefined"
           @click="emit('go', i + 1)"
         >
-          <span class="min-w-0 flex-1 break-words">{{ entry.text }}</span>
+          <span class="min-w-0 flex-1 break-words">
+            {{ entry.text }}
+            <span v-if="entry.who" class="text-muted-foreground block text-xs"><span class="sr-only">by </span>{{ entry.who }}</span>
+          </span>
           <time :datetime="entry.at" :title="date(entry.at)" class="text-muted-foreground shrink-0 text-xs">
             {{ time(entry.at) }}
           </time>

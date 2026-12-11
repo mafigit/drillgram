@@ -1,5 +1,5 @@
 import type { LogEntry } from '@drillgram/model'
-import type { ServerEntry } from '../lib/workspaceLog'
+import type { SentEntry } from '../lib/workspaceLog'
 import { Mesh } from './mesh'
 import type { FromLive, MemberRole } from './mesh'
 import { answerPeer, offerPeer } from './peer'
@@ -28,7 +28,7 @@ export interface LiveDeps {
   /** Changes another browser wrote, from it directly. */
   onEntries(after: number, entries: LogEntry[]): void
   /** What the server's log kept. */
-  onKept(head: number, entries: ServerEntry[]): void
+  onKept(head: number, entries: SentEntry[]): void
   /** This user's role in the workspace changed; none: they are no member any more. */
   onRole(role: MemberRole | undefined): void
 }

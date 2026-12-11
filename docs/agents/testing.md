@@ -82,6 +82,11 @@ Every change is test-driven. No production code without a failing test that dema
   which say `test.use({ serviceWorkers: 'allow' })`. Its precache of some 60 files took 12 s once
   on a busy machine, and a reload in it waited for the page's own files until the page stayed
   white (J7, #45). The app also starts it only after the page has loaded (`lib/afterFirstLoad.ts`).
+- WebKit refuses a request that starts while the page is being left (after `pagehide`) and
+  reports it as an error of the page, "Fetch API cannot load … due to access control checks",
+  however the app takes the failure; Chromium says nothing (probe 2026-12-11). So the app reads
+  nothing once the page is being left (`lib/api.ts`, `PageLeft`): J133 lost to it on CI when the
+  workspace menu read the list as the "opened" mark came back, the moment the journey went on.
 - A browser notes a refused request in its console ("401", "409"). A journey that makes the
   server refuse something on purpose takes that note out of `consoleErrors` by its status, and
   nothing else.

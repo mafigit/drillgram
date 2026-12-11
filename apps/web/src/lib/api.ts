@@ -68,11 +68,29 @@ export const NO_ANSWER = browserOnly
       waiting: 'The server does not answer. Your changes are kept in this browser and written as soon as it answers again.',
     }
 
+/**
+ * The page is being left (from `pagehide` until a `pageshow` of a page the browser kept): a read
+ * then has nobody to answer. WebKit refuses a request that starts now and reports it as an error
+ * of the page, however the app takes the failure (J133 on CI: the workspace menu read the list as
+ * the "opened" mark came back, the moment the page was left). A write still goes out.
+ */
+let leaving = false
+addEventListener('pagehide', () => (leaving = true))
+addEventListener('pageshow', () => (leaving = false))
+
+/** A read asked for while the page is being left: never sent. */
+export class PageLeft extends Error {
+  constructor() {
+    super('The page is being left: nothing is read any more.')
+  }
+}
+
 /** A browser lets a request outlive its page only when it carries less than 64 KiB. */
 const OUTLIVES_PAGE = 60_000
 
 /** Asks the server. A request that never arrives throws: fetch's own error, without a status. */
 async function askServer(method: string, path: string, sent?: string): Promise<Answer> {
+  if (leaving && method === 'GET') throw new PageLeft()
   const answer = await fetch(`/api${path}`, {
     method,
     credentials: 'same-origin',

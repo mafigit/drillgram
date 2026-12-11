@@ -202,6 +202,29 @@ describe('KerML', () => {
     ])
   })
 
+  it('reads ends with multiplicities, and metadata without a name', () => {
+    const document = kerml(
+      [
+        'behavior B {',
+        '  binding [1] start = [1] stop;',
+        '  private binding [0..1] link.earlier = [1] source;',
+        '  succession [1] ifTest then [0..1] thenClause;',
+        '  connector [1] a to [*] b;',
+        '  metadata : Security;',
+        '  metadata typed by Security;',
+        '}',
+      ].join('\n'),
+    )
+    expect(document.elements[0]!.members.map((member) => `${member.metaclass} ${references(member).join(', ')}`)).toEqual([
+      'BindingConnector end start, end stop',
+      'BindingConnector end link.earlier, end source',
+      'Succession end ifTest, end thenClause',
+      'Connector end a, end b',
+      'MetadataFeature typing Security',
+      'MetadataFeature typing Security',
+    ])
+  })
+
   it('reads the relationships written on their own', () => {
     const document = kerml(
       [

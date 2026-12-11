@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { answerAgentHelp } from '../../../worker/agentHelp'
-import { AGENT_HELP_PATH, loadAgentHelp } from '../agentHelp'
+import { AGENT_HELP_PATH, HELP_WAIT_MS, loadAgentHelp } from '../agentHelp'
 
 // J7: a deployment may say in its own words how an agent reaches it (an MCP portal in front),
 // and "Connect agent" shows those words in place of its own steps. The server reads them from
@@ -36,6 +36,15 @@ describe('the help to connect an agent', () => {
     })
     expect(asked).toBe(AGENT_HELP_PATH)
   })
+
+  it('is the app’s own when the answer does not come in time', async () => {
+    // A fetch that waits until it is given up, as one to a server that never answers.
+    const deaf = (_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)))
+    const started = Date.now()
+    expect(await loadAgentHelp(deaf)).toBeUndefined()
+    expect(Date.now() - started).toBeGreaterThanOrEqual(HELP_WAIT_MS - 50)
+  }, HELP_WAIT_MS + 2_000)
 })
 
 describe('the Worker', () => {

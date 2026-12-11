@@ -45,13 +45,25 @@ watch(always, (now) => {
 
 // How agents reach this deployment, in its own words, where its operator set them
 // (DRILLGRAM_AGENT_HELP, the Worker's AGENT_HELP): an MCP portal in front makes the app's own
-// steps wrong. Asked once, when the button appears, so the dialog opens with it.
+// steps wrong. Asked once, when somebody goes for the button (pointer, focus or open), never
+// before: a page that nobody shares from asks nothing (J62). Until the answer is there the
+// dialog says neither the app's steps nor the deployment's.
 const help = ref<string>()
-onMounted(() => {
-  if (always.value) start()
+const helpAsked = ref(false)
+const helpKnown = ref(false)
+function askHelp() {
+  if (helpAsked.value) return
+  helpAsked.value = true
   void loadAgentHelp().then((said) => {
     help.value = said === undefined ? undefined : renderMarkdown(said)
+    helpKnown.value = true
   })
+}
+watch(open, (now) => {
+  if (now) askHelp()
+})
+onMounted(() => {
+  if (always.value) start()
 })
 
 const clients = [
@@ -135,6 +147,8 @@ onBeforeUnmount(stop)
         :aria-label="connection ? 'Agent sharing active' : 'Connect agent'"
         :title="connection ? 'Agent sharing active' : 'Connect agent'"
         :class="{ 'bg-accent': connection }"
+        @pointerenter="askHelp"
+        @focus="askHelp"
       >
         <PlugIcon aria-hidden="true" />
       </Button>
@@ -144,10 +158,10 @@ onBeforeUnmount(stop)
         <DialogTitle>Connect agent</DialogTitle>
         <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
         <div v-if="help" class="agent-help text-sm leading-relaxed" v-html="help" />
-        <DialogDescription v-if="help">
+        <DialogDescription v-if="help || !helpKnown">
           Your agent can delete boxes and move through the undo history. Sharing lasts up to one hour or until this workspace closes.
         </DialogDescription>
-        <DialogDescription v-else>
+        <DialogDescription v-else-if="helpKnown">
           Let your MCP client read and edit this workspace through {{ browserOnly ? 'Cloudflare' : 'this server' }}. It can delete boxes and
           move through the undo history. Sharing lasts up to one hour or until this workspace closes.
         </DialogDescription>
@@ -161,7 +175,7 @@ onBeforeUnmount(stop)
           Bearer token
           <Input :model-value="connection.token" readonly spellcheck="false" autocomplete="off" @focus="(event: FocusEvent) => (event.target as HTMLInputElement).select()" />
         </label>
-        <section v-if="!help" class="min-w-0 space-y-2 border-t pt-3">
+        <section v-if="helpKnown && !help" class="min-w-0 space-y-2 border-t pt-3">
           <h3 class="font-semibold">How to connect</h3>
           <TabsRoot default-value="claude">
             <TabsList aria-label="MCP clients" class="flex gap-1 border-b pb-1">

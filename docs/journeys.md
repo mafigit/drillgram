@@ -592,7 +592,8 @@ given out at `/api/agent/help`. "Connect agent" then shows those words in place 
 and of the client tabs ("How to connect"): a list, "the portal" a link that opens in another
 tab. It still says that the agent can delete boxes and move through the undo history, and once
 sharing starts it still gives the MCP URL and the bearer token. Without them it shows its own
-steps, also when nobody answers as asked.
+steps, also when nobody answers as asked (within 3 s). The app asks only when somebody goes for
+"Connect agent": a page nobody shares from asks nothing (J62).
 
 ## J8 Tablet
 

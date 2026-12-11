@@ -60,6 +60,37 @@ test('J7 A paired MCP client reads and changes the open diagram', async ({ edito
   expect(consoleErrors).toEqual([])
 })
 
+test('J7 Where agents connect another way, the dialog says how in the deployment’s own words', async ({ editor, page, consoleErrors }) => {
+  // What the server says when DRILLGRAM_AGENT_HELP is set (the Worker: AGENT_HELP). One server
+  // serves every journey, so this one hears it from the page's side.
+  const help = [
+    'Your agent reaches Drillgram through the **MCP portal**, not straight at this server.',
+    '',
+    '1. Add [the portal](https://portal.example.org/mcp) to your client once.',
+    '2. Tick the box below and keep this tab open.',
+  ].join('\n')
+  await page.route('**/api/agent/help', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ help }) }))
+  await editor.open()
+  await page.getByRole('button', { name: 'Connect agent' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Connect agent' })
+  await expect(dialog).toContainText('through the MCP portal, not straight at this server')
+  await expect(dialog.getByRole('listitem')).toHaveText(['Add the portal to your client once.', 'Tick the box below and keep this tab open.'])
+  const link = dialog.getByRole('link', { name: 'the portal' })
+  await expect(link).toHaveAttribute('href', 'https://portal.example.org/mcp')
+  await expect(link).toHaveAttribute('target', '_blank')
+  // The app's own steps would be wrong here: they are gone, the warning stays.
+  await expect(dialog).not.toContainText('Let your MCP client read and edit')
+  await expect(dialog).toContainText('It can delete boxes and move through the undo history.')
+
+  await dialog.getByRole('button', { name: 'Start sharing' }).click()
+  await expect(dialog.getByLabel('MCP URL')).toHaveValue(/\/mcp$/)
+  await expect(dialog.getByLabel('Bearer token')).toHaveValue(/^[a-f0-9]{64}$/)
+  await expect(dialog.getByRole('tablist', { name: 'MCP clients' })).toHaveCount(0)
+  await expect(dialog).toContainText('through the MCP portal')
+  await dialog.getByRole('button', { name: 'Stop sharing' }).click()
+  expect(consoleErrors).toEqual([])
+})
+
 test('J7 A chip says an agent is connected, its changes are marked, and leaving the workspace asks first', async ({ editor, page, request, consoleErrors }) => {
   await editor.open()
   const glow = page.getByRole('status').filter({ hasText: 'Agent connected' })

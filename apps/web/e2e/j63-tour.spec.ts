@@ -100,6 +100,10 @@ test('J63 The first visit starts a tour that leads through the app on the exampl
   await expect(editor.tourStep).toHaveText('Arrange')
   await editor.expectTourPointsAt(editor.arrangeButton)
   await editor.arrange()
+  // The step is done once Arrange is: on a busy machine the engine takes 5.4 to 6.1 s for the
+  // example (probe 2026-12-11, WebKit with 16 busy processes), past the 5 s an expect waits; the
+  // tour then goes on as it should. As J126 does, the end of Arrange is waited for first.
+  await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
 
   await expect(editor.tourStep).toHaveText('Undo and redo')
   await editor.expectTourPointsAt(page.getByRole('button', { name: 'Undo', exact: true }), page.getByRole('button', { name: 'History' }))

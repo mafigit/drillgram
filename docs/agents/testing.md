@@ -87,6 +87,11 @@ Every change is test-driven. No production code without a failing test that dema
   however the app takes the failure; Chromium says nothing (probe 2026-12-11). So the app reads
   nothing once the page is being left (`lib/api.ts`, `PageLeft`): J133 lost to it on CI when the
   workspace menu read the list as the "opened" mark came back, the moment the journey went on.
+- Arrange runs in a worker and may take longer than the 5 s an `expect` waits: the tour's example
+  took 5.4 to 6.1 s on a busy machine (J63 on CI, 2026-12-11), J126's 22 boxes 2.5 s in the engine
+  alone. After `editor.arrange()`, wait for its end first,
+  `expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })`, then
+  expect what it did.
 - A browser notes a refused request in its console ("401", "409"). A journey that makes the
   server refuse something on purpose takes that note out of `consoleErrors` by its status, and
   nothing else.

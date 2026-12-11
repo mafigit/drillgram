@@ -1,5 +1,7 @@
 import { FRAME, GROUP_FRAME } from '@drillgram/model'
+import type { Point } from '@drillgram/model'
 import type { Box } from './geometry'
+import { FAR_NAME_MOST } from './farLabels'
 
 // The names on frames, where they are drawn (DiagramEditor.vue's template): a line runs around
 // them as around a card, and no label lies on them (J42, J79). The frame itself is crossed by the
@@ -82,6 +84,78 @@ export function boundaryNameAt(frame: Box, name: { name: string; kind: string; i
   if (rowWidth(name, measure) * scale <= room) return { scale, kind: true }
   if (rowWidth({ name: name.name }, measure) * scale <= room) return { scale, kind: false }
   return undefined
+}
+
+/** A group's name's own size, px of the diagram (`text-xs`). */
+const GROUP_FONT = 12
+/** Below this zoom a card says its name alone, larger (CanvasControls.vue `FAR`), and so does a group. */
+const FAR = 0.9
+/** Where a group's grown name ends, px under the frame's line: 2 px above its cards (`GROUP_FRAME.top`). */
+const GROUP_NAME_FLOOR = GROUP_FRAME.top - 1 - 2
+
+/**
+ * The size a group's name is drawn at, px of the diagram: its own 12 near in; far out (below 0.9,
+ * where a card says its name alone) 12 px of the screen at the least, in steps of 2, never larger
+ * than a card's name far out (FAR_NAME_MOST). Steps leave it, and what keeps off it, alone while
+ * the zoom glides.
+ */
+export function farGroupFont(zoom: number): number {
+  if (zoom >= FAR) return GROUP_FONT
+  return Math.min(FAR_NAME_MOST, Math.max(GROUP_FONT + 2, Math.ceil(LEGIBLE_NAME / zoom / 2) * 2))
+}
+
+/** A group's name grown far out: its size, where its top stands under the frame's line (px, less than 0 above it), and the box it takes. */
+export type GrownGroupName = { font: number; top: number; box: Box }
+
+/**
+ * Where a group's name stands grown to `font` px of the diagram, with what it is under it: the
+ * name, what it is and a cloud's icon grow together, as `groupNameBox` has them at their own size,
+ * about the frame's top left while they fit above the cards, else up from 2 px above the cards,
+ * past the frame's line. The largest step down from `font` that stays inside the frame's width
+ * (clear of its ×) and that `clear` takes; none where no step larger than its own size does: it
+ * is drawn as ever then.
+ */
+export function groupNameAt(frame: Box, name: { name: string; type?: string; icon?: boolean }, font: number, clear: (box: Box) => boolean, measure: Measure): GrownGroupName | undefined {
+  const inner = { x: frame.x + 1, y: frame.y + 1, width: frame.width - 2 }
+  const left = name.icon ? 32 : 6
+  const text = Math.max(measure(name.name, `600 12px ${FONT}`), name.type ? measure(`[${name.type}]`, `10px ${FONT}`) : 0)
+  const button = text + 12
+  // The button, `py-0.5` around a line of 15 px and one of 12.5 for what it is; the icon stands 2 px lower, 24 px.
+  const high = Math.max(4 + 15 + (name.type ? 12.5 : 0), name.icon ? 26 : 0)
+  for (let size = font; size > GROUP_FONT; size -= 2) {
+    const scale = size / GROUP_FONT
+    const width = (left - 6 + button) * scale
+    // Inside the frame less 30 px, as at its own size: clear of the × at its top right.
+    if (6 + width > inner.width - 30) continue
+    const height = high * scale
+    const top = Math.min(4, GROUP_NAME_FLOOR - height)
+    const y = inner.y + top - SLACK
+    const bottom = Math.min(inner.y + top + height + SLACK, frame.y + GROUP_FRAME.top)
+    const box = { x: inner.x + 6 - SLACK, y, width: width + 2 * SLACK, height: bottom - y }
+    if (clear(box)) return { font: size, top, box }
+  }
+  return undefined
+}
+
+/**
+ * Whether nothing lies on `box`: none of `boxes` (a frame's line is one without a width or a
+ * height) and no piece of the lines `routes`. A box that only touches it lies beside it.
+ */
+export function clearOf(box: Box, boxes: readonly Box[], routes: readonly (readonly Point[])[]): boolean {
+  const on = (other: Box) => other.x < box.x + box.width && box.x < other.x + other.width && other.y < box.y + box.height && box.y < other.y + other.height
+  const across = (a: Point, b: Point) => {
+    // The piece cut to the box's columns, then whether what is left of it reaches its rows.
+    const [from, to] = a.x <= b.x ? [a, b] : [b, a]
+    const x0 = Math.max(from.x, box.x)
+    const x1 = Math.min(to.x, box.x + box.width)
+    if (x0 > x1) return false
+    const at = (x: number) => (to.x === from.x ? from.y : from.y + ((to.y - from.y) * (x - from.x)) / (to.x - from.x))
+    const [y0, y1] = to.x === from.x ? [Math.min(from.y, to.y), Math.max(from.y, to.y)] : [Math.min(at(x0), at(x1)), Math.max(at(x0), at(x1))]
+    if (y0 >= box.y + box.height || y1 <= box.y) return false
+    // A piece along the box's edge only touches it.
+    return !(x0 === x1 && (x0 === box.x || x0 === box.x + box.width))
+  }
+  return boxes.every((other) => !on(other)) && routes.every((route) => route.every((point, i) => i === 0 || !across(route[i - 1]!, point)))
 }
 
 const apart = (a: Box, b: Box, gap: number) =>

@@ -295,7 +295,7 @@ import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
 import { LEGIBLE_LABEL, LIT_LABEL, boxOfPlace, farLabels, litLabels, outOfTheWay, pointedLabel } from './canvas/farLabels'
 import type { FarLabel, FarLabelInput } from './canvas/farLabels'
-import { boundaryNameAt, boundaryNameBox, groupNameBox, namesInTheWay } from './canvas/frameNames'
+import { boundaryNameAt, boundaryNameBox, clearOf, groupNameAt, groupNameBox, namesInTheWay, type GrownGroupName } from './canvas/frameNames'
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
@@ -3958,6 +3958,89 @@ const frameName = computed(() => {
   return { at, box }
 })
 
+// Far out, the names of the frames around cards grow too, as a card's name does (J136), what each
+// frame is with it: each to the largest step up to `groupFont` that lies on nothing, up past its
+// frame's line where the room above its cards is too small (frameNames.ts `groupNameAt`); outer
+// frames first. None near in.
+const groupFont = ref(12)
+// The map from before where nothing changed: a card measured or moved needs no new places for
+// the labels drawn larger (`farObstacles`), which would be worked out again for each new map.
+const grownGroupNames = computed<ReadonlyMap<string, GrownGroupName>>((before) => {
+  const grown = growGroupNames()
+  return before && sameGrown(before, grown) ? before : grown
+})
+function sameGrown(a: ReadonlyMap<string, GrownGroupName>, b: ReadonlyMap<string, GrownGroupName>): boolean {
+  if (a.size !== b.size) return false
+  for (const [id, one] of a) {
+    const other = b.get(id)
+    if (!other || other.font !== one.font || other.top !== one.top) return false
+    if (other.box.x !== one.box.x || other.box.y !== one.box.y || other.box.width !== one.box.width || other.box.height !== one.box.height) return false
+  }
+  return true
+}
+function growGroupNames(): Map<string, GrownGroupName> {
+  const grown = new Map<string, GrownGroupName>()
+  const font = groupFont.value
+  const frames = groupFrames.value
+  if (font <= 12 || frames.length === 0) return grown
+  // The cards where they are now, a dragged one too, as the frames are drawn around them.
+  const cards = nodes.value.map((node) => ({
+    ...node.position,
+    width: typeof node.width === 'number' ? node.width : CARD.width,
+    height: typeof node.height === 'number' ? node.height : CARD.height,
+  }))
+  const names = frames.map((frame) => groupNameBox(frame, { name: frame.name, type: frame.type, icon: frame.style?.icon !== undefined }, textWidth))
+  const opened = boundary.value
+  const otherFrames = [...(opened ? [opened] : []), ...(enclosure.value ? [enclosure.value] : [])]
+  const openedName = opened && (frameName.value?.box ?? boundaryNameBox(opened, { name: opened.name, kind: KIND_LABEL[opened.kind], instances: opened.instances }, textWidth))
+  const lines = [
+    ...links.value.flatMap((link) => {
+      const route = routes.value.get(link.id)?.route
+      return route && route.length > 1 ? [route] : []
+    }),
+    ...boundaryLinks.value.map((link) => link.points),
+  ]
+  // The lines' labels where they stand at their own size: near in, and on a flow or a
+  // communication. Further out they are placed anew, and keep off these names (`farObstacles`).
+  const ownLabels = labelFont.value <= 12 || flowView.value || communicationView.value
+  const labels = ownLabels
+    ? [
+        ...links.value.flatMap((link) => {
+          const at = routes.value.get(link.id)?.labelAt
+          return at && link.label ? [{ ...at, ...labelSize(link.label) }] : []
+        }),
+        ...boundaryLinks.value.flatMap((link) => {
+          if (!link.label) return []
+          const size = labelSize(link.label)
+          return [{ x: link.labelX - size.width / 2, y: link.labelY - size.height / 2, ...size }]
+        }),
+      ]
+    : []
+  frames.forEach((frame, i) => {
+    const boxes = [
+      ...cards,
+      ...labels,
+      ...(openedName ? [openedName] : []),
+      // The names of the frames before it as they are drawn, and of those after it at their own size.
+      ...frames.flatMap((other, j) => (j === i ? [] : [grown.get(other.id)?.box ?? names[j]!])),
+      // Its own line it may cross: its name stands on it then. No other frame's.
+      ...frames.flatMap((other) => (other.id === frame.id ? [] : frameLines(other))),
+      ...otherFrames.flatMap(frameLines),
+    ]
+    const at = groupNameAt(frame, { name: frame.name, type: frame.type, icon: frame.style?.icon !== undefined }, font, (box) => clearOf(box, boxes, lines), textWidth)
+    if (at) grown.set(frame.id, at)
+  })
+  return grown
+}
+/** How a frame's name and a cloud's icon are drawn grown (`grownGroupNames`): moved and scaled about their top left, as `groupNameAt` has them. */
+function grownLook(id: string, part: 'name' | 'icon', icon: boolean): Record<string, string> | undefined {
+  const at = grownGroupNames.value.get(id)
+  if (!at) return undefined
+  const scale = at.font / 12
+  const grown = { scale: String(scale), transformOrigin: '0 0' }
+  return part === 'icon' ? { ...grown, top: `${at.top + 2 * scale}px` } : { ...grown, top: `${at.top}px`, left: `${6 + (icon ? 26 : 0) * scale}px` }
+}
+
 /** The id farLabels.ts knows a line to the opened box's frame by: none of a line between cards. */
 const frameLabelId = (key: string) => `\u0000frame ${key}`
 /**
@@ -3974,7 +4057,8 @@ function frameInputs(labelled: readonly (typeof boundaryLinks.value)[number][]):
  */
 const farObstacles = computed(() => {
   const grown = frameName.value?.box
-  return grown ? [...routing.value.around.obstacles, grown] : routing.value.around.obstacles
+  const groups = [...grownGroupNames.value.values()].map((name) => name.box)
+  return grown || groups.length > 0 ? [...routing.value.around.obstacles, ...(grown ? [grown] : []), ...groups] : routing.value.around.obstacles
 })
 /**
  * What a label drawn at `font` px of the diagram keeps off: `farObstacles`, and the badges of the
@@ -5859,7 +5943,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="locked"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept && !narrow ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept && !narrow ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" @panels="(boxes: Box[]) => (canvasPanels = boxes)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept && !narrow ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept && !narrow ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @group-font="(font: number) => (groupFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" @panels="(boxes: Box[]) => (canvasPanels = boxes)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence
@@ -5969,6 +6053,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   :alt="frame.style.label"
                   :title="`${frame.style.cloud}: ${frame.style.label}`"
                   class="card-group-icon absolute top-1.5 left-1.5 size-6"
+                  :class="(grownGroupNames.get(frame.id)?.top ?? 0) < 0 && 'card-group-out'"
+                  :style="grownLook(frame.id, 'icon', true)"
                   draggable="false"
                 />
                 <button
@@ -5976,7 +6062,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   :aria-label="`Group ${frame.name}`"
                   title="Press to select its cards, double-click to change it"
                   class="nodrag nopan hover:bg-accent/60 pointer-events-auto absolute top-1 flex flex-col items-start rounded-md px-1.5 py-0.5 text-left"
-                  :class="[frame.style?.icon ? 'left-8 max-w-[calc(100%-62px)]' : 'left-1.5 max-w-[calc(100%-36px)]', (frame.opacity ?? 0) >= 50 && 'card-group-label-on-fill']"
+                  :class="[frame.style?.icon ? 'left-8 max-w-[calc(100%-62px)]' : 'left-1.5 max-w-[calc(100%-36px)]', (frame.opacity ?? 0) >= 50 && 'card-group-label-on-fill', (grownGroupNames.get(frame.id)?.top ?? 0) < 0 && 'card-group-out']"
+                  :style="grownLook(frame.id, 'name', frame.style?.icon !== undefined)"
                   @click.stop="(event: MouseEvent) => selectGroup(frame.id, event.shiftKey || event.ctrlKey || event.metaKey)"
                   @dblclick.stop="(event: MouseEvent) => locked || (groupEditing = { id: frame.id, at: { x: event.clientX, y: event.clientY } })"
                 >

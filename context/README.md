@@ -1190,7 +1190,10 @@ Project started 2026-11-03.
   A tap on a line chooses it and shows its whole label, as a mouse over it does
   (`pointedLabel`, placed clear of the names); a finger leaves no pointing behind. A label waits
   rather than stays a few pixels high, those of the lines to the opened box's frame as well, and
-  the frame's name grows to 12 px of the screen or waits (#72, #76). Far labels go within the
+  the frame's name grows to 12 px of the screen or waits (#72, #76). The names of the frames
+  around cards (groups) grow too below 0.9, up to 34 px of the diagram, with what each is: about
+  the frame's top left, then up past its line, each to the largest step that lies on no card,
+  name, frame's line, line or label (`groupNameAt` in `canvas/frameNames.ts`, J136). Far labels go within the
   cards' and frames' bounds and the air a fit leaves, so a fit does not depend on them (#66);
   where a fit shows only a part of the diagram, inside that part (CanvasControls.vue `part`), and
   always clear of the panels over the canvas, which CanvasControls.vue gives in px of the diagram

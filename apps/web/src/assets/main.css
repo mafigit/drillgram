@@ -1139,6 +1139,12 @@
   background: color-mix(in oklch, var(--canvas) 88%, transparent);
 }
 
+/* A frame's name grown far out past the frame's line (J136): on the canvas's colour, so the line
+   runs behind it. */
+.card-group-out {
+  background: var(--canvas);
+}
+
 .dark .card-group-icon {
   border-radius: 4px;
   padding: 1px;

@@ -702,6 +702,27 @@ export class DiagramEditor {
    * word of a name written as one ("PerMinuteTariff") begins; inside a word only 3 letters or more
    * from either end of it.
    */
+  /**
+   * The cards whose description shows but cannot be read whole (J9): cut short, out of its card,
+   * or zoomed out under 10 px of the screen. "Online Shop: cut" and the like; none is all well.
+   */
+  async descriptionFaults(): Promise<string[]> {
+    return this.canvas.locator('.object-card:not(.is-note) .card-text').evaluateAll((texts) =>
+      texts.flatMap((text) => {
+        const element = text as HTMLElement
+        if (!element.checkVisibility({ visibilityProperty: true })) return []
+        const card = element.closest('.object-card') as HTMLElement
+        const name = card.querySelector('[data-card-name]')?.textContent ?? '?'
+        const zoom = Number(getComputedStyle(element.closest('.vue-flow')!).getPropertyValue('--zoom'))
+        const faults: string[] = []
+        if (element.scrollHeight > element.clientHeight + 1) faults.push(`${name}: cut`)
+        if (element.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom + 0.5) faults.push(`${name}: out of its card`)
+        if (zoom < 0.9 && parseFloat(getComputedStyle(element).fontSize) * zoom < 10 - 0.01) faults.push(`${name}: under 10 px`)
+        return faults
+      }),
+    )
+  }
+
   async namesWithStrandedLetters(): Promise<string[]> {
     return this.canvas.locator('[data-card-name]').evaluateAll((names) =>
       names.flatMap((name) => {

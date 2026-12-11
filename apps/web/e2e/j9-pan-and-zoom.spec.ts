@@ -24,26 +24,54 @@ test('J9 Zoom, pan and fit the diagram to the screen', async ({ editor, hasTouch
   await editor.fitToScreen()
   await expect(shop).toBeInViewport({ ratio: 1 })
 
-  // Zoomed far out a card says its name alone, larger, and its kind by its chip: the rest would
-  // be too small to read.
+  // Zoomed far out a card says its name larger, and its kind by its chip; its description, drawn
+  // at 10 px of the screen or more, where it fits whole.
   await editor.clickCanvas()
   const name = shop.getByText('Online Shop', { exact: true })
   const size = () => name.evaluate((element) => element.getBoundingClientRect().height)
   await expect(shop.getByText('Sells books')).toBeVisible()
   const near = await size()
   for (let out = 0; out < 3; out++) await editor.page.getByRole('button', { name: 'Zoom out' }).click()
-  await expect(shop.getByText('Sells books')).toBeHidden()
+  await expect(shop.getByText('Sells books')).toBeVisible()
+  await expect.poll(() => editor.descriptionFaults()).toEqual([])
   // Its kind is its chip alone.
   await expect(shop.getByTestId('card-kind')).toBeVisible()
   await expect.poll(size).toBeGreaterThan(near * 0.8)
   for (let back = 0; back < 3; back++) await editor.page.getByRole('button', { name: 'Zoom in' }).click()
   await expect(shop.getByText('Sells books')).toBeVisible()
-  // One step out, below 0.9, the description would be under 10 px of the screen: it waits too.
+  // One step out, below 0.9, the description grows to 10 px of the screen and still fits.
   const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
   await editor.page.getByRole('button', { name: 'Zoom out' }).click()
   await expect.poll(zoom).toBeLessThan(0.9)
   expect(await zoom()).toBeGreaterThan(0.7)
-  await expect(shop.getByText('Sells books')).toBeHidden()
+  await expect(shop.getByText('Sells books')).toBeVisible()
+  await expect.poll(() => editor.descriptionFaults()).toEqual([])
+})
+
+test('J9 Far out a description that does not fit its card waits; one that fits stays', async ({ editor, page }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop', { description: 'Sells books' })
+  const long = 'Keeps the stock of every book, takes the orders from the shop and sends the parcels out.'
+  await editor.addElement('Software System', 'Warehouse', { description: long })
+  await editor.fitToScreen()
+  await editor.clickCanvas()
+  const warehouse = editor.element('Warehouse')
+  await expect(warehouse.getByText(long)).toBeVisible()
+  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  for (let out = 0; out < 3; out++) await page.getByRole('button', { name: 'Zoom out' }).click()
+  await expect.poll(zoom).toBeLessThan(0.7)
+  // Drawn large enough to read it would not fit its card whole: it waits, never cut short.
+  await expect(warehouse.getByText(long)).toBeHidden()
+  await expect(editor.element('Online Shop').getByText('Sells books')).toBeVisible()
+  await expect.poll(() => editor.descriptionFaults()).toEqual([])
+  // Selected, the bar over the card says it (J98).
+  await warehouse.click()
+  await expect(page.getByRole('toolbar', { name: 'Selected card' })).toBeVisible()
+  await expect(warehouse.getByText(long)).toBeHidden()
+  // Back near, it is there again.
+  await editor.clickCanvas()
+  for (let back = 0; back < 3; back++) await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(warehouse.getByText(long)).toBeVisible()
 })
 
 test('J9 Fit keeps the cards clear of the key and of the title', async ({ editor, page }) => {
@@ -141,11 +169,13 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
   expect(await edge('Web Shop')).not.toEqual(await edge('Ad Network'))
   expect(await edge('Web Shop')).not.toEqual(await edge('Customer'))
 
-  // Selected, the card keeps its far look: its name as large, its description not a few pixels
-  // high (the bar over it says it, J98).
+  // Every description shown is shown whole, at 10 px of the screen or more; one without the room waits.
+  await expect.poll(() => editor.descriptionFaults()).toEqual([])
+  // Selected, the card keeps its far look: its name as large, its description shown whole or not
+  // at all (the bar over it says it, J98).
   await editor.element('Web Shop').click()
   await expect(page.getByRole('toolbar', { name: 'Selected card' })).toBeVisible()
-  await expect(editor.element('Web Shop').getByText('Lets customers browse and buy books.')).toBeHidden()
+  await expect.poll(() => editor.descriptionFaults()).toEqual([])
   expect(await nameOnScreen('Web Shop')).toBeGreaterThanOrEqual(least)
   await expect(editor.element('Web Shop').getByTestId('card-kind')).toBeVisible()
 })
